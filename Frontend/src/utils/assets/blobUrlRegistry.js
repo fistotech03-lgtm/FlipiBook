@@ -73,3 +73,10 @@ export const revokeBlobUrlsByOwner = (ownerId) => {
  * Number of active managed blob URLs currently alive in memory
  */
 export const getActiveBlobUrlCount = () => registry.size;
+
+/**
+ * True while a managed Object URL is still alive in this session (created and not revoked).
+ * Lets callers tell a live in-session blob: URL from a dead one restored from saved data.
+ * @param {string} url
+ */
+export const isManagedBlobUrlAlive = (url) => typeof url === 'string' && registry.has(url);

@@ -15,11 +15,139 @@ import { clearSmartGuides, initSmartGuides, computeResizeSmartGuides, collectRes
 import { snapLineEnd, showLineAngleGuide, clearLineAngleGuide } from '../utils/lineAngleGuide';
 import { getTopLevelFrames, getDirectChildFrames, hitTest, isPageRootElement, getAllSelectablePageElements } from '../utils/frameHierarchyUtils';
 import { useInlineTextEditor } from './useInlineTextEditor';
-import { resolveGroupTarget, findGroupAtPoint } from '../utils/hitTargetResolver';
+import { resolveGroupTarget, findGroupAtPoint, isStrokeOnly } from '../utils/hitTargetResolver';
 import editCacheManager from '../../utils/EditCacheManager';
 import { updateShapeMaskTransform } from '../../LeftActionMenu/Elements/utils/shapeMaskUtils';
 import { drawShapeImageAdjustOverlay } from '../../penTool/penOverlayEngine';
 import { hasCustomImageInShape } from '../../LeftActionMenu/Elements/utils/imageFramingUtils';
+
+// ── Smart guides for the Pen tool ──────────────────────────────────────────────────────────────
+// Snap the next pen point to page edges / centre and other elements (magenta guides), like the Line
+// tool. Candidates are cached briefly so mousemove stays cheap.
+const penGuideCache = { svg: null, parent: null, exclude: null, data: null, t: 0 };
+const getPenGuideData = (svg, parentEl, excludeEl) => {
+  const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  if (penGuideCache.data && penGuideCache.svg === svg && penGuideCache.parent === parentEl &&
+      penGuideCache.exclude === excludeEl && now - penGuideCache.t < 1500) {
+    return penGuideCache.data;
+  }
+  const viewBox = svg.viewBox?.baseVal;
+  const pageW = (viewBox && viewBox.width > 0) ? viewBox.width : (parseFloat(svg.getAttribute('width')) || 595.28);
+  const pageH = (viewBox && viewBox.height > 0) ? viewBox.height : (parseFloat(svg.getAttribute('height')) || 841.89);
+  let scaleFactor = 1;
+  let svgInv = null;
+  try {
+    const c = svg.getScreenCTM();
+    if (c) { scaleFactor = Math.hypot(c.a, c.b) || 1; svgInv = c.inverse(); }
+  } catch { /* ignore */ }
+  const pool = [...Array.from(parentEl?.children || []), ...(parentEl !== svg ? Array.from(svg.children || []) : [])];
+  const candidates = [];
+  for (const el of pool) {
+    if (candidates.length >= 60) break;
+    if (!el.id || el === excludeEl || el === parentEl) continue;
+    const tag = el.tagName?.toLowerCase();
+    if (['defs', 'style', 'tspan', 'textpath', 'clippath', 'mask'].includes(tag)) continue;
+    const name = el.getAttribute('data-name') || '';
+    const type = el.getAttribute('data-type') || '';
+    if (name === 'Overlay' || name === 'Document Shield' || type === 'background' || type === 'shield' || type === 'frame') continue;
+    if (el.getAttribute('data-hidden') === 'true') continue;
+    const box = getBoxInSvg(el, svg, svgInv);
+    if (box && (box.width > 0 || box.height > 0)) candidates.push({ id: el.id, ...box });
+  }
+  const data = { pageW, pageH, scaleFactor, candidates };
+  Object.assign(penGuideCache, { svg, parent: parentEl, exclude: excludeEl, data, t: now });
+  return data;
+};
+
+const snapPenPointToGuides = (svg, parentEl, pt, e, excludeEl, zoom) => {
+  if (!svg || !parentEl || !pt || e?.altKey || e?.ctrlKey || e?.metaKey) return pt;
+  try {
+    const data = getPenGuideData(svg, parentEl, excludeEl);
+    const { snappedPoint } = computeResizeSmartGuides({
+      resizeState: { svgElement: svg, svg, smartGuidesData: data },
+      currentPoint: pt,
+      parentCTM: parentEl.getScreenCTM(),
+      dir: 'se',
+      zoomScale: zoom / 100,
+    });
+    return snappedPoint || pt;
+  } catch {
+    return pt;
+  }
+};
+
+// Align the next pen point with the path's OWN earlier points (same x or same y), Figma-style: snaps
+// within ~5 screen px and draws a guide from that point to the cursor. The previous point is skipped
+// (the angle snap already handles straight segments from it).
+const getPenAnchors = (vSession) => {
+  const out = [];
+  if (!vSession?.paths) return out;
+  const active = vSession.getActivePath?.();
+  const last = active && active.nodes.length ? active.nodes[active.nodes.length - 1] : null;
+  for (const path of vSession.paths.values()) {
+    for (const n of path.nodes) if (n !== last) out.push(n);
+  }
+  return out;
+};
+
+const snapPenPointToAnchors = (vSession, pt, parentEl, e) => {
+  if (!pt || e?.altKey || e?.ctrlKey || e?.metaKey) return pt;
+  const anchors = getPenAnchors(vSession);
+  if (!anchors.length) return pt;
+  let scale = 1;
+  try { const c = parentEl.getScreenCTM(); scale = Math.hypot(c.a, c.b) || 1; } catch { /* ignore */ }
+  const tol = 5 / scale;
+  let bestX = null; let bestDx = tol;
+  let bestY = null; let bestDy = tol;
+  for (const a of anchors) {
+    const dx = Math.abs(a.x - pt.x);
+    const dy = Math.abs(a.y - pt.y);
+    if (dx < bestDx) { bestDx = dx; bestX = a.x; }
+    if (dy < bestDy) { bestDy = dy; bestY = a.y; }
+  }
+  return { x: bestX ?? pt.x, y: bestY ?? pt.y };
+};
+
+// Guide segments (in page/svg units) from each aligned anchor to the point
+const getPenAnchorGuides = (vSession, localPt, parentEl, svg) => {
+  const anchors = getPenAnchors(vSession);
+  if (!anchors.length || !localPt) return [];
+  let toSvg = null;
+  let eps = 0.5;
+  try {
+    const pCtm = parentEl.getScreenCTM();
+    toSvg = svg.getScreenCTM().inverse().multiply(pCtm);
+    eps = 0.75 / (Math.hypot(pCtm.a, pCtm.b) || 1);
+  } catch { /* ignore */ }
+  const map = (p) => (toSvg ? new DOMPoint(p.x, p.y).matrixTransform(toSvg) : p);
+  const P = map(localPt);
+  const guides = [];
+  for (const a of anchors) {
+    const A = map(a);
+    if (Math.abs(a.x - localPt.x) <= eps && Math.abs(a.y - localPt.y) > eps) {
+      guides.push({ type: 'v', x1: P.x, y1: A.y, x2: P.x, y2: P.y });
+    }
+    if (Math.abs(a.y - localPt.y) <= eps && Math.abs(a.x - localPt.x) > eps) {
+      guides.push({ type: 'h', x1: A.x, y1: P.y, x2: P.x, y2: P.y });
+    }
+  }
+  return guides;
+};
+
+const renderPenGuides = (svg, parentEl, localPt, pageIndex, excludeEl, zoom, extraGuides = []) => {
+  if (!svg || !parentEl || !localPt) { clearSmartGuides(); return; }
+  try {
+    const data = getPenGuideData(svg, parentEl, excludeEl);
+    const svgInv = svg.getScreenCTM()?.inverse();
+    const pCtm = parentEl.getScreenCTM();
+    const p = (svgInv && pCtm) ? new DOMPoint(localPt.x, localPt.y).matrixTransform(svgInv.multiply(pCtm)) : localPt;
+    const box = { left: p.x, right: p.x, top: p.y, bottom: p.y, width: 0, height: 0, centerX: p.x, centerY: p.y };
+    const { guides } = collectResizeGuideLines({ resizeState: { smartGuidesData: data }, currentBox: box, dir: 'se' });
+    renderSmartGuides(pageIndex, [...guides, ...extraGuides], null, zoom / 100, svg);
+  } catch {
+    clearSmartGuides();
+  }
+};
 
 // Selection as it was BEFORE the current click sequence started. A double-click is two clicks, and the
 // first one already drills one group level deeper — the double-click handler uses this so a
@@ -1097,7 +1225,8 @@ export const useCanvasPointerEvents = ({
         }
       }
 
-      vSession.onDown(e, pt);
+      vSession.onDown(e, snapPenPointToAnchors(vSession, snapPenPointToGuides(svg, parentEl, pt, e, drawingPathRef.current, zoom), parentEl, e));
+      clearSmartGuides();
 
       // Update single <path> element's d attribute with ALL paths in vSession
       const comboD = pathToDCombo(vSession.paths);
@@ -1279,6 +1408,9 @@ export const useCanvasPointerEvents = ({
       const gapGroupSelected = gapGroup && (selectedLayerIdRef.current === gapGroup.id || multiSelectedIdsRef.current.has(gapGroup.id));
       // Unselected group: let drag-select (marquee) start; a plain click still selects the group on 'click'.
       if (gapGroupSelected) hitCandidate = gapGroup;
+      // Pressed next to a thin line / unfilled path (within a few screen px of its stroke): that is a
+      // hit on the line — drag it, don't start a marquee.
+      else if (gapGroup && isStrokeOnly(gapGroup)) hitCandidate = gapGroup;
     }
 
     // ── NEW: Check if we hit ANY already-selected element's bounding box ──────────
@@ -1607,14 +1739,25 @@ export const useCanvasPointerEvents = ({
       if (svg) {
         const parentEl = drawingPathRef.current?.parentElement || resolveTargetParentForCreation(svg, e.clientX, e.clientY);
         if (parentEl) {
-          const pt = getLocalPoint(svg, parentEl, e.clientX, e.clientY);
+          const rawPt = getLocalPoint(svg, parentEl, e.clientX, e.clientY);
           const vSession = vectraPenSessionRef.current;
           vSession.scale = zoom / 100;
+          const guidePageIdx = drawingPageIndexRef.current ?? pageIndex;
 
           if (e.buttons & 1) {
-            vSession.onDrag(e, pt);
+            vSession.onDrag(e, rawPt); // dragging out curve handles: no element snapping
+            clearSmartGuides();
           } else {
+            // Snap the next point to elements / page (smart guides), then the pen's own anchor /
+            // angle snap may refine it; guides are drawn for the point that will really be placed.
+            let pt = snapPenPointToGuides(svg, parentEl, rawPt, e, drawingPathRef.current, zoom);
+            pt = snapPenPointToAnchors(vSession, pt, parentEl, e);
             vSession.onHover(e, pt);
+            const finalPt = vSession.ui?.angleSnap?.snapped ? vSession.ui.angleSnap.to
+              : (vSession.ui?.ghost ? { x: vSession.ui.ghost.x, y: vSession.ui.ghost.y } : pt);
+            if (e.altKey || e.ctrlKey || e.metaKey) clearSmartGuides();
+            else renderPenGuides(svg, parentEl, finalPt, guidePageIdx, drawingPathRef.current, zoom,
+              getPenAnchorGuides(vSession, finalPt, parentEl, svg));
           }
 
           const pathEl = drawingPathRef.current;

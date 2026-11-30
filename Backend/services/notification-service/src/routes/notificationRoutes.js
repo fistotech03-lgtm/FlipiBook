@@ -7,6 +7,8 @@ const router = express.Router();
 // Internal service-to-service event triggers
 router.post('/internal/book-published', notificationController.createBookPublishedNotifications);
 router.post('/internal/new-follower', notificationController.createNewFollowerNotification);
+router.post('/internal/book-review', notificationController.createBookReviewNotification);
+router.post('/internal/lead-submitted', notificationController.createLeadSubmittedNotification);
 
 // User-facing notification endpoints
 router.get('/', optionalAuth, notificationController.getNotifications);

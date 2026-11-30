@@ -1059,6 +1059,14 @@ export default function ColorPicker({
                 </div>
               </div>
 
+              {/* Gradient Stops Header */}
+              <div className="flex items-center gap-[0.45vw] px-[0.45vw] mb-[0.25vw] text-[0.62vw] font-semibold uppercase text-gray-400">
+                <span className="flex-1">Color</span>
+                <span className="w-[3.1vw] text-center">Stop</span>
+                <span className="w-[3.1vw] text-center">Opacity</span>
+                {gradientStops.length > 2 && <span className="w-[1.15vw]" />}
+              </div>
+
               {/* Gradient Stops List */}
               <div className="space-y-[0.4vw] max-h-[6.5vw] overflow-y-auto custom-scrollbar pr-[0.3vw] mb-[0.8vw]">
                 {gradientStops.map((stop, idx) => (
@@ -1098,15 +1106,16 @@ export default function ColorPicker({
                     <ScrubPercentInput
                       value={Math.round(stop.offset ?? 0)}
                       onChange={(clamped) => updateGradientStop(idx, { offset: clamped })}
-                      title="Drag horizontally on % to adjust stop offset"
-                      className="flex items-center justify-end w-[2.8vw] select-none flex-shrink-0"
-                      textClassName="text-[0.7vw] font-medium text-gray-500"
+                      title="Click to edit or drag % to adjust stop position"
+                      className="flex items-center justify-end w-[3.1vw] select-none flex-shrink-0 bg-gray-50/80 border-gray-200/80"
+                      textClassName="text-[0.7vw] font-medium text-gray-700"
                     />
                     <ScrubPercentInput
                       value={Math.round(stop.opacity ?? 100)}
                       onChange={(clamped) => updateGradientStop(idx, { opacity: clamped })}
-                      className="flex items-center justify-end w-[2.8vw] select-none flex-shrink-0"
-                      textClassName="text-[0.7vw] font-medium text-gray-500"
+                      title="Click to edit or drag % to adjust stop opacity"
+                      className="flex items-center justify-end w-[3.1vw] select-none flex-shrink-0 bg-gray-50/80 border-gray-200/80"
+                      textClassName="text-[0.7vw] font-medium text-gray-700"
                     />
                     {gradientStops.length > 2 && (
                       <button

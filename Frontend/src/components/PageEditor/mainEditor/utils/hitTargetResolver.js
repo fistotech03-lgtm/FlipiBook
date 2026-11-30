@@ -136,7 +136,7 @@ const isPageRoot = (el) =>
  * space, so they only count when the pointer is ON the stroke (± a few screen px), not anywhere
  * inside their bounding box.
  */
-const isStrokeOnly = (el) => {
+export const isStrokeOnly = (el) => {
   const tag = el.tagName?.toLowerCase();
   if (tag === 'line' || tag === 'polyline') return true;
   if (tag !== 'path') return false;

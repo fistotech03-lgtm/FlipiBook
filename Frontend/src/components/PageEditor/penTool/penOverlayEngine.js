@@ -6,6 +6,8 @@
  */
 
 import { getPaperSegments, getPaperCurves } from './vectorNodeEngine';
+import { showLineAngleGuide, clearLineAngleGuide } from '../mainEditor/utils/lineAngleGuide';
+import { clearSmartGuides } from '../mainEditor/utils/smartGuides';
 import { isPlaceholderImage, hasCustomImageInShape } from '../LeftActionMenu/Elements/utils/imageFramingUtils';
 
 /**
@@ -731,6 +733,23 @@ const renderVectraOverlayImpl = (pageIndex, parentEl, vectraSession, zoom = 100)
       return p.matrixTransform(matrix);
     };
 
+    // Straight-segment indicator for the next segment (same look as the Line tool): magenta
+    // highlight when exactly 0°/45°/90°/135° + live angle badge at the cursor
+    const angleSnap = vectraSession.ui.angleSnap;
+    if (vectraSession.ui.previewD && angleSnap) {
+      const toClient = (p) => ({ x: ctm.a * p.x + ctm.c * p.y + ctm.e, y: ctm.b * p.x + ctm.d * p.y + ctm.f });
+      const endClient = toClient(angleSnap.to);
+      showLineAngleGuide({
+        startClient: toClient(angleSnap.from),
+        endClient,
+        snapped: angleSnap.snapped,
+        angle: angleSnap.angle,
+        cursor: endClient,
+      });
+    } else {
+      clearLineAngleGuide();
+    }
+
     if (vectraSession.ui.previewD) {
       const previewG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
       const matrixStr = `matrix(${matrix.a} ${matrix.b} ${matrix.c} ${matrix.d} ${matrix.e} ${matrix.f})`;
@@ -833,6 +852,8 @@ export const clearVectraOverlay = (pageIndex) => {
   if (!overlay) return;
   const vectraGroup = overlay.querySelector('#vectra-overlay-group');
   if (vectraGroup) vectraGroup.innerHTML = '';
+  clearLineAngleGuide();
+  clearSmartGuides();
 };
 
 export const generatePathData = (pts, isClosed = false, toolType = 'pen', activePoint = null) => {

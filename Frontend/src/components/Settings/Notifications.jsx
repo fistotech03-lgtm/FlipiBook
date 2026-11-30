@@ -20,6 +20,7 @@ import {
   ChevronDown,
   ListFilter
 } from 'lucide-react';
+import { useToast } from '../CustomToast';
 
 const defaultNotificationItems = [
   {
@@ -180,12 +181,7 @@ const Notifications = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const [toastMessage, setToastMessage] = useState(null);
-
-  const showToast = (msg) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 2500);
-  };
+  const toast = useToast();
 
   // Toggle single item in manage notifications
   const handleToggle = (id, type) => {
@@ -212,7 +208,7 @@ const Notifications = () => {
       if (value) {
         setItems((prev) => prev.map((item) => ({ ...item, inApp: true, email: true })));
         setDeliveryChannels({ inApp: true, email: true });
-        showToast('All notifications enabled');
+        toast.success('All notifications enabled');
       }
     } else if (key === 'turnOffAll') {
       setQuickControls({
@@ -224,11 +220,11 @@ const Notifications = () => {
       if (value) {
         setItems((prev) => prev.map((item) => ({ ...item, inApp: false, email: false })));
         setDeliveryChannels({ inApp: false, email: false });
-        showToast('All notifications turned off');
+        toast.info('All notifications turned off');
       }
     } else if (key === 'turnOffMarketing') {
       setQuickControls((prev) => ({ ...prev, turnOffMarketing: value }));
-      showToast(value ? 'Marketing emails paused' : 'Marketing emails resumed');
+      toast.info(value ? 'Marketing emails paused' : 'Marketing emails resumed');
     } else if (key === 'turnOnEssentialOnly') {
       setQuickControls({
         turnOnAll: false,
@@ -244,7 +240,7 @@ const Notifications = () => {
             email: item.essential,
           }))
         );
-        showToast('Essential notifications only enabled');
+        toast.success('Essential notifications only enabled');
       }
     }
   };
@@ -264,19 +260,11 @@ const Notifications = () => {
     });
     setEmailFrequency('Instantly');
     setEmailContent('Full Details');
-    showToast('Reset to default notification settings');
+    toast.success('Reset to default notification settings');
   };
 
   return (
     <div className="w-full h-full flex flex-col bg-white rounded-[1.2vw] p-[1.8vw] overflow-y-auto custom-scrollbar relative">
-      {/* Toast Alert */}
-      {toastMessage && (
-        <div className="fixed top-[1.5vw] right-[2vw] z-50 bg-gray-900 text-white text-[0.78vw] px-[1.2vw] py-[0.6vw] rounded-[0.5vw] shadow-lg flex items-center gap-[0.5vw] animate-in fade-in slide-in-from-top-2">
-          <CheckCircle2 className="w-[1vw] h-[1vw] text-green-400" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
       {/* Top Header */}
       <div className="flex items-start justify-between pb-[1.4vw] border-b border-gray-100">
         <div>
@@ -553,7 +541,6 @@ const Notifications = () => {
               <div className="flex justify-end mt-[0.9vw]">
                 <button
                   type="button"
-                  onClick={() => showToast('Opening security & critical notification policies...')}
                   className="text-[0.75vw] font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-[0.25vw] transition-colors cursor-pointer"
                 >
                   <span>Learn More</span>
@@ -609,7 +596,7 @@ const Notifications = () => {
                     checked={deliveryChannels.inApp}
                     onChange={(val) => {
                       setDeliveryChannels((prev) => ({ ...prev, inApp: val }));
-                      showToast(val ? 'In-App notifications enabled' : 'In-App notifications disabled');
+                      toast.success(val ? 'In-App notifications enabled' : 'In-App notifications disabled');
                     }}
                   />
                 </div>
@@ -633,7 +620,7 @@ const Notifications = () => {
                     checked={deliveryChannels.email}
                     onChange={(val) => {
                       setDeliveryChannels((prev) => ({ ...prev, email: val }));
-                      showToast(val ? 'Email notifications enabled' : 'Email notifications disabled');
+                      toast.success(val ? 'Email notifications enabled' : 'Email notifications disabled');
                     }}
                   />
                 </div>
@@ -691,7 +678,7 @@ const Notifications = () => {
                             onClick={() => {
                               setEmailFrequency(opt);
                               setIsFrequencyOpen(false);
-                              showToast(`Email frequency set to ${opt}`);
+                              toast.success(`Email frequency set to ${opt}`);
                             }}
                             className={`px-[1.2vw] py-[0.45vw] text-[0.78vw] cursor-pointer transition-colors ${
                               emailFrequency === opt
@@ -746,7 +733,7 @@ const Notifications = () => {
                             onClick={() => {
                               setEmailContent(opt);
                               setIsContentOpen(false);
-                              showToast(`Email content set to ${opt}`);
+                              toast.success(`Email content set to ${opt}`);
                             }}
                             className={`px-[1.2vw] py-[0.45vw] text-[0.78vw] cursor-pointer transition-colors ${
                               emailContent === opt
@@ -878,7 +865,6 @@ const Notifications = () => {
               <div className="flex justify-end mt-[0.9vw]">
                 <button
                   type="button"
-                  onClick={() => showToast('Opening Help Center...')}
                   className="text-[0.75vw] font-bold text-gray-900 hover:text-black flex items-center gap-[0.3vw] transition-colors cursor-pointer"
                 >
                   <span>View Help Center</span>

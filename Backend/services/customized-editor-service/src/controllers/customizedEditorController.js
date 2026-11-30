@@ -1524,6 +1524,48 @@ const submitLead = async (req, res) => {
       ]
     });
 
+    // Notify flipbook owner about the new lead submission
+    Promise.resolve().then(async () => {
+      let ownerEmail = effectiveUserEmail;
+      if (!ownerEmail && flipbook?.userObjectID) {
+        const owner = await User.findById(flipbook.userObjectID).select('emailId').lean();
+        ownerEmail = owner?.emailId || '';
+      }
+      if (!ownerEmail) return;
+
+      const submitterName =
+        leadData?.name ||
+        leadData?.fullName ||
+        leadData?.Name ||
+        leadData?.['Full Name'] ||
+        '';
+      const submitterEmail =
+        leadData?.email ||
+        leadData?.Email ||
+        leadData?.['Email Address'] ||
+        '';
+
+      const notifServiceUrl = process.env.NOTIFICATION_SERVICE_URL || 'http://127.0.0.1:5010';
+      const notifRes = await fetch(`${notifServiceUrl}/api/notifications/internal/lead-submitted`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ownerEmail,
+          submitterEmail,
+          submitterName,
+          bookId: effectiveVId !== 'preview' ? effectiveVId : '',
+          bookTitle: effectiveBookName,
+          bookUrl: effectiveShareId ? `/share/${effectiveShareId}` : (effectiveVId !== 'preview' ? `/share/${effectiveVId}` : '')
+        }),
+        signal: AbortSignal.timeout(3000)
+      });
+      if (!notifRes.ok) {
+        console.warn('[submitLead] Notification service returned status:', notifRes.status);
+      }
+    }).catch((err) => {
+      console.warn('[submitLead] Failed to trigger lead-submitted notification:', err?.message);
+    });
+
     if (flipbook) {
       await Flipbook.updateOne(
         { _id: flipbook._id },
@@ -2909,6 +2951,41 @@ const submitPublicRating = async (req, res) => {
     book.totalRatings = total;
     book.markModified && book.markModified('bookRating');
     await book.save();
+
+    if (!ratingId) {
+      Promise.resolve().then(async () => {
+        let ownerEmail = book.userEmail || '';
+        if (!ownerEmail && book.userObjectID) {
+          const owner = await User.findById(book.userObjectID).select('emailId').lean();
+          ownerEmail = owner?.emailId || '';
+        }
+        if (!ownerEmail) return;
+
+        const bookIdentifier = book.Customized_Settings?.Visibility?.shareId || book.share?.shareId || shareId || book.v_id || '';
+        const notifServiceUrl = process.env.NOTIFICATION_SERVICE_URL || 'http://127.0.0.1:5010';
+        const notifRes = await fetch(`${notifServiceUrl}/api/notifications/internal/book-review`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ownerEmail,
+            reviewerEmail: userEmail || '',
+            reviewerName: name || '',
+            reviewerPicture: profileImgUrl || null,
+            bookId: book.v_id || shareId || '',
+            bookTitle: book.flipbookName || 'Flipbook',
+            bookUrl: bookIdentifier ? `/share/${bookIdentifier}` : '',
+            ratingValue,
+            review: review || ''
+          }),
+          signal: AbortSignal.timeout(3000)
+        });
+        if (!notifRes.ok) {
+          console.warn('[submitPublicRating] Notification service returned status:', notifRes.status);
+        }
+      }).catch((err) => {
+        console.warn('[submitPublicRating] Failed to trigger book-review notification:', err?.message);
+      });
+    }
 
     res.json({ success: true, bookRating: book.bookRating, averageRating: avg, totalRatings: total });
   } catch (err) {

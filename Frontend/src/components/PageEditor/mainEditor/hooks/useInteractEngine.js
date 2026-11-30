@@ -21,6 +21,7 @@ import {
 } from '../utils/smartGuides';
 import { convertTextToForeignObject } from '../utils/textConversionUtils';
 import { snapLineEnd, showLineAngleGuide } from '../utils/lineAngleGuide';
+import { findGroupAtPoint, isStrokeOnly } from '../utils/hitTargetResolver';
 import { isPageRootElement as fallbackIsPageRootElement } from '../utils/frameHierarchyUtils';
 
 /**
@@ -316,6 +317,25 @@ export const useInteractEngine = ({
               }
             }
 
+            // Thin lines / unfilled vector paths: a press NEAR the stroke (± a few screen px) grabs it,
+            // like a click selects it. Only the exact stroke pixels used to hit, so a 1–2px pen line
+            // could only be dragged after making its stroke thicker.
+            let nearStrokeEl = null;
+            if (selectedSelectToolRef.current !== 'direct') {
+              const leafHit = getDraggableElement(event.target, svgElement);
+              const topFramesNear = getTopLevelFrames(svgElement);
+              const onBackground = !leafHit || event.target === svgElement ||
+                topFramesNear.some(f => f.id === leafHit.id) ||
+                leafHit.getAttribute('data-type') === 'background' || leafHit.getAttribute('data-name') === 'Overlay';
+              if (onBackground) {
+                const near = findGroupAtPoint(svgElement, event.clientX, event.clientY, selectedLayerIdRef.current);
+                if (near && near.id && isStrokeOnly(near)) {
+                  nearStrokeEl = near;
+                  if (target === svgElement || target === event.target) target = near;
+                }
+              }
+            }
+
             // If background (SVG, Overlay, or Document Shield), stop drag completely
             if (
               target === svgElement ||
@@ -460,6 +480,8 @@ export const useInteractEngine = ({
                     elementToDrag = candidate;
                   }
                 }
+                // Pressed next to a thin line / path (not on its exact pixels): drag that line
+                if (!elementToDrag && nearStrokeEl) elementToDrag = nearStrokeEl;
               }
             }
 
@@ -1773,9 +1795,6 @@ export const useInteractEngine = ({
               return;
             }
 
-            // Vector from anchor to current cursor position
-            const vCurrent = { x: currentPoint.x - worldAnchor.x, y: currentPoint.y - worldAnchor.y };
-
             // Vector from anchor to original handle position in world space
             let localHandle;
             if (dir === 'se') localHandle = { x: bbox.x + bbox.width, y: bbox.y + bbox.height };
@@ -1789,6 +1808,17 @@ export const useInteractEngine = ({
 
             const worldHandle = new DOMPoint(localHandle.x, localHandle.y).matrixTransform(matrix);
             const vOriginal = { x: worldHandle.x - worldAnchor.x, y: worldHandle.y - worldAnchor.y };
+
+            // Where the handle was grabbed relative to the true box corner. Handles can sit a few px off
+            // the real corner (e.g. the minimum-size box around a nearly flat line); without this the
+            // first move read that gap as a big resize and the element jumped.
+            if (!state.grabOffset && state.startPoint) {
+              state.grabOffset = { x: state.startPoint.x - worldHandle.x, y: state.startPoint.y - worldHandle.y };
+            }
+            const grab = state.grabOffset || { x: 0, y: 0 };
+
+            // Vector from anchor to current cursor position (minus the grab offset)
+            const vCurrent = { x: currentPoint.x - grab.x - worldAnchor.x, y: currentPoint.y - grab.y - worldAnchor.y };
 
             // Transform vectors to local space of the element (ignoring its translation component)
             const invMatrix = matrix.inverse();

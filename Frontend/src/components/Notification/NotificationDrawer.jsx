@@ -339,12 +339,15 @@ export default function NotificationDrawer({
       }
     }
 
-    if (clicked?.type === 'book_published') {
+    if (clicked?.type === 'book_published' || clicked?.type === 'book_review') {
       const targetUrl = clicked.bookUrl || (clicked.bookId ? `/share/${clicked.bookId}` : '');
       if (targetUrl) {
         if (onClose) onClose();
         window.open(targetUrl, '_blank', 'noopener,noreferrer');
       }
+    } else if (clicked?.type === 'lead_submitted') {
+      if (onClose) onClose();
+      window.location.href = '/my-flipbooks';
     }
   };
 
@@ -386,6 +389,22 @@ export default function NotificationDrawer({
       return (
         <div className="w-[2.4vw] h-[2.4vw] min-w-[34px] min-h-[34px] rounded-[0.6vw] bg-[#EFF6FF] flex items-center justify-center shrink-0">
           <Icon icon="lucide:user-plus" className="w-[1.2vw] h-[1.2vw] min-w-[17px] min-h-[17px] text-[#2563EB]" />
+        </div>
+      );
+    }
+
+    if (item.type === 'book_review') {
+      return (
+        <div className="w-[2.4vw] h-[2.4vw] min-w-[34px] min-h-[34px] rounded-[0.6vw] bg-[#FEF3C7] flex items-center justify-center shrink-0">
+          <Icon icon="lucide:star" className="w-[1.2vw] h-[1.2vw] min-w-[17px] min-h-[17px] text-[#D97706]" />
+        </div>
+      );
+    }
+
+    if (item.type === 'lead_submitted') {
+      return (
+        <div className="w-[2.4vw] h-[2.4vw] min-w-[34px] min-h-[34px] rounded-[0.6vw] bg-[#ECFDF5] flex items-center justify-center shrink-0">
+          <Icon icon="lucide:file-text" className="w-[1.2vw] h-[1.2vw] min-w-[17px] min-h-[17px] text-[#059669]" />
         </div>
       );
     }
@@ -496,6 +515,14 @@ export default function NotificationDrawer({
           ) : toastNotification.type === 'book_published' ? (
             <div className="w-[2.4vw] h-[2.4vw] min-w-[34px] min-h-[34px] rounded-full bg-[#FFF2EE] flex items-center justify-center shrink-0">
               <Icon icon="lucide:book-open" className="w-[1.15vw] h-[1.15vw] min-w-[16px] min-h-[16px] text-[#EC5137]" />
+            </div>
+          ) : toastNotification.type === 'book_review' ? (
+            <div className="w-[2.4vw] h-[2.4vw] min-w-[34px] min-h-[34px] rounded-full bg-[#FEF3C7] flex items-center justify-center shrink-0">
+              <Icon icon="lucide:star" className="w-[1.15vw] h-[1.15vw] min-w-[16px] min-h-[16px] text-[#D97706]" />
+            </div>
+          ) : toastNotification.type === 'lead_submitted' ? (
+            <div className="w-[2.4vw] h-[2.4vw] min-w-[34px] min-h-[34px] rounded-full bg-[#ECFDF5] flex items-center justify-center shrink-0">
+              <Icon icon="lucide:file-text" className="w-[1.15vw] h-[1.15vw] min-w-[16px] min-h-[16px] text-[#059669]" />
             </div>
           ) : (
             <div className="w-[2.4vw] h-[2.4vw] min-w-[34px] min-h-[34px] rounded-full bg-[#EFF6FF] flex items-center justify-center shrink-0">

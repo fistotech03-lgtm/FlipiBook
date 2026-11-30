@@ -857,6 +857,7 @@ export default function InteractiveDemo({ page1: h1, page2: h2, page3: h3, page4
                       width={595}
                       height={842}
                       duration={900}
+                      singleBelow={768}
                       startPage={
                         isMobileView
                         ? modalPage - 1

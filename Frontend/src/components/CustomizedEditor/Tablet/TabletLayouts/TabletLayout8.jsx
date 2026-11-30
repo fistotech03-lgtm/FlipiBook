@@ -270,7 +270,7 @@ const TabletLayout8 = ({
             <div className="absolute top-[3.7cqh] left-[2cqw] right-[2cqw] flex items-center justify-between z-[200] pointer-events-none">
 
                 {/* Left: Search Bar */}
-                <div className="w-[22cqw] pointer-events-auto">
+                <div className="w-[18cqw] pointer-events-auto">
                     {(settings?.interaction?.search ?? true) && (
                         <div
                             className="flex items-center px-[1.5cqw] py-[0.8cqh] rounded-full shadow-md transition-all relative"
@@ -374,10 +374,10 @@ const TabletLayout8 = ({
                 </div>
 
                 {/* Center: Tools Container */}
-                <div className="absolute left-[58%] -translate-x-1/2 flex items-center gap-[1.2cqw] pointer-events-auto">
+                <div className="absolute left-[54%] -translate-x-1/2 flex items-center gap-[0.9cqw] pointer-events-auto">
                     
                     {/* Block 1: Navigation & Media */}
-                    <div className="flex items-center gap-[1.2cqw]">
+                    <div className="flex items-center gap-[0.9cqw]">
                         {(settings?.navigation?.tableOfContents ?? true) && (
                             <ToolbarBtn 
                                 id="layout8-tablet-toc-btn"
@@ -450,7 +450,7 @@ const TabletLayout8 = ({
 
                     {/* Block 2: Zoom */}
                     {(settings?.viewing?.zoom ?? settings?.toolbar?.zoom ?? true) && (
-                        <div className="flex items-center gap-[1.2cqw]">
+                        <div className="flex items-center gap-[0.9cqw]">
                             <ToolbarBtn 
                                 icon="ph:magnifying-glass-minus-bold" 
                                 label="Zoom Out"
@@ -495,7 +495,7 @@ const TabletLayout8 = ({
                     )}
 
                     {/* Block 3: Actions */}
-                    <div className="flex items-center gap-[1.2cqw]">
+                    <div className="flex items-center gap-[0.9cqw]">
 
                         {(settings?.interaction?.share ?? settings?.shareExport?.share ?? true) && (
                             <ToolbarBtn 

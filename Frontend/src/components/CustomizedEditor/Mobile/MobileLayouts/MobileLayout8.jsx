@@ -10,6 +10,7 @@ import Sound from '../../popups/Sound';
 import Export from '../../popups/Export';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
+import BrandLogo from '../../common/BrandLogo';
 
 const getLayoutColor = (id, defaultColor) => {
     return `var(--${id}, ${defaultColor})`;
@@ -17,6 +18,10 @@ const getLayoutColor = (id, defaultColor) => {
 
 const getLayoutColorRgba = (id, defaultRgb, defaultOpacity) => {
     return `rgba(var(--${id}-rgb, ${defaultRgb}), var(--${id}-opacity, ${defaultOpacity}))`;
+};
+
+const getLayoutColorAlpha = (id, defaultRgb, alpha) => {
+    return `rgba(var(--${id}-rgb, ${defaultRgb}), ${alpha})`;
 };
 
 const PageThumbnail = React.memo(({ html, index, scale = 0.15 }) => {
@@ -75,69 +80,71 @@ const MenuBtn = ({ icon, label, onClick }) => (
     </button>
 );
 
-const MobileLayout8 = ({
-    children,
-    settings,
-    bookName,
-    activeLayout,
-    searchQuery,
-    setSearchQuery,
-    handleQuickSearch,
-    logoSettings,
-    onPageClick,
-    currentPage,
-    pages = [],
-    bookRef,
-    showBookmarkMenu,
-    setShowBookmarkMenu,
-    showMoreMenu,
-    setShowMoreMenu,
-    showThumbnailBar,
-    setShowThumbnailBar,
-    showTOC,
-    setShowTOC,
-    setShowAddNotesPopup,
-    showAddNotesPopup,
-    onAddNote,
-    setShowAddBookmarkPopup,
-    showAddBookmarkPopup,
-    onAddBookmark,
-    bookmarkSettings,
-    setShowNotesViewer,
-    showNotesViewer,
-    notes,
-    setShowViewBookmarkPopup,
-    showViewBookmarkPopup,
-    bookmarks,
-    onDeleteBookmark,
-    onUpdateBookmark,
-    setShowProfilePopup,
-    showProfilePopup,
-    profileSettings,
-    isAutoFlipping,
-    setIsPlaying,
-    handleFullScreen,
-    handleShare,
-    handleDownload,
-    showSoundPopup,
-    setShowSoundPopup,
-    otherSetupSettings,
-    onUpdateOtherSetup,
-    isMuted,
-    setIsMuted,
-    isFlipMuted,
-    setIsFlipMuted,
-    flipTrigger,
-    showExportPopup,
-    setShowExportPopup,
-    showSharePopup,
-    setShowSharePopup,
-    isLandscape,
-    offset = 0,
-    showNotesMenu,
-    setShowNotesMenu,
-    layoutColors
-}) => {
+const MobileLayout8 = (props) => {
+    const {
+        children,
+        settings,
+        bookName,
+        activeLayout,
+        searchQuery,
+        setSearchQuery,
+        handleQuickSearch,
+        logoSettings,
+        onPageClick,
+        currentPage,
+        pages = [],
+        bookRef,
+        showBookmarkMenu,
+        setShowBookmarkMenu,
+        showMoreMenu,
+        setShowMoreMenu,
+        showThumbnailBar,
+        setShowThumbnailBar,
+        showTOC,
+        setShowTOC,
+        setShowAddNotesPopup,
+        showAddNotesPopup,
+        onAddNote,
+        setShowAddBookmarkPopup,
+        showAddBookmarkPopup,
+        onAddBookmark,
+        bookmarkSettings,
+        setShowNotesViewer,
+        showNotesViewer,
+        notes,
+        setShowViewBookmarkPopup,
+        showViewBookmarkPopup,
+        bookmarks,
+        onDeleteBookmark,
+        onUpdateBookmark,
+        setShowProfilePopup,
+        showProfilePopup,
+        profileSettings,
+        isAutoFlipping,
+        setIsPlaying,
+        handleFullScreen,
+        handleShare,
+        handleDownload,
+        showSoundPopup,
+        setShowSoundPopup,
+        otherSetupSettings,
+        onUpdateOtherSetup,
+        isMuted,
+        setIsMuted,
+        isFlipMuted,
+        setIsFlipMuted,
+        flipTrigger,
+        showExportPopup,
+        setShowExportPopup,
+        showSharePopup,
+        setShowSharePopup,
+        isLandscape,
+        offset = 0,
+        showNotesMenu,
+        setShowNotesMenu,
+        layoutColors,
+        tocSettings
+    } = props;
     const [localSearchQuery, setLocalSearchQuery] = useState(searchQuery || '');
     const [recommendations, setRecommendations] = useState([]);
     const [showSuggestions, setShowSuggestions] = useState(false);
@@ -292,7 +299,33 @@ const MobileLayout8 = ({
                                             }
                                         }
 
-                                        return (
+                                        const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
+    const textFont = settings?.toolbar?.textProperties?.font || 'inherit';
+
+    const visibleToolbarButtons = useMemo(() => {
+        const list = [];
+        if (settings?.navigation?.tableOfContents !== false) {
+            list.push({ id: 'toc', label: 'TOC', icon: 'mdi:table-of-contents', action: (e) => { e.stopPropagation(); setShowTOC(!showTOC); } });
+        }
+        if (settings?.navigation?.pageThumbnails !== false) {
+            list.push({ id: 'grid', label: 'Thumbnails', icon: 'ep:menu', action: (e) => { e.stopPropagation(); setShowThumbnailBar(!showThumbnailBar); } });
+        }
+        if (settings?.interaction?.gallery !== false) {
+            list.push({ id: 'image', label: 'Gallery', icon: 'clarity:image-gallery-solid', action: (e) => { e.stopPropagation(); if (props.setShowGalleryPopup) props.setShowGalleryPopup(true); } });
+        }
+        if (settings?.media?.backgroundAudio !== false && settings?.media?.audio !== false) {
+            list.push({ id: 'music', label: 'Sound', icon: 'solar:music-notes-bold', action: (e) => { e.stopPropagation(); if (setShowSoundPopup) setShowSoundPopup(prev => !prev); } });
+        }
+        if (settings?.shareExport?.share !== false) {
+            list.push({ id: 'share', label: 'Share', icon: 'mage:share-fill', action: (e) => { e.stopPropagation(); if (setShowSharePopup) setShowSharePopup(true); else if (handleShare) handleShare(); } });
+        }
+        if (settings?.shareExport?.download !== false) {
+            list.push({ id: 'download', label: 'Download', icon: 'meteor-icons:download', action: (e) => { e.stopPropagation(); if (setShowExportPopup) setShowExportPopup(true); else if (handleDownload) handleDownload(); } });
+        }
+        return list;
+    }, [settings, showTOC, showThumbnailBar, setShowSoundPopup, setShowSharePopup, setShowExportPopup, handleShare, handleDownload, props.setShowGalleryPopup]);
+
+    return (
                                             <div
                                                 key={idx}
                                                 data-index={idx}
@@ -339,7 +372,11 @@ const MobileLayout8 = ({
                                     <MenuBtn icon="solar:music-notes-bold" label="BG Music" onClick={() => { setShowSoundPopup(true); setShowMoreMenu(false); }} />
                                 )}
                                 <div className="h-[1px] bg-white/10 my-1 mx-2" />
-                                <MenuBtn icon="mage:share-fill" label="Share" onClick={() => { handleShare(); setShowMoreMenu(false); }} />
+                                <MenuBtn icon="mage:share-fill" label="Share" onClick={() => {
+                                    setShowMoreMenu(false);
+                                    if (setShowSharePopup) setShowSharePopup(true);
+                                    else if (handleShare) handleShare();
+                                }} />
                                 <MenuBtn icon="meteor-icons:download" label="Download" onClick={() => { handleDownload(); setShowMoreMenu(false); }} />
                                 <MenuBtn icon="lucide:fullscreen" label="Fullscreen View" onClick={() => { handleFullScreen(); setShowMoreMenu(false); }} />
                             </div>
@@ -607,8 +644,41 @@ const MobileLayout8 = ({
         );
     }
 
+    const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
+    const textFont = settings?.toolbar?.textProperties?.font || 'inherit';
+
+    const showFirstLast = settings?.navigation?.startEndNav !== false && settings?.navigation?.firstLastButtons !== false && settings?.navigation?.firstLastPageButtons !== false;
+    const showNextPrev = settings?.navigation?.nextPrevButtons !== false;
+    const showPageQuickAccess = settings?.navigation?.pageQuickAccess !== false;
+    const showSearch = settings?.interaction?.search !== false;
+    const showFullscreen = settings?.viewing?.fullScreen !== false;
+
+    const visibleToolbarButtons = useMemo(() => {
+        const list = [];
+        if (settings?.navigation?.tableOfContents !== false) {
+            list.push({ id: 'toc', label: 'TOC', icon: 'mdi:table-of-contents', action: (e) => { e.stopPropagation(); setShowTOC(!showTOC); } });
+        }
+        if (settings?.navigation?.pageThumbnails !== false) {
+            list.push({ id: 'grid', label: 'Thumbnails', icon: 'ep:menu', action: (e) => { e.stopPropagation(); setShowThumbnailBar(!showThumbnailBar); } });
+        }
+        if (settings?.interaction?.gallery !== false) {
+            list.push({ id: 'image', label: 'Gallery', icon: 'clarity:image-gallery-solid', action: (e) => { e.stopPropagation(); if (props.setShowGalleryPopup) props.setShowGalleryPopup(true); } });
+        }
+        if (settings?.media?.backgroundAudio !== false && settings?.media?.audio !== false) {
+            list.push({ id: 'music', label: 'Sound', icon: 'solar:music-notes-bold', action: (e) => { e.stopPropagation(); if (setShowSoundPopup) setShowSoundPopup(prev => !prev); } });
+        }
+        if (settings?.shareExport?.share !== false) {
+            list.push({ id: 'share', label: 'Share', icon: 'mage:share-fill', action: (e) => { e.stopPropagation(); if (setShowSharePopup) setShowSharePopup(true); else if (handleShare) handleShare(); } });
+        }
+        if (settings?.shareExport?.download !== false) {
+            list.push({ id: 'download', label: 'Download', icon: 'meteor-icons:download', action: (e) => { e.stopPropagation(); if (setShowExportPopup) setShowExportPopup(true); else if (handleDownload) handleDownload(); } });
+        }
+        return list;
+    }, [settings, showTOC, showThumbnailBar, setShowSoundPopup, setShowSharePopup, setShowExportPopup, handleShare, handleDownload, props.setShowGalleryPopup]);
+
     return (
-        <div className="flex flex-col h-full w-full overflow-hidden select-none relative" style={{ backgroundColor: '#ECECF0' }}>
+        <div className="flex flex-col h-full w-full overflow-hidden select-none relative bg-transparent">
+            <div className="absolute inset-0 z-0 pointer-events-none" style={props.backgroundStyle} />
             {/* Notch Area */}
             {!isPhysicalMobile && <div className="shrink-0 h-10 z-50 bg-[#1e1e24]" />}
 
@@ -616,125 +686,139 @@ const MobileLayout8 = ({
             <header className="px-5 pt-4 pb-2 flex items-center justify-between gap-3 relative" style={{ zIndex: showSuggestions && recommendations.length > 0 ? 3000 : 50 }}>
                 {showSuggestions && recommendations.length > 0 && <div className="fixed inset-0 z-[15] bg-transparent" onClick={() => setShowSuggestions(false)} />}
 
-                <div className="relative" style={{ zIndex: showSuggestions && recommendations.length > 0 ? 20 : 'auto', width: '60%' }}>
-                    {/* Colored Dropdown Background */}
-                    <AnimatePresence>
-                        {showSuggestions && recommendations.length > 0 && (
-                            <motion.div
-                                initial={{ opacity: 0, y: -5 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                exit={{ opacity: 0, y: -5 }}
-                                className="absolute left-0 z-0 shadow-xl flex flex-col w-full top-[16px]"
-                                style={{
-                                    backgroundColor: layoutColors?.primary || '#575C9C',
-                                    borderBottomLeftRadius: '12px',
-                                    borderBottomRightRadius: '12px',
-                                    paddingBottom: '5px'
+                {showSearch ? (
+                    <div className="relative" style={{ zIndex: showSuggestions && recommendations.length > 0 ? 20 : 'auto', width: '60%' }}>
+                        {/* Colored Dropdown Background */}
+                        <AnimatePresence>
+                            {showSuggestions && recommendations.length > 0 && (
+                                <motion.div
+                                    initial={{ opacity: 0, y: -5 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, y: -5 }}
+                                    className="absolute left-0 z-0 shadow-xl flex flex-col w-full top-[16px]"
+                                    style={{
+                                        backgroundColor: layoutColors?.primary || '#575C9C',
+                                        borderBottomLeftRadius: '12px',
+                                        borderBottomRightRadius: '12px',
+                                        paddingBottom: '5px'
+                                    }}
+                                >
+                                    {/* Spacer to push suggestions below the input */}
+                                    <div className="h-[16px] shrink-0" />
+
+                                    {/* Suggestions White Box */}
+                                    <div className="mx-1.5 mt-1.5 bg-white flex flex-col py-0.5 overflow-hidden" style={{ borderRadius: '8px' }}>
+                                        {recommendations.map((rec, idx) => (
+                                            <button
+                                                key={idx}
+                                                className="flex items-center justify-between px-3 py-1 hover:bg-gray-50 transition-colors"
+                                                style={{ color: layoutColors?.primary || '#575C9C' }}
+                                                onClick={() => {
+                                                    onPageClick(rec.pageNumber - 1);
+                                                    setRecommendations([]);
+                                                    setShowSuggestions(false);
+                                                    setLocalSearchQuery(rec.word);
+                                                }}
+                                            >
+                                                <span className="text-[11px] font-semibold">{rec.word}</span>
+                                                <span className="text-[9px] opacity-60 font-bold">{rec.pageNumber.toString().padStart(2, '0')}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
+
+                        {/* Search Input */}
+                        <div
+                            className="relative z-10 bg-white rounded-full px-4 py-2 flex items-center gap-2 shadow-sm"
+                            style={{ border: showSuggestions && recommendations.length > 0 ? 'none' : '1px solid #E0E0E0' }}
+                        >
+                            <Icon icon="ph:magnifying-glass-bold" className="w-4 h-4 opacity-70" style={{ color: getLayoutColor('toolbar-bg', '#555555') }} />
+                            <input
+                                type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
+                                placeholder="Quick Search..."
+                                className="bg-transparent text-[12px] outline-none w-full font-semibold"
+                                style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
+                                value={localSearchQuery}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setLocalSearchQuery(val);
+                                    setShowSuggestions(true);
+                                    if (val.length >= 1) {
+                                        const results = [];
+                                        const lowerQuery = val.toLowerCase();
+                                        pages.forEach((page, index) => {
+                                            const text = (page.html || page.content || '').replace(/<[^>]*>/g, ' ');
+                                            const words = text.split(/\s+/);
+                                            const pageMatches = new Set();
+                                            words.forEach(word => {
+                                                const cleanWord = word.replace(/[^a-zA-Z0-9]/g, '');
+                                                if (cleanWord.length > 2 && cleanWord.toLowerCase().startsWith(lowerQuery)) {
+                                                    pageMatches.add(cleanWord);
+                                                }
+                                            });
+                                            pageMatches.forEach(word => {
+                                                results.push({ word, pageNumber: index + 1 });
+                                            });
+                                        });
+                                        setRecommendations(results.slice(0, 6));
+                                    } else {
+                                        setRecommendations([]);
+                                    }
                                 }}
-                            >
-                                {/* Spacer to push suggestions below the input */}
-                                <div className="h-[16px] shrink-0" />
-
-                                {/* Suggestions White Box */}
-                                <div className="mx-1.5 mt-1.5 bg-white flex flex-col py-0.5 overflow-hidden" style={{ borderRadius: '8px' }}>
-                                    {recommendations.map((rec, idx) => (
-                                        <button
-                                            key={idx}
-                                            className="flex items-center justify-between px-3 py-1 hover:bg-gray-50 transition-colors"
-                                            style={{ color: layoutColors?.primary || '#575C9C' }}
-                                            onClick={() => {
-                                                onPageClick(rec.pageNumber - 1);
-                                                setRecommendations([]);
-                                                setShowSuggestions(false);
-                                                setLocalSearchQuery(rec.word);
-                                            }}
-                                        >
-                                            <span className="text-[11px] font-semibold">{rec.word}</span>
-                                            <span className="text-[9px] opacity-60 font-bold">{rec.pageNumber.toString().padStart(2, '0')}</span>
-                                        </button>
-                                    ))}
-                                </div>
-                            </motion.div>
-                        )}
-                    </AnimatePresence>
-
-                    {/* Search Input */}
-                    <div
-                        className="relative z-10 bg-white rounded-full px-4 py-2 flex items-center gap-2 shadow-sm"
-                        style={{ border: showSuggestions && recommendations.length > 0 ? 'none' : '1px solid #E0E0E0' }}
-                    >
-                        <Icon icon="ph:magnifying-glass-bold" className="w-4 h-4 opacity-70" style={{ color: getLayoutColor('toolbar-bg', '#555555') }} />
-                        <input
-                            type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
-                            placeholder="Quick Search..."
-                            className="bg-transparent text-[12px] outline-none w-full font-semibold"
-                            style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
-                            value={localSearchQuery}
-                            onChange={(e) => {
-                                const val = e.target.value;
-                                setLocalSearchQuery(val);
-                                setShowSuggestions(true);
-                                if (val.length >= 1) {
-                                    const results = [];
-                                    const lowerQuery = val.toLowerCase();
-                                    pages.forEach((page, index) => {
-                                        const text = (page.html || page.content || '').replace(/<[^>]*>/g, ' ');
-                                        const words = text.split(/\s+/);
-                                        const pageMatches = new Set();
-                                        words.forEach(word => {
-                                            const cleanWord = word.replace(/[^a-zA-Z0-9]/g, '');
-                                            if (cleanWord.length > 2 && cleanWord.toLowerCase().startsWith(lowerQuery)) {
-                                                pageMatches.add(cleanWord);
-                                            }
-                                        });
-                                        pageMatches.forEach(word => {
-                                            results.push({ word, pageNumber: index + 1 });
-                                        });
-                                    });
-                                    setRecommendations(results.slice(0, 6));
-                                } else {
-                                    setRecommendations([]);
-                                }
-                            }}
-                            onFocus={() => { if (recommendations.length > 0) setShowSuggestions(true); }}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                    setSearchQuery(localSearchQuery);
-                                    handleQuickSearch(localSearchQuery);
-                                    setRecommendations([]);
-                                    setShowSuggestions(false);
-                                }
-                            }}
-                        />
+                                onFocus={() => { if (recommendations.length > 0) setShowSuggestions(true); }}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                        setSearchQuery(localSearchQuery);
+                                        handleQuickSearch(localSearchQuery);
+                                        setRecommendations([]);
+                                        setShowSuggestions(false);
+                                    }
+                                }}
+                            />
+                        </div>
                     </div>
-                </div>
+                ) : <div className="flex-1" />}
 
+                {/* Right: Brand Logo */}
+                <div className="flex items-center justify-end pointer-events-auto">
+                    <BrandLogo
+                        logoSettings={logoSettings}
+                        settings={settings}
+                        isTablet={true}
+                        theme="gray"
+                    />
+                </div>
             </header>
 
-            {/* Toolbar: 8 Circular Icons */}
-            <div className="px-5 py-2 flex justify-between items-center relative z-[2200] bg-transparent">
-                {[
-                    { id: 'toc', label: 'TOC', icon: 'mdi:table-of-contents', action: (e) => { e.stopPropagation(); setShowTOC(!showTOC); } },
-                    { id: 'grid', label: 'Thumbnails', icon: 'ep:menu', action: (e) => { e.stopPropagation(); setShowThumbnailBar(!showThumbnailBar); } },
-                    { id: 'image', label: 'Gallery', icon: 'clarity:image-gallery-solid', action: (e) => { e.stopPropagation(); } },
-                    { id: 'music', label: 'Sound', icon: 'solar:music-notes-bold', action: (e) => { e.stopPropagation(); setShowSoundPopup(!showSoundPopup); } },
-                    { id: 'share', label: 'Share', icon: 'mage:share-fill', action: (e) => { e.stopPropagation(); handleShare(); } },
-                    { id: 'download', label: 'Download', icon: 'meteor-icons:download', action: (e) => { e.stopPropagation(); handleDownload(); } },
-                ].map((btn, i) => {
-                    const isActive = (btn.id === 'grid' && showThumbnailBar) || (btn.id === 'toc' && showTOC) || (btn.id === 'search' && showTopNotesOptions) || (btn.id === 'music' && showSoundPopup) || (btn.id === 'profile' && showProfilePopup);
+            {/* Toolbar: Circular Icons */}
+            <div className="px-5 py-2 flex justify-between items-center relative z-[3100] bg-transparent">
+                {visibleToolbarButtons.map((btn, i) => {
+                    const isActive = (btn.id === 'grid' && showThumbnailBar) || (btn.id === 'toc' && showTOC) || (btn.id === 'search' && showTopNotesOptions) || (btn.id === 'music' && (showSoundPopup || props.showSoundPopup)) || (btn.id === 'share' && (showSharePopup || props.showSharePopup)) || (btn.id === 'download' && (showExportPopup || props.showExportPopup)) || (btn.id === 'profile' && showProfilePopup);
+
                     return (
-                        <div key={i} className="relative group flex items-center justify-center">
+                        <div key={i} className="relative group flex flex-col items-center justify-center gap-1">
                             <button
+                                id={btn.id === 'toc' ? "mobile-layout8-toc-btn" : undefined}
                                 onClick={btn.action}
                                 className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-95 transition-all shadow-md`}
                                 style={{
-                                    backgroundColor: isActive ? getLayoutColor('toolbar-text-main', '#FFFFFF') : getLayoutColor('toolbar-bg', '#555555'),
+                                    backgroundColor: isActive ? '#FFFFFF' : getLayoutColor('toolbar-bg', '#555555'),
                                     color: isActive ? getLayoutColor('toolbar-bg', '#555555') : getLayoutColor('toolbar-text-main', '#FFFFFF')
                                 }}
                             >
                                 <Icon icon={btn.icon} className="w-[1.1rem] h-[1.1rem]" />
                             </button>
-                            {btn.label && (
+                            {addTextBelowIcons && btn.label && (
+                                <span
+                                    className="text-[9px] font-semibold leading-tight text-center whitespace-nowrap transition-opacity opacity-100"
+                                    style={{ color: getLayoutColor('toolbar-bg', '#555555'), fontFamily: textFont }}
+                                >
+                                    {btn.label}
+                                </span>
+                            )}
+                            {!addTextBelowIcons && btn.label && (
                                 <div
                                     className="absolute top-[calc(100%+6px)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]"
                                     style={{
@@ -767,11 +851,13 @@ const MobileLayout8 = ({
                 <span className="text-[13px] font-bold opacity-80 truncate max-w-[60%]" style={{ color: getLayoutColor('toolbar-bg', '#555555') }}>
                     {/* bookName hidden */}
                 </span>
-                <div className="flex items-center gap-1.5 bg-white/60 rounded-full px-2 py-0.5 border border-[#E0E0E0]" style={{ color: getLayoutColor('toolbar-bg', '#555555') }}>
-                    <Icon icon="ph:magnifying-glass-plus-bold" className="w-3.5 h-3.5" />
-                    <span className="text-[10px] font-bold">50%</span>
-                    <button className="text-[9px] font-bold border rounded-full px-1.5 leading-tight py-0.5 ml-0.5 hover:opacity-80 transition-opacity" style={{ borderColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-bg', '#555555') }}>Reset</button>
-                </div>
+                {settings?.viewing?.zoom !== false && (
+                    <div className="flex items-center gap-1.5 bg-white/60 rounded-full px-2 py-0.5 border border-[#E0E0E0]" style={{ color: getLayoutColor('toolbar-bg', '#555555') }}>
+                        <Icon icon="ph:magnifying-glass-plus-bold" className="w-3.5 h-3.5" />
+                        <span className="text-[10px] font-bold">50%</span>
+                        <button className="text-[9px] font-bold border rounded-full px-1.5 leading-tight py-0.5 ml-0.5 hover:opacity-80 transition-opacity" style={{ borderColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-bg', '#555555') }}>Reset</button>
+                    </div>
+                )}
             </div>
 
             {/* Main Area: Flipbook */}
@@ -784,55 +870,65 @@ const MobileLayout8 = ({
             </div>
 
             {/* Footer: Navigation Controls */}
-            <footer className="px-5 pt-4 pb-8 flex items-center justify-between relative z-[2001]">
-                <div className="w-8 h-8" />
+            <footer className="px-5 pt-4 pb-8 flex items-center justify-center gap-2 relative z-[2001]">
+                {showFirstLast && (
+                    <button
+                        onClick={() => onPageClick(0)}
+                        className="w-8 h-8 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
+                        style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                    >
+                        <Icon icon="ph:skip-back-bold" className="w-[1.1rem] h-[1.1rem]" />
+                    </button>
+                )}
 
-                <button
-                    onClick={() => onPageClick(0)}
-                    className="w-8 h-8 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
-                    style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
-                >
-                    <Icon icon="ph:skip-back-bold" className="w-[1.1rem] h-[1.1rem]" />
-                </button>
-
-                <button
-                    onClick={() => onPageClick(Math.max(0, currentPage - 1))}
-                    className="w-8 h-8 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
-                    style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
-                >
-                    <Icon icon="ph:caret-left-bold" className="w-[1.1rem] h-[1.1rem]" />
-                </button>
+                {showNextPrev && (
+                    <button
+                        onClick={() => onPageClick(Math.max(0, currentPage - 1))}
+                        className="w-8 h-8 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
+                        style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                    >
+                        <Icon icon="ph:caret-left-bold" className="w-[1.1rem] h-[1.1rem]" />
+                    </button>
+                )}
 
                 {/* Page Number Pill */}
-                <div className="bg-white rounded-full px-4 py-1.5 border border-[#E0E0E0] shadow-md flex items-center justify-center min-w-[100px]">
-                    <span className="text-[11px] font-bold whitespace-nowrap" style={{ color: getLayoutColor('toolbar-bg', '#555555') }}>
-                        Page - {currentPage + 1} / {pages.length}
-                    </span>
-                </div>
+                {showPageQuickAccess && (
+                    <div className="bg-white rounded-full px-4 py-1.5 border border-[#E0E0E0] shadow-md flex items-center justify-center min-w-[100px]">
+                        <span className="text-[11px] font-bold whitespace-nowrap" style={{ color: getLayoutColor('toolbar-bg', '#555555') }}>
+                            Page - {currentPage + 1} / {pages.length}
+                        </span>
+                    </div>
+                )}
 
-                <button
-                    onClick={() => onPageClick(Math.min(pages.length - 1, currentPage + 1))}
-                    className="w-8 h-8 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
-                    style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
-                >
-                    <Icon icon="ph:caret-right-bold" className="w-[1.1rem] h-[1.1rem]" />
-                </button>
+                {showNextPrev && (
+                    <button
+                        onClick={() => onPageClick(Math.min(pages.length - 1, currentPage + 1))}
+                        className="w-8 h-8 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
+                        style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                    >
+                        <Icon icon="ph:caret-right-bold" className="w-[1.1rem] h-[1.1rem]" />
+                    </button>
+                )}
 
-                <button
-                    onClick={() => onPageClick(pages.length - 1)}
-                    className="w-8 h-8 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
-                    style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
-                >
-                    <Icon icon="ph:skip-forward-bold" className="w-[1.1rem] h-[1.1rem]" />
-                </button>
+                {showFirstLast && (
+                    <button
+                        onClick={() => onPageClick(pages.length - 1)}
+                        className="w-8 h-8 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
+                        style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                    >
+                        <Icon icon="ph:skip-forward-bold" className="w-[1.1rem] h-[1.1rem]" />
+                    </button>
+                )}
 
-                <button
-                    onClick={handleFullScreen}
-                    className="w-8 h-8 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
-                    style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
-                >
-                    <Icon icon="lucide:fullscreen" className="w-[1.1rem] h-[1.1rem]" />
-                </button>
+                {showFullscreen && (
+                    <button
+                        onClick={handleFullScreen}
+                        className="w-8 h-8 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
+                        style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                    >
+                        <Icon icon="lucide:fullscreen" className="w-[1.1rem] h-[1.1rem]" />
+                    </button>
+                )}
             </footer>
 
             {/* Popups and Overlays */}
@@ -840,8 +936,10 @@ const MobileLayout8 = ({
                 {showTOC && (
                     <TableOfContentsPopup
                         onClose={() => setShowTOC(false)}
-                        settings={settings?.tocSettings}
+                        contents={props.tocSettings?.content || settings?.tocSettings?.content || settings?.toc?.content || []}
+                        settings={props.tocSettings || settings?.tocSettings || settings?.toc || props.settings?.toc}
                         activeLayout={8}
+                        layoutColors={props.layoutColors}
                         isMobile={true}
                         onNavigate={(pageIndex) => {
                             onPageClick(pageIndex);
@@ -850,88 +948,7 @@ const MobileLayout8 = ({
                     />
                 )}
 
-                {showSoundPopup && (
-                    <div key="portrait-sound-container" className="absolute inset-0 z-[2000] pointer-events-none">
-                        <motion.div
-                            key="sound-overlay"
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            className="absolute inset-0 z-[100] bg-black/10 pointer-events-auto"
-                            onClick={() => setShowSoundPopup(false)}
-                        />
-                        <motion.div
-                            key="sound-panel"
-                            initial={{ opacity: 0, scale: 0.95, y: -20 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.95, y: -20 }}
-                            className="absolute top-[105px] left-[100px] z-[110] pointer-events-auto"
-                            style={{ width: '130px' }}
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            <div className="relative w-full" style={{ aspectRatio: '250/270' }}>
-                                {/* Unified SVG Background */}
-                                <div className="absolute inset-0 z-0 pointer-events-none">
-                                    <svg width="100%" height="100%" viewBox="0 0 260 270" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
-                                        <path
-                                            d="M0 115 C0 90.16 20.16 70 45 70 H145 C160 70 165 60 165 40 V30 C165 10 188.75 0 212.5 0 C236.25 0 260 10 260 30 V225 C260 249.84 240 270 215 270 H45 C20.16 270 0 249.84 0 225 V115 Z"
-                                            fill="rgba(87, 92, 156, 0.6)"
-                                            stroke="rgba(255,255,255,0.1)"
-                                            strokeWidth="1.5"
-                                        />
-                                    </svg>
-                                </div>
 
-                                {/* Popup Body Content */}
-                                <div className="w-full h-full relative z-10 flex flex-col gap-3 justify-center pt-10 px-3">
-                                    <div className="flex items-center gap-2 mb-1">
-                                        <h2 className="text-[11px] font-bold whitespace-nowrap text-white">Sound</h2>
-                                        <div className="h-[1px] flex-1 mt-0.5 bg-white/20" />
-                                    </div>
-                                    {/* Flip */}
-                                    {otherSetupSettings?.sound?.flipSoundEnabled !== false && (
-                                    <div className="flex items-center gap-2">
-                                        <button
-                                            className={`flex-shrink-0 w-7 h-7 flex items-center justify-center transition-all duration-300 rounded-full ${otherSetupSettings?.sound?.flipSoundEnabled !== false ? (!isFlipMuted ? 'bg-[#575C9C] shadow-inner' : 'bg-white/20 cursor-pointer border border-white/20 hover:bg-white/30') : 'bg-white/10 cursor-not-allowed opacity-50'}`}
-                                            onClick={(e) => { e.stopPropagation(); if (otherSetupSettings?.sound?.flipSoundEnabled !== false) setIsFlipMuted(!isFlipMuted); }}
-                                        >
-                                            <Icon icon="mingcute:volume-line" className="w-4 h-4" style={{ color: '#FFFFFF', opacity: !isFlipMuted ? 1 : 0.5 }} />
-                                        </button>
-                                        <div className="flex-1 h-1 rounded-full relative overflow-hidden bg-white/20">
-                                            <div className="absolute inset-0 transition-all duration-500 rounded-full bg-white" style={{ width: otherSetupSettings?.sound?.flipSoundEnabled !== false ? (!isFlipMuted ? '60%' : '15%') : '0%' }} />
-                                        </div>
-                                    </div>
-                                    )}
-
-                                    {/* BG */}
-                                    {otherSetupSettings?.sound?.bgSoundEnabled === true && (
-                                    <div className="flex items-center gap-2">
-                                        <button
-                                            className={`flex-shrink-0 w-7 h-7 flex items-center justify-center transition-all duration-300 rounded-full ${otherSetupSettings?.sound?.bgSoundEnabled === true ? (!isMuted ? 'bg-[#575C9C] shadow-inner' : 'bg-white/20 cursor-pointer border border-white/20 hover:bg-white/30') : 'bg-white/10 cursor-not-allowed opacity-50'}`}
-                                            onClick={(e) => { e.stopPropagation(); if (otherSetupSettings?.sound?.bgSoundEnabled === true) setIsMuted(!isMuted); }}
-                                        >
-                                            <svg
-                                                width="100%"
-                                                height="100%"
-                                                viewBox="0 0 21 23"
-                                                fill="none"
-                                                xmlns="http://www.w3.org/2000/svg"
-                                                className="w-3.5 h-3.5"
-                                                style={{ color: '#FFFFFF', opacity: !isMuted ? 1 : 0.5 }}
-                                            >
-                                                <path d="M9.42375 1.0422C9.48521 1.31201 9.43634 1.59503 9.28788 1.82905C9.13942 2.06306 8.90352 2.22891 8.63205 2.29014C6.88603 2.68576 5.31295 3.62554 4.14236 4.97234C2.97178 6.31914 2.26497 8.00246 2.12508 9.77664C1.98519 11.5508 2.41954 13.323 3.36475 14.8345C4.30996 16.3461 5.71655 17.5179 7.37925 18.1789C9.04195 18.84 10.8737 18.9556 12.6072 18.5091C14.3408 18.0625 15.8853 17.0771 17.0155 15.6966C18.1456 14.3161 18.8022 12.6128 18.8894 10.8353C18.9767 9.0578 18.49 7.29911 17.5003 5.81589C17.424 5.70175 17.3711 5.57379 17.3445 5.43931C17.318 5.30483 17.3183 5.16647 17.3456 5.03213C17.4006 4.76082 17.5618 4.52235 17.7938 4.36917C18.0258 4.216 18.3095 4.16068 18.5825 4.21537C18.7177 4.24245 18.8462 4.29573 18.9607 4.37216C19.0751 4.44858 19.1733 4.54667 19.2496 4.66081C20.3938 6.37018 21.0029 8.37801 21 10.431C21 16.1938 16.2991 20.8653 10.5 20.8653C4.70085 20.8653 0 16.1938 0 10.431C0 5.46425 3.49125 1.30931 8.16795 0.255449C8.43946 0.194368 8.72426 0.242931 8.95975 0.390462C9.19524 0.537994 9.36213 0.772418 9.42375 1.0422ZM11.55 1.05472C11.5499 0.898191 11.5848 0.743603 11.6523 0.602183C11.7198 0.460763 11.8182 0.336062 11.9403 0.237141C12.0623 0.138219 12.2051 0.06756 12.358 0.0302978C12.511 -0.00696441 12.6704 -0.00989448 12.8247 0.0217206L12.9454 0.0540671L16.0818 1.09332C16.3366 1.177 16.5495 1.35445 16.6767 1.58923C16.804 1.82401 16.836 2.0983 16.7661 2.35577C16.6962 2.61324 16.5298 2.83435 16.301 2.9737C16.0722 3.11304 15.7984 3.16005 15.5358 3.10506L15.4182 3.07375L13.65 2.48735V10.431C13.6497 11.0865 13.4423 11.7254 13.057 12.2576C12.6718 12.7897 12.1282 13.1882 11.5028 13.3969C10.8775 13.6056 10.202 13.614 9.57161 13.4208C8.94125 13.2275 8.38782 12.8426 7.98941 12.3201C7.59099 11.7976 7.36769 11.164 7.351 10.5087C7.33432 9.85337 7.52508 9.20936 7.89639 8.66753C8.2677 8.1257 8.80082 7.71339 9.42055 7.48875C10.0403 7.2641 10.7153 7.23847 11.3505 7.41547L11.55 7.47807V1.05576V1.05472Z" fill="currentColor" />
-                                            </svg>
-                                        </button>
-                                        <div className="flex-1 h-1 rounded-full relative overflow-hidden bg-white/20">
-                                            <div className="absolute inset-0 transition-all duration-500 rounded-full bg-white" style={{ width: otherSetupSettings?.sound?.bgSoundEnabled === true ? (!isMuted ? '80%' : '15%') : '0%' }} />
-                                        </div>
-                                    </div>
-                                    )}
-                                </div>
-                            </div>
-                        </motion.div>
-                    </div>
-                )}
                 {showThumbnailBar && (
                     <div key="portrait-thumb-container" className="absolute inset-0 z-[2000] pointer-events-none">
                         <motion.div
@@ -951,23 +968,24 @@ const MobileLayout8 = ({
                             onClick={(e) => e.stopPropagation()}
                         >
                             {/* Connector Tab for Thumbnail Icon */}
-                            <div className="absolute top-[-38px] left-[9%] w-[82px] h-[42px] z-10 flex items-center justify-center">
+                            <div className="absolute top-[-38px] left-[12.4%] w-[82px] h-[42px] z-10 flex items-center justify-center">
                                 <svg width="100%" height="100%" viewBox="0 0 113 67" fill="none" xmlns="http://www.w3.org/2000/svg">
                                     <path
                                         d="M24.8182 33.0909C24.8182 14.8153 39.6335 0 57.9091 0C76.1847 0 91 14.8153 91 33.0909V41.7377C91.0109 60.2573 94.967 66.6391 113 67H0C18.7515 67 24.8182 52.7213 24.8182 41.7377V33.0909Z"
-                                        fill="rgba(87, 92, 156, 0.6)"
+                                        fill={getLayoutColorAlpha('dropdown-bg', '87, 92, 156', 0.6)}
                                     />
                                 </svg>
                             </div>
 
                             <div
                                 className="w-full h-[100px] rounded-[20px] flex items-center relative px-1 shadow-xl backdrop-blur-xl border border-white/30"
-                                style={{ backgroundColor: 'rgba(87, 92, 156, 0.6)' }}
+                                style={{ backgroundColor: getLayoutColorAlpha('dropdown-bg', '87, 92, 156', 0.6) }}
                             >
                                 {/* Left Arrow */}
                                 <button
                                     onClick={() => scrollRef.current?.scrollBy({ left: -200, behavior: 'smooth' })}
-                                    className="p-1.5 text-[#575C9C] hover:scale-110 transition-transform"
+                                    className="p-1.5 hover:scale-110 transition-transform"
+                                    style={{ color: getLayoutColor('toolbar-bg', '#575C9C') }}
                                 >
                                     <Icon icon="lucide:chevron-left" className="w-6 h-6 stroke-[3px]" />
                                 </button>
@@ -980,15 +998,42 @@ const MobileLayout8 = ({
                                 >
                                     {spreads.map((spread, idx) => {
                                         const isSelected = spread.indices.includes(currentPage);
-                                        return (
+                                        const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
+    const textFont = settings?.toolbar?.textProperties?.font || 'inherit';
+
+    const visibleToolbarButtons = useMemo(() => {
+        const list = [];
+        if (settings?.navigation?.tableOfContents !== false) {
+            list.push({ id: 'toc', label: 'TOC', icon: 'mdi:table-of-contents', action: (e) => { e.stopPropagation(); setShowTOC(!showTOC); } });
+        }
+        if (settings?.navigation?.pageThumbnails !== false) {
+            list.push({ id: 'grid', label: 'Thumbnails', icon: 'ep:menu', action: (e) => { e.stopPropagation(); setShowThumbnailBar(!showThumbnailBar); } });
+        }
+        if (settings?.interaction?.gallery !== false) {
+            list.push({ id: 'image', label: 'Gallery', icon: 'clarity:image-gallery-solid', action: (e) => { e.stopPropagation(); if (props.setShowGalleryPopup) props.setShowGalleryPopup(true); } });
+        }
+        if (settings?.media?.backgroundAudio !== false && settings?.media?.audio !== false) {
+            list.push({ id: 'music', label: 'Sound', icon: 'solar:music-notes-bold', action: (e) => { e.stopPropagation(); if (setShowSoundPopup) setShowSoundPopup(prev => !prev); } });
+        }
+        if (settings?.shareExport?.share !== false) {
+            list.push({ id: 'share', label: 'Share', icon: 'mage:share-fill', action: (e) => { e.stopPropagation(); if (setShowSharePopup) setShowSharePopup(true); else if (handleShare) handleShare(); } });
+        }
+        if (settings?.shareExport?.download !== false) {
+            list.push({ id: 'download', label: 'Download', icon: 'meteor-icons:download', action: (e) => { e.stopPropagation(); if (setShowExportPopup) setShowExportPopup(true); else if (handleDownload) handleDownload(); } });
+        }
+        return list;
+    }, [settings, showTOC, showThumbnailBar, setShowSoundPopup, setShowSharePopup, setShowExportPopup, handleShare, handleDownload, props.setShowGalleryPopup]);
+
+    return (
                                             <div
                                                 key={idx}
                                                 data-index={idx}
-                                                className={`thumbnail-item shrink-0 flex flex-col items-center gap-1.5 p-1 rounded-xl transition-all duration-300 ${isSelected ? 'bg-[#575C9C]/20 ring-1 ring-[#575C9C]/30 scale-105' : 'hover:bg-white/10'}`}
+                                                className={`thumbnail-item shrink-0 flex flex-col items-center gap-1.5 p-1 rounded-xl transition-all duration-300 ${isSelected ? 'ring-1 scale-105' : 'hover:bg-white/10'}`}
+                                                style={isSelected ? { backgroundColor: getLayoutColorAlpha('dropdown-bg', '87, 92, 156', 0.3), borderColor: getLayoutColor('dropdown-bg', '#575C9C') } : {}}
                                                 onClick={() => onPageClick(spread.indices[0])}
                                             >
                                                 <div className="bg-white rounded-lg overflow-hidden shadow-md flex gap-[1px]" style={{ width: '64px', height: '46px' }}>
-                                                    {spread.pages.map((page, pIdx) => (
+                                                    {spreads[idx]?.pages?.map((page, pIdx) => (
                                                         <div key={pIdx} className="flex-1 h-full overflow-hidden">
                                                             <PageThumbnail
                                                                 html={page.html || page.content}
@@ -998,7 +1043,7 @@ const MobileLayout8 = ({
                                                         </div>
                                                     ))}
                                                 </div>
-                                                <span className="text-[10px] font-bold text-[#575C9C] whitespace-nowrap opacity-90">
+                                                <span className="text-[10px] font-bold whitespace-nowrap opacity-90" style={{ color: getLayoutColor('toolbar-bg', '#575C9C') }}>
                                                     Page {spread.indices[0] + 1}{spread.indices.length > 1 ? `-${spread.indices[1] + 1}` : ''}
                                                 </span>
                                             </div>
@@ -1009,7 +1054,8 @@ const MobileLayout8 = ({
                                 {/* Right Arrow */}
                                 <button
                                     onClick={() => scrollRef.current?.scrollBy({ left: 200, behavior: 'smooth' })}
-                                    className="p-1.5 text-[#575C9C] hover:scale-110 transition-transform"
+                                    className="p-1.5 hover:scale-110 transition-transform"
+                                    style={{ color: getLayoutColor('toolbar-bg', '#575C9C') }}
                                 >
                                     <Icon icon="lucide:chevron-right" className="w-6 h-6 stroke-[3px]" />
                                 </button>
@@ -1084,7 +1130,33 @@ const MobileLayout8 = ({
                                                                     case 'youtube': icon = 'lucide:youtube'; bg = 'bg-[#FF0000]'; break;
                                                                     case 'website': icon = 'lucide:globe'; break;
                                                                 }
-                                                                return (
+                                                                const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
+    const textFont = settings?.toolbar?.textProperties?.font || 'inherit';
+
+    const visibleToolbarButtons = useMemo(() => {
+        const list = [];
+        if (settings?.navigation?.tableOfContents !== false) {
+            list.push({ id: 'toc', label: 'TOC', icon: 'mdi:table-of-contents', action: (e) => { e.stopPropagation(); setShowTOC(!showTOC); } });
+        }
+        if (settings?.navigation?.pageThumbnails !== false) {
+            list.push({ id: 'grid', label: 'Thumbnails', icon: 'ep:menu', action: (e) => { e.stopPropagation(); setShowThumbnailBar(!showThumbnailBar); } });
+        }
+        if (settings?.interaction?.gallery !== false) {
+            list.push({ id: 'image', label: 'Gallery', icon: 'clarity:image-gallery-solid', action: (e) => { e.stopPropagation(); if (props.setShowGalleryPopup) props.setShowGalleryPopup(true); } });
+        }
+        if (settings?.media?.backgroundAudio !== false && settings?.media?.audio !== false) {
+            list.push({ id: 'music', label: 'Sound', icon: 'solar:music-notes-bold', action: (e) => { e.stopPropagation(); if (setShowSoundPopup) setShowSoundPopup(prev => !prev); } });
+        }
+        if (settings?.shareExport?.share !== false) {
+            list.push({ id: 'share', label: 'Share', icon: 'mage:share-fill', action: (e) => { e.stopPropagation(); if (setShowSharePopup) setShowSharePopup(true); else if (handleShare) handleShare(); } });
+        }
+        if (settings?.shareExport?.download !== false) {
+            list.push({ id: 'download', label: 'Download', icon: 'meteor-icons:download', action: (e) => { e.stopPropagation(); if (setShowExportPopup) setShowExportPopup(true); else if (handleDownload) handleDownload(); } });
+        }
+        return list;
+    }, [settings, showTOC, showThumbnailBar, setShowSoundPopup, setShowSharePopup, setShowExportPopup, handleShare, handleDownload, props.setShowGalleryPopup]);
+
+    return (
                                                                     <button
                                                                         key={contact.id || idx}
                                                                         onClick={(e) => {
@@ -1114,6 +1186,35 @@ const MobileLayout8 = ({
                             </div>
                         </motion.div>
                     </div>
+                )}
+                {showSharePopup && !isLandscape && (
+                    <FlipbookSharePopup
+                        onClose={() => setShowSharePopup(false)}
+                        bookName={props.currentBook?.flipbookName || bookName}
+                        url={props.currentBook?.shareUrl || window.location.href}
+                        isPublished={Boolean(
+                            props.currentBook?.isPublished || 
+                            props.currentBook?.published || 
+                            props.currentBook?.is_published || 
+                            props.currentBook?.status?.toLowerCase() === 'published' ||
+                            props.currentBook?.status?.toLowerCase() === 'publish' ||
+                            props.currentBook?.meta?.isPublished
+                        )}
+                        currentBook={props.currentBook}
+                        isMobile={true}
+                        isLandscape={isLandscape}
+                    />
+                )}
+                {showExportPopup && !isLandscape && (
+                    <Export
+                        isOpen={showExportPopup}
+                        onClose={() => setShowExportPopup(false)}
+                        isMobile={true}
+                        hideButton={true}
+                        pages={pages}
+                        bookName={bookName}
+                        currentPage={currentPage}
+                    />
                 )}
             </AnimatePresence>
 

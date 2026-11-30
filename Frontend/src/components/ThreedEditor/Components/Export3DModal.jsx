@@ -6,6 +6,7 @@ import { View, OrbitControls, Environment, PerspectiveCamera, ContactShadows, Ht
 import RenderModel from "./ModelLoaders";
 import { GlobalLoader } from "./GlobalLoader";
 import { builtInHdris, getRegisteredHdris } from "../../../data/hdriData";
+import { ElementSlider } from "../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls";
 const ModelThumbnail = React.memo(({ 
     materialName, 
     models, 
@@ -469,7 +470,7 @@ export default function Export3DModal({
                                             }}
                                             className="p-[0.3vw] hover:bg-gray-100 rounded-[0.3vw] transition-colors cursor-pointer shrink-0"
                                         >
-                                            <Edit3 size="0.9vw" className={`${editingMaterial === name ? 'text-indigo-600' : 'text-gray-400'}`} />
+                                            <Edit3 size="0.9vw" className={`${editingMaterial === name ? 'text-[#ea543a]' : 'text-gray-400'}`} />
                                         </div>
                                     </div>
                                 </div>
@@ -594,7 +595,7 @@ export default function Export3DModal({
                              </div>
                         ) : (
                             <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#f2f2f2] z-10 gap-[1vw]">
-                                <div className="w-[2vw] h-[2vw] border-[0.25vw] border-indigo-600/30 border-t-indigo-600 rounded-full animate-spin"></div>
+                                <div className="w-[2vw] h-[2vw] border-[0.25vw] border-[#ea543a]/25 border-t-[#ea543a] rounded-full animate-spin"></div>
                                 <p className="text-[0.85vw] font-medium text-gray-400">Loading 3D Model...</p>
                             </div>
                         )}
@@ -613,7 +614,7 @@ export default function Export3DModal({
                 {/* Axis / Orientation */}
                 <div className="flex flex-col gap-[0.4vw]">
                     <div className="flex items-center gap-[0.6vw]">
-                        <h3 className="text-[0.85vw] font-medium text-gray-800 tracking-tight">Axis / Orientation</h3>
+                        <h3 className="text-[0.85vw] font-semibold text-gray-900 tracking-tight">Axis / Orientation</h3>
                         <div className="h-[1px] bg-gray-200 flex-1"></div>
                     </div>
                     <div className="flex items-center justify-between">
@@ -659,7 +660,7 @@ export default function Export3DModal({
                 {/* Texture Quality */}
                 <div className={`flex flex-col gap-[0.4vw] transition-opacity duration-200 `}>
                     <div className="flex items-center gap-[0.6vw]">
-                        <h3 className="text-[0.85vw] font-medium text-gray-800 tracking-tight">Texture Quality</h3>
+                        <h3 className="text-[0.85vw] font-semibold text-gray-900 tracking-tight">Texture Quality</h3>
                         <div className="h-[1px] bg-gray-200 flex-1"></div>
                     </div>
                     <label className="flex items-center gap-[0.5vw] mt-[0.5vw] cursor-pointer group select-none">
@@ -678,7 +679,7 @@ export default function Export3DModal({
                         </div>
                         <span className="text-gray-800 font-normal text-[0.75vw]">Include Textures</span>
                     </label>
-                    <div className={`grid mt-[0.25vw] grid-cols-2 gap-[1vw] ${!includeTextures ? 'opacity-40 pointer-events-none select-none' : ''}` }>
+                    <div className={`grid mt-[0.25vw] grid-cols-2 gap-[0.75vw] ${!includeTextures ? 'opacity-40 pointer-events-none select-none' : ''}` }>
                         {[
                             { name: 'Low' },
                             { name: 'Medium' },
@@ -689,14 +690,13 @@ export default function Export3DModal({
                                 key={q.name}
                                 disabled={!includeTextures}
                                 onClick={() => setQuality(q.name)}
-                                className={`flex flex-col items-center justify-center py-[0.35vw] rounded-[0.4vw] border transition-all ${
+                                className={`flex flex-col items-center justify-center py-[0.38vw] rounded-[0.45vw] border transition-all cursor-pointer ${
                                     quality === q.name 
-                                        ? 'bg-gray-900 text-white border-gray-900 shadow-xs' 
-                                        : 'bg-white cursor-pointer text-gray-600 border-gray-200 hover:border-gray-300 font-normal'
+                                        ? 'bg-[#ea543a]/10 text-[#ea543a] border-[#ea543a] font-semibold shadow-2xs' 
+                                        : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300 hover:text-gray-900 font-medium'
                                 }`}
                             >
-                                <span className="text-[0.72vw] font-medium">{q.name}</span>
-                                
+                                <span className="text-[0.75vw]">{q.name}</span>
                             </button>
                         ))}
                     </div>
@@ -705,7 +705,7 @@ export default function Export3DModal({
                 {/* 3D Model Compressor */}
                 <div className="flex flex-col gap-[0.4vw] mt-[0.25vw]">
                     <div className="flex items-center gap-[0.6vw]">
-                        <h3 className="text-[0.85vw] font-medium text-gray-800 tracking-tight">3D Model Compressor</h3>
+                        <h3 className="text-[0.85vw] font-semibold text-gray-900 tracking-tight">3D Model Compressor</h3>
                         <div className="h-[1px] bg-gray-200 flex-1"></div>
                     </div>
                     
@@ -720,25 +720,13 @@ export default function Export3DModal({
                                 <div className="absolute -bottom-[0.2vw] left-1/2 -translate-x-1/2 w-0 h-0 border-l-[0.2vw] border-l-transparent border-r-[0.2vw] border-r-transparent border-t-[0.2vw] border-t-gray-900"></div>
                             </div>
                             
-                            {/* Range Slider Track */}
-                            <div className="h-[0.32vw] w-full bg-gray-200 rounded-full relative">
-                                <div 
-                                    className="h-full bg-[#EC5137] rounded-full"
-                                    style={{ width: `${compression}%` }}
-                                />
-                                <input 
-                                    type="range"
-                                    min="0"
-                                    max="100"
-                                    value={compression}
-                                    onChange={(e) => setCompression(parseInt(e.target.value))}
-                                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-30"
-                                />
-                                <div 
-                                    className="absolute top-1/2 -translate-y-1/2 w-[0.85vw] h-[0.85vw] bg-white border border-gray-300 shadow-sm rounded-full transform -translate-x-1/2 pointer-events-none"
-                                    style={{ left: `${compression}%` }}
-                                />
-                            </div>
+                            <ElementSlider
+                                min={0}
+                                max={100}
+                                step={1}
+                                value={compression}
+                                onChange={(v) => setCompression(Math.round(v))}
+                            />
                             
                             <div className="flex items-center justify-between mt-[0.3vw] px-[0.1vw]">
                                 <span className="text-[0.62vw] text-gray-500 font-normal">Original quality</span>
@@ -767,7 +755,7 @@ export default function Export3DModal({
         <div className="px-[1.5vw] py-[1.2vw] flex items-center justify-between shrink-0 bg-white border-t border-gray-100 relative z-[30]">
             {/* Unified Filename and Size Info */}
             <div className="flex items-center gap-[0.8vw] w-[45%]">
-                <div className="flex-1 bg-white border border-gray-200 rounded-[0.4vw] flex items-center px-[0.8vw] py-[0.5vw] focus-within:border-gray-400 transition-all shadow-xs">
+                <div className="flex-1 bg-white border border-gray-200 rounded-[0.4vw] flex items-center px-[0.8vw] py-[0.5vw] focus-within:border-[#ea543a] transition-all shadow-xs">
                     <input 
                         type="text" 
                         value={fileName} 

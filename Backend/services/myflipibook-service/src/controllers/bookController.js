@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const mongoose = require("mongoose");
 const Flipbook = require("../../../../shared/models/Flipbook");
+const FavoriteBook = require("../../../../shared/models/FavoriteBook");
 const FlipbookAsset = require("../../../../shared/models/FlipbookAsset");
 const UserGallery = require("../../../../shared/models/UserGallery");
 const InteractionThreedModel = require("../../../../shared/models/InteractionThreedModel");
@@ -226,17 +227,8 @@ const formatBook = (doc, settingsDoc = null, currentUserId = null, folderMap = n
     )
   );
 
-  const cleanFavList = Array.isArray(doc.isFavorite)
-    ? doc.isFavorite.filter(u => u && u !== false && String(u) !== 'false' && String(u) !== '[ false ]')
-    : [];
-
   // A user can NEVER favorite their own book.
-  // For other users' books, it's only a favorite if THIS requesting user's token is in the book's isFavorite list.
-  const isFav = isOwner ? false : (
-    tokensToCheck.length > 0
-      ? cleanFavList.some(u => tokensToCheck.includes(String(u).trim().toLowerCase()))
-      : false
-  );
+  const isFav = isOwner ? false : Boolean(doc._isFavoritedByMe);
 
   const extractedPagesSize = Array.isArray(doc.pages)
     ? doc.pages.reduce((acc, p) => acc + (Number(p?.size) || 0), 0)
@@ -504,51 +496,7 @@ exports.getBooks = async (req, res) => {
       };
     });
 
-    // Fetch other customers' books that this user has favorited
-    let favoriteOtherBooks = [];
-    if (userTokens.length > 0) {
-      const favQuery = {
-        isFavorite: { $in: userTokens },
-        trash: { $ne: true }
-      };
-      if (auth.objectId) favQuery.userObjectID = { $ne: auth.objectId };
-      if (auth.customUserId) favQuery.userID = { $ne: auth.customUserId };
-      if (auth.emailId) {
-        favQuery.userEmail = { $ne: auth.emailId.trim().toLowerCase() };
-        favQuery.emailId = { $ne: auth.emailId.trim().toLowerCase() };
-      }
-
-      try {
-        const favDocs = await Flipbook.find(favQuery).lean();
-        if (favDocs.length > 0) {
-          const favVIds = favDocs.map((b) => b.v_id).filter(Boolean);
-          const favSettingsMap = new Map();
-          if (mongoose.connection && mongoose.connection.db && favVIds.length > 0) {
-            const sDocs = await mongoose.connection.db
-              .collection("customizedsettings")
-              .find({ v_id: { $in: favVIds } })
-              .toArray();
-            for (const s of sDocs) favSettingsMap.set(s.v_id, s);
-          }
-
-          favoriteOtherBooks = favDocs.map((doc) => {
-            const base = formatBook(doc, favSettingsMap.get(doc.v_id) || {}, userTokens, null, null);
-            return {
-              ...base,
-              folder: "Favorites",
-              folderName: "Favorites",
-              actualFolder: "Favorites",
-              isFavorite: true,
-              isOtherUserBook: true,
-            };
-          });
-        }
-      } catch (favErr) {
-        console.warn("[Book Controller] Error fetching favorited other books:", favErr.message);
-      }
-    }
-
-    const allBooks = [...physicalBooks, ...recentBooks, ...favoriteOtherBooks];
+    const allBooks = [...physicalBooks, ...recentBooks];
 
     res.status(200).json({
       success: true,
@@ -563,8 +511,86 @@ exports.getBooks = async (req, res) => {
 };
 
 /**
+ * GET /api/flipbook/favorites
+ * Fetch current user's favorited books from the dedicated FavoriteBook table
+ */
+exports.getFavoriteBooks = async (req, res) => {
+  try {
+    await resolveAuthUser(req);
+    const auth = getAuthUser(req);
+    const objectId = auth.objectId;
+    const userEmail = (auth.emailId || req.query?.emailId || req.query?.email || '').trim().toLowerCase();
+    const customUserId = auth.customUserId;
+
+    const userConds = [];
+    if (objectId && mongoose.Types.ObjectId.isValid(objectId)) {
+      userConds.push({ userObjectID: objectId });
+    }
+    if (userEmail) userConds.push({ userEmail });
+    if (customUserId) userConds.push({ userID: customUserId });
+
+    if (userConds.length === 0) {
+      return res.status(200).json({ success: true, books: [] });
+    }
+
+    const favRecords = await FavoriteBook.find({ $or: userConds })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    if (favRecords.length === 0) {
+      return res.status(200).json({ success: true, books: [] });
+    }
+
+    const favVIds = Array.from(new Set(favRecords.map((r) => r.bookVId).filter(Boolean)));
+    const favDocs = await Flipbook.find({
+      v_id: { $in: favVIds },
+      trash: { $ne: true }
+    }).lean();
+
+    const favSettingsMap = new Map();
+    if (mongoose.connection && mongoose.connection.db && favVIds.length > 0) {
+      const sDocs = await mongoose.connection.db
+        .collection("customizedsettings")
+        .find({ v_id: { $in: favVIds } })
+        .toArray();
+      for (const s of sDocs) favSettingsMap.set(s.v_id, s);
+    }
+
+    const userTokens = [
+      objectId ? objectId.toString() : null,
+      userEmail || null,
+      customUserId || null
+    ].filter(Boolean);
+
+    const docByVId = new Map(favDocs.map((d) => [d.v_id, d]));
+    const favoriteOtherBooks = favVIds
+      .map((vid) => docByVId.get(vid))
+      .filter(Boolean)
+      .map((doc) => {
+        const base = formatBook({ ...doc, _isFavoritedByMe: true }, favSettingsMap.get(doc.v_id) || {}, userTokens, null, null);
+        return {
+          ...base,
+          folder: "Favorites",
+          folderName: "Favorites",
+          actualFolder: "Favorites",
+          isFavorite: true,
+          isOtherUserBook: true,
+        };
+      });
+
+    return res.status(200).json({
+      success: true,
+      books: favoriteOtherBooks
+    });
+  } catch (err) {
+    console.error("[Book Controller] Error fetching favorite books:", err);
+    return res.status(500).json({ success: false, message: "Server error fetching favorite books" });
+  }
+};
+
+/**
  * POST /api/flipbook/favorite
- * Toggle favorite status (for other customers' books only)
+ * Toggle favorite status using dedicated FavoriteBook table
  */
 exports.toggleFavorite = async (req, res) => {
   try {
@@ -572,7 +598,7 @@ exports.toggleFavorite = async (req, res) => {
     const { v_id, bookName, isFavorite, emailId } = req.body;
     const auth = getAuthUser(req);
     const objectId = auth.objectId;
-    const userEmail = auth.emailId || emailId;
+    const userEmail = (auth.emailId || emailId || '').trim().toLowerCase();
     const customUserId = auth.customUserId;
 
     if (!objectId && !userEmail && !customUserId) {
@@ -590,7 +616,6 @@ exports.toggleFavorite = async (req, res) => {
         });
     }
 
-    // Find the book globally by v_id or bookName
     const bookQuery = {};
     if (v_id) {
       const cleanVId = String(v_id).replace(/^Recent_/, "");
@@ -623,32 +648,49 @@ exports.toggleFavorite = async (req, res) => {
     }
 
     const isFav = Boolean(isFavorite);
-    const userTokens = [
-      objectId ? objectId.toString() : null,
-      userEmail ? userEmail.trim().toLowerCase() : null,
-      customUserId || null
-    ].filter(Boolean);
+    const userConds = [];
+    if (objectId && mongoose.Types.ObjectId.isValid(objectId)) {
+      userConds.push({ userObjectID: objectId });
+    }
+    if (userEmail) userConds.push({ userEmail });
+    if (customUserId) userConds.push({ userID: customUserId });
 
-    let updated;
     if (isFav) {
-      updated = await Flipbook.findByIdAndUpdate(
-        targetBook._id,
-        { $addToSet: { isFavorite: { $each: userTokens } } },
-        { returnDocument: "after" }
+      await FavoriteBook.findOneAndUpdate(
+        { bookVId: targetBook.v_id, $or: userConds },
+        {
+          $set: {
+            userObjectID: objectId || null,
+            userID: customUserId || '',
+            userEmail: userEmail || '',
+            bookObjectID: targetBook._id,
+            bookVId: targetBook.v_id
+          }
+        },
+        { upsert: true, new: true }
       );
     } else {
-      updated = await Flipbook.findByIdAndUpdate(
-        targetBook._id,
-        { $pull: { isFavorite: { $in: userTokens } } },
-        { returnDocument: "after" }
-      );
+      await FavoriteBook.deleteMany({
+        bookVId: targetBook.v_id,
+        $or: userConds
+      });
     }
+
+    const formatted = formatBook(
+      { ...(targetBook.toObject ? targetBook.toObject() : targetBook), _isFavoritedByMe: isFav },
+      null,
+      objectId?.toString() || userEmail
+    );
 
     res.status(200).json({
       success: true,
       message: isFav ? "Added to favorites" : "Removed from favorites",
       isFavorite: isFav,
-      book: formatBook(updated, null, objectId?.toString() || userEmail),
+      book: {
+        ...formatted,
+        isFavorite: isFav,
+        isOtherUserBook: true
+      }
     });
   } catch (err) {
     console.error("[Book Controller] Error toggling favorite:", err);
@@ -1092,6 +1134,7 @@ exports.deleteBookPermanently = async (req, res) => {
       book.flipbookName,
       book,
     );
+    FavoriteBook.deleteMany({ bookVId: book.v_id }).catch(() => {});
 
     // Preserve deletion audit in backup database before permanent removal
     try {

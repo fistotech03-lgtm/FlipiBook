@@ -1,9 +1,11 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { Icon } from "@iconify/react";
 import ColorPicker from "../../../Color";
-import { AxisInput, ToggleSwitch } from "../common/PanelInputs";
+import { AxisInput, ToggleSwitch, SCRUB_HOVER_CURSOR, FloatingColorPicker } from "../common/PanelInputs";
 import { builtInHdris, fetchHdris } from "../../../../data/hdriData";
 import FloorPresetSelector from "../../Components/FloorPresetSelector";
+import { ElementSlider } from "../../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls";
+import { handleScrubHelper } from "../../../PageEditor/utils/scrubValue";
 
 // Reusable Slider Component styled with editable Axis-like input pill
 const LightingSlider = ({
@@ -69,74 +71,56 @@ const LightingSlider = ({
     }
   };
 
-  // Drag scrub support on value pill
-  const isDraggingRef = useRef(false);
-  const startXRef = useRef(0);
-  const startValRef = useRef(0);
+  // Drag scrub support using PageEditor's virtual scrub cursor
+  const triggerScrub = (e) => {
+    handleScrubHelper(
+      e,
+      numericValue,
+      (rawNext) => {
+        const next = Math.max(min, Math.min(max, Math.round(rawNext)));
+        setInputText(String(next));
+        onChange && onChange(next);
+      },
+      5,
+      { step, precision: 0 }
+    );
+  };
 
   const handlePillPointerDown = (e) => {
     if (isFocused) return;
-    isDraggingRef.current = true;
-    startXRef.current = e.clientX;
-    startValRef.current = numericValue;
-
-    const handlePointerMove = (moveEvt) => {
-      if (!isDraggingRef.current) return;
-      const diff = moveEvt.clientX - startXRef.current;
-      const multiplier = moveEvt.shiftKey ? 0.2 : 1;
-      const delta = Math.round((diff / 4) * step * multiplier);
-      const next = Math.max(min, Math.min(max, startValRef.current + delta));
-      setInputText(String(Math.round(next)));
-      onChange && onChange(next);
-    };
-
-    const handlePointerUp = () => {
-      isDraggingRef.current = false;
-      window.removeEventListener("mousemove", handlePointerMove);
-      window.removeEventListener("mouseup", handlePointerUp);
-    };
-
-    window.addEventListener("mousemove", handlePointerMove);
-    window.addEventListener("mouseup", handlePointerUp);
+    triggerScrub(e);
   };
 
   return (
     <div className="flex items-center justify-between gap-[0.5vw] py-[0.15vw]">
       {/* Label */}
-      <span className="text-[0.74vw] font-normal text-gray-800 w-[7.2vw] shrink-0 truncate">
+      <span
+        onPointerDown={triggerScrub}
+        style={{ cursor: SCRUB_HOVER_CURSOR }}
+        className="text-[0.74vw] font-normal text-gray-800 w-[7.2vw] shrink-0 truncate select-none"
+        title="Drag left or right to scrub"
+      >
         {label} :
       </span>
 
       {/* Slider track & thumb */}
-      <div className="relative flex-1 h-[0.32vw] bg-gray-200 rounded-full cursor-pointer flex items-center mx-[0.2vw]">
-        <div
-          className="absolute left-0 top-0 h-full bg-[#ea543a] rounded-full pointer-events-none"
-          style={{ width: `${percentage}%` }}
-        />
-        <div
-          className="absolute w-[0.85vw] h-[0.85vw] bg-[#ea543a] border-[0.12vw] border-white rounded-full shadow-md pointer-events-none -translate-x-1/2"
-          style={{ left: `${percentage}%` }}
-        />
-        <input
-          type="range"
+      <div className="relative flex-1 flex items-center mx-[0.2vw]">
+        <ElementSlider
           min={min}
           max={max}
           step={step}
           value={numericValue}
-          onChange={(e) => onChange && onChange(Number(e.target.value))}
-          className="absolute inset-0 w-full opacity-0 cursor-pointer z-10"
+          onChange={(v) => onChange && onChange(v)}
         />
       </div>
 
       {/* Editable Value Pill */}
       <div
-        onMouseDown={handlePillPointerDown}
-        className={`w-[3.4vw] h-[1.55vw] bg-gray-100 hover:bg-gray-200/80 rounded-[0.3vw] flex items-center justify-center shrink-0 border transition-all cursor-ew-resize px-[0.2vw] ${
+        className={`w-[3.2vw] h-[1.75vw] bg-white rounded-[0.4vw] flex items-center justify-center shrink-0 border shadow-2xs transition-all px-[0.25vw] ${
           isFocused
-            ? "border-[#ea543a] bg-white ring-1 ring-[#ea543a]/25 shadow-2xs"
-            : "border-transparent"
+            ? "border-[#ea543a] ring-1 ring-[#ea543a]/25"
+            : "border-gray-200 hover:border-gray-300"
         }`}
-        title="Click to edit or drag left/right to adjust"
       >
         <input
           type="text"
@@ -149,7 +133,7 @@ const LightingSlider = ({
           onChange={handleInputChange}
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}
-          className="w-full bg-transparent text-center text-[0.7vw] font-normal text-gray-800 outline-none tabular-nums p-0 leading-none cursor-text"
+          className="w-full bg-transparent text-center text-[0.76vw] font-semibold text-gray-700 outline-none tabular-nums p-0 leading-none cursor-text"
         />
       </div>
     </div>
@@ -254,6 +238,7 @@ export function LightingPanel({
   // Close color picker on outside click
   useEffect(() => {
     const handleOutsideClick = (e) => {
+      if (e.target?.closest?.('[data-threed-color-picker="true"]')) return;
       if (colorPickerContainerRef.current && !colorPickerContainerRef.current.contains(e.target)) {
         setIsColorPickerOpen(false);
       }
@@ -728,34 +713,17 @@ export function LightingPanel({
             </div>
 
             <div className="flex items-center gap-[0.4vw]">
-              {/* Toggle Current Light ON/OFF Switch (Compact) */}
+              {/* Toggle Current Light ON/OFF Switch */}
               <div
                 className="flex items-center gap-[0.4vw] cursor-pointer select-none"
                 onClick={(e) => handleToggleLightEnabled(activeLightIndex, e)}
               >
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={activeLight.enabled !== false}
-                  className="relative inline-flex items-center w-[1.55vw] h-[0.82vw] cursor-pointer transition-colors focus:outline-none shrink-0"
+                <ToggleSwitch
+                  checked={activeLight.enabled !== false}
+                  onChange={() => handleToggleLightEnabled(activeLightIndex)}
                   title={activeLight.enabled !== false ? "Turn Off this light" : "Turn On this light"}
-                >
-                  {/* Pill track / Outline ring */}
-                  <span
-                    className={`w-full h-[0.6vw] rounded-full border-[0.1vw] transition-colors duration-200 bg-white ${
-                      activeLight.enabled !== false ? "border-[#ea543a]" : "border-gray-300"
-                    }`}
-                  />
-                  {/* Thumb / Knob */}
-                  <span
-                    className={`absolute top-1/2 -translate-y-1/2 w-[0.85vw] h-[0.85vw] rounded-full shadow-xs transition-all duration-200 ${
-                      activeLight.enabled !== false
-                        ? "translate-x-[0.8vw] bg-[#ea543a]"
-                        : "translate-x-0 bg-gray-400"
-                    }`}
-                  />
-                </button>
-                <span className={`text-[0.62vw] font-normal ${activeLight.enabled !== false ? "text-gray-700" : "text-gray-400"}`}>
+                />
+                <span className={`text-[0.68vw] font-normal ${activeLight.enabled !== false ? "text-gray-700" : "text-gray-400"}`}>
                   {activeLight.enabled !== false ? "Enabled" : "Disabled"}
                 </span>
               </div>
@@ -905,15 +873,16 @@ export function LightingPanel({
 
             {/* Color Picker Popover */}
             {isColorPickerOpen && (
-              <div className="absolute z-50 right-[1.2vw] bottom-[4.5vw] bg-white rounded-[0.6vw] shadow-2xl border border-gray-100 p-[0.7vw]">
+              <FloatingColorPicker>
                 <ColorPicker
                   color={lightColor}
+                  disableGradient={true}
                   onChange={(c) => updateActiveLight("color", c)}
                   opacity={lightOpacity}
                   onOpacityChange={(op) => updateActiveLight("opacity", op)}
                   onClose={() => setIsColorPickerOpen(false)}
                 />
-              </div>
+              </FloatingColorPicker>
             )}
           </div>
         </div>

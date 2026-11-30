@@ -310,6 +310,21 @@ export default function MyFlipbooks() {
     const [folders, setFolders] = useState([]);
     const [books, setBooks] = useState([]);
 
+    const {
+        data: favoriteBooksList = [],
+        refetch: refetchFavorites
+    } = useQuery({
+        queryKey: ['flipbook-favorites', emailId],
+        queryFn: async () => {
+            const res = await flipbookApi.getFavoriteBooks({ emailId });
+            return res.data?.books || [];
+        },
+        enabled: !!emailId,
+        staleTime: 0,
+        refetchOnMount: 'always',
+        refetchOnWindowFocus: true,
+    });
+
     // React Query: Cached Folders
     const {
         data: queriedFolders,
@@ -1413,12 +1428,6 @@ export default function MyFlipbooks() {
 
     const handleToggleFavorite = async (book) => {
         const nextFav = !book.isFavorite;
-        // Optimistically update all occurrences of this book in state
-        if (!nextFav) {
-            setBooks(prev => prev.filter(b => !(b.isOtherUserBook && ((b.v_id && b.v_id === book.v_id) || (book.realName && b.realName === book.realName)))));
-        } else {
-            setBooks(prev => prev.map(b => (b.v_id && b.v_id === book.v_id) || (book.realName && b.realName === book.realName) ? { ...b, isFavorite: true } : b));
-        }
         try {
             await flipbookApi.toggleFavorite({
                 emailId,
@@ -1426,10 +1435,10 @@ export default function MyFlipbooks() {
                 v_id: book.v_id,
                 isFavorite: nextFav
             });
+            await refetchFavorites();
         } catch (err) {
             console.error("Failed to toggle favorite:", err);
-            // Revert if failed
-            fetchBooks();
+            refetchFavorites();
         }
     };
 
@@ -2211,16 +2220,7 @@ export default function MyFlipbooks() {
                 ) : (dashboardMode === 'favorites' || (dashboardMode === 'books' && activeFolder === 'Favorites')) ? (
                     <FavoritesScreen
                         navigate={navigate}
-                        favoriteBooks={books.filter(b => {
-                            if (b.trash || b.folder === 'Trash' || b.folder === 'Recent Book' || b.folder === 'Recent') return false;
-                            const currentEmail = (emailId || user?.emailId || user?.email || '').trim().toLowerCase();
-                            const currentUid = (user?.userID || user?.userId || user?._id || user?.id || '').toString().trim().toLowerCase();
-                            const bookEmail = (b.userEmail || b.emailId || '').trim().toLowerCase();
-                            const bookUid = (b.userID || b.userId || b.userObjectID || '').toString().trim().toLowerCase();
-                            const isOwn = Boolean((currentEmail && bookEmail && bookEmail === currentEmail) || (currentUid && bookUid && bookUid === currentUid));
-                            if (isOwn && !b.isOtherUserBook) return false;
-                            return Boolean(b.isFavorite || b.favorite || b.isFav);
-                        })}
+                        favoriteBooks={favoriteBooksList}
                         books={books}
                         folders={folders}
                         user={user}

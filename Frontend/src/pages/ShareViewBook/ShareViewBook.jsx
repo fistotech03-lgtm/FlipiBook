@@ -61,11 +61,22 @@ const ShareViewBook = () => {
 
     useEffect(() => {
         if (!bookData) return;
-        const favList = Array.isArray(bookData.isFavorite) ? bookData.isFavorite : [];
-        if (currentUserEmail && favList.some(u => String(u).trim().toLowerCase() === currentUserEmail.trim().toLowerCase())) {
-            setIsFavorited(true);
+        if (typeof bookData.isFavorite === 'boolean') {
+            setIsFavorited(bookData.isFavorite);
+            return;
         }
-    }, [currentUserEmail, bookData]);
+        if (!currentUserEmail) return;
+        const vid = bookData?.v_id || shareId;
+        if (!vid) return;
+        const backendUrl = getBackendUrl();
+        axios.get(`${backendUrl}/api/flipbook/favorites?emailId=${encodeURIComponent(currentUserEmail)}`, { withCredentials: true })
+            .then((res) => {
+                if (res.data?.success && Array.isArray(res.data.books)) {
+                    setIsFavorited(res.data.books.some((b) => b.v_id === vid));
+                }
+            })
+            .catch(() => {});
+    }, [currentUserEmail, bookData, shareId]);
 
     const isBookOwner = Boolean(
         currentUserEmail && bookData && (

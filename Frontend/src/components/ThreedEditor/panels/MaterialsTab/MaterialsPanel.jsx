@@ -3,7 +3,7 @@ import { Icon } from "@iconify/react";
 import { resolveUploadsPath } from "../../../../utils/assets/assetUtils";
 import { textureData } from "../../../../data/textureData";
 import ColorPicker from "../../../Color";
-import { SliderRow, DualAxisInput } from "../common/PanelInputs";
+import { SliderRow, DualAxisInput, FloatingColorPicker } from "../common/PanelInputs";
 
 // Helper to extract all selectable parts and materials recursively
 const extractSelectableItems = (rawList) => {
@@ -147,6 +147,7 @@ export function MaterialsPanel({
 
   useEffect(() => {
     const handleColorPickerOutside = (e) => {
+      if (e.target?.closest?.('[data-threed-color-picker="true"]')) return;
       if (colorPickerContainerRef.current && !colorPickerContainerRef.current.contains(e.target)) {
         setIsColorPickerOpen(false);
       }
@@ -504,9 +505,10 @@ export function MaterialsPanel({
 
           {/* Floating Custom ColorPicker Popover */}
           {isColorPickerOpen && (
-            <div className="absolute left-0 top-full mt-[0.4vw] z-[120] shadow-2xl rounded-xl">
+            <FloatingColorPicker>
               <ColorPicker
                 color={materialSettings?.color || "#EC5137"}
+                disableGradient={true}
                 onChange={(newColor) => {
                   onUpdateMaterialSetting && onUpdateMaterialSetting("color", newColor);
                 }}
@@ -519,7 +521,7 @@ export function MaterialsPanel({
                 }}
                 onClose={() => setIsColorPickerOpen(false)}
               />
-            </div>
+            </FloatingColorPicker>
           )}
         </div>
 

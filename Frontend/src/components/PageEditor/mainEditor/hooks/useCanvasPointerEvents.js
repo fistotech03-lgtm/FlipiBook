@@ -21,6 +21,11 @@ import { updateShapeMaskTransform } from '../../LeftActionMenu/Elements/utils/sh
 import { drawShapeImageAdjustOverlay } from '../../penTool/penOverlayEngine';
 import { hasCustomImageInShape } from '../../LeftActionMenu/Elements/utils/imageFramingUtils';
 
+// Selection as it was BEFORE the current click sequence started. A double-click is two clicks, and the
+// first one already drills one group level deeper — the double-click handler uses this so a
+// double-click goes exactly ONE level deeper (Figma-style), never two.
+let selectionBeforeClick = null;
+
 // Page container for a pointer event. `currentTarget` is the page div for canvas listeners but
 // `window` for the global mousemove/up listeners (no .closest) — fall back to the event target,
 // then to the given / active page.
@@ -2747,6 +2752,7 @@ export const useCanvasPointerEvents = ({
       handleSvgDoubleClick(e);
       return;
     }
+    selectionBeforeClick = selectedLayerIdRef.current;
 
     // ── Update Active Page on Click ─────────────────────────────────────────
     const container = e.currentTarget.closest('.page-svg-container');
@@ -3587,6 +3593,25 @@ export const useCanvasPointerEvents = ({
     if ((!effectiveTarget || effectiveTarget === svg || effectiveTarget.closest?.('[id^="highlight-overlay"]')) && selectedLayerIdRef.current) {
       const selEl = svg.querySelector(`[id="${CSS.escape(selectedLayerIdRef.current)}"]`) || document.getElementById(selectedLayerIdRef.current);
       if (selEl) effectiveTarget = selEl;
+    }
+
+    // ── Group hierarchy (Figma-style): each double-click goes ONE level deeper ──
+    // Group 3 → Group 4 → element → (next double-click) edit it. Previously a double-click jumped
+    // straight to the deepest path and opened node editing, so nested groups could not be entered.
+    if (!directTextEl && selectedSelectTool !== 'direct') {
+      const groupLeaf = getDraggableElement(effectiveTarget, svg);
+      const inUserGroup = groupLeaf?.parentElement?.closest?.('g[data-type="group"][id^="group-"]');
+      if (groupLeaf && inUserGroup && svg.contains(inUserGroup)) {
+        const curSel = selectedLayerIdRef.current;
+        // The first click of this double-click already went one level deeper: stop there
+        if (selectionBeforeClick !== curSel) return;
+        const deeper = resolveGroupTarget(groupLeaf, svg, curSel);
+        if (deeper && deeper.id && deeper.id !== curSel) {
+          setSingleSelection(deeper.id);
+          return;
+        }
+        // Already at the element itself → fall through to editing (node edit, shape, etc.)
+      }
     }
 
     // Check if double click targets compound elements or unflattened shapes

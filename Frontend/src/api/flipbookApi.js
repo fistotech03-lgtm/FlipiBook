@@ -81,6 +81,7 @@ export const flipbookApi = {
         }
         return api.post('/api/flipbook/restore', { bookName, folder });
     },
+    getFavoriteBooks: (params) => api.get('/api/flipbook/favorites', { params }),
     toggleFavorite: (payload) => api.post('/api/flipbook/favorite', payload),
     removeRecent: (payload) => api.post('/api/flipbook/remove-recent', payload),
     emptyTrash: () => api.post('/api/flipbook/empty-trash'),

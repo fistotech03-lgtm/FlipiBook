@@ -24,6 +24,7 @@ router.delete('/folder', folderController.deleteFolder);
 
 // --- Flipbook CRUD & Actions ---
 router.get('/list', bookController.getBooks);
+router.get('/favorites', bookController.getFavoriteBooks);
 router.post('/favorite', bookController.toggleFavorite);
 router.post('/trash', bookController.trashBook);
 router.post('/restore', bookController.restoreBook);

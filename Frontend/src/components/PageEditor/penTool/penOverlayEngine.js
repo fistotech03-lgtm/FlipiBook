@@ -481,7 +481,10 @@ const drawNodeEditOverlayImpl = (
       const isSplit = splitPt ? (splitSegIdx === segIdx || Math.hypot(pt.x - splitPt.x, pt.y - splitPt.y) < 1.5) : false;
       const isRetractThisNode = retractHandle && retractHandle.segIdx === segIdx && retractHandle.isReadyToDelete;
 
-      const existing = drawnAnchors.find(a => Math.hypot(a.mappedPt.x - mappedPt.x, a.mappedPt.y - mappedPt.y) < 2.0);
+      // Only collapse anchors that are truly on top of each other (≈1.5 screen px). The old fixed
+      // 2.0 overlay units hid real nodes that are close in page units — e.g. both corners at the
+      // narrow end of a cut-out in an imported SVG — which are clearly apart on screen.
+      const existing = drawnAnchors.find(a => Math.hypot(a.mappedPt.x - mappedPt.x, a.mappedPt.y - mappedPt.y) < 1.5 * invScale);
       if (existing) {
         if (isRetractThisNode) {
           existing.circleEl.setAttribute('r', String(3.5 * invScale));

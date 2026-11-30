@@ -2,6 +2,7 @@ import time
 import logging
 import os
 import re
+import sqlite3
 import sys
 import threading
 import types
@@ -50,8 +51,67 @@ class IndicTransEngine:
         self._cache_lock = threading.Lock()
         self._infer_lock = threading.Lock()
         self._warmed_up = False
-        self._max_cache_size = 5000
+        self._max_cache_size = 10000
+        self._db_conn: Optional[sqlite3.Connection] = None
+        self._init_disk_cache()
         self._init_processor()
+
+    def _init_disk_cache(self):
+        try:
+            db_path = settings.CACHE_DB_PATH
+            db_dir = os.path.dirname(db_path)
+            if db_dir and not os.path.exists(db_dir):
+                os.makedirs(db_dir, exist_ok=True)
+            conn = sqlite3.connect(db_path, check_same_thread=False, timeout=5.0)
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA synchronous=NORMAL;")
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS translations (
+                    src_lang TEXT NOT NULL,
+                    tgt_lang TEXT NOT NULL,
+                    src_text TEXT NOT NULL,
+                    tgt_text TEXT NOT NULL,
+                    PRIMARY KEY (src_lang, tgt_lang, src_text)
+                )
+                """
+            )
+            conn.commit()
+            self._db_conn = conn
+            logger.info(f"Persistent SQLite translation cache ready at {db_path}")
+        except Exception as e:
+            logger.warning(f"Persistent SQLite cache disabled: {e}")
+            self._db_conn = None
+
+    def _lookup_disk_cache(self, src_lang: str, tgt_lang: str, texts: List[str]) -> Dict[str, str]:
+        if not self._db_conn or not texts:
+            return {}
+        found: Dict[str, str] = {}
+        try:
+            with self._cache_lock:
+                cur = self._db_conn.cursor()
+                for t in texts:
+                    row = cur.execute(
+                        "SELECT tgt_text FROM translations WHERE src_lang = ? AND tgt_lang = ? AND src_text = ?",
+                        (src_lang, tgt_lang, t),
+                    ).fetchone()
+                    if row:
+                        found[t] = row[0]
+        except Exception:
+            pass
+        return found
+
+    def _save_disk_cache(self, src_lang: str, tgt_lang: str, pairs: List[Tuple[str, str]]):
+        if not self._db_conn or not pairs:
+            return
+        try:
+            self._db_conn.executemany(
+                "INSERT OR REPLACE INTO translations (src_lang, tgt_lang, src_text, tgt_text) VALUES (?, ?, ?, ?)",
+                [(src_lang, tgt_lang, s, t) for s, t in pairs],
+            )
+            self._db_conn.commit()
+        except Exception:
+            pass
 
     @classmethod
     def get_instance(cls) -> "IndicTransEngine":
@@ -150,38 +210,45 @@ class IndicTransEngine:
         sentences: List[str],
         src_lang: str,
         tgt_lang: str,
-        batch_size: int = 8
+        batch_size: int = 16,
+        skip_split: bool = False
     ) -> List[str]:
         """Translates a list of sentences from src_lang to tgt_lang with caching and length-sorted batching."""
         if not sentences:
             return []
 
-        # Split long multi-sentence blocks at sentence boundaries so CPU NMT doesn't drift/truncate
-        # across 40+ word paragraphs (helps both /translate and /translate/page).
-        sent_split_re = re.compile(r'(?<=[.!?])\s+(?=[A-Z0-9"\'\(\[])')
-        expanded_map: List[List[str]] = []
-        flat_sentences: List[str] = []
-        for raw_s in sentences:
-            cleaned = re.sub(r'\s+', ' ', (raw_s or '')).strip()
-            if len(cleaned.split()) >= 12:
-                parts = [p.strip() for p in sent_split_re.split(cleaned) if p.strip()]
-                if len(parts) > 1:
-                    expanded_map.append(parts)
-                    flat_sentences.extend(parts)
-                    continue
-            expanded_map.append([raw_s])
-            flat_sentences.append(raw_s)
+        if not skip_split:
+            # Split long multi-sentence blocks at sentence boundaries so CPU NMT doesn't drift/truncate
+            sent_split_re = re.compile(r'(?<=[.!?])\s+(?=[A-Z0-9"\'\(\[])')
+            expanded_map: List[List[str]] = []
+            flat_sentences: List[str] = []
+            for raw_s in sentences:
+                cleaned = re.sub(r'\s+', ' ', (raw_s or '')).strip()
+                if len(cleaned.split()) >= 12:
+                    parts = [p.strip() for p in sent_split_re.split(cleaned) if p.strip()]
+                    if len(parts) > 1:
+                        expanded_map.append(parts)
+                        flat_sentences.extend(parts)
+                        continue
+                expanded_map.append([raw_s])
+                flat_sentences.append(raw_s)
 
-        if len(flat_sentences) > len(sentences):
-            flat_results = self.translate_batch(flat_sentences, src_lang=src_lang, tgt_lang=tgt_lang, batch_size=batch_size)
-            rebuilt: List[str] = []
-            cursor = 0
-            for group in expanded_map:
-                cnt = len(group)
-                chunk_res = flat_results[cursor : cursor + cnt]
-                cursor += cnt
-                rebuilt.append(" ".join(x.strip() for x in chunk_res if x and x.strip()) if cnt > 1 else chunk_res[0])
-            return rebuilt
+            if len(flat_sentences) > len(sentences):
+                flat_results = self.translate_batch(
+                    flat_sentences,
+                    src_lang=src_lang,
+                    tgt_lang=tgt_lang,
+                    batch_size=batch_size,
+                    skip_split=True,
+                )
+                rebuilt: List[str] = []
+                cursor = 0
+                for group in expanded_map:
+                    cnt = len(group)
+                    chunk_res = flat_results[cursor : cursor + cnt]
+                    cursor += cnt
+                    rebuilt.append(" ".join(x.strip() for x in chunk_res if x and x.strip()) if cnt > 1 else chunk_res[0])
+                return rebuilt
 
         direction, model_name = self._get_direction_model_name(src_lang, tgt_lang)
 
@@ -197,6 +264,27 @@ class IndicTransEngine:
                     results[idx] = self._cache[key]
                 else:
                     uncached_items.append((idx, text))
+
+        if not uncached_items:
+            return [r or "" for r in results]
+
+        # 1b. Check persistent SQLite cache for misses before acquiring inference lock
+        disk_hits = self._lookup_disk_cache(src_lang, tgt_lang, [t for _, t in uncached_items])
+        if disk_hits:
+            remaining_uncached: List[Tuple[int, str]] = []
+            with self._cache_lock:
+                for idx, text in uncached_items:
+                    if text in disk_hits:
+                        trans_val = disk_hits[text]
+                        results[idx] = trans_val
+                        key = (src_lang, tgt_lang, text)
+                        self._cache[key] = trans_val
+                        self._cache.move_to_end(key)
+                    else:
+                        remaining_uncached.append((idx, text))
+                while len(self._cache) > self._max_cache_size:
+                    self._cache.popitem(last=False)
+            uncached_items = remaining_uncached
 
         if not uncached_items:
             return [r or "" for r in results]
@@ -236,7 +324,7 @@ class IndicTransEngine:
                 b = _beam_for_text(text)
                 bucketed.setdefault(b, []).append((idx, text))
 
-            micro_batch_size = min(batch_size or 8, 8)
+            micro_batch_size = min(batch_size or settings.DEFAULT_BATCH_SIZE, 16)
 
             for beam_count, bucket_items in bucketed.items():
                 bucket_items.sort(key=lambda item: len(item[1]))
@@ -285,14 +373,17 @@ class IndicTransEngine:
                     else:
                         postprocessed = decoded
 
+                    new_pairs: List[Tuple[str, str]] = []
                     with self._cache_lock:
                         for (orig_idx, orig_text), trans_text in zip(sub_items, postprocessed):
                             results[orig_idx] = trans_text
                             key = (src_lang, tgt_lang, orig_text)
                             self._cache[key] = trans_text
                             self._cache.move_to_end(key)
-                        if len(self._cache) > self._max_cache_size:
+                            new_pairs.append((orig_text, trans_text))
+                        while len(self._cache) > self._max_cache_size:
                             self._cache.popitem(last=False)
+                    self._save_disk_cache(src_lang, tgt_lang, new_pairs)
 
         self._warmed_up = True
         return [r or "" for r in results]

@@ -62,6 +62,17 @@ const flipbookSchema = new mongoose.Schema(
       trim: true,
       index: true
     },
+    bookLanguage: {
+      type: String,
+      default: 'English',
+      trim: true,
+      index: true
+    },
+    languageCode: {
+      type: String,
+      default: 'eng_Latn',
+      trim: true
+    },
     v_id: {
       type: String,
       required: true,

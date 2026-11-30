@@ -2302,61 +2302,137 @@ export default function MyFlipbooks() {
                 {/* Content Area with Skeleton Loader */}
                 {isInitialDataLoading || (isLoading && books.length === 0) ? (
                     <FlipbookSkeletonList count={5} />
-                ) : filteredBooks.length > 0 ? (
-                    <CustomScrollbar
-                        color="#d1d5db"
-                        hoverColor="#9ca3af"
-                        width="0.35vw"
-                        className="flex-1 pr-[0.3vw] pb-[2vw] z-10 space-y-[0.85vw] min-h-0"
-                        onScroll={() => setActiveBookMenu(null)}
-                    >
-                        {filteredBooks.map((book) => {
-                            const VIRTUAL_FOLDERS = new Set(['recent book', 'recent', 'all books', 'all flipbooks', 'all flipbook', 'favorites', 'trash']);
-                            let actualFolder = book.actualFolder || book.folder;
-                            if (!actualFolder || VIRTUAL_FOLDERS.has(String(actualFolder).trim().toLowerCase())) {
-                                const physicalBook = books.find(b => b.realName === book.realName && b.folder && !VIRTUAL_FOLDERS.has(String(b.folder).trim().toLowerCase()));
-                                if (physicalBook) actualFolder = physicalBook.folder;
+                ) : filteredBooks.length > 0 ? (() => {
+                    const FOLDER_COLORS = [
+                        '#f59e0b', '#f43f5e', '#10b981', '#38bdf8',
+                        '#8b5cf6', '#f97316', '#06b6d4', '#ec4899', '#6366f1'
+                    ];
+                    const isAllFlipbooksView =
+                        activeFolder === 'All Flipbook' ||
+                        activeFolder === 'All Flipbooks' ||
+                        activeFolder === 'All' ||
+                        !activeFolder;
+
+                    const getFolderColor = (folderName) => {
+                        const idx = folders.findIndex(
+                            (f) => (f.name || '').trim().toLowerCase() === String(folderName || '').trim().toLowerCase()
+                        );
+                        return idx >= 0 ? FOLDER_COLORS[idx % FOLDER_COLORS.length] : '#6b7280';
+                    };
+
+                    const renderFolderHeader = (folderName, count) => (
+                        <div className="flex items-center gap-[0.5vw] pt-[0.25vw] pb-[0.1vw]">
+                            <Folder
+                                size="0.95vw"
+                                className="shrink-0 fill-current"
+                                style={{ color: getFolderColor(folderName) }}
+                            />
+                            <h3 className="text-[0.9vw] font-semibold text-[#1f2937]">
+                                {folderName}
+                            </h3>
+                            <span className="text-[0.75vw] font-medium text-gray-400">
+                                ({count})
+                            </span>
+                        </div>
+                    );
+
+                    const renderFlipbookCard = (book) => {
+                        const VIRTUAL_FOLDERS = new Set(['recent book', 'recent', 'all books', 'all flipbooks', 'all flipbook', 'favorites', 'trash']);
+                        let actualFolder = book.actualFolder || book.folder;
+                        if (!actualFolder || VIRTUAL_FOLDERS.has(String(actualFolder).trim().toLowerCase())) {
+                            const physicalBook = books.find(b => b.realName === book.realName && b.folder && !VIRTUAL_FOLDERS.has(String(b.folder).trim().toLowerCase()));
+                            if (physicalBook) actualFolder = physicalBook.folder;
+                        }
+                        if (!actualFolder) actualFolder = book.folderName || 'default';
+
+                        const userFolder = book.userID || book.userId || emailId?.replace(/[@.]/g, "_");
+                        const iframeBaseUrl = getAssetBaseUrl(
+                            userFolder,
+                            actualFolder,
+                            book.realName || book.title || book.flipbookName
+                        );
+
+                        return (
+                            <FlipbookCard
+                                key={book.id}
+                                book={book}
+                                selectedBooks={selectedBooks}
+                                toggleBookSelection={toggleBookSelection}
+                                editingBookId={editingBookId}
+                                tempBookTitle={tempBookTitle}
+                                setTempBookTitle={setTempBookTitle}
+                                saveBookEdit={saveBookEdit}
+                                handleBookKeyDown={handleBookKeyDown}
+                                onStartEdit={startEditingBook}
+                                handleToggleFavorite={handleToggleFavorite}
+                                activeFolder={activeFolder}
+                                emailId={emailId}
+                                backendUrl={backendUrl}
+                                iframeBaseUrl={iframeBaseUrl}
+                                formatDisplayDate={formatDisplayDate}
+                                formatDisplaySize={formatDisplaySize}
+                                handleShareClick={handleShareClick}
+                                handleDownloadClick={handleDownloadClick}
+                                navigate={navigate}
+                                books={books}
+                                activeBookMenu={activeBookMenu}
+                                setActiveBookMenu={setActiveBookMenu}
+                                setMenuPosition={setMenuPosition}
+                            />
+                        );
+                    };
+
+                    if (isAllFlipbooksView) {
+                        const groupedMap = new Map();
+                        folders.forEach((f) => {
+                            if (f?.name) groupedMap.set(f.name, []);
+                        });
+                        filteredBooks.forEach((book) => {
+                            const folderName = book.folder || book.actualFolder || book.folderName || 'My Flipbooks';
+                            if (!groupedMap.has(folderName)) {
+                                groupedMap.set(folderName, []);
                             }
-                            if (!actualFolder) actualFolder = book.folderName || 'default';
+                            groupedMap.get(folderName).push(book);
+                        });
+                        const folderSections = Array.from(groupedMap.entries()).filter(([, items]) => items.length > 0);
 
-                            const userFolder = book.userID || book.userId || emailId?.replace(/[@.]/g, "_");
-                            const iframeBaseUrl = getAssetBaseUrl(
-                                userFolder,
-                                actualFolder,
-                                book.realName || book.title || book.flipbookName
-                            );
+                        return (
+                            <CustomScrollbar
+                                color="#d1d5db"
+                                hoverColor="#9ca3af"
+                                width="0.35vw"
+                                className="flex-1 pr-[0.3vw] pb-[2vw] z-10 space-y-[1.25vw] min-h-0"
+                                onScroll={() => setActiveBookMenu(null)}
+                            >
+                                {folderSections.map(([folderName, items]) => (
+                                    <div key={folderName} className="space-y-[0.75vw]">
+                                        {renderFolderHeader(folderName, items.length)}
+                                        <div className="space-y-[0.85vw]">
+                                            {items.map(renderFlipbookCard)}
+                                        </div>
+                                    </div>
+                                ))}
+                            </CustomScrollbar>
+                        );
+                    }
 
-                            return (
-                                <FlipbookCard
-                                    key={book.id}
-                                    book={book}
-                                    selectedBooks={selectedBooks}
-                                    toggleBookSelection={toggleBookSelection}
-                                    editingBookId={editingBookId}
-                                    tempBookTitle={tempBookTitle}
-                                    setTempBookTitle={setTempBookTitle}
-                                    saveBookEdit={saveBookEdit}
-                                    handleBookKeyDown={handleBookKeyDown}
-                                    onStartEdit={startEditingBook}
-                                    handleToggleFavorite={handleToggleFavorite}
-                                    activeFolder={activeFolder}
-                                    emailId={emailId}
-                                    backendUrl={backendUrl}
-                                    iframeBaseUrl={iframeBaseUrl}
-                                    formatDisplayDate={formatDisplayDate}
-                                    formatDisplaySize={formatDisplaySize}
-                                    handleShareClick={handleShareClick}
-                                    handleDownloadClick={handleDownloadClick}
-                                    navigate={navigate}
-                                    books={books}
-                                    activeBookMenu={activeBookMenu}
-                                    setActiveBookMenu={setActiveBookMenu}
-                                    setMenuPosition={setMenuPosition}
-                                />
-                            );
-                        })}
-                    </CustomScrollbar>
-                ) : (
+                    const currentFolderLabel = activeFolder === 'Recent Book' ? 'Recent' : activeFolder;
+
+                    return (
+                        <CustomScrollbar
+                            color="#d1d5db"
+                            hoverColor="#9ca3af"
+                            width="0.35vw"
+                            className="flex-1 pr-[0.3vw] pb-[2vw] z-10 space-y-[0.85vw] min-h-0"
+                            onScroll={() => setActiveBookMenu(null)}
+                        >
+                            {renderFolderHeader(currentFolderLabel, filteredBooks.length)}
+                            <div className="space-y-[0.85vw]">
+                                {filteredBooks.map(renderFlipbookCard)}
+                            </div>
+                        </CustomScrollbar>
+                    );
+                })() : (
                     <FlipbooksEmptyState
                         activeFolder={activeFolder}
                         setIsCreateModalOpen={setIsCreateModalOpen}

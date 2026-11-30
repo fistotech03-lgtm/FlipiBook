@@ -142,7 +142,7 @@ const DeviceLayoutRenderer = ({
       {activeDevice === 'Mobile' ? (
                 (() => {
                     const mobileContent = (
-                        <div ref={screenRef} className="w-full h-full relative overflow-hidden">
+                        <div ref={screenRef} className="w-full h-full relative overflow-hidden" style={{ backgroundColor: commonLayoutProps?.backgroundSettings?.color || 'transparent' }}>
                             {backgroundLayers}
 
                             <style>{`

@@ -2690,6 +2690,7 @@ const PreviewArea = React.memo(({
             style={{
                 width: activeDevice !== 'Desktop' ? '100%' : 'auto',
                 height: activeDevice !== 'Desktop' ? '100%' : 'auto',
+                backgroundColor: '#ffffff',
                 touchAction: settings.toolbar?.twoClickToZoom ? 'manipulation' : 'auto',
                 ...(layoutColorVars ? Object.fromEntries(layoutColorVars.split(';').filter(v => v.trim()).map(v => {
                     const i = v.indexOf(':');

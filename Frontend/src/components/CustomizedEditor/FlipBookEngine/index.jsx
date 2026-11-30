@@ -682,12 +682,12 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
     const prev = prevPageRef.current;
     const current = currentPage;
 
-    setMobileShadowSide((currentSide) => {
-      if (current === 0) return "left";
+    setMobileShadowSide(() => {
+      // If user flips in reverse (from right to left, moving backwards) or reaches the back cover, spine shadow is on the right
       if (current >= lastPageLogical) return "right";
-      if (current > prev) return "left";
-      if (current < prev) return currentSide;
-      return currentSide;
+      if (current === 0) return "left";
+      if (current < prev) return "right";
+      return "left";
     });
 
     prevPageRef.current = current;
@@ -1462,7 +1462,68 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
             e.preventDefault();
             return false;
           }
+          if (singlePage && corner) {
+            const curP = pageObject?.page || currentPage + 1;
+            const isLeftCorner = corner.charAt(1) === 'l' || corner === 'tl' || corner === 'bl';
+            const isRightCorner = corner.charAt(1) === 'r' || corner === 'tr' || corner === 'br';
+            // On Page 1 (first page), peeling backward (left) is not allowed
+            if (curP <= 1 && isLeftCorner) {
+              e.preventDefault();
+              return false;
+            }
+            // On Last page, peeling forward (right) is not allowed
+            if (curP >= totalPages && isRightCorner) {
+              e.preventDefault();
+              return false;
+            }
+          }
           if (corner) lastPeelRef.current = pageObject || null;
+          const populateSingleBackside = (targetPageNum) => {
+            if (!singlePage) return;
+            try {
+              const turnData = $book.data();
+              const tempPage = turnData?.pageObjs?.[0];
+              if (tempPage && tempPage.length) {
+                const pageItem = augmented[targetPageNum - 1];
+                let backImgSrc = '';
+                const staticBg = staticBgElementsMapRef.current?.get(targetPageNum);
+                const domImg = staticBg?.querySelector ? staticBg.querySelector('img') : null;
+                if (domImg && domImg.src) {
+                  backImgSrc = domImg.src;
+                }
+                if (!backImgSrc && v_id) {
+                  backImgSrc = getCachedRaster(targetPageNum, v_id) || '';
+                }
+                if (!backImgSrc && pageItem) {
+                  const raw = pageItem.html || pageItem.content || '';
+                  backImgSrc = pageItem.imageUrl || extractPageTexture(raw, targetPageNum) || '';
+                  if (!backImgSrc && typeof raw === 'string' && raw.includes('src=')) {
+                    backImgSrc = raw.match(/src=["']([^"']+)["']/)?.[1] || '';
+                  }
+                }
+                if (!backImgSrc) {
+                  const fallbackEl = document.querySelector(`.fbe-page[data-page-index="${targetPageNum - 1}"] img`);
+                  if (fallbackEl && fallbackEl.src) backImgSrc = fallbackEl.src;
+                }
+                tempPage.empty();
+                if (backImgSrc) {
+                  tempPage.html(
+                    `<div style="position:relative;width:100%;height:100%;overflow:hidden;background:#ffffff;">` +
+                      `<img src="${backImgSrc}" style="width:100%;height:100%;object-fit:cover;display:block;transform:scaleX(-1);opacity:0.25;filter:blur(0.5px);pointer-events:none;" alt="" />` +
+                      `<div style="position:absolute;inset:0;background:linear-gradient(to right, rgba(255,255,255,0.7), rgba(255,255,255,0.45));pointer-events:none;"></div>` +
+                    `</div>`
+                  );
+                }
+              }
+            } catch (_) {}
+          };
+
+          if (singlePage) {
+            const curP = pageObject?.page || currentPage + 1;
+            const isLeft = corner && (corner.charAt(1) === 'l' || corner === 'tl' || corner === 'bl');
+            const targetPageNum = isLeft ? Math.max(1, curP - 1) : Math.min(augmented.length, curP);
+            populateSingleBackside(targetPageNum);
+          }
           if (corner) {
             // Warm the pages about to be revealed as soon as a corner drag begins
             if (pageObject?.next) ensureRevealedLoaded(pageObject.next);
@@ -1520,6 +1581,42 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
           }
         },
         turning: (e, turnPage, view) => {
+          if (singlePage) {
+            const curP = currentPage + 1;
+            const targetP = turnPage > curP ? curP : Math.max(1, turnPage);
+            try {
+              const turnData = $book.data();
+              const tempPage = turnData?.pageObjs?.[0];
+              if (tempPage && tempPage.length) {
+                const pageItem = augmented[targetP - 1];
+                let backImgSrc = '';
+                const staticBg = staticBgElementsMapRef.current?.get(targetP);
+                const domImg = staticBg?.querySelector ? staticBg.querySelector('img') : null;
+                if (domImg && domImg.src) backImgSrc = domImg.src;
+                if (!backImgSrc && v_id) backImgSrc = getCachedRaster(targetP, v_id) || '';
+                if (!backImgSrc && pageItem) {
+                  const raw = pageItem.html || pageItem.content || '';
+                  backImgSrc = pageItem.imageUrl || extractPageTexture(raw, targetP) || '';
+                  if (!backImgSrc && typeof raw === 'string' && raw.includes('src=')) {
+                    backImgSrc = raw.match(/src=["']([^"']+)["']/)?.[1] || '';
+                  }
+                }
+                if (!backImgSrc) {
+                  const fallbackEl = document.querySelector(`.fbe-page[data-page-index="${targetP - 1}"] img`);
+                  if (fallbackEl && fallbackEl.src) backImgSrc = fallbackEl.src;
+                }
+                tempPage.empty();
+                if (backImgSrc) {
+                  tempPage.html(
+                    `<div style="position:relative;width:100%;height:100%;overflow:hidden;background:#ffffff;">` +
+                      `<img src="${backImgSrc}" style="width:100%;height:100%;object-fit:cover;display:block;transform:scaleX(-1);opacity:0.25;filter:blur(0.5px);pointer-events:none;" alt="" />` +
+                      `<div style="position:absolute;inset:0;background:linear-gradient(to right, rgba(255,255,255,0.7), rgba(255,255,255,0.45));pointer-events:none;"></div>` +
+                    `</div>`
+                  );
+                }
+              }
+            } catch (_) {}
+          }
           if (
             !singlePage &&
             augmented.length % 2 !== 0 &&
@@ -1638,6 +1735,16 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
 
     // When useMouseEvents is false, we prevent corner drag & peeling via cornerSize: 0 and start event cancellation
     // rather than calling $book.turn("disable", true), which would disable manual buttons and programmatic navigation.
+    if (singlePage) {
+      // In single-page mobile layout, disable automatic corner hover curls (matches Home page TurnBook)
+      try {
+        $book.find('.turn-page').each(function () {
+          if (window.jQuery && window.jQuery(this).data('f')) {
+            window.jQuery(this).flip('hover', false);
+          }
+        });
+      } catch (_) {}
+    }
     [initPage, initPage + 1, initPage + 2].forEach((p) => preloadPageToDom(p));
     markUnderSheetRef.current();
 

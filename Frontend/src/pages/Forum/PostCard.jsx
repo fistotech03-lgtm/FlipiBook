@@ -2,7 +2,12 @@
 import React, { useState } from 'react';
 import { 
   Bookmark, 
-  ChevronDown 
+  ChevronDown,
+  ChevronUp,
+  MessageSquare,
+  Eye,
+  HelpCircle,
+  Lightbulb
 } from 'lucide-react';
 import { formatForumDate } from './utils';
 
@@ -12,6 +17,7 @@ export default function PostCard({
   onSelectPost
 }) {
   const [isBookmarked, setIsBookmarked] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
 
   // Normalize whether passed as group or single post
   const postsList = group ? group.posts : [singlePost];
@@ -19,7 +25,8 @@ export default function PostCard({
   if (!primaryPost) return null;
 
   const author = group ? group.author : primaryPost.author;
-  const authorInitials = author?.initials || (author?.name ? author.name.slice(0, 2).toUpperCase() : 'U');
+  const authorName = author?.name || 'Pradeepa S';
+  const authorInitials = author?.initials || (authorName ? authorName.slice(0, 2).toUpperCase() : 'PS');
   const isSuggestion = (group ? group.postType : primaryPost.postType) === 'suggestion';
 
   // Count all replies across the user's questions in this card
@@ -34,184 +41,191 @@ export default function PostCard({
     if (Array.isArray(p.comments)) totalComments += p.comments.length;
   });
 
+  const viewsCount = primaryPost.viewsCount || 12400;
+  const formattedViews = viewsCount >= 1000 ? `${(viewsCount / 1000).toFixed(1)} K` : viewsCount;
+
+  // Collect replies
+  const replies = [];
+  postsList.forEach((postItem) => {
+    if (postItem.adminReply && postItem.adminReply.content) {
+      replies.push({
+        id: postItem.adminReply.id || 'admin-main',
+        author: postItem.adminReply.author?.name || 'FlipBook Admin',
+        initials: 'FL',
+        content: postItem.adminReply.content,
+        createdAt: postItem.adminReply.createdAt || postItem.updatedAt,
+        isAdmin: true
+      });
+    }
+    if (Array.isArray(postItem.authorFollowUps)) {
+      postItem.authorFollowUps.forEach((fu, idx) => {
+        if (fu.adminReply && fu.adminReply.content) {
+          replies.push({
+            id: fu.adminReply.id || `fu-${idx}`,
+            author: fu.adminReply.author?.name || 'FlipBook Support',
+            initials: 'FL',
+            content: fu.adminReply.content,
+            createdAt: fu.adminReply.createdAt,
+            isAdmin: true
+          });
+        }
+      });
+    }
+    if (Array.isArray(postItem.comments)) {
+      postItem.comments.forEach((c) => {
+        replies.push({
+          id: c.id,
+          author: c.author?.name || 'User',
+          initials: (c.author?.name || 'US').slice(0, 2).toUpperCase(),
+          content: c.content,
+          createdAt: c.createdAt,
+          isAdmin: false
+        });
+      });
+    }
+  });
+
+  const hasReplies = replies.length > 0;
+  const visibleReplies = isExpanded ? replies : replies.slice(0, 1);
+
   return (
-    <article className="bg-white border border-stone-200/90 rounded-xl sm:rounded-2xl p-3.5 sm:p-5 transition-all hover:shadow-xs">
-      {/* Top Author Header (Only once per user card, matching screenshot 2) */}
-      <div className="flex items-start justify-between gap-3 sm:gap-4">
-        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-          {/* Avatar circle */}
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#7a1215] text-white flex items-center justify-center font-bold text-xs uppercase shrink-0 shadow-xs">
+    <article className="bg-white border border-stone-200/80 rounded-2xl p-4 sm:p-5 transition-all hover:shadow-xs space-y-3.5">
+      {/* Top Main Question Row */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-0 flex-1">
+          {/* Author Initial Circle (Navy Blue #1e1b4b / #2a1b6e) */}
+          <div className="w-8 h-8 rounded-full bg-[#201c58] text-white flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
             {authorInitials}
           </div>
 
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-              <span className="font-semibold text-stone-900 text-xs sm:text-sm truncate">
-                {author?.name || 'Anonymous Creator'}
-              </span>
+          <div className="min-w-0 flex-1">
+            {/* Title */}
+            <h3 
+              onClick={() => onSelectPost(primaryPost.id)}
+              className="text-sm sm:text-[15px] font-semibold text-stone-900 hover:text-[#ec5137] cursor-pointer transition-colors leading-snug"
+            >
+              {primaryPost.title}
+            </h3>
 
-              {/* Tag (Questions / Suggestions) */}
-              <span className="px-2 py-0.5 rounded-full border border-sky-400 text-sky-600 text-[10px] sm:text-[11px] font-medium shrink-0">
-                {isSuggestion ? 'Suggestions' : 'Questions'}
-              </span>
+            {/* Description / Question Details */}
+            <p className="mt-1 text-xs text-stone-500 leading-relaxed font-normal">
+              {primaryPost.description}
+            </p>
 
-              {/* Status indicator icon (Green circle with dot) */}
-              <span className="inline-flex items-center justify-center w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full border border-emerald-500 shrink-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            {/* Author meta + Tag */}
+            <div className="flex items-center gap-2 mt-2 text-[11px] text-stone-400">
+              <span className="font-medium text-stone-600">{authorName}</span>
+              <span>•</span>
+              <span>{formatForumDate(primaryPost.createdAt) || '2 Days Ago'}</span>
+              <span>•</span>
+              <span className="text-blue-500 font-medium">
+                {primaryPost.moduleName || 'My Flipbook'}
               </span>
-            </div>
-
-            <div className="text-[10px] sm:text-[11px] text-stone-400 mt-0.5">
-              {formatForumDate(primaryPost.createdAt)}
             </div>
           </div>
         </div>
 
-        {/* Right Bookmark Action */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            setIsBookmarked(!isBookmarked);
-          }}
-          className="text-stone-400 hover:text-[#ec5137] transition-colors p-1 rounded-md shrink-0 cursor-pointer"
-          title={isBookmarked ? "Remove bookmark" : "Bookmark this post"}
-        >
-          <Bookmark 
-            size={16} 
-            className={isBookmarked ? "fill-[#ec5137] text-[#ec5137]" : "text-[#ec5137]"} 
-          />
-        </button>
+        {/* Right Badges & Actions */}
+        <div className="flex items-center gap-3 shrink-0">
+          {/* Badge: Questions or Suggestions */}
+          {isSuggestion ? (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-600 border border-amber-200 text-[11px] font-medium">
+              <Lightbulb className="w-3 h-3" />
+              Suggestions
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-600 border border-blue-200 text-[11px] font-medium">
+              <HelpCircle className="w-3 h-3" />
+              Questions
+            </span>
+          )}
+
+          {/* Comments count */}
+          <div className="flex items-center gap-1 text-stone-400 text-xs font-normal">
+            <MessageSquare className="w-3.5 h-3.5 text-[#ec5137]" />
+            <span>{totalComments > 0 ? totalComments : (primaryPost.commentsCount || 1)}</span>
+          </div>
+
+          {/* Views count */}
+          <div className="flex items-center gap-1 text-stone-400 text-xs font-normal">
+            <Eye className="w-3.5 h-3.5 text-[#ec5137]" />
+            <span>{formattedViews}</span>
+          </div>
+
+          {/* Bookmark */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsBookmarked(!isBookmarked);
+            }}
+            className="text-stone-300 hover:text-[#ec5137] transition-colors p-0.5 cursor-pointer"
+            title={isBookmarked ? "Remove bookmark" : "Save Discussion"}
+          >
+            <Bookmark 
+              size={15} 
+              className={isBookmarked ? "fill-[#ec5137] text-[#ec5137]" : "text-stone-300 hover:text-stone-500"} 
+            />
+          </button>
+        </div>
       </div>
 
-      {/* List of Questions by this User inside the same box */}
-      <div className="space-y-3.5 mt-3.5">
-        {postsList.map((postItem, pIdx) => {
-          // Gather comments for this question
-          const replies = [];
-          if (postItem.adminReply && postItem.adminReply.content) {
-            replies.push({
-              id: postItem.adminReply.id || 'admin-main',
-              author: postItem.adminReply.author?.name || 'Admin',
-              initials: postItem.adminReply.author?.initials || 'AD',
-              content: postItem.adminReply.content,
-              createdAt: postItem.adminReply.createdAt || postItem.updatedAt
-            });
-          }
-          if (Array.isArray(postItem.authorFollowUps)) {
-            postItem.authorFollowUps.forEach((fu, idx) => {
-              if (fu.adminReply && fu.adminReply.content) {
-                replies.push({
-                  id: fu.adminReply.id || `fu-${idx}`,
-                  author: fu.adminReply.author?.name || 'Admin',
-                  initials: fu.adminReply.author?.initials || 'AD',
-                  content: fu.adminReply.content,
-                  createdAt: fu.adminReply.createdAt
-                });
-              }
-            });
-          }
-
-          // From second question onwards: wrap in a light rounded box without border stroke as in screenshot
-          const isSecondary = pIdx > 0;
-
-          return (
-            <div 
-              key={postItem.id || pIdx} 
-              className={isSecondary ? "bg-[#FBFBFB] rounded-xl p-3.5 sm:p-4" : ""}
-            >
-              {/* Question Title */}
-              <h3 
-                onClick={() => onSelectPost(postItem.id)}
-                className="text-sm sm:text-[15px] font-semibold text-stone-900 hover:text-[#ec5137] cursor-pointer transition-colors"
-              >
-                {postItem.title}
-              </h3>
-
-              {/* Question Description */}
-              <p className="mt-1.5 text-xs text-stone-500 leading-relaxed font-normal">
-                {postItem.description}
-              </p>
-
-              {/* Admin Reply with Arrow pointing straight to avatar */}
-              {replies.length > 0 && (
-                <div className="mt-3 pt-1">
-                  {replies.slice(0, 1).map((reply, idx) => (
-                    <div key={reply.id || idx} className="pl-1 sm:pl-4">
-                      <div className="flex items-center gap-2 sm:gap-2.5">
-                        {/* L-shaped Arrow */}
-                        <div className="w-5 h-7 sm:w-7 sm:h-8 -mt-3 sm:-mt-4 flex-shrink-0 relative">
-                          <svg
-                            className="w-full h-full overflow-visible"
-                            viewBox="0 0 32 40"
-                            fill="none"
-                            xmlns="http://www.w3.org/2000/svg"
-                          >
-                            <path
-                              d="M 2 0 V 26 H 26"
-                              stroke="#d1d5db"
-                              strokeWidth="1.5"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                            <path
-                              d="M 21 21.5 L 26.5 26 L 21 30.5"
-                              stroke="#d1d5db"
-                              strokeWidth="1.5"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
-                        </div>
-
-                        {/* Admin Avatar */}
-                        <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#0a6674] text-white flex items-center justify-center text-[9px] sm:text-[10px] font-bold uppercase shrink-0 shadow-xs">
-                          {reply.initials || 'AD'}
-                        </div>
-
-                        {/* Admin Name & Time */}
-                        <div>
-                          <div className="text-xs font-semibold text-stone-900 leading-tight">
-                            {reply.author}
-                          </div>
-                          {reply.createdAt && (
-                            <div className="text-[10px] text-stone-400 font-normal mt-0.5">
-                              {formatForumDate(reply.createdAt)}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Reply Text */}
-                      <div className="pl-7 sm:pl-[38px] mt-1.5">
-                        <p className="text-xs text-stone-500 leading-relaxed font-normal">
-                          {reply.content}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
+      {/* Embedded Replies & Answers */}
+      {hasReplies && (
+        <div className="space-y-3 pt-2 pl-4 sm:pl-7 border-l-2 border-stone-100">
+          {visibleReplies.map((reply, rIdx) => (
+            <div key={reply.id || rIdx} className="flex items-start gap-2.5 text-xs">
+              {/* Logo / Avatar */}
+              {reply.isAdmin ? (
+                <div className="w-6 h-6 rounded-md bg-[#ea4335] text-white flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5 shadow-2xs">
+                  F
+                </div>
+              ) : (
+                <div className="w-6 h-6 rounded-full bg-stone-200 text-stone-700 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
+                  {reply.initials}
                 </div>
               )}
-            </div>
-          );
-        })}
-      </div>
 
-      {/* Bottom Footer: View Comments (X) */}
-      <div className="mt-4 pt-2.5 border-t border-stone-100 flex items-center justify-between">
-        <button
-          type="button"
-          onClick={() => onSelectPost(primaryPost.id)}
-          className="inline-flex items-center gap-1 text-xs text-stone-500 hover:text-stone-800 font-normal cursor-pointer transition-colors"
-        >
-          <span>
-            {totalComments > 0 
-              ? `View Comments(${totalComments})` 
-              : 'View Comments'}
-          </span>
-          <ChevronDown size={14} />
-        </button>
-      </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-stone-800 text-[11px]">
+                    {reply.isAdmin ? (reply.author || 'FlipBook Team') : reply.author}
+                  </span>
+                  <span className="text-stone-400 text-[10px]">
+                    • {formatForumDate(reply.createdAt) || '2 Days Ago'}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-stone-600 text-xs leading-relaxed font-normal">
+                  {reply.content}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* View All / View Less Accordion button */}
+      {hasReplies && replies.length > 1 && (
+        <div className="flex justify-end pt-1">
+          <button
+            type="button"
+            onClick={() => setIsExpanded(!isExpanded)}
+            className="inline-flex items-center gap-1 text-[11px] text-stone-500 hover:text-stone-800 font-medium cursor-pointer transition-colors"
+          >
+            {isExpanded ? (
+              <>
+                <span>View Less</span>
+                <ChevronUp className="w-3.5 h-3.5" />
+              </>
+            ) : (
+              <>
+                <span>View All</span>
+                <ChevronDown className="w-3.5 h-3.5" />
+              </>
+            )}
+          </button>
+        </div>
+      )}
     </article>
   );
 }

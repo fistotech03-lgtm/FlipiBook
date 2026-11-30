@@ -1311,7 +1311,7 @@ exports.publishBook = async (req, res) => {
         if (!creatorEmail) return;
 
         const notifServiceUrl = process.env.NOTIFICATION_SERVICE_URL || 'http://127.0.0.1:5010';
-        await fetch(`${notifServiceUrl}/api/notifications/internal/book-published`, {
+        const notifRes = await fetch(`${notifServiceUrl}/api/notifications/internal/book-published`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1323,7 +1323,12 @@ exports.publishBook = async (req, res) => {
           }),
           signal: AbortSignal.timeout(3000)
         });
-      }).catch(() => {});
+        if (!notifRes.ok) {
+          console.warn('[publishBook] Notification service returned status:', notifRes.status);
+        }
+      }).catch((err) => {
+        console.warn('[publishBook] Failed to trigger book-published notification:', err?.message);
+      });
     }
 
     try {

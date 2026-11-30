@@ -79,7 +79,7 @@ export const useCanvasZoomPan = ({
     const currentP = currentPanRef.current || pan || { x: 0, y: 0 };
     setZoom(prev => {
       const current = currentZoomRef.current || prev || 100;
-      const nextZoom = Math.min(Math.round(current * 1.15), 10000);
+      const nextZoom = Math.min(Math.round(current * 1.15), 20000);
       currentZoomRef.current = nextZoom;
       if (zoomContainerRef.current) {
         zoomContainerRef.current.style.transition = 'transform 0.15s ease-out, --fbe-inv-zoom 0.15s ease-out';
@@ -188,7 +188,7 @@ export const useCanvasZoomPan = ({
         if (!containerEl) return;
 
         const minZ = 10;
-        const maxZ = 10000;
+        const maxZ = 20000;
 
         // Normalize delta (line/page modes) and convert to a continuous zoom factor
         let delta = e.deltaY;

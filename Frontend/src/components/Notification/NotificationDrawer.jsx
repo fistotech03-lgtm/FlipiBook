@@ -50,8 +50,92 @@ export default function NotificationDrawer({
   const [toastNotification, setToastNotification] = useState(null);
   const [isToastVisible, setIsToastVisible] = useState(false);
   const playedIdsRef = useRef(new Set());
+  const knownIdsRef = useRef(new Set());
+  const hasLoadedInitialRef = useRef(false);
+  const isOpenRef = useRef(isOpen);
+  const audioRef = useRef(null);
   const toastTimerRef = useRef(null);
   const toastClearTimerRef = useRef(null);
+
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
+
+  // Prime audio on first user interaction so browser autoplay policy allows notification sound
+  useEffect(() => {
+    const unlockAudio = () => {
+      try {
+        if (!audioRef.current) {
+          audioRef.current = new Audio(notificationSound);
+          audioRef.current.volume = 0.7;
+        }
+        const audio = audioRef.current;
+        const prevMuted = audio.muted;
+        audio.muted = true;
+        const playPromise = audio.play();
+        if (playPromise && typeof playPromise.then === 'function') {
+          playPromise
+            .then(() => {
+              audio.pause();
+              audio.currentTime = 0;
+              audio.muted = prevMuted;
+            })
+            .catch(() => {
+              audio.muted = prevMuted;
+            });
+        } else {
+          audio.muted = prevMuted;
+        }
+      } catch {
+        // Ignore
+      }
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    };
+
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    };
+  }, []);
+
+  const triggerNotificationAlert = useCallback((mapped) => {
+    if (!mapped || !mapped.id || playedIdsRef.current.has(mapped.id)) return;
+    playedIdsRef.current.add(mapped.id);
+
+    try {
+      const audio = audioRef.current || new Audio(notificationSound);
+      audio.muted = false;
+      audio.volume = 0.7;
+      audio.currentTime = 0;
+      audio.play().catch((err) => {
+        console.warn('[NotificationDrawer] Audio play blocked:', err?.message);
+      });
+    } catch {
+      // Ignore browser autoplay restrictions
+    }
+
+    // Show floating rounded notification card below navbar when drawer is closed
+    if (!isOpenRef.current) {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (toastClearTimerRef.current) clearTimeout(toastClearTimerRef.current);
+      setToastNotification(mapped);
+      setIsToastVisible(false);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setIsToastVisible(true);
+        });
+      });
+      toastTimerRef.current = setTimeout(() => {
+        setIsToastVisible(false);
+        toastClearTimerRef.current = setTimeout(() => {
+          setToastNotification(null);
+        }, 320);
+      }, 4500);
+    }
+  }, []);
 
   const mapNotificationDoc = useCallback((n) => ({
     id: n._id,
@@ -70,6 +154,8 @@ export default function NotificationDrawer({
   const fetchNotifications = useCallback(async () => {
     if (!userEmail) {
       setNotifications([]);
+      knownIdsRef.current.clear();
+      hasLoadedInitialRef.current = false;
       return;
     }
     try {
@@ -78,20 +164,59 @@ export default function NotificationDrawer({
         withCredentials: true,
       });
       if (res.data?.success && Array.isArray(res.data.notifications)) {
-        setNotifications(res.data.notifications.map(mapNotificationDoc));
+        const mappedList = res.data.notifications.map(mapNotificationDoc);
+        if (hasLoadedInitialRef.current) {
+          const newestMissed = mappedList.find(
+            (item) => item.unread && !knownIdsRef.current.has(item.id)
+          );
+          if (newestMissed) {
+            triggerNotificationAlert(newestMissed);
+          }
+        }
+        mappedList.forEach((item) => knownIdsRef.current.add(item.id));
+        hasLoadedInitialRef.current = true;
+        setNotifications(mappedList);
       }
     } catch (err) {
       console.warn('[NotificationDrawer] Failed to fetch notifications:', err?.message);
     }
-  }, [userEmail, mapNotificationDoc]);
+  }, [userEmail, mapNotificationDoc, triggerNotificationAlert]);
 
   useEffect(() => {
     if (externalNotifications && Array.isArray(externalNotifications)) {
       setNotifications(externalNotifications);
       return;
     }
+    hasLoadedInitialRef.current = false;
+    knownIdsRef.current.clear();
     fetchNotifications();
   }, [externalNotifications, fetchNotifications]);
+
+  // Periodic background sync + tab focus fallback in case a Socket.IO event is missed
+  useEffect(() => {
+    if (!userEmail || externalNotifications) return;
+
+    const handleFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        fetchNotifications();
+      }
+    };
+
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchNotifications();
+      }
+    }, 15000);
+
+    window.addEventListener('focus', handleFocusOrVisible);
+    document.addEventListener('visibilitychange', handleFocusOrVisible);
+
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocusOrVisible);
+      document.removeEventListener('visibilitychange', handleFocusOrVisible);
+    };
+  }, [userEmail, externalNotifications, fetchNotifications]);
 
   // Real-time Socket.IO subscription for instant notifications
   useEffect(() => {
@@ -107,35 +232,8 @@ export default function NotificationDrawer({
     const handleNewNotification = (doc) => {
       if (!doc || !doc._id) return;
       const mapped = mapNotificationDoc(doc);
-      if (!playedIdsRef.current.has(mapped.id)) {
-        playedIdsRef.current.add(mapped.id);
-        try {
-          const audio = new Audio(notificationSound);
-          audio.volume = 0.7;
-          audio.play().catch(() => {});
-        } catch {
-          // Ignore browser autoplay restrictions
-        }
-
-        // Show floating rounded notification card below navbar when drawer is closed
-        if (!isOpen) {
-          if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-          if (toastClearTimerRef.current) clearTimeout(toastClearTimerRef.current);
-          setToastNotification(mapped);
-          setIsToastVisible(false);
-          requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-              setIsToastVisible(true);
-            });
-          });
-          toastTimerRef.current = setTimeout(() => {
-            setIsToastVisible(false);
-            toastClearTimerRef.current = setTimeout(() => {
-              setToastNotification(null);
-            }, 320);
-          }, 4500);
-        }
-      }
+      knownIdsRef.current.add(mapped.id);
+      triggerNotificationAlert(mapped);
       setNotifications((prev) => {
         if (prev.some((item) => item.id === mapped.id)) return prev;
         return [mapped, ...prev];
@@ -148,7 +246,7 @@ export default function NotificationDrawer({
       socket.off('notification:new', handleNewNotification);
       socket.disconnect();
     };
-  }, [userEmail, externalNotifications, mapNotificationDoc, isOpen]);
+  }, [userEmail, externalNotifications, mapNotificationDoc, triggerNotificationAlert]);
 
   // Hide floating toast card if drawer opens, and clean up timers on unmount
   useEffect(() => {

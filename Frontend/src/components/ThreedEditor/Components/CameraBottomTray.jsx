@@ -473,25 +473,25 @@ export default function CameraBottomTray({
           <button
             type="button"
             onClick={() => setIsMinimized((prev) => !prev)}
-            className="flex items-center gap-1 md:gap-[0.25vw] px-1.5 py-1 md:px-[0.45vw] md:py-[0.2vw] rounded-md md:rounded-[0.35vw] bg-gray-100/90 hover:bg-orange-50 hover:text-[#EC5137] text-gray-700 transition-all cursor-pointer shadow-2xs group shrink-0"
+            className="flex items-center gap-1.5 md:gap-[0.3vw] px-2 py-1 md:px-[0.6vw] md:py-[0.28vw] rounded-md md:rounded-[0.4vw] bg-gray-100/90 hover:bg-orange-50 hover:text-[#EC5137] text-gray-700 transition-all cursor-pointer shadow-2xs group shrink-0"
             title={isMinimized ? "Expand Saved Angles Tray" : "Minimize Tray"}
           >
             <Icon
               icon="heroicons:chevron-up-20-solid"
-              className={`w-3.5 h-3.5 md:w-[0.8vw] md:h-[0.8vw] text-gray-500 group-hover:text-[#EC5137] transition-transform duration-200 ${
+              className={`w-4 h-4 md:w-[0.95vw] md:h-[0.95vw] text-gray-500 group-hover:text-[#EC5137] transition-transform duration-200 ${
                 isMinimized ? "rotate-0" : "rotate-180"
               }`}
             />
-            <span className="text-[11px] md:text-[0.68vw] font-medium whitespace-nowrap">
+            <span className="text-xs md:text-[0.78vw] font-medium whitespace-nowrap">
               {isMinimized ? "Expand" : "Minimize"}
             </span>
           </button>
 
-          <div className="flex items-center gap-1 md:gap-[0.35vw] shrink-0">
-            <h3 className="text-xs md:text-[0.78vw] font-semibold text-gray-900 tracking-normal whitespace-nowrap">
+          <div className="flex items-center gap-1.5 md:gap-[0.45vw] shrink-0">
+            <h3 className="text-xs md:text-[0.88vw] font-semibold text-gray-900 tracking-normal whitespace-nowrap">
               Saved Angles Preview
             </h3>
-            <span className="inline-flex items-center text-[10px] md:text-[0.62vw] font-medium px-1.5 py-0.5 md:px-[0.35vw] md:py-[0.1vw] rounded-full bg-orange-50 text-[#EC5137] border border-orange-200/60 leading-none whitespace-nowrap">
+            <span className="inline-flex items-center text-[11px] md:text-[0.72vw] font-medium px-2 py-0.5 md:px-[0.48vw] md:py-[0.16vw] rounded-full bg-orange-50 text-[#EC5137] border border-orange-200/60 leading-none whitespace-nowrap">
               {snapshots.length} {snapshots.length === 1 ? "Angle" : "Angles"}
             </span>
           </div>
@@ -500,26 +500,26 @@ export default function CameraBottomTray({
             <button
               type="button"
               onClick={handleToggleSelectAll}
-              className="flex items-center gap-1 md:gap-[0.25vw] px-1.5 py-1 md:px-[0.45vw] md:py-[0.2vw] rounded-md md:rounded-[0.35vw] bg-white border border-gray-200 hover:border-gray-300 text-gray-700 hover:text-gray-900 transition-colors shadow-2xs cursor-pointer group shrink-0"
+              className="flex items-center gap-1.5 md:gap-[0.3vw] px-2 py-1 md:px-[0.6vw] md:py-[0.28vw] rounded-md md:rounded-[0.4vw] bg-white border border-gray-200 hover:border-gray-300 text-gray-700 hover:text-gray-900 transition-colors shadow-2xs cursor-pointer group shrink-0"
               title={isAllSelected ? "Unselect all angles" : "Select all angles"}
             >
               {isAllSelected ? (
                 <Icon
                   icon="ant-design:check-circle-filled"
-                  className="w-3.5 h-3.5 md:w-[0.75vw] md:h-[0.75vw] text-[#EC5137] shrink-0"
+                  className="w-4 h-4 md:w-[0.88vw] md:h-[0.88vw] text-[#EC5137] shrink-0"
                 />
               ) : isPartiallySelected ? (
                 <Icon
                   icon="ant-design:minus-circle-filled"
-                  className="w-3.5 h-3.5 md:w-[0.75vw] md:h-[0.75vw] text-[#EC5137] shrink-0"
+                  className="w-4 h-4 md:w-[0.88vw] md:h-[0.88vw] text-[#EC5137] shrink-0"
                 />
               ) : (
-                <div className="w-3 h-3 md:w-[0.75vw] md:h-[0.75vw] rounded-full border-[1.5px] border-gray-300 bg-white group-hover:border-gray-400 shrink-0" />
+                <div className="w-3.5 h-3.5 md:w-[0.88vw] md:h-[0.88vw] rounded-full border-[1.5px] border-gray-300 bg-white group-hover:border-gray-400 shrink-0" />
               )}
-              <span className="text-[11px] md:text-[0.66vw] font-medium whitespace-nowrap">
+              <span className="text-xs md:text-[0.76vw] font-medium whitespace-nowrap">
                 {isAllSelected ? "Unselect All" : "Select All"}
               </span>
-              <span className="text-[10px] md:text-[0.6vw] text-gray-400 font-normal whitespace-nowrap">
+              <span className="text-[11px] md:text-[0.7vw] text-gray-400 font-normal whitespace-nowrap">
                 ({selectedIds.size}/{snapshots.length})
               </span>
             </button>
@@ -542,10 +542,10 @@ export default function CameraBottomTray({
         </div>
 
         {/* Right: Controls (Quality, Type, Export With Label, Export) */}
-        <div className="flex items-center gap-1.5 md:gap-[0.45vw] shrink-0">
+        <div className="flex items-center gap-2 md:gap-[0.65vw] shrink-0">
           {/* Export with Label toggle */}
-          <div className="flex items-center gap-1 md:gap-[0.25vw] shrink-0">
-            <span className="text-[11px] md:text-[0.68vw] font-medium text-gray-600 whitespace-nowrap">
+          <div className="flex items-center gap-1.5 md:gap-[0.35vw] shrink-0">
+            <span className="text-xs md:text-[0.78vw] font-medium text-gray-600 whitespace-nowrap">
               Export with label
             </span>
             <button
@@ -553,39 +553,39 @@ export default function CameraBottomTray({
               onClick={() => setExportWithLabel((prev) => !prev)}
               role="switch"
               aria-checked={exportWithLabel}
-              className={`relative inline-flex h-3.5 w-6 md:h-[0.95vw] md:w-[1.7vw] shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+              className={`relative inline-flex h-4 w-7 md:h-[1.08vw] md:w-[1.95vw] shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                 exportWithLabel ? "bg-[#EC5137]" : "bg-gray-200"
               }`}
               title={exportWithLabel ? "Label will appear on exported image" : "Label will not appear on exported image"}
             >
               <span
                 aria-hidden="true"
-                className={`pointer-events-none inline-block h-2.5 w-2.5 md:h-[0.75vw] md:w-[0.75vw] transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
-                  exportWithLabel ? "translate-x-2.5 md:translate-x-[0.75vw]" : "translate-x-0"
+                className={`pointer-events-none inline-block h-3 w-3 md:h-[0.85vw] md:w-[0.85vw] transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                  exportWithLabel ? "translate-x-3 md:translate-x-[0.85vw]" : "translate-x-0"
                 }`}
               />
             </button>
           </div>
 
           {/* Quality dropdown */}
-          <div className="flex items-center gap-1 md:gap-[0.2vw] relative shrink-0" ref={qualityDropdownRef}>
-            <span className="text-[11px] md:text-[0.68vw] font-medium text-gray-600 whitespace-nowrap">Quality</span>
+          <div className="flex items-center gap-1.5 md:gap-[0.3vw] relative shrink-0" ref={qualityDropdownRef}>
+            <span className="text-xs md:text-[0.78vw] font-medium text-gray-600 whitespace-nowrap">Quality</span>
             <button
               type="button"
               onClick={() => setIsQualityOpen((prev) => !prev)}
-              className="flex items-center justify-between gap-1 md:gap-[0.3vw] px-1.5 py-0.5 md:px-[0.4vw] md:py-[0.2vw] bg-white border border-gray-200 rounded-md md:rounded-[0.35vw] text-[11px] md:text-[0.68vw] font-medium text-gray-700 min-w-[58px] md:min-w-[4vw] hover:border-gray-300 transition-colors cursor-pointer shadow-2xs"
+              className="flex items-center justify-between gap-1.5 md:gap-[0.35vw] px-2 py-1 md:px-[0.55vw] md:py-[0.26vw] bg-white border border-gray-200 rounded-md md:rounded-[0.4vw] text-xs md:text-[0.78vw] font-medium text-gray-700 min-w-[68px] md:min-w-[4.6vw] hover:border-gray-300 transition-colors cursor-pointer shadow-2xs"
             >
               <span>{quality}</span>
               <Icon
                 icon="heroicons:chevron-down-20-solid"
-                className={`w-3 h-3 md:w-[0.7vw] md:h-[0.7vw] text-gray-400 transition-transform ${
+                className={`w-3.5 h-3.5 md:w-[0.85vw] md:h-[0.85vw] text-gray-400 transition-transform ${
                   isQualityOpen ? "rotate-180" : ""
                 }`}
               />
             </button>
 
             {isQualityOpen && (
-              <div className="absolute right-0 bottom-full mb-1 md:mb-[0.2vw] bg-white border border-gray-200 rounded-md md:rounded-[0.4vw] shadow-xl z-50 py-1 md:py-[0.15vw] min-w-[75px] md:min-w-[5.5vw] animate-in fade-in slide-in-from-bottom-1 duration-150">
+              <div className="absolute right-0 bottom-full mb-1 md:mb-[0.25vw] bg-white border border-gray-200 rounded-md md:rounded-[0.45vw] shadow-xl z-50 py-1 md:py-[0.2vw] min-w-[82px] md:min-w-[6vw] animate-in fade-in slide-in-from-bottom-1 duration-150">
                 {["Low", "Medium", "High", "Ultra"].map((q) => (
                   <button
                     key={q}
@@ -594,7 +594,7 @@ export default function CameraBottomTray({
                       setQuality(q);
                       setIsQualityOpen(false);
                     }}
-                    className={`w-full text-left px-2 py-0.5 md:px-[0.6vw] md:py-[0.22vw] text-[11px] md:text-[0.68vw] hover:bg-gray-50 transition-colors cursor-pointer ${
+                    className={`w-full text-left px-2.5 py-1 md:px-[0.65vw] md:py-[0.26vw] text-xs md:text-[0.78vw] hover:bg-gray-50 transition-colors cursor-pointer ${
                       quality === q ? "font-semibold text-[#EC5137]" : "text-gray-700 font-normal"
                     }`}
                   >
@@ -606,24 +606,24 @@ export default function CameraBottomTray({
           </div>
 
           {/* Type dropdown */}
-          <div className="flex items-center gap-1 md:gap-[0.2vw] relative shrink-0" ref={fileTypeDropdownRef}>
-            <span className="text-[11px] md:text-[0.68vw] font-medium text-gray-600 whitespace-nowrap">Type</span>
+          <div className="flex items-center gap-1.5 md:gap-[0.3vw] relative shrink-0" ref={fileTypeDropdownRef}>
+            <span className="text-xs md:text-[0.78vw] font-medium text-gray-600 whitespace-nowrap">Type</span>
             <button
               type="button"
               onClick={() => setIsFileTypeOpen((prev) => !prev)}
-              className="flex items-center justify-between gap-1 md:gap-[0.3vw] px-1.5 py-0.5 md:px-[0.4vw] md:py-[0.2vw] bg-white border border-gray-200 rounded-md md:rounded-[0.35vw] text-[11px] md:text-[0.68vw] font-medium text-gray-700 min-w-[50px] md:min-w-[3.6vw] hover:border-gray-300 transition-colors cursor-pointer shadow-2xs"
+              className="flex items-center justify-between gap-1.5 md:gap-[0.35vw] px-2 py-1 md:px-[0.55vw] md:py-[0.26vw] bg-white border border-gray-200 rounded-md md:rounded-[0.4vw] text-xs md:text-[0.78vw] font-medium text-gray-700 min-w-[56px] md:min-w-[4vw] hover:border-gray-300 transition-colors cursor-pointer shadow-2xs"
             >
               <span>{fileType}</span>
               <Icon
                 icon="heroicons:chevron-down-20-solid"
-                className={`w-3 h-3 md:w-[0.7vw] md:h-[0.7vw] text-gray-400 transition-transform ${
+                className={`w-3.5 h-3.5 md:w-[0.85vw] md:h-[0.85vw] text-gray-400 transition-transform ${
                   isFileTypeOpen ? "rotate-180" : ""
                 }`}
               />
             </button>
 
             {isFileTypeOpen && (
-              <div className="absolute right-0 bottom-full mb-1 md:mb-[0.2vw] bg-white border border-gray-200 rounded-md md:rounded-[0.4vw] shadow-xl z-50 py-1 md:py-[0.15vw] min-w-[65px] md:min-w-[4.8vw] animate-in fade-in slide-in-from-bottom-1 duration-150">
+              <div className="absolute right-0 bottom-full mb-1 md:mb-[0.25vw] bg-white border border-gray-200 rounded-md md:rounded-[0.45vw] shadow-xl z-50 py-1 md:py-[0.2vw] min-w-[72px] md:min-w-[5.2vw] animate-in fade-in slide-in-from-bottom-1 duration-150">
                 {["PNG", "JPG", "PDF"].map((t) => (
                   <button
                     key={t}
@@ -632,7 +632,7 @@ export default function CameraBottomTray({
                       setFileType(t);
                       setIsFileTypeOpen(false);
                     }}
-                    className={`w-full text-left px-2 py-0.5 md:px-[0.6vw] md:py-[0.22vw] text-[11px] md:text-[0.68vw] hover:bg-gray-50 transition-colors cursor-pointer ${
+                    className={`w-full text-left px-2.5 py-1 md:px-[0.65vw] md:py-[0.26vw] text-xs md:text-[0.78vw] hover:bg-gray-50 transition-colors cursor-pointer ${
                       fileType === t ? "font-semibold text-[#EC5137]" : "text-gray-700 font-normal"
                     }`}
                   >
@@ -648,7 +648,7 @@ export default function CameraBottomTray({
             type="button"
             disabled={selectedIds.size === 0 || isExporting}
             onClick={handleExportClick}
-            className={`flex items-center gap-1 md:gap-[0.25vw] px-2.5 py-1 md:px-[0.7vw] md:py-[0.22vw] rounded-md md:rounded-[0.35vw] text-[11px] md:text-[0.7vw] font-medium text-white transition-all cursor-pointer shadow-sm active:scale-95 whitespace-nowrap shrink-0 ${
+            className={`flex items-center gap-1.5 md:gap-[0.3vw] px-3 py-1 md:px-[0.85vw] md:py-[0.28vw] rounded-md md:rounded-[0.4vw] text-xs md:text-[0.78vw] font-medium text-white transition-all cursor-pointer shadow-sm active:scale-95 whitespace-nowrap shrink-0 ${
               selectedIds.size === 0 || isExporting
                 ? "bg-gray-300 cursor-not-allowed shadow-none"
                 : "bg-[#EC5137] hover:bg-[#d9442a]"
@@ -656,7 +656,7 @@ export default function CameraBottomTray({
           >
             <Icon
               icon={isExporting ? "line-md:loading-loop" : "solar:export-linear"}
-              className="w-3.5 h-3.5 md:w-[0.8vw] md:h-[0.8vw]"
+              className="w-4 h-4 md:w-[0.9vw] md:h-[0.9vw]"
             />
             <span>{isExporting ? "Exporting..." : "Export"}</span>
           </button>

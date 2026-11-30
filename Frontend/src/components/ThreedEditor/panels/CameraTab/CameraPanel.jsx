@@ -34,36 +34,43 @@ function CameraSlider({ label, value, onChange, min = 0, max = 100, step = 1, un
   };
 
   return (
-    <div className="flex items-center justify-between gap-[0.5vw] py-[0.15vw]">
-      <span className="text-[0.74vw] font-normal text-gray-800 w-[7.2vw] shrink-0 truncate">
+    <div className="flex items-center justify-between gap-[0.5vw] py-[0.25vw]">
+      <span
+        onPointerDown={(e) => {
+          handleScrubHelper(
+            e,
+            numericValue,
+            (next) => {
+              const clamped = Math.max(min, Math.min(max, Math.round(next)));
+              setInputText(String(clamped));
+              onChange && onChange(clamped);
+            },
+            5,
+            { step, precision: 0 }
+          );
+        }}
+        style={{ cursor: SCRUB_HOVER_CURSOR }}
+        className="text-[0.78vw] font-semibold text-gray-700 w-[7.2vw] shrink-0 truncate select-none"
+        title="Drag left or right to scrub"
+      >
         {label} :
       </span>
 
-      <div className="relative flex-1 h-[0.32vw] bg-gray-200 rounded-full cursor-pointer flex items-center mx-[0.2vw]">
-        <div
-          className="absolute left-0 top-0 h-full bg-[#ea543a] rounded-full pointer-events-none"
-          style={{ width: `${percentage}%` }}
-        />
-        <div
-          className="absolute w-[0.85vw] h-[0.85vw] bg-[#ea543a] border-[0.12vw] border-white rounded-full shadow-md pointer-events-none -translate-x-1/2"
-          style={{ left: `${percentage}%` }}
-        />
-        <input
-          type="range"
+      <div className="relative flex-1 flex items-center mx-[0.2vw]">
+        <ElementSlider
           min={min}
           max={max}
           step={step}
           value={numericValue}
-          onChange={(e) => onChange && onChange(Number(e.target.value))}
-          className="absolute inset-0 w-full opacity-0 cursor-pointer z-10"
+          onChange={(v) => onChange && onChange(v)}
         />
       </div>
 
       <div
-        className={`w-[3.4vw] h-[1.55vw] bg-gray-100 hover:bg-gray-200/80 rounded-[0.3vw] flex items-center justify-center shrink-0 border transition-all px-[0.2vw] ${
+        className={`w-[3.2vw] h-[1.75vw] bg-white rounded-[0.4vw] flex items-center justify-center shrink-0 border shadow-2xs transition-all px-[0.25vw] ${
           isFocused
-            ? "border-[#ea543a] bg-white ring-1 ring-[#ea543a]/25 shadow-2xs"
-            : "border-transparent"
+            ? "border-[#ea543a] ring-1 ring-[#ea543a]/25"
+            : "border-gray-200 hover:border-gray-300"
         }`}
       >
         <input
@@ -73,9 +80,9 @@ function CameraSlider({ label, value, onChange, min = 0, max = 100, step = 1, un
           onBlur={handleInputBlur}
           onKeyDown={handleKeyDown}
           onChange={(e) => setInputText(e.target.value)}
-          className="w-full text-center text-[0.72vw] font-semibold text-gray-800 bg-transparent outline-none"
+          className="w-full text-center text-[0.76vw] font-semibold text-gray-700 bg-transparent outline-none"
         />
-        <span className="text-[0.62vw] text-gray-500 font-medium select-none ml-[0.05vw]">{unit}</span>
+        <span className="text-[0.66vw] text-gray-400 font-semibold select-none ml-[0.05vw]">{unit}</span>
       </div>
     </div>
   );
@@ -84,7 +91,9 @@ import React, { useState, useRef, useEffect } from "react";
 import { Icon } from "@iconify/react";
 import * as THREE from "three";
 import ColorPicker from "../../../Color";
-import { AxisInput } from "../common/PanelInputs";
+import { AxisInput, SCRUB_HOVER_CURSOR, FloatingColorPicker } from "../common/PanelInputs";
+import { ElementSlider } from "../../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls";
+import { handleScrubHelper } from "../../../PageEditor/utils/scrubValue";
 
 export const CAMERA_BG_PRESETS = [
   { id: "transparent", type: "pattern", value: "transparent" },
@@ -123,6 +132,7 @@ export function CameraPanel({
 
   useEffect(() => {
     const handleOutsideClick = (e) => {
+      if (e.target?.closest?.('[data-threed-color-picker="true"]')) return;
       if (
         colorPickerContainerRef.current &&
         !colorPickerContainerRef.current.contains(e.target)
@@ -337,9 +347,10 @@ export function CameraPanel({
 
             {/* Popover ColorPicker */}
             {showColorPicker && (
-              <div className="absolute right-0 top-full mt-[0.4vw] z-50 shadow-2xl rounded-xl">
+              <FloatingColorPicker>
                 <ColorPicker
                   color={cameraBgColor || "#FFFFFF"}
+                  disableGradient={true}
                   onChange={(c) => {
                     onChangeCameraBgType?.("solid");
                     onChangeCameraBgColor?.(c);
@@ -348,7 +359,7 @@ export function CameraPanel({
                   onOpacityChange={(op) => onChangeCameraBgOpacity?.(op)}
                   onClose={() => setShowColorPicker(false)}
                 />
-              </div>
+              </FloatingColorPicker>
             )}
           </div>
         </div>

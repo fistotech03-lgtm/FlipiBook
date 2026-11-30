@@ -622,7 +622,9 @@ router.post('/toggle-follow', async (req, res) => {
           targetEmail: normalizedTarget
         }),
         signal: AbortSignal.timeout(3000)
-      }).catch(() => {});
+      }).catch((err) => {
+        console.warn('[exploreRoutes] Failed to trigger new-follower notification:', err?.message);
+      });
     }
 
     return res.status(200).json({

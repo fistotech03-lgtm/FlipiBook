@@ -582,9 +582,9 @@ const Explore = () => {
         const fetchFavBooks = async () => {
             try {
                 const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-                const res = await axios.get(`${backendUrl}/api/flipbook/list?emailId=${encodeURIComponent(currentUserEmail)}`, { withCredentials: true });
+                const res = await axios.get(`${backendUrl}/api/flipbook/favorites?emailId=${encodeURIComponent(currentUserEmail)}`, { withCredentials: true });
                 if (res.data && res.data.books) {
-                    const favIds = res.data.books.filter(b => b.isFavorite).map(b => b.v_id);
+                    const favIds = res.data.books.map(b => b.v_id).filter(Boolean);
                     setFavoriteBookIds(favIds);
                 }
             } catch (err) {

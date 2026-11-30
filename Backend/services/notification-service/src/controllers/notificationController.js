@@ -214,3 +214,135 @@ exports.createNewFollowerNotification = async (req, res) => {
     return res.status(500).json({ success: false, message: 'Failed to create follower notification' });
   }
 };
+
+/**
+ * POST /api/notifications/internal/book-review
+ * Triggered when another user submits a review/rating on a shared flipbook. Notifies the book owner.
+ */
+exports.createBookReviewNotification = async (req, res) => {
+  try {
+    const {
+      ownerEmail,
+      reviewerEmail,
+      reviewerName,
+      reviewerPicture,
+      bookId,
+      bookTitle,
+      bookUrl,
+      ratingValue,
+      review
+    } = req.body || {};
+
+    const normalizedOwner = String(ownerEmail || '').trim().toLowerCase();
+    const normalizedReviewer = String(reviewerEmail || '').trim().toLowerCase();
+
+    if (!normalizedOwner) {
+      return res.status(400).json({ success: false, message: 'Missing ownerEmail' });
+    }
+    if (normalizedReviewer && normalizedReviewer === normalizedOwner) {
+      return res.status(200).json({ success: true, skipped: true });
+    }
+
+    let displayName = String(reviewerName || '').trim();
+    let avatar = reviewerPicture || null;
+
+    if ((!displayName || !avatar) && normalizedReviewer) {
+      const reviewerProfile = await Profile.findOne({ emailId: normalizedReviewer })
+        .select('name displayName picture')
+        .lean();
+      if (!displayName) {
+        displayName =
+          reviewerProfile?.displayName ||
+          reviewerProfile?.name ||
+          normalizedReviewer.split('@')[0];
+      }
+      if (!avatar) {
+        avatar = reviewerProfile?.picture || null;
+      }
+    }
+
+    if (!displayName) {
+      displayName = normalizedReviewer ? normalizedReviewer.split('@')[0] : 'A reader';
+    }
+
+    const cleanTitle = String(bookTitle || 'your flipbook').trim();
+    const stars = Number(ratingValue);
+    const starLabel = Number.isFinite(stars) && stars > 0 ? ` (${stars}★)` : '';
+    const cleanReview = String(review || '').trim();
+    const detail = cleanReview.length > 140 ? `${cleanReview.slice(0, 137)}...` : cleanReview;
+
+    const created = await Notification.create({
+      recipientEmail: normalizedOwner,
+      actorEmail: normalizedReviewer,
+      actorName: displayName,
+      actorPicture: avatar,
+      type: 'book_review',
+      title: `${displayName} reviewed "${cleanTitle}"${starLabel}`,
+      detail,
+      bookId: String(bookId || ''),
+      bookTitle: cleanTitle,
+      bookUrl: String(bookUrl || ''),
+      isRead: false
+    });
+
+    emitToUser(normalizedOwner, 'notification:new', created);
+
+    return res.status(200).json({ success: true });
+  } catch (error) {
+    console.error('[Notification Controller] createBookReviewNotification error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to create review notification' });
+  }
+};
+
+/**
+ * POST /api/notifications/internal/lead-submitted
+ * Triggered when a visitor submits a lead form on a shared flipbook. Notifies the book owner.
+ */
+exports.createLeadSubmittedNotification = async (req, res) => {
+  try {
+    const {
+      ownerEmail,
+      submitterEmail,
+      submitterName,
+      bookId,
+      bookTitle,
+      bookUrl
+    } = req.body || {};
+
+    const normalizedOwner = String(ownerEmail || '').trim().toLowerCase();
+    const normalizedSubmitter = String(submitterEmail || '').trim().toLowerCase();
+
+    if (!normalizedOwner) {
+      return res.status(400).json({ success: false, message: 'Missing ownerEmail' });
+    }
+    if (normalizedSubmitter && normalizedSubmitter === normalizedOwner) {
+      return res.status(200).json({ success: true, skipped: true });
+    }
+
+    const actorLabel =
+      String(submitterName || '').trim() ||
+      (normalizedSubmitter ? normalizedSubmitter : 'A visitor');
+    const cleanTitle = String(bookTitle || 'your flipbook').trim();
+
+    const created = await Notification.create({
+      recipientEmail: normalizedOwner,
+      actorEmail: normalizedSubmitter,
+      actorName: actorLabel,
+      actorPicture: null,
+      type: 'lead_submitted',
+      title: `New lead submitted on "${cleanTitle}"`,
+      detail: `${actorLabel} submitted your lead form`,
+      bookId: String(bookId || ''),
+      bookTitle: cleanTitle,
+      bookUrl: String(bookUrl || ''),
+      isRead: false
+    });
+
+    emitToUser(normalizedOwner, 'notification:new', created);
+
+    return res.status(200).json({ success: true });
+  } catch (error) {
+    console.error('[Notification Controller] createLeadSubmittedNotification error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to create lead notification' });
+  }
+};

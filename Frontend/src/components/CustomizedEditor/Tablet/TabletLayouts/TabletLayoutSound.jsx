@@ -52,7 +52,7 @@ const TabletLayoutSound = ({
                 className={`absolute w-[18cqw] ${isOnlyOneActive ? 'h-[13.5cqw]' : 'h-[16cqw]'} z-[150] pointer-events-auto origin-top`}
                 style={{
                     top: '2.5cqh',
-                    left: '50%',
+                    left: '46.5%',
                     transform: 'translateX(-100%)'
                 }}
                 onClick={(e) => e.stopPropagation()}

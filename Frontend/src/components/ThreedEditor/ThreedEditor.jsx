@@ -3026,7 +3026,13 @@ export default function ThreedEditor() {
           </div>
         </div>
 
-        <div className={`${isRightPanelCollapsed ? "w-[3.2vw] min-w-[48px]" : "w-[23vw]"} h-full border-l border-gray-200 bg-white z-40 relative flex flex-col shrink-0 transition-all duration-200`}>
+        <div
+          style={{
+            width: isRightPanelCollapsed ? "3.2vw" : "21vw",
+            minWidth: isRightPanelCollapsed ? "48px" : "0px",
+          }}
+          className="h-full border-l border-gray-200 bg-white z-40 relative flex flex-col shrink-0 overflow-hidden transition-[width,min-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        >
           <RightPanel
             isMinimized={isRightPanelCollapsed}
             onToggleMinimize={() => setIsRightPanelCollapsed((prev) => !prev)}

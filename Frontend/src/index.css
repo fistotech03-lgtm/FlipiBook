@@ -388,7 +388,9 @@ path.interaction-frame-blinking {
 .flipibook-swiper-container.swiper-effect-coverflow .swiper-slide {
   width: 80% !important;
   height: 100% !important;
-  border-radius: inherit !important;
+  /* Card Corners setting (--slide-card-radius is set on the swiper container); "inherit" took the
+     wrapper's 0 radius and overrode the slide's own rounding, so Rounded never showed */
+  border-radius: var(--slide-card-radius, 0px) !important;
   overflow: hidden;
   box-shadow: none !important;
 }
@@ -397,7 +399,7 @@ path.interaction-frame-blinking {
 .flipibook-swiper-container.swiper-effect-cards .swiper-slide {
   width: 85% !important;
   height: 100% !important;
-  border-radius: inherit !important;
+  border-radius: var(--slide-card-radius, 0px) !important;
   overflow: hidden;
   box-shadow: none !important;
 }
@@ -431,7 +433,7 @@ path.interaction-frame-blinking {
   width: 100% !important;
   height: 100% !important;
   object-fit: cover !important;
-  border-radius: 10px !important;
+  border-radius: var(--slide-card-radius, 10px) !important;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45) !important;
   backface-visibility: hidden !important;
   -webkit-backface-visibility: hidden !important;
@@ -442,8 +444,8 @@ path.interaction-frame-blinking {
   left: 44px !important;
   right: 44px !important;
   bottom: 26px !important;
-  border-bottom-left-radius: 10px !important;
-  border-bottom-right-radius: 10px !important;
+  border-bottom-left-radius: var(--slide-card-radius, 10px) !important;
+  border-bottom-right-radius: var(--slide-card-radius, 10px) !important;
   backface-visibility: hidden !important;
   -webkit-backface-visibility: hidden !important;
 }
@@ -455,7 +457,7 @@ path.interaction-frame-blinking {
   right: 44px !important;
   top: 14px !important;
   bottom: 26px !important;
-  border-radius: 10px !important;
+  border-radius: var(--slide-card-radius, 10px) !important;
   backface-visibility: hidden !important;
   -webkit-backface-visibility: hidden !important;
 }

@@ -413,7 +413,9 @@ const followCreator = async (req, res) => {
         targetEmail: cEmail
       }),
       signal: AbortSignal.timeout(3000)
-    }).catch(() => {});
+    }).catch((err) => {
+      console.warn('[profileController] Failed to trigger new-follower notification:', err?.message);
+    });
 
     return res.json({ success: true, message: 'Followed creator successfully' });
   } catch (error) {

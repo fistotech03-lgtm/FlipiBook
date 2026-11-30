@@ -11,7 +11,8 @@ const notificationSchema = new mongoose.Schema(
     },
     actorEmail: {
       type: String,
-      required: true,
+      required: false,
+      default: '',
       trim: true,
       lowercase: true
     },
@@ -25,7 +26,7 @@ const notificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['book_published', 'new_follower'],
+      enum: ['book_published', 'new_follower', 'book_review', 'lead_submitted'],
       required: true,
       index: true
     },

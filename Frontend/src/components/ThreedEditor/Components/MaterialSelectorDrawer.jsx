@@ -1,5 +1,6 @@
 import React, { useRef, useState, useMemo, useEffect, useCallback } from "react";
 import { Icon } from "@iconify/react";
+import { X, Search, Layers } from "lucide-react";
 import axios from "axios";
 import { textureData, fetchMaterials } from "../../../data/textureData";
 import { resolveUploadsPath } from "../../../utils/assets/assetUtils";
@@ -416,51 +417,57 @@ export default function MaterialSelectorDrawer({
     <>
       <div 
         ref={modalRef}
-        className="absolute w-[30.8vw] min-w-[415px] max-w-[495px] max-h-[52vh] bg-white rounded-[1.1vw] shadow-[0_12px_40px_rgba(0,0,0,0.14)] border border-gray-100 z-50 flex flex-col overflow-hidden font-sans select-none will-change-transform animate-in fade-in zoom-in-95 duration-150"
+        className="absolute w-[28.5vw] min-w-[420px] h-[62vh] max-h-[600px] bg-white rounded-[0.75vw] shadow-[0_12px_45px_rgba(0,0,0,0.14)] border border-gray-300 z-50 flex flex-col overflow-hidden font-sans select-none will-change-transform animate-in fade-in zoom-in-95 duration-150"
         style={{ 
-          right: "max(24vw, 320px)",
-          top: "6.5vw",
+          right: "max(23vw, 310px)",
+          top: "5.5vw",
           transform: `translate3d(${posRef.current.x}px, ${posRef.current.y}px, 0)`
         }}
       >
-        {/* Top Drag Handle Indicator & Header Area (Draggable) */}
+        {/* 3vh Full-Width Sleek Gray Drag Bar (matches AddElementsModal) */}
+        <div
+          onMouseDown={handleMouseDownHeader}
+          className="w-full h-[3vh] min-h-[22px] bg-gradient-to-r from-[#E5E7EB] via-[#F3F4F6] to-[#E5E7EB] border-b border-gray-200/80 rounded-t-[0.75vw] flex items-center justify-center cursor-grab active:cursor-grabbing select-none shadow-xs transition-colors hover:brightness-95 flex-shrink-0"
+          title="Drag to move panel"
+        >
+          <div className="w-[3.5vw] min-w-[36px] h-[0.45vh] min-h-[3px] rounded-full bg-gray-400/80 shadow-xs pointer-events-none" />
+        </div>
+
+        {/* Top Header Area (Draggable) */}
         <div 
           onMouseDown={handleMouseDownHeader}
-          className="cursor-grab active:cursor-grabbing select-none bg-white hover:bg-gray-50/50 transition-colors"
+          className="px-[1.2vw] pt-[0.8vh] pb-[0.55vh] cursor-grab active:cursor-grabbing select-none bg-white shrink-0"
         >
-          <div className="w-full flex justify-center pt-[0.2vw] pb-0 shrink-0">
-            <Icon 
-              icon="material-symbols-light:drag-handle" 
-              className="w-[1.5vw] h-[1.1vw] text-gray-400 hover:text-gray-600 transition-colors pointer-events-none" 
-            />
-          </div>
-
-          {/* Header */}
-          <div className="px-[1.1vw] pt-[0.1vw] pb-[0.45vw] flex items-start justify-between shrink-0">
-            <div className="flex flex-col pointer-events-none">
-              <h2 className="text-[0.95vw] font-bold text-gray-900 tracking-tight leading-none">
-                Materials
-              </h2>
-              <p className="text-[0.62vw] text-gray-400 font-normal mt-[0.2vw]">
+          <div className="flex items-start justify-between">
+            <div className="pointer-events-none">
+              <div className="flex items-center gap-[0.45vw]">
+                <Layers className="w-[1.15vw] h-[1.15vw] text-gray-900" strokeWidth={2} />
+                <h2 className="text-[1.12vw] font-bold text-gray-900 leading-tight">
+                  Materials
+                </h2>
+              </div>
+              <p className="text-[0.7vw] text-gray-400 mt-[0.2vh]">
                 Drag and Drop Material to your Model
               </p>
             </div>
             <button
               onClick={onClose}
-              className="text-gray-400 hover:text-gray-700 p-[0.2vw] rounded-full hover:bg-gray-100 transition-colors cursor-pointer pointer-events-auto"
+              onMouseDown={(e) => e.stopPropagation()}
+              className="w-[1.7vw] h-[1.7vw] rounded-[0.45vw] flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer mt-[-0.15vh] pointer-events-auto"
               aria-label="Close"
+              title="Close"
             >
-              <Icon icon="ic:round-close" className="w-[0.95vw] h-[0.95vw]" />
+              <X size="1.1vw" />
             </button>
           </div>
         </div>
 
         {/* Tabs: Predefined Materials | Uploaded Materials */}
-        <div className="px-[1.1vw] border-b border-gray-200/80 shrink-0">
+        <div className="px-[1.2vw] border-b border-gray-100 shrink-0">
           <div className="flex items-center">
             <button
               onClick={() => setActiveTab("predefined")}
-              className={`relative flex-1 py-[0.45vw] text-center text-[0.72vw] font-medium transition-colors cursor-pointer ${
+              className={`relative flex-1 py-[0.5vw] text-center text-[0.82vw] font-medium transition-colors cursor-pointer ${
                 activeTab === "predefined"
                   ? "text-[#ea543a] font-semibold"
                   : "text-gray-500 hover:text-gray-800"
@@ -474,7 +481,7 @@ export default function MaterialSelectorDrawer({
 
             <button
               onClick={() => setActiveTab("uploaded")}
-              className={`relative flex-1 py-[0.45vw] text-center text-[0.72vw] font-medium transition-colors cursor-pointer ${
+              className={`relative flex-1 py-[0.5vw] text-center text-[0.82vw] font-medium transition-colors cursor-pointer ${
                 activeTab === "uploaded"
                   ? "text-[#ea543a] font-semibold"
                   : "text-gray-500 hover:text-gray-800"
@@ -488,47 +495,64 @@ export default function MaterialSelectorDrawer({
           </div>
         </div>
 
-        {/* Search Bar */}
-        <div className="px-[1.1vw] pt-[0.6vw] pb-[0.5vw] shrink-0">
+        {/* Search Bar (matches AddElementsModal) */}
+        <div className="px-[1.2vw] pt-[0.75vh] pb-[0.7vh] shrink-0">
           <div className="relative flex items-center">
-            <Icon 
-              icon="solar:magnifer-linear" 
-              className="absolute left-[0.65vw] w-[0.8vw] h-[0.8vw] text-gray-400 pointer-events-none" 
-            />
+            <Search size="1vw" className="absolute left-[0.75vw] text-gray-400 pointer-events-none" />
             <input
               type="text"
               placeholder="Search Material..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-[1.8vw] pr-[0.8vw] py-[0.38vw] bg-gray-50/80 border border-gray-200/90 rounded-[0.45vw] text-[0.68vw] text-gray-800 placeholder-gray-400 outline-none focus:border-[#ea543a] focus:bg-white transition-all"
+              className="w-full pl-[2.4vw] pr-[0.8vw] py-[0.72vh] text-[0.82vw] bg-[#F4F5F6] rounded-[0.45vw] border border-transparent hover:border-gray-200 focus:border-gray-400 focus:bg-white outline-none transition-all text-gray-800 placeholder-gray-400 cursor-text"
             />
           </div>
         </div>
 
         {/* Main Content Area: Left Sidebar (Categories) + Right Grid (Materials) */}
         <div 
-          className="flex-1 min-h-[220px] max-h-[38vh] h-[36vh] flex overflow-hidden border-t border-gray-100"
+          className="flex-1 min-h-0 flex overflow-hidden border-t border-gray-100"
           onWheel={(e) => e.stopPropagation()}
         >
           {/* Left Vertical Categories Column */}
           <div 
-            className="w-[6.8vw] min-w-[90px] max-w-[110px] h-auto max-h-[35vh] overflow-y-auto overflow-x-hidden overscroll-contain border-r border-gray-100 py-[0.3vw] flex flex-col shrink-0 custom-scrollbar"
+            className="w-[8.8vw] min-w-[120px] max-w-[145px] h-full overflow-y-auto overflow-x-hidden overscroll-contain border-r border-gray-200/80 py-[0.5vh] flex flex-col shrink-0 bg-white [scrollbar-width:none] [&::-webkit-scrollbar]:hidden hover:[scrollbar-width:thin] hover:[&::-webkit-scrollbar]:block custom-scrollbar"
             onWheel={(e) => e.stopPropagation()}
           >
-            <div className="flex flex-col gap-[0.15vw] flex-1">
+            {activeTab === "uploaded" && (
+              <div className="flex items-center justify-between px-[0.65vw] pt-[0.2vw] pb-[0.45vw] shrink-0">
+                <span className="text-[0.76vw] font-bold text-gray-800 tracking-tight">
+                  Folders
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsAddingFolder(true)}
+                  className="flex items-center gap-[0.18vw] px-[0.45vw] py-[0.16vw] rounded-[0.38vw] bg-gray-100 hover:bg-[#fff1ed] text-gray-700 hover:text-[#ea543a] text-[0.68vw] font-semibold border border-gray-200 hover:border-[#ea543a]/40 transition-colors cursor-pointer"
+                  title="Add Folder"
+                >
+                  <Icon icon="ic:round-plus" className="w-[0.78vw] h-[0.78vw]" />
+                  <span>Add</span>
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-col gap-[0.25vh] flex-1">
               {activeTab === "predefined" ? (
                 predefinedCategoryList.map((catName) => {
                   const isSelected = selectedCategory.toLowerCase() === catName.toLowerCase();
                   return (
-                    <div key={catName} className="relative px-[0.45vw]">
+                    <div key={catName} className="relative px-[0.3vw]">
                       <button
                         onClick={() => setSelectedCategory(catName)}
-                        className={`w-full text-left px-[0.6vw] py-[0.36vw] rounded-[0.35vw] text-[0.7vw] font-medium transition-all cursor-pointer truncate ${
+                        className={`relative w-full text-left px-[0.65vw] py-[0.45vw] rounded-[0.45vw] text-[0.78vw] transition-colors cursor-pointer truncate ${
                           isSelected
-                            ? "bg-[#fff1ed] text-[#ea543a] font-semibold border-l-[0.18vw] border-[#ea543a]"
-                            : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
+                            ? "bg-red-50/70 text-[#ea543a] font-semibold"
+                            : "text-gray-600 hover:text-gray-900 hover:bg-gray-50 font-medium"
                         }`}
                       >
+                        {isSelected && (
+                          <div className="absolute left-0 top-[18%] bottom-[18%] w-[3px] bg-[#ea543a] rounded-r-full" />
+                        )}
                         {catName}
                       </button>
                     </div>
@@ -580,13 +604,16 @@ export default function MaterialSelectorDrawer({
                         <div className="relative flex items-center">
                           <button
                             onClick={() => setSelectedCategory(cat.name)}
-                            className={`w-full text-left pl-[0.6vw] pr-[1.4vw] py-[0.36vw] rounded-[0.35vw] text-[0.7vw] font-medium transition-all cursor-pointer truncate ${
+                            className={`relative w-full text-left pl-[0.65vw] pr-[1.4vw] py-[0.45vw] rounded-[0.45vw] text-[0.78vw] transition-colors cursor-pointer truncate ${
                               isSelected
-                                ? "bg-[#fff1ed] text-[#ea543a] font-semibold border-l-[0.18vw] border-[#ea543a]"
-                                : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
+                                ? "bg-red-50/70 text-[#ea543a] font-semibold"
+                                : "text-gray-600 hover:text-gray-900 hover:bg-gray-50 font-medium"
                             }`}
                             title={cat.name}
                           >
+                            {isSelected && (
+                              <div className="absolute left-0 top-[18%] bottom-[18%] w-[3px] bg-[#ea543a] rounded-r-full" />
+                            )}
                             {cat.name}
                           </button>
 
@@ -638,66 +665,52 @@ export default function MaterialSelectorDrawer({
                   );
                 })
               )}
-              {activeTab === "uploaded" && fetchedCategories.length === 0 && (
-                <div className="px-[0.5vw] py-[1vw] text-center text-[0.58vw] text-gray-400">
-                  No folders yet. Click + Add Folder below.
+              {activeTab === "uploaded" && isAddingFolder && (
+                <form
+                  onSubmit={handleCreateFolder}
+                  className="mx-[0.3vw] px-[0.55vw] py-[0.38vw] rounded-[0.45vw] bg-white border-[1.5px] border-[#ea543a] shadow-2xs flex items-center animate-in fade-in slide-in-from-top-1 duration-150"
+                >
+                  <input
+                    type="text"
+                    autoFocus
+                    placeholder="Folder Name..."
+                    value={newFolderName}
+                    onChange={(e) => setNewFolderName(e.target.value)}
+                    onBlur={handleCreateFolder}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        setIsAddingFolder(false);
+                        setNewFolderName("");
+                      }
+                    }}
+                    className="w-full text-[0.74vw] font-medium text-gray-800 placeholder-gray-400 bg-transparent outline-none min-w-0"
+                    disabled={isCreatingFolder}
+                  />
+                </form>
+              )}
+              {activeTab === "uploaded" && fetchedCategories.length === 0 && !isAddingFolder && (
+                <div className="px-[0.55vw] py-[1.2vw] text-center text-[0.7vw] text-gray-400 leading-relaxed">
+                  No folders yet. Click + Add above.
                 </div>
               )}
             </div>
-
-            {/* Add Folder Button in Uploaded Materials Tab */}
-            {activeTab === "uploaded" && (
-              <div className="p-[0.35vw] pt-[0.5vw] border-t border-gray-100 mt-auto shrink-0">
-                {isAddingFolder ? (
-                  <form onSubmit={handleCreateFolder} className="flex flex-col gap-[0.2vw]">
-                    <input
-                      type="text"
-                      autoFocus
-                      placeholder="Folder Name"
-                      value={newFolderName}
-                      onChange={(e) => setNewFolderName(e.target.value)}
-                      className="w-full px-[0.3vw] py-[0.18vw] text-[0.6vw] border border-[#ea543a] rounded-[0.2vw] outline-none"
-                      disabled={isCreatingFolder}
-                    />
-                    <div className="flex items-center gap-[0.15vw]">
-                      <button
-                        type="submit"
-                        disabled={isCreatingFolder}
-                        className="flex-1 py-[0.15vw] bg-[#ea543a] text-white text-[0.58vw] rounded-[0.2vw] font-bold cursor-pointer"
-                      >
-                        {isCreatingFolder ? "Adding..." : "Add"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsAddingFolder(false);
-                          setNewFolderName("");
-                        }}
-                        className="px-[0.2vw] py-[0.15vw] text-gray-500 hover:text-gray-800 text-[0.58vw] cursor-pointer"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  </form>
-                ) : (
-                  <button
-                    onClick={() => setIsAddingFolder(true)}
-                    className="w-full flex items-center gap-[0.2vw] px-[0.35vw] py-[0.3vw] text-[#ea543a] hover:bg-[#fff1ed] rounded-[0.3vw] text-[0.62vw] font-semibold transition-colors cursor-pointer"
-                  >
-                    <Icon icon="ic:round-plus" className="w-[0.75vw] h-[0.75vw]" />
-                    <span>Add Folder</span>
-                  </button>
-                )}
-              </div>
-            )}
           </div>
 
           {/* Right Materials Grid (4 Columns) */}
           <div 
-            className="flex-1 h-auto max-h-[35vh] min-w-0 overflow-y-auto overscroll-contain px-[0.7vw] py-[0.5vw] custom-scrollbar"
+            className="flex-1 h-full min-w-0 overflow-y-auto overscroll-contain p-[0.75vw] flex flex-col [scrollbar-width:none] [&::-webkit-scrollbar]:hidden hover:[scrollbar-width:thin] hover:[&::-webkit-scrollbar]:block custom-scrollbar"
             onWheel={(e) => e.stopPropagation()}
           >
-            <div className="grid grid-cols-4 gap-x-[0.45vw] gap-y-[0.55vw]">
+            {/* Category Header Strip (matches AddElementsModal) */}
+            <div className="flex items-center justify-between mb-[0.9vh] shrink-0">
+              <span className="text-[0.84vw] font-bold text-gray-800 tracking-tight truncate">
+                {selectedCategory || "Materials"}
+              </span>
+              <span className="text-[0.68vw] text-gray-400 font-semibold bg-gray-100 px-[0.4vw] py-[0.12vh] rounded-[0.25vw]">
+                {displayedMaterials.length}
+              </span>
+            </div>
+            <div className="grid grid-cols-4 gap-x-[0.55vw] gap-y-[0.9vh] shrink-0">
               {/* First Item: Upload Button Box in Uploaded Materials */}
               {activeTab === "uploaded" && (
                 <div
@@ -705,15 +718,15 @@ export default function MaterialSelectorDrawer({
                     if (onOpenAddMaterial) onOpenAddMaterial(selectedCategory);
                     else setShowInternalAddMaterial(true);
                   }}
-                  className="flex flex-col items-center gap-[0.25vw] group cursor-pointer"
+                  className="flex flex-col items-center gap-[0.3vw] group cursor-pointer"
                 >
-                  <div className="w-[3.3vw] h-[3.3vw] min-w-[42px] min-h-[42px] rounded-[0.6vw] border-[0.1vw] border-dashed border-gray-300 hover:border-[#ea543a] bg-gray-50 hover:bg-[#fff1ed]/40 flex items-center justify-center transition-all group-hover:scale-105 shadow-2xs">
+                  <div className="w-[4vw] h-[4vw] min-w-[50px] min-h-[50px] rounded-[0.65vw] border-[0.1vw] border-dashed border-gray-300 hover:border-[#ea543a] bg-gray-50 hover:bg-[#fff1ed]/40 flex items-center justify-center transition-all group-hover:scale-105 shadow-2xs">
                     <Icon 
                       icon="solar:upload-linear" 
-                      className="w-[1.05vw] h-[1.05vw] min-w-[15px] min-h-[15px] text-gray-400 group-hover:text-[#ea543a] transition-colors" 
+                      className="w-[1.25vw] h-[1.25vw] min-w-[18px] min-h-[18px] text-gray-400 group-hover:text-[#ea543a] transition-colors" 
                     />
                   </div>
-                  <span className="text-[0.58vw] font-medium text-gray-600 group-hover:text-[#ea543a] text-center truncate w-full px-[0.1vw]">
+                  <span className="text-[0.7vw] font-medium text-gray-600 group-hover:text-[#ea543a] text-center truncate w-full px-[0.1vw]">
                     Upload
                   </span>
                 </div>
@@ -731,10 +744,10 @@ export default function MaterialSelectorDrawer({
                     draggable
                     onDragStart={(e) => handleDragStart(e, item)}
                     onClick={() => onSelectTexture && onSelectTexture(item)}
-                    className="flex flex-col items-center gap-[0.25vw] group cursor-pointer"
+                    className="flex flex-col items-center gap-[0.3vw] group cursor-pointer"
                   >
                     <div 
-                      className={`w-[3.3vw] h-[3.3vw] min-w-[42px] min-h-[42px] rounded-[0.6vw] overflow-hidden bg-gray-100 border border-gray-200/60 flex items-center justify-center transition-all group-hover:scale-105 relative ${
+                      className={`w-[4vw] h-[4vw] min-w-[50px] min-h-[50px] rounded-[0.65vw] overflow-hidden bg-gray-100 border border-gray-200/60 flex items-center justify-center transition-all group-hover:scale-105 relative ${
                         isSelected 
                           ? "ring-[0.14vw] ring-[#ea543a] ring-offset-1 border-[#ea543a]" 
                           : "hover:border-gray-300 hover:shadow-xs"
@@ -756,7 +769,7 @@ export default function MaterialSelectorDrawer({
                     </div>
                     <span 
                       title={item.name}
-                      className={`text-[0.58vw] font-medium text-center w-full truncate px-[0.1vw] transition-colors ${
+                      className={`text-[0.7vw] font-medium text-center w-full truncate px-[0.1vw] transition-colors ${
                         isSelected ? "text-[#ea543a] font-semibold" : "text-gray-700 group-hover:text-gray-900"
                       }`}
                     >
@@ -768,9 +781,9 @@ export default function MaterialSelectorDrawer({
             </div>
 
             {displayedMaterials.length === 0 && (
-              <div className="flex flex-col items-center justify-center h-full py-[2vw] text-gray-400 gap-[0.3vw]">
-                <Icon icon="solar:box-minimalistic-linear" className="w-[1.8vw] h-[1.8vw] opacity-40" />
-                <span className="text-[0.65vw] font-medium">No materials in this category</span>
+              <div className="flex flex-col items-center justify-center flex-1 py-[2vh] text-gray-400 gap-[0.4vw]">
+                <Icon icon="solar:box-minimalistic-linear" className="w-[2.2vw] h-[2.2vw] opacity-40" />
+                <span className="text-[0.76vw] font-medium">No materials in this category</span>
               </div>
             )}
           </div>

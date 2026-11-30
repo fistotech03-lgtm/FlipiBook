@@ -5,6 +5,7 @@ import {
   getNavIconSvg,
   renderNavIconToButton,
   renderSwiperSlidesHtml,
+  getSlideCornerRadiusPx,
   defaultSampleImages,
   RingBuffer,
   RAFThrottler
@@ -181,6 +182,18 @@ export const useSlideshowManager = () => {
 
         const baseImages = (data.images && data.images.length > 0) ? data.images : defaultSampleImages;
         const isLoop = settings.infiniteLoop !== false;
+        const cornerR = getSlideCornerRadiusPx(settings);
+
+        const containerBg = el.querySelector('.slideshow-container-bg');
+        if (containerBg) {
+          containerBg.setAttribute('rx', cornerR.toString());
+          containerBg.setAttribute('ry', cornerR.toString());
+        }
+        const foreignObj = el.querySelector('.slideshow-foreign-object');
+        if (foreignObj) {
+          foreignObj.style.borderRadius = `${cornerR}px`;
+        }
+        swiperContainer.style.setProperty('--slide-card-radius', `${cornerR}px`);
 
         // Ensure wrapper has enough clean slides for seamless Swiper v11 loop mode
         const wrapper = swiperContainer.querySelector('.swiper-wrapper');
@@ -189,11 +202,19 @@ export const useSlideshowManager = () => {
           const currentCount = wrapper.querySelectorAll('.swiper-slide').length;
           const targetCount = isLoop ? Math.max(18, baseImages.length * Math.ceil(18 / baseImages.length)) : baseImages.length;
           if (currentCount < targetCount || wrapper.children.length === 0) {
-            wrapper.innerHTML = renderSwiperSlidesHtml(baseImages, isLoop);
+            wrapper.innerHTML = renderSwiperSlidesHtml(baseImages, isLoop, cornerR);
+          } else {
+            wrapper.querySelectorAll('.swiper-slide').forEach((slideEl) => {
+              slideEl.style.borderRadius = `${cornerR}px`;
+              slideEl.style.overflow = 'hidden';
+            });
           }
         }
 
         const config = getSwiperConfig(effect, settings, baseImages.length);
+        // Start ON the active slide: a rebuilt slideshow (e.g. after adding images) used to start at
+        // slide 0 and then visibly slide over to the active one.
+        config.initialSlide = RingBuffer.canonicalIndex(Number(el.getAttribute('data-active-index')) || 0, baseImages.length || 1);
         config.allowTouchMove = false;
         config.watchOverflow = false;
         config.pagination = showDots ? {

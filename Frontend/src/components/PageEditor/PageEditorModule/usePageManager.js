@@ -9,6 +9,7 @@ import { parseLayersFromSVG } from './svgFilterUtils';
 import pageCacheManager from '../utils/PageCacheManager';
 import { sanitizeSvgXml, safeSerializeSvg } from '../utils/editorUtils';
 import { useHistoryManager } from './useHistoryManager';
+import { perfSpan } from '../utils/editorPerf';
 
 export const usePageManager = ({
   pages,
@@ -54,6 +55,7 @@ export const usePageManager = ({
   });
 
   const updatePageHtml = (pageIndex, html, explicitLayers = null) => {
+    const endPerf = perfSpan('updatePageHtml');
     let sanitizedHtml = sanitizeSvgXml(html);
     if (typeof sanitizedHtml === 'string' && sanitizedHtml.includes('custom-video-overlay')) {
       const parser = new DOMParser();
@@ -63,7 +65,15 @@ export const usePageManager = ({
       if (svg) sanitizedHtml = safeSerializeSvg(svg) || svg.outerHTML;
     }
 
+    // No-op edits (same markup) used to push an undo step and re-render the whole editor
+    if (!explicitLayers && pagesRef.current?.[pageIndex]?.html === sanitizedHtml) {
+      if (window.__skipCanvasUpdateForPage === pageIndex) window.__skipCanvasUpdateForPage = -1;
+      endPerf();
+      return;
+    }
+
     saveToHistory(pagesRef.current, selectedLayerIdRef.current, pageIndex, multiSelectedIdsRef.current);
+    endPerf();
 
     setPages(prev => {
       const updated = [...prev];

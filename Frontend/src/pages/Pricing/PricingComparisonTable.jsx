@@ -201,7 +201,7 @@ const PricingComparisonTable = ({ selectedCol, setSelectedCol, isAnnual }) => {
               >
                 <div className="font-bold text-[0.98vw] text-white">Silver</div>
                 <div className={`text-[0.76vw] font-normal mt-[0.1vw] ${selectedCol === 'basic' ? 'text-gray-200' : 'text-gray-400'}`}>
-                  {isAnnual ? '₹1,763 /mo' : '₹1,799 /mo'}
+                  {isAnnual ? '₹1,958 /mo' : '₹1,999 /mo'}
                 </div>
               </th>
               <th
@@ -212,7 +212,7 @@ const PricingComparisonTable = ({ selectedCol, setSelectedCol, isAnnual }) => {
               >
                 <div className="font-bold text-[0.98vw] text-white">Gold</div>
                 <div className={`text-[0.76vw] font-normal mt-[0.1vw] ${selectedCol === 'premium' ? 'text-gray-200' : 'text-gray-400'}`}>
-                  {isAnnual ? '₹2,938 /mo' : '₹2,999 /mo'}
+                  {isAnnual ? '₹3,917 /mo' : '₹3,999 /mo'}
                 </div>
               </th>
               <th
@@ -223,7 +223,7 @@ const PricingComparisonTable = ({ selectedCol, setSelectedCol, isAnnual }) => {
               >
                 <div className="font-bold text-[0.98vw] text-white">Diamond</div>
                 <div className={`text-[0.76vw] font-normal mt-[0.1vw] ${selectedCol === 'pro' ? 'text-gray-200' : 'text-gray-400'}`}>
-                  {isAnnual ? '₹6,858 /mo' : '₹6,999 /mo'}
+                  {isAnnual ? '₹9,833 /mo' : '₹9,999 /mo'}
                 </div>
               </th>
             </tr>

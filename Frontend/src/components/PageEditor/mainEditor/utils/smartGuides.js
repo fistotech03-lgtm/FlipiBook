@@ -123,7 +123,8 @@ export const initSmartGuides = (dragState) => {
   // Collect candidate elements on this canvas:
   // Only check top-level frames/elements or direct children (skip tspans, defs, overlays, sub-paths)
   const candidates = [];
-  const MAX_CANDIDATES = 50;
+  // Moves query a sorted index (O(log n)), so more candidates no longer slow dragging down
+  const MAX_CANDIDATES = 200;
 
   // Prioritize direct siblings and top-level container children (avoid deep vector scanning)
   const candidateElements = [];
@@ -175,8 +176,65 @@ export const initSmartGuides = (dragState) => {
     pageH,
     scaleFactor,
     targetInitialBox: targetBox,
-    candidates
+    candidates,
+    snapIndex: buildSnapIndex(candidates, pageW, pageH)
   };
+};
+
+// ── Sorted snap-line index ──────────────────────────────────────────────────
+// Every candidate contributes 3 X lines (left / centre / right) and 3 Y lines. Sorting them once
+// at drag start turns each pointermove query from O(candidates x 9) into a binary search plus
+// the few lines inside the threshold window.
+
+const buildSnapIndex = (candidates, pageW, pageH) => {
+  const xs = [
+    { v: 0, page: true, cand: null },
+    { v: pageW / 2, page: true, cand: null },
+    { v: pageW, page: true, cand: null },
+  ];
+  const ys = [
+    { v: 0, page: true, cand: null },
+    { v: pageH / 2, page: true, cand: null },
+    { v: pageH, page: true, cand: null },
+  ];
+  for (const cand of candidates) {
+    xs.push({ v: cand.left, page: false, cand }, { v: cand.centerX, page: false, cand }, { v: cand.right, page: false, cand });
+    ys.push({ v: cand.top, page: false, cand }, { v: cand.centerY, page: false, cand }, { v: cand.bottom, page: false, cand });
+  }
+  xs.sort((a, b) => a.v - b.v);
+  ys.sort((a, b) => a.v - b.v);
+  return { xs, ys };
+};
+
+/** First index whose value is >= target (classic lower bound). */
+const lowerBound = (arr, target) => {
+  let lo = 0, hi = arr.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (arr[mid].v < target) lo = mid + 1; else hi = mid;
+  }
+  return lo;
+};
+
+/** Smallest signed (value - line) within threshold over the given values, or Infinity. */
+const bestSnapDiff = (lines, values, threshold) => {
+  let best = Infinity;
+  for (const val of values) {
+    for (let i = lowerBound(lines, val - threshold); i < lines.length && lines[i].v <= val + threshold; i++) {
+      const diff = val - lines[i].v;
+      if (Math.abs(diff) < Math.abs(best)) best = diff;
+    }
+  }
+  return best;
+};
+
+/** All lines strictly within eps of val. */
+const linesNear = (lines, val, eps) => {
+  const out = [];
+  for (let i = lowerBound(lines, val - eps); i < lines.length && lines[i].v < val + eps; i++) {
+    if (Math.abs(val - lines[i].v) < eps) out.push(lines[i]);
+  }
+  return out;
 };
 
 /**
@@ -200,6 +258,8 @@ export const computeSmartGuides = ({
   }
 
   const { pageW, pageH, scaleFactor = 1, targetInitialBox, candidates } = dragState.smartGuidesData;
+  const snapIndex = dragState.smartGuidesData.snapIndex || buildSnapIndex(candidates || [], pageW, pageH);
+  if (!dragState.smartGuidesData.snapIndex) dragState.smartGuidesData.snapIndex = snapIndex;
 
   // Proposed dragged box before snapping
   let curLeft = targetInitialBox.left + rawDx;
@@ -214,38 +274,9 @@ export const computeSmartGuides = ({
 
   let snappedDx = rawDx;
   let snappedDy = rawDy;
-  let bestDiffX = Infinity;
 
-  // ── 1. Horizontal Snapping (X Axis) ──
-  const pageXSnaps = [
-    { val: 0, isPage: true },
-    { val: pageW / 2, isPage: true },
-    { val: pageW, isPage: true }
-  ];
-
-  // Test against canvas page bounds & center
-  for (const p of pageXSnaps) {
-    for (const myX of [curLeft, curCenterX, curRight]) {
-      const diff = myX - p.val;
-      if (Math.abs(diff) <= threshold && Math.abs(diff) < Math.abs(bestDiffX)) {
-        bestDiffX = diff;
-      }
-    }
-  }
-
-  // Test against other candidate elements
-  for (const cand of candidates) {
-    const candXPoints = [cand.left, cand.centerX, cand.right];
-    for (const cX of candXPoints) {
-      for (const myX of [curLeft, curCenterX, curRight]) {
-        const diff = myX - cX;
-        if (Math.abs(diff) <= threshold && Math.abs(diff) < Math.abs(bestDiffX)) {
-          bestDiffX = diff;
-        }
-      }
-    }
-  }
-
+  // ── 1. Horizontal Snapping (X Axis): page bounds/centre + candidate edges/centres ──
+  const bestDiffX = bestSnapDiff(snapIndex.xs, [curLeft, curCenterX, curRight], threshold);
   if (Math.abs(bestDiffX) <= threshold) {
     snappedDx = rawDx - bestDiffX;
     curLeft -= bestDiffX;
@@ -254,37 +285,7 @@ export const computeSmartGuides = ({
   }
 
   // ── 2. Vertical Snapping (Y Axis) ──
-  let bestDiffY = Infinity;
-
-  const pageYSnaps = [
-    { val: 0, isPage: true },
-    { val: pageH / 2, isPage: true },
-    { val: pageH, isPage: true }
-  ];
-
-  // Test against canvas page bounds & center
-  for (const p of pageYSnaps) {
-    for (const myY of [curTop, curCenterY, curBottom]) {
-      const diff = myY - p.val;
-      if (Math.abs(diff) <= threshold && Math.abs(diff) < Math.abs(bestDiffY)) {
-        bestDiffY = diff;
-      }
-    }
-  }
-
-  // Test against other candidate elements
-  for (const cand of candidates) {
-    const candYPoints = [cand.top, cand.centerY, cand.bottom];
-    for (const cY of candYPoints) {
-      for (const myY of [curTop, curCenterY, curBottom]) {
-        const diff = myY - cY;
-        if (Math.abs(diff) <= threshold && Math.abs(diff) < Math.abs(bestDiffY)) {
-          bestDiffY = diff;
-        }
-      }
-    }
-  }
-
+  const bestDiffY = bestSnapDiff(snapIndex.ys, [curTop, curCenterY, curBottom], threshold);
   if (Math.abs(bestDiffY) <= threshold) {
     snappedDy = rawDy - bestDiffY;
     curTop -= bestDiffY;
@@ -298,91 +299,51 @@ export const computeSmartGuides = ({
   const overhang = 20 / (scaleFactor || 1);
 
   // Vertical guidelines (X Alignment) - Exactly 1 line per aligned dragged axis
-  const vAxes = [
-    { val: curLeft, isCenter: false },
-    { val: curCenterX, isCenter: true },
-    { val: curRight, isCenter: false }
-  ];
-
-  for (const axis of vAxes) {
-    let matched = false;
-    let isPageSnap = false;
-    let guideX = axis.val;
+  for (const axisVal of [curLeft, curCenterX, curRight]) {
+    const near = linesNear(snapIndex.xs, axisVal, alignEpsilon);
+    if (near.length === 0) continue;
+    let guideX = axisVal;
     let minY = curTop - overhang;
     let maxY = curBottom + overhang;
-
-    // Check canvas page snaps
-    for (const p of pageXSnaps) {
-      if (Math.abs(axis.val - p.val) < alignEpsilon) {
-        matched = true;
+    let isPageSnap = false;
+    for (const line of near) {
+      if (line.page) {
         isPageSnap = true;
-        guideX = p.val;
+        guideX = line.v;
+      } else {
+        minY = Math.min(minY, line.cand.top - overhang);
+        maxY = Math.max(maxY, line.cand.bottom + overhang);
       }
     }
-
-    // Check candidate elements
-    for (const cand of candidates) {
-      const candXPoints = [cand.left, cand.centerX, cand.right];
-      for (const cX of candXPoints) {
-        if (Math.abs(axis.val - cX) < alignEpsilon) {
-          matched = true;
-          minY = Math.min(minY, cand.top - overhang);
-          maxY = Math.max(maxY, cand.bottom + overhang);
-        }
-      }
+    if (isPageSnap) {
+      minY = 0;
+      maxY = pageH;
     }
-
-    if (matched) {
-      if (isPageSnap) {
-        minY = 0;
-        maxY = pageH;
-      }
-      guides.push({ type: 'v', x1: guideX, y1: minY, x2: guideX, y2: maxY });
-    }
+    guides.push({ type: 'v', x1: guideX, y1: minY, x2: guideX, y2: maxY });
   }
 
   // Horizontal guidelines (Y Alignment) - Exactly 1 line per aligned dragged axis
-  const hAxes = [
-    { val: curTop, isCenter: false },
-    { val: curCenterY, isCenter: true },
-    { val: curBottom, isCenter: false }
-  ];
-
-  for (const axis of hAxes) {
-    let matched = false;
-    let isPageSnap = false;
-    let guideY = axis.val;
+  for (const axisVal of [curTop, curCenterY, curBottom]) {
+    const near = linesNear(snapIndex.ys, axisVal, alignEpsilon);
+    if (near.length === 0) continue;
+    let guideY = axisVal;
     let minX = curLeft - overhang;
     let maxX = curRight + overhang;
-
-    // Check canvas page snaps
-    for (const p of pageYSnaps) {
-      if (Math.abs(axis.val - p.val) < alignEpsilon) {
-        matched = true;
+    let isPageSnap = false;
+    for (const line of near) {
+      if (line.page) {
         isPageSnap = true;
-        guideY = p.val;
+        guideY = line.v;
+      } else {
+        minX = Math.min(minX, line.cand.left - overhang);
+        maxX = Math.max(maxX, line.cand.right + overhang);
       }
     }
-
-    // Check candidate elements
-    for (const cand of candidates) {
-      const candYPoints = [cand.top, cand.centerY, cand.bottom];
-      for (const cY of candYPoints) {
-        if (Math.abs(axis.val - cY) < alignEpsilon) {
-          matched = true;
-          minX = Math.min(minX, cand.left - overhang);
-          maxX = Math.max(maxX, cand.right + overhang);
-        }
-      }
+    if (isPageSnap) {
+      minX = 0;
+      maxX = pageW;
     }
-
-    if (matched) {
-      if (isPageSnap) {
-        minX = 0;
-        maxX = pageW;
-      }
-      guides.push({ type: 'h', x1: minX, y1: guideY, x2: maxX, y2: guideY });
-    }
+    guides.push({ type: 'h', x1: minX, y1: guideY, x2: maxX, y2: guideY });
   }
 
   return {

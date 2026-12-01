@@ -1390,8 +1390,27 @@ export function formatTemplateSvgToPageSvg(svgContent, targetW = 210, targetH = 
  * - Automatically heals broken markup using browser HTML5 tree builder if XML parser fails
  * - Validates strict XML compliance before returning
  */
+// sanitizeSvgXml is idempotent, and the same page string is sanitized 2-3 times per edit
+// (save -> updatePageHtml -> thumbnail). Remember the last few outputs: if we're handed one of
+// them back, it is already clean. Same-reference string compare is O(1).
+const RECENT_SANITIZED = [];
+const RECENT_SANITIZED_MAX = 8;
+const rememberSanitized = (out) => {
+  if (!out) return out;
+  RECENT_SANITIZED.push(out);
+  if (RECENT_SANITIZED.length > RECENT_SANITIZED_MAX) RECENT_SANITIZED.shift();
+  return out;
+};
+
 export const sanitizeSvgXml = (rawContent) => {
   if (!rawContent || typeof rawContent !== 'string') return '';
+  for (let i = RECENT_SANITIZED.length - 1; i >= 0; i--) {
+    if (RECENT_SANITIZED[i] === rawContent) return rawContent;
+  }
+  return rememberSanitized(sanitizeSvgXmlUncached(rawContent));
+};
+
+const sanitizeSvgXmlUncached = (rawContent) => {
 
   let str = rawContent.trim();
   if (!str) return '';

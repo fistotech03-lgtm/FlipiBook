@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { Icon } from '@iconify/react';
 import { ColorPallet as ColorPicker } from './Color';
+import HexColorInput from './Color/HexColorInput';
 
 const TypographyPanel = ({ 
     isT1, 
@@ -351,7 +352,7 @@ const TypographyPanel = ({
                             )}
                         </div>
                         <div className="w-[10.5vw] flex items-center border border-gray-300 rounded-[0.6vw] bg-white overflow-hidden shadow-sm h-[2.2vw] px-[0.6vw]">
-                            <input 
+                            <HexColorInput 
                                 type="text" 
                                 value={color} 
                                 onChange={(e) => setColor(e.target.value)}

@@ -42,8 +42,10 @@ export default function NotificationDrawer({
   notifications: externalNotifications,
   onUnreadCountChange,
 }) {
-  const { user } = useAuth();
-  const userEmail = (user?.emailId || user?.email || '').trim().toLowerCase();
+  const { isAuthenticated, user } = useAuth();
+  const authUserKey = isAuthenticated
+    ? user?.userId || user?.id || user?._id || user?.emailId || 'authenticated'
+    : '';
 
   const [notifications, setNotifications] = useState([]);
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'unread'
@@ -54,6 +56,8 @@ export default function NotificationDrawer({
   const hasLoadedInitialRef = useRef(false);
   const isOpenRef = useRef(isOpen);
   const audioRef = useRef(null);
+  const isAudioUnlockedRef = useRef(false);
+  const pendingSoundRef = useRef(false);
   const toastTimerRef = useRef(null);
   const toastClearTimerRef = useRef(null);
 
@@ -61,44 +65,68 @@ export default function NotificationDrawer({
     isOpenRef.current = isOpen;
   }, [isOpen]);
 
-  // Prime audio on first user interaction so browser autoplay policy allows notification sound
+  // Preload audio and unlock on first valid user gesture
   useEffect(() => {
+    if (!audioRef.current) {
+      const audio = new Audio(notificationSound);
+      audio.preload = 'auto';
+      audio.volume = 0.7;
+      audioRef.current = audio;
+    }
+
+    const removeUnlockListeners = () => {
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('click', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+      window.removeEventListener('touchstart', unlockAudio);
+    };
+
     const unlockAudio = () => {
+      if (isAudioUnlockedRef.current) {
+        removeUnlockListeners();
+        return;
+      }
+      const audio = audioRef.current;
+      if (!audio) return;
+
       try {
-        if (!audioRef.current) {
-          audioRef.current = new Audio(notificationSound);
-          audioRef.current.volume = 0.7;
-        }
-        const audio = audioRef.current;
-        const prevMuted = audio.muted;
-        audio.muted = true;
+        audio.muted = false;
+        audio.volume = 0;
         const playPromise = audio.play();
         if (playPromise && typeof playPromise.then === 'function') {
           playPromise
             .then(() => {
-              audio.pause();
-              audio.currentTime = 0;
-              audio.muted = prevMuted;
+              isAudioUnlockedRef.current = true;
+              removeUnlockListeners();
+              if (pendingSoundRef.current) {
+                pendingSoundRef.current = false;
+                audio.volume = 0.7;
+                audio.currentTime = 0;
+                audio.play().catch(() => {});
+              } else {
+                audio.pause();
+                audio.currentTime = 0;
+                audio.volume = 0.7;
+              }
             })
             .catch(() => {
-              audio.muted = prevMuted;
+              audio.volume = 0.7;
             });
         } else {
-          audio.muted = prevMuted;
+          isAudioUnlockedRef.current = true;
+          audio.volume = 0.7;
+          removeUnlockListeners();
         }
       } catch {
-        // Ignore
+        audio.volume = 0.7;
       }
-      window.removeEventListener('pointerdown', unlockAudio);
-      window.removeEventListener('keydown', unlockAudio);
     };
 
     window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('click', unlockAudio, { passive: true });
     window.addEventListener('keydown', unlockAudio, { passive: true });
-    return () => {
-      window.removeEventListener('pointerdown', unlockAudio);
-      window.removeEventListener('keydown', unlockAudio);
-    };
+    window.addEventListener('touchstart', unlockAudio, { passive: true });
+    return removeUnlockListeners;
   }, []);
 
   const triggerNotificationAlert = useCallback((mapped) => {
@@ -106,13 +134,21 @@ export default function NotificationDrawer({
     playedIdsRef.current.add(mapped.id);
 
     try {
-      const audio = audioRef.current || new Audio(notificationSound);
+      if (!audioRef.current) {
+        audioRef.current = new Audio(notificationSound);
+        audioRef.current.preload = 'auto';
+      }
+      const audio = audioRef.current;
       audio.muted = false;
       audio.volume = 0.7;
       audio.currentTime = 0;
-      audio.play().catch((err) => {
-        console.warn('[NotificationDrawer] Audio play blocked:', err?.message);
-      });
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch((err) => {
+          pendingSoundRef.current = true;
+          console.warn('[NotificationDrawer] Audio play blocked:', err?.message);
+        });
+      }
     } catch {
       // Ignore browser autoplay restrictions
     }
@@ -152,7 +188,7 @@ export default function NotificationDrawer({
   }), []);
 
   const fetchNotifications = useCallback(async () => {
-    if (!userEmail) {
+    if (!authUserKey) {
       setNotifications([]);
       knownIdsRef.current.clear();
       hasLoadedInitialRef.current = false;
@@ -160,7 +196,6 @@ export default function NotificationDrawer({
     }
     try {
       const res = await axios.get(`${BACKEND_URL}/api/notifications`, {
-        params: { email: userEmail },
         withCredentials: true,
       });
       if (res.data?.success && Array.isArray(res.data.notifications)) {
@@ -180,7 +215,7 @@ export default function NotificationDrawer({
     } catch (err) {
       console.warn('[NotificationDrawer] Failed to fetch notifications:', err?.message);
     }
-  }, [userEmail, mapNotificationDoc, triggerNotificationAlert]);
+  }, [authUserKey, mapNotificationDoc, triggerNotificationAlert]);
 
   useEffect(() => {
     if (externalNotifications && Array.isArray(externalNotifications)) {
@@ -194,7 +229,7 @@ export default function NotificationDrawer({
 
   // Periodic background sync + tab focus fallback in case a Socket.IO event is missed
   useEffect(() => {
-    if (!userEmail || externalNotifications) return;
+    if (!authUserKey || externalNotifications) return;
 
     const handleFocusOrVisible = () => {
       if (document.visibilityState === 'visible') {
@@ -216,15 +251,14 @@ export default function NotificationDrawer({
       window.removeEventListener('focus', handleFocusOrVisible);
       document.removeEventListener('visibilitychange', handleFocusOrVisible);
     };
-  }, [userEmail, externalNotifications, fetchNotifications]);
+  }, [authUserKey, externalNotifications, fetchNotifications]);
 
   // Real-time Socket.IO subscription for instant notifications
   useEffect(() => {
-    if (!userEmail || externalNotifications) return;
+    if (!authUserKey || externalNotifications) return;
 
     const socket = io(BACKEND_URL || undefined, {
       path: '/socket.io',
-      auth: { email: userEmail },
       withCredentials: true,
       transports: ['polling', 'websocket'],
     });
@@ -246,7 +280,7 @@ export default function NotificationDrawer({
       socket.off('notification:new', handleNewNotification);
       socket.disconnect();
     };
-  }, [userEmail, externalNotifications, mapNotificationDoc, triggerNotificationAlert]);
+  }, [authUserKey, externalNotifications, mapNotificationDoc, triggerNotificationAlert]);
 
   // Hide floating toast card if drawer opens, and clean up timers on unmount
   useEffect(() => {
@@ -310,11 +344,11 @@ export default function NotificationDrawer({
 
   const handleMarkAllAsRead = async () => {
     setNotifications((prev) => prev.map((item) => ({ ...item, unread: false })));
-    if (!userEmail || externalNotifications) return;
+    if (!authUserKey || externalNotifications) return;
     try {
       await axios.patch(
         `${BACKEND_URL}/api/notifications/read-all`,
-        { email: userEmail },
+        {},
         { withCredentials: true }
       );
     } catch (err) {
@@ -327,11 +361,11 @@ export default function NotificationDrawer({
     setNotifications((prev) =>
       prev.map((item) => (item.id === id ? { ...item, unread: false } : item))
     );
-    if (userEmail && !externalNotifications && clicked?.unread) {
+    if (authUserKey && !externalNotifications && clicked?.unread) {
       try {
         await axios.patch(
           `${BACKEND_URL}/api/notifications/${id}/read`,
-          { email: userEmail },
+          {},
           { withCredentials: true }
         );
       } catch (err) {

@@ -149,53 +149,8 @@ const TEMPLATE_METADATA = {
   }
 };
 
-// Initial templates list matching existing backend server templates
-const TEMPLATE_LIST = [
-  {
-    id: 'interior_book',
-    templateId: 'corporate',
-    formatId: 'corporate',
-    folder: 'Interior_Book',
-    title: 'Corporate Modern',
-    category: 'Industrial',
-    badge: 'Industrial',
-    formatLabel: 'A4',
-    dim: 'A4 (Portrait)',
-    width: 210,
-    height: 297,
-    pages: 24,
-    pagesCount: 12,
-    preview: getBookPageUrl('Interior_Book', 1),
-    pageUrls: Array.from({ length: 12 }, (_, i) => getBookPageUrl('Interior_Book', i + 1)),
-    desc: 'A clean and professional template perfect for company profiles, business presentations and corporate brochures.',
-    popular: true,
-    popularity: 100,
-    date: '2026-03-15',
-    isMultiPageBook: true
-  },
-  {
-    id: 'mobile_book',
-    templateId: 'corporate',
-    formatId: 'corporate',
-    folder: 'Mobile_Book',
-    title: 'Mobile App & Tech Showcase',
-    category: 'Product Catalog',
-    badge: 'Product Catalog',
-    formatLabel: 'A4',
-    dim: 'A4 (Portrait)',
-    width: 210,
-    height: 297,
-    pages: 12,
-    pagesCount: 12,
-    preview: getBookPageUrl('Mobile_Book', 1),
-    pageUrls: Array.from({ length: 12 }, (_, i) => getBookPageUrl('Mobile_Book', i + 1)),
-    desc: 'Full 12-page digital mobile app, tech device showcase and modern product catalog booklet.',
-    popular: true,
-    popularity: 99,
-    date: '2026-03-14',
-    isMultiPageBook: true
-  }
-];
+// Templates list populated dynamically from /api/templates/books
+const TEMPLATE_LIST = [];
 
 export default function Templates() {
   const navigate = useNavigate();
@@ -309,29 +264,31 @@ export default function Templates() {
   const allTemplates = useMemo(() => {
     if (dynamicBooks && dynamicBooks.length > 0) {
       return dynamicBooks.map(b => {
-        const fullThumbnailUrl = b.thumbnail.startsWith('http') ? b.thumbnail : `${backendUrl}${b.thumbnail}`;
+        const fullThumbnailUrl = b.thumbnail?.startsWith('http') ? b.thumbnail : `${backendUrl}${b.thumbnail || ''}`;
         const fullPageUrls = (b.pages || []).map(p => p.startsWith('http') ? p : `${backendUrl}${p}`);
-        const meta = TEMPLATE_METADATA[b.id] || {};
+        const meta = TEMPLATE_METADATA[b.slug] || TEMPLATE_METADATA[b.id] || {};
 
         return {
           id: b.id,
+          objectId: b.objectId || b.id,
           folder: b.folder,
-          templateId: meta.templateId || 'corporate',
-          formatId: meta.formatId || 'corporate',
-          title: meta.title || b.title || b.folder || 'Template Book',
-          category: meta.category || 'Product Catalog',
-          badge: meta.badge || `${b.pagesCount || 1} Pages Book`,
-          formatLabel: meta.formatLabel || 'A4',
-          dim: meta.dim || '210 × 297 mm',
-          width: meta.width || 210,
-          height: meta.height || 297,
+          templateId: b.formatId || meta.templateId || 'corporate',
+          formatId: b.formatId || meta.formatId || 'corporate',
+          title: b.title || b.name || meta.title || b.folder || 'Template Book',
+          category: b.category || meta.category || 'Product Catalog',
+          badge: b.badge || meta.badge || `${b.pagesCount || 1} Pages Book`,
+          formatLabel: b.formatLabel || meta.formatLabel || 'A4',
+          dim: b.dim || meta.dim || '210 × 297 mm',
+          width: b.width || meta.width || 210,
+          height: b.height || meta.height || 297,
           pages: b.pagesCount || 1,
+          totalSize: b.totalSize || 0,
           preview: fullThumbnailUrl,
           pageUrls: fullPageUrls,
-          desc: meta.desc || `Full ${b.pagesCount || 1} page template book with complete spreads.`,
-          popular: meta.popular !== undefined ? meta.popular : false,
-          popularity: meta.popularity || 85,
-          date: meta.date || '2026-03-10',
+          desc: b.desc || b.description || meta.desc || `Full ${b.pagesCount || 1} page template book with complete spreads.`,
+          popular: b.popular !== undefined ? b.popular : (meta.popular !== undefined ? meta.popular : false),
+          popularity: b.popularity ?? meta.popularity ?? 85,
+          date: b.createdAt ? String(b.createdAt).slice(0, 10) : (meta.date || '2026-03-10'),
           isMultiPageBook: b.isMultiPageBook
         };
       });

@@ -63,7 +63,8 @@ const UploadProperties = ({ activePageIndex, setActiveMainTool }) => {
     }
 
     // Inline vector SVG path: insert real vector paths on the page without WebP conversion
-    if (isSvg && file.size <= 1024 * 1024) {
+    // No size cap: SVGs with embedded JPG/PNG/WebP images are often large but must stay editable
+    if (isSvg) {
       try {
         const svgText = await file.text();
         if (svgText && svgText.includes('<svg')) {

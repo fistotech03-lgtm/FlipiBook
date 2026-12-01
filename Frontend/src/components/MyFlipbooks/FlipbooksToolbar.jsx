@@ -158,6 +158,16 @@ export default function FlipbooksToolbar({
                             </div>
                         )}
                     </div>
+
+                    {/* Move Action (Left Side, After Filters) */}
+                    {selectedBooks.length > 0 && activeFolder !== 'Recent Book' && activeFolder !== 'Recent' && (
+                        <button
+                            onClick={handleBulkMove}
+                            className="flex items-center gap-[0.5vw] px-[0.75vw] py-[0.4vw] bg-[#ec5137] text-white rounded-[0.5vw] hover:bg-[#d4432a] transition-colors shadow-sm text-[0.75vw] font-semibold cursor-pointer"
+                        >
+                            <FolderInput size="0.9vw" /> Move
+                        </button>
+                    )}
                 </div>
 
                 {/* Right: Selected Actions & Multiple Selection */}
@@ -170,14 +180,6 @@ export default function FlipbooksToolbar({
                             >
                                 <Trash2 size="0.9vw" /> {(activeFolder === 'Recent Book' || activeFolder === 'Recent') ? 'Remove' : 'Move to trash'}
                             </button>
-                            {activeFolder !== 'Recent Book' && activeFolder !== 'Recent' && (
-                                <button
-                                    onClick={handleBulkMove}
-                                    className="flex items-center gap-[0.5vw] px-[0.75vw] py-[0.4vw] bg-[#ec5137] text-white rounded-[0.5vw] hover:bg-[#d4432a] transition-colors shadow-sm text-[0.75vw] font-semibold cursor-pointer"
-                                >
-                                    <FolderInput size="0.9vw" /> Move
-                                </button>
-                            )}
                         </div>
                     )}
 

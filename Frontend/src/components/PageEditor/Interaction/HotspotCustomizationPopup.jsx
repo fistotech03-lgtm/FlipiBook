@@ -4,6 +4,7 @@ import { Icon } from '@iconify/react';
 import ColorPicker from '../../Color';
 import { PRESETS, generateHotspotSVG, generateButtonSVG, generateSvgGradient } from './hotspotSvgUtils';
 import { handleScrubHelper } from '../utils/scrubValue';
+import HexColorInput from '../../Color/HexColorInput';
 
 const ALL_ICON_ASSETS = import.meta.glob('../../../assets/hotspot preset icon/**/*.svg', { query: '?url', import: 'default', eager: true });
 const BUTTON_ICON_ASSETS = import.meta.glob('../../../assets/hotspot preset icon/interactive_button/*.png', { query: '?url', import: 'default', eager: true });
@@ -764,7 +765,7 @@ const HotspotCustomizationPopup = ({ isOpen, onClose, initialData, onSave }) => 
                             onClick={() => setActiveColorPicker(activeColorPicker === 'btnIcon' ? null : 'btnIcon')}
                           ></div>
                           <div className="flex-1 bg-white border border-gray-200 rounded-[0.3vw] h-[1.8vw] flex items-center justify-between px-[0.5vw] min-w-0">
-                            <input
+                            <HexColorInput
                               type="text"
                               className="text-[0.65vw] text-gray-600 uppercase bg-transparent outline-none flex-1 min-w-0"
                               value={btnIconColor}
@@ -821,7 +822,7 @@ const HotspotCustomizationPopup = ({ isOpen, onClose, initialData, onSave }) => 
                         onClick={() => setActiveColorPicker(activeColorPicker === 'icon' ? null : 'icon')}
                       ></div>
                       <div className="flex-1 bg-white border border-gray-200 rounded-[0.3vw] h-[1.8vw] flex items-center justify-between px-[0.5vw] min-w-0">
-                        <input
+                        <HexColorInput
                           type="text"
                           className="text-[0.65vw] text-gray-600 uppercase bg-transparent outline-none flex-1 min-w-0"
                           value={iconColor}
@@ -855,7 +856,7 @@ const HotspotCustomizationPopup = ({ isOpen, onClose, initialData, onSave }) => 
                         onClick={() => setActiveColorPicker(activeColorPicker === 'bg' ? null : 'bg')}
                       ></div>
                       <div className="flex-1 bg-white border border-gray-200 rounded-[0.3vw] h-[1.8vw] flex items-center justify-between px-[0.5vw] min-w-0">
-                        <input
+                        <HexColorInput
                           type="text"
                           className="text-[0.65vw] text-gray-600 uppercase bg-transparent outline-none flex-1 min-w-0"
                           value={bgColor}
@@ -915,7 +916,7 @@ const HotspotCustomizationPopup = ({ isOpen, onClose, initialData, onSave }) => 
                         onClick={() => setActiveColorPicker(activeColorPicker === 'icon' ? null : 'icon')}
                       ></div>
                       <div className="flex-1 bg-white border border-gray-200 rounded-[0.3vw] h-[1.8vw] flex items-center justify-between px-[0.5vw] min-w-0">
-                        <input
+                        <HexColorInput
                           type="text"
                           className="text-[0.65vw] text-gray-600 uppercase bg-transparent outline-none flex-1 min-w-0"
                           value={iconColor}
@@ -949,7 +950,7 @@ const HotspotCustomizationPopup = ({ isOpen, onClose, initialData, onSave }) => 
                         onClick={() => setActiveColorPicker(activeColorPicker === 'bg' ? null : 'bg')}
                       ></div>
                       <div className="flex-1 bg-white border border-gray-200 rounded-[0.3vw] h-[1.8vw] flex items-center justify-between px-[0.5vw] min-w-0">
-                        <input
+                        <HexColorInput
                           type="text"
                           className="text-[0.65vw] text-gray-600 uppercase bg-transparent outline-none flex-1 min-w-0"
                           value={bgColor}

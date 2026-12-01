@@ -13,6 +13,7 @@ import layout5 from '../../../../assets/layout/Layout5.webp';
 import layout6 from '../../../../assets/layout/Layout6.webp';
 import layout7 from '../../../../assets/layout/Layout7.webp';
 import layout8 from '../../../../assets/layout/Layout8.webp';
+import HexColorInput from '../../../Color/HexColorInput';
 
 const layoutImages = [layout1, layout2, layout3, layout4, layout5, layout6, layout7, layout8];
 
@@ -485,7 +486,7 @@ const Layout = ({ onBack, activeLayout, onUpdateLayout, layoutColors, onUpdateLa
                             />
                             {/* Hex + opacity field */}
                             <div className="flex-1 flex items-center justify-between px-[0.5vw] py-[0.5vw] border border-gray-300 rounded-[0.5vw] bg-white">
-                                <input
+                                <HexColorInput
                                     type="text"
                                     value={inlineHexDrafts[draftKey] !== undefined ? inlineHexDrafts[draftKey] : colorObj.hex.toUpperCase()}
                                     onChange={e => {

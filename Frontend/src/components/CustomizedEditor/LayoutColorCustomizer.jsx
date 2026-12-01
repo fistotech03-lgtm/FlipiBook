@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Icon } from '@iconify/react';
 import { ColorPallet as ColorPicker } from '../Color';
 import { LAYOUT_DEFAULT_COLORS } from './utils/layoutColors';
+import HexColorInput from '../Color/HexColorInput';
 
 const LayoutColorCustomizer = ({ colorPopup, setColorPopup, colors, setColors, onUpdateLayoutColors }) => {
     const [pickerColorIdx, setPickerColorIdx] = useState(null);
@@ -570,7 +571,7 @@ const LayoutColorCustomizer = ({ colorPopup, setColorPopup, colors, setColors, o
                                         onClick={() => setPickerColorIdx(prev => (prev === idx ? null : idx))}
                                     />
                                     <div className="flex-1 flex items-center justify-between px-[0.5vw] py-[0.3vw] border border-gray-300 rounded-[0.5vw] bg-white">
-                                        <input
+                                        <HexColorInput
                                             type="text"
                                             value={hexDrafts[`m_${idx}`] !== undefined ? hexDrafts[`m_${idx}`] : colorItem.hex}
                                             onChange={(e) => {

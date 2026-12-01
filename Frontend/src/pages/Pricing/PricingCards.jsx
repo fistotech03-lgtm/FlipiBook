@@ -25,7 +25,9 @@ const PricingCards = ({ selectedCol, setSelectedCol, isAnnual }) => {
             </div>
 
             {/* Title & Description */}
-            <h3 className="text-[1.2vw] font-semibold text-gray-800 mb-[0.2vw]">Bronze</h3>
+            <h3 className="text-[1.2vw] font-semibold text-gray-800 mb-[0.2vw]">
+              Bronze <span className="text-gray-400 font-medium text-[0.95vw]">(Free)</span>
+            </h3>
             <p className="text-gray-500 text-[0.72vw] font-normal mb-[0.9vw] leading-relaxed">
               Everything you need to explore and design your first interactive digital flipbook.
             </p>
@@ -115,13 +117,13 @@ const PricingCards = ({ selectedCol, setSelectedCol, isAnnual }) => {
             <div className="mb-[1.1vw]">
               <div className="flex items-baseline gap-[0.3vw]">
                 <span className="text-[2vw] font-bold text-gray-800 tracking-tight leading-tight">
-                  {isAnnual ? '₹1,763' : '₹1,799'}
+                  {isAnnual ? '₹1,958' : '₹1,999'}
                 </span>
                 <span className="text-gray-400 font-normal text-[0.75vw]">/ month</span>
               </div>
               {isAnnual && (
                 <span className="text-[0.64vw] text-emerald-600 font-medium block mt-[0.12vw]">
-                  Billed annually (₹21,150/yr) • Save ₹438 (2%)
+                  Billed annually (₹23,500/yr) • Save ₹488 (2%)
                 </span>
               )}
             </div>
@@ -211,13 +213,13 @@ const PricingCards = ({ selectedCol, setSelectedCol, isAnnual }) => {
             <div className="mb-[1.1vw]">
               <div className="flex items-baseline gap-[0.3vw]">
                 <span className="text-[2vw] font-bold text-gray-800 tracking-tight leading-tight">
-                  {isAnnual ? '₹2,938' : '₹2,999'}
+                  {isAnnual ? '₹3,917' : '₹3,999'}
                 </span>
                 <span className="text-gray-400 font-normal text-[0.75vw]">/ month</span>
               </div>
               {isAnnual && (
                 <span className="text-[0.64vw] text-emerald-600 font-medium block mt-[0.12vw]">
-                  Billed annually (₹35,250/yr) • Save ₹738 (2%)
+                  Billed annually (₹47,000/yr) • Save ₹988 (2%)
                 </span>
               )}
             </div>
@@ -300,13 +302,13 @@ const PricingCards = ({ selectedCol, setSelectedCol, isAnnual }) => {
             <div className="mb-[1.1vw]">
               <div className="flex items-baseline gap-[0.3vw]">
                 <span className="text-[2vw] font-bold text-gray-800 tracking-tight leading-tight">
-                  {isAnnual ? '₹6,858' : '₹6,999'}
+                  {isAnnual ? '₹9,833' : '₹9,999'}
                 </span>
                 <span className="text-gray-400 font-normal text-[0.75vw]">/ month</span>
               </div>
               {isAnnual && (
                 <span className="text-[0.64vw] text-emerald-600 font-medium block mt-[0.12vw]">
-                  Billed annually (₹82,300/yr) • Save ₹1,688 (2%)
+                  Billed annually (₹1,18,000/yr) • Save ₹1,988 (2%)
                 </span>
               )}
             </div>

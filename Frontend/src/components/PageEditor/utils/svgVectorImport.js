@@ -13,6 +13,45 @@ export const isSvgFile = (file) => {
   return type === 'image/svg+xml' || name.endsWith('.svg');
 };
 
+/** True when a URL / data URL points at an SVG document. */
+export const isSvgUrl = (url) => {
+  if (!url || typeof url !== 'string') return false;
+  const s = url.trim().toLowerCase();
+  if (s.startsWith('data:image/svg+xml')) return true;
+  return /\.svg(?:$|[?#])/.test(s);
+};
+
+/**
+ * Reads SVG markup from a File and/or URL (data:, blob:, http). Returns null when the
+ * source isn't an SVG or can't be read, so callers can fall back to image insertion.
+ */
+export const readSvgSource = async ({ file, url } = {}) => {
+  try {
+    if (file && isSvgFile(file)) {
+      const text = await file.text();
+      return text && text.includes('<svg') ? text : null;
+    }
+    if (!isSvgUrl(url)) return null;
+    const trimmed = url.trim();
+    if (trimmed.toLowerCase().startsWith('data:')) {
+      const comma = trimmed.indexOf(',');
+      if (comma < 0) return null;
+      const meta = trimmed.slice(0, comma);
+      const body = trimmed.slice(comma + 1);
+      const text = /;base64/i.test(meta)
+        ? new TextDecoder().decode(Uint8Array.from(atob(body), (c) => c.charCodeAt(0)))
+        : decodeURIComponent(body);
+      return text.includes('<svg') ? text : null;
+    }
+    const res = await fetch(trimmed);
+    if (!res.ok) return null;
+    const text = await res.text();
+    return text && text.includes('<svg') ? text : null;
+  } catch {
+    return null;
+  }
+};
+
 const sanitizeNodeTree = (node) => {
   if (!node || node.nodeType !== 1) return;
   const tag = node.tagName.toLowerCase();
@@ -123,7 +162,8 @@ const PRESENTATION_PROPS = new Set([
   'stroke-miterlimit',
   'stroke-dasharray',
   'fill-rule',
-  'clip-rule'
+  'clip-rule',
+  'mask-type'
 ]);
 
 const INHERITABLE_PROPS = [
@@ -226,7 +266,14 @@ const inlineSvgStylesToAttributes = (svgRoot) => {
       for (const [prop, val] of Object.entries(decls)) {
         el.setAttribute(prop, val);
       }
-      el.removeAttribute('style');
+      // Keep declarations that have no attribute form (e.g. "white-space: pre" on Figma text)
+      const leftover = inlineStyle
+        .split(';')
+        .map((d) => d.trim())
+        .filter((d) => d && d.includes(':') && !PRESENTATION_PROPS.has(d.slice(0, d.indexOf(':')).trim().toLowerCase()))
+        .join('; ');
+      if (leftover) el.setAttribute('style', leftover);
+      else el.removeAttribute('style');
     }
     for (const prop of ['fill', 'stroke']) {
       const existing = el.getAttribute(prop);
@@ -456,6 +503,27 @@ const bakeSvgTransformsToPageUnits = (svgRoot, vbX, vbY, scale) => {
       for (const child of Array.from(node.children || [])) walk(child, m);
       return;
     }
+    // <mask>: content (maskContentUnits defaults to userSpaceOnUse) and a userSpaceOnUse region
+    // must be scaled like the masked shapes, otherwise the mask misses them and they vanish
+    // (Figma exports icons as mask + pattern image this way).
+    if (tag === 'mask') {
+      if ((node.getAttribute('maskUnits') || '').toLowerCase() === 'userspaceonuse') {
+        const x = parseFloat(node.getAttribute('x') || '0');
+        const y = parseFloat(node.getAttribute('y') || '0');
+        const w = parseFloat(node.getAttribute('width') || '0');
+        const h = parseFloat(node.getAttribute('height') || '0');
+        const p0 = transformPoint(parentMatrix, x, y);
+        const p1 = transformPoint(parentMatrix, x + w, y + h);
+        node.setAttribute('x', fmtNum(Math.min(p0.x, p1.x)));
+        node.setAttribute('y', fmtNum(Math.min(p0.y, p1.y)));
+        node.setAttribute('width', fmtNum(Math.abs(p1.x - p0.x)));
+        node.setAttribute('height', fmtNum(Math.abs(p1.y - p0.y)));
+      }
+      if ((node.getAttribute('maskContentUnits') || '').toLowerCase() !== 'objectboundingbox') {
+        for (const child of Array.from(node.children || [])) walk(child, parentMatrix);
+      }
+      return;
+    }
     // userSpaceOnUse gradients: fold the bake matrix into gradientTransform
     if (tag === 'lineargradient' || tag === 'radialgradient') {
       if ((node.getAttribute('gradientUnits') || '').toLowerCase() === 'userspaceonuse') {
@@ -627,13 +695,17 @@ const assignEditableLayerIds = (svgRoot, prefix) => {
         if (!child.getAttribute('id')) {
           child.setAttribute('id', `${prefix}_${tag}_${idx}`);
         }
+        // Embedded JPG/PNG/WebP inside the SVG stays a separate, selectable image layer
+        if (tag === 'image' && !child.getAttribute('data-name')) {
+          child.setAttribute('data-name', 'Image');
+        }
       }
     }
   };
   walk(svgRoot);
 };
 
-export const parseAndSanitizeSvg = (svgText, prefix, maxDim = 80) => {
+export const parseAndSanitizeSvg = (svgText, prefix, maxDim = 80, pageSize = null) => {
   if (!svgText || typeof svgText !== 'string') return null;
   const parser = new DOMParser();
   const doc = parser.parseFromString(svgText, 'image/svg+xml');
@@ -671,6 +743,12 @@ export const parseAndSanitizeSvg = (svgText, prefix, maxDim = 80) => {
     displayHeight = maxDim;
     displayWidth = (vbW / vbH) * displayHeight;
   }
+  const isFullPage = !!(pageSize && pageSize.width > 0 && pageSize.height > 0 &&
+    Math.abs(vbW / vbH - pageSize.width / pageSize.height) < 0.02);
+  if (isFullPage) {
+    displayWidth = pageSize.width;
+    displayHeight = pageSize.height;
+  }
   const scale = displayWidth / vbW;
 
   bakeSvgTransformsToPageUnits(svgRoot, vbX, vbY, scale);
@@ -678,5 +756,5 @@ export const parseAndSanitizeSvg = (svgText, prefix, maxDim = 80) => {
   const children = Array.from(svgRoot.childNodes).filter((n) => n.nodeType === 1);
   if (children.length === 0) return null;
 
-  return { vbX, vbY, vbW, vbH, displayWidth, displayHeight, children };
+  return { vbX, vbY, vbW, vbH, displayWidth, displayHeight, children, isFullPage };
 };

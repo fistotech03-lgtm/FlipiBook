@@ -29,35 +29,8 @@ const TEMPLATE_METADATA = {
   }
 };
 
-// Default fallback list of verified backend templates
-const DEFAULT_BACKEND_BOOKS = [
-  {
-    id: 'interior_book',
-    folder: 'Interior_Book',
-    title: 'Corporate Modern',
-    category: 'Industrial',
-    badge: 'Industrial',
-    dim: 'A4 (Portrait)',
-    desc: 'A clean and professional template perfect for company profiles, business presentations and corporate brochures.',
-    pagesCount: 12,
-    thumbnail: getBookPageUrl('Interior_Book', 1),
-    pages: Array.from({ length: 12 }, (_, i) => getBookPageUrl('Interior_Book', i + 1)),
-    isMultiPageBook: true
-  },
-  {
-    id: 'mobile_book',
-    folder: 'Mobile_Book',
-    title: 'Mobile App & Tech Showcase',
-    category: 'Product Catalog',
-    badge: 'Product Catalog',
-    dim: 'A4 (Portrait)',
-    desc: 'Full 12-page digital mobile app, tech device showcase and modern product catalog booklet.',
-    pagesCount: 12,
-    thumbnail: getBookPageUrl('Mobile_Book', 1),
-    pages: Array.from({ length: 12 }, (_, i) => getBookPageUrl('Mobile_Book', i + 1)),
-    isMultiPageBook: true
-  }
-];
+// Default fallback list (populated dynamically from /api/templates/books)
+const DEFAULT_BACKEND_BOOKS = [];
 
 const PREVIEW_PAPER_SIZES = [
   { id: 'corporate', label: 'A4 (210 × 297 mm)', width: 210, height: 297 },
@@ -182,20 +155,22 @@ const TemplateModal = ({
     const fetchBooks = async () => {
       try {
         const res = await axios.get(`${backendUrl}/api/templates/books`);
-        if (isMounted && res.data?.books && Array.isArray(res.data.books) && res.data.books.length > 0) {
+        if (isMounted && res.data?.books && Array.isArray(res.data.books)) {
           const parsed = res.data.books.map(b => {
-            const meta = TEMPLATE_METADATA[b.id] || {};
-            const fullThumb = b.thumbnail.startsWith('http') ? b.thumbnail : `${backendUrl}${b.thumbnail}`;
+            const meta = TEMPLATE_METADATA[b.slug] || TEMPLATE_METADATA[b.id] || {};
+            const fullThumb = b.thumbnail?.startsWith('http') ? b.thumbnail : `${backendUrl}${b.thumbnail || ''}`;
             const fullPages = (b.pages || []).map(p => (p.startsWith('http') ? p : `${backendUrl}${p}`));
             return {
               id: b.id,
+              objectId: b.objectId || b.id,
               folder: b.folder,
-              title: meta.title || b.title || b.folder || 'Template Book',
-              category: meta.category || 'Product Catalog',
-              badge: meta.badge || `${b.pagesCount || 1} Pages Book`,
-              dim: meta.dim || 'A4 (Portrait)',
-              desc: meta.desc || `Full ${b.pagesCount || 1} page template book.`,
+              title: b.title || b.name || meta.title || b.folder || 'Template Book',
+              category: b.category || meta.category || 'Product Catalog',
+              badge: b.badge || meta.badge || `${b.pagesCount || 1} Pages Book`,
+              dim: b.dim || meta.dim || 'A4 (Portrait)',
+              desc: b.desc || b.description || meta.desc || `Full ${b.pagesCount || 1} page template book.`,
               pagesCount: b.pagesCount || (fullPages.length || 1),
+              totalSize: b.totalSize || 0,
               thumbnail: fullThumb,
               pages: fullPages,
               isMultiPageBook: b.isMultiPageBook

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Icon } from "@iconify/react";
 import { createScreenEyeDropper, canPickScreenColor } from '../../utils/screenColorPicker';
 import { hexToHsv, hsvToHex } from './utils/colorUtils';
+import HexColorInput from './HexColorInput';
 
 export { hexToHsv, hsvToHex };
 
@@ -170,7 +171,8 @@ export default function ColorPallet({ color = "#000000", onChange, opacity, onOp
           <span className={`${smallMode ? 'text-[0.65vw]' : 'text-[0.85vw]'} font-bold text-gray-700`}>Color Code :</span>
           <div className={`flex items-center gap-[0.4vw] border border-gray-200 rounded-[0.4vw] ${smallMode ? 'px-[0.3vw] py-[0.2vw] w-[5.5vw]' : 'px-[0.5vw] py-[0.35vw] w-[7vw]'} focus-within:border-[#5d5efc] transition-all relative bg-white`}>
             <span className="text-gray-400 text-[0.55vw] font-bold">#</span>
-            <input
+            <HexColorInput
+              withHash={false}
               type="text"
               ref={hexInputRef}
               value={(color || "").replace("#", "").toLowerCase()}

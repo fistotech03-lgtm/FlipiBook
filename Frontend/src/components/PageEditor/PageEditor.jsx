@@ -50,6 +50,9 @@ import {
 import { normalizeForeignObjectNamespaces, healTableElementNode } from "./LeftActionMenu/Elements/utils/tableElementUtils";
 
 import { neutralizeIconHitBox } from './utils/iconPaint';
+
+// page object -> { html, value }: avoids re-scanning unchanged pages for PDF markers
+const PDF_PAGE_FLAG_CACHE = new WeakMap();
 export { parseLayersFromSVG };
 
 const VIRTUAL_FOLDERS = new Set([
@@ -100,7 +103,7 @@ const PageEditor = () => {
   } = useOutletContext();
 
   // ── Core States ────────────────────────────────────────────────────────────
-  const [pages, setPages] = useState(() => {
+  const [pages, setPagesRaw] = useState(() => {
     if (location.state?.pages && Array.isArray(location.state.pages) && location.state.pages.length > 0) {
       return location.state.pages.map((p, idx) => ({
         id: p.id || p.v_id || `page_${idx + 1}`,
@@ -116,6 +119,12 @@ const PageEditor = () => {
     }
     return [];
   });
+  // Every page write first queues any deferred canvas serialization (MainEditor), so updaters
+  // that derive from prev.html (attribute edits, layer ops) always see the latest canvas edits.
+  const setPages = useCallback((updater) => {
+    window.__flushPendingPageSaves?.({ sync: false });
+    setPagesRaw(updater);
+  }, []);
   const [activePageIndex, setActivePageIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(() => {
     return !(location.state?.pages && Array.isArray(location.state.pages) && location.state.pages.length > 0);
@@ -2076,15 +2085,23 @@ const PageEditor = () => {
     }
   }, [isPasswordProtected, v_id, currentBook?.share?.shareId]);
 
-  const isPdfProject =
-    String(currentBook?.bookType || currentBook?.meta?.bookType || '').toLowerCase() === 'pdf' ||
-    pages.some(
-      (p) =>
-        p.html &&
-        (p.html.includes('data-name="PDF Background"') ||
+  // Memoised + per-page cache: this used to scan every page's full HTML 3x on every render
+  const isPdfProject = useMemo(
+    () =>
+      String(currentBook?.bookType || currentBook?.meta?.bookType || '').toLowerCase() === 'pdf' ||
+      pages.some((p) => {
+        if (!p || !p.html) return false;
+        const hit = PDF_PAGE_FLAG_CACHE.get(p);
+        if (hit && hit.html === p.html) return hit.value;
+        const value =
+          p.html.includes('data-name="PDF Background"') ||
           p.html.includes('data-type="pdf-vector-layer"') ||
-          p.html.includes("Document Shield")),
-    );
+          p.html.includes("Document Shield");
+        PDF_PAGE_FLAG_CACHE.set(p, { html: p.html, value });
+        return value;
+      }),
+    [pages, currentBook?.bookType, currentBook?.meta?.bookType],
+  );
 
   useEffect(() => {
     if (setCurrentBook) {
@@ -2106,9 +2123,18 @@ const PageEditor = () => {
       return null;
     const page = pages[activePageIndex];
     if (page && page.html) {
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(page.html, "image/svg+xml");
-      const el = doc.getElementById(selectedLayerId);
+      // Live canvas element first (O(1)); full-page parse only when the canvas isn't mounted
+      let el = null;
+      try {
+        el = document
+          .querySelector(`.page-svg-container[data-page-index="${activePageIndex}"] [id^="canvas-content-"] > svg`)
+          ?.querySelector(`[id="${CSS.escape(selectedLayerId)}"]`) || null;
+      } catch { el = null; }
+      if (!el) {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(page.html, "image/svg+xml");
+        el = doc.getElementById(selectedLayerId);
+      }
       if (el) {
         return {
           id: selectedLayerId,
@@ -2134,27 +2160,9 @@ const PageEditor = () => {
           onUnlock={() => setIsUnlocked(true)}
         />
       )}
-      <AnimatePresence>
-        {isLoading && pages.length === 0 && (
-          <Motion.div
-            key="editor-loader"
-            initial={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.3, ease: "easeInOut" }}
-            className="absolute inset-0 z-[9999] flex flex-col items-center justify-center bg-white h-full w-full gap-3"
-          >
-            <div className="w-10 h-10 border-4 border-indigo-600/30 border-t-indigo-600 rounded-full animate-spin"></div>
-            <span className="text-[0.85vw] font-semibold text-gray-600 tracking-wide">
-              Loading Editor...
-            </span>
-          </Motion.div>
-        )}
-      </AnimatePresence>
-
       <Motion.div
-        initial={{ opacity: pages.length > 0 ? 1 : 0 }}
-        animate={{ opacity: isLoading && pages.length === 0 ? 0 : 1 }}
-        transition={{ duration: 0.3, ease: "easeOut" }}
+        initial={{ opacity: 1 }}
+        animate={{ opacity: 1 }}
         className="flex h-full w-full overflow-hidden relative"
       >
         <div

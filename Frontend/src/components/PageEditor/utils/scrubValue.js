@@ -5,8 +5,10 @@
 
 /**
  * Common horizontal scrub helper for dragging to change numbers.
- * Uses the custom 24x24 virtual ew-resize cursor without Pointer Lock,
- * avoiding Chrome's "press esc" popup while keeping exact cursor alignment.
+ * Infinite drag: once the drag really starts (moved > 2px) the pointer is locked,
+ * so movement keeps counting past the screen edge. The custom 24x24 ew-resize
+ * cursor wraps around the window edges (Figma-style). Plain clicks never lock,
+ * and if the lock is refused/exited it falls back to normal clientX tracking.
  */
 export const handleScrubHelper = (e, initialVal, updateFn, sensitivity = 5, options = null) => {
   const sValue = parseFloat(initialVal) || 0;
@@ -17,6 +19,11 @@ export const handleScrubHelper = (e, initialVal, updateFn, sensitivity = 5, opti
   const startX = e.clientX;
   const virtualY = e.clientY;
   let accumulatedDelta = 0;
+  let virtualX = startX;
+  let virtualYPos = virtualY;
+  let lastClientX = startX;
+  let lockRequested = false;
+  let ended = false;
   let hasMoved = false;
   let lastEmittedVal = null;
   let rafId = null;
@@ -82,11 +89,55 @@ export const handleScrubHelper = (e, initialVal, updateFn, sensitivity = 5, opti
     }
   };
 
-  const onMouseMove = (moveEvent) => {
-    accumulatedDelta = moveEvent.clientX - startX;
-    if (Math.abs(accumulatedDelta) > 2) hasMoved = true;
+  const isLocked = () => !!target && document.pointerLockElement === target;
 
-    vCursor.style.transform = `translate3d(${moveEvent.clientX - 12}px, ${moveEvent.clientY - 12}px, 0)`;
+  const requestLock = () => {
+    if (lockRequested || !target?.requestPointerLock) return;
+    lockRequested = true;
+    try {
+      const res = target.requestPointerLock();
+      if (res && typeof res.catch === 'function') res.catch(() => { });
+    } catch { }
+  };
+
+  const onLockChange = () => {
+    if (ended) {
+      // lock granted after release -> drop it; once unlocked, stop listening
+      if (isLocked()) document.exitPointerLock?.();
+      else document.removeEventListener('pointerlockchange', onLockChange);
+      return;
+    }
+    // Lock gained or lost (e.g. Esc): resync so the value doesn't jump
+    lastClientX = null;
+  };
+  document.addEventListener('pointerlockchange', onLockChange);
+
+  const onMouseMove = (moveEvent) => {
+    let dx;
+    if (isLocked()) {
+      dx = moveEvent.movementX || 0;
+      virtualX += dx;
+      virtualYPos += moveEvent.movementY || 0;
+      // wrap the virtual cursor around the window edges
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      if (virtualX < 0) virtualX += w;
+      else if (virtualX > w) virtualX -= w;
+      virtualYPos = Math.max(0, Math.min(h, virtualYPos));
+    } else {
+      dx = lastClientX === null ? 0 : moveEvent.clientX - lastClientX;
+      virtualX = moveEvent.clientX;
+      virtualYPos = moveEvent.clientY;
+    }
+    lastClientX = moveEvent.clientX;
+    accumulatedDelta += dx;
+
+    if (Math.abs(accumulatedDelta) > 2) {
+      hasMoved = true;
+      requestLock();
+    }
+
+    vCursor.style.transform = `translate3d(${virtualX - 12}px, ${virtualYPos - 12}px, 0)`;
 
     if (rafId === null) {
       rafId = requestAnimationFrame(flushUpdate);
@@ -94,6 +145,10 @@ export const handleScrubHelper = (e, initialVal, updateFn, sensitivity = 5, opti
   };
 
   const onMouseUp = (moveEvent) => {
+    if (ended) return;
+    ended = true;
+    if (isLocked()) document.exitPointerLock?.();
+    else if (!lockRequested) document.removeEventListener('pointerlockchange', onLockChange);
     if (rafId !== null) {
       cancelAnimationFrame(rafId);
       flushUpdate();

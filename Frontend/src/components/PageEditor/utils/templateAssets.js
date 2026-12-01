@@ -5,21 +5,24 @@ export const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || '')
   .replace(/\/+$/, '');
 
 /**
- * Returns the full backend URL for a template in Backend/assets/Templates/
- * @param {string} fileName e.g. "Template_1.svg" or "Template_Car_1.svg"
+ * Returns the full backend URL for a template in storage/templates/bookTemplates/
+ * @param {string} fileName e.g. "Template_1.svg" or "/storage/templates/bookTemplates/..."
  */
 export const getTemplateUrl = (fileName) => {
   if (!fileName) return '';
   if (fileName.startsWith('http://') || fileName.startsWith('https://') || fileName.startsWith('blob:') || fileName.startsWith('data:')) {
     return fileName;
   }
-  const cleanName = fileName.replace(/^\/?(assets\/Templates\/)?/, '');
-  return `${BACKEND_URL}/assets/Templates/${cleanName}`;
+  if (fileName.startsWith('/storage/')) {
+    return `${BACKEND_URL}${fileName}`;
+  }
+  const cleanName = fileName.replace(/^\/?(?:assets\/Templates\/|storage\/templates\/bookTemplates\/)?/, '');
+  return `${BACKEND_URL}/storage/templates/bookTemplates/${cleanName}`;
 };
 
 /**
  * Returns the backend URL for a specific page of a book template
- * @param {string} folderName e.g. "Interior_Book" or "Mobile_Book"
+ * @param {string} folderName template ObjectId folder under storage/templates/bookTemplates/
  * @param {number|string} pageNum e.g. 1 or "Page_1.svg"
  */
 export const getBookPageUrl = (folderName, pageNum) => {
@@ -27,11 +30,11 @@ export const getBookPageUrl = (folderName, pageNum) => {
   const pageFile = typeof pageNum === 'number' || !isNaN(Number(pageNum))
     ? `Page_${pageNum}.svg`
     : String(pageNum).endsWith('.svg') ? pageNum : `${pageNum}.svg`;
-  return `${BACKEND_URL}/assets/Templates/${encodeURIComponent(folderName)}/${encodeURIComponent(pageFile)}`;
+  return `${BACKEND_URL}/storage/templates/bookTemplates/${encodeURIComponent(folderName)}/${encodeURIComponent(pageFile)}`;
 };
 
 /**
- * Returns the full backend URL for a popup template in Backend/assets/Pop-Up Templates/
+ * Returns the full backend URL for a popup template in storage/templates/popupTemplates/
  * @param {string|number} fileNameOrNum e.g. "PopupTemplete1.svg" or 1
  */
 export const getPopupTemplateUrl = (fileNameOrNum) => {
@@ -39,11 +42,14 @@ export const getPopupTemplateUrl = (fileNameOrNum) => {
   if (typeof fileNameOrNum === 'string' && (fileNameOrNum.startsWith('http://') || fileNameOrNum.startsWith('https://') || fileNameOrNum.startsWith('blob:') || fileNameOrNum.startsWith('data:'))) {
     return fileNameOrNum;
   }
-  let cleanName = String(fileNameOrNum).replace(/^\/?(assets\/Pop-Up%20Templates\/|assets\/Pop-Up Templates\/)?/, '');
+  if (typeof fileNameOrNum === 'string' && fileNameOrNum.startsWith('/storage/')) {
+    return `${BACKEND_URL}${fileNameOrNum}`;
+  }
+  let cleanName = String(fileNameOrNum).replace(/^\/?(?:assets\/Pop-Up%20Templates\/|assets\/Pop-Up Templates\/|storage\/templates\/popupTemplates\/)?/, '');
   if (!cleanName.endsWith('.svg') && !isNaN(Number(cleanName))) {
     cleanName = `PopupTemplete${cleanName}.svg`;
   }
-  return `${BACKEND_URL}/assets/Pop-Up%20Templates/${encodeURIComponent(cleanName)}`;
+  return `${BACKEND_URL}/storage/templates/popupTemplates/${encodeURIComponent(cleanName)}`;
 };
 
 /**

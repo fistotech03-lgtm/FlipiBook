@@ -17,6 +17,7 @@ module.exports = {
   AdminRole: require('./AdminRole'),
   AccountDeletionLog: require('./AccountDeletionLog'),
   Notification: require('./Notification'),
-  FavoriteBook: require('./FavoriteBook')
+  FavoriteBook: require('./FavoriteBook'),
+  Template: require('./Template')
 };
 

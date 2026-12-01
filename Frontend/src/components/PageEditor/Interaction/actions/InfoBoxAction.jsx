@@ -3,6 +3,7 @@ import ColorPicker from "../../../Color";
 import { Icon } from "@iconify/react";
 import { createPortal } from "react-dom";
 import { fontFamilies } from "../../../../utils/pageEditor/constants";
+import HexColorInput from '../../../Color/HexColorInput';
 
 /** Interaction editor — Info Box: content, typography and styling of the info box. */
 const InfoBoxAction = ({
@@ -450,7 +451,7 @@ const InfoBoxAction = ({
                   }}
                 />
                 <div className="flex items-center justify-between w-[9vw] h-[4vh] border border-gray-300 rounded-[0.4vw] px-[0.6vw] bg-white">
-                  <input
+                  <HexColorInput
                     type="text"
                     className="text-[0.8vw] text-gray-600 outline-none w-[4.5vw] bg-transparent uppercase"
                     value={infoData.textColor}
@@ -555,7 +556,7 @@ const InfoBoxAction = ({
                   }}
                 />
                 <div className="flex items-center justify-between w-[9vw] h-[4vh] border border-gray-300 rounded-[0.4vw] px-[0.6vw] bg-white">
-                  <input
+                  <HexColorInput
                     type="text"
                     className="text-[0.8vw] text-gray-600 outline-none w-[4.5vw] bg-transparent uppercase"
                     value={infoData.bgColor}

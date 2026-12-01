@@ -11,6 +11,7 @@ import ColorPicker, { parseGradient, generateGradientString, cssColorToHex } fro
 import { createOrUpdateSvgPatternGradient } from '../../Color/utils/colorUtils';
 import { ChevronUp, ChevronDown } from 'lucide-react';
 import { handleScrubHelper, ScrubPercentInput } from './controls/propertiesShared';
+import HexColorInput from '../../Color/HexColorInput';
 export { handleScrubHelper };
 
 export const ColorField = ({ label, color, opacity, onColorChange, onOpacityChange, onPickerToggle, baseAttr, selectedElementProps }) => (
@@ -38,7 +39,8 @@ export const ColorField = ({ label, color, opacity, onColorChange, onOpacityChan
     </div>
 
     <div className="flex-grow flex items-center border border-gray-200 rounded-[0.5vw] overflow-hidden h-[2vw] bg-white hover:border-indigo-400 transition-colors px-[0.5vw]">
-      <input
+      <HexColorInput
+        allowEmpty
         type="text"
         value={(color === 'none' || color === 'transparent' || !color) ? '#' : color?.toUpperCase()}
         onChange={(e) => {
@@ -1282,7 +1284,8 @@ const FillStrokeProperties = ({
 
                   {/* Input box */}
                   <div className="flex-grow flex items-center border-[0.1vw] border-gray-200 rounded-[0.5vw] overflow-hidden h-[2vw] bg-white hover:border-indigo-400 transition-colors px-[0.5vw]">
-                    <input
+                    <HexColorInput
+                      allowEmpty
                       type="text"
                       value={(backgroundColor?.bgFill === 'none' || backgroundColor?.bgFill === 'transparent' || !backgroundColor?.bgFill) ? '#' : backgroundColor?.bgFill?.toUpperCase()}
                       onChange={(e) => {
@@ -1335,7 +1338,8 @@ const FillStrokeProperties = ({
 
                   {/* Input box */}
                   <div className="flex-grow flex items-center border-[0.1vw] border-gray-200 rounded-[0.5vw] overflow-hidden h-[2vw] bg-white hover:border-indigo-400 transition-colors px-[0.5vw]">
-                    <input
+                    <HexColorInput
+                      allowEmpty
                       type="text"
                       value={(backgroundColor?.bgStroke === 'none' || backgroundColor?.bgStroke === 'transparent' || !backgroundColor?.bgStroke) ? '#' : backgroundColor?.bgStroke?.toUpperCase()}
                       onChange={(e) => {
@@ -1598,7 +1602,8 @@ const FillStrokeProperties = ({
 
                 {/* Input box */}
                 <div className="flex-grow flex items-center border-[0.1vw] border-gray-200 rounded-[0.5vw] overflow-hidden h-[2vw] bg-white hover:border-indigo-400 transition-colors px-[0.5vw]">
-                  <input
+                  <HexColorInput
+                    allowEmpty
                     type="text"
                     value={(pseudoProps.fill === 'none' || pseudoProps.fill === 'transparent' || !pseudoProps.fill) ? '#' : pseudoProps.fill?.toUpperCase()}
                     onChange={(e) => {
@@ -1682,7 +1687,8 @@ const FillStrokeProperties = ({
 
                 {/* Input box */}
                 <div className="flex-grow flex items-center border-[0.1vw] border-gray-200 rounded-[0.5vw] overflow-hidden h-[2vw] bg-white hover:border-indigo-400 transition-colors px-[0.5vw]">
-                  <input
+                  <HexColorInput
+                    allowEmpty
                     type="text"
                     value={(pseudoProps.stroke === 'none' || pseudoProps.stroke === 'transparent' || !pseudoProps.stroke) ? '#' : pseudoProps.stroke?.toUpperCase()}
                     onChange={(e) => {

@@ -22,12 +22,11 @@ import NavIconStylesPopup, { NavIconRenderer } from '../popups/NavIconStylesPopu
 import DotStylesPopup, { DotRenderer } from '../popups/DotStylesPopup';
 import { saveToDB, getFromDB } from '../../../../../utils/storage/dbUtils';
 import ColorPicker from '../../../../Color';
-import Color from '../../../properties/FillStrokeProperties';
 import { ScrubPercentInput } from '../../../properties/controls/propertiesShared';
 import { ElementToggle, ElementSlider, ElementDropdown } from './ElementUIControls';
 import { update3FrameSlideshow, RingBuffer } from '../utils/slideshowElementUtils';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../../../utils/imageOptimizer';
-import { createManagedBlobUrl, revokeManagedBlobUrl } from '../../../../../utils';
+import { createManagedBlobUrl, revokeManagedBlobUrl, isManagedBlobUrlAlive } from '../../../../../utils';
 
 // Clean up any lingering debuggers from Vite HMR
 ['my-slideshow-debug', 'my-slideshow-debug2', 'my-slideshow-debug3'].forEach(id => {
@@ -167,6 +166,7 @@ const SlideshowEditor = ({ selectedElement, activePageIndex, onUpdate, isOpen, o
     strokeDashLength: 8,
     strokeDashGap: 4,
     strokeLineCorner: 'Square',
+    cardCornerStyle: 'Rounded',
   });
   const [slideshowImages, setSlideshowImages] = useState([]);
   const [isCompressingSlideshow, setIsCompressingSlideshow] = useState(false);
@@ -511,9 +511,11 @@ const SlideshowEditor = ({ selectedElement, activePageIndex, onUpdate, isOpen, o
 
             let newImages = (savedData.images || []).slice(0, MAX_GALLERY_IMAGES);
 
-            // Clean up and sanitize any dead blob URLs from prior sessions to avoid ERR_FILE_NOT_FOUND
+            // Clean up and sanitize any DEAD blob URLs from prior sessions to avoid ERR_FILE_NOT_FOUND.
+            // Blob URLs created in this session are still alive (the canvas shows them) — keep those,
+            // otherwise re-selecting the slideshow showed "Slide Image" placeholders in the panel.
             newImages = newImages.map(img => {
-              if (img?.url && img.url.startsWith('blob:')) {
+              if (img?.url && img.url.startsWith('blob:') && !isManagedBlobUrlAlive(img.url)) {
                 return {
                   ...img,
                   url: "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22400%22%20height%3D%22300%22%20viewBox%3D%220%200%20400%20300%22%3E%3Crect%20fill%3D%22%23f3f4f6%22%20width%3D%22400%22%20height%3D%22300%22%2F%3E%3Ctext%20fill%3D%22%239ca3af%22%20font-family%3D%22sans-serif%22%20font-size%3D%2214%22%20dy%3D%2210.5%22%20font-weight%3D%22500%22%20x%3D%2250%25%22%20y%3D%2250%25%22%20text-anchor%3D%22middle%22%3ESlide%20Image%3C%2Ftext%3E%3C%2Fsvg%3E"
@@ -528,7 +530,7 @@ const SlideshowEditor = ({ selectedElement, activePageIndex, onUpdate, isOpen, o
             if (needsDbCheck) {
               getFromDB(localKey).then(dbImages => {
                 if (Array.isArray(dbImages) && dbImages.length > 0) {
-                  const validDbImages = dbImages.filter(img => img?.url && !img.url.startsWith('blob:') && !img.url.includes('Slide%20Image'));
+                  const validDbImages = dbImages.filter(img => img?.url && (!img.url.startsWith('blob:') || isManagedBlobUrlAlive(img.url)) && !img.url.includes('Slide%20Image'));
                   if (validDbImages.length > 0) {
                     setSlideshowImages(validDbImages);
                   }
@@ -539,7 +541,7 @@ const SlideshowEditor = ({ selectedElement, activePageIndex, onUpdate, isOpen, o
                 try {
                   const localImages = JSON.parse(localRaw);
                   if (Array.isArray(localImages) && localImages.length > 0) {
-                    const validLocal = localImages.filter(img => img?.url && !img.url.startsWith('blob:') && !img.url.includes('Slide%20Image'));
+                    const validLocal = localImages.filter(img => img?.url && (!img.url.startsWith('blob:') || isManagedBlobUrlAlive(img.url)) && !img.url.includes('Slide%20Image'));
                     if (validLocal.length > 0) {
                       newImages = validLocal.slice(0, MAX_GALLERY_IMAGES);
                     }
@@ -598,7 +600,7 @@ const SlideshowEditor = ({ selectedElement, activePageIndex, onUpdate, isOpen, o
           const hasOptimistic = prev.some(img => img.isUploading);
           if (hasOptimistic) return prev;
           if (prev.length > 0 && !force) return prev;
-          if (currentSrc && !currentSrc.includes('placehold.co') && !currentSrc.startsWith('blob:')) {
+          if (currentSrc && !currentSrc.includes('placehold.co') && (!currentSrc.startsWith('blob:') || isManagedBlobUrlAlive(currentSrc))) {
             return [{ id: Date.now(), url: currentSrc, name: 'Main Image', isOriginalCrop: true }];
           }
           const is3Frame = targetElement.getAttribute('data-type') === 'slideshow' ||
@@ -1796,6 +1798,20 @@ const SlideshowEditor = ({ selectedElement, activePageIndex, onUpdate, isOpen, o
         />
       </div>
 
+      {/* Card Corners (Square / Rounded) */}
+      <div className="flex items-center justify-between">
+        <span className="text-[0.82vw] font-medium text-gray-800 whitespace-nowrap">Card Corners</span>
+        <div className="flex-1 border-b border-dashed border-gray-200 mx-[0.75vw]" />
+        <div className="w-[6.5vw]">
+          <ElementDropdown
+            value={slideshowSettings.cardCornerStyle || 'Rounded'}
+            onChange={(val) => updateSetting('cardCornerStyle', val)}
+            options={['Square', 'Rounded']}
+            buttonClassName="!h-[2vw] !text-[0.8vw] !font-medium !border-gray-300 !rounded-[0.4vw]"
+          />
+        </div>
+      </div>
+
       {/* Manual Navigation Button */}
       <div className="space-y-[0.75vw]">
         <div className="flex items-center justify-between">
@@ -2028,32 +2044,6 @@ const SlideshowEditor = ({ selectedElement, activePageIndex, onUpdate, isOpen, o
         )}
       </div>
 
-      {/* ── 4. Color & Border (Using Color.jsx matching ImageProperties) ── */}
-      <Color
-        noAccordion={true}
-        selectedElement={selectedElement}
-        backgroundColor={backgroundColor}
-        setBackgroundColor={handleSetBackgroundColor}
-        openSubSection={openSubSection}
-        setOpenSubSection={setOpenSubSection}
-        showStrokeSettings={showStrokeSettings}
-        setShowStrokeSettings={setShowStrokeSettings}
-        isStrokeStyleOpen={isStrokeStyleOpen}
-        setIsStrokeStyleOpen={setIsStrokeStyleOpen}
-        dropdownPos={dropdownPos}
-        setDropdownPos={setDropdownPos}
-        strokeSettingsPos={strokeSettingsPos}
-        setStrokeSettingsPos={setStrokeSettingsPos}
-        isDashPosOpen={isDashPosOpen}
-        setIsDashPosOpen={setIsDashPosOpen}
-        activePopup={activePopup}
-        setActivePopup={setActivePopup}
-        activeColorPicker={activeColorPicker}
-        setActiveColorPicker={setActiveColorPicker}
-        showDetailedPicker={showDetailedPicker}
-        setShowDetailedPicker={setShowDetailedPicker}
-        colorsOnPage={colorsOnPage}
-      />
 
       {/* Popups & Pickers */}
 

@@ -656,19 +656,23 @@ export default function ColorPicker({
 
   const renderCustomPickerContent = (isStandalone = false) => (
     <>
-      {/* Custom Picker Header (Back Button) */}
+      {/* Custom Picker Header (Back Button or Standalone Title) */}
       <div className="flex items-center justify-between mb-[0.9vw]">
-        <button
-          type="button"
-          onClick={() => {
-            setView("palette");
-            setEditingStopIndex(null);
-          }}
-          className="flex items-center gap-[0.35vw] text-[0.82vw] font-semibold text-gray-700 hover:text-gray-900 transition-colors cursor-pointer"
-        >
-          <Icon icon="heroicons:chevron-left" className="w-[1.05vw] h-[1.05vw]" />
-          <span>{editingStopIndex !== null ? `Edit Stop ${editingStopIndex + 1}` : 'Back to Palette'}</span>
-        </button>
+        {isStandalone ? (
+          <span className="text-[0.82vw] font-semibold text-gray-800">Color Picker</span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setView("palette");
+              setEditingStopIndex(null);
+            }}
+            className="flex items-center gap-[0.35vw] text-[0.82vw] font-semibold text-gray-700 hover:text-gray-900 transition-colors cursor-pointer"
+          >
+            <Icon icon="heroicons:chevron-left" className="w-[1.05vw] h-[1.05vw]" />
+            <span>{editingStopIndex !== null ? `Edit Stop ${editingStopIndex + 1}` : 'Back to Palette'}</span>
+          </button>
+        )}
         {onClose && (
           <button
             type="button"
@@ -1055,6 +1059,14 @@ export default function ColorPicker({
                 </div>
               </div>
 
+              {/* Gradient Stops Header */}
+              <div className="flex items-center gap-[0.45vw] px-[0.45vw] mb-[0.25vw] text-[0.62vw] font-semibold uppercase text-gray-400">
+                <span className="flex-1">Color</span>
+                <span className="w-[3.1vw] text-center">Stop</span>
+                <span className="w-[3.1vw] text-center">Opacity</span>
+                {gradientStops.length > 2 && <span className="w-[1.15vw]" />}
+              </div>
+
               {/* Gradient Stops List */}
               <div className="space-y-[0.4vw] max-h-[6.5vw] overflow-y-auto custom-scrollbar pr-[0.3vw] mb-[0.8vw]">
                 {gradientStops.map((stop, idx) => (
@@ -1094,15 +1106,16 @@ export default function ColorPicker({
                     <ScrubPercentInput
                       value={Math.round(stop.offset ?? 0)}
                       onChange={(clamped) => updateGradientStop(idx, { offset: clamped })}
-                      title="Drag horizontally on % to adjust stop offset"
-                      className="flex items-center justify-end w-[2.8vw] select-none flex-shrink-0"
-                      textClassName="text-[0.7vw] font-medium text-gray-500"
+                      title="Click to edit or drag % to adjust stop position"
+                      className="flex items-center justify-end w-[3.1vw] select-none flex-shrink-0 bg-gray-50/80 border-gray-200/80"
+                      textClassName="text-[0.7vw] font-medium text-gray-700"
                     />
                     <ScrubPercentInput
                       value={Math.round(stop.opacity ?? 100)}
                       onChange={(clamped) => updateGradientStop(idx, { opacity: clamped })}
-                      className="flex items-center justify-end w-[2.8vw] select-none flex-shrink-0"
-                      textClassName="text-[0.7vw] font-medium text-gray-500"
+                      title="Click to edit or drag % to adjust stop opacity"
+                      className="flex items-center justify-end w-[3.1vw] select-none flex-shrink-0 bg-gray-50/80 border-gray-200/80"
+                      textClassName="text-[0.7vw] font-medium text-gray-700"
                     />
                     {gradientStops.length > 2 && (
                       <button
@@ -1204,26 +1217,32 @@ export default function ColorPicker({
   return (
     <div
       ref={containerRef}
-      className={`w-[19vw] p-[1.2vw] rounded-[0.8vw] bg-white shadow-[0_1vw_3vw_-0.5vw_rgba(0,0,0,0.2)] border border-gray-200 animate-in fade-in zoom-in-95 duration-200 select-none font-sans pointer-events-auto color-picker-container cursor-move ${className || ""}`}
+      className={`${hidePalette ? 'w-[18vw] p-[1vw]' : 'w-[19vw] p-[1.2vw]'} rounded-[0.8vw] bg-white shadow-[0_1vw_3vw_-0.5vw_rgba(0,0,0,0.2)] border border-gray-200 animate-in fade-in zoom-in-95 duration-200 select-none font-sans pointer-events-auto color-picker-container cursor-move ${className || ""}`}
       style={combinedStyle}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
       onPointerDown={handlePopupPointerDown}
       {...props}
     >
-      {renderPaletteContent()}
+      {hidePalette ? (
+        renderCustomPickerContent(true)
+      ) : (
+        <>
+          {renderPaletteContent()}
 
-      {view === "custom" && (
-        <div
-          className="absolute top-[3vw] left-[calc(100%-4.5vw)] w-[18vw] p-[1vw] bg-white border border-gray-200 rounded-[0.8vw] shadow-[0_1vw_3vw_-0.5vw_rgba(0,0,0,0.25)] animate-in fade-in slide-in-from-left-2 z-[9999] cursor-move"
-          style={{
-            transform: `translate(${customDragPosition.x}px, ${customDragPosition.y}px)`,
-            ...(isCustomPopupDragging || isPopupDragging ? { transition: 'none' } : {})
-          }}
-          onPointerDown={handleCustomPopupPointerDown}
-        >
-          {renderCustomPickerContent(false)}
-        </div>
+          {view === "custom" && (
+            <div
+              className="absolute top-[3vw] left-[calc(100%-4.5vw)] w-[18vw] p-[1vw] bg-white border border-gray-200 rounded-[0.8vw] shadow-[0_1vw_3vw_-0.5vw_rgba(0,0,0,0.25)] animate-in fade-in slide-in-from-left-2 z-[9999] cursor-move"
+              style={{
+                transform: `translate(${customDragPosition.x}px, ${customDragPosition.y}px)`,
+                ...(isCustomPopupDragging || isPopupDragging ? { transition: 'none' } : {})
+              }}
+              onPointerDown={handleCustomPopupPointerDown}
+            >
+              {renderCustomPickerContent(false)}
+            </div>
+          )}
+        </>
       )}
       <style>{`
         input[type="range"].custom-range-slider-color { -webkit-appearance: none; width: 100%; background: transparent; }

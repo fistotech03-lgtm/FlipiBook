@@ -287,6 +287,7 @@ export default function HeroSection({ navigate, page1, page2, page3, page4, page
                 height={842}
                 duration={900}
                 startPage={0}
+                singleBelow={768}
                 onFlip={onHeroBookFlip}
                 className="mx-auto"
               />

@@ -333,6 +333,27 @@ export const createOverlayHighlightRenderer = ({
         }
         const elScreenCtm = el.getScreenCTM();
 
+        // Thin / flat paths (a nearly straight pen line): give the box a minimum on-screen size so the
+        // handles don't pile on top of each other and a perfectly flat line still gets a box. Resizing
+        // compensates for the grab offset (useInteractEngine), so the padding causes no jump.
+        if (localBBox && elScreenCtm && (tagLower === 'path' || tagLower === 'polyline') && (localBBox.width > 0 || localBBox.height > 0)) {
+          const MIN_BOX_PX = 12;
+          const sx = Math.hypot(elScreenCtm.a, elScreenCtm.b) || 1;
+          const sy = Math.hypot(elScreenCtm.c, elScreenCtm.d) || 1;
+          const minW = MIN_BOX_PX / sx;
+          const minH = MIN_BOX_PX / sy;
+          if (localBBox.width < minW || localBBox.height < minH) {
+            const w = Math.max(localBBox.width, minW);
+            const h = Math.max(localBBox.height, minH);
+            localBBox = {
+              x: localBBox.x - (w - localBBox.width) / 2,
+              y: localBBox.y - (h - localBBox.height) / 2,
+              width: w,
+              height: h,
+            };
+          }
+        }
+
         if (localBBox && localBBox.width > 0 && localBBox.height > 0 && elScreenCtm) {
           el.dataset.overlayRetries = '0';
           const isBeingEditedCheck = isEditingTextRef.current && el.id === selectedLayerIdRef.current && isLiveTextEdit(el);

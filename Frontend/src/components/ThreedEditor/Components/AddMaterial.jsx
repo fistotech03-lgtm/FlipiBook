@@ -58,7 +58,7 @@ const MapUploadBox = ({ label, id, maps, setMaps, setMapFiles, mapMenuOpen, setM
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}
-        className={`w-full ${isSmall ? 'h-[6.6vw]' : 'h-[7.2vw]'} border-[0.09vw] border-dashed ${hasTexture ? 'border-transparent' : 'border-gray-300'} rounded-[0.6vw] bg-white flex flex-col items-center justify-between py-[0.6vw] px-[0.4vw] hover:bg-gray-50/80 ${hasTexture ? 'hover:border-transparent cursor-default' : 'hover:border-[#5d5efc] cursor-pointer'} transition-all group relative ${hasTexture ? '' : 'overflow-hidden'} shadow-sm ${isDragging ? 'border-[#5d5efc] bg-indigo-50/50 ring-1 ring-[#5d5efc]/20' : ''}`}
+        className={`w-full ${isSmall ? 'h-[6.6vw]' : 'h-[7.2vw]'} border-[0.09vw] border-dashed ${hasTexture ? 'border-transparent' : 'border-gray-300'} rounded-[0.6vw] bg-white flex flex-col items-center justify-between py-[0.6vw] px-[0.4vw] hover:bg-gray-50/80 ${hasTexture ? 'hover:border-transparent cursor-default' : 'hover:border-[#ea543a] cursor-pointer'} transition-all group relative ${hasTexture ? '' : 'overflow-hidden'} shadow-2xs ${isDragging ? 'border-[#ea543a] bg-[#fff1ed]/60 ring-1 ring-[#ea543a]/20' : ''}`}
       >
         {hasTexture ? (
           <>
@@ -73,7 +73,7 @@ const MapUploadBox = ({ label, id, maps, setMaps, setMapFiles, mapMenuOpen, setM
             {/* Loading Overlay */}
             {loadingMaps?.[id] && (
               <div className="absolute inset-0 bg-gray-50 flex flex-col items-center justify-center z-30 rounded-[0.55vw] border-[0.09vw] border-gray-100">
-                <div className="w-[1.1vw] h-[1.1vw] border-[0.14vw] border-gray-200 border-t-[#5d5efc] rounded-full animate-spin shadow-sm" />
+                <div className="w-[1.1vw] h-[1.1vw] border-[0.14vw] border-gray-200 border-t-[#ea543a] rounded-full animate-spin shadow-sm" />
               </div>
             )}
 
@@ -107,7 +107,7 @@ const MapUploadBox = ({ label, id, maps, setMaps, setMapFiles, mapMenuOpen, setM
                   }}
                   className="w-full flex items-center gap-[0.4vw] cursor-pointer px-[0.5vw] py-[0.3vw] hover:bg-gray-50 rounded-[0.35vw] text-gray-700 transition-colors group/item"
                 >
-                  <Icon icon="ix:replace" className="w-[0.85vw] h-[0.85vw] text-[#5d5efc]" />
+                  <Icon icon="ix:replace" className="w-[0.85vw] h-[0.85vw] text-[#ea543a]" />
                   <span className="text-[0.56vw] font-semibold text-gray-600">Replace Map</span>
                 </button>
                 <button
@@ -128,17 +128,17 @@ const MapUploadBox = ({ label, id, maps, setMaps, setMapFiles, mapMenuOpen, setM
         ) : (
           <>
             {/* Label inside the box at the top */}
-            <div className="text-[0.68vw] font-bold text-gray-900 flex items-center gap-[0.2vw] z-10 text-center">
-              {label} {isRequired && <span className="text-red-500">*</span>}
+            <div className="text-[0.74vw] font-semibold text-gray-800 flex items-center gap-[0.2vw] z-10 text-center">
+              {label} {isRequired && <span className="text-[#ea543a]">*</span>}
             </div>
 
             <div className="flex flex-col items-center gap-[0.25vw] z-10">
-              <Icon icon="heroicons:arrow-up-tray-20-solid" width="1.15vw" className="text-gray-400 group-hover:text-[#5d5efc] transition-colors" />
+              <Icon icon="heroicons:arrow-up-tray-20-solid" width="1.15vw" className="text-gray-400 group-hover:text-[#ea543a] transition-colors" />
             </div>
 
             <div className="flex flex-col items-center z-10 text-center leading-tight">
-              <span className="text-[0.5vw] font-medium text-gray-500">Click to <span className="text-[#5d5efc] font-bold">Upload</span> JPG/PNG</span>
-              <span className="text-[0.44vw] text-gray-400 font-medium">(2048px recommended)</span>
+              <span className="text-[0.56vw] font-medium text-gray-500">Click to <span className="text-[#ea543a] font-semibold">Upload</span> JPG/PNG</span>
+              <span className="text-[0.48vw] text-gray-400 font-normal mt-[0.08vw]">(2048px recommended)</span>
             </div>
           </>
         )}
@@ -424,22 +424,23 @@ export default function AddMaterial({ isOpen, onClose, editData, onUpdateSuccess
 
   return createPortal(
     <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-[1vw]">
-      <div className="bg-white w-[46vw] max-w-[720px] max-h-[86vh] rounded-[1vw] shadow-[0_20px_50px_rgba(0,0,0,0.25)] flex flex-col overflow-hidden animate-in fade-in zoom-in duration-300">
+      <div className="bg-white w-[46vw] max-w-[720px] max-h-[86vh] rounded-[0.85vw] border border-gray-200 shadow-[0_20px_50px_rgba(0,0,0,0.22)] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
 
         {/* Header - Fixed */}
-        <div className="px-[1.6vw] pt-[1.2vw] pb-[0.8vw] flex items-start justify-between border-b border-gray-100">
+        <div className="px-[1.6vw] pt-[1.15vw] pb-[0.85vw] flex items-start justify-between border-b border-gray-100">
           <div className="flex flex-col gap-[0.2vw] flex-1">
             <div className="flex items-center gap-[0.8vw]">
-              <h2 className="text-[1.15vw] font-bold text-gray-900 tracking-tight whitespace-nowrap">{editData ? "Edit Material" : "Add New Material"}</h2>
-              <div className="h-[0.09vw] bg-gray-100 flex-1"></div>
+              <h2 className="text-[1.12vw] font-bold text-gray-900 tracking-tight whitespace-nowrap">{editData ? "Edit Material" : "Add New Material"}</h2>
+              <div className="h-[1px] bg-gray-100 flex-1"></div>
             </div>
-            <p className="text-[0.68vw] text-gray-500 font-medium">{editData ? "Update the texture maps or details of this material." : "Upload texture maps to create a new material."}</p>
+            <p className="text-[0.72vw] text-gray-400 font-normal">{editData ? "Update the texture maps or details of this material." : "Upload texture maps to create a new material."}</p>
           </div>
           <button
             onClick={onClose}
-            className="w-[1.7vw] h-[1.7vw] rounded-full border border-red-200 text-red-400 flex items-center justify-center hover:bg-red-50 hover:text-red-500 transition-all ml-[1.6vw] shrink-0"
+            className="w-[1.8vw] h-[1.8vw] rounded-[0.45vw] text-gray-400 flex items-center justify-center hover:bg-gray-100 hover:text-gray-700 transition-colors ml-[1.2vw] shrink-0 cursor-pointer"
+            title="Close"
           >
-            <X size="0.95vw" />
+            <X size="1.05vw" />
           </button>
         </div>
 
@@ -456,10 +457,10 @@ export default function AddMaterial({ isOpen, onClose, editData, onUpdateSuccess
           >
 
             {/* Top Section: Preview & Settings */}
-            <div className="flex gap-[1.2vw] bg-gray-100/90 p-[0.9vw] rounded-[0.7vw] border border-gray-200/80">
+            <div className="flex gap-[1.2vw] bg-gray-50/90 p-[0.9vw] rounded-[0.65vw] border border-gray-200/80">
               {/* Main Preview Upload */}
               <div className="flex flex-col gap-[0.35vw] shrink-0">
-                <span className="text-[0.68vw] font-bold text-gray-900">Material Preview</span>
+                <span className="text-[0.74vw] font-semibold text-gray-800">Material Preview</span>
                 <input
                   type="file"
                   id="preview-upload"
@@ -487,7 +488,7 @@ export default function AddMaterial({ isOpen, onClose, editData, onUpdateSuccess
                       handleMapUpload('preview', file);
                     }
                   }}
-                  className={`w-[8vw] h-[6.8vw] border-[0.09vw] border-dashed ${maps.preview ? 'border-transparent' : 'border-gray-400'} rounded-[0.6vw] bg-white flex flex-col items-center justify-center gap-[0.45vw] ${maps.preview ? 'hover:border-transparent cursor-default' : 'hover:border-[#5d5efc] cursor-pointer'} transition-all group shadow-sm relative overflow-hidden ${isPreviewDragging ? 'border-[#5d5efc] bg-indigo-50/50 ring-1 ring-[#5d5efc]/20' : ''}`}
+                  className={`w-[8vw] h-[6.8vw] border-[0.09vw] border-dashed ${maps.preview ? 'border-transparent' : 'border-gray-300'} rounded-[0.6vw] bg-white flex flex-col items-center justify-center gap-[0.45vw] ${maps.preview ? 'hover:border-transparent cursor-default' : 'hover:border-[#ea543a] cursor-pointer'} transition-all group shadow-2xs relative overflow-hidden ${isPreviewDragging ? 'border-[#ea543a] bg-[#fff1ed]/60 ring-1 ring-[#ea543a]/20' : ''}`}
                 >
                   {maps.preview ? (
                     <>
@@ -501,7 +502,7 @@ export default function AddMaterial({ isOpen, onClose, editData, onUpdateSuccess
                       {/* Loading Overlay */}
                       {loadingMaps.preview && (
                         <div className="absolute inset-0 bg-gray-50 flex flex-col items-center justify-center z-30 rounded-[0.55vw] border-[0.09vw] border-gray-100">
-                          <div className="w-[1.2vw] h-[1.2vw] border-[0.14vw] border-gray-200 border-t-[#5d5efc] rounded-full animate-spin shadow-sm" />
+                          <div className="w-[1.2vw] h-[1.2vw] border-[0.14vw] border-gray-200 border-t-[#ea543a] rounded-full animate-spin shadow-sm" />
                         </div>
                       )}
                       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent z-10" />
@@ -531,7 +532,7 @@ export default function AddMaterial({ isOpen, onClose, editData, onUpdateSuccess
                             }}
                             className="w-full flex items-center gap-[0.4vw] cursor-pointer px-[0.5vw] py-[0.3vw] hover:bg-gray-50 rounded-[0.35vw] text-gray-700 transition-colors group/item"
                           >
-                            <Icon icon="ix:replace" className="w-[0.85vw] h-[0.85vw] text-[#5d5efc]" />
+                            <Icon icon="ix:replace" className="w-[0.85vw] h-[0.85vw] text-[#ea543a]" />
                             <span className="text-[0.56vw] font-semibold text-gray-600">Replace Map</span>
                           </button>
                           <button
@@ -552,10 +553,10 @@ export default function AddMaterial({ isOpen, onClose, editData, onUpdateSuccess
                   ) : (
                     <>
                       <div className="flex flex-col items-center">
-                        <span className="text-[0.5vw] font-medium text-gray-500">Drag & Drop or <span className="text-[#5d5efc] font-bold">Upload</span></span>
+                        <span className="text-[0.56vw] font-medium text-gray-500">Drag & Drop or <span className="text-[#ea543a] font-semibold">Upload</span></span>
                       </div>
-                      <Icon icon="heroicons:arrow-up-tray-20-solid" width="1.25vw" className="text-gray-400 group-hover:text-[#5d5efc] transition-all" />
-                      <span className="text-[0.42vw] text-gray-400 font-bold uppercase tracking-wider">Supported File: JPG, PNG</span>
+                      <Icon icon="heroicons:arrow-up-tray-20-solid" width="1.25vw" className="text-gray-400 group-hover:text-[#ea543a] transition-all" />
+                      <span className="text-[0.46vw] text-gray-400 font-semibold uppercase tracking-wider">Supported File: JPG, PNG</span>
                     </>
                   )}
                 </div>
@@ -564,21 +565,21 @@ export default function AddMaterial({ isOpen, onClose, editData, onUpdateSuccess
               {/* Basic Info */}
               <div className="flex-1 flex flex-col gap-[0.6vw] justify-center">
                 <div className="flex flex-col gap-[0.3vw]">
-                  <span className="text-[0.68vw] font-bold text-gray-900">Material Name</span>
+                  <span className="text-[0.74vw] font-semibold text-gray-800">Material Name</span>
                   <div className="relative group">
                     <input
                       type="text"
                       placeholder="Enter Texture Name"
                       value={materialName}
                       onChange={(e) => setMaterialName(e.target.value)}
-                      className="w-full bg-white border border-gray-200 rounded-[0.45vw] px-[0.7vw] py-[0.5vw] text-[0.68vw] font-semibold text-gray-800 outline-none focus:border-[#5d5efc] transition-all shadow-sm group-hover:border-gray-300"
+                      className="w-full bg-white border border-gray-200 rounded-[0.45vw] px-[0.75vw] py-[0.5vw] text-[0.74vw] font-medium text-gray-800 outline-none focus:border-[#ea543a] transition-all shadow-2xs group-hover:border-gray-300"
                     />
                     <Edit3 size="0.85vw" className="absolute right-[0.7vw] top-1/2 -translate-y-1/2 text-gray-400 group-hover:text-gray-600 transition-all" />
                   </div>
                 </div>
 
                 <div className="flex flex-col gap-[0.3vw]">
-                  <span className="text-[0.68vw] font-bold text-gray-900">Material Category</span>
+                  <span className="text-[0.74vw] font-semibold text-gray-800">Material Category</span>
                   <div className="relative group category-dropdown-container">
                     <input
                       type="text"
@@ -589,7 +590,7 @@ export default function AddMaterial({ isOpen, onClose, editData, onUpdateSuccess
                         setCategory(e.target.value);
                         setIsCategoryDropdownOpen(true);
                       }}
-                      className="w-full bg-white border border-gray-200 rounded-[0.45vw] px-[0.7vw] py-[0.5vw] pr-[2.2vw] text-[0.68vw] font-semibold text-gray-800 outline-none focus:border-[#5d5efc] transition-all shadow-sm group-hover:border-gray-300"
+                      className="w-full bg-white border border-gray-200 rounded-[0.45vw] px-[0.75vw] py-[0.5vw] pr-[2.2vw] text-[0.74vw] font-medium text-gray-800 outline-none focus:border-[#ea543a] transition-all shadow-2xs group-hover:border-gray-300"
                     />
                     <button
                       onClick={(e) => {
@@ -632,10 +633,10 @@ export default function AddMaterial({ isOpen, onClose, editData, onUpdateSuccess
             </div>
 
             {/* Notes Alert */}
-            <div className="bg-red-50/60 border border-red-100 py-[0.5vw] px-[0.9vw] rounded-[0.45vw] flex items-center gap-[0.55vw]">
-              <AlertCircle size="0.9vw" className="text-red-500 shrink-0" />
-              <p className="text-[0.62vw] font-medium text-gray-600 leading-tight">
-                <span className="font-bold text-red-500 uppercase tracking-tight mr-[0.35vw]">Notes:</span>
+            <div className="bg-[#fff1ed]/70 border border-[#ea543a]/20 py-[0.55vw] px-[0.9vw] rounded-[0.45vw] flex items-center gap-[0.55vw]">
+              <AlertCircle size="0.95vw" className="text-[#ea543a] shrink-0" />
+              <p className="text-[0.68vw] font-medium text-gray-600 leading-tight">
+                <span className="font-semibold text-[#ea543a] uppercase tracking-tight mr-[0.35vw]">Notes:</span>
                 Upload the correct texture maps in their respective slots to achieve accurate material appearance.
               </p>
             </div>
@@ -643,8 +644,8 @@ export default function AddMaterial({ isOpen, onClose, editData, onUpdateSuccess
             {/* Surface Maps Section */}
             <div className="flex flex-col gap-[0.7vw]">
               <div className="flex items-center gap-[0.45vw]">
-                <h3 className="text-[0.85vw] font-bold text-gray-900 tracking-tight">Surface Maps</h3>
-                <div className="h-[0.09vw] flex-1 bg-gray-100 ml-[0.35vw]"></div>
+                <h3 className="text-[0.88vw] font-semibold text-gray-900 tracking-tight">Surface Maps</h3>
+                <div className="h-[1px] flex-1 bg-gray-200/80 ml-[0.35vw]"></div>
               </div>
               <div className="grid grid-cols-4 gap-[0.9vw]">
                 <MapUploadBox label="Base Map" id="base" isSmall maps={maps} setMaps={setMaps} setMapFiles={setMapFiles} mapMenuOpen={mapMenuOpen} setMapMenuOpen={setMapMenuOpen} handleMapUpload={handleMapUpload} loadingMaps={loadingMaps} setLoadingMaps={setLoadingMaps} />
@@ -657,8 +658,8 @@ export default function AddMaterial({ isOpen, onClose, editData, onUpdateSuccess
             {/* Advanced Maps Section */}
             <div className="flex flex-col gap-[0.7vw]">
               <div className="flex items-center gap-[0.45vw]">
-                <h3 className="text-[0.85vw] font-bold text-gray-900 tracking-tight">Advanced Maps <span className="text-gray-400 font-medium text-[0.68vw]">(Optional)</span></h3>
-                <div className="h-[0.09vw] flex-1 bg-gray-100 ml-[0.35vw]"></div>
+                <h3 className="text-[0.88vw] font-semibold text-gray-900 tracking-tight">Advanced Maps <span className="text-gray-400 font-normal text-[0.72vw]">(Optional)</span></h3>
+                <div className="h-[1px] flex-1 bg-gray-200/80 ml-[0.35vw]"></div>
               </div>
               <div className="grid grid-cols-4 gap-[0.9vw]">
                 <MapUploadBox label="A/O Map" id="ao" isSmall maps={maps} setMaps={setMaps} setMapFiles={setMapFiles} mapMenuOpen={mapMenuOpen} setMapMenuOpen={setMapMenuOpen} handleMapUpload={handleMapUpload} loadingMaps={loadingMaps} setLoadingMaps={setLoadingMaps} />
@@ -674,18 +675,18 @@ export default function AddMaterial({ isOpen, onClose, editData, onUpdateSuccess
         </div>
 
         {/* Footer Area - Fixed */}
-        <div className="px-[1.6vw] py-[0.9vw] flex items-center justify-center gap-[1.2vw] border-t border-gray-100 bg-white">
+        <div className="px-[1.6vw] py-[0.9vw] flex items-center justify-center gap-[1vw] border-t border-gray-100 bg-white">
           <button
             onClick={onClose}
-            className="flex-1 flex items-center cursor-pointer justify-center gap-[0.45vw] py-[0.62vw] border-[0.09vw] border-gray-800 rounded-[0.45vw] text-[0.74vw] font-bold text-gray-800 hover:bg-gray-50 transition-all shadow-sm"
+            className="flex-1 flex items-center cursor-pointer justify-center gap-[0.45vw] py-[0.62vw] border border-gray-300 rounded-[0.45vw] text-[0.78vw] font-semibold text-gray-700 hover:bg-gray-50 hover:border-gray-400 transition-all shadow-2xs"
           >
-            <X size="0.9vw" />
+            <X size="0.95vw" />
             Cancel
           </button>
           <button
             onClick={handleAddMaterial}
             disabled={isSubmitting}
-            className={`flex-1 flex items-center cursor-pointer justify-center gap-[0.6vw] py-[0.62vw] bg-black text-white rounded-[0.45vw] text-[0.74vw] font-bold hover:bg-zinc-800 transition-all shadow-md ${isSubmitting ? 'opacity-50 cursor-not-allowed' : ''}`}
+            className={`flex-1 flex items-center cursor-pointer justify-center gap-[0.5vw] py-[0.62vw] bg-[#ea543a] text-white rounded-[0.45vw] text-[0.78vw] font-semibold hover:bg-[#d43d24] transition-all shadow-sm ${isSubmitting ? 'opacity-50 cursor-not-allowed' : ''}`}
           >
             {isSubmitting ? (
               <Icon icon="line-md:loading-twotone-loop" width="1vw" />

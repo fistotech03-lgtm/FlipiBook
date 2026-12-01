@@ -67,7 +67,7 @@ export default function HomeNav() {
   
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
-  const [unreadNotifCount, setUnreadNotifCount] = useState(2);
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [showDesktopPrompt, setShowDesktopPrompt] = useState(false);
   const [imageLoadError, setImageLoadError] = useState(false);
@@ -563,6 +563,7 @@ export default function HomeNav() {
       <ProfileModal isOpen={isProfileModalOpen} onClose={() => setIsProfileModalOpen(false)} />
       <NotificationDrawer 
         isOpen={isNotificationOpen} 
+        onOpen={() => setIsNotificationOpen(true)}
         onClose={() => setIsNotificationOpen(false)} 
         onUnreadCountChange={setUnreadNotifCount}
       />

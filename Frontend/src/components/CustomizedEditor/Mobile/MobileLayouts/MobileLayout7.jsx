@@ -111,10 +111,22 @@ const MobileLayout7 = (props) => {
         setShowSharePopup,
         setSearchQuery,
         handleQuickSearch,
+        handleFullScreen,
         isAutoFlipping,
         setIsPlaying,
         isLandscape = false,
     } = props;
+
+    const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
+    const textFont = settings?.toolbar?.textProperties?.font || 'inherit';
+
+    const showFirstLast = settings?.navigation?.startEndNav !== false && settings?.navigation?.firstLastButtons !== false && settings?.navigation?.firstLastPageButtons !== false;
+    const showNextPrev = settings?.navigation?.nextPrevButtons !== false;
+    const showPageQuickAccess = settings?.navigation?.pageQuickAccess !== false;
+    const showSearch = settings?.interaction?.search !== false;
+    const showFullscreen = settings?.viewing?.fullScreen !== false;
+    const showAutoFlip = settings?.media?.autoFlip !== false;
+    const showSound = settings?.media?.backgroundAudio !== false && settings?.media?.audio !== false;
 
     const [localSearchQuery, setLocalSearchQuery] = useState('');
     const [showSuggestions, setShowSuggestions] = useState(false);
@@ -235,7 +247,15 @@ const MobileLayout7 = (props) => {
                     onClose={() => setShowSharePopup(false)}
                     bookName={props.currentBook?.flipbookName || bookName}
                     url={props.currentBook?.shareUrl || window.location.href}
-                    isPublished={props.currentBook?.status === 'Published'}
+                    isPublished={Boolean(
+                        props.currentBook?.isPublished || 
+                        props.currentBook?.published || 
+                        props.currentBook?.is_published || 
+                        props.currentBook?.status?.toLowerCase() === 'published' ||
+                        props.currentBook?.status?.toLowerCase() === 'publish' ||
+                        props.currentBook?.meta?.isPublished
+                    )}
+                    currentBook={props.currentBook}
                     isMobile={true}
                     isLandscape={isLandscape}
                 />
@@ -244,11 +264,10 @@ const MobileLayout7 = (props) => {
     );
 
     return (
-        <div className="flex flex-col h-full w-full overflow-hidden select-none relative" style={{ backgroundColor: getLayoutColor('page-bg', '#DADBE8') }}>
+        <div className="flex flex-col h-full w-full overflow-hidden select-none relative bg-transparent">
+            <div className="absolute inset-0 z-0 pointer-events-none" style={props.backgroundStyle} />
+            <div className="flex flex-col h-full w-full z-10 relative pointer-events-none">
             {renderPopups()}
-
-            {/* Background Overlay */}
-            <div className="absolute inset-0 z-0" style={{ backgroundColor: getLayoutColorRgba('toolbar-bg', '87, 92, 156', 1), opacity: 0.15 }} />
 
             {/* Notch Spacer */}
             {!isPhysicalMobile && <div className="absolute top-0 left-0 right-0 h-10 z-[60] bg-[#1e1e24] pointer-events-none" />}
@@ -269,92 +288,98 @@ const MobileLayout7 = (props) => {
                     </div>
                 </div>
 
-                <div className="w-full max-w-[80%] mt-8 pointer-events-auto">
-                    {/* Search Bar */}
-                    <div className="rounded-full px-4 py-2 flex items-center gap-3 shadow-lg relative border border-white/20 backdrop-blur-md" style={{ backgroundColor: getLayoutColorRgba('toolbar-search-bg', '255, 255, 255', 0.9) }}>
-                        <Icon icon="lucide:search" className="w-5 h-5" style={{ color: getLayoutColor('toolbar-search-icon', '#9ca3af') }} />
-                        <input
-                            type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
-                            placeholder="Quick Search..."
-                            className="bg-transparent text-[13px] outline-none w-full font-medium"
-                            style={{ color: getLayoutColor('toolbar-search-text', '#374151') }}
-                            value={localSearchQuery}
-                            onChange={(e) => {
-                                const val = e.target.value;
-                                setLocalSearchQuery(val);
-                                setShowSuggestions(true);
-                                if (val.length >= 1) {
-                                    const results = [];
-                                    const lowerQuery = val.toLowerCase();
-                                    pages.forEach((page, index) => {
-                                        const text = (page.html || page.content || '').replace(/<[^>]*>/g, ' ');
-                                        const words = text.split(/\s+/);
-                                        const pageMatches = new Set();
-                                        words.forEach(word => {
-                                            const cleanWord = word.replace(/[^a-zA-Z0-9]/g, '');
-                                            if (cleanWord.length > 2 && cleanWord.toLowerCase().startsWith(lowerQuery)) {
-                                                pageMatches.add(cleanWord);
-                                            }
+                {showSearch && (
+                    <div className="w-full max-w-[80%] mt-8 pointer-events-auto">
+                        {/* Search Bar */}
+                        <div className="rounded-full px-4 py-2 flex items-center gap-3 shadow-lg relative border border-white/20 backdrop-blur-md" style={{ backgroundColor: getLayoutColorRgba('toolbar-search-bg', '255, 255, 255', 0.9) }}>
+                            <Icon icon="lucide:search" className="w-5 h-5" style={{ color: getLayoutColor('toolbar-search-icon', '#9ca3af') }} />
+                            <input
+                                type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
+                                placeholder="Quick Search..."
+                                className="bg-transparent text-[13px] outline-none w-full font-medium"
+                                style={{ color: getLayoutColor('toolbar-search-text', '#374151') }}
+                                value={localSearchQuery}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setLocalSearchQuery(val);
+                                    setShowSuggestions(true);
+                                    if (val.length >= 1) {
+                                        const results = [];
+                                        const lowerQuery = val.toLowerCase();
+                                        pages.forEach((page, index) => {
+                                            const text = (page.html || page.content || '').replace(/<[^>]*>/g, ' ');
+                                            const words = text.split(/\s+/);
+                                            const pageMatches = new Set();
+                                            words.forEach(word => {
+                                                const cleanWord = word.replace(/[^a-zA-Z0-9]/g, '');
+                                                if (cleanWord.length > 2 && cleanWord.toLowerCase().startsWith(lowerQuery)) {
+                                                    pageMatches.add(cleanWord);
+                                                }
+                                            });
+                                            pageMatches.forEach(word => {
+                                                results.push({ word, pageNumber: index + 1 });
+                                            });
                                         });
-                                        pageMatches.forEach(word => {
-                                            results.push({ word, pageNumber: index + 1 });
-                                        });
-                                    });
-                                    setRecommendations(results.slice(0, 6));
-                                } else {
-                                    setRecommendations([]);
-                                }
-                            }}
-                        />
-                        <AnimatePresence>
-                            {showSuggestions && recommendations.length > 0 && (
-                                <motion.div
-                                    initial={{ opacity: 0, y: -5 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    exit={{ opacity: 0, y: -5 }}
-                                    className="absolute top-full left-0 right-0 mt-2 bg-white/95 backdrop-blur-md rounded-xl shadow-2xl border border-white/20 z-[100] overflow-hidden"
-                                >
-                                    <div className="flex flex-col py-1.5">
-                                        {recommendations.map((rec, idx) => (
-                                            <button
-                                                key={idx}
-                                                className="flex items-center justify-between px-4 py-2 hover:bg-[#575C9C]/5 transition-colors text-[#575C9C]"
-                                                onClick={() => {
-                                                    onPageClick(rec.pageNumber - 1);
-                                                    setRecommendations([]);
-                                                    setShowSuggestions(false);
-                                                    setLocalSearchQuery(rec.word);
-                                                }}
-                                            >
-                                                <span className="text-[13px] font-semibold">{rec.word}</span>
-                                                <span className="text-[11px] opacity-60 font-bold">{rec.pageNumber.toString().padStart(2, '0')}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-                                </motion.div>
-                            )}
-                        </AnimatePresence>
+                                        setRecommendations(results.slice(0, 6));
+                                    } else {
+                                        setRecommendations([]);
+                                    }
+                                }}
+                            />
+                            <AnimatePresence>
+                                {showSuggestions && recommendations.length > 0 && (
+                                    <motion.div
+                                        initial={{ opacity: 0, y: -5 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, y: -5 }}
+                                        className="absolute top-full left-0 right-0 mt-2 bg-white/95 backdrop-blur-md rounded-xl shadow-2xl border border-white/20 z-[100] overflow-hidden"
+                                    >
+                                        <div className="flex flex-col py-1.5">
+                                            {recommendations.map((rec, idx) => (
+                                                <button
+                                                    key={idx}
+                                                    className="flex items-center justify-between px-4 py-2 hover:bg-[#575C9C]/5 transition-colors text-[#575C9C]"
+                                                    onClick={() => {
+                                                        onPageClick(rec.pageNumber - 1);
+                                                        setRecommendations([]);
+                                                        setShowSuggestions(false);
+                                                        setLocalSearchQuery(rec.word);
+                                                    }}
+                                                >
+                                                    <span className="text-[13px] font-semibold">{rec.word}</span>
+                                                    <span className="text-[11px] opacity-60 font-bold">{rec.pageNumber.toString().padStart(2, '0')}</span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+                        </div>
                     </div>
-                </div>
+                )}
             </header>
 
             {/* Main Content */}
             <main className="flex-1 relative flex flex-col overflow-hidden pointer-events-auto">
                 {/* Navigation Arrows */}
-                <button
-                    className="absolute left-[2%] top-1/2 -translate-y-1/2 z-20 active:scale-90 transition-transform"
-                    style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
-                    onClick={() => onPageClick(Math.max(0, currentPage - 1))}
-                >
-                    <Icon icon="ph:caret-left-light" className="w-10 h-10 opacity-60" strokeWidth="4" />
-                </button>
-                <button
-                    className="absolute right-[2%] top-1/2 -translate-y-1/2 z-20 active:scale-90 transition-transform"
-                    style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
-                    onClick={() => onPageClick(Math.min(pages.length - 1, currentPage + 1))}
-                >
-                    <Icon icon="ph:caret-right-light" className="w-10 h-10 opacity-60" strokeWidth="4" />
-                </button>
+                {showNextPrev && (
+                    <>
+                        <button
+                            className="absolute left-[2%] top-1/2 -translate-y-1/2 z-20 active:scale-90 transition-transform"
+                            style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
+                            onClick={() => onPageClick(Math.max(0, currentPage - 1))}
+                        >
+                            <Icon icon="ph:caret-left-light" className="w-10 h-10 opacity-60" strokeWidth="4" />
+                        </button>
+                        <button
+                            className="absolute right-[2%] top-1/2 -translate-y-1/2 z-20 active:scale-90 transition-transform"
+                            style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
+                            onClick={() => onPageClick(Math.min(pages.length - 1, currentPage + 1))}
+                        >
+                            <Icon icon="ph:caret-right-light" className="w-10 h-10 opacity-60" strokeWidth="4" />
+                        </button>
+                    </>
+                )}
 
                 {/* Flipbook Area */}
                 <div className="flex-1 flex items-center justify-center relative overflow-hidden bg-transparent pt-10 pb-20">
@@ -425,85 +450,136 @@ const MobileLayout7 = (props) => {
                 <div className={`flex flex-col gap-3 shadow-2xl ${showThumbnails ? 'rounded-b-2xl border-t-0' : 'rounded-2xl'} p-4 backdrop-blur-xl border border-white/20 pointer-events-auto`} style={{ backgroundColor: getLayoutColorRgba('toolbar-bg', '87, 92, 156', 0.95) }}>
                     {/* Icon Row */}
                     <div className="flex items-center justify-between px-1">
-                        <button onClick={() => {
-                            const willShow = !localShowTOC;
-                            setLocalShowTOC(willShow);
-                            if (willShow) { setShowThumbnails(false); setLocalShowProfile(false); setShowSharePopup(false); setShowExportPopup(false); }
-                        }} className="text-white/80 hover:text-white transition-colors active:scale-90">
-                            <Icon icon="fluent:text-bullet-list-24-filled" className="w-6 h-6" />
-                        </button>
-                        <button onClick={() => {
-                            const willShow = !showThumbnails;
-                            setShowThumbnails(willShow);
-                            if (willShow) { setLocalShowTOC(false); setLocalShowProfile(false); setShowSharePopup(false); setShowExportPopup(false); }
-                        }} className="text-white/80 hover:text-white transition-colors active:scale-90">
-                            <Icon icon="ph:squares-four-fill" className="w-6 h-6" />
-                        </button>
+                        {(settings?.navigation?.tableOfContents !== false) && (
+                            <div className="flex flex-col items-center justify-center gap-0.5">
+                                <button onClick={() => {
+                                    const willShow = !localShowTOC;
+                                    setLocalShowTOC(willShow);
+                                    if (willShow) { setShowThumbnails(false); setLocalShowProfile(false); setShowSharePopup(false); setShowExportPopup(false); }
+                                }} className="text-white/80 hover:text-white transition-colors active:scale-90">
+                                    <Icon icon="fluent:text-bullet-list-24-filled" className="w-6 h-6" />
+                                </button>
+                                {addTextBelowIcons && <span className="text-[9px] text-white font-medium text-center whitespace-nowrap" style={{ fontFamily: textFont }}>TOC</span>}
+                            </div>
+                        )}
+                        {(settings?.navigation?.pageThumbnails !== false) && (
+                            <div className="flex flex-col items-center justify-center gap-0.5">
+                                <button onClick={() => {
+                                    const willShow = !showThumbnails;
+                                    setShowThumbnails(willShow);
+                                    if (willShow) { setLocalShowTOC(false); setLocalShowProfile(false); setShowSharePopup(false); setShowExportPopup(false); }
+                                }} className="text-white/80 hover:text-white transition-colors active:scale-90">
+                                    <Icon icon="ph:squares-four-fill" className="w-6 h-6" />
+                                </button>
+                                {addTextBelowIcons && <span className="text-[9px] text-white font-medium text-center whitespace-nowrap" style={{ fontFamily: textFont }}>Thumbnails</span>}
+                            </div>
+                        )}
 
-                        <button onClick={() => {
-                            if (props.setShowGalleryPopup) props.setShowGalleryPopup(true);
-                            setLocalShowTOC(false); setShowThumbnails(false); setLocalShowProfile(false); setShowSharePopup(false); setShowExportPopup(false);
-                        }} className="text-white/80 hover:text-white transition-colors active:scale-90">
-                            <Icon icon="clarity:image-gallery-solid" className="w-6 h-6" />
-                        </button>
-                        <button onClick={() => {
-                            setShowSharePopup(true);
-                            setLocalShowTOC(false); setShowThumbnails(false); setLocalShowProfile(false); setShowExportPopup(false);
-                        }} className="text-white/80 hover:text-white transition-colors active:scale-90">
-                            <Icon icon="mage:share-fill" className="w-6 h-6" />
-                        </button>
-                        <button onClick={() => {
-                            setShowExportPopup(true);
-                            setLocalShowTOC(false); setShowThumbnails(false); setLocalShowProfile(false); setShowSharePopup(false);
-                        }} className="text-white/80 hover:text-white transition-colors active:scale-90">
-                            <Icon icon="meteor-icons:download" className="w-6 h-6" />
-                        </button>
+                        {(settings?.interaction?.gallery !== false) && (
+                            <div className="flex flex-col items-center justify-center gap-0.5">
+                                <button onClick={() => {
+                                    if (props.setShowGalleryPopup) props.setShowGalleryPopup(true);
+                                    setLocalShowTOC(false); setShowThumbnails(false); setLocalShowProfile(false); setShowSharePopup(false); setShowExportPopup(false);
+                                }} className="text-white/80 hover:text-white transition-colors active:scale-90">
+                                    <Icon icon="clarity:image-gallery-solid" className="w-6 h-6" />
+                                </button>
+                                {addTextBelowIcons && <span className="text-[9px] text-white font-medium text-center whitespace-nowrap" style={{ fontFamily: textFont }}>Gallery</span>}
+                            </div>
+                        )}
+                        {(settings?.shareExport?.share !== false) && (
+                            <div className="flex flex-col items-center justify-center gap-0.5">
+                                <button onClick={() => {
+                                    setShowSharePopup(true);
+                                    setLocalShowTOC(false); setShowThumbnails(false); setLocalShowProfile(false); setShowExportPopup(false);
+                                }} className="text-white/80 hover:text-white transition-colors active:scale-90">
+                                    <Icon icon="mage:share-fill" className="w-6 h-6" />
+                                </button>
+                                {addTextBelowIcons && <span className="text-[9px] text-white font-medium text-center whitespace-nowrap" style={{ fontFamily: textFont }}>Share</span>}
+                            </div>
+                        )}
+                        {(settings?.shareExport?.download !== false) && (
+                            <div className="flex flex-col items-center justify-center gap-0.5">
+                                <button onClick={() => {
+                                    setShowExportPopup(true);
+                                    setLocalShowTOC(false); setShowThumbnails(false); setLocalShowProfile(false); setShowSharePopup(false);
+                                }} className="text-white/80 hover:text-white transition-colors active:scale-90">
+                                    <Icon icon="meteor-icons:download" className="w-6 h-6" />
+                                </button>
+                                {addTextBelowIcons && <span className="text-[9px] text-white font-medium text-center whitespace-nowrap" style={{ fontFamily: textFont }}>Download</span>}
+                            </div>
+                        )}
                     </div>
 
                     {/* Progress Row */}
-                    <div className="px-1 mt-1">
-                        <div className="relative w-full h-1.5 rounded-full overflow-hidden shadow-inner border border-white/10" style={{ backgroundColor: getLayoutColor('progress-bar-bg', 'rgba(255,255,255,0.2)') }}>
-                            <div
-                                className="absolute left-0 top-0 h-full transition-all duration-300 rounded-full"
-                                style={{ width: `${((currentPage + 1) / pages?.length || 1) * 100}%`, backgroundColor: getLayoutColor('progress-bar-fill', '#FFFFFF') }}
-                            />
+                    {showPageQuickAccess && (
+                        <div className="px-1 mt-1">
+                            <div className="relative w-full h-1.5 rounded-full overflow-hidden shadow-inner border border-white/10" style={{ backgroundColor: getLayoutColor('progress-bar-bg', 'rgba(255,255,255,0.2)') }}>
+                                <div
+                                    className="absolute left-0 top-0 h-full transition-all duration-300 rounded-full"
+                                    style={{ width: `${((currentPage + 1) / pages?.length || 1) * 100}%`, backgroundColor: getLayoutColor('progress-bar-fill', '#FFFFFF') }}
+                                />
+                            </div>
                         </div>
-                    </div>
+                    )}
 
                     {/* Control Row */}
                     <div className="flex items-center justify-between px-1 mt-1">
-                        {(settings?.media?.backgroundAudio ?? true) && (
-                            <button onClick={() => {
-                                const willShow = !showSoundPopup;
-                                setShowSoundPopup(willShow);
-                                if (willShow) { setLocalShowTOC(false); setShowThumbnails(false); setLocalShowProfile(false); setShowSharePopup(false); setShowExportPopup(false); }
-                            }} className="text-white/80 hover:text-white transition-colors active:scale-90">
-                                <Icon icon="solar:music-notes-bold" className="w-7 h-7" />
-                            </button>
-                        )}
+                        {showSound ? (
+                            <div className="flex flex-col items-center justify-center gap-0.5">
+                                <button onClick={() => {
+                                    const willShow = !showSoundPopup;
+                                    setShowSoundPopup(willShow);
+                                    if (willShow) { setLocalShowTOC(false); setShowThumbnails(false); setLocalShowProfile(false); setShowSharePopup(false); setShowExportPopup(false); }
+                                }} className="text-white/80 hover:text-white transition-colors active:scale-90">
+                                    <Icon icon="solar:music-notes-bold" className="w-7 h-7" />
+                                </button>
+                                {addTextBelowIcons && <span className="text-[9px] text-white font-medium text-center whitespace-nowrap" style={{ fontFamily: textFont }}>Sound</span>}
+                            </div>
+                        ) : <div className="w-7" />}
 
                         <div className="flex items-center gap-8">
-                            <button onClick={() => onPageClick(0)} className="hover:scale-110 active:scale-95 transition-all" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
-                                <Icon icon="fluent:previous-24-filled" className="w-6 h-6" />
-                            </button>
-                            <button 
-                                onClick={() => setIsPlaying(!isAutoFlipping)}
-                                className="w-10 h-10 rounded-full flex items-center justify-center shadow-lg hover:scale-110 active:scale-95 transition-all"
-                                style={{ backgroundColor: getLayoutColor('play-button-bg', '#FFFFFF'), color: getLayoutColor('play-button-icon', '#575C9C') }}
-                            >
-                                <Icon icon={isAutoFlipping ? "fluent:pause-24-filled" : "fluent:play-24-filled"} className="w-6 h-6" />
-                            </button>
-                            <button onClick={() => onPageClick(pages.length - 1)} className="hover:scale-110 active:scale-95 transition-all" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
-                                <Icon icon="fluent:next-24-filled" className="w-6 h-6" />
-                            </button>
+                            {showFirstLast && (
+                                <div className="flex flex-col items-center justify-center gap-0.5">
+                                    <button onClick={() => onPageClick(0)} className="hover:scale-110 active:scale-95 transition-all" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                        <Icon icon="ph:skip-back-bold" className="w-6 h-6" />
+                                    </button>
+                                    {addTextBelowIcons && <span className="text-[9px] text-white font-medium text-center whitespace-nowrap" style={{ fontFamily: textFont }}>First</span>}
+                                </div>
+                            )}
+                            {showAutoFlip && (
+                                <div className="flex flex-col items-center justify-center gap-0.5">
+                                    <button 
+                                        onClick={() => setIsPlaying(!isAutoFlipping)}
+                                        className="w-10 h-10 rounded-full flex items-center justify-center shadow-lg hover:scale-110 active:scale-95 transition-all"
+                                        style={{ backgroundColor: getLayoutColor('play-button-bg', '#FFFFFF'), color: getLayoutColor('play-button-icon', '#575C9C') }}
+                                    >
+                                        <Icon icon={isAutoFlipping ? "fluent:pause-24-filled" : "fluent:play-24-filled"} className="w-6 h-6" />
+                                    </button>
+                                    {addTextBelowIcons && <span className="text-[9px] text-white font-medium text-center whitespace-nowrap" style={{ fontFamily: textFont }}>{isAutoFlipping ? 'Pause' : 'Play'}</span>}
+                                </div>
+                            )}
+                            {showFirstLast && (
+                                <div className="flex flex-col items-center justify-center gap-0.5">
+                                    <button onClick={() => onPageClick(pages.length - 1)} className="hover:scale-110 active:scale-95 transition-all" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                        <Icon icon="ph:skip-forward-bold" className="w-6 h-6" />
+                                    </button>
+                                    {addTextBelowIcons && <span className="text-[9px] text-white font-medium text-center whitespace-nowrap" style={{ fontFamily: textFont }}>Last</span>}
+                                </div>
+                            )}
                         </div>
 
-                        <button className="text-white/80 hover:text-white transition-colors active:scale-90">
-                            <Icon icon="lucide:scan" className="w-6 h-6" />
-                        </button>
+                        {showFullscreen ? (
+                            <div className="flex flex-col items-center justify-center gap-0.5">
+                                <button onClick={handleFullScreen} className="text-white/80 hover:text-white transition-colors active:scale-90">
+                                    <Icon icon="lucide:fullscreen" className="w-6 h-6" />
+                                </button>
+                                {addTextBelowIcons && <span className="text-[9px] text-white font-medium text-center whitespace-nowrap" style={{ fontFamily: textFont }}>Fullscreen</span>}
+                            </div>
+                        ) : <div className="w-6" />}
                     </div>
                 </div>
             </footer>
+            </div>
         </div>
     );
 };

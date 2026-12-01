@@ -452,6 +452,47 @@ const ColorBoxRow = ({
   );
 };
 
+
+/* ── "Carry to next cell" text style ──────────────────────────────────────────────────────────────
+ * The last text style applied to selected cells (font, size, weight, italic, underline, alignment,
+ * colour) is remembered on the table (data-last-cell-style, saved with the page). When you then
+ * select an EMPTY cell you haven't styled yet, it gets that style automatically — like Word, you
+ * don't have to restyle every cell. Cells you styled yourself are marked data-cell-styled and are
+ * never overwritten. */
+const STICKY_CELL_STYLE_ATTR = 'data-last-cell-style';
+
+const readStickyCellStyle = (tableEl) => {
+  try { return JSON.parse(tableEl?.getAttribute(STICKY_CELL_STYLE_ATTR) || 'null'); } catch { return null; }
+};
+
+const rememberStickyCellStyle = (tableEl, cells, patch) => {
+  if (!tableEl || !cells?.length) return;
+  tableEl.setAttribute(STICKY_CELL_STYLE_ATTR, JSON.stringify({ ...(readStickyCellStyle(tableEl) || {}), ...patch }));
+  cells.forEach((c) => c.setAttribute('data-cell-styled', 'true'));
+};
+
+const applyStickyCellStyle = (tableEl, td) => {
+  const holder = td?.closest?.(`[${STICKY_CELL_STYLE_ATTR}]`) || tableEl;
+  const sticky = readStickyCellStyle(holder);
+  if (!sticky || !td) return false;
+  if (td.getAttribute('data-cell-styled') === 'true') return false; // user styled it: keep
+  if ((td.textContent || '').trim()) return false; // only fresh (empty) cells
+  const targets = [td, ...td.querySelectorAll('*')];
+  targets.forEach((node) => {
+    if (sticky.fontFamily) node.style.fontFamily = `'${sticky.fontFamily}', sans-serif`;
+    if (sticky.fontSize) node.style.fontSize = `${sticky.fontSize}pt`;
+    if (sticky.fontWeight) node.style.fontWeight = sticky.fontWeight;
+    if (sticky.fontStyle) node.style.fontStyle = sticky.fontStyle;
+    if (sticky.textDecoration) node.style.textDecoration = sticky.textDecoration;
+    if (sticky.textAlign) node.style.textAlign = sticky.textAlign;
+    if (sticky.verticalAlign) node.style.verticalAlign = sticky.verticalAlign;
+    if (sticky.color) node.style.setProperty('color', sticky.color, 'important');
+  });
+  if (sticky.color) td.setAttribute('data-cell-text-color', sticky.color);
+  td.setAttribute('data-cell-styled', 'true');
+  return true;
+};
+
 const ElementTableProperties = ({
   selectedElementProps,
   activePageIndex,
@@ -608,6 +649,8 @@ const ElementTableProperties = ({
       }
     }
   }, [onUpdate, activePageIndex]);
+  const syncChangesRef = useRef(null);
+  syncChangesRef.current = syncChanges;
 
   // Helper to ensure table has a unified <colgroup> with a <col> for each column track
   const ensureColGroup = useCallback((tableEl, explicitTotalCols = null) => {
@@ -1550,6 +1593,10 @@ const ElementTableProperties = ({
     }
 
     // Single cell selection
+    // Carry the last used text style into a fresh (empty, unstyled) cell
+    if (tableEl && applyStickyCellStyle(tableEl, td)) {
+      syncChangesRef.current?.(tableEl);
+    }
     lastAnchorRef.current = { r: curR, c: curC };
     const single = new Set([`${curR}_${curC}`]);
     setSelectedCellKeys(single);
@@ -2176,6 +2223,8 @@ const ElementTableProperties = ({
 
     if (!hasSelectedCells) {
       table.style.setProperty('color', colorStr, 'important');
+    } else {
+      rememberStickyCellStyle(el, cellsToUpdate, { color: colorStr });
     }
 
     if (hasSelectedCells && applyBorderHighlightRef.current) {
@@ -3060,6 +3109,7 @@ const ElementTableProperties = ({
     if (table && selectedCellKeysRef.current && selectedCellKeysRef.current.size > 0 && applyBorderHighlightRef.current) {
       applyBorderHighlightRef.current(table, selectedCellKeysRef.current);
     }
+    if (selectedCellKeysRef.current?.size) rememberStickyCellStyle(el, getTargetCells(el), { fontWeight: next ? '700' : '400' });
     syncChanges(el);
   };
 
@@ -3078,6 +3128,7 @@ const ElementTableProperties = ({
     if (table && selectedCellKeysRef.current && selectedCellKeysRef.current.size > 0 && applyBorderHighlightRef.current) {
       applyBorderHighlightRef.current(table, selectedCellKeysRef.current);
     }
+    if (selectedCellKeysRef.current?.size) rememberStickyCellStyle(el, getTargetCells(el), { fontStyle: next ? 'italic' : 'normal' });
     syncChanges(el);
   };
 
@@ -3097,6 +3148,7 @@ const ElementTableProperties = ({
     if (table && selectedCellKeysRef.current && selectedCellKeysRef.current.size > 0 && applyBorderHighlightRef.current) {
       applyBorderHighlightRef.current(table, selectedCellKeysRef.current);
     }
+    if (selectedCellKeysRef.current?.size) rememberStickyCellStyle(el, getTargetCells(el), { textDecoration: deco });
     syncChanges(el);
   };
 
@@ -3116,6 +3168,7 @@ const ElementTableProperties = ({
     if (table && selectedCellKeysRef.current && selectedCellKeysRef.current.size > 0 && applyBorderHighlightRef.current) {
       applyBorderHighlightRef.current(table, selectedCellKeysRef.current);
     }
+    if (selectedCellKeysRef.current?.size) rememberStickyCellStyle(el, getTargetCells(el), { textDecoration: deco });
     syncChanges(el);
   };
 
@@ -3133,6 +3186,7 @@ const ElementTableProperties = ({
     if (table && selectedCellKeysRef.current && selectedCellKeysRef.current.size > 0 && applyBorderHighlightRef.current) {
       applyBorderHighlightRef.current(table, selectedCellKeysRef.current);
     }
+    if (selectedCellKeysRef.current?.size) rememberStickyCellStyle(el, getTargetCells(el), { textAlign: align });
     syncChanges(el);
   };
 
@@ -3152,6 +3206,7 @@ const ElementTableProperties = ({
       if (table && applyBorderHighlightRef.current) {
         applyBorderHighlightRef.current(table, selectedCellKeysRef.current);
       }
+      if (selectedCellKeysRef.current?.size) rememberStickyCellStyle(el, getTargetCells(el), { fontFamily: font });
       syncChanges(el);
     } else {
       applyTableStyles({ fontFamily: font });
@@ -3175,6 +3230,7 @@ const ElementTableProperties = ({
       if (table && applyBorderHighlightRef.current) {
         applyBorderHighlightRef.current(table, selectedCellKeysRef.current);
       }
+      if (selectedCellKeysRef.current?.size) rememberStickyCellStyle(el, getTargetCells(el), { fontSize: num });
       syncChanges(el);
     } else {
       applyTableStyles({ fontSize: num });
@@ -3198,6 +3254,7 @@ const ElementTableProperties = ({
       if (table && applyBorderHighlightRef.current) {
         applyBorderHighlightRef.current(table, selectedCellKeysRef.current);
       }
+      if (selectedCellKeysRef.current?.size) rememberStickyCellStyle(el, getTargetCells(el), { fontWeight: numeric });
       syncChanges(el);
     } else {
       el.querySelectorAll('td, th').forEach(cell => {
@@ -3226,6 +3283,7 @@ const ElementTableProperties = ({
       if (table && applyBorderHighlightRef.current) {
         applyBorderHighlightRef.current(table, selectedCellKeysRef.current);
       }
+      if (selectedCellKeysRef.current?.size) rememberStickyCellStyle(el, getTargetCells(el), { verticalAlign: vAlign });
       syncChanges(el);
     } else {
       el.querySelectorAll('td, th').forEach(cell => {

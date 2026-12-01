@@ -1,7 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Languages, Sparkles, BookOpen, ArrowRight } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { X, Languages, BookOpen, ArrowRight } from 'lucide-react';
 import { SUPPORTED_LANGUAGES } from '../../constants/languages';
+import { useAuth } from '../../context/AuthContext';
+import { fetchFlipbookFolders } from '../../queryClient';
+
+const VIRTUAL_FOLDERS = new Set(['recent', 'recent book', 'all flipbooks', 'all flipbook', 'all books', 'favorites', 'trash']);
 
 export default function TranslateBookModal({
   isOpen,
@@ -9,27 +14,81 @@ export default function TranslateBookModal({
   book,
   onStartTranslation
 }) {
+  const { user } = useAuth();
+  const emailId = user?.emailId || user?.email;
+
   const srcLang = 'eng_Latn';
-  const [tgtLang, setTgtLang] = useState('tam_Taml');
+  const [tgtLang, setTgtLang] = useState('');
+  const [selectedFolder, setSelectedFolder] = useState('');
   const [newBookTitle, setNewBookTitle] = useState('');
+  const [showLangError, setShowLangError] = useState(false);
+
+  const { data: folders = [] } = useQuery({
+    queryKey: ['flipbook-folders', emailId],
+    queryFn: () => fetchFlipbookFolders(emailId),
+    enabled: isOpen && !!emailId,
+    staleTime: 30_000,
+  });
 
   const originalTitle = book?.flipbookName || book?.title || book?.realName || 'Untitled Flipbook';
   const pageCount = book?.pages?.length || book?.total_pages || 0;
+
+  const folderOptions = useMemo(() => {
+    const list = Array.isArray(folders) ? folders.filter((f) => f?.name) : [];
+    const bookFolder = book?.folder || book?.actualFolder || book?.folderName || '';
+    if (
+      bookFolder &&
+      !VIRTUAL_FOLDERS.has(bookFolder.trim().toLowerCase()) &&
+      !list.some((f) => f.name.trim().toLowerCase() === bookFolder.trim().toLowerCase())
+    ) {
+      return [...list, { id: book?.folder_id || bookFolder, name: bookFolder }];
+    }
+    return list;
+  }, [folders, book]);
+
+  // Reset form state when modal opens for a book
+  useEffect(() => {
+    if (isOpen && book) {
+      setTgtLang('');
+      setShowLangError(false);
+    }
+  }, [isOpen, book]);
+
+  // Default folder to the book's created/current folder
+  useEffect(() => {
+    if (!isOpen || !book) return;
+    const rawFolder = (book?.folder || book?.actualFolder || book?.folderName || '').trim();
+    const isVirtual = !rawFolder || VIRTUAL_FOLDERS.has(rawFolder.toLowerCase());
+    if (!isVirtual) {
+      const matched = folderOptions.find((f) => f.name.trim().toLowerCase() === rawFolder.toLowerCase());
+      setSelectedFolder(matched ? matched.name : rawFolder);
+    } else {
+      const def = folderOptions.find((f) => f.isDefault) || folderOptions[0];
+      setSelectedFolder(def?.name || 'My Flipbooks');
+    }
+  }, [isOpen, book, folderOptions]);
 
   // Sync title when target language or book changes
   useEffect(() => {
     if (book) {
       const selectedTgt = SUPPORTED_LANGUAGES.find(l => l.code === tgtLang);
-      const langLabel = selectedTgt ? selectedTgt.name : 'Translated';
-      setNewBookTitle(`[${langLabel}] ${originalTitle}`);
+      setNewBookTitle(selectedTgt ? `[${selectedTgt.name}] ${originalTitle}` : originalTitle);
     }
   }, [book, tgtLang, originalTitle]);
 
   if (!isOpen || !book) return null;
 
   const handleStart = () => {
+    if (!tgtLang) {
+      setShowLangError(true);
+      return;
+    }
+
     const selectedSrc = SUPPORTED_LANGUAGES.find(l => l.code === srcLang);
     const selectedTgt = SUPPORTED_LANGUAGES.find(l => l.code === tgtLang);
+    const matchedFolder = folderOptions.find(
+      (f) => f.name.trim().toLowerCase() === (selectedFolder || '').trim().toLowerCase()
+    );
 
     if (onStartTranslation) {
       const resolvedVId = book.v_id || book.book_v_id || (typeof book.id === 'string' && !book.id.startsWith('Recent_') ? book.id : null) || book._id;
@@ -39,7 +98,9 @@ export default function TranslateBookModal({
         tgt_lang: tgtLang,
         tgt_name: selectedTgt ? selectedTgt.name : tgtLang,
         src_name: selectedSrc ? selectedSrc.name : srcLang,
-        newBookName: newBookTitle.trim() || `[${selectedTgt?.name || 'Translated'}] ${originalTitle}`
+        newBookName: newBookTitle.trim() || `[${selectedTgt?.name || 'Translated'}] ${originalTitle}`,
+        folderName: selectedFolder || 'My Flipbooks',
+        folder_id: matchedFolder?.id || matchedFolder?._id || book?.folder_id || undefined,
       });
     }
     onClose();
@@ -47,89 +108,114 @@ export default function TranslateBookModal({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-[99990] flex items-center justify-center p-[1vw] bg-black/50 backdrop-blur-sm">
+      <div className="fixed inset-0 z-[99990] flex items-center justify-center p-[1vw] bg-black/45 backdrop-blur-xs">
         <motion.div
-          initial={{ opacity: 0, scale: 0.94, y: 15 }}
+          initial={{ opacity: 0, scale: 0.96, y: 10 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.94, y: 15 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 320 }}
-          className="bg-white rounded-[1.2vw] shadow-2xl border border-gray-100 w-full max-w-[32vw] overflow-hidden flex flex-col font-sans"
+          exit={{ opacity: 0, scale: 0.96, y: 10 }}
+          transition={{ type: 'spring', damping: 26, stiffness: 340 }}
+          className="bg-white rounded-[1vw] shadow-2xl border border-gray-100 w-full max-w-[30vw] overflow-hidden flex flex-col font-sans"
         >
-          {/* Header */}
-          <div className="flex items-center justify-between px-[1.5vw] py-[1.2vw] border-b border-gray-100 bg-gradient-to-r from-orange-50/50 via-white to-white">
-            <div className="flex items-center gap-[0.75vw]">
-              <div className="w-[2.2vw] h-[2.2vw] rounded-[0.6vw] bg-[#ea543a]/10 text-[#ea543a] flex items-center justify-center">
-                <Languages className="w-[1.2vw] h-[1.2vw]" />
+          {/* Minimalist Header */}
+          <div className="flex items-center justify-between px-[1.4vw] py-[1vw] border-b border-gray-100">
+            <div className="flex items-center gap-[0.65vw]">
+              <div className="w-[2vw] h-[2vw] rounded-[0.55vw] bg-[#ea543a]/10 text-[#ea543a] flex items-center justify-center">
+                <Languages className="w-[1.05vw] h-[1.05vw]" />
               </div>
-              <div>
-                <h3 className="text-[1vw] font-bold text-gray-900 flex items-center gap-[0.4vw]">
-                  Translate to Indian Language
-                </h3>
-                <p className="text-[0.7vw] text-gray-500">
-                  Translates all pages and creates a new cloned flipbook
-                </p>
-              </div>
+              <h3 className="text-[0.98vw] font-bold text-gray-900">
+                AI Translator
+              </h3>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="text-gray-400 hover:text-gray-600 p-[0.3vw] rounded-[0.3vw] hover:bg-gray-100 transition-colors"
+              className="text-gray-400 hover:text-gray-600 p-[0.3vw] rounded-[0.35vw] hover:bg-gray-100 transition-colors cursor-pointer"
             >
-              <X className="w-[1vw] h-[1vw]" />
+              <X className="w-[0.95vw] h-[0.95vw]" />
             </button>
           </div>
 
           {/* Body */}
-          <div className="p-[1.5vw] space-y-[1.2vw]">
-            {/* Book Info Summary */}
-            <div className="p-[0.8vw] bg-gray-50 rounded-[0.7vw] border border-gray-200/70 flex items-center justify-between">
-              <div className="flex items-center gap-[0.6vw] min-w-0">
-                <BookOpen className="w-[1vw] h-[1vw] text-gray-400 flex-shrink-0" />
-                <span className="text-[0.78vw] font-semibold text-gray-800 truncate">
+          <div className="p-[1.5vw] space-y-[1.35vw]">
+            {/* Minimalist Book Name Display (No Box) */}
+            <div className="flex items-center justify-between gap-[0.75vw] pl-[0.75vw] border-l-2 border-[#ea543a]">
+              <div className="flex items-center gap-[0.5vw] min-w-0">
+                <BookOpen className="w-[0.95vw] h-[0.95vw] text-[#ea543a] flex-shrink-0" />
+                <span className="text-[0.82vw] font-semibold text-gray-900 truncate">
                   {originalTitle}
                 </span>
               </div>
               {pageCount > 0 && (
-                <span className="text-[0.68vw] font-medium text-gray-500 bg-white px-[0.5vw] py-[0.2vw] rounded-[0.35vw] border border-gray-200 flex-shrink-0">
-                  {pageCount} {pageCount === 1 ? 'Page' : 'Pages'}
+                <span className="text-[0.68vw] font-medium text-gray-400 flex-shrink-0">
+                  {pageCount} {pageCount === 1 ? 'page' : 'pages'}
                 </span>
               )}
             </div>
 
-            {/* Language Selectors */}
-            <div className="grid grid-cols-2 gap-[1vw]">
-              {/* Source Language (English Only) */}
+            {/* Folder & Target Language */}
+            <div className="grid grid-cols-2 gap-[0.9vw]">
+              {/* Folder Dropdown */}
               <div>
-                <label className="block text-[0.72vw] font-bold text-gray-700 mb-[0.35vw]">
-                  Source Language
-                </label>
-                <div className="w-full text-[0.78vw] bg-gray-100 border border-gray-200 rounded-[0.5vw] px-[0.8vw] py-[0.55vw] text-gray-700 font-semibold flex items-center justify-between cursor-not-allowed">
-                  <span>English</span>
-                  <span className="text-[0.62vw] text-gray-400 font-medium">Fixed</span>
-                </div>
-              </div>
-
-              {/* Target Language */}
-              <div>
-                <label className="block text-[0.72vw] font-bold text-gray-700 mb-[0.35vw]">
-                  Target Language
+                <label className="block text-[0.72vw] font-semibold text-gray-700 mb-[0.3vw]">
+                  Folder
                 </label>
                 <select
-                  value={tgtLang}
-                  onChange={(e) => setTgtLang(e.target.value)}
-                  className="w-full text-[0.78vw] bg-white border border-gray-300 rounded-[0.5vw] px-[0.8vw] py-[0.55vw] focus:outline-none focus:ring-2 focus:ring-[#ea543a]/30 focus:border-[#ea543a] text-gray-800 font-medium cursor-pointer"
+                  value={selectedFolder}
+                  onChange={(e) => setSelectedFolder(e.target.value)}
+                  className="w-full text-[0.76vw] bg-white border border-gray-300 rounded-[0.5vw] px-[0.7vw] py-[0.5vw] focus:outline-none focus:ring-2 focus:ring-[#ea543a]/25 focus:border-[#ea543a] text-gray-800 font-medium cursor-pointer"
                 >
+                  {folderOptions.length > 0 ? (
+                    folderOptions.map((f) => (
+                      <option key={f.id || f.name} value={f.name}>
+                        {f.name}
+                      </option>
+                    ))
+                  ) : (
+                    <option value={selectedFolder || 'My Flipbooks'}>
+                      {selectedFolder || 'My Flipbooks'}
+                    </option>
+                  )}
+                </select>
+              </div>
+
+              {/* Target Language (Mandatory, default unselected) */}
+              <div>
+                <label className="block text-[0.72vw] font-semibold text-gray-700 mb-[0.3vw]">
+                  Target Language <span className="text-[#ea543a]">*</span>
+                </label>
+                <select
+                  required
+                  value={tgtLang}
+                  onChange={(e) => {
+                    setTgtLang(e.target.value);
+                    if (e.target.value) setShowLangError(false);
+                  }}
+                  className={`w-full text-[0.76vw] bg-white border rounded-[0.5vw] px-[0.7vw] py-[0.5vw] focus:outline-none focus:ring-2 focus:ring-[#ea543a]/25 focus:border-[#ea543a] font-medium cursor-pointer ${
+                    showLangError && !tgtLang
+                      ? 'border-red-500 text-red-600'
+                      : !tgtLang
+                        ? 'border-gray-300 text-gray-400'
+                        : 'border-gray-300 text-gray-800'
+                  }`}
+                >
+                  <option value="">Select language...</option>
                   {SUPPORTED_LANGUAGES.filter(l => l.code !== 'eng_Latn').map((l) => (
-                    <option key={l.code} value={l.code}>
+                    <option key={l.code} value={l.code} className="text-gray-800">
                       {l.name} ({l.native})
                     </option>
                   ))}
                 </select>
+                {showLangError && !tgtLang && (
+                  <span className="text-[0.62vw] text-red-500 mt-[0.2vw] block">
+                    Please select a target language
+                  </span>
+                )}
               </div>
             </div>
 
-            {/* New Cloned Book Title */}
+            {/* New Flipbook Title */}
             <div>
-              <label className="block text-[0.72vw] font-bold text-gray-700 mb-[0.35vw]">
+              <label className="block text-[0.72vw] font-semibold text-gray-700 mb-[0.3vw]">
                 New Flipbook Title
               </label>
               <input
@@ -137,36 +223,34 @@ export default function TranslateBookModal({
                 value={newBookTitle}
                 onChange={(e) => setNewBookTitle(e.target.value)}
                 placeholder="Enter new flipbook name..."
-                className="w-full text-[0.78vw] bg-white border border-gray-300 rounded-[0.5vw] px-[0.8vw] py-[0.55vw] focus:outline-none focus:ring-2 focus:ring-[#ea543a]/30 focus:border-[#ea543a] text-gray-800 font-medium"
+                className="w-full text-[0.76vw] bg-white border border-gray-300 rounded-[0.5vw] px-[0.75vw] py-[0.5vw] focus:outline-none focus:ring-2 focus:ring-[#ea543a]/25 focus:border-[#ea543a] text-gray-800 font-medium"
               />
-              <span className="text-[0.62vw] text-gray-400 mt-[0.2vw] block">
-                The original book will remain untouched; a new translated book will be added to your library.
+              <span className="text-[0.63vw] text-gray-400 mt-[0.25vw] block">
+                The original book will remain untouched; a new translated book will be added to your selected folder.
               </span>
-            </div>
-
-            {/* Feature Note */}
-            <div className="p-[0.75vw] bg-orange-50/70 border border-orange-200/60 rounded-[0.6vw] flex items-start gap-[0.5vw]">
-              <Sparkles className="w-[0.9vw] h-[0.9vw] text-[#ea543a] mt-[0.1vw] flex-shrink-0" />
-              <p className="text-[0.66vw] text-orange-900 leading-relaxed">
-                <strong>In-Place Neural Translation:</strong> Text will be translated directly within the SVG layers, keeping fonts, font sizes, colors, and layout coordinates perfectly intact.
-              </p>
             </div>
           </div>
 
-          {/* Footer */}
-          <div className="flex items-center justify-end gap-[0.75vw] px-[1.5vw] py-[1vw] border-t border-gray-100 bg-gray-50/70">
+          {/* Minimalist Footer */}
+          <div className="flex items-center justify-end gap-[0.65vw] px-[1.4vw] py-[0.9vw] border-t border-gray-100 bg-gray-50/50">
             <button
+              type="button"
               onClick={onClose}
-              className="px-[1vw] py-[0.55vw] text-[0.75vw] font-semibold text-gray-600 hover:text-gray-800 rounded-[0.5vw] hover:bg-gray-200/50 transition-colors"
+              className="px-[0.95vw] py-[0.48vw] text-[0.74vw] font-semibold text-gray-600 hover:text-gray-800 rounded-[0.45vw] hover:bg-gray-200/50 transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
+              type="button"
               onClick={handleStart}
-              className="px-[1.3vw] py-[0.55vw] text-[0.75vw] font-semibold text-white bg-[#ea543a] hover:bg-[#d9482f] rounded-[0.5vw] shadow-lg shadow-orange-500/20 active:scale-95 transition-all flex items-center gap-[0.4vw]"
+              className={`px-[1.2vw] py-[0.48vw] text-[0.74vw] font-semibold text-white rounded-[0.45vw] transition-all flex items-center gap-[0.35vw] cursor-pointer ${
+                tgtLang
+                  ? 'bg-[#ea543a] hover:bg-[#d9482f] shadow-md shadow-orange-500/20 active:scale-95'
+                  : 'bg-[#ea543a]/60 hover:bg-[#ea543a]/80'
+              }`}
             >
               <span>Translate & Create Book</span>
-              <ArrowRight className="w-[0.85vw] h-[0.85vw]" />
+              <ArrowRight className="w-[0.8vw] h-[0.8vw]" />
             </button>
           </div>
         </motion.div>

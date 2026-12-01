@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Icon } from "@iconify/react";
+import { ChevronsLeft, ChevronsRight, SquarePen } from "lucide-react";
 import MaterialList from "./MaterialList";
 
 export default function LeftSidebar({
@@ -31,50 +32,7 @@ export default function LeftSidebar({
   const [tempName, setTempName] = useState(modelName);
   const [expandedModelIds, setExpandedModelIds] = useState({ default: true });
   
-  // Sidebar Width & Minimize State (using vw scaling)
-  const [sidebarWidthVw, setSidebarWidthVw] = useState(19.5);
   const [isMinimized, setIsMinimized] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
-  const dragRef = useRef({ startX: 0, startWidthVw: 19.5 });
-
-  const startResize = useCallback((e) => {
-    e.preventDefault();
-    setIsDragging(true);
-    dragRef.current = {
-      startX: e.clientX,
-      startWidthVw: sidebarWidthVw
-    };
-  }, [sidebarWidthVw]);
-
-  useEffect(() => {
-    const handleMouseMove = (e) => {
-      if (!isDragging) return;
-      const windowWidth = window.innerWidth || 1920;
-      const deltaVw = ((e.clientX - dragRef.current.startX) / windowWidth) * 100;
-      const newWidthVw = Math.min(Math.max(dragRef.current.startWidthVw + deltaVw, 14), 36);
-      setSidebarWidthVw(newWidthVw);
-    };
-
-    const handleMouseUp = () => {
-      if (isDragging) {
-        setIsDragging(false);
-      }
-    };
-
-    if (isDragging) {
-      window.addEventListener("mousemove", handleMouseMove);
-      window.addEventListener("mouseup", handleMouseUp);
-      document.body.style.cursor = "col-resize";
-      document.body.style.userSelect = "none";
-    }
-
-    return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", handleMouseUp);
-      document.body.style.cursor = "";
-      document.body.style.userSelect = "";
-    };
-  }, [isDragging]);
 
   const startEdit = () => {
     if (disableRename) return;
@@ -156,10 +114,21 @@ export default function LeftSidebar({
     return materialList;
   };
 
-  // Minimized Compact Rail View
-  if (isMinimized) {
-    return (
-      <aside className="w-[3.2vw] min-w-[48px] h-full bg-white flex flex-col items-center py-[0.75vw] px-[0.4vw] select-none shrink-0 border-r border-gray-200 transition-all duration-200 shadow-2xs relative z-20">
+  return (
+    <aside
+      style={{
+        width: isMinimized ? "3.2vw" : "17.5vw",
+        minWidth: isMinimized ? "48px" : "0px",
+      }}
+      className="h-full bg-white border-r border-gray-200 relative shrink-0 overflow-hidden select-none transition-[width,min-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] z-20 group/sidebar"
+    >
+      {/* Minimized Compact Rail View */}
+      <div
+        aria-hidden={!isMinimized}
+        className={`w-[3.2vw] min-w-[48px] h-full bg-white flex flex-col items-center py-[0.75vw] px-[0.4vw] absolute inset-y-0 left-0 z-20 transition-opacity duration-200 ${
+          isMinimized ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+        }`}
+      >
         {/* Expand / Maximize Button */}
         <button
           type="button"
@@ -167,7 +136,7 @@ export default function LeftSidebar({
           className="w-[2.2vw] h-[2.2vw] min-w-[32px] min-h-[32px] flex items-center justify-center rounded-[0.5vw] bg-gray-100 hover:bg-[#ea543a] text-gray-600 hover:text-white transition-all cursor-pointer shadow-2xs mb-[0.8vw]"
           title="Expand sidebar"
         >
-          <Icon icon="solar:double-alt-arrow-right-linear" className="w-[1.2vw] h-[1.2vw]" />
+          <ChevronsRight className="w-[1.2vw] h-[1.2vw]" strokeWidth={2.2} />
         </button>
 
         {/* Minimized Quick Navigation Icons */}
@@ -220,75 +189,73 @@ export default function LeftSidebar({
             <Icon icon="ant-design:camera-outlined" className="w-[1.2vw] h-[1.2vw]" />
           </button>
         </div>
-      </aside>
-    );
-  }
+      </div>
 
-  return (
-    <aside
-      style={{ width: `${sidebarWidthVw}vw` }}
-      className="h-full bg-white flex flex-col p-[0.75vw] select-none shrink-0 border-r border-gray-200 relative group/sidebar transition-[width] duration-75"
-    >
+      {/* Expanded Sidebar Content */}
+      <div
+        aria-hidden={isMinimized}
+        className={`w-[17.5vw] h-full flex flex-col p-[0.75vw] transition-opacity duration-200 ${
+          isMinimized ? "opacity-0 pointer-events-none" : "opacity-100 pointer-events-auto"
+        }`}
+      >
       {/* ── 1. TOP HEADER CARD (File Name + Size + Edit Pencil + Minimize Button) ── */}
-      <div className="bg-white border border-gray-200/80 rounded-[0.75vw] p-[0.7vw] shadow-2xs hover:shadow-xs transition-shadow mb-[0.8vw] relative flex items-center justify-between gap-[0.5vw] group shrink-0">
-        <div className="flex items-center gap-[0.6vw] min-w-0 flex-1">
-          {/* Red/Orange File Icon - Outlined & Larger */}
-          <div className="w-[2.5vw] h-[2.5vw] min-w-[34px] min-h-[34px] rounded-[0.55vw] bg-[#ea543a]/10 flex items-center justify-center shrink-0">
-            <Icon
-              icon="solar:document-text-linear"
-              className="w-[1.9vw] h-[1.9vw] min-w-[26px] min-h-[26px] text-[#ea543a]"
-            />
-          </div>
-
-          <div className="min-w-0 flex-1 flex flex-col justify-center">
+      <div className="bg-white border border-slate-200/90 rounded-[0.65vw] p-[0.65vw] shadow-2xs hover:shadow-xs transition-shadow mb-[0.75vw] relative flex flex-col justify-center gap-[0.2vw] group shrink-0">
+        {/* Top Row: Model Name (or inline edit input) + Edit Icon + Minimize Button */}
+        <div className="flex items-center justify-between gap-[0.35vw] min-w-0 w-full h-[1.35vw]">
+          <div className="min-w-0 flex-1 h-full flex items-center">
             {isEditing ? (
               <input
                 autoFocus
                 type="text"
                 value={tempName}
+                onFocus={(e) => e.target.select()}
                 onChange={(e) => setTempName(e.target.value)}
                 onBlur={saveEdit}
                 onKeyDown={handleKeyDown}
-                className="w-full text-[0.82vw] font-medium text-gray-900 bg-gray-50 border border-[#ea543a] rounded px-[0.3vw] py-[0.1vw] outline-none"
+                className="w-full h-full text-[0.875vw] font-semibold leading-none text-gray-900 bg-transparent border-0 p-0 m-0 outline-none"
               />
             ) : (
-              <>
-                <h3
-                  onClick={models && models.length > 0 ? startEdit : undefined}
-                  title={models && models.length > 0 ? (modelName || "3D Model") : "No Model Loaded"}
-                  className={`text-[0.82vw] font-medium leading-tight truncate ${models && models.length > 0 ? "text-gray-900 cursor-pointer hover:text-[#ea543a]" : "text-gray-400"}`}
-                >
-                  {models && models.length > 0 ? (modelName || "3D Model") : "No Model Loaded"}
-                </h3>
-                <span className="text-[0.65vw] text-gray-400 font-medium leading-tight mt-[0.2vw] block truncate">
-                  Total Size : {models && models.length > 0 ? (fileSize || "0 MB") : "0 MB"}
-                </span>
-              </>
+              <h3
+                onClick={models && models.length > 0 ? startEdit : undefined}
+                title={models && models.length > 0 ? (modelName || "3D Model") : "No Model Loaded"}
+                className={`w-full text-[0.875vw] font-semibold leading-none truncate ${models && models.length > 0 ? "text-gray-900 cursor-pointer hover:text-[#ea543a]" : "text-gray-400"}`}
+              >
+                {models && models.length > 0 ? (modelName || "3D Model") : "No Model Loaded"}
+              </h3>
             )}
+          </div>
+
+          <div className="flex items-center gap-[0.15vw] shrink-0">
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                if (isEditing) e.preventDefault();
+              }}
+              onClick={() => (isEditing ? saveEdit() : startEdit())}
+              disabled={disableRename || !models || models.length === 0}
+              className={`hover:text-[#ea543a] hover:bg-orange-50 hover:scale-110 active:scale-95 transition-all cursor-pointer p-[0.22vw] rounded-[0.35vw] flex items-center justify-center ${
+                isEditing ? "text-[#ea543a] bg-orange-50" : "text-gray-400"
+              }`}
+              title={isEditing ? "Save Model Name" : "Rename Model"}
+            >
+              <SquarePen className="w-[1vw] h-[1vw] min-w-[15px] min-h-[15px]" strokeWidth={1.9} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsMinimized(true)}
+              className="text-gray-400 hover:text-gray-700 hover:bg-gray-100 hover:scale-110 active:scale-95 transition-all cursor-pointer p-[0.22vw] rounded-[0.35vw] flex items-center justify-center"
+              title="Minimize sidebar"
+            >
+              <ChevronsLeft className="w-[1.15vw] h-[1.15vw] min-w-[17px] min-h-[17px]" strokeWidth={2.2} />
+            </button>
           </div>
         </div>
 
-        {/* Action Buttons: Rename + Minimize - Outlined & Larger */}
-        <div className="flex items-center gap-[0.2vw] shrink-0">
-          <button
-            type="button"
-            onClick={startEdit}
-            disabled={disableRename || !models || models.length === 0}
-            className="text-gray-400 hover:text-[#ea543a] hover:bg-orange-50 hover:scale-110 active:scale-95 transition-all cursor-pointer p-[0.3vw] rounded-[0.35vw]"
-            title="Rename Model"
-          >
-            <Icon icon="solar:pen-new-square-linear" className="w-[1.15vw] h-[1.15vw] min-w-[18px] min-h-[18px]" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsMinimized(true)}
-            className="text-gray-400 hover:text-gray-700 hover:bg-gray-100 hover:scale-110 active:scale-95 transition-all cursor-pointer p-[0.3vw] rounded-[0.35vw]"
-            title="Minimize sidebar"
-          >
-            <Icon icon="solar:double-alt-arrow-left-linear" className="w-[1.2vw] h-[1.2vw] min-w-[18px] min-h-[18px]" />
-          </button>
-        </div>
+        {/* Second Row: Total Size (always visible even while editing) */}
+        <span className="text-[0.72vw] text-gray-400 font-normal leading-tight block truncate">
+          Total Size : {models && models.length > 0 ? (fileSize || "0 MB") : "0 MB"}
+        </span>
       </div>
 
       <div className="h-[1px] bg-gray-100 mb-[0.7vw] w-full shrink-0"></div>
@@ -299,43 +266,32 @@ export default function LeftSidebar({
         <button
           type="button"
           onClick={() => onSelectTab && onSelectTab("model")}
-          className={`w-full flex items-center gap-[0.65vw] px-[0.85vw] py-[0.6vw] rounded-[0.55vw] text-left transition-all duration-200 cursor-pointer shrink-0 border ${
+          className={`w-full flex items-center gap-[0.75vw] px-[0.85vw] py-[0.55vw] rounded-[0.5vw] text-left transition-all duration-200 cursor-pointer shrink-0 border text-[0.875vw] ${
             activeTab === "model"
-              ? "bg-[#ea543a] border-[#ea543a] text-white font-semibold shadow-sm"
-              : "bg-[#edf1f7] border-[#d5dbe5] text-slate-800 hover:bg-[#e2e8f0] hover:border-[#cbd5e1] hover:text-slate-900 shadow-xs font-semibold active:scale-[0.99]"
+              ? "bg-[#ea543a] border-[#ea543a] text-white font-semibold shadow-xs"
+              : "bg-[#F4F5F7] border-slate-200/90 text-slate-700 hover:bg-[#EAECEF] hover:text-slate-900 font-medium active:scale-[0.99]"
           }`}
         >
           <Icon 
             icon="f7:cube" 
             className={`w-[1.15vw] h-[1.15vw] min-w-[16px] min-h-[16px] shrink-0 transition-colors ${
-              activeTab === "model" ? "text-white" : "text-slate-700"
+              activeTab === "model" ? "text-white" : "text-slate-600"
             }`} 
           />
-          <span className="text-[0.82vw]">3D Model</span>
+          <span>3D Model</span>
         </button>
 
-        {/* Scrollable Model + Layers Container - Nested inside 3D Model */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden ml-[0.85vw] pl-[0.75vw] pr-[0.2vw] pt-[0.45vw] pb-[0.2vw] custom-left-scrollbar flex flex-col gap-[0.35vw] min-h-0">
+        {/* Scrollable Model + Layers Container - Clean Figma-style Layer Tree */}
+        <div className="flex-1 overflow-y-auto overflow-x-hidden pr-[0.15vw] pt-[0.45vw] pb-[0.2vw] custom-left-scrollbar flex flex-col gap-[0.2vw] min-h-0">
           {modelItems.map((item, idx) => {
             const isModelActive = isModelSelected(item);
             const displayName = item.name || `3D Model ${idx > 0 ? idx + 1 : ""}`;
             const isExpanded = expandedModelIds[item.id] ?? true;
             const itemMaterials = getModelMaterials(item);
-            const isLast = idx === modelItems.length - 1;
 
             return (
-              <div key={item.id || idx} className="flex flex-col gap-[0.2vw] relative">
-                {/* Vertical branch line segment */}
-                <div
-                  className={`absolute -left-[0.75vw] w-[2px] bg-[#ea543a]/30 pointer-events-none ${
-                    idx === 0 ? "top-[-0.45vw]" : "top-[-0.35vw]"
-                  } ${isLast ? "h-[calc(0.85vw+0.45vw)]" : "bottom-[-0.35vw]"}`}
-                />
-
-                {/* Horizontal branch connector indicator */}
-                <div className="absolute -left-[0.75vw] top-[0.85vw] w-[0.6vw] h-[2px] bg-[#ea543a]/30 pointer-events-none rounded-r-full" />
-
-                {/* Model Capsule / Header */}
+              <div key={item.id || idx} className="flex flex-col gap-[0.12vw]">
+                {/* Model Row */}
                 <div
                   role="button"
                   tabIndex={0}
@@ -347,39 +303,15 @@ export default function LeftSidebar({
                       [item.id]: prev[item.id] === undefined ? false : !prev[item.id],
                     }));
                   }}
-                  className={`w-full group flex items-center justify-between px-[0.7vw] py-[0.48vw] rounded-[0.5vw] text-left transition-all duration-150 cursor-pointer shadow-xs ${
+                  className={`w-full group flex items-center justify-between px-[0.45vw] py-[0.42vw] rounded-[0.45vw] text-left transition-all duration-150 cursor-pointer text-[0.82vw] ${
                     isModelActive
-                      ? "bg-[#fdeee9] text-[#ea543a] font-medium border-[1.5px] border-[#ea543a]"
-                      : "text-gray-800 hover:bg-gray-50 hover:text-gray-950 font-normal border-[1.5px] border-[#333333]/30 hover:border-[#333333]/60 bg-white"
+                      ? "bg-[#ea543a]/10 text-[#ea543a] font-semibold"
+                      : "text-gray-800 hover:bg-gray-100/80 hover:text-gray-900 font-medium"
                   }`}
                 >
-                  <div className="flex items-center gap-[0.55vw] min-w-0 flex-1">
-                    <Icon
-                      icon="f7:cube"
-                      className={`w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px] shrink-0 ${
-                        isModelActive ? "text-[#ea543a]" : "text-gray-500"
-                      }`}
-                    />
-                    <span className="text-[0.85vw] font-medium truncate">{displayName}</span>
-                  </div>
-
-                  {/* Action Buttons: Delete on hover/selected + Chevron Toggle */}
-                  <div className="flex items-center gap-[0.2vw] shrink-0">
-                    {onDeleteModel && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onDeleteModel(item.id);
-                        }}
-                        className="w-[1.2vw] h-[1.2vw] flex items-center justify-center rounded-[0.25vw] text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
-                        title="Delete model"
-                      >
-                        <Icon icon="heroicons:trash-20-solid" className="w-[0.8vw] h-[0.8vw]" />
-                      </button>
-                    )}
+                  <div className="flex items-center gap-[0.4vw] min-w-0 flex-1">
                     <div
-                      className={`w-[1.2vw] h-[1.2vw] flex items-center justify-center rounded-[0.25vw] transition-transform ${
+                      className={`w-[1.1vw] h-[1.1vw] flex items-center justify-center rounded-[0.25vw] transition-transform shrink-0 ${
                         isExpanded ? "rotate-0" : "-rotate-90"
                       }`}
                     >
@@ -390,12 +322,34 @@ export default function LeftSidebar({
                         }`}
                       />
                     </div>
+                    <Icon
+                      icon="f7:cube"
+                      className={`w-[1.05vw] h-[1.05vw] min-w-[15px] min-h-[15px] shrink-0 ${
+                        isModelActive ? "text-[#ea543a]" : "text-gray-500"
+                      }`}
+                    />
+                    <span className="truncate">{displayName}</span>
                   </div>
+
+                  {/* Delete on hover */}
+                  {onDeleteModel && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteModel(item.id);
+                      }}
+                      className="w-[1.2vw] h-[1.2vw] flex items-center justify-center rounded-[0.25vw] text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors opacity-0 group-hover:opacity-100 cursor-pointer shrink-0"
+                      title="Delete model"
+                    >
+                      <Icon icon="heroicons:trash-20-solid" className="w-[0.8vw] h-[0.8vw]" />
+                    </button>
+                  )}
                 </div>
 
                 {/* Nested Layers (MaterialList) inside this Model */}
                 {isExpanded && (
-                  <div className="pl-[0.35vw] pr-[0.1vw] py-[0.1vw] border-l-2 border-[#ea543a]/30 ml-[0.55vw] my-[0.1vw] bg-gray-50/50 rounded-r-[0.4vw]">
+                  <div className="ml-[0.85vw] pl-[0.4vw] border-l border-gray-200/90 py-[0.05vw]">
                     <MaterialList
                       variant="panel"
                       materials={itemMaterials}
@@ -436,19 +390,19 @@ export default function LeftSidebar({
                 onAddModel();
               }
             }}
-            className="w-full flex items-center gap-[0.65vw] px-[0.85vw] py-[0.5vw] rounded-[0.55vw] text-left text-gray-700 hover:bg-gray-100 hover:text-gray-950 font-normal transition-colors cursor-pointer group mt-[0.35vw] shrink-0"
+            className="w-full flex items-center gap-[0.75vw] px-[0.85vw] py-[0.55vw] rounded-[0.5vw] text-left text-gray-700 hover:bg-gray-100 hover:text-gray-900 font-medium text-[0.875vw] transition-colors cursor-pointer group mt-[0.35vw] shrink-0"
           >
             <Icon
               icon="solar:add-circle-linear"
-              className="w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px] text-gray-500 group-hover:text-[#ea543a] transition-colors shrink-0"
+              className="w-[1.15vw] h-[1.15vw] min-w-[16px] min-h-[16px] text-gray-500 group-hover:text-[#ea543a] transition-colors shrink-0"
             />
-            <span className="text-[0.82vw]">Add Model</span>
-            <span className="ml-auto text-[0.65vw] text-gray-400 font-normal">
+            <span>Add Model</span>
+            <span className="ml-auto text-[0.78vw] text-gray-400 font-normal">
               ({modelItems.length}/5)
             </span>
           </button>
         ) : (
-          <div className="text-[0.65vw] text-gray-400 px-[0.85vw] py-[0.3vw] italic">
+          <div className="text-[0.75vw] text-gray-400 px-[0.85vw] py-[0.3vw] italic">
             Max 5 models reached
           </div>
         )}
@@ -462,49 +416,41 @@ export default function LeftSidebar({
         <button
           type="button"
           onClick={() => onSelectTab && onSelectTab("lighting")}
-          className={`w-full flex items-center gap-[0.65vw] px-[0.85vw] py-[0.55vw] rounded-[0.55vw] text-left transition-all duration-200 cursor-pointer border ${
+          className={`w-full flex items-center gap-[0.75vw] px-[0.85vw] py-[0.55vw] rounded-[0.5vw] text-left transition-all duration-200 cursor-pointer border text-[0.875vw] ${
             activeTab === "lighting"
-              ? "bg-[#ea543a] border-[#ea543a] text-white font-semibold shadow-sm"
-              : "bg-[#edf1f7] border-[#d5dbe5] text-slate-800 hover:bg-[#e2e8f0] hover:border-[#cbd5e1] hover:text-slate-900 shadow-xs font-semibold active:scale-[0.99]"
+              ? "bg-[#ea543a] border-[#ea543a] text-white font-semibold shadow-xs"
+              : "bg-[#F4F5F7] border-slate-200/90 text-slate-700 hover:bg-[#EAECEF] hover:text-slate-900 font-medium active:scale-[0.99]"
           }`}
         >
           <Icon
             icon="ant-design:sun-outlined"
             className={`w-[1.15vw] h-[1.15vw] min-w-[16px] min-h-[16px] shrink-0 transition-colors ${
-              activeTab === "lighting" ? "text-white" : "text-slate-700"
+              activeTab === "lighting" ? "text-white" : "text-slate-600"
             }`}
           />
-          <span className="text-[0.82vw]">Lighting</span>
+          <span>Lighting</span>
         </button>
 
         {/* Camera Tab */}
         <button
           type="button"
           onClick={() => onSelectTab && onSelectTab("camera")}
-          className={`w-full flex items-center gap-[0.65vw] px-[0.85vw] py-[0.55vw] rounded-[0.55vw] text-left transition-all duration-200 cursor-pointer border ${
+          className={`w-full flex items-center gap-[0.75vw] px-[0.85vw] py-[0.55vw] rounded-[0.5vw] text-left transition-all duration-200 cursor-pointer border text-[0.875vw] ${
             activeTab === "camera"
-              ? "bg-[#ea543a] border-[#ea543a] text-white font-semibold shadow-sm"
-              : "bg-[#edf1f7] border-[#d5dbe5] text-slate-800 hover:bg-[#e2e8f0] hover:border-[#cbd5e1] hover:text-slate-900 shadow-xs font-semibold active:scale-[0.99]"
+              ? "bg-[#ea543a] border-[#ea543a] text-white font-semibold shadow-xs"
+              : "bg-[#F4F5F7] border-slate-200/90 text-slate-700 hover:bg-[#EAECEF] hover:text-slate-900 font-medium active:scale-[0.99]"
           }`}
         >
           <Icon
             icon="ant-design:camera-outlined"
             className={`w-[1.15vw] h-[1.15vw] min-w-[16px] min-h-[16px] shrink-0 transition-colors ${
-              activeTab === "camera" ? "text-white" : "text-slate-700"
+              activeTab === "camera" ? "text-white" : "text-slate-600"
             }`}
           />
-          <span className="text-[0.82vw]">Camera</span>
+          <span>Camera</span>
         </button>
       </nav>
-
-      {/* ── 4. RESIZE DRAG HANDLE (RIGHT BORDER) ── */}
-      <div
-        onMouseDown={startResize}
-        className={`absolute top-0 right-0 w-[5px] h-full cursor-col-resize hover:bg-[#ea543a]/50 transition-colors z-30 ${
-          isDragging ? "bg-[#ea543a]" : "bg-transparent"
-        }`}
-        title="Drag to resize sidebar width"
-      />
+      </div>
 
       <style>{`
         .custom-left-scrollbar::-webkit-scrollbar {

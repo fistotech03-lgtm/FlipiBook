@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, Suspense, useMemo, useCallback } from "react";
 import { Icon } from "@iconify/react";
+import { LayoutGrid, Upload } from "lucide-react";
 import * as THREE from "three";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, Environment, Html } from "@react-three/drei";
@@ -457,42 +458,42 @@ export default function AddModelModal({
                 className="bg-white rounded-[0.85vw] w-[56vw] max-w-[960px] h-[38vw] max-h-[640px] shadow-xl relative border border-gray-200/80 flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
             >
                 {/* Top Main Navigation Bar */}
-                <div className="px-[1.2vw] py-[0.75vw] border-b border-gray-100 flex items-center justify-between shrink-0 bg-white">
+                <div className="px-[1.4vw] py-[0.85vw] border-b border-gray-100 flex items-center justify-between shrink-0 bg-white">
                     <div className="flex items-center gap-[1.2vw]">
                         <div>
-                            <h2 className="text-[1.05vw] font-bold text-gray-900 tracking-tight">
+                            <h2 className="text-[1.1vw] font-bold text-gray-900 tracking-tight">
                                 Add 3D Model
                             </h2>
-                            <p className="text-[0.68vw] text-gray-500 font-normal">
+                            <p className="text-[0.72vw] text-gray-400 font-normal mt-[0.1vw]">
                                 Choose from library presets or upload custom files
                             </p>
                         </div>
 
                         {/* Top Mode Segmented Switcher */}
-                        <div className="flex items-center bg-gray-100 p-[0.15vw] rounded-[0.45vw] border border-gray-200/60">
+                        <div className="flex items-center bg-gray-100 p-[0.2vw] rounded-[0.5vw] border border-gray-200/60">
                             <button
                                 type="button"
                                 onClick={() => setModalTab("gallery")}
-                                className={`flex items-center gap-[0.35vw] px-[0.75vw] py-[0.3vw] rounded-[0.35vw] text-[0.72vw] transition-all cursor-pointer ${
+                                className={`flex items-center gap-[0.35vw] px-[0.8vw] py-[0.32vw] rounded-[0.4vw] text-[0.76vw] transition-all cursor-pointer ${
                                     modalTab === "gallery"
                                         ? "bg-white text-[#ea543a] shadow-xs font-semibold"
                                         : "text-gray-600 hover:text-gray-900 font-medium"
                                 }`}
                             >
-                                <Icon icon="solar:gallery-wide-bold" className="w-[0.9vw] h-[0.9vw]" />
-                                <span>Gallery Presets <span className="text-[0.65vw] font-normal opacity-75">({defaultModels.length + models.length})</span></span>
+                                <LayoutGrid className="w-[0.95vw] h-[0.95vw]" strokeWidth={2} />
+                                <span>Gallery Presets <span className="text-[0.68vw] font-normal opacity-75">({defaultModels.length + models.length})</span></span>
                             </button>
 
                             <button
                                 type="button"
                                 onClick={() => setModalTab("upload")}
-                                className={`flex items-center gap-[0.35vw] px-[0.75vw] py-[0.3vw] rounded-[0.35vw] text-[0.72vw] transition-all cursor-pointer ${
+                                className={`flex items-center gap-[0.35vw] px-[0.8vw] py-[0.32vw] rounded-[0.4vw] text-[0.76vw] transition-all cursor-pointer ${
                                     modalTab === "upload"
                                         ? "bg-white text-[#ea543a] shadow-xs font-semibold"
                                         : "text-gray-600 hover:text-gray-900 font-medium"
                                 }`}
                             >
-                                <Icon icon="solar:upload-track-2-bold" className="w-[0.9vw] h-[0.9vw]" />
+                                <Upload className="w-[0.95vw] h-[0.95vw]" strokeWidth={2} />
                                 <span>Upload File</span>
                             </button>
                         </div>
@@ -500,10 +501,10 @@ export default function AddModelModal({
 
                     <button 
                         onClick={onClose}
-                        className="w-[1.8vw] h-[1.8vw] rounded-full flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
+                        className="w-[1.8vw] h-[1.8vw] rounded-[0.45vw] flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
                         title="Close"
                     >
-                        <Icon icon="ic:round-close" width="1.2vw" height="1.2vw" />
+                        <Icon icon="ic:round-close" width="1.15vw" height="1.15vw" />
                     </button>
                 </div>
 
@@ -511,45 +512,45 @@ export default function AddModelModal({
                 {modalTab === "gallery" ? (
                     <div className="flex flex-col flex-1 overflow-hidden min-h-0 bg-[#fafafa]">
                         {/* Subheader: Category filters & Search */}
-                        <div className="px-[1.2vw] py-[0.6vw] bg-white border-b border-gray-100 flex items-center justify-between gap-[0.8vw] shrink-0">
+                        <div className="px-[1.4vw] py-[0.65vw] bg-white border-b border-gray-100 flex items-center justify-between gap-[0.8vw] shrink-0">
                             {/* Filter Tabs */}
-                            <div className="flex items-center bg-gray-100 p-[0.15vw] rounded-full text-[0.7vw]">
+                            <div className="flex items-center bg-gray-100 p-[0.2vw] rounded-[0.5vw] text-[0.75vw]">
                                 <button
                                     onClick={() => setActiveTab("all")}
-                                    className={`px-[0.65vw] py-[0.2vw] rounded-full transition-all cursor-pointer ${
-                                        activeTab === "all" ? "bg-white text-gray-900 shadow-2xs font-semibold" : "text-gray-600 hover:text-gray-900 font-medium"
+                                    className={`px-[0.75vw] py-[0.24vw] rounded-[0.38vw] transition-all cursor-pointer ${
+                                        activeTab === "all" ? "bg-white text-[#ea543a] shadow-2xs font-semibold" : "text-gray-600 hover:text-gray-900 font-medium"
                                     }`}
                                 >
-                                    All <span className="font-normal opacity-70">({defaultModels.length + models.length})</span>
+                                    All <span className="font-normal opacity-75">({defaultModels.length + models.length})</span>
                                 </button>
                                 <button
                                     onClick={() => setActiveTab("default")}
-                                    className={`px-[0.65vw] py-[0.2vw] rounded-full transition-all cursor-pointer ${
+                                    className={`px-[0.75vw] py-[0.24vw] rounded-[0.38vw] transition-all cursor-pointer ${
                                         activeTab === "default" ? "bg-white text-[#ea543a] shadow-2xs font-semibold" : "text-gray-600 hover:text-gray-900 font-medium"
                                     }`}
                                 >
-                                    Presets <span className="font-normal opacity-70">({defaultModels.length})</span>
+                                    Presets <span className="font-normal opacity-75">({defaultModels.length})</span>
                                 </button>
                                 <button
                                     onClick={() => setActiveTab("my")}
-                                    className={`px-[0.65vw] py-[0.2vw] rounded-full transition-all cursor-pointer ${
-                                        activeTab === "my" ? "bg-white text-gray-900 shadow-2xs font-semibold" : "text-gray-600 hover:text-gray-900 font-medium"
+                                    className={`px-[0.75vw] py-[0.24vw] rounded-[0.38vw] transition-all cursor-pointer ${
+                                        activeTab === "my" ? "bg-white text-[#ea543a] shadow-2xs font-semibold" : "text-gray-600 hover:text-gray-900 font-medium"
                                     }`}
                                 >
-                                    My Models <span className="font-normal opacity-70">({models.length})</span>
+                                    My Models <span className="font-normal opacity-75">({models.length})</span>
                                 </button>
                             </div>
 
                             {/* Search and Action Buttons */}
                             <div className="flex items-center gap-[0.6vw]">
                                 <div className="relative">
-                                    <Icon icon="solar:magnifer-linear" className="absolute left-[0.6vw] top-1/2 -translate-y-1/2 w-[0.8vw] h-[0.8vw] text-gray-400" />
+                                    <Icon icon="solar:magnifer-linear" className="absolute left-[0.7vw] top-1/2 -translate-y-1/2 w-[0.9vw] h-[0.9vw] text-gray-400 pointer-events-none" />
                                     <input 
                                         type="text"
                                         placeholder="Search models..."
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
-                                        className="pl-[1.8vw] pr-[0.8vw] py-[0.25vw] bg-gray-50 border border-gray-200 rounded-full text-[0.72vw] focus:outline-none focus:border-[#ea543a] focus:bg-white w-[11vw] transition-all font-normal text-gray-700"
+                                        className="pl-[2.1vw] pr-[0.8vw] py-[0.34vw] bg-[#F4F5F6] border border-transparent hover:border-gray-200 focus:border-gray-400 focus:bg-white rounded-[0.45vw] text-[0.76vw] focus:outline-none w-[14vw] transition-all font-normal text-gray-800 placeholder-gray-400"
                                     />
                                     {searchQuery && (
                                         <button 
@@ -582,15 +583,15 @@ export default function AddModelModal({
                         </div>
 
                         {/* Grid container */}
-                        <div className="flex-1 overflow-y-auto p-[1vw] custom-scrollbar">
+                        <div className="flex-1 overflow-y-auto p-[1.2vw] custom-scrollbar">
                             {loading ? (
-                                <div className="grid grid-cols-5 gap-[0.8vw]">
-                                    {[...Array(10)].map((_, i) => (
-                                        <div key={i} className="aspect-square bg-gray-200/60 rounded-[0.5vw] animate-pulse" />
+                                <div className="grid grid-cols-4 gap-[0.9vw]">
+                                    {[...Array(8)].map((_, i) => (
+                                        <div key={i} className="aspect-square bg-gray-200/60 rounded-[0.6vw] animate-pulse" />
                                     ))}
                                 </div>
                             ) : filteredModels.length > 0 ? (
-                                <div className="grid grid-cols-5 gap-[0.8vw]">
+                                <div className="grid grid-cols-4 gap-[0.9vw]">
                                     {filteredModels.map((model) => {
                                         const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
                                         const rawUrl = (model.url && (model.url.startsWith('http://') || model.url.startsWith('https://'))) 
@@ -611,9 +612,9 @@ export default function AddModelModal({
                                                         onClose();
                                                     }
                                                 }}
-                                                className={`group relative bg-white rounded-[0.6vw] p-[0.45vw] border transition-all cursor-pointer flex flex-col gap-[0.35vw] hover:shadow-sm ${
+                                                className={`group relative bg-white rounded-[0.65vw] p-[0.55vw] border transition-all cursor-pointer flex flex-col gap-[0.45vw] hover:shadow-sm ${
                                                     isSelected 
-                                                        ? 'border-[#ea543a] ring-1 ring-[#ea543a]/30 shadow-xs' 
+                                                        ? 'border-[#ea543a] bg-[#ea543a]/[0.03] ring-1 ring-[#ea543a]/25 shadow-xs' 
                                                         : 'border-gray-200 hover:border-gray-300'
                                                 }`}
                                             >
@@ -653,21 +654,21 @@ export default function AddModelModal({
                                                 </div>
 
                                                 {/* Card Meta */}
-                                                <div className="px-[0.1vw] flex items-center justify-between gap-[0.3vw]">
+                                                <div className="px-[0.15vw] flex flex-col gap-[0.22vw]">
                                                     <p 
-                                                        className="text-[0.7vw] font-semibold text-gray-800 truncate flex-1 min-w-0"
+                                                        className="text-[0.78vw] font-semibold text-gray-800 truncate w-full"
                                                         title={model.name?.replace(/\.[^/.]+$/, "")}
                                                     >
                                                         {model.name?.replace(/\.[^/.]+$/, "")}
                                                     </p>
-                                                    <div className="flex items-center gap-[0.2vw] shrink-0">
-                                                        {inUse && (
-                                                            <span className="text-[0.5vw] font-medium uppercase px-[0.3vw] py-[0.05vw] bg-green-50 text-green-700 rounded border border-green-200/60">
+                                                    <div className="flex items-center justify-between gap-[0.25vw]">
+                                                        {inUse ? (
+                                                            <span className="text-[0.56vw] font-semibold uppercase px-[0.35vw] py-[0.06vw] bg-green-50 text-green-700 rounded-[0.25vw] border border-green-200/70">
                                                                 In Scene
                                                             </span>
-                                                        )}
+                                                        ) : <span />}
                                                         {model.size && (
-                                                            <span className="text-[0.58vw] text-gray-400 font-normal">
+                                                            <span className="text-[0.64vw] text-gray-400 font-normal">
                                                                 {model.size}
                                                             </span>
                                                         )}
@@ -691,8 +692,8 @@ export default function AddModelModal({
                         </div>
 
                         {/* Gallery Bottom Footer */}
-                        <div className="px-[1.2vw] py-[0.65vw] bg-white border-t border-gray-100 flex items-center justify-between shrink-0">
-                            <div className="text-[0.7vw] text-gray-500 font-normal">
+                        <div className="px-[1.4vw] py-[0.8vw] bg-white border-t border-gray-100 flex items-center justify-between shrink-0">
+                            <div className="text-[0.76vw] text-gray-500 font-normal">
                                 {selectedModel ? (
                                     <span>Selected: <strong className="text-gray-900 font-semibold">{selectedModel.name?.replace(/\.[^/.]+$/, "")}</strong></span>
                                 ) : (
@@ -700,11 +701,11 @@ export default function AddModelModal({
                                 )}
                             </div>
 
-                            <div className="flex items-center gap-[0.5vw]">
+                            <div className="flex items-center gap-[0.6vw]">
                                 <button 
                                     type="button"
                                     onClick={onClose}
-                                    className="px-[0.9vw] py-[0.35vw] border border-gray-300 rounded-[0.35vw] text-[0.72vw] font-medium text-gray-700 hover:bg-gray-50 transition-all cursor-pointer"
+                                    className="px-[1vw] py-[0.42vw] border border-gray-300 rounded-[0.45vw] text-[0.78vw] font-medium text-gray-700 hover:bg-gray-50 transition-all cursor-pointer"
                                 >
                                     Cancel
                                 </button>
@@ -712,13 +713,13 @@ export default function AddModelModal({
                                     type="button"
                                     disabled={!selectedModel}
                                     onClick={handleAddModelClick}
-                                    className={`flex items-center gap-[0.35vw] px-[1.2vw] py-[0.35vw] rounded-[0.35vw] text-[0.72vw] font-semibold shadow-2xs transition-all cursor-pointer ${
+                                    className={`flex items-center gap-[0.35vw] px-[1.25vw] py-[0.42vw] rounded-[0.45vw] text-[0.78vw] font-semibold shadow-2xs transition-all cursor-pointer ${
                                         selectedModel 
                                             ? 'bg-[#ea543a] text-white hover:bg-[#d9442a] active:scale-95' 
                                             : 'bg-gray-100 text-gray-400 cursor-not-allowed font-normal'
                                     }`}
                                 >
-                                    <Icon icon="solar:add-circle-linear" className="w-[0.85vw] h-[0.85vw]" />
+                                    <Icon icon="solar:add-circle-linear" className="w-[0.95vw] h-[0.95vw]" />
                                     <span>Add to Scene</span>
                                 </button>
                             </div>

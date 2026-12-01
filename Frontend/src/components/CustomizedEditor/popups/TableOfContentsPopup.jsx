@@ -41,14 +41,14 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
             window.speechSynthesis.cancel();
             const utterance = new SpeechSynthesisUtterance(text);
             const useMaleVoice = settings?.useMaleVoice || settings?.tocSettings?.useMaleVoice;
-            
+
             const playVoice = () => {
                 const voices = window.speechSynthesis.getVoices();
                 let preferredVoice;
                 if (useMaleVoice) {
-                    preferredVoice = voices.find(voice => 
-                        voice.name.includes('David') || 
-                        voice.name.includes('Daniel') || 
+                    preferredVoice = voices.find(voice =>
+                        voice.name.includes('David') ||
+                        voice.name.includes('Daniel') ||
                         voice.name.includes('Alex') ||
                         voice.name.includes('Mark') ||
                         voice.name.includes('George') ||
@@ -56,18 +56,18 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                         voice.name.includes('Male')
                     );
                     if (!preferredVoice) {
-                        preferredVoice = voices.find(voice => 
-                            !voice.name.toLowerCase().includes('zira') && 
-                            !voice.name.toLowerCase().includes('samantha') && 
+                        preferredVoice = voices.find(voice =>
+                            !voice.name.toLowerCase().includes('zira') &&
+                            !voice.name.toLowerCase().includes('samantha') &&
                             !voice.name.toLowerCase().includes('susan') &&
                             !voice.name.toLowerCase().includes('hazel') &&
                             !voice.name.toLowerCase().includes('female')
                         );
                     }
                 } else {
-                    preferredVoice = voices.find(voice => 
-                        voice.name.includes('Google') || 
-                        voice.name.includes('Samantha') || 
+                    preferredVoice = voices.find(voice =>
+                        voice.name.includes('Google') ||
+                        voice.name.includes('Samantha') ||
                         voice.name.includes('Zira') ||
                         voice.name.includes('Female')
                     );
@@ -77,8 +77,8 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                     utterance.voice = preferredVoice;
                 }
 
-                utterance.rate = 0.85; 
-                utterance.pitch = useMaleVoice ? 0.9 : 1.15; 
+                utterance.rate = 0.85;
+                utterance.pitch = useMaleVoice ? 0.9 : 1.15;
 
                 window.speechSynthesis.speak(utterance);
             };
@@ -173,19 +173,19 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
 
     useEffect(() => {
         if (!isLayout8) return;
-        
+
         let animationFrameId;
 
         const syncPosition = () => {
             const btn = document.getElementById('layout8-toc-btn');
             const root = document.getElementById('preview-area-root');
             const popup = document.getElementById('layout8-toc-panel');
-            
+
             if (btn && root && popup) {
                 const btnRect = btn.getBoundingClientRect();
                 const rootRect = root.getBoundingClientRect();
                 const newLeft = btnRect.left - rootRect.left + (btnRect.width / 2);
-                
+
                 setTocLeft(prev => prev === null ? newLeft : prev);
                 popup.style.left = `${newLeft}px`;
             }
@@ -221,94 +221,114 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
 
     if (isLayout8) {
         if (isMobile && !isLandscape) {
+            const popupBgColor = getLayoutColor('toc-bg', '#7e83aa');
+            const popupTextColor = getLayoutColor('toc-text', '#FFFFFF');
+
             return (
                 <>
                     <div className="fixed inset-0 z-[2000] pointer-events-auto bg-transparent" onClick={onClose} />
                     <div
-                        className={`absolute top-[96px] left-[18px] z-[2100] pointer-events-auto origin-top-left`}
+                        className="absolute top-[98px] left-[15px] z-[2100] pointer-events-auto origin-top-left flex flex-col"
+                        style={{ width: '140px' }}
                         onClick={(e) => e.stopPropagation()}
                     >
-                        <div className={`relative w-[150px] min-h-[160px] h-fit max-h-[60vh] flex flex-col group`}>
-                            {/* SVG Background (Connector knob at top-left matching first toolbar icon) */}
-                            <div className="absolute inset-0 z-0 pointer-events-none drop-shadow-xl">
-                                <svg width="100%" height="100%" viewBox="0 0 150 360" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
-                                    <path
-                                        d="M32 16C32 7.16344 24.8366 0 16 0C7.16344 0 0 7.16344 0 16V344C0 352.837 7.16344 360 16 360H134C142.837 360 150 352.837 150 344V44C150 35.1634 142.837 28 134 28H44C37.3726 28 32 22.6274 32 16Z"
-                                        fill={getLayoutColor('toc-bg', '#555555')}
-                                        fillOpacity={getLayoutOpacity('toc-bg', '0.95')}
+                        {/* Top Rounded Dome Connector matching user image (media_1795978089091_7e156edc.png) */}
+                        <div className="w-[44px] h-[36px] relative shrink-0">
+                            <svg width="44" height="36" viewBox="0 0 44 36" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full block">
+                                <path
+                                    d="M0 36V18C0 8.05888 8.05888 0 18 0C27.9411 0 36 8.05888 36 18C36 26.2405 38.8358 32.5358 44 36H0Z"
+                                    fill={popupBgColor}
+                                />
+                            </svg>
+                        </div>
+
+                        {/* Bottom Content Box */}
+                        <div
+                            className="w-full flex flex-col shadow-2xl overflow-hidden p-2.5 pt-2"
+                            style={{
+                                backgroundColor: popupBgColor,
+                                borderBottomLeftRadius: '16px',
+                                borderBottomRightRadius: '16px',
+                                borderTopRightRadius: '16px',
+                                marginTop: '-1px'
+                            }}
+                        >
+                            {/* Search Bar */}
+                            {addSearch && (
+                                <div className="relative mb-2 w-full">
+                                    <input
+                                        type="text"
+                                        placeholder="Search..."
+                                        value={searchQuery}
+                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                        className="w-full rounded-full border border-white/20 pl-2.5 pr-6 py-1 text-[10px] placeholder:text-current placeholder:opacity-50 outline-none italic font-medium transition-colors"
+                                        style={{ backgroundColor: 'rgba(255, 255, 255, 0.18)', color: popupTextColor }}
                                     />
-                                </svg>
-                            </div>
+                                    <Icon
+                                        icon="lucide:search"
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 pointer-events-none"
+                                        style={{ color: popupTextColor, opacity: 0.6 }}
+                                    />
+                                </div>
+                            )}
 
-                            {/* Content Layer */}
-                            <div className="relative z-10 flex flex-col flex-1 pt-[36px] px-[8px] pb-[12px]">
-                                {/* Search Bar */}
-                                {addSearch && (
-                                    <div className="relative mb-[10px]">
-                                        <input
-                                            type="text"
-                                            placeholder="Search..."
-                                            value={searchQuery}
-                                            onChange={(e) => setSearchQuery(e.target.value)}
-                                            className="w-full rounded-full border border-white/10 pl-[10px] pr-[22px] py-[5px] text-[10px] placeholder:text-current placeholder:opacity-40 outline-none backdrop-blur-md italic font-medium shadow-inner transition-colors"
-                                            style={{ backgroundColor: 'rgba(255, 255, 255, 0.15)', color: getLayoutColor('toc-text', '#FFFFFF'), opacity: getLayoutOpacity('toc-text', '1') }}
-                                        />
-                                        <Icon
-                                            icon="lucide:search"
-                                            className="absolute right-[8px] top-1/2 -translate-y-1/2 w-[12px] h-[12px] transition-colors"
-                                            style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: `calc(${getLayoutOpacity('toc-text', '1')} * 0.5)` }}
-                                        />
-                                    </div>
-                                )}
-
-                                {/* TOC List */}
-                                <div className="flex flex-col gap-[4px] overflow-y-auto custom-scrollbar pr-[2px]" style={{ scrollbarWidth: 'none' }}>
-                                    {filteredContent.map((heading, hIdx) => {
-                                        const sectionId = heading.id || heading.title;
-                                        const hasSubItems = heading.subheadings && heading.subheadings.length > 0;
-                                        return (
-                                            <div key={sectionId} className="flex flex-col gap-[3px]">
-                                                <div
-                                                    onClick={() => { if (onNavigate) { speakText(heading.title); onNavigate(heading.page - 1); } }}
-                                                    className="rounded-full px-[10px] py-[4px] flex items-center justify-between cursor-pointer hover:bg-white/30 active:scale-[0.98] transition-all shadow-sm group border border-white/10"
-                                                    style={{ backgroundColor: 'rgba(255, 255, 255, 0.25)' }}
-                                                >
-                                                    <span className="text-[10px] font-bold tracking-tight truncate transition-colors" style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: getLayoutOpacity('toc-text', '1') }}>
+                            {/* TOC List with White Rounded Pills matching Screenshot 2 */}
+                            <div className="flex flex-col gap-1.5 max-h-[48vh] overflow-y-auto custom-scrollbar pr-0.5" style={{ scrollbarWidth: 'none' }}>
+                                {filteredContent.map((heading, hIdx) => {
+                                    const sectionId = heading.id || heading.title;
+                                    const hasSubItems = heading.subheadings && heading.subheadings.length > 0;
+                                    return (
+                                        <div key={sectionId} className="flex flex-col gap-1">
+                                            {/* Main Heading Pill */}
+                                            <div
+                                                onClick={() => { if (onNavigate) { speakText(heading.title); onNavigate(heading.page - 1); } }}
+                                                className="rounded-full px-2.5 py-1 flex items-center justify-between cursor-pointer bg-white active:scale-95 transition-transform shadow-sm group"
+                                            >
+                                                <div className="flex items-center gap-1 truncate flex-1 min-w-0 pr-1">
+                                                    <span className="text-[10px] font-medium tracking-tight truncate" style={{ color: popupBgColor }}>
+                                                        {addSerialNumberHeading && <span className="mr-0.5">{hIdx + 1}.</span>}
                                                         {heading.title}
                                                     </span>
-                                                    <span className="text-[9px] font-bold tabular-nums transition-colors ml-1 shrink-0" style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: `calc(${getLayoutOpacity('toc-text', '1')} * 0.9)` }}>
+                                                </div>
+                                                {addPageNumber && (
+                                                    <span className="text-[9.5px] font-medium tabular-nums whitespace-nowrap shrink-0" style={{ color: popupBgColor }}>
                                                         {formatPageNum(heading.page)}
                                                     </span>
-                                                </div>
-
-                                                {hasSubItems && (
-                                                    <div className="flex flex-col gap-[2px] pl-[6px] animate-in slide-in-from-top-2 duration-300">
-                                                        {heading.subheadings.map((sub, sIdx) => (
-                                                            <div
-                                                                key={sub.id || sIdx}
-                                                                onClick={(e) => { e.stopPropagation(); if (onNavigate) { speakText(sub.title); onNavigate(sub.page - 1); } }}
-                                                                className="rounded-full px-[8px] py-[3px] flex items-center justify-between cursor-pointer hover:bg-white/20 active:scale-[0.98] transition-all ml-auto w-[85%] border border-white/10"
-                                                                style={{ backgroundColor: 'rgba(255, 255, 255, 0.12)' }}
-                                                            >
-                                                                <span className="text-[9px] font-semibold tracking-tight truncate transition-colors" style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: `calc(${getLayoutOpacity('toc-text', '1')} * 0.9)` }}>
-                                                                    {sub.title}
-                                                                </span>
-                                                                <span className="text-[8px] font-bold tabular-nums transition-colors ml-1 shrink-0" style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: `calc(${getLayoutOpacity('toc-text', '1')} * 0.8)` }}>
-                                                                    {formatPageNum(sub.page)}
-                                                                </span>
-                                                            </div>
-                                                        ))}
-                                                    </div>
                                                 )}
                                             </div>
-                                        );
-                                    })}
-                                    {filteredContent.length === 0 && (
-                                        <div className="text-[10px] text-center py-4 font-medium" style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: 0.5 }}>
-                                            No Table Of Content Found
+
+                                            {/* Subheadings */}
+                                            {hasSubItems && (
+                                                <div className="flex flex-col gap-1 pl-1">
+                                                    {heading.subheadings.map((sub, sIdx) => (
+                                                        <div
+                                                            key={sub.id || sIdx}
+                                                            onClick={(e) => { e.stopPropagation(); if (onNavigate) { speakText(sub.title); onNavigate(sub.page - 1); } }}
+                                                            className="rounded-full px-2 py-0.5 flex items-center justify-between cursor-pointer bg-white active:scale-95 transition-transform ml-auto w-[86%] shadow-sm"
+                                                        >
+                                                            <div className="flex items-center gap-1 truncate flex-1 min-w-0 pr-1">
+                                                                <span className="text-[9px] font-medium tracking-tight truncate" style={{ color: popupBgColor }}>
+                                                                    {addSerialNumberSubheading && <span className="mr-0.5">{hIdx + 1}.{sIdx + 1}</span>}
+                                                                    {sub.title}
+                                                                </span>
+                                                            </div>
+                                                            {addPageNumber && (
+                                                                <span className="text-[8.5px] font-medium tabular-nums whitespace-nowrap shrink-0" style={{ color: popupBgColor }}>
+                                                                    {formatPageNum(sub.page)}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
                                         </div>
-                                    )}
-                                </div>
+                                    );
+                                })}
+                                {filteredContent.length === 0 && (
+                                    <div className="text-[10px] text-center py-4 font-medium" style={{ color: popupTextColor, opacity: 0.7 }}>
+                                        No Table Of Content Found
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>

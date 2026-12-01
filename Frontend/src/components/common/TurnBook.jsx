@@ -200,7 +200,31 @@ const TurnBook = forwardRef(function TurnBook(
           elevation: 50,
           duration,
           when: {
-            start: () => { peelingRef.current = true; setMoving(true); },
+            start: (e, pageObj, corner) => {
+              peelingRef.current = true;
+              setMoving(true);
+              if (modeRef.current === 'single') {
+                const curPage = pageObj?.page || 1;
+                const turnData = $(bookEl).data();
+                const tempPage = turnData?.pageObjs?.[0];
+                if (tempPage && tempPage.length) {
+                  // Back of page in single-page mode shows mild content of current or next page
+                  const backIdx = corner && (corner.charAt(1) === 'l' || corner === 'tl' || corner === 'bl')
+                    ? curPage - 2
+                    : curPage - 1;
+                  const backImgSrc = pages[Math.max(0, Math.min(pages.length - 1, backIdx))];
+                  tempPage.empty();
+                  if (backImgSrc) {
+                    tempPage.html(
+                      `<div style="position:relative;width:100%;height:100%;overflow:hidden;background:#ffffff;">` +
+                        `<img src="${backImgSrc}" style="width:100%;height:100%;object-fit:cover;display:block;transform:scaleX(-1);opacity:0.25;filter:blur(0.5px);pointer-events:none;" alt="" />` +
+                        `<div style="position:absolute;inset:0;background:linear-gradient(to right, rgba(255,255,255,0.7), rgba(255,255,255,0.45));pointer-events:none;"></div>` +
+                      `</div>`
+                    );
+                  }
+                }
+              }
+            },
             end: (e, pageObj, turned) => { peelingRef.current = false; if (!turned) setMoving(false); },
             turning: (e, page, view) => {
               setMoving(true);

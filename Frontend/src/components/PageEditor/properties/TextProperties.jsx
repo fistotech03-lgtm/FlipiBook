@@ -3546,6 +3546,19 @@ const TextProperties = ({
                   setFontSize(e.target.value);
                 }}
                 onKeyDown={(e) => {
+                  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    const current = parsePtValue(e.target.value);
+                    const base = !isNaN(current) ? current : 16;
+                    const step = e.shiftKey ? 10 : 1;
+                    const nextVal = Math.max(1, Math.round((base + (e.key === 'ArrowUp' ? step : -step)) * 10) / 10);
+                    endFontPreview();
+                    setFontSize(nextVal);
+                    updateStyle('fontSize', `${nextVal}pt`);
+                    const input = e.target;
+                    requestAnimationFrame(() => input.select());
+                    return;
+                  }
                   if (e.key === 'Enter') {
                     const val = parsePtValue(e.target.value);
                     if (!isNaN(val)) {
@@ -3563,11 +3576,15 @@ const TextProperties = ({
                     updateStyle('fontSize', `${val}pt`);
                   }
                 }}
-                onFocus={() => setShowFontSizeDropdown(true)}
+                onFocus={(e) => {
+                  const input = e.target;
+                  input.select();
+                  requestAnimationFrame(() => input.select());
+                  setShowFontSizeDropdown(true);
+                }}
                 className="w-full bg-transparent outline-none text-[0.8vw] text-gray-800 font-medium"
                 placeholder="16"
               />
-              <span className="text-[0.7vw] font-medium text-gray-400 select-none uppercase tracking-wider mr-[0.1vw]">pt</span>
             </div>
             <ChevronDown
               size="0.8vw"
@@ -3594,7 +3611,6 @@ const TextProperties = ({
                     className={`px-[0.75vw] py-[0.35vw] cursor-pointer text-[0.8vw] flex items-center justify-between transition-colors ${Number(fontSize) === size ? 'bg-gray-50 font-semibold text-[#4D47FF]' : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'}`}
                   >
                     <span>{size}</span>
-                    <span className="text-[0.68vw] text-gray-400 font-normal">pt</span>
                   </div>
                 ))}
               </div>

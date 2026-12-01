@@ -10,6 +10,7 @@ import Sound from '../../popups/Sound';
 import Export from '../../popups/Export';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
+import BrandLogo from '../../common/BrandLogo';
 
 const PageThumbnail = React.memo(({ html, index, scale = 0.15 }) => {
     const cleanHtml = (html || '')
@@ -140,6 +141,17 @@ const MobileLayout4 = (props) => {
     const [showLocalProfile, setShowLocalProfile] = useState(false);
     const [showLocalSound, setShowLocalSound] = useState(false);
 
+    const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
+    const textFont = settings?.toolbar?.textProperties?.font || 'inherit';
+
+    const showFirstLast = settings?.navigation?.startEndNav !== false && settings?.navigation?.firstLastButtons !== false && settings?.navigation?.firstLastPageButtons !== false;
+    const showNextPrev = settings?.navigation?.nextPrevButtons !== false;
+    const showPageQuickAccess = settings?.navigation?.pageQuickAccess !== false;
+    const showSearch = settings?.interaction?.search !== false;
+    const showFullscreen = settings?.viewing?.fullScreen !== false;
+    const showAutoFlip = settings?.media?.autoFlip !== false;
+    const showSound = settings?.media?.backgroundAudio !== false && settings?.media?.audio !== false;
+
     const initialWidth = (children && children.props && children.props.WIDTH) ? children.props.WIDTH : 400;
     const initialHeight = (children && children.props && children.props.HEIGHT) ? children.props.HEIGHT : 566;
 
@@ -260,7 +272,15 @@ const MobileLayout4 = (props) => {
                     onClose={() => setShowSharePopup(false)}
                     bookName={props.currentBook?.flipbookName || bookName}
                     url={props.currentBook?.shareUrl || window.location.href}
-                    isPublished={props.currentBook?.status === 'Published'}
+                    isPublished={Boolean(
+                        props.currentBook?.isPublished || 
+                        props.currentBook?.published || 
+                        props.currentBook?.is_published || 
+                        props.currentBook?.status?.toLowerCase() === 'published' ||
+                        props.currentBook?.status?.toLowerCase() === 'publish' ||
+                        props.currentBook?.meta?.isPublished
+                    )}
+                    currentBook={props.currentBook}
                     isMobile={true}
                     isLandscape={isLandscape}
                 />
@@ -269,108 +289,108 @@ const MobileLayout4 = (props) => {
     );
 
     return (
-        <div className="flex flex-col h-full w-full overflow-hidden select-none relative" style={{ backgroundColor: props.backgroundSettings?.color || getLayoutColor('page-bg', '#DADBE8') }}>
+        <div className="flex flex-col h-full w-full overflow-hidden select-none relative bg-transparent">
+            <div className="absolute inset-0 z-0 pointer-events-none" style={props.backgroundStyle} />
             {/* Notch Spacer - fills the area near the hardware notch with a dark status bar color */}
             {!isPhysicalMobile && <div className="shrink-0 h-10 z-50 bg-[#1e1e24]" />}
 
             {/* Header */}
-            <header className="z-50 px-4 pt-0 pb-3 flex flex-col gap-3 shadow-sm relative shrink-0" style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555') }}>
+            <header className="z-50 px-4 pt-2 pb-3 flex flex-col gap-3 shadow-sm relative shrink-0" style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555') }}>
                 {showSuggestions && recommendations.length > 0 && <div className="fixed inset-0 z-[15] bg-transparent" onClick={() => setShowSuggestions(false)} />}
 
-                {/* Top Row: Book Title & Logo */}
-                <div className="flex items-center justify-between">
-                    <span className="text-white text-[13px] font-medium opacity-90 truncate flex-1">{/* {bookName} */}</span>
-                    <div className="flex items-center">
-                        {settings?.brandingProfile?.logo && logoSettings?.src && (
-                            <img
-                                src={logoSettings.src}
-                                alt="Logo"
-                                className="h-5 w-auto transition-all mix-blend-screen"
-                                style={{ opacity: (logoSettings.opacity ?? 100) / 100 }}
-                            />
-                        )}
+                {/* Top Row: Logo */}
+                <div className="flex items-center justify-end pt-2">
+                    <div className="flex items-center justify-end shrink-0">
+                        <BrandLogo
+                            logoSettings={logoSettings}
+                            settings={settings}
+                            isTablet={true}
+                            theme="light"
+                        />
                     </div>
                 </div>
 
                 {/* Bottom Row: Search & Hamburger Container */}
                 <div className="flex items-center gap-3">
-                    <div className={`flex-1 bg-[#EAEAF3] rounded-[2px] px-2.5 py-1.5 flex items-center gap-2 shadow-inner relative ${showSuggestions && recommendations.length > 0 ? 'z-20' : ''}`}
-                        style={{ backgroundColor: getLayoutColor('toolbar-search-bg', '#EAEAF3') }}
-                    >
-                        <Icon icon="lucide:search" className="text-[#575C9C] w-4 h-4 opacity-70" style={{ color: getLayoutColor('search-text-v1', '#575C9C') }} />
-                        <input
-                            type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
-                            placeholder="Quick Search..."
-                            className="bg-transparent text-[#575C9C] placeholder-[#575C9C]/70 text-[12px] outline-none w-full font-medium"
-                            value={localSearchQuery}
-                            style={{ color: getLayoutColor('search-text-v1', '#575C9C') }}
-                            onChange={(e) => {
-                                const val = e.target.value;
-                                setLocalSearchQuery(val);
-                                setShowSuggestions(true);
-                                if (val.length >= 1) {
-                                    const results = [];
-                                    const lowerQuery = val.toLowerCase();
-                                    pages.forEach((page, index) => {
-                                        const text = (page.html || page.content || '').replace(/<[^>]*>/g, ' ');
-                                        const words = text.split(/\s+/);
-                                        const pageMatches = new Set();
-                                        words.forEach(word => {
-                                            const cleanWord = word.replace(/[^a-zA-Z0-9]/g, '');
-                                            if (cleanWord.length > 2 && cleanWord.toLowerCase().startsWith(lowerQuery)) {
-                                                pageMatches.add(cleanWord);
-                                            }
+                    {showSearch ? (
+                        <div className={`flex-1 bg-[#EAEAF3] rounded-[2px] px-2.5 py-1.5 flex items-center gap-2 shadow-inner relative ${showSuggestions && recommendations.length > 0 ? 'z-20' : ''}`}
+                            style={{ backgroundColor: getLayoutColor('toolbar-search-bg', '#EAEAF3') }}
+                        >
+                            <Icon icon="lucide:search" className="text-[#575C9C] w-4 h-4 opacity-70" style={{ color: getLayoutColor('search-text-v1', '#575C9C') }} />
+                            <input
+                                type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
+                                placeholder="Quick Search..."
+                                className="bg-transparent text-[#575C9C] placeholder-[#575C9C]/70 text-[12px] outline-none w-full font-medium"
+                                value={localSearchQuery}
+                                style={{ color: getLayoutColor('search-text-v1', '#575C9C') }}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setLocalSearchQuery(val);
+                                    setShowSuggestions(true);
+                                    if (val.length >= 1) {
+                                        const results = [];
+                                        const lowerQuery = val.toLowerCase();
+                                        pages.forEach((page, index) => {
+                                            const text = (page.html || page.content || '').replace(/<[^>]*>/g, ' ');
+                                            const words = text.split(/\s+/);
+                                            const pageMatches = new Set();
+                                            words.forEach(word => {
+                                                const cleanWord = word.replace(/[^a-zA-Z0-9]/g, '');
+                                                if (cleanWord.length > 2 && cleanWord.toLowerCase().startsWith(lowerQuery)) {
+                                                    pageMatches.add(cleanWord);
+                                                }
+                                            });
+                                            pageMatches.forEach(word => {
+                                                results.push({ word, pageNumber: index + 1 });
+                                            });
                                         });
-                                        pageMatches.forEach(word => {
-                                            results.push({ word, pageNumber: index + 1 });
-                                        });
-                                    });
-                                    setRecommendations(results.slice(0, 6));
-                                } else {
-                                    setRecommendations([]);
-                                }
-                            }}
-                            onFocus={() => { if (recommendations.length > 0) setShowSuggestions(true); }}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                    setSearchQuery(localSearchQuery);
-                                    handleQuickSearch(localSearchQuery);
-                                    setRecommendations([]);
-                                    setShowSuggestions(false);
-                                }
-                            }}
-                        />
+                                        setRecommendations(results.slice(0, 6));
+                                    } else {
+                                        setRecommendations([]);
+                                    }
+                                }}
+                                onFocus={() => { if (recommendations.length > 0) setShowSuggestions(true); }}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                        setSearchQuery(localSearchQuery);
+                                        handleQuickSearch(localSearchQuery);
+                                        setRecommendations([]);
+                                        setShowSuggestions(false);
+                                    }
+                                }}
+                            />
 
-                        {/* Dropdown */}
-                        <AnimatePresence>
-                            {showSuggestions && recommendations.length > 0 && (
-                                <motion.div
-                                    initial={{ opacity: 0, y: -5 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    exit={{ opacity: 0, y: -5 }}
-                                    className="absolute top-full left-0 right-0 mt-1 bg-white/95 backdrop-blur-md rounded-md shadow-2xl border border-gray-100 z-[100] overflow-hidden"
-                                >
-                                    <div className="flex flex-col py-1.5">
-                                        {recommendations.map((rec, idx) => (
-                                            <button
-                                                key={idx}
-                                                className="flex items-center justify-between px-4 py-2 hover:bg-[#575C9C]/5 transition-colors text-[#575C9C]"
-                                                onClick={() => {
-                                                    onPageClick(rec.pageNumber - 1);
-                                                    setRecommendations([]);
-                                                    setShowSuggestions(false);
-                                                    setLocalSearchQuery(rec.word);
-                                                }}
-                                            >
-                                                <span className="text-[13px] font-semibold">{rec.word}</span>
-                                                <span className="text-[11px] opacity-60 font-bold">{rec.pageNumber.toString().padStart(2, '0')}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-                                </motion.div>
-                            )}
-                        </AnimatePresence>
-                    </div>
+                            {/* Dropdown */}
+                            <AnimatePresence>
+                                {showSuggestions && recommendations.length > 0 && (
+                                    <motion.div
+                                        initial={{ opacity: 0, y: -5 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, y: -5 }}
+                                        className="absolute top-full left-0 right-0 mt-1 bg-white/95 backdrop-blur-md rounded-md shadow-2xl border border-gray-100 z-[100] overflow-hidden"
+                                    >
+                                        <div className="flex flex-col py-1.5">
+                                            {recommendations.map((rec, idx) => (
+                                                <button
+                                                    key={idx}
+                                                    className="flex items-center justify-between px-4 py-2 hover:bg-[#575C9C]/5 transition-colors text-[#575C9C]"
+                                                    onClick={() => {
+                                                        onPageClick(rec.pageNumber - 1);
+                                                        setRecommendations([]);
+                                                        setShowSuggestions(false);
+                                                        setLocalSearchQuery(rec.word);
+                                                    }}
+                                                >
+                                                    <span className="text-[13px] font-semibold">{rec.word}</span>
+                                                    <span className="text-[11px] opacity-60 font-bold">{rec.pageNumber.toString().padStart(2, '0')}</span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+                        </div>
+                    ) : <div className="flex-1" />}
 
                     <button onClick={(e) => { 
                         e.stopPropagation(); 
@@ -459,39 +479,68 @@ const MobileLayout4 = (props) => {
                                     animate={{ opacity: 1 }}
                                     exit={{ opacity: 0 }}
                                     transition={{ duration: 0.2 }}
-                                    className="absolute right-4 top-1/2 -translate-y-1/2 z-[160] w-[10%] max-w-[40px] flex flex-col items-center justify-center gap-7 py-7 shadow-2xl rounded-lg"
+                                    className="absolute right-4 top-1/2 -translate-y-1/2 z-[160] w-auto min-w-[38px] max-w-[65px] flex flex-col items-center justify-center gap-4 py-4 px-1.5 shadow-2xl rounded-lg"
                                     style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555') }}
                                 >
                                     {/* Thumbnail Button with Popup (Grid Icon) */}
-                                    <div className="relative flex items-center justify-center w-full">
-                                        <button onClick={() => { setShowLocalThumbnails(true); setShowMoreMenu(false); setShowBookmarkOptions(false); setShowNotesOptions(false); setTocSearchQuery(''); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
-                                            <Icon icon="ph:squares-four-fill" className="w-[18px] h-[18px]" />
-                                        </button>
-                                    </div>
-                                    <button onClick={() => { setShowLocalTOC(true); setShowMoreMenu(false); setShowBookmarkOptions(false); setShowNotesOptions(false); setTocSearchQuery(''); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
-                                        <Icon icon="fluent:text-bullet-list-24-filled" className="w-[17px] h-[17px]" />
-                                    </button>
-
-
+                                    {(settings?.navigation?.pageThumbnails !== false) && (
+                                        <div className="relative flex flex-col items-center justify-center w-full">
+                                            <button onClick={() => { setShowLocalThumbnails(true); setShowMoreMenu(false); setShowBookmarkOptions(false); setShowNotesOptions(false); setTocSearchQuery(''); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                                <Icon icon="ph:squares-four-fill" className="w-[18px] h-[18px]" />
+                                            </button>
+                                            {addTextBelowIcons && <span className="text-[7.5px] text-white font-medium leading-none mt-0.5 text-center" style={{ fontFamily: textFont }}>Thumbnails</span>}
+                                        </div>
+                                    )}
+                                    {(settings?.navigation?.tableOfContents !== false) && (
+                                        <div className="flex flex-col items-center justify-center">
+                                            <button onClick={() => { setShowLocalTOC(true); setShowMoreMenu(false); setShowBookmarkOptions(false); setShowNotesOptions(false); setTocSearchQuery(''); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                                <Icon icon="fluent:text-bullet-list-24-filled" className="w-[17px] h-[17px]" />
+                                            </button>
+                                            {addTextBelowIcons && <span className="text-[7.5px] text-white font-medium leading-none mt-0.5 text-center" style={{ fontFamily: textFont }}>TOC</span>}
+                                        </div>
+                                    )}
 
                                     {/* Gallery Button */}
-                                    <button onClick={() => { if (props.setShowGalleryPopup) props.setShowGalleryPopup(true); setShowMoreMenu(false); setShowBookmarkOptions(false); setShowNotesOptions(false); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
-                                        <Icon icon="clarity:image-gallery-solid" className="w-[18px] h-[18px]" />
-                                    </button>
-                                    {(settings?.media?.backgroundAudio ?? true) && (
-                                        <button onClick={() => { setShowSoundPopup(true); setShowBookmarkOptions(false); setShowNotesOptions(false); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
-                                            <Icon icon="solar:music-notes-bold" className="w-[18px] h-[18px]" />
-                                        </button>
+                                    {(settings?.interaction?.gallery !== false) && (
+                                        <div className="flex flex-col items-center justify-center">
+                                            <button onClick={() => { if (props.setShowGalleryPopup) props.setShowGalleryPopup(true); setShowMoreMenu(false); setShowBookmarkOptions(false); setShowNotesOptions(false); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                                <Icon icon="clarity:image-gallery-solid" className="w-[18px] h-[18px]" />
+                                            </button>
+                                            {addTextBelowIcons && <span className="text-[7.5px] text-white font-medium leading-none mt-0.5 text-center" style={{ fontFamily: textFont }}>Gallery</span>}
+                                        </div>
                                     )}
-                                    <button onClick={() => { handleShare(); setShowMoreMenu(false); setShowBookmarkOptions(false); setShowNotesOptions(false); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
-                                        <Icon icon="mage:share-fill" className="w-[17px] h-[17px]" />
-                                    </button>
-                                    <button onClick={() => { handleDownload(); setShowMoreMenu(false); setShowBookmarkOptions(false); setShowNotesOptions(false); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
-                                        <Icon icon="meteor-icons:download" className="w-[17px] h-[17px]" />
-                                    </button>
-                                    <button onClick={() => { handleFullScreen(); setShowMoreMenu(false); setShowBookmarkOptions(false); setShowNotesOptions(false); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
-                                        <Icon icon="lucide:fullscreen" className="w-[17px] h-[17px]" />
-                                    </button>
+                                    {showSound && (
+                                        <div className="flex flex-col items-center justify-center">
+                                            <button onClick={() => { setShowSoundPopup(true); setShowBookmarkOptions(false); setShowNotesOptions(false); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                                <Icon icon="solar:music-notes-bold" className="w-[18px] h-[18px]" />
+                                            </button>
+                                            {addTextBelowIcons && <span className="text-[7.5px] text-white font-medium leading-none mt-0.5 text-center" style={{ fontFamily: textFont }}>Sound</span>}
+                                        </div>
+                                    )}
+                                    {(settings?.shareExport?.share !== false) && (
+                                        <div className="flex flex-col items-center justify-center">
+                                            <button onClick={() => { handleShare(); setShowMoreMenu(false); setShowBookmarkOptions(false); setShowNotesOptions(false); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                                <Icon icon="mage:share-fill" className="w-[17px] h-[17px]" />
+                                            </button>
+                                            {addTextBelowIcons && <span className="text-[7.5px] text-white font-medium leading-none mt-0.5 text-center" style={{ fontFamily: textFont }}>Share</span>}
+                                        </div>
+                                    )}
+                                    {(settings?.shareExport?.download !== false) && (
+                                        <div className="flex flex-col items-center justify-center">
+                                            <button onClick={() => { handleDownload(); setShowMoreMenu(false); setShowBookmarkOptions(false); setShowNotesOptions(false); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                                <Icon icon="meteor-icons:download" className="w-[17px] h-[17px]" />
+                                            </button>
+                                            {addTextBelowIcons && <span className="text-[7.5px] text-white font-medium leading-none mt-0.5 text-center" style={{ fontFamily: textFont }}>Download</span>}
+                                        </div>
+                                    )}
+                                    {showFullscreen && (
+                                        <div className="flex flex-col items-center justify-center">
+                                            <button onClick={() => { handleFullScreen(); setShowMoreMenu(false); setShowBookmarkOptions(false); setShowNotesOptions(false); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                                <Icon icon="lucide:fullscreen" className="w-[17px] h-[17px]" />
+                                            </button>
+                                            {addTextBelowIcons && <span className="text-[7.5px] text-white font-medium leading-none mt-0.5 text-center" style={{ fontFamily: textFont }}>Fullscreen</span>}
+                                        </div>
+                                    )}
                                 </motion.div>
                             </>
                         )}
@@ -845,21 +894,25 @@ const MobileLayout4 = (props) => {
                     </AnimatePresence>
 
                     {/* Navigation Arrows inside the main container */}
-                    <button
-                        className="absolute left-[2%] top-1/2 -translate-y-1/2 z-20 flex items-center justify-center p-1 active:scale-90 transition-transform"
-                        style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
-                        onClick={() => bookRef.current?.pageFlip()?.flipPrev()}
-                    >
-                        <Icon icon="ph:caret-left-light" strokeWidth="4" className="w-8 h-8 opacity-70" />
-                    </button>
+                    {showNextPrev && (
+                        <>
+                            <button
+                                className="absolute left-[2%] top-1/2 -translate-y-1/2 z-20 flex items-center justify-center p-1 active:scale-90 transition-transform"
+                                style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
+                                onClick={() => bookRef.current?.pageFlip()?.flipPrev()}
+                            >
+                                <Icon icon="ph:caret-left-light" strokeWidth="4" className="w-8 h-8 opacity-70" />
+                            </button>
 
-                    <button
-                        className="absolute right-[2%] top-1/2 -translate-y-1/2 z-20 flex items-center justify-center p-1 active:scale-90 transition-transform"
-                        style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
-                        onClick={() => bookRef.current?.pageFlip()?.flipNext()}
-                    >
-                        <Icon icon="ph:caret-right-light" strokeWidth="4" className="w-8 h-8 opacity-70" />
-                    </button>
+                            <button
+                                className="absolute right-[2%] top-1/2 -translate-y-1/2 z-20 flex items-center justify-center p-1 active:scale-90 transition-transform"
+                                style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
+                                onClick={() => bookRef.current?.pageFlip()?.flipNext()}
+                            >
+                                <Icon icon="ph:caret-right-light" strokeWidth="4" className="w-8 h-8 opacity-70" />
+                            </button>
+                        </>
+                    )}
 
                     {/* Flipbook Canvas */}
                     <div className="flex-1 flex items-center justify-center px-10 relative overflow-hidden">
@@ -873,45 +926,55 @@ const MobileLayout4 = (props) => {
                 <footer className="z-50 shrink-0 flex flex-col pt-2 pb-8 relative" style={{ backgroundColor: getLayoutColor('bottom-toolbar-bg', getLayoutColor('toolbar-bg', '#555555')) }}>
 
                     {/* Top row: Page indicator pills (right-aligned) */}
-                    <div className="flex items-center justify-end px-4 mb-2 gap-1.5">
-                        <div className="flex items-center gap-1 px-2 py-0.5 rounded-sm bg-white/15 backdrop-blur-sm">
-                            <span className="text-white/80 text-[9px] font-bold tabular-nums">
-                                {Math.round(progressPercentage)}%
-                            </span>
+                    {showPageQuickAccess && (
+                        <div className="flex items-center justify-end px-4 mb-2 gap-1.5">
+                            <div className="flex items-center gap-1 px-2 py-0.5 rounded-sm bg-white/15 backdrop-blur-sm">
+                                <span className="text-white/80 text-[9px] font-bold tabular-nums">
+                                    {Math.round(progressPercentage)}%
+                                </span>
+                            </div>
+                            <div className="flex items-center gap-1 px-2 py-0.5 rounded-sm bg-white/15 backdrop-blur-sm">
+                                <span className="text-white/80 text-[9px] font-bold tabular-nums">
+                                    {currentPage + 1}&nbsp;/&nbsp;{pages.length}
+                                </span>
+                            </div>
                         </div>
-                        <div className="flex items-center gap-1 px-2 py-0.5 rounded-sm bg-white/15 backdrop-blur-sm">
-                            <span className="text-white/80 text-[9px] font-bold tabular-nums">
-                                {currentPage + 1}&nbsp;/&nbsp;{pages.length}
-                            </span>
-                        </div>
-                    </div>
+                    )}
 
                     {/* Bottom row: Playback & Scrub Bar */}
                     <div className="flex items-center px-6 gap-4 w-full">
                         {/* Media Controls */}
                         <div className="flex items-center gap-4">
-                            <button onClick={() => onPageClick(0)} className="active:scale-90 transition-transform" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
-                                <Icon icon="lucide:skip-back" strokeWidth="2" className="w-4 h-4" />
-                            </button>
-                            <button onClick={() => setIsPlaying(!isAutoFlipping)} className="active:scale-90 transition-transform" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
-                                <Icon icon={isAutoFlipping ? "ph:pause-fill" : "ph:play-fill"} className="w-5 h-5" />
-                            </button>
-                            <button onClick={() => onPageClick(pages.length - 1)} className="active:scale-90 transition-transform" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
-                                <Icon icon="lucide:skip-forward" strokeWidth="2" className="w-4 h-4" />
-                            </button>
+                            {showFirstLast && (
+                                <button onClick={() => onPageClick(0)} className="active:scale-90 transition-transform" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                    <Icon icon="lucide:skip-back" strokeWidth="2" className="w-4 h-4" />
+                                </button>
+                            )}
+                            {showAutoFlip && (
+                                <button onClick={() => setIsPlaying(!isAutoFlipping)} className="active:scale-90 transition-transform" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                    <Icon icon={isAutoFlipping ? "ph:pause-fill" : "ph:play-fill"} className="w-5 h-5" />
+                                </button>
+                            )}
+                            {showFirstLast && (
+                                <button onClick={() => onPageClick(pages.length - 1)} className="active:scale-90 transition-transform" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                    <Icon icon="lucide:skip-forward" strokeWidth="2" className="w-4 h-4" />
+                                </button>
+                            )}
                         </div>
 
                         {/* Scrub Bar */}
-                        <div className="flex-1 flex items-center shrink-0">
-                            <div ref={progressRef} className="h-1.5 w-full rounded-full cursor-pointer relative overflow-hidden"
-                                style={{ backgroundColor: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', '0.2') }}
-                                onClick={handleProgressClick}>
-                                <div
-                                    className="absolute left-0 top-0 h-full transition-all duration-300 rounded-full"
-                                    style={{ width: `${Math.max(1, progressPercentage)}%`, backgroundColor: "transparent" }}
-                                />
+                        {showPageQuickAccess && (
+                            <div className="flex-1 flex items-center shrink-0">
+                                <div ref={progressRef} className="h-1.5 w-full rounded-full cursor-pointer relative overflow-hidden"
+                                    style={{ backgroundColor: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', '0.2') }}
+                                    onClick={handleProgressClick}>
+                                    <div
+                                        className="absolute left-0 top-0 h-full transition-all duration-300 rounded-full"
+                                        style={{ width: `${Math.max(1, progressPercentage)}%`, backgroundColor: "transparent" }}
+                                    />
+                                </div>
                             </div>
-                        </div>
+                        )}
                     </div>
                 </footer>
             </div>

@@ -346,39 +346,42 @@ const ImageCropModal = ({
   const previewWidth = image ? image.naturalWidth * baseScale * zoom : 0;
   const previewHeight = image ? image.naturalHeight * baseScale * zoom : 0;
 
+  const zoomPct = Math.max(0, Math.min(100, ((zoom - 0.5) / 2.5) * 100));
+
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-xs p-[1vw] animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/55 backdrop-blur-xs p-[1vw] animate-in fade-in duration-200">
       <div 
-        className="bg-white rounded-[1vw] shadow-2xl border border-gray-100 flex flex-col overflow-hidden max-w-[95vw] max-h-[95vh]"
-        style={{ width: `${Math.max(cropBoxWidth + 48, 520)}px` }}
+        className="bg-white rounded-[0.85vw] shadow-2xl border border-gray-200/80 flex flex-col overflow-hidden max-w-[95vw] max-h-[95vh]"
+        style={{ width: `${Math.max(cropBoxWidth + 64, 540)}px` }}
       >
         {/* Modal Header */}
-        <div className="flex items-center justify-between px-[1.2vw] py-[0.8vw] border-b border-gray-100">
-          <div className="flex items-center gap-[0.5vw]">
-            <div className="w-[1.8vw] h-[1.8vw] rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <Icon icon={isAvatar ? 'solar:user-bold' : 'solar:gallery-wide-bold'} className="w-[1.1vw] h-[1.1vw]" />
+        <div className="flex items-center justify-between px-[1.4vw] py-[0.9vw] border-b border-gray-100 bg-white">
+          <div className="flex items-center gap-[0.65vw]">
+            <div className="w-[2.1vw] h-[2.1vw] min-w-[32px] min-h-[32px] rounded-[0.5vw] bg-[#fff1ed] text-[#ea543a] flex items-center justify-center shrink-0">
+              <Icon icon={isAvatar ? 'solar:user-bold' : 'solar:gallery-wide-bold'} className="w-[1.15vw] h-[1.15vw]" />
             </div>
             <div>
-              <h3 className="text-[1vw] font-bold text-gray-900 leading-tight">
+              <h3 className="text-[1.05vw] font-semibold text-gray-900 leading-tight tracking-tight">
                 {title || (isAvatar ? 'Crop Profile Avatar' : 'Crop Banner Image')}
               </h3>
-              <p className="text-[0.7vw] text-gray-400 mt-[0.1vw]">
+              <p className="text-[0.74vw] text-gray-400 mt-[0.12vw]">
                 Drag to reposition or use zoom controls to frame your {isAvatar ? 'avatar' : 'banner'}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-[0.35vw] text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-full transition-colors cursor-pointer"
+            className="w-[1.8vw] h-[1.8vw] flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-[0.45vw] transition-colors cursor-pointer"
+            title="Close"
           >
-            <X className="w-[1.2vw] h-[1.2vw]" />
+            <X className="w-[1.15vw] h-[1.15vw]" />
           </button>
         </div>
 
         {/* Crop Stage Area with balanced top and bottom breathing room */}
         <div 
           ref={stageRef}
-          className={`relative bg-[#18191c] flex items-center justify-center select-none overflow-hidden ${
+          className={`relative bg-[#111317] flex items-center justify-center select-none overflow-hidden ${
             isAvatar ? 'p-[2vw]' : 'py-7 sm:py-[1.6vw] px-6 sm:px-[1.5vw]'
           }`}
           style={{ minHeight: `${cropBoxHeight + (isAvatar ? 60 : 56)}px` }}
@@ -387,7 +390,7 @@ const ImageCropModal = ({
           <div
             ref={containerRef}
             onMouseDown={handleMouseDown}
-            className={`relative overflow-hidden cursor-grab active:cursor-grabbing border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.65)] ${
+            className={`relative overflow-hidden cursor-grab active:cursor-grabbing border-2 border-white/90 shadow-[0_0_0_9999px_rgba(17,19,23,0.72)] ${
               isAvatar ? 'rounded-full' : 'rounded-[0.6vw]'
             }`}
             style={{
@@ -399,7 +402,7 @@ const ImageCropModal = ({
             {/* Loading state indicator */}
             {isLoadingImage && (
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/50 z-20 text-white/90 gap-[0.5vw]">
-                <Icon icon="line-md:loading-loop" className="w-[2vw] h-[2vw] text-emerald-400" />
+                <Icon icon="line-md:loading-loop" className="w-[2vw] h-[2vw] text-[#ea543a]" />
                 <span className="text-[0.75vw] font-medium tracking-wide">Loading image...</span>
               </div>
             )}
@@ -444,45 +447,50 @@ const ImageCropModal = ({
         </div>
 
         {/* Toolbar & Controls */}
-        <div className="px-[1.5vw] py-[0.9vw] bg-gray-50/70 border-t border-gray-100 flex items-center justify-between gap-[1.5vw]">
+        <div className="px-[1.4vw] py-[0.85vw] bg-gray-50/80 border-t border-gray-100 flex items-center justify-between gap-[1.2vw]">
           {/* Zoom Controls */}
-          <div className="flex items-center gap-[0.6vw] flex-1">
+          <div className="flex items-center gap-[0.55vw] flex-1">
             <button
               type="button"
               onClick={() => setZoom((prev) => Math.max(prev - 0.1, 0.5))}
-              className="p-[0.35vw] text-gray-500 hover:text-gray-800 hover:bg-white rounded-md transition-all shadow-2xs border border-gray-200"
+              className="p-[0.35vw] text-gray-500 hover:text-gray-900 bg-white hover:border-gray-300 rounded-[0.4vw] transition-all shadow-2xs border border-gray-200 cursor-pointer"
               title="Zoom out"
             >
-              <ZoomOut className="w-[1vw] h-[1vw]" />
+              <ZoomOut className="w-[0.95vw] h-[0.95vw]" />
             </button>
-            <input
-              type="range"
-              min="0.5"
-              max="3"
-              step="0.05"
-              value={zoom}
-              onChange={(e) => setZoom(parseFloat(e.target.value))}
-              className="flex-1 accent-emerald-600 h-[0.3vw] bg-gray-200 rounded-lg cursor-pointer"
-            />
+            <div className="flex-1 relative flex items-center">
+              <input
+                type="range"
+                min="0.5"
+                max="3"
+                step="0.05"
+                value={zoom}
+                onChange={(e) => setZoom(parseFloat(e.target.value))}
+                className="crop-accent-slider w-full h-[0.28vw] min-h-[4px] appearance-none cursor-pointer rounded-full outline-none"
+                style={{
+                  background: `linear-gradient(to right, #ea543a 0%, #ea543a ${zoomPct}%, #E5E7EB ${zoomPct}%, #E5E7EB 100%)`
+                }}
+              />
+            </div>
             <button
               type="button"
               onClick={() => setZoom((prev) => Math.min(prev + 0.1, 3))}
-              className="p-[0.35vw] text-gray-500 hover:text-gray-800 hover:bg-white rounded-md transition-all shadow-2xs border border-gray-200"
+              className="p-[0.35vw] text-gray-500 hover:text-gray-900 bg-white hover:border-gray-300 rounded-[0.4vw] transition-all shadow-2xs border border-gray-200 cursor-pointer"
               title="Zoom in"
             >
-              <ZoomIn className="w-[1vw] h-[1vw]" />
+              <ZoomIn className="w-[0.95vw] h-[0.95vw]" />
             </button>
-            <span className="text-[0.72vw] font-medium text-gray-500 min-w-[2.5vw] text-right">
+            <div className="px-[0.5vw] py-[0.2vw] bg-white border border-gray-200 rounded-[0.4vw] shadow-2xs text-[0.74vw] font-semibold text-gray-700 min-w-[3.1vw] text-center">
               {Math.round(zoom * 100)}%
-            </span>
+            </div>
           </div>
 
           {/* Quick Tool buttons: Rotate & Reset */}
-          <div className="flex items-center gap-[0.5vw]">
+          <div className="flex items-center gap-[0.45vw] shrink-0">
             <button
               type="button"
               onClick={handleRotate}
-              className="flex items-center gap-[0.3vw] px-[0.6vw] py-[0.4vw] text-[0.75vw] font-medium text-gray-600 bg-white border border-gray-200 rounded-[0.4vw] hover:bg-gray-100 transition-colors cursor-pointer shadow-2xs"
+              className="flex items-center gap-[0.3vw] px-[0.65vw] py-[0.38vw] text-[0.76vw] font-medium text-gray-700 bg-white border border-gray-200 rounded-[0.4vw] hover:border-gray-300 hover:bg-gray-50 transition-colors cursor-pointer shadow-2xs"
               title="Rotate 90 degrees"
             >
               <RotateCw className="w-[0.9vw] h-[0.9vw]" />
@@ -491,7 +499,7 @@ const ImageCropModal = ({
             <button
               type="button"
               onClick={handleReset}
-              className="flex items-center gap-[0.3vw] px-[0.6vw] py-[0.4vw] text-[0.75vw] font-medium text-gray-600 bg-white border border-gray-200 rounded-[0.4vw] hover:bg-gray-100 transition-colors cursor-pointer shadow-2xs"
+              className="flex items-center gap-[0.3vw] px-[0.65vw] py-[0.38vw] text-[0.76vw] font-medium text-gray-700 bg-white border border-gray-200 rounded-[0.4vw] hover:border-gray-300 hover:bg-gray-50 transition-colors cursor-pointer shadow-2xs"
               title="Reset position and zoom"
             >
               <RefreshCw className="w-[0.9vw] h-[0.9vw]" />
@@ -501,12 +509,12 @@ const ImageCropModal = ({
         </div>
 
         {/* Modal Footer Actions */}
-        <div className="px-[1.5vw] py-[0.9vw] bg-white border-t border-gray-100 flex items-center justify-end gap-[0.8vw]">
+        <div className="px-[1.4vw] py-[0.85vw] bg-white border-t border-gray-100 flex items-center justify-end gap-[0.65vw]">
           <button
             type="button"
             onClick={onClose}
             disabled={isExporting}
-            className="px-[1.1vw] py-[0.5vw] border border-gray-300 rounded-[0.5vw] text-[0.82vw] font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors cursor-pointer disabled:opacity-50"
+            className="px-[1.1vw] py-[0.46vw] border border-gray-300 rounded-[0.45vw] text-[0.8vw] font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors cursor-pointer disabled:opacity-50"
           >
             Cancel
           </button>
@@ -514,7 +522,7 @@ const ImageCropModal = ({
             type="button"
             onClick={handleApplyCrop}
             disabled={isExporting || !image}
-            className="flex items-center gap-[0.4vw] px-[1.2vw] py-[0.5vw] bg-emerald-600 hover:bg-emerald-700 text-white rounded-[0.5vw] text-[0.82vw] font-medium transition-colors shadow-sm cursor-pointer disabled:opacity-50"
+            className="flex items-center gap-[0.4vw] px-[1.2vw] py-[0.46vw] bg-[#ea543a] hover:bg-[#d43d24] text-white rounded-[0.45vw] text-[0.8vw] font-semibold transition-colors shadow-xs cursor-pointer disabled:opacity-50"
           >
             {isExporting ? (
               <Icon icon="line-md:loading-loop" className="w-[1vw] h-[1vw]" />
@@ -524,6 +532,37 @@ const ImageCropModal = ({
             <span>{isExporting ? 'Applying...' : 'Apply Crop'}</span>
           </button>
         </div>
+
+        <style>{`
+          .crop-accent-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 0.9vw;
+            height: 0.9vw;
+            min-width: 14px;
+            min-height: 14px;
+            border-radius: 9999px;
+            background: #ffffff;
+            border: 2px solid #ea543a;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.18);
+            cursor: pointer;
+            transition: transform 0.12s ease;
+          }
+          .crop-accent-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.12);
+          }
+          .crop-accent-slider::-moz-range-thumb {
+            width: 0.9vw;
+            height: 0.9vw;
+            min-width: 14px;
+            min-height: 14px;
+            border-radius: 9999px;
+            background: #ffffff;
+            border: 2px solid #ea543a;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.18);
+            cursor: pointer;
+          }
+        `}</style>
       </div>
     </div>
   );

@@ -33,15 +33,15 @@ export default function AuthModal() {
 
   return (
     <div
-      className={`fixed inset-0 z-[9999] flex items-center justify-center p-[1vw] cursor-pointer select-none transition-all duration-300 animate-in fade-in ${
-        isOnboardMode ? 'bg-black/45 backdrop-blur-[6px]' : 'bg-black/50 backdrop-blur-[0.1px]'
+      className={`fixed inset-0 z-[9999] flex items-center justify-center p-[1vw] select-none transition-all duration-300 animate-in fade-in ${
+        isOnboardMode ? 'bg-black/45 backdrop-blur-[6px] cursor-default' : 'bg-black/50 backdrop-blur-[0.1px] cursor-pointer'
       }`}
-      onClick={closeAuthModal}
+      onClick={isOnboardMode ? undefined : closeAuthModal}
     >
       {isOnboardMode ? (
-        /* Seamless Onboard Modal (no video, clean card in center) */
+        /* Seamless Onboard Modal (no outside click close, clean card in center) */
         <div
-          className="relative max-h-[95vh] w-auto flex items-center justify-center cursor-default select-text"
+          className="relative max-h-[95vh] w-full max-w-[60vw] flex items-center justify-center cursor-default select-text"
           onClick={(e) => e.stopPropagation()}
         >
           <OnboardModalContent onClose={closeAuthModal} />

@@ -102,7 +102,7 @@ const EditorNavbar = ({
   };
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
-  const [unreadNotifCount, setUnreadNotifCount] = useState(2);
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isPublishMenuOpen, setIsPublishMenuOpen] = useState(false);
   const [isSaveMenuOpen, setIsSaveMenuOpen] = useState(false);
@@ -792,6 +792,7 @@ const EditorNavbar = ({
       {/* Render Notification Drawer */}
       <NotificationDrawer
         isOpen={isNotificationOpen}
+        onOpen={() => setIsNotificationOpen(true)}
         onClose={() => setIsNotificationOpen(false)}
         onUnreadCountChange={setUnreadNotifCount}
       />

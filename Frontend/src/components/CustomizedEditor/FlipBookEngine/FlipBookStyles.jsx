@@ -291,26 +291,45 @@ export default function FlipBookStyles({ cornerRadius = '0px' }) {
                 display: none !important;
             }
 
-            .fbe-wrapper[data-single-page="true"][data-mobile-shadow="left"] .fbe-react-page,
-            .fbe-wrapper[data-single-page="true"][data-mobile-shadow="left"] .fbe-page {
-                border-radius: 0 ${cornerRadius} ${cornerRadius} 0 !important;
+            /* Single-page mode (mobile): corners match cornerRadius evenly */
+            .fbe-wrapper[data-single-page="true"] .fbe-react-page,
+            .fbe-wrapper[data-single-page="true"] .fbe-page {
+                border-radius: ${cornerRadius} !important;
             }
-            .fbe-wrapper[data-single-page="true"][data-mobile-shadow="left"] .fbe-react-page::after,
-            .fbe-wrapper[data-single-page="true"][data-mobile-shadow="left"] .fbe-page::after {
+            .fbe-wrapper[data-single-page="true"] .fbe-react-page::after,
+            .fbe-wrapper[data-single-page="true"] .fbe-page::after,
+            .fbe-wrapper[data-single-page="true"] .fbe-inner::after,
+            .fbe-wrapper[data-single-page="true"] .fbe-overlay-spine-shadow {
+                display: none !important;
+            }
+            /* Enhance spine shading based on flipping direction / cover in single page mobile */
+            .fbe-wrapper[data-single-page="true"]:not([data-mobile-shadow="right"]) .fbe-inner::before {
+                content: '' !important;
+                position: absolute !important;
+                top: 0 !important;
+                bottom: 0 !important;
                 left: 0 !important;
                 right: auto !important;
-                background: linear-gradient(to left, transparent 0%, rgba(0,0,0,0.02) 20%, rgba(0,0,0,0.06) 45%, rgba(0,0,0,0.15) 75%, rgba(0,0,0,0.4) 100%) !important;
+                width: max(14px, 3.5%) !important;
+                background: linear-gradient(to right, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.22) 15%, rgba(0,0,0,0.10) 40%, rgba(0,0,0,0.03) 75%, rgba(0,0,0,0) 100%) !important;
+                pointer-events: none !important;
+                z-index: 15 !important;
+                border-top-left-radius: inherit !important;
+                border-bottom-left-radius: inherit !important;
             }
-
-            .fbe-wrapper[data-single-page="true"][data-mobile-shadow="right"] .fbe-react-page,
-            .fbe-wrapper[data-single-page="true"][data-mobile-shadow="right"] .fbe-page {
-                border-radius: ${cornerRadius} 0 0 ${cornerRadius} !important;
-            }
-            .fbe-wrapper[data-single-page="true"][data-mobile-shadow="right"] .fbe-react-page::after,
-            .fbe-wrapper[data-single-page="true"][data-mobile-shadow="right"] .fbe-page::after {
+            .fbe-wrapper[data-single-page="true"][data-mobile-shadow="right"] .fbe-inner::before {
+                content: '' !important;
+                position: absolute !important;
+                top: 0 !important;
+                bottom: 0 !important;
                 right: 0 !important;
                 left: auto !important;
-                background: linear-gradient(to right, transparent 0%, rgba(0,0,0,0.02) 20%, rgba(0,0,0,0.06) 45%, rgba(0,0,0,0.15) 75%, rgba(0,0,0,0.4) 100%) !important;
+                width: max(14px, 3.5%) !important;
+                background: linear-gradient(to left, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.22) 15%, rgba(0,0,0,0.10) 40%, rgba(0,0,0,0.03) 75%, rgba(0,0,0,0) 100%) !important;
+                pointer-events: none !important;
+                z-index: 15 !important;
+                border-top-right-radius: inherit !important;
+                border-bottom-right-radius: inherit !important;
             }
 
             .fbe-page--first::after, .fbe-page--last::after {

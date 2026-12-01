@@ -2,14 +2,14 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Icon } from '@iconify/react';
-import { useAuth } from '../context/AuthContext';
-import { flipbookApi } from '../api';
-import customizedEditorApi from '../api/customizedEditorApi';
-import LazyPreview from '../components/MyFlipbooks/LazyPreview';
-import AnalyticsDatePicker from '../components/Analytics/AnalyticsDatePicker';
-import { getPaginationPages, formatFullDate, formatShortDate } from '../components/Analytics/analyticsUtils';
-import { exportProfessionalExcel } from '../utils/excelExportHelper';
-import { useToast } from '../components/CustomToast';
+import { useAuth } from '../../context/AuthContext';
+import { flipbookApi } from '../../api';
+import customizedEditorApi from '../../api/customizedEditorApi';
+import LazyPreview from './LazyPreview';
+import AnalyticsDatePicker from '../Analytics/AnalyticsDatePicker';
+import { getPaginationPages, formatFullDate, formatShortDate } from '../Analytics/analyticsUtils';
+import { exportProfessionalExcel } from '../../utils/excelExportHelper';
+import { useToast } from '../CustomToast';
 
 const STATUS_OPTIONS = ['All Status', 'New', 'Contacted', 'Qualified', 'Converted', 'Lost'];
 const STATUS_MENU_OPTIONS = [
@@ -958,24 +958,24 @@ export default function LeadFormAnalytics() {
         {/* Left Sidebar: Flipbooks List */}
         <aside className="w-[20vw] min-w-[270px] max-w-[360px] bg-white border-r border-slate-200/90 flex flex-col h-full shrink-0">
           {/* Search bar & Sort/Filter Button */}
-          <div className="px-[0.9vw] pt-[0.95vw] pb-[0.5vw] flex items-center gap-[0.5vw]">
+          <div className="px-[0.9vw] pt-[0.95vw] pb-[0.5vw] flex items-center gap-[0.45vw]">
             <div className="relative flex-1 flex items-center">
               <Icon
                 icon="lineicons:search-2"
-                className="absolute left-[0.75vw] w-[0.95vw] h-[0.95vw] text-[#757575] pointer-events-none"
+                className="absolute left-[0.65vw] w-[0.9vw] h-[0.9vw] text-[#F05338] pointer-events-none"
               />
               <input
                 type="text"
                 value={booksSearch}
                 onChange={(e) => setBooksSearch(e.target.value)}
                 placeholder="Search Flipbooks..."
-                className="w-full pl-[2.1vw] pr-[1.8vw] py-[0.6vw] text-[0.86vw] bg-white border border-slate-400 rounded-[0.55vw] placeholder-slate-500 focus:outline-none focus:border-[#EC5137] transition-colors"
+                className="w-full pl-[1.9vw] pr-[1.6vw] py-[0.42vw] text-[0.76vw] bg-white border border-slate-300 hover:border-slate-400 rounded-[0.45vw] text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#F05338] focus:ring-2 focus:ring-[#F05338]/10 transition-all shadow-xs"
               />
               {booksSearch && (
                 <button
                   type="button"
                   onClick={() => setBooksSearch('')}
-                  className="absolute right-[0.5vw] text-slate-400 hover:text-slate-600 cursor-pointer flex items-center justify-center p-[0.15vw]"
+                  className="absolute right-[0.45vw] text-slate-400 hover:text-slate-600 cursor-pointer flex items-center justify-center p-[0.1vw]"
                   title="Clear search"
                 >
                   <Icon icon="solar:close-circle-bold" className="w-[0.8vw] h-[0.8vw]" />
@@ -990,11 +990,11 @@ export default function LeadFormAnalytics() {
                 onKeyDown={handleSidebarSortKeyDown}
                 aria-haspopup="listbox"
                 aria-expanded={isSidebarSortOpen}
-                className={`p-[0.6vw] rounded-[0.55vw] border border-slate-400 bg-white hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-center shrink-0 ${
-                  isSidebarSortOpen ? 'border-[#EC5137] ring-2 ring-[#EC5137]/20 text-[#EC5137]' : 'text-[#444444]'
+                className={`p-[0.42vw] rounded-[0.45vw] border border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 transition-all cursor-pointer flex items-center justify-center shrink-0 shadow-xs ${
+                  isSidebarSortOpen ? 'border-[#F05338] ring-2 ring-[#F05338]/20 text-[#F05338]' : 'text-[#F05338]'
                 }`}
               >
-                <Icon icon="iconoir:sort" className="w-[1.1vw] h-[1.1vw]" />
+                <Icon icon="iconoir:sort" className="w-[0.95vw] h-[0.95vw]" />
               </button>
 
               {isSidebarSortOpen && (
@@ -1142,285 +1142,295 @@ export default function LeadFormAnalytics() {
         </aside>
 
         {/* Main Content Area */}
-        <main className="flex-1 min-w-0 overflow-y-auto p-[1.5vw] space-y-[1.2vw]">
+        <main className="flex-1 min-w-0 overflow-y-auto bg-[#FDFBF9] py-[1.2vw] px-[1.8vw] space-y-[1.1vw] text-slate-800 antialiased">
           {/* Hero Header */}
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-[0.8vw]">
             <div>
-              <h1 className="text-[1.6vw] font-semibold text-slate-900 leading-tight">
+              <h1 className="text-[1.45vw] font-semibold tracking-tight text-slate-900">
                 Lead Form Analytics
               </h1>
-              <p className="text-[0.9vw] text-slate-500 mt-[0.2vw]">
+              <p className="text-[0.76vw] text-slate-600 font-normal mt-[0.1vw]">
                 Monitor lead form engagement across all your flipbooks.
               </p>
             </div>
-            <div className="flex items-center gap-[0.65vw]">
+            <div className="flex items-center gap-[0.6vw]">
               <button
                 type="button"
                 onClick={handleRefresh}
-                className="inline-flex items-center gap-[0.4vw] px-[0.95vw] py-[0.5vw] text-[0.88vw] font-medium text-slate-700 bg-white border border-slate-200 rounded-[0.55vw] hover:bg-slate-50 hover:border-slate-300 transition-colors shadow-2xs cursor-pointer"
+                className="inline-flex items-center gap-[0.35vw] px-[0.85vw] py-[0.42vw] bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-950 border border-slate-300 rounded-[0.45vw] text-[0.74vw] font-medium shadow-xs transition-colors cursor-pointer"
               >
                 <Icon
                   icon="solar:restart-linear"
-                  className={`w-[1vw] h-[1vw] text-slate-500 ${refreshing ? 'animate-spin' : ''}`}
+                  className={`w-[0.85vw] h-[0.85vw] text-slate-600 ${refreshing ? 'animate-spin text-[#F05338]' : ''}`}
                 />
                 <span>Refresh</span>
               </button>
               <button
                 type="button"
                 onClick={handleExportCSV}
-                className="inline-flex items-center gap-[0.4vw] px-[0.95vw] py-[0.5vw] text-[0.88vw] font-medium text-slate-700 bg-white border border-slate-200 rounded-[0.55vw] hover:bg-slate-50 hover:border-slate-300 transition-colors shadow-2xs cursor-pointer"
+                className="inline-flex items-center gap-[0.35vw] px-[0.85vw] py-[0.42vw] bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-950 border border-slate-300 rounded-[0.45vw] text-[0.74vw] font-medium shadow-xs transition-colors cursor-pointer"
               >
-                <Icon icon="solar:download-minimalistic-linear" className="w-[1vw] h-[1vw] text-slate-500" />
+                <Icon icon="solar:download-minimalistic-linear" className="w-[0.85vw] h-[0.85vw] text-slate-600" />
                 <span>Download file</span>
               </button>
             </div>
           </div>
 
           {/* 5 Stat Cards */}
-          <div className="grid grid-cols-5 gap-[0.8vw]">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-[0.8vw]">
             {/* Card 1: Total Leads */}
-            <div className="bg-white rounded-[0.9vw] px-[1vw] py-[0.62vw] border border-slate-100 shadow-[1px_1px_2px_rgb(0_0_0_/_30%)] flex flex-col justify-between">
-              <div className="flex items-center justify-between">
-                <span className="text-[0.8vw] font-medium text-[#7C3AED]">Total Leads</span>
-                <div className="w-[2.2vw] h-[2.2vw] rounded-full bg-[#EDE9FE] flex items-center justify-center text-[#7C3AED] shrink-0">
-                  <Icon icon="lets-icons:view-fill" className="w-[1.3vw] h-[1.3vw]" />
+            <div className="bg-white rounded-[0.75vw] p-[0.95vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-between hover:shadow-md transition-shadow relative overflow-hidden min-h-[7.2vw]">
+              <div className="flex items-start justify-between">
+                <div>
+                  <div className="text-[1.45vw] font-semibold text-slate-950 tracking-tight leading-tight">
+                    {stats.total.toLocaleString()}
+                  </div>
+                  <div className="text-[0.74vw] text-slate-600 font-medium mt-[0.1vw]">Total Leads</div>
+                </div>
+                <div className="w-[2.4vw] h-[2.4vw] rounded-full bg-[#EDE9FE] flex items-center justify-center text-[#7C3AED] shrink-0">
+                  <Icon icon="lets-icons:view-fill" className="w-[1.4vw] h-[1.4vw]" />
                 </div>
               </div>
-              <div className="mt-[0.1vw] mb-[0.25vw]">
-                <h3 className="text-[1.75vw] font-medium text-slate-900 leading-none">
-                  {stats.total.toLocaleString()}
-                </h3>
-              </div>
-              <div className="flex items-end justify-between mt-[0.1vw]">
-                <div>
-                  <span
-                    className={`inline-flex items-center gap-[0.15vw] text-[0.78vw] font-medium ${
-                      stats.changes.total.isUp ? 'text-[#16A34A]' : 'text-[#EF4444]'
+              <div className="mt-[0.6vw] pt-[0.1vw] flex items-end justify-between">
+                <div className="space-y-[0.05vw]">
+                  <div
+                    className={`flex items-center gap-[0.15vw] text-[0.7vw] font-semibold ${
+                      stats.changes.total.isUp ? 'text-emerald-700' : 'text-rose-600'
                     }`}
                   >
                     <Icon
                       icon="carbon:growth"
-                      className={`w-[0.75vw] h-[0.75vw] ${!stats.changes.total.isUp ? 'rotate-180' : ''}`}
+                      className={`w-[0.75vw] h-[0.75vw] ${stats.changes.total.isUp ? 'text-emerald-600' : 'text-rose-600 rotate-180'}`}
                     />
                     <span>{stats.changes.total.formatted}</span>
-                  </span>
-                  <p className="text-[0.78vw] text-slate-400 mt-[0.02vw] whitespace-nowrap">{stats.periodLabel}</p>
+                  </div>
+                  <div className="text-[0.64vw] text-slate-500 font-normal whitespace-nowrap">{stats.periodLabel}</div>
                 </div>
-                <svg className="w-[5.8vw] h-[2.2vw] overflow-visible" viewBox="0 0 100 45" fill="none">
-                  <path d={stats.sparklines.total.areaD} fill="url(#gradPurpleExact)" />
-                  <path
-                    d={stats.sparklines.total.pathD}
-                    stroke="#7C3AED"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    fill="none"
-                  />
-                  <defs>
-                    <linearGradient id="gradPurpleExact" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#7C3AED" stopOpacity="0.25" />
-                      <stop offset="100%" stopColor="#7C3AED" stopOpacity="0.0" />
-                    </linearGradient>
-                  </defs>
-                </svg>
+                <div className="w-[4.2vw] h-[2vw] overflow-hidden">
+                  <svg className="w-full h-full opacity-60 overflow-visible" viewBox="0 0 100 45" fill="none">
+                    <path d={stats.sparklines.total.areaD} fill="url(#gradPurpleExact)" />
+                    <path
+                      d={stats.sparklines.total.pathD}
+                      stroke="#7C3AED"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      fill="none"
+                    />
+                    <defs>
+                      <linearGradient id="gradPurpleExact" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#7C3AED" stopOpacity="0.25" />
+                        <stop offset="100%" stopColor="#7C3AED" stopOpacity="0.0" />
+                      </linearGradient>
+                    </defs>
+                  </svg>
+                </div>
               </div>
             </div>
 
             {/* Card 2: New */}
-            <div className="bg-white rounded-[0.9vw] px-[1vw] py-[0.62vw] border border-slate-100 shadow-[1px_1px_2px_rgb(0_0_0_/_30%)] flex flex-col justify-between">
-              <div className="flex items-center justify-between">
-                <span className="text-[0.8vw] font-medium text-[#EF4444]">New</span>
-                <div className="w-[2.2vw] h-[2.2vw] rounded-full bg-[#FEE2E2] flex items-center justify-center text-[#EF4444] shrink-0">
-                  <Icon icon="fluent:form-sparkle-20-filled" className="w-[1.3vw] h-[1.3vw]" />
+            <div className="bg-white rounded-[0.75vw] p-[0.95vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-between hover:shadow-md transition-shadow relative overflow-hidden min-h-[7.2vw]">
+              <div className="flex items-start justify-between">
+                <div>
+                  <div className="text-[1.45vw] font-semibold text-slate-950 tracking-tight leading-tight">
+                    {stats.newCount.toLocaleString()}
+                  </div>
+                  <div className="text-[0.74vw] text-slate-600 font-medium mt-[0.1vw]">New</div>
+                </div>
+                <div className="w-[2.4vw] h-[2.4vw] rounded-full bg-[#FEE2E2] flex items-center justify-center text-[#EF4444] shrink-0">
+                  <Icon icon="fluent:form-sparkle-20-filled" className="w-[1.4vw] h-[1.4vw]" />
                 </div>
               </div>
-              <div className="mt-[0.1vw] mb-[0.25vw]">
-                <h3 className="text-[1.75vw] font-medium text-slate-900 leading-none">
-                  {stats.newCount.toLocaleString()}
-                </h3>
-              </div>
-              <div className="flex items-end justify-between mt-[0.1vw]">
-                <div>
-                  <span
-                    className={`inline-flex items-center gap-[0.15vw] text-[0.78vw] font-medium ${
-                      stats.changes.newCount.isUp ? 'text-[#16A34A]' : 'text-[#EF4444]'
+              <div className="mt-[0.6vw] pt-[0.1vw] flex items-end justify-between">
+                <div className="space-y-[0.05vw]">
+                  <div
+                    className={`flex items-center gap-[0.15vw] text-[0.7vw] font-semibold ${
+                      stats.changes.newCount.isUp ? 'text-emerald-700' : 'text-rose-600'
                     }`}
                   >
                     <Icon
                       icon="carbon:growth"
-                      className={`w-[0.75vw] h-[0.75vw] ${!stats.changes.newCount.isUp ? 'rotate-180' : ''}`}
+                      className={`w-[0.75vw] h-[0.75vw] ${stats.changes.newCount.isUp ? 'text-emerald-600' : 'text-rose-600 rotate-180'}`}
                     />
                     <span>{stats.changes.newCount.formatted}</span>
-                  </span>
-                  <p className="text-[0.78vw] text-slate-400 mt-[0.02vw] whitespace-nowrap">{stats.periodLabel}</p>
+                  </div>
+                  <div className="text-[0.64vw] text-slate-500 font-normal whitespace-nowrap">{stats.periodLabel}</div>
                 </div>
-                <svg className="w-[5.8vw] h-[2.2vw] overflow-visible" viewBox="0 0 100 45" fill="none">
-                  <path d={stats.sparklines.newCount.areaD} fill="url(#gradRedExact)" />
-                  <path
-                    d={stats.sparklines.newCount.pathD}
-                    stroke="#EF4444"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    fill="none"
-                  />
-                  <defs>
-                    <linearGradient id="gradRedExact" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#EF4444" stopOpacity="0.25" />
-                      <stop offset="100%" stopColor="#EF4444" stopOpacity="0.0" />
-                    </linearGradient>
-                  </defs>
-                </svg>
+                <div className="w-[4.2vw] h-[2vw] overflow-hidden">
+                  <svg className="w-full h-full opacity-60 overflow-visible" viewBox="0 0 100 45" fill="none">
+                    <path d={stats.sparklines.newCount.areaD} fill="url(#gradRedExact)" />
+                    <path
+                      d={stats.sparklines.newCount.pathD}
+                      stroke="#EF4444"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      fill="none"
+                    />
+                    <defs>
+                      <linearGradient id="gradRedExact" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#EF4444" stopOpacity="0.25" />
+                        <stop offset="100%" stopColor="#EF4444" stopOpacity="0.0" />
+                      </linearGradient>
+                    </defs>
+                  </svg>
+                </div>
               </div>
             </div>
 
             {/* Card 3: Contacted */}
-            <div className="bg-white rounded-[0.9vw] px-[1vw] py-[0.62vw] border border-slate-100 shadow-[1px_1px_2px_rgb(0_0_0_/_30%)] flex flex-col justify-between">
-              <div className="flex items-center justify-between">
-                <span className="text-[0.8vw] font-medium text-[#D97706]">Contacted</span>
-                <div className="w-[2.2vw] h-[2.2vw] rounded-full bg-[#FEF3C7] flex items-center justify-center text-[#D97706] shrink-0">
-                  <Icon icon="boxicons:skip-next-filled" className="w-[1.3vw] h-[1.3vw]" />
+            <div className="bg-white rounded-[0.75vw] p-[0.95vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-between hover:shadow-md transition-shadow relative overflow-hidden min-h-[7.2vw]">
+              <div className="flex items-start justify-between">
+                <div>
+                  <div className="text-[1.45vw] font-semibold text-slate-950 tracking-tight leading-tight">
+                    {stats.avgContactTime}
+                  </div>
+                  <div className="text-[0.74vw] text-slate-600 font-medium mt-[0.1vw]">Contacted</div>
+                </div>
+                <div className="w-[2.4vw] h-[2.4vw] rounded-full bg-[#FEF3C7] flex items-center justify-center text-[#D97706] shrink-0">
+                  <Icon icon="boxicons:skip-next-filled" className="w-[1.4vw] h-[1.4vw]" />
                 </div>
               </div>
-              <div className="mt-[0.1vw] mb-[0.25vw]">
-                <h3 className="text-[1.75vw] font-medium text-slate-900 leading-none">
-                  {stats.avgContactTime}
-                </h3>
-              </div>
-              <div className="flex items-end justify-between mt-[0.1vw]">
-                <div>
-                  <span
-                    className={`inline-flex items-center gap-[0.15vw] text-[0.78vw] font-medium ${
-                      stats.changes.contacted.isUp ? 'text-[#16A34A]' : 'text-[#EF4444]'
+              <div className="mt-[0.6vw] pt-[0.1vw] flex items-end justify-between">
+                <div className="space-y-[0.05vw]">
+                  <div
+                    className={`flex items-center gap-[0.15vw] text-[0.7vw] font-semibold ${
+                      stats.changes.contacted.isUp ? 'text-emerald-700' : 'text-rose-600'
                     }`}
                   >
                     <Icon
                       icon="carbon:growth"
-                      className={`w-[0.75vw] h-[0.75vw] ${!stats.changes.contacted.isUp ? 'rotate-180' : ''}`}
+                      className={`w-[0.75vw] h-[0.75vw] ${stats.changes.contacted.isUp ? 'text-emerald-600' : 'text-rose-600 rotate-180'}`}
                     />
                     <span>{stats.changes.contacted.formatted}</span>
-                  </span>
-                  <p className="text-[0.78vw] text-slate-400 mt-[0.02vw] whitespace-nowrap">{stats.periodLabel}</p>
+                  </div>
+                  <div className="text-[0.64vw] text-slate-500 font-normal whitespace-nowrap">{stats.periodLabel}</div>
                 </div>
-                <svg className="w-[5.8vw] h-[2.2vw] overflow-visible" viewBox="0 0 100 45" fill="none">
-                  <path d={stats.sparklines.contacted.areaD} fill="url(#gradAmberExact)" />
-                  <path
-                    d={stats.sparklines.contacted.pathD}
-                    stroke="#D97706"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    fill="none"
-                  />
-                  <defs>
-                    <linearGradient id="gradAmberExact" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#D97706" stopOpacity="0.25" />
-                      <stop offset="100%" stopColor="#D97706" stopOpacity="0.0" />
-                    </linearGradient>
-                  </defs>
-                </svg>
+                <div className="w-[4.2vw] h-[2vw] overflow-hidden">
+                  <svg className="w-full h-full opacity-60 overflow-visible" viewBox="0 0 100 45" fill="none">
+                    <path d={stats.sparklines.contacted.areaD} fill="url(#gradAmberExact)" />
+                    <path
+                      d={stats.sparklines.contacted.pathD}
+                      stroke="#D97706"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      fill="none"
+                    />
+                    <defs>
+                      <linearGradient id="gradAmberExact" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#D97706" stopOpacity="0.25" />
+                        <stop offset="100%" stopColor="#D97706" stopOpacity="0.0" />
+                      </linearGradient>
+                    </defs>
+                  </svg>
+                </div>
               </div>
             </div>
 
             {/* Card 4: Qualified */}
-            <div className="bg-white rounded-[0.9vw] px-[1vw] py-[0.62vw] border border-slate-100 shadow-[1px_1px_2px_rgb(0_0_0_/_30%)] flex flex-col justify-between">
-              <div className="flex items-center justify-between">
-                <span className="text-[0.8vw] font-medium text-[#0284C7]">Qualified</span>
-                <div className="w-[2.2vw] h-[2.2vw] rounded-full bg-[#E0F2FE] flex items-center justify-center text-[#0284C7] shrink-0">
-                  <Icon icon="heroicons-solid:cursor-click" className="w-[1.3vw] h-[1.3vw]" />
+            <div className="bg-white rounded-[0.75vw] p-[0.95vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-between hover:shadow-md transition-shadow relative overflow-hidden min-h-[7.2vw]">
+              <div className="flex items-start justify-between">
+                <div>
+                  <div className="text-[1.45vw] font-semibold text-slate-950 tracking-tight leading-tight">
+                    {stats.qualifiedCount.toLocaleString()}
+                  </div>
+                  <div className="text-[0.74vw] text-slate-600 font-medium mt-[0.1vw]">Qualified</div>
+                </div>
+                <div className="w-[2.4vw] h-[2.4vw] rounded-full bg-[#E0F2FE] flex items-center justify-center text-[#0284C7] shrink-0">
+                  <Icon icon="heroicons-solid:cursor-click" className="w-[1.4vw] h-[1.4vw]" />
                 </div>
               </div>
-              <div className="mt-[0.1vw] mb-[0.25vw]">
-                <h3 className="text-[1.75vw] font-medium text-slate-900 leading-none">
-                  {stats.qualifiedCount.toLocaleString()}
-                </h3>
-              </div>
-              <div className="flex items-end justify-between mt-[0.1vw]">
-                <div>
-                  <span
-                    className={`inline-flex items-center gap-[0.15vw] text-[0.78vw] font-medium ${
-                      stats.changes.qualified.isUp ? 'text-[#16A34A]' : 'text-[#EF4444]'
+              <div className="mt-[0.6vw] pt-[0.1vw] flex items-end justify-between">
+                <div className="space-y-[0.05vw]">
+                  <div
+                    className={`flex items-center gap-[0.15vw] text-[0.7vw] font-semibold ${
+                      stats.changes.qualified.isUp ? 'text-emerald-700' : 'text-rose-600'
                     }`}
                   >
                     <Icon
                       icon="carbon:growth"
-                      className={`w-[0.75vw] h-[0.75vw] ${!stats.changes.qualified.isUp ? 'rotate-180' : ''}`}
+                      className={`w-[0.75vw] h-[0.75vw] ${stats.changes.qualified.isUp ? 'text-emerald-600' : 'text-rose-600 rotate-180'}`}
                     />
                     <span>{stats.changes.qualified.formatted}</span>
-                  </span>
-                  <p className="text-[0.78vw] text-slate-400 mt-[0.02vw] whitespace-nowrap">{stats.periodLabel}</p>
+                  </div>
+                  <div className="text-[0.64vw] text-slate-500 font-normal whitespace-nowrap">{stats.periodLabel}</div>
                 </div>
-                <svg className="w-[5.8vw] h-[2.2vw] overflow-visible" viewBox="0 0 100 45" fill="none">
-                  <path d={stats.sparklines.qualified.areaD} fill="url(#gradBlueExact)" />
-                  <path
-                    d={stats.sparklines.qualified.pathD}
-                    stroke="#0284C7"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    fill="none"
-                  />
-                  <defs>
-                    <linearGradient id="gradBlueExact" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#0284C7" stopOpacity="0.25" />
-                      <stop offset="100%" stopColor="#0284C7" stopOpacity="0.0" />
-                    </linearGradient>
-                  </defs>
-                </svg>
+                <div className="w-[4.2vw] h-[2vw] overflow-hidden">
+                  <svg className="w-full h-full opacity-60 overflow-visible" viewBox="0 0 100 45" fill="none">
+                    <path d={stats.sparklines.qualified.areaD} fill="url(#gradBlueExact)" />
+                    <path
+                      d={stats.sparklines.qualified.pathD}
+                      stroke="#0284C7"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      fill="none"
+                    />
+                    <defs>
+                      <linearGradient id="gradBlueExact" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#0284C7" stopOpacity="0.25" />
+                        <stop offset="100%" stopColor="#0284C7" stopOpacity="0.0" />
+                      </linearGradient>
+                    </defs>
+                  </svg>
+                </div>
               </div>
             </div>
 
             {/* Card 5: Converted */}
-            <div className="bg-white rounded-[0.9vw] px-[1vw] py-[0.62vw] border border-slate-100 shadow-[1px_1px_2px_rgb(0_0_0_/_30%)] flex flex-col justify-between">
-              <div className="flex items-center justify-between">
-                <span className="text-[0.8vw] font-medium text-[#16A34A]">Converted</span>
-                <div className="w-[2.2vw] h-[2.2vw] rounded-full bg-[#DCFCE7] flex items-center justify-center text-[#16A34A] shrink-0">
-                  <Icon icon="gg:math-divide" className="w-[1.3vw] h-[1.3vw]" />
+            <div className="bg-white rounded-[0.75vw] p-[0.95vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-between hover:shadow-md transition-shadow relative overflow-hidden min-h-[7.2vw]">
+              <div className="flex items-start justify-between">
+                <div>
+                  <div className="text-[1.45vw] font-semibold text-slate-950 tracking-tight leading-tight">
+                    {stats.convertedCount.toLocaleString()}
+                  </div>
+                  <div className="text-[0.74vw] text-slate-600 font-medium mt-[0.1vw]">Converted</div>
+                </div>
+                <div className="w-[2.4vw] h-[2.4vw] rounded-full bg-[#DCFCE7] flex items-center justify-center text-[#16A34A] shrink-0">
+                  <Icon icon="gg:math-divide" className="w-[1.4vw] h-[1.4vw]" />
                 </div>
               </div>
-              <div className="mt-[0.1vw] mb-[0.25vw]">
-                <h3 className="text-[1.75vw] font-medium text-slate-900 leading-none">
-                  {stats.convertedCount.toLocaleString()}
-                </h3>
-              </div>
-              <div className="flex items-end justify-between mt-[0.1vw]">
-                <div>
-                  <span
-                    className={`inline-flex items-center gap-[0.15vw] text-[0.78vw] font-medium ${
-                      stats.changes.converted.isUp ? 'text-[#16A34A]' : 'text-[#EF4444]'
+              <div className="mt-[0.6vw] pt-[0.1vw] flex items-end justify-between">
+                <div className="space-y-[0.05vw]">
+                  <div
+                    className={`flex items-center gap-[0.15vw] text-[0.7vw] font-semibold ${
+                      stats.changes.converted.isUp ? 'text-emerald-700' : 'text-rose-600'
                     }`}
                   >
                     <Icon
                       icon="carbon:growth"
-                      className={`w-[0.75vw] h-[0.75vw] ${!stats.changes.converted.isUp ? 'rotate-180' : ''}`}
+                      className={`w-[0.75vw] h-[0.75vw] ${stats.changes.converted.isUp ? 'text-emerald-600' : 'text-rose-600 rotate-180'}`}
                     />
                     <span>{stats.changes.converted.formatted}</span>
-                  </span>
-                  <p className="text-[0.78vw] text-slate-400 mt-[0.02vw] whitespace-nowrap">{stats.periodLabel}</p>
+                  </div>
+                  <div className="text-[0.64vw] text-slate-500 font-normal whitespace-nowrap">{stats.periodLabel}</div>
                 </div>
-                <svg className="w-[5.8vw] h-[2.2vw] overflow-visible" viewBox="0 0 100 45" fill="none">
-                  <path d={stats.sparklines.converted.areaD} fill="url(#gradGreenExact)" />
-                  <path
-                    d={stats.sparklines.converted.pathD}
-                    stroke="#16A34A"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    fill="none"
-                  />
-                  <defs>
-                    <linearGradient id="gradGreenExact" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#16A34A" stopOpacity="0.25" />
-                      <stop offset="100%" stopColor="#16A34A" stopOpacity="0.0" />
-                    </linearGradient>
-                  </defs>
-                </svg>
+                <div className="w-[4.2vw] h-[2vw] overflow-hidden">
+                  <svg className="w-full h-full opacity-60 overflow-visible" viewBox="0 0 100 45" fill="none">
+                    <path d={stats.sparklines.converted.areaD} fill="url(#gradGreenExact)" />
+                    <path
+                      d={stats.sparklines.converted.pathD}
+                      stroke="#16A34A"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      fill="none"
+                    />
+                    <defs>
+                      <linearGradient id="gradGreenExact" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#16A34A" stopOpacity="0.25" />
+                        <stop offset="100%" stopColor="#16A34A" stopOpacity="0.0" />
+                      </linearGradient>
+                    </defs>
+                  </svg>
+                </div>
               </div>
             </div>
           </div>
 
           {/* Filters Bar: Activity Status & Date Range */}
-          <div className="bg-white rounded-[0.8vw] border border-[#D9D9D9] px-[1.2vw] py-[0.7vw] shadow-2xs">
+          <div className="bg-white rounded-[0.75vw] border border-slate-200/90 px-[1.1vw] py-[0.8vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
             <div className="grid grid-cols-3 gap-[1.2vw] items-end">
               {/* Activity Status Dropdown */}
               <div
@@ -1648,23 +1658,26 @@ export default function LeadFormAnalytics() {
           </div>
 
           {/* Leads Table Container */}
-          <div className="bg-white rounded-[0.9vw] border border-[#D9D9D9] p-[1.2vw] shadow-2xs space-y-[0.85vw]">
+          <div className="bg-white rounded-[0.75vw] border border-slate-200/90 p-[1.1vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] space-y-[0.9vw]">
             {/* Table Header and Controls */}
-            <div className="flex items-center justify-between pb-[0.4vw]">
-              <div>
-                <h3 className="text-[1.2vw] font-medium text-slate-900 leading-tight">
-                  Total Leads <span className="text-[#EF5335]">({filteredLeads.length})</span>
-                </h3>
-                <p className="text-[0.88vw] text-slate-500 mt-[0.1vw]">
-                  Review date-wise form activity and submission performance.
-                </p>
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-[0.6vw]">
+              <div className="flex items-start gap-[0.55vw]">
+                <Icon icon="basil:book-open-outline" className="w-[1.4vw] h-[1.4vw] text-[#F05338] shrink-0 mt-[0.1vw]" />
+                <div>
+                  <h3 className="text-[1vw] font-bold text-slate-900 tracking-tight">
+                    Total Leads
+                  </h3>
+                  <p className="text-[0.72vw] text-slate-500 font-normal">
+                    Review date-wise form activity and submission performance.
+                  </p>
+                </div>
               </div>
-              <div className="flex items-center gap-[0.6vw]">
+              <div className="flex items-center gap-[0.7vw] flex-wrap">
                 {/* Search Leads */}
                 <div className="relative flex items-center">
                   <Icon
                     icon="lineicons:search-2"
-                    className="absolute left-[0.65vw] w-[1.05vw] h-[1.05vw] text-[#EC5137] pointer-events-none"
+                    className="absolute left-[0.8vw] w-[1.05vw] h-[1.05vw] text-[#F05338] pointer-events-none translate-y-[0.05vw]"
                   />
                   <input
                     type="text"
@@ -1674,7 +1687,7 @@ export default function LeadFormAnalytics() {
                       setCurrentPage(1);
                     }}
                     placeholder="Search Leads..."
-                    className="w-[17vw] pl-[2vw] pr-[2vw] py-[0.5vw] text-[0.9vw] bg-white border border-slate-300 rounded-[0.45vw] focus:outline-none focus:border-[#EC5137] transition-colors"
+                    className="w-[18vw] pl-[2.4vw] pr-[2vw] py-[0.45vw] bg-white border-[1.5px] border-slate-300 hover:border-slate-400 rounded-[0.55vw] text-[0.78vw] leading-none text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#F05338] focus:ring-2 focus:ring-[#F05338]/10 transition-all font-normal shadow-xs"
                   />
                   {searchLeadQuery && (
                     <button
@@ -1683,10 +1696,10 @@ export default function LeadFormAnalytics() {
                         setSearchLeadQuery('');
                         setCurrentPage(1);
                       }}
-                      className="absolute right-[0.5vw] text-slate-400 hover:text-slate-600 cursor-pointer flex items-center justify-center p-[0.15vw]"
+                      className="absolute right-[0.6vw] text-slate-400 hover:text-slate-600 cursor-pointer flex items-center justify-center"
                       title="Clear search"
                     >
-                      <Icon icon="solar:close-circle-bold" className="w-[1.05vw] h-[1.05vw]" />
+                      <Icon icon="solar:close-circle-bold" className="w-[0.85vw] h-[0.85vw]" />
                     </button>
                   )}
                 </div>
@@ -1696,20 +1709,20 @@ export default function LeadFormAnalytics() {
                   <button
                     type="button"
                     onClick={() => setIsTableSortOpen((prev) => !prev)}
-                    className={`inline-flex items-center gap-[0.45vw] px-[0.9vw] py-[0.5vw] text-[0.9vw] font-medium bg-white border rounded-[0.45vw] transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-[0.45vw] px-[0.9vw] py-[0.42vw] text-[0.76vw] font-medium bg-white border-[1.5px] rounded-[0.55vw] transition-all cursor-pointer shadow-xs ${
                       isTableSortOpen
-                        ? 'border-[#EC5137] ring-2 ring-[#EC5137]/20 text-slate-800'
-                        : 'border-slate-300 text-slate-700 hover:bg-slate-50'
+                        ? 'border-[#F05338] ring-2 ring-[#F05338]/20 text-slate-800'
+                        : 'border-slate-300 hover:border-slate-400 text-slate-700 hover:bg-slate-50'
                     }`}
                   >
-                    <Icon icon="iconoir:sort" className="w-[1vw] h-[1vw] text-[#EC5137]" />
+                    <Icon icon="iconoir:sort" className="w-[0.95vw] h-[0.95vw] text-[#F05338]" />
                     <span>{tableSortOptions.find((o) => o.value === tableSortBy)?.label || 'Date (Newest)'}</span>
-                    <Icon icon="icon-park-outline:down" className="w-[0.8vw] h-[0.8vw] text-slate-400" />
+                    <Icon icon="solar:alt-arrow-down-linear" className="w-[0.75vw] h-[0.75vw] text-slate-400" />
                   </button>
 
                   {isTableSortOpen && (
-                    <div className="absolute right-0 mt-[0.35vw] w-[11vw] min-w-[165px] bg-white border border-slate-200 rounded-[0.55vw] shadow-lg py-[0.3vw] z-50">
-                      <div className="px-[0.75vw] py-[0.25vw] text-[0.72vw] font-semibold tracking-wider uppercase text-slate-400">
+                    <div className="absolute right-0 mt-[0.4vw] w-[11.5vw] bg-white border border-slate-200 rounded-[0.55vw] shadow-[0_6px_24px_rgba(0,0,0,0.08)] py-[0.35vw] px-[0.3vw] z-50 text-[0.76vw]">
+                      <div className="px-[0.75vw] py-[0.25vw] text-[0.68vw] font-semibold tracking-wider uppercase text-slate-400">
                         SORT TABLE
                       </div>
                       {tableSortOptions.map((opt) => {
@@ -1723,15 +1736,15 @@ export default function LeadFormAnalytics() {
                               setIsTableSortOpen(false);
                               setCurrentPage(1);
                             }}
-                            className={`w-full text-left px-[0.75vw] py-[0.42vw] text-[0.84vw] transition-colors flex items-center justify-between cursor-pointer ${
+                            className={`w-full text-left px-[0.8vw] py-[0.45vw] rounded-[0.4vw] transition-colors flex items-center justify-between cursor-pointer font-normal ${
                               isCurrent
-                                ? 'bg-orange-50/60 text-[#EC5137] font-medium'
+                                ? 'bg-orange-50/50 text-[#F05338]'
                                 : 'text-slate-700 hover:bg-slate-50'
                             }`}
                           >
                             <span>{opt.label}</span>
                             {isCurrent && (
-                              <Icon icon="solar:check-read-linear" className="w-[0.85vw] h-[0.85vw] text-[#EC5137]" />
+                              <Icon icon="solar:check-read-linear" className="w-[0.85vw] h-[0.85vw] text-[#F05338]" />
                             )}
                           </button>
                         );
@@ -1739,28 +1752,34 @@ export default function LeadFormAnalytics() {
                     </div>
                   )}
                 </div>
+
+                <div className="flex items-center gap-[0.35vw] text-[0.74vw] text-slate-600 font-medium pl-[0.2vw]">
+                  <span>Total Leads</span>
+                  <span className="font-semibold text-slate-900">{filteredLeads.length}</span>
+                </div>
               </div>
             </div>
 
             {/* Table */}
-            <div className="overflow-x-auto rounded-[0.75vw] border border-[#E5E7EB]">
-              <table className="w-full text-left text-[0.88vw] [&_th]:border-r [&_th]:border-[#E5E7EB] [&_th:last-child]:border-r-0 [&_td]:border-r [&_td]:border-[#E5E7EB] [&_td:last-child]:border-r-0">
-                <thead>
-                  <tr className="bg-[#F7F8FA] border-b border-[#E5E7EB] text-[#111827] font-medium text-[0.9vw]">
-                    <th className="py-[0.75vw] px-[0.9vw] text-center w-[4vw]">S.No</th>
-                    <th className="py-[0.75vw] px-[0.9vw]">Name</th>
-                    {(!selectedBookId || selectedBookId === 'all') && (
-                      <th className="py-[0.75vw] px-[0.9vw] min-w-[13vw] whitespace-nowrap">Book Name</th>
-                    )}
-                    <th className="py-[0.75vw] px-[0.9vw]">Email</th>
-                    <th className="py-[0.75vw] px-[0.9vw]">Phone Number</th>
-                    <th className="py-[0.75vw] px-[0.9vw] w-[30%]">Message</th>
-                    <th className="py-[0.75vw] px-[0.9vw] text-center">Status</th>
-                    <th className="py-[0.75vw] px-[0.9vw]">Date & time</th>
-                    <th className="py-[0.75vw] px-[0.9vw] text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E5E7EB]">
+            <div className="border border-slate-200 rounded-[0.65vw] overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-[0.76vw]">
+                  <thead>
+                    <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
+                      <th className="py-[0.7vw] px-[0.9vw] text-center w-[4vw]">S.No</th>
+                      <th className="py-[0.7vw] px-[0.9vw]">Name</th>
+                      {(!selectedBookId || selectedBookId === 'all') && (
+                        <th className="py-[0.7vw] px-[0.9vw] min-w-[13vw] whitespace-nowrap">Book Name</th>
+                      )}
+                      <th className="py-[0.7vw] px-[0.9vw]">Email</th>
+                      <th className="py-[0.7vw] px-[0.9vw]">Phone Number</th>
+                      <th className="py-[0.7vw] px-[0.9vw] w-[30%]">Message</th>
+                      <th className="py-[0.7vw] px-[0.9vw] text-center">Status</th>
+                      <th className="py-[0.7vw] px-[0.9vw]">Date & time</th>
+                      <th className="py-[0.7vw] px-[0.9vw] text-center">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
                   {paginatedLeads.map((lead, idx) => {
                     const details = extractLeadDetails(lead);
                     const name = details.name;
@@ -1788,9 +1807,9 @@ export default function LeadFormAnalytics() {
                       >
                         {/* S.No */}
                         <td
-                          className="py-[0.65vw] px-[0.8vw] text-center text-slate-500 font-medium"
+                          className="py-[0.7vw] px-[0.9vw] text-center text-slate-800 font-normal"
                         >
-                          {startIndex + idx + 1}
+                          {String(startIndex + idx + 1).padStart(2, '0')}
                         </td>
 
                         {/* Name with Avatar - Clickable */}
@@ -1876,17 +1895,18 @@ export default function LeadFormAnalytics() {
 
                   {paginatedLeads.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="py-[3vw] text-center text-slate-400 text-[0.75vw]">
+                      <td colSpan={(!selectedBookId || selectedBookId === 'all') ? 9 : 8} className="py-[3vw] text-center text-slate-400 font-normal">
                         No leads matching your current filters.
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
+              </div>
             </div>
 
             {/* Pagination Controls */}
-            <div className="flex items-center justify-between text-[0.84vw] text-slate-500 pt-[0.4vw] border-t border-[#F3F3F3]">
+            <div className="flex items-center justify-between text-[0.74vw] text-slate-600 pt-[0.4vw]">
               <span>
                 Showing {filteredLeads.length > 0 ? startIndex + 1 : 0}–
                 {Math.min(startIndex + pageSize, filteredLeads.length)} of {filteredLeads.length} Leads

@@ -323,6 +323,12 @@ export const defaultSlideshowSettings = {
   strokeDashLength: 8,
   strokeDashGap: 4,
   strokeLineCorner: 'Square',
+  cardCornerStyle: 'Rounded',
+};
+
+export const getSlideCornerRadiusPx = (settings = {}) => {
+  const style = settings?.cardCornerStyle || 'Rounded';
+  return style === 'Rounded' ? 12 : 0;
 };
 
 export const escapeXml = (str) => {
@@ -523,7 +529,7 @@ export const getSlidesForLoop = (images = [], isLoop = true) => {
  * Generates the Swiper slide HTML items with seamless loop support
  * Powered by LRU Cache (Least Recently Used) for instant O(1) template memoization
  */
-export const renderSwiperSlidesHtml = (images = [], isLoop = true) => {
+export const renderSwiperSlidesHtml = (images = [], isLoop = true, cornerRadiusPx = 0) => {
   const baseList = (images && images.length > 0) ? images : defaultSampleImages;
   const list = getSlidesForLoop(baseList, isLoop);
 
@@ -538,14 +544,14 @@ export const renderSwiperSlidesHtml = (images = [], isLoop = true) => {
     const fit = img?.fixType === 'Fit' || img?.fixType === 'Fit All' ? 'contain' : (img?.fixType === 'Stretch' ? 'fill' : 'cover');
 
     // DSA: Check LRU Cache for rendered slide template
-    const cacheKey = `slide_${img?.id || realIdx}_${url}_${heading}_${subtext}_${textColor}_${fSize}_${fit}`;
+    const cacheKey = `slide_${img?.id || realIdx}_${url}_${heading}_${subtext}_${textColor}_${fSize}_${fit}_${cornerRadiusPx}`;
     const cachedHtml = slideshowLRUCache.get(cacheKey);
     if (cachedHtml) {
       return cachedHtml;
     }
 
     const slideHtml = `
-      <div class="swiper-slide" data-slide-index="${realIdx}">
+      <div class="swiper-slide" data-slide-index="${realIdx}" style="border-radius: ${cornerRadiusPx}px; overflow: hidden;">
         <img src="${escapeXml(url)}" alt="${escapeXml(img.name || `Slide ${realIdx + 1}`)}" style="width: 100%; height: 100%; object-fit: ${fit}; display: block; border-radius: inherit;" />
         ${(heading || subtext) ? `
           <div class="swiper-slide-caption" style="position: absolute; bottom: 0; left: 0; right: 0; padding: 6px 14px 28px 14px; background: linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.4) 65%, transparent 100%); color: ${textColor}; text-align: center; pointer-events: none; font-family: ${fFam};">
@@ -568,9 +574,8 @@ export const getBannerSliderSvg = (uniqueId = Date.now(), transformAttr = '', cu
   const mergedSettings = { ...defaultSlideshowSettings, ...customSettings };
   const effect = (mergedSettings.transitionEffect || 'Coverflow').toLowerCase();
   const dataJson = escapeXml(JSON.stringify({ settings: mergedSettings, images: defaultSampleImages }));
-  const slidesHtml = renderSwiperSlidesHtml(defaultSampleImages, mergedSettings.infiniteLoop !== false);
-
-  const cornerR = mergedSettings.strokeLineCorner === 'Square' ? 0 : 10;
+  const cornerR = getSlideCornerRadiusPx(mergedSettings);
+  const slidesHtml = renderSwiperSlidesHtml(defaultSampleImages, mergedSettings.infiniteLoop !== false, cornerR);
   const navScale = Math.max(0.5, Math.min(2.0, (mergedSettings.navButtonSize ?? 70) / 100));
   const dotScale = Math.max(0.5, Math.min(2.0, (mergedSettings.dotButtonSize ?? 70) / 100));
   const dotOpacity = (mergedSettings.dotOpacity !== undefined ? mergedSettings.dotOpacity : 100) / 100;
@@ -590,7 +595,7 @@ export const getBannerSliderSvg = (uniqueId = Date.now(), transformAttr = '', cu
 
       <!-- Official Swiper Container Embedded via foreignObject -->
       <foreignObject class="slideshow-foreign-object" x="0" y="0" width="320" height="200" style="overflow: hidden; border-radius: ${cornerR}px; pointer-events: auto;">
-        <div xmlns="http://www.w3.org/1999/xhtml" class="swiper flipibook-swiper-container swiper-effect-${effect} ${!showArrows ? 'hide-nav-arrows' : ''} ${!showDots ? 'hide-pagination-dots' : ''}" data-nav-style="${navStyle}" data-dot-style="${dotStyle}" style="width: 100%; height: 100%; position: relative; border-radius: inherit; overflow: hidden; --swiper-theme-color: ${mergedSettings.dotColor || '#3b82f6'}; --swiper-pagination-color: ${mergedSettings.dotColor || '#3b82f6'}; --swiper-navigation-color: ${mergedSettings.navIconColor || '#ffffff'}; --swiper-navigation-size: ${Math.round(20 * navScale)}px; --nav-scale: ${navScale}; --dot-scale: ${dotScale}; --dot-opacity: ${dotOpacity}; --nav-opacity: ${navOpacity};">
+        <div xmlns="http://www.w3.org/1999/xhtml" class="swiper flipibook-swiper-container swiper-effect-${effect} ${!showArrows ? 'hide-nav-arrows' : ''} ${!showDots ? 'hide-pagination-dots' : ''}" data-nav-style="${navStyle}" data-dot-style="${dotStyle}" style="width: 100%; height: 100%; position: relative; border-radius: inherit; overflow: hidden; --slide-card-radius: ${cornerR}px; --swiper-theme-color: ${mergedSettings.dotColor || '#3b82f6'}; --swiper-pagination-color: ${mergedSettings.dotColor || '#3b82f6'}; --swiper-navigation-color: ${mergedSettings.navIconColor || '#ffffff'}; --swiper-navigation-size: ${Math.round(20 * navScale)}px; --nav-scale: ${navScale}; --dot-scale: ${dotScale}; --dot-opacity: ${dotOpacity}; --nav-opacity: ${navOpacity};">
           <div class="swiper-wrapper">
             ${slidesHtml}
           </div>
@@ -776,7 +781,7 @@ export const update3FrameSlideshow = (el, images = [], activeIdx = 0, settings =
   const centerIndex = len > 0 ? RingBuffer.canonicalIndex(activeIdx, len) : 0;
   const { baseW, baseH } = getSlideshowDimensions(el);
   const effect = (settings.transitionEffect || el.getAttribute('data-style') || 'coverflow').toLowerCase();
-  const cornerR = settings.strokeLineCorner === 'Square' ? 0 : 10;
+  const cornerR = getSlideCornerRadiusPx(settings);
 
   // 1. Update Container Background & Border (Stroke)
   const containerBg = el.querySelector('.slideshow-container-bg');
@@ -825,6 +830,8 @@ export const update3FrameSlideshow = (el, images = [], activeIdx = 0, settings =
   const swiperContainer = el.querySelector('.swiper');
   if (swiperContainer) {
     swiperContainer.style.borderRadius = `${cornerR}px`;
+    // Card Corners: slides read this in index.css (their own inline radius is overridden by the effect CSS)
+    swiperContainer.style.setProperty('--slide-card-radius', `${cornerR}px`);
     // Keep transition effect CSS class in sync
     ['fade', 'cube', 'coverflow', 'flip', 'cards'].forEach(ef => {
       swiperContainer.classList.remove(`swiper-effect-${ef}`);
@@ -922,7 +929,7 @@ export const update3FrameSlideshow = (el, images = [], activeIdx = 0, settings =
       
       // DSA Content Signature: Compare base ordered images rather than transient Swiper loop DOM order
       const currentSignature = baseImages.map(img => 
-        `${img?.id || ''}::${img?.url || ''}::${img?.heading || ''}::${img?.subtext || ''}::${img?.textColor || ''}::${img?.fontSize || ''}::${img?.fixType || ''}`
+        `${img?.id || ''}::${img?.url || ''}::${img?.heading || ''}::${img?.subtext || ''}::${img?.textColor || ''}::${img?.fontSize || ''}::${img?.fixType || ''}::${cornerR}`
       ).join('||');
       
       const lastSignature = wrapper.getAttribute('data-slides-signature');
@@ -933,9 +940,14 @@ export const update3FrameSlideshow = (el, images = [], activeIdx = 0, settings =
           try { el._swiperInstance.destroy(true, true); } catch (e) {}
           el._swiperInstance = null;
         }
-        wrapper.innerHTML = renderSwiperSlidesHtml(baseImages, settings.infiniteLoop !== false);
+        wrapper.innerHTML = renderSwiperSlidesHtml(baseImages, settings.infiniteLoop !== false, cornerR);
         wrapper.setAttribute('data-slides-signature', currentSignature);
         window.dispatchEvent(new CustomEvent('slideshow-reinit-needed', { detail: { id: el.id } }));
+      } else {
+        wrapper.querySelectorAll('.swiper-slide').forEach((slideEl) => {
+          slideEl.style.borderRadius = `${cornerR}px`;
+          slideEl.style.overflow = 'hidden';
+        });
       }
     }
 
@@ -965,10 +977,14 @@ export const update3FrameSlideshow = (el, images = [], activeIdx = 0, settings =
         if (typeof activeIdx === 'number' && !isNaN(activeIdx)) {
           const currentCanonical = RingBuffer.canonicalIndex(swiper.realIndex, len);
           if (centerIndex !== currentCanonical) {
+            // Animate only a one-step move (prev / next). Bigger jumps — e.g. the newly added image
+            // becoming active — are instant: animating them swept visibly across every slide.
+            const ringDist = Math.min(Math.abs(centerIndex - currentCanonical), len - Math.abs(centerIndex - currentCanonical));
+            const speed = ringDist <= 1 ? 350 : 0;
             if (swiper.params.loop) {
-              swiper.slideToLoop(centerIndex, 350);
+              swiper.slideToLoop(centerIndex, speed);
             } else {
-              swiper.slideTo(centerIndex, 350);
+              swiper.slideTo(centerIndex, speed);
             }
           }
         }

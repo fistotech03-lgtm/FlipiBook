@@ -1126,7 +1126,8 @@ class SvgPageTranslator:
         translations = self.engine.translate_batch(
             sentences=engine_queries,
             src_lang=src_lang,
-            tgt_lang=tgt_lang
+            tgt_lang=tgt_lang,
+            skip_split=True
         )
         engine_map = dict(zip(engine_queries, translations))
         trans_map: Dict[str, str] = {}

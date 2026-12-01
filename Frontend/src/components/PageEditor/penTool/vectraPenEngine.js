@@ -1,3 +1,4 @@
+import { snapLineEnd } from '../mainEditor/utils/lineAngleGuide';
 // Vectra Pen Tool Engine — Exact port from D:\SVG_Editor\js
 
 const DRAG_THRESHOLD = 5; // px screen space before a drag registers
@@ -161,7 +162,7 @@ export class VectraPenSession {
   snapPoint(pt, e) {
     const tol = HIT_TOLERANCE / this.scale;
     const disabled = e?.altKey || !this.snapEnabled;
-    if (disabled) return { x: pt.x, y: pt.y, snapped: false, kind: null, guides: [] };
+    if (disabled) { this.ui.angleSnap = null; return { x: pt.x, y: pt.y, snapped: false, kind: null, guides: [] }; }
 
     // Snap to existing anchor nodes
     let bestDist = tol;
@@ -181,7 +182,23 @@ export class VectraPenSession {
     }
 
     if (snappedPt) {
+      this.ui.angleSnap = null;
       return { x: snappedPt.x, y: snappedPt.y, snapped: true, kind, guides };
+    }
+
+    // Straight-segment snap (like the Line tool): from the previous anchor, near 0°/45°/90°/135°
+    // the point snaps to the exact angle; Ctrl/Cmd = free angle. The overlay shows the magenta
+    // straight indicator + angle badge from ui.angleSnap.
+    const activePath = this.getActivePath();
+    const prev = activePath && !activePath.closed && activePath.nodes.length ? activePath.nodes[activePath.nodes.length - 1] : null;
+    if (prev && !this.drag && dist(pt, prev) > 0.5 / this.scale) {
+      const res = snapLineEnd({ x: prev.x, y: prev.y }, pt, null, { shiftKey: !!e?.shiftKey, disableSnap: !!(e?.ctrlKey || e?.metaKey) });
+      this.ui.angleSnap = { from: { x: prev.x, y: prev.y }, to: res.end, snapped: res.snapped, angle: res.angle };
+      if (res.snapped) {
+        return { x: res.end.x, y: res.end.y, snapped: true, kind: 'angle', guides };
+      }
+    } else {
+      this.ui.angleSnap = null;
     }
 
     // Snap to grid
@@ -219,7 +236,7 @@ export class VectraPenSession {
     const target = { x: snap.x, y: snap.y };
     const hit = this.hitTest(world);
 
-    let cursor = snap.snapped && snap.kind !== 'grid' ? 'cur-snap' : 'cur-pen';
+    let cursor = snap.snapped && snap.kind !== 'grid' && snap.kind !== 'angle' ? 'cur-snap' : 'cur-pen';
     this.ui.endpointHint = null;
 
     if (hit?.type === 'anchor') {
@@ -247,7 +264,7 @@ export class VectraPenSession {
       this.ui.previewD = null;
     }
 
-    this.ui.ghost = snap.snapped ? { x: snap.x, y: snap.y, kind: snap.kind } : null;
+    this.ui.ghost = snap.snapped && snap.kind !== 'angle' ? { x: snap.x, y: snap.y, kind: snap.kind } : null;
     this.ui.guides = snap.guides || [];
     this.cursor = cursor;
 
@@ -430,7 +447,7 @@ export class VectraPenSession {
     this.paths.clear();
     this.activePathId = null;
     this.drag = null;
-    this.ui = { previewD: null, endpointHint: null, ghost: null, guides: [] };
+    this.ui = { previewD: null, endpointHint: null, ghost: null, guides: [], angleSnap: null };
     this.cursor = 'cur-pen';
     this.onUpdate();
   }

@@ -18,6 +18,7 @@ import { optimizeImageForWeb, shouldOptimizeImage } from "../../../utils/imageOp
 import { startInFlightActivity, endInFlightActivity, createRevisionSequencer } from "../../../utils/storage/saveLockManager";
 import { notifyBookSaved } from "../../../utils/common/editorSyncChannel";
 import { buildCustomFontFaceCss } from '../../../config/fonts';
+import { decodeDataUriToBlob } from '../utils/decodeDataUri';
 
 const VIRTUAL_FOLDERS = new Set([
   "recent book",
@@ -73,6 +74,8 @@ export const useSaveEngine = ({
   const abortControllerRef = useRef(null);
 
   const saveFlipbook = async (isManual = false, overridePages = null) => {
+    // Commit any deferred canvas serialization before snapshotting pages
+    window.__flushPendingPageSaves?.({ sync: false });
     // 0. Ensure any active pen or node drawing session commits clean path before saving
     try {
       window.dispatchEvent(new CustomEvent("editor-commit-active-tools", { detail: { isManual } }));
@@ -363,20 +366,8 @@ export const useSaveEngine = ({
                     const res = await fetch(actualDataUri);
                     blob = await res.blob();
                   } else {
-                    const parts = actualDataUri.split(",");
-                    const mimeString = parts[0].split(":")[1].split(";")[0];
-                    let byteString;
-                    if (parts[0].indexOf("base64") >= 0) {
-                      byteString = atob(parts[1]);
-                    } else {
-                      byteString = decodeURI(parts[1]);
-                    }
-                    const ab = new ArrayBuffer(byteString.length);
-                    const ia = new Uint8Array(ab);
-                    for (let i = 0; i < byteString.length; i++) {
-                      ia[i] = byteString.charCodeAt(i);
-                    }
-                    blob = new Blob([ab], { type: mimeString });
+                    // Decoded in a Web Worker (Phase 7): no main-thread freeze on big images
+                    blob = await decodeDataUriToBlob(actualDataUri);
                   }
 
                   const formData = new FormData();
@@ -562,22 +553,8 @@ export const useSaveEngine = ({
                               const res = await fetch(dataSrc);
                               blob = await res.blob();
                             } else {
-                              const parts = dataSrc.split(",");
-                              const mimeString = parts[0]
-                                .split(":")[1]
-                                .split(";")[0];
-                              let byteString;
-                              if (parts[0].indexOf("base64") >= 0) {
-                                byteString = atob(parts[1]);
-                              } else {
-                                byteString = decodeURI(parts[1]);
-                              }
-                              const ab = new ArrayBuffer(byteString.length);
-                              const ia = new Uint8Array(ab);
-                              for (let i = 0; i < byteString.length; i++) {
-                                ia[i] = byteString.charCodeAt(i);
-                              }
-                              blob = new Blob([ab], { type: mimeString });
+                              // Decoded in a Web Worker (Phase 7)
+                              blob = await decodeDataUriToBlob(dataSrc);
                             }
 
                             const formData = new FormData();
@@ -1002,21 +979,9 @@ export const useSaveEngine = ({
               const header = actualDataUri.substring(0, commaIdx);
               const mimeString = header.split(";")[0].replace(/^data:/i, "").trim() || "image/png";
 
-              let byteString;
-              if (header.includes(";base64")) {
-                // Strip all whitespace/linebreaks from base64 payload to prevent atob DOMException
-                const cleanBase64 = actualDataUri.substring(commaIdx + 1).replace(/\s+/g, "");
-                byteString = atob(cleanBase64);
-              } else {
-                byteString = decodeURIComponent(actualDataUri.substring(commaIdx + 1));
-              }
-
-              const ab = new ArrayBuffer(byteString.length);
-              const ia = new Uint8Array(ab);
-              for (let i = 0; i < byteString.length; i++) {
-                ia[i] = byteString.charCodeAt(i);
-              }
-              const blob = new Blob([ab], { type: mimeString });
+              // Decoded in a Web Worker (Phase 7): strips whitespace, base64 or URI-encoded payloads
+              const decodedBlob = await decodeDataUriToBlob(actualDataUri);
+              const blob = decodedBlob.type ? decodedBlob : new Blob([decodedBlob], { type: mimeString });
 
               const isAudio = blob.type.startsWith("audio/");
               const isVideo = blob.type.startsWith("video/");

@@ -21,7 +21,9 @@ import {
 } from '../utils/smartGuides';
 import { convertTextToForeignObject } from '../utils/textConversionUtils';
 import { snapLineEnd, showLineAngleGuide } from '../utils/lineAngleGuide';
+import { findGroupAtPoint, isStrokeOnly } from '../utils/hitTargetResolver';
 import { isPageRootElement as fallbackIsPageRootElement } from '../utils/frameHierarchyUtils';
+import { findByIdIn } from '../../utils/findById';
 
 /**
  * Synchronizes the visual cell selection overlay box (.table-cell-selection-overlay)
@@ -110,6 +112,27 @@ export const syncTableCellSelectionOverlay = (tableEl) => {
  * Custom hook encapsulating the Interact.js pointer drag and resize engine
  * for SVG canvas elements, handles, aspect ratio locking, multi-selection bounds, and snapping.
  */
+
+/**
+ * Root-SVG -> parent coordinate matrix, cached for the whole drag. The parent does not move while
+ * its child is dragged, and zoom/pan scale parent and root CTMs equally, so the ratio is constant.
+ * Reading getScreenCTM() twice per item per pointermove forced a layout every move.
+ */
+const getCachedRootToParent = (dragState, parentNode) => {
+  if (!dragState || !parentNode) return null;
+  if (!dragState.rootToParentCache) dragState.rootToParentCache = new Map();
+  const cache = dragState.rootToParentCache;
+  if (cache.has(parentNode)) return cache.get(parentNode);
+  let m = null;
+  try {
+    const parentCtm = parentNode.getScreenCTM();
+    const svgCtm = dragState.svgElement?.getScreenCTM();
+    if (parentCtm && svgCtm) m = parentCtm.inverse().multiply(svgCtm);
+  } catch { m = null; }
+  cache.set(parentNode, m);
+  return m;
+};
+
 export const useInteractEngine = ({
   zoom,
   activePageIndex,
@@ -181,6 +204,8 @@ export const useInteractEngine = ({
 
   useEffect(() => {
     // Setup interactjs for elements within the SVG - targeting the SVG container (events bubble up with full performance)
+    // Kept so a canvas pan / zoom while holding content can drive the same start / move / end
+    let dragListeners = null;
     const interactable = interact('.page-svg-container svg')
       .styleCursor(false) // Prevents interact.js from dynamically setting cursors on hover
       .rectChecker(safeRectChecker)
@@ -189,8 +214,16 @@ export const useInteractEngine = ({
         cursorChecker: () => null, // Second layer of prevention just in case
         inertia: false, // Disable inertia for perfect cursor sync
         autoScroll: true,
-        listeners: {
+        listeners: (dragListeners = {
           start(event) {
+            // A pan-started (manual) drag is already running for this press: adopt it instead of
+            // starting a second drag (that would apply the scroll offset twice).
+            const manual = window.__fbeManualDrag;
+            if (manual && manual.interaction?.dragState && !manual.adopted) {
+              manual.adopted = true;
+              event.interaction.dragState = manual.interaction.dragState;
+              return;
+            }
             let target = event.target;
 
             const container = target.closest('.page-svg-container');
@@ -248,7 +281,7 @@ export const useInteractEngine = ({
             const moveHandle = event.target.closest?.('.video-move-handle');
             if (moveHandle) {
               const dragTargetId = moveHandle.getAttribute('data-drag-target-id');
-              const targetEl = dragTargetId ? container?.querySelector(`[id="${dragTargetId}"]`) : null;
+              const targetEl = dragTargetId ? findByIdIn(container, dragTargetId) : null;
               if (targetEl) {
                 target = targetEl;
               }
@@ -258,7 +291,7 @@ export const useInteractEngine = ({
             // (Only for normal select mode, direct mode always targets whatever is hit)
             const selectedId = selectedLayerIdRef.current;
             if (selectedId && selectedSelectToolRef.current !== 'direct') {
-              const selectedEl = container?.querySelector(`[id="${selectedId}"]`);
+              const selectedEl = findByIdIn(container, selectedId);
               if (selectedEl && selectedEl !== svgElement) {
                 // If the user clicked directly on an actual child element with an ID inside the frame,
                 // allow the child element to be targeted directly rather than forcing the parent frame!
@@ -282,7 +315,7 @@ export const useInteractEngine = ({
               if (multiIds.size > 1) {
                 let hitElement = false;
                 for (const id of multiIds) {
-                  const el = container?.querySelector(`[id="${id}"]`);
+                  const el = findByIdIn(container, id);
                   if (el && el !== svgElement) {
                     if (hitTest(el, event.clientX, event.clientY, 2)) {
                       target = el;
@@ -298,10 +331,29 @@ export const useInteractEngine = ({
                     const rect = multiPoly.getBoundingClientRect();
                     if (event.clientX >= rect.left && event.clientX <= rect.right &&
                       event.clientY >= rect.top && event.clientY <= rect.bottom) {
-                      const firstEl = container?.querySelector(`[id="${Array.from(multiIds)[0]}"]`);
+                      const firstEl = findByIdIn(container, Array.from(multiIds)[0]);
                       if (firstEl) target = firstEl;
                     }
                   }
+                }
+              }
+            }
+
+            // Thin lines / unfilled vector paths: a press NEAR the stroke (± a few screen px) grabs it,
+            // like a click selects it. Only the exact stroke pixels used to hit, so a 1–2px pen line
+            // could only be dragged after making its stroke thicker.
+            let nearStrokeEl = null;
+            if (selectedSelectToolRef.current !== 'direct') {
+              const leafHit = getDraggableElement(event.target, svgElement);
+              const topFramesNear = getTopLevelFrames(svgElement);
+              const onBackground = !leafHit || event.target === svgElement ||
+                topFramesNear.some(f => f.id === leafHit.id) ||
+                leafHit.getAttribute('data-type') === 'background' || leafHit.getAttribute('data-name') === 'Overlay';
+              if (onBackground) {
+                const near = findGroupAtPoint(svgElement, event.clientX, event.clientY, selectedLayerIdRef.current);
+                if (near && near.id && isStrokeOnly(near)) {
+                  nearStrokeEl = near;
+                  if (target === svgElement || target === event.target) target = near;
                 }
               }
             }
@@ -354,7 +406,7 @@ export const useInteractEngine = ({
               if (currentMultiIds.size > 0 && selectedSelectToolRef.current !== 'direct') {
                 const entries = Array.from(currentMultiIds);
                 for (const id of entries) {
-                  const selEl = container?.querySelector(`[id="${id}"]`);
+                  const selEl = findByIdIn(container, id);
                   if (selEl && selEl !== svgElement) {
                     // Check if we hit the element's bounding box OR one of its descendants
                     let isHit = false;
@@ -407,7 +459,7 @@ export const useInteractEngine = ({
               // 2. Identify candidate from hit-test (Drill-down support)
               if (!elementToDrag) {
                 const frameId = currentFrameIdRef.current;
-                let context = frameId ? svgElement.querySelector(`[id="${frameId}"]`) : svgElement;
+                let context = frameId ? findByIdIn(svgElement, frameId) : svgElement;
 
                 // Auto-Enter logic for root frames (matching mousedown behavior)
                 const topFrames = getTopLevelFrames(svgElement);
@@ -450,6 +502,8 @@ export const useInteractEngine = ({
                     elementToDrag = candidate;
                   }
                 }
+                // Pressed next to a thin line / path (not on its exact pixels): drag that line
+                if (!elementToDrag && nearStrokeEl) elementToDrag = nearStrokeEl;
               }
             }
 
@@ -551,13 +605,13 @@ export const useInteractEngine = ({
               }
               const nextSet = new Set(multiSelectedIdsRef.current);
               const primaryId = selectedLayerIdRef.current;
-              const primaryEl = primaryId ? svgElement.querySelector(`[id="${primaryId}"]`) : null;
+              const primaryEl = primaryId ? findByIdIn(svgElement, primaryId) : null;
               if (primaryId && !isPageRoot(primaryEl, svgElement)) {
                 nextSet.add(primaryId);
               }
               // Purge any root elements
               for (const id of Array.from(nextSet)) {
-                const el = svgElement.querySelector(`[id="${id}"]`);
+                const el = findByIdIn(svgElement, id);
                 if (isPageRoot(el, svgElement)) {
                   nextSet.delete(id);
                 }
@@ -624,7 +678,7 @@ export const useInteractEngine = ({
             if (allowDrag) {
               if (multiIds.size > 1) {
                 for (const id of multiIds) {
-                  const el = container?.querySelector(`[id="${id}"]`);
+                  const el = findByIdIn(container, id);
                   if (el && el !== svgElement &&
                     el.getAttribute('data-hidden') !== 'true' &&
                     el.getAttribute('data-locked') !== 'true') {
@@ -649,11 +703,28 @@ export const useInteractEngine = ({
               multiDragItems: multiDragItems.length > 0 ? multiDragItems : null,
               initialClientX: event.clientX,
               initialClientY: event.clientY,
+              // Start point fixed in PAGE units: panning / zooming mid-drag must not move it, so the
+              // element keeps following the pointer when the canvas scrolls under it.
+              rootStartFixed: (window.__fbePressPointer?.root && window.__fbePressPointer.svg === svgElement)
+                ? { ...window.__fbePressPointer.root }
+                : getLocalPoint(svgElement, svgElement, event.clientX, event.clientY),
               thresholdMet: false
             };
           },
           move(event) {
             const dragState = event.interaction.dragState;
+            if (dragState) {
+              // Remember the pointer so a pan / zoom while the button is held can replay this move
+              window.__fbeActiveDragPointer = {
+                clientX: event.clientX,
+                clientY: event.clientY,
+                interaction: event.interaction,
+                ctrlKey: !!event.ctrlKey,
+                metaKey: !!event.metaKey,
+                altKey: !!event.altKey,
+                shiftKey: !!event.shiftKey,
+              };
+            }
             if (!dragState) return;
 
             // ── RE-SYNC: If React re-rendered and the original nodes were detached, ──
@@ -663,13 +734,13 @@ export const useInteractEngine = ({
               if (liveSvg) dragState.svgElement = liveSvg;
             }
             if (dragState.element && !dragState.element.isConnected) {
-              const liveEl = liveSvg?.querySelector(`[id="${CSS.escape(dragState.element.id)}"]`) || document.getElementById(dragState.element.id);
+              const liveEl = findByIdIn(liveSvg, dragState.element.id) || document.getElementById(dragState.element.id);
               if (liveEl) dragState.element = liveEl;
             }
             if (dragState.multiDragItems) {
               for (const item of dragState.multiDragItems) {
                 if (!item.element.isConnected) {
-                  const liveEl = liveSvg?.querySelector(`[id="${CSS.escape(item.element.id)}"]`) || document.getElementById(item.element.id);
+                  const liveEl = findByIdIn(liveSvg, item.element.id) || document.getElementById(item.element.id);
                   if (liveEl) item.element = liveEl;
                 }
               }
@@ -691,9 +762,18 @@ export const useInteractEngine = ({
 
             if (!dragState.thresholdMet) {
               const DRAG_THRESHOLD = 2;
-              const dxClient = event.clientX - dragState.initialClientX;
-              const dyClient = event.clientY - dragState.initialClientY;
-              const distance = Math.sqrt(dxClient * dxClient + dyClient * dyClient);
+              let distance;
+              const rootNow = dragState.rootStartFixed ? getLocalPoint(dragState.svgElement, dragState.svgElement, event.clientX, event.clientY) : null;
+              const svgCtmNow = dragState.svgElement?.getScreenCTM?.();
+              if (rootNow && svgCtmNow) {
+                // page-space movement in screen px: includes the canvas panning under the pointer
+                const pxScale = Math.hypot(svgCtmNow.a, svgCtmNow.b) || 1;
+                distance = Math.hypot(rootNow.x - dragState.rootStartFixed.x, rootNow.y - dragState.rootStartFixed.y) * pxScale;
+              } else {
+                const dxClient = event.clientX - dragState.initialClientX;
+                const dyClient = event.clientY - dragState.initialClientY;
+                distance = Math.sqrt(dxClient * dxClient + dyClient * dyClient);
+              }
 
               if (distance < DRAG_THRESHOLD) {
                 return; // Do nothing until threshold is met
@@ -822,7 +902,7 @@ export const useInteractEngine = ({
 
             if (dragState.multiDragItems) {
               // Move ALL multi-selected elements freely across canvas with smart snapping
-              const rootStart = getLocalPoint(dragState.svgElement, dragState.svgElement, dragState.initialClientX, dragState.initialClientY);
+              const rootStart = dragState.rootStartFixed || getLocalPoint(dragState.svgElement, dragState.svgElement, dragState.initialClientX, dragState.initialClientY);
               const rootCurrent = getLocalPoint(dragState.svgElement, dragState.svgElement, event.clientX, event.clientY);
               const rootDx = (rootStart && rootCurrent) ? (rootCurrent.x - rootStart.x) : 0;
               const rootDy = (rootStart && rootCurrent) ? (rootCurrent.y - rootStart.y) : 0;
@@ -839,15 +919,11 @@ export const useInteractEngine = ({
                 let itemDeltaX = snap.snappedDx;
                 let itemDeltaY = snap.snappedDy;
                 if (item.element.parentNode && item.element.parentNode !== dragState.svgElement) {
-                  try {
-                    const parentCtm = item.element.parentNode.getScreenCTM();
-                    const svgCtm = dragState.svgElement.getScreenCTM();
-                    if (parentCtm && svgCtm) {
-                      const rootToParent = parentCtm.inverse().multiply(svgCtm);
-                      itemDeltaX = rootToParent.a * snap.snappedDx + rootToParent.c * snap.snappedDy;
-                      itemDeltaY = rootToParent.b * snap.snappedDx + rootToParent.d * snap.snappedDy;
-                    }
-                  } catch { /* fallback */ }
+                  const rootToParent = getCachedRootToParent(dragState, item.element.parentNode);
+                  if (rootToParent) {
+                    itemDeltaX = rootToParent.a * snap.snappedDx + rootToParent.c * snap.snappedDy;
+                    itemDeltaY = rootToParent.b * snap.snappedDx + rootToParent.d * snap.snappedDy;
+                  }
                 }
                 const translation = new DOMMatrix().translate(itemDeltaX, itemDeltaY);
                 const nextMatrix = translation.multiply(item.initialMatrix);
@@ -858,7 +934,7 @@ export const useInteractEngine = ({
             } else {
               // Single element drag with smart snapping, magenta guidelines, and coordinate badge
               const target = dragState.element;
-              const rootStart = getLocalPoint(dragState.svgElement, dragState.svgElement, dragState.initialClientX, dragState.initialClientY);
+              const rootStart = dragState.rootStartFixed || getLocalPoint(dragState.svgElement, dragState.svgElement, dragState.initialClientX, dragState.initialClientY);
               const rootCurrent = getLocalPoint(dragState.svgElement, dragState.svgElement, event.clientX, event.clientY);
               if (!rootStart || !rootCurrent) return;
 
@@ -878,16 +954,10 @@ export const useInteractEngine = ({
               let localDeltaY = snap.snappedDy;
 
               if (target.parentNode && target.parentNode !== dragState.svgElement) {
-                try {
-                  const parentCtm = target.parentNode.getScreenCTM();
-                  const svgCtm = dragState.svgElement.getScreenCTM();
-                  if (parentCtm && svgCtm) {
-                    const rootToParent = parentCtm.inverse().multiply(svgCtm);
-                    localDeltaX = rootToParent.a * snap.snappedDx + rootToParent.c * snap.snappedDy;
-                    localDeltaY = rootToParent.b * snap.snappedDx + rootToParent.d * snap.snappedDy;
-                  }
-                } catch {
-                  /* fallback to localDeltaX/Y */
+                const rootToParent = getCachedRootToParent(dragState, target.parentNode);
+                if (rootToParent) {
+                  localDeltaX = rootToParent.a * snap.snappedDx + rootToParent.c * snap.snappedDy;
+                  localDeltaY = rootToParent.b * snap.snappedDx + rootToParent.d * snap.snappedDy;
                 }
               }
 
@@ -955,6 +1025,7 @@ export const useInteractEngine = ({
             suppressClickRef.current = true;
           },
           end(event) {
+            window.__fbeActiveDragPointer = null;
             const dragState = event.interaction.dragState;
             if (!dragState) {
               document.body.classList.remove('dragging-active');
@@ -1067,7 +1138,7 @@ export const useInteractEngine = ({
               if (!hasAnimation) finalizeEnd();
             }
           }
-        }
+        })
       });
 
     const handleGlobalPointerUp = (e) => {
@@ -1084,7 +1155,122 @@ export const useInteractEngine = ({
     window.addEventListener('pointercancel', handleGlobalPointerUp);
     window.addEventListener('mouseup', handleGlobalPointerUp);
 
+    // Pan / zoom while holding content (wheel, trackpad, zoom): the canvas moves under a still
+    // pointer and no pointermove fires, so the held element used to stay behind on the page.
+    // Replay the pointer once per frame → the element is dragged along and stays under the cursor,
+    // exactly like moving the mouse. Works even if the mouse never moved since the press.
+    const getCanvasSvg = (node) => {
+      const c = node?.closest?.('.page-svg-container');
+      return c?.querySelector('[id^="canvas-content-"] svg') || c?.querySelector('svg:not([id^="highlight-overlay-"])') || null;
+    };
+    const handlePressDown = (e) => {
+      window.__fbePressPointer = null;
+      window.__fbeManualDrag = null;
+      if (e.button !== 0) return;
+      const svg = getCanvasSvg(e.target);
+      if (!svg) return;
+      let root = null;
+      try {
+        const ctm = svg.getScreenCTM();
+        if (ctm) {
+          const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
+          root = { x: p.x, y: p.y };
+        }
+      } catch { /* ignore */ }
+      window.__fbePressPointer = {
+        clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId, pointerType: e.pointerType || 'mouse',
+        target: e.target, svg, root,
+      };
+    };
+    const handlePressMove = (e) => {
+      const p = window.__fbePressPointer;
+      if (p && e.isTrusted && e.pointerId === p.pointerId) {
+        p.clientX = e.clientX; p.clientY = e.clientY;
+        p.ctrlKey = e.ctrlKey; p.metaKey = e.metaKey; p.altKey = e.altKey; p.shiftKey = e.shiftKey;
+      }
+    };
+    const clearPress = () => {
+      finishManualDrag();
+      window.__fbePressPointer = null;
+      window.__fbeActiveDragPointer = null;
+    };
+
+    const makeDragEvent = (src, interaction, target) => ({
+      target: target || src.target,
+      clientX: src.clientX,
+      clientY: src.clientY,
+      ctrlKey: !!src.ctrlKey,
+      metaKey: !!src.metaKey,
+      altKey: !!src.altKey,
+      shiftKey: !!src.shiftKey,
+      sourceEvent: { altKey: !!src.altKey },
+      pointerType: src.pointerType || 'mouse',
+      interaction,
+    });
+
+    let panReplayRaf = null;
+    const handlePanWhileDragging = () => {
+      if (panReplayRaf || !dragListeners) return;
+      const active = window.__fbeActiveDragPointer;
+      const press = window.__fbePressPointer;
+      if (!active && !press) return;
+      // Not dragging yet (mouse never moved since the press): only when holding selected content
+      if (!active && !press.target?.closest?.('[data-selected="true"], [data-child-selected="true"]')) return;
+      panReplayRaf = requestAnimationFrame(() => {
+        panReplayRaf = null;
+        try {
+          const cur = window.__fbeActiveDragPointer;
+          if (cur?.interaction?.dragState) {
+            // Drag running: re-run the move at the (unchanged) pointer over the moved canvas
+            dragListeners.move(makeDragEvent(cur, cur.interaction));
+            return;
+          }
+          const pr = window.__fbePressPointer;
+          if (!pr) return;
+          let manual = window.__fbeManualDrag;
+          if (!manual) {
+            // Start the drag ourselves, anchored at the press point
+            manual = { interaction: {}, adopted: false, src: pr };
+            window.__fbeManualDrag = manual;
+            dragListeners.start(makeDragEvent(pr, manual.interaction, pr.target));
+            if (!manual.interaction.dragState) { window.__fbeManualDrag = null; return; }
+          }
+          dragListeners.move(makeDragEvent(pr, manual.interaction, pr.target));
+        } catch (err) {
+          console.warn('[drag] pan-follow failed', err);
+        }
+      });
+    };
+
+    // Finish a drag that was started by panning (interact.js never saw it move)
+    const finishManualDrag = () => {
+      const manual = window.__fbeManualDrag;
+      window.__fbeManualDrag = null;
+      if (!manual || manual.adopted || !manual.interaction?.dragState || !dragListeners) return;
+      try {
+        const pr = window.__fbePressPointer || manual.src;
+        dragListeners.end(makeDragEvent(pr, manual.interaction, pr.target));
+      } catch (err) {
+        console.warn('[drag] pan-follow end failed', err);
+      }
+    };
+
+    window.addEventListener('pointerdown', handlePressDown, true);
+    window.addEventListener('pointermove', handlePressMove, true);
+    window.addEventListener('pointerup', clearPress, true);
+    window.addEventListener('pointercancel', clearPress, true);
+    window.addEventListener('editor-pan-update', handlePanWhileDragging);
+
     return () => {
+      window.removeEventListener('editor-pan-update', handlePanWhileDragging);
+      window.removeEventListener('pointerdown', handlePressDown, true);
+      window.removeEventListener('pointermove', handlePressMove, true);
+      window.removeEventListener('pointerup', clearPress, true);
+      window.removeEventListener('pointercancel', clearPress, true);
+      if (panReplayRaf) cancelAnimationFrame(panReplayRaf);
+      window.__fbeActiveDragPointer = null;
+      window.__fbePressPointer = null;
+      window.__fbeManualDrag = null;
       interactable.unset();
       clearSmartGuides();
       window.removeEventListener('pointerup', handleGlobalPointerUp);
@@ -1119,16 +1305,16 @@ export const useInteractEngine = ({
             let el = null;
             if (canvasSvg) {
               try {
-                el = canvasSvg.querySelector(`[id="${CSS.escape(elId)}"]`);
+                el = findByIdIn(canvasSvg, elId);
               } catch {
-                el = canvasSvg.querySelector(`[id="${elId}"]`);
+                el = findByIdIn(canvasSvg, elId);
               }
             }
             if (!el && pageContainer) {
               try {
-                el = pageContainer.querySelector(`[id="${CSS.escape(elId)}"]`);
+                el = findByIdIn(pageContainer, elId);
               } catch {
-                el = pageContainer.querySelector(`[id="${elId}"]`);
+                el = findByIdIn(pageContainer, elId);
               }
             }
             if (!el) {
@@ -1150,13 +1336,13 @@ export const useInteractEngine = ({
             const resolveChild = (id) => {
               if (canvasSvg) {
                 try {
-                  const c = canvasSvg.querySelector(`[id="${CSS.escape(id)}"]`);
+                  const c = findByIdIn(canvasSvg, id);
                   if (c) return c;
                 } catch { /* ignored */ }
               }
               if (pageContainer) {
                 try {
-                  const c = pageContainer.querySelector(`[id="${CSS.escape(id)}"]`);
+                  const c = findByIdIn(pageContainer, id);
                   if (c) return c;
                 } catch { /* ignored */ }
               }
@@ -1621,9 +1807,6 @@ export const useInteractEngine = ({
               return;
             }
 
-            // Vector from anchor to current cursor position
-            const vCurrent = { x: currentPoint.x - worldAnchor.x, y: currentPoint.y - worldAnchor.y };
-
             // Vector from anchor to original handle position in world space
             let localHandle;
             if (dir === 'se') localHandle = { x: bbox.x + bbox.width, y: bbox.y + bbox.height };
@@ -1637,6 +1820,17 @@ export const useInteractEngine = ({
 
             const worldHandle = new DOMPoint(localHandle.x, localHandle.y).matrixTransform(matrix);
             const vOriginal = { x: worldHandle.x - worldAnchor.x, y: worldHandle.y - worldAnchor.y };
+
+            // Where the handle was grabbed relative to the true box corner. Handles can sit a few px off
+            // the real corner (e.g. the minimum-size box around a nearly flat line); without this the
+            // first move read that gap as a big resize and the element jumped.
+            if (!state.grabOffset && state.startPoint) {
+              state.grabOffset = { x: state.startPoint.x - worldHandle.x, y: state.startPoint.y - worldHandle.y };
+            }
+            const grab = state.grabOffset || { x: 0, y: 0 };
+
+            // Vector from anchor to current cursor position (minus the grab offset)
+            const vCurrent = { x: currentPoint.x - grab.x - worldAnchor.x, y: currentPoint.y - grab.y - worldAnchor.y };
 
             // Transform vectors to local space of the element (ignoring its translation component)
             const invMatrix = matrix.inverse();
@@ -1923,10 +2117,29 @@ export const useInteractEngine = ({
                       const origH = state.bbox?.height || 1;
                       const scale = Math.max(0.1, Math.min(finalWidth / origW, finalHeight / origH));
                       if (!state.initialFontSize) {
-                        state.initialFontSize = parseFloat(div.style.fontSize) || parseFloat(el.getAttribute('data-font-size')) || 16;
+                        // Keep the original unit (text is stored in pt) so scaling never changes the size by unit mix-up
+                        const fsRaw = div.style.fontSize || '';
+                        state.initialFontSize = parseFloat(fsRaw) || parseFloat(el.getAttribute('data-font-size')) || 16;
+                        state.initialFontUnit = (fsRaw.match(/[a-z%]+$/i) || [])[0] || 'px';
+                        // Rich-text runs with their own size must scale too (relative sizes are kept)
+                        state.initialChildFontSizes = Array.from(div.querySelectorAll('[style*="font-size"]'))
+                          .map((node) => {
+                            const raw = node.style.fontSize || '';
+                            const v = parseFloat(raw);
+                            const unit = (raw.match(/[a-z%]+$/i) || [])[0] || 'px';
+                            return v && unit !== 'em' && unit !== '%' ? { node, v, unit } : null;
+                          })
+                          .filter(Boolean);
                       }
-                      const newFs = Math.max(6, Math.round(state.initialFontSize * scale));
-                      div.style.fontSize = `${newFs}px`;
+                      const minFs = state.initialFontUnit === 'pt' ? 5 : 6;
+                      const newFs = Math.max(minFs, Math.round(state.initialFontSize * scale * 10) / 10);
+                      const fsScale = newFs / state.initialFontSize;
+                      div.style.fontSize = `${newFs}${state.initialFontUnit}`;
+                      (state.initialChildFontSizes || []).forEach(({ node, v, unit }) => {
+                        node.style.fontSize = `${Math.round(v * fsScale * 10) / 10}${unit}`;
+                      });
+                      // Keep the element-level size attribute in sync (read by the properties panel & on save)
+                      if (el.hasAttribute('font-size')) el.setAttribute('font-size', `${newFs}${state.initialFontUnit}`);
                       el.setAttribute('data-font-size', newFs.toString());
                       adjustedHeight = Math.max(10, div.scrollHeight + 4);
                     } else {
@@ -2906,7 +3119,7 @@ export const useInteractEngine = ({
                         }
 
                         const groupClipId = `crop-group-clip-${el.id}`;
-                        let grpClipPath = defs.querySelector(`[id="${groupClipId}"]`);
+                        let grpClipPath = findByIdIn(defs, groupClipId);
                         if (!grpClipPath) {
                           grpClipPath = document.createElementNS('http://www.w3.org/2000/svg', 'clipPath');
                           grpClipPath.id = groupClipId;

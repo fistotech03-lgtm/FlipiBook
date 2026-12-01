@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { flushSync } from 'react-dom';
 import { Icon } from '@iconify/react';
 import { motion as Motion, AnimatePresence } from 'framer-motion';
 import usePreventBrowserZoom from './hooks/usePreventBrowserZoom';
@@ -55,6 +56,7 @@ import { drawShapeImageAdjustOverlay } from './penTool/penOverlayEngine';
 import { normalizeForeignObjectNamespaces } from './LeftActionMenu/Elements/utils/tableElementUtils';
 import { SHAPE_CURSOR, PENCIL_CURSOR, PEN_CURSOR, TYPE_CURSOR } from './mainEditor/utils/constants';
 import { loadFontsUsedIn } from '../../config/fonts';
+import { perfSpan } from './utils/editorPerf';
 
 // Re-export geometry utilities for backward compatibility with external components
 
@@ -438,11 +440,82 @@ const MainEditor = ({
     };
   }, [activeTopTool]);
 
+  // ── Phase 2: deferred page serialization ─────────────────────────────────
+  // Serializing a page (clone + regex passes + sanitize + layer parse + history + React render)
+  // used to run synchronously on EVERY edit. Edits now only mark the page dirty; the page is
+  // serialized once per burst (trailing 120ms, max 400ms). The live SVG DOM stays the source of
+  // truth meanwhile, and every pending page is flushed SYNCHRONOUSLY (flushSync) before anything
+  // can read stale page state: at the start of any pointerdown / keydown / drop / paste /
+  // contextmenu (capture phase, before React handlers run), before undo/redo and save, on tab hide.
+  // Disabled by default (see saveModifiedPageHtml); opt in with localStorage.editorDeferSave = '1'.
+  const commitPageHtmlRef = useRef(null);
+  const pendingPageSavesRef = useRef(new Map()); // pageIndex -> { svg, layers }
+  const pendingTimerRef = useRef({ trailing: null, maxWait: null });
+
+  const flushPendingPageSaves = ({ sync = true } = {}) => {
+    const pending = pendingPageSavesRef.current;
+    const timers = pendingTimerRef.current;
+    if (timers.trailing) { clearTimeout(timers.trailing); timers.trailing = null; }
+    if (timers.maxWait) { clearTimeout(timers.maxWait); timers.maxWait = null; }
+    if (pending.size === 0) return;
+    const entries = Array.from(pending.entries());
+    pending.clear();
+    const run = () => {
+      entries.forEach(([pageIdx, { svg, layers }]) => {
+        // The canvas may have been re-mounted since the edit: fall back to the current live SVG
+        const liveSvg = svg?.isConnected
+          ? svg
+          : document.querySelector(`.page-svg-container[data-page-index="${pageIdx}"] [id^="canvas-content-"] > svg`);
+        if (liveSvg) commitPageHtmlRef.current?.(pageIdx, liveSvg, layers);
+      });
+    };
+    // sync: re-render before React's own handlers for this event read props (capture listeners).
+    // Non-sync (called from setPages): queued updaters apply in order, so ordering is enough.
+    if (sync) { try { flushSync(run); } catch { run(); } } else run();
+  };
+
   const saveModifiedPageHtml = (targetPageIndex, targetSvg, explicitLayers = null) => {
+    // OFF by default: deferring let code that reads page state right after an edit see the
+    // pre-edit markup and write it back (lost typed text). Opt in for testing only:
+    // localStorage.editorDeferSave = '1'
+    let deferEnabled = false;
+    try { deferEnabled = window.localStorage?.getItem('editorDeferSave') === '1'; } catch { /* ignore */ }
+    if (!deferEnabled || !targetSvg) {
+      commitPageHtmlRef.current?.(targetPageIndex, targetSvg, explicitLayers);
+      return;
+    }
+    pendingPageSavesRef.current.set(targetPageIndex, { svg: targetSvg, layers: explicitLayers });
+    const timers = pendingTimerRef.current;
+    if (timers.trailing) clearTimeout(timers.trailing);
+    timers.trailing = setTimeout(flushPendingPageSaves, 120);
+    if (!timers.maxWait) timers.maxWait = setTimeout(flushPendingPageSaves, 400);
+  };
+
+  useEffect(() => {
+    window.__flushPendingPageSaves = flushPendingPageSaves;
+    const onUserIntent = () => flushPendingPageSaves();
+    const onVisibility = () => { if (document.visibilityState === 'hidden') flushPendingPageSaves(); };
+    const evts = ['pointerdown', 'mousedown', 'keydown', 'drop', 'paste', 'cut', 'copy', 'contextmenu'];
+    evts.forEach((ev) => window.addEventListener(ev, onUserIntent, true));
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('beforeunload', onUserIntent);
+    return () => {
+      evts.forEach((ev) => window.removeEventListener(ev, onUserIntent, true));
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('beforeunload', onUserIntent);
+      flushPendingPageSaves();
+      if (window.__flushPendingPageSaves === flushPendingPageSaves) delete window.__flushPendingPageSaves;
+    };
+  }, []);
+
+  const commitPageHtmlNow = (targetPageIndex, targetSvg, explicitLayers = null) => {
     if (!updatePageHtmlRef.current) return;
     window.__skipCanvasUpdateForPage = targetPageIndex;
+    const endPerf = perfSpan('saveModifiedPageHtml');
     const tempDiv = document.createElement('div');
-    tempDiv.innerHTML = targetSvg.outerHTML;
+    // Deep clone instead of outerHTML -> innerHTML: same detached copy, without a full
+    // serialize + re-parse of the page (which includes every embedded base64 image)
+    tempDiv.appendChild(targetSvg.cloneNode(true));
     tempDiv.querySelectorAll('.slideshow-transition-clone').forEach(el => el.remove());
     tempDiv.querySelectorAll('.custom-video-overlay').forEach(el => el.remove());
     cleanTrimViewFromHtml(tempDiv);
@@ -517,12 +590,14 @@ const MainEditor = ({
 
     const resolvedLayers = explicitLayers || (targetSvg && typeof parseLayersFromSVG === 'function' ? parseLayersFromSVG(targetSvg) : null);
 
+    endPerf();
     if (updatePageHtmlRef.current) {
       updatePageHtmlRef.current(targetPageIndex, finalHtml, resolvedLayers);
     } else if (typeof updatePageHtml === 'function') {
       updatePageHtml(targetPageIndex, finalHtml, resolvedLayers);
     }
   };
+  commitPageHtmlRef.current = commitPageHtmlNow;
 
   // ── Modular Hook Calls: Slideshow & Custom Video Controls ──
   useSlideshowManager();
@@ -1720,7 +1795,7 @@ const getDraggableElement = (target, canvasRoot) => {
             if (!editorContainerRef.current) return;
 
             const currentScale = zoom / 100;
-            const { maxPanX, maxPanY } = computePanBounds(
+            const { maxPanX, maxPanY, minPanX, minPanY } = computePanBounds(
               editorContainerRef.current,
               zoomContainerRef.current,
               currentScale,
@@ -1728,8 +1803,8 @@ const getDraggableElement = (target, canvasRoot) => {
               baseHeight
             );
 
-            const boundedX = Math.min(Math.max(newX, -maxPanX), maxPanX);
-            const boundedY = Math.min(Math.max(newY, -maxPanY), maxPanY);
+            const boundedX = Math.min(Math.max(newX, minPanX), maxPanX);
+            const boundedY = Math.min(Math.max(newY, minPanY), maxPanY);
 
             currentPanRef.current = { x: boundedX, y: boundedY };
 

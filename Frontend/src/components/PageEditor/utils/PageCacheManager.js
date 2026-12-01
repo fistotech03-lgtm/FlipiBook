@@ -19,6 +19,7 @@
  */
 
 import { sanitizeSvgXml } from './editorUtils';
+import { runWhenIdle } from './editorPerf';
 
 class PageCacheManager {
   constructor() {
@@ -123,12 +124,13 @@ class PageCacheManager {
   getThumbnail(pageId, html) {
     if (!pageId || !html) return null;
 
-    const signature = this.getHtmlSignature(html);
     const cached = this.thumbnailCache.get(pageId);
 
-    if (cached && cached.hash === signature) {
+    // Exact match (sampled signatures collided for same-length edits, e.g. #AAAAAA -> #BBBBBB)
+    if (cached && cached.html === html) {
       return cached.blobUrl;
     }
+    const signature = this.getHtmlSignature(html);
 
     // Generate new blob URL
     return this.generateThumbnailSync(pageId, html, signature);
@@ -154,6 +156,7 @@ class PageCacheManager {
       this.thumbnailCache.set(pageId, {
         blobUrl,
         hash: sig,
+        html,
         timestamp: Date.now()
       });
 
@@ -178,7 +181,12 @@ class PageCacheManager {
 
     const timer = setTimeout(() => {
       this.debounceTimers.delete(pageId);
-      this.generateThumbnailSync(pageId, html);
+      // Rebuild in idle time so it never competes with dragging / typing
+      runWhenIdle(() => {
+        const cached = this.thumbnailCache.get(pageId);
+        if (cached && cached.html === html) return;
+        this.generateThumbnailSync(pageId, html);
+      });
     }, delay);
 
     this.debounceTimers.set(pageId, timer);
@@ -189,9 +197,9 @@ class PageCacheManager {
    */
   getCachedLayers(pageId, html) {
     if (!pageId || !html) return null;
-    const sig = this.getHtmlSignature(html);
     const cached = this.layerCache.get(pageId);
-    if (cached && cached.hash === sig) {
+    // Exact match only: the old sampled signature returned stale layers for same-length edits
+    if (cached && cached.html === html) {
       return cached.layers;
     }
     return null;
@@ -199,8 +207,7 @@ class PageCacheManager {
 
   setCachedLayers(pageId, html, layers) {
     if (!pageId || !layers) return;
-    const sig = this.getHtmlSignature(html);
-    this.layerCache.set(pageId, { layers, hash: sig });
+    this.layerCache.set(pageId, { layers, html });
   }
 
   /**

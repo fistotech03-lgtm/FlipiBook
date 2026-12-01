@@ -5,6 +5,7 @@ import { handleScrubHelper } from '../utils/scrubValue';
 import { ChevronLeft, ChevronRight, AlignLeft, AlignCenter, AlignRight, AlignJustify, Bold, Italic, List, ListOrdered, Minus, ChevronDown, PencilLine } from 'lucide-react';
 import { Icon } from '@iconify/react';
 import { motion } from 'framer-motion';
+import HexColorInput from '../../Color/HexColorInput';
 
 
 const TooltipCustomization = ({
@@ -881,7 +882,7 @@ const TooltipCustomization = ({
 
               {/* Hex and Opacity input */}
               <div className="flex-1 h-[2vw] border border-gray-300 rounded-[0.4vw] bg-white flex items-center justify-between px-[0.7vw] shadow-2xs hover:border-gray-400 focus-within:border-[#EC5137] transition-colors">
-                <input
+                <HexColorInput
                   type="text"
                   className="w-[5vw] text-[0.8vw] text-gray-700 outline-none uppercase bg-transparent"
                   value={settings.textColor}
@@ -905,7 +906,7 @@ const TooltipCustomization = ({
 
               {/* Hex and Opacity input */}
               <div className="flex-1 h-[2vw] border border-gray-300 rounded-[0.4vw] bg-white flex items-center justify-between px-[0.7vw] shadow-2xs hover:border-gray-400 focus-within:border-[#EC5137] transition-colors">
-                <input
+                <HexColorInput
                   type="text"
                   className="w-[5vw] text-[0.8vw] text-gray-700 outline-none uppercase bg-transparent"
                   value={settings.bgColor}

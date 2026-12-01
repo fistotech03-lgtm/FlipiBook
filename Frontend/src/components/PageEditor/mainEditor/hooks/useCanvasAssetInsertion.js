@@ -8,6 +8,8 @@ import { getSupabaseBaseUrl, resolveUploadsPath } from '../../../../utils/assets
 import { getTopLevelFrames } from '../utils/frameHierarchyUtils';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../../utils/imageOptimizer';
 import { startInFlightActivity, endInFlightActivity } from '../../../../utils/storage/saveLockManager';
+import { parseAndSanitizeSvg, isSvgFile, isSvgUrl, readSvgSource } from '../../utils/svgVectorImport';
+import { decodeDataUriToBlob } from '../../utils/decodeDataUri';
 
 const VIRTUAL_FOLDERS = new Set(['recent book', 'recent', 'all books', 'all flipbooks', 'favorites', 'trash']);
 
@@ -31,6 +33,9 @@ const resolvePhysicalFolder = (folderInput) => {
  * - Masked image shapes (clipping masks)
  * - Background preloading of page images for smooth rendering
  */
+
+const MIME_EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/jpg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif', 'image/svg+xml': '.svg' };
+
 export const useCanvasAssetInsertion = ({
   pages = [],
   activePageIndex = 0,
@@ -1001,12 +1006,33 @@ export const useCanvasAssetInsertion = ({
       const mediaUrl = gifUrl || url;
       if (!mediaUrl) return;
       const dataType = type || (gifUrl || mediaUrl.toLowerCase().endsWith('.gif') ? 'gif' : 'image');
+      // SVG files/URLs go in as editable vector layers (never rasterised to WebP).
+      // Dropping onto a shape slot still fills it as an image.
+      if (dataType === 'image' && !targetShapeId && ((file && isSvgFile(file)) || isSvgUrl(mediaUrl))) {
+        insertSvgOrFallback({ file, url: mediaUrl, pageIndex: targetPageIndex, dropPoint }, () =>
+          insertImageIntoPage(targetPageIndex, mediaUrl, dataType, dropPoint, targetShapeId, file));
+        return;
+      }
       insertImageIntoPage(targetPageIndex, mediaUrl, dataType, dropPoint, targetShapeId, file);
+    };
+
+    const insertSvgOrFallback = async ({ file, url, pageIndex, dropPoint }, fallback) => {
+      const svgText = await readSvgSource({ file, url });
+      if (svgText) {
+        handleUploadSvgEvent({ detail: { svgText, fileName: file?.name || (url || '').split(/[?#]/)[0].split('/').pop() || 'SVG', pageIndex, dropPoint } });
+      } else {
+        fallback();
+      }
     };
 
     const handleUploadImageEvent = (e) => {
       const { pageIndex, dataUrl, dataType, file, dropPoint, targetShapeId } = e.detail || {};
       const targetPageIndex = pageIndex !== undefined ? pageIndex : activePageIndex;
+      if ((dataType || 'image') === 'image' && !targetShapeId && ((file && isSvgFile(file)) || isSvgUrl(dataUrl))) {
+        insertSvgOrFallback({ file, url: dataUrl, pageIndex: targetPageIndex, dropPoint }, () =>
+          insertImageIntoPage(targetPageIndex, dataUrl, dataType, dropPoint || null, targetShapeId || null, file || null));
+        return;
+      }
       insertImageIntoPage(targetPageIndex, dataUrl, dataType, dropPoint || null, targetShapeId || null, file || null);
     };
 
@@ -1040,9 +1066,160 @@ export const useCanvasAssetInsertion = ({
 
       if (updatePageHtml) updatePageHtml(targetPageIndex, svg.outerHTML);
     });
+    /**
+     * Phase 4: images embedded in an imported SVG arrive as base64 inside the page markup
+     * (often MBs), which made every edit's serialize / sanitize / diff pass slow. Upload each
+     * unique embedded image once in the background and swap its href for the hosted URL —
+     * the same path normal image inserts use, so save/export/thumbnail need no changes.
+     * Guests (no account) keep the base64 as before.
+     */
+    const uploadEmbeddedSvgImages = async (groupId, pageIdx) => {
+      const emailId = user?.emailId || user?.email;
+      if (!emailId) return;
+      const findGroupImages = () => {
+        const liveSvg = document.querySelector(`.page-svg-container[data-page-index="${pageIdx}"] [id^="canvas-content-"] > svg`);
+        const group = liveSvg?.querySelector(`[id="${CSS.escape(groupId)}"]`);
+        return { liveSvg, images: group ? Array.from(group.querySelectorAll('image')) : [] };
+      };
+      const hrefOf = (img) => img.getAttribute('href') || img.getAttribute('xlink:href') || '';
+
+      const uniqueUris = Array.from(new Set(
+        findGroupImages().images.map(hrefOf).filter((h) => h.startsWith('data:image/') && h.length > 2048)
+      ));
+      if (uniqueUris.length === 0) return;
+
+      const activityId = startInFlightActivity(`svg_embedded_upload_${Date.now()}`);
+      try {
+        const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+        const resolvedFolder = resolvePhysicalFolder(folderName);
+        const resolvedBook = flipbookName || 'Untitled_Document';
+        const pageVid = pages[pageIdx]?.v_id || pages[pageIdx]?.id || 'global';
+
+        const uploaded = new Map(); // dataUri -> { url, relativePath, fileVid }
+        await Promise.all(uniqueUris.map(async (dataUri, i) => {
+          try {
+            const blob = await decodeDataUriToBlob(dataUri); // off-thread (Phase 7)
+            const ext = MIME_EXT[blob.type] || '.png';
+            const file = new File([blob], `svg_embedded_${Date.now()}_${i}${ext}`, { type: blob.type || 'image/png' });
+            const formData = new FormData();
+            formData.append('emailId', emailId);
+            if (flipbookVId || v_id) formData.append('v_id', flipbookVId || v_id);
+            formData.append('folderName', resolvedFolder);
+            formData.append('flipbookName', resolvedBook);
+            formData.append('type', 'image');
+            formData.append('assetType', 'Image');
+            formData.append('page_v_id', pageVid);
+            formData.append('file', file);
+            const res = await axios.post(`${backendUrl}/api/flipbook/upload-asset`, formData);
+            const d = res?.data;
+            if (!d || !(d.url || d.filename)) return;
+            const relativePath = d.flipbookPath || (d.url?.startsWith('../') ? d.url : `../assets/Image/${d.filename}`);
+            let url = '';
+            if (d.serverUrl || d.storageUrl) url = resolveUploadsPath(d.serverUrl || d.storageUrl);
+            else if (d.url && !d.url.startsWith('../') && !d.url.startsWith('./')) url = resolveUploadsPath(d.url);
+            else url = `${getSupabaseBaseUrl(user?.userID || user?.emailId || user?.email, resolvedFolder, resolvedBook)}assets/Image/${d.filename}`;
+            if (url) uploaded.set(dataUri, { url, relativePath, fileVid: d.file_v_id });
+          } catch (err) {
+            console.warn('[SVG import] embedded image upload failed, keeping inline data:', err);
+          }
+        }));
+        if (uploaded.size === 0) return;
+
+        // Re-query: the canvas may have been patched while uploads were in flight
+        const { liveSvg, images } = findGroupImages();
+        let changed = false;
+        images.forEach((img) => {
+          const hit = uploaded.get(hrefOf(img));
+          if (!hit) return;
+          img.setAttribute('href', hit.url);
+          try { img.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', hit.url); } catch { /* ignore */ }
+          img.setAttribute('data-relative-src', hit.relativePath);
+          img.setAttribute('data-flipbook-path', hit.relativePath);
+          if (hit.fileVid) img.setAttribute('data-file-vid', hit.fileVid);
+          changed = true;
+        });
+        if (changed && liveSvg) {
+          if (saveModifiedPageHtml) saveModifiedPageHtml(pageIdx, liveSvg);
+          else if (updatePageHtml) updatePageHtml(pageIdx, liveSvg.outerHTML);
+        }
+      } finally {
+        endInFlightActivity(activityId);
+      }
+    };
+
+    const handleUploadSvgEvent = (e) => {
+      const { svgText, fileName, pageIndex, dropPoint } = e.detail || {};
+      const targetPageIndex = pageIndex !== undefined ? pageIndex : activePageIndex;
+      const container = document.querySelector(`.page-svg-container[data-page-index="${targetPageIndex}"]`);
+      const targetSvg = container?.querySelector('svg');
+      if (!targetSvg || !svgText) return;
+
+      const rootFrames = getTopLevelFrames(targetSvg);
+      const rootFrame = rootFrames[0] || targetSvg.querySelector('[data-type="frame"]') || targetSvg;
+
+      let pX = 0, pY = 0, pWidth = baseWidth || 210, pHeight = baseHeight || 297;
+      try {
+        const vbAttr = targetSvg.getAttribute('viewBox');
+        if (vbAttr) {
+          const vb = vbAttr.split(/[\s,]+/).map(Number);
+          if (vb.length === 4 && vb.every((n) => !isNaN(n)) && vb[2] > 0 && vb[3] > 0) {
+            [pX, pY, pWidth, pHeight] = vb;
+          }
+        }
+      } catch { /* ignore */ }
+
+      const maxDim = Math.min(pWidth * 0.4, 80);
+      const newId = `group-${Math.random().toString(36).substr(2, 9)}`;
+      const parsed = parseAndSanitizeSvg(svgText, newId, maxDim, { width: pWidth, height: pHeight });
+      if (!parsed) return;
+
+      const { displayWidth, displayHeight, children, isFullPage } = parsed;
+
+      // Full-page designs (e.g. an A4 export on an A4 page) land exactly on the page
+      const cx = isFullPage ? pX + pWidth / 2 : (dropPoint && typeof dropPoint.x === 'number' ? dropPoint.x : (pX + pWidth / 2));
+      const cy = isFullPage ? pY + pHeight / 2 : (dropPoint && typeof dropPoint.y === 'number' ? dropPoint.y : (pY + pHeight / 2));
+      const cleanName = (fileName || 'SVG').replace(/\.svg$/i, '');
+
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.id = newId;
+      g.setAttribute('data-type', 'group');
+      g.setAttribute('data-is-svg-vector', 'true');
+      g.setAttribute('data-name', cleanName);
+      g.setAttribute('transform', `translate(${cx - displayWidth / 2}, ${cy - displayHeight / 2})`);
+
+      children.forEach((child) => {
+        g.appendChild(document.importNode(child, true));
+      });
+
+      rootFrame.appendChild(g);
+
+      if (saveModifiedPageHtml) {
+        saveModifiedPageHtml(targetPageIndex, targetSvg);
+      } else if (updatePageHtml) {
+        updatePageHtml(targetPageIndex, targetSvg.outerHTML);
+      }
+
+      if (setSelectedLayerId) setSelectedLayerId(newId);
+      if (selectedLayerIdRef) selectedLayerIdRef.current = newId;
+      if (setMultiSelectedIds) setMultiSelectedIds(new Set([newId]));
+      if (multiSelectedIdsRef) multiSelectedIdsRef.current = new Set([newId]);
+      if (setActiveMainTool) setActiveMainTool('select');
+
+      // Move embedded base64 images out of the page markup (background, non-blocking)
+      uploadEmbeddedSvgImages(newId, targetPageIndex);
+
+      setTimeout(() => {
+        const el = document.getElementById(newId);
+        if (el && typeof drawOverlayHighlight === 'function') {
+          drawOverlayHighlight(el, 'selected');
+        }
+      }, 50);
+    };
+
     window.addEventListener('add-image-to-editor', handleAddImage);
     window.addEventListener('upload-video-to-editor', handleUploadVideo);
     window.addEventListener('upload-image-to-editor', handleUploadImageEvent);
+    window.addEventListener('upload-svg-to-editor', handleUploadSvgEvent);
 
     return () => {
       window.removeEventListener('add-icon-to-editor', handleAddIcon);
@@ -1050,6 +1227,7 @@ export const useCanvasAssetInsertion = ({
       window.removeEventListener('add-image-to-editor', handleAddImage);
       window.removeEventListener('upload-video-to-editor', handleUploadVideo);
       window.removeEventListener('upload-image-to-editor', handleUploadImageEvent);
+      window.removeEventListener('upload-svg-to-editor', handleUploadSvgEvent);
     };
   }, [activePageIndex, pages, updatePageHtml, setSelectedLayerId, selectedLayerIdRef, setMultiSelectedIds, multiSelectedIdsRef, setActiveMainTool, setActiveTopTool, drawOverlayHighlight, baseWidth, baseHeight, insertImageIntoPage, user, folderName, flipbookName, flipbookVId, v_id]);
 

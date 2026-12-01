@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const mongoose = require("mongoose");
 const Flipbook = require("../../../../shared/models/Flipbook");
+const FavoriteBook = require("../../../../shared/models/FavoriteBook");
 const FlipbookAsset = require("../../../../shared/models/FlipbookAsset");
 const UserGallery = require("../../../../shared/models/UserGallery");
 const InteractionThreedModel = require("../../../../shared/models/InteractionThreedModel");
@@ -226,17 +227,8 @@ const formatBook = (doc, settingsDoc = null, currentUserId = null, folderMap = n
     )
   );
 
-  const cleanFavList = Array.isArray(doc.isFavorite)
-    ? doc.isFavorite.filter(u => u && u !== false && String(u) !== 'false' && String(u) !== '[ false ]')
-    : [];
-
   // A user can NEVER favorite their own book.
-  // For other users' books, it's only a favorite if THIS requesting user's token is in the book's isFavorite list.
-  const isFav = isOwner ? false : (
-    tokensToCheck.length > 0
-      ? cleanFavList.some(u => tokensToCheck.includes(String(u).trim().toLowerCase()))
-      : false
-  );
+  const isFav = isOwner ? false : Boolean(doc._isFavoritedByMe);
 
   const extractedPagesSize = Array.isArray(doc.pages)
     ? doc.pages.reduce((acc, p) => acc + (Number(p?.size) || 0), 0)
@@ -321,6 +313,9 @@ const formatBook = (doc, settingsDoc = null, currentUserId = null, folderMap = n
     originalFileSize: Number(doc.fileSize) || 0,
     size: actualFileSize,
     bookType: bookType || 'plain',
+    bookLanguage: doc.bookLanguage || doc.language || 'English',
+    language: doc.bookLanguage || doc.language || 'English',
+    languageCode: doc.languageCode || 'eng_Latn',
     trash: Boolean(doc.trash),
     trashedAt: doc.trashedAt,
     isFavorite: isFav,
@@ -504,51 +499,7 @@ exports.getBooks = async (req, res) => {
       };
     });
 
-    // Fetch other customers' books that this user has favorited
-    let favoriteOtherBooks = [];
-    if (userTokens.length > 0) {
-      const favQuery = {
-        isFavorite: { $in: userTokens },
-        trash: { $ne: true }
-      };
-      if (auth.objectId) favQuery.userObjectID = { $ne: auth.objectId };
-      if (auth.customUserId) favQuery.userID = { $ne: auth.customUserId };
-      if (auth.emailId) {
-        favQuery.userEmail = { $ne: auth.emailId.trim().toLowerCase() };
-        favQuery.emailId = { $ne: auth.emailId.trim().toLowerCase() };
-      }
-
-      try {
-        const favDocs = await Flipbook.find(favQuery).lean();
-        if (favDocs.length > 0) {
-          const favVIds = favDocs.map((b) => b.v_id).filter(Boolean);
-          const favSettingsMap = new Map();
-          if (mongoose.connection && mongoose.connection.db && favVIds.length > 0) {
-            const sDocs = await mongoose.connection.db
-              .collection("customizedsettings")
-              .find({ v_id: { $in: favVIds } })
-              .toArray();
-            for (const s of sDocs) favSettingsMap.set(s.v_id, s);
-          }
-
-          favoriteOtherBooks = favDocs.map((doc) => {
-            const base = formatBook(doc, favSettingsMap.get(doc.v_id) || {}, userTokens, null, null);
-            return {
-              ...base,
-              folder: "Favorites",
-              folderName: "Favorites",
-              actualFolder: "Favorites",
-              isFavorite: true,
-              isOtherUserBook: true,
-            };
-          });
-        }
-      } catch (favErr) {
-        console.warn("[Book Controller] Error fetching favorited other books:", favErr.message);
-      }
-    }
-
-    const allBooks = [...physicalBooks, ...recentBooks, ...favoriteOtherBooks];
+    const allBooks = [...physicalBooks, ...recentBooks];
 
     res.status(200).json({
       success: true,
@@ -563,8 +514,86 @@ exports.getBooks = async (req, res) => {
 };
 
 /**
+ * GET /api/flipbook/favorites
+ * Fetch current user's favorited books from the dedicated FavoriteBook table
+ */
+exports.getFavoriteBooks = async (req, res) => {
+  try {
+    await resolveAuthUser(req);
+    const auth = getAuthUser(req);
+    const objectId = auth.objectId;
+    const userEmail = (auth.emailId || req.query?.emailId || req.query?.email || '').trim().toLowerCase();
+    const customUserId = auth.customUserId;
+
+    const userConds = [];
+    if (objectId && mongoose.Types.ObjectId.isValid(objectId)) {
+      userConds.push({ userObjectID: objectId });
+    }
+    if (userEmail) userConds.push({ userEmail });
+    if (customUserId) userConds.push({ userID: customUserId });
+
+    if (userConds.length === 0) {
+      return res.status(200).json({ success: true, books: [] });
+    }
+
+    const favRecords = await FavoriteBook.find({ $or: userConds })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    if (favRecords.length === 0) {
+      return res.status(200).json({ success: true, books: [] });
+    }
+
+    const favVIds = Array.from(new Set(favRecords.map((r) => r.bookVId).filter(Boolean)));
+    const favDocs = await Flipbook.find({
+      v_id: { $in: favVIds },
+      trash: { $ne: true }
+    }).lean();
+
+    const favSettingsMap = new Map();
+    if (mongoose.connection && mongoose.connection.db && favVIds.length > 0) {
+      const sDocs = await mongoose.connection.db
+        .collection("customizedsettings")
+        .find({ v_id: { $in: favVIds } })
+        .toArray();
+      for (const s of sDocs) favSettingsMap.set(s.v_id, s);
+    }
+
+    const userTokens = [
+      objectId ? objectId.toString() : null,
+      userEmail || null,
+      customUserId || null
+    ].filter(Boolean);
+
+    const docByVId = new Map(favDocs.map((d) => [d.v_id, d]));
+    const favoriteOtherBooks = favVIds
+      .map((vid) => docByVId.get(vid))
+      .filter(Boolean)
+      .map((doc) => {
+        const base = formatBook({ ...doc, _isFavoritedByMe: true }, favSettingsMap.get(doc.v_id) || {}, userTokens, null, null);
+        return {
+          ...base,
+          folder: "Favorites",
+          folderName: "Favorites",
+          actualFolder: "Favorites",
+          isFavorite: true,
+          isOtherUserBook: true,
+        };
+      });
+
+    return res.status(200).json({
+      success: true,
+      books: favoriteOtherBooks
+    });
+  } catch (err) {
+    console.error("[Book Controller] Error fetching favorite books:", err);
+    return res.status(500).json({ success: false, message: "Server error fetching favorite books" });
+  }
+};
+
+/**
  * POST /api/flipbook/favorite
- * Toggle favorite status (for other customers' books only)
+ * Toggle favorite status using dedicated FavoriteBook table
  */
 exports.toggleFavorite = async (req, res) => {
   try {
@@ -572,7 +601,7 @@ exports.toggleFavorite = async (req, res) => {
     const { v_id, bookName, isFavorite, emailId } = req.body;
     const auth = getAuthUser(req);
     const objectId = auth.objectId;
-    const userEmail = auth.emailId || emailId;
+    const userEmail = (auth.emailId || emailId || '').trim().toLowerCase();
     const customUserId = auth.customUserId;
 
     if (!objectId && !userEmail && !customUserId) {
@@ -590,7 +619,6 @@ exports.toggleFavorite = async (req, res) => {
         });
     }
 
-    // Find the book globally by v_id or bookName
     const bookQuery = {};
     if (v_id) {
       const cleanVId = String(v_id).replace(/^Recent_/, "");
@@ -623,32 +651,49 @@ exports.toggleFavorite = async (req, res) => {
     }
 
     const isFav = Boolean(isFavorite);
-    const userTokens = [
-      objectId ? objectId.toString() : null,
-      userEmail ? userEmail.trim().toLowerCase() : null,
-      customUserId || null
-    ].filter(Boolean);
+    const userConds = [];
+    if (objectId && mongoose.Types.ObjectId.isValid(objectId)) {
+      userConds.push({ userObjectID: objectId });
+    }
+    if (userEmail) userConds.push({ userEmail });
+    if (customUserId) userConds.push({ userID: customUserId });
 
-    let updated;
     if (isFav) {
-      updated = await Flipbook.findByIdAndUpdate(
-        targetBook._id,
-        { $addToSet: { isFavorite: { $each: userTokens } } },
-        { returnDocument: "after" }
+      await FavoriteBook.findOneAndUpdate(
+        { bookVId: targetBook.v_id, $or: userConds },
+        {
+          $set: {
+            userObjectID: objectId || null,
+            userID: customUserId || '',
+            userEmail: userEmail || '',
+            bookObjectID: targetBook._id,
+            bookVId: targetBook.v_id
+          }
+        },
+        { upsert: true, new: true }
       );
     } else {
-      updated = await Flipbook.findByIdAndUpdate(
-        targetBook._id,
-        { $pull: { isFavorite: { $in: userTokens } } },
-        { returnDocument: "after" }
-      );
+      await FavoriteBook.deleteMany({
+        bookVId: targetBook.v_id,
+        $or: userConds
+      });
     }
+
+    const formatted = formatBook(
+      { ...(targetBook.toObject ? targetBook.toObject() : targetBook), _isFavoritedByMe: isFav },
+      null,
+      objectId?.toString() || userEmail
+    );
 
     res.status(200).json({
       success: true,
       message: isFav ? "Added to favorites" : "Removed from favorites",
       isFavorite: isFav,
-      book: formatBook(updated, null, objectId?.toString() || userEmail),
+      book: {
+        ...formatted,
+        isFavorite: isFav,
+        isOtherUserBook: true
+      }
     });
   } catch (err) {
     console.error("[Book Controller] Error toggling favorite:", err);
@@ -1092,6 +1137,7 @@ exports.deleteBookPermanently = async (req, res) => {
       book.flipbookName,
       book,
     );
+    FavoriteBook.deleteMany({ bookVId: book.v_id }).catch(() => {});
 
     // Preserve deletion audit in backup database before permanent removal
     try {
@@ -1249,10 +1295,44 @@ exports.publishBook = async (req, res) => {
       publishedAt: new Date()
     };
 
+    const wasAlreadyPublished = Boolean(book.isPublished);
+
     book.isPublished = true;
     book.publishedAt = new Date();
     book.lastUpdated = new Date();
     await book.save();
+
+    if (!wasAlreadyPublished) {
+      Promise.resolve().then(async () => {
+        let creatorEmail = getAuthUser(req)?.emailId || '';
+        let creatorName = '';
+        if (!creatorEmail && book.userObjectID) {
+          const owner = await User.findById(book.userObjectID).select('emailId name').lean();
+          creatorEmail = owner?.emailId || '';
+          creatorName = owner?.name || '';
+        }
+        if (!creatorEmail) return;
+
+        const notifServiceUrl = process.env.NOTIFICATION_SERVICE_URL || 'http://127.0.0.1:5010';
+        const notifRes = await fetch(`${notifServiceUrl}/api/notifications/internal/book-published`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            creatorEmail,
+            creatorName,
+            bookId: book.v_id || '',
+            bookTitle: book.flipbookName || 'New Flipbook',
+            bookUrl: book.v_id ? `/share/${book.v_id}` : ''
+          }),
+          signal: AbortSignal.timeout(3000)
+        });
+        if (!notifRes.ok) {
+          console.warn('[publishBook] Notification service returned status:', notifRes.status);
+        }
+      }).catch((err) => {
+        console.warn('[publishBook] Failed to trigger book-published notification:', err?.message);
+      });
+    }
 
     try {
       if (mongoose.connection && mongoose.connection.db) {
@@ -4483,9 +4563,37 @@ exports.deletePage = async (req, res) => {
 const activeTranslationJobs = new Map();
 const TRANSLATION_JOB_TTL_SEC = 60 * 60;
 const TRANSLATION_JOB_PREFIX = "flipibook:trans_job:";
+const MAX_LOCAL_TRANSLATION_CACHE = 500;
+const MAX_CONCURRENT_TRANSLATION_JOBS = Math.max(1, Number(process.env.MAX_CONCURRENT_TRANSLATION_JOBS) || 4);
+const MAX_TRANSLATION_QUEUE_SIZE = Math.max(20, Number(process.env.MAX_TRANSLATION_QUEUE_SIZE) || 250);
+const translationJobQueue = [];
+let activeTranslationWorkerCount = 0;
+
+function drainTranslationQueue() {
+  while (activeTranslationWorkerCount < MAX_CONCURRENT_TRANSLATION_JOBS && translationJobQueue.length > 0) {
+    const nextTask = translationJobQueue.shift();
+    activeTranslationWorkerCount++;
+    Promise.resolve()
+      .then(() => nextTask())
+      .catch((err) => console.error("[Translation] Queue worker error:", err))
+      .finally(() => {
+        activeTranslationWorkerCount = Math.max(0, activeTranslationWorkerCount - 1);
+        drainTranslationQueue();
+      });
+  }
+}
+
+function enqueueTranslationJob(taskFn) {
+  translationJobQueue.push(taskFn);
+  drainTranslationQueue();
+}
 
 async function saveTranslationJob(job) {
   if (!job || !job.jobId) return;
+  if (!activeTranslationJobs.has(job.jobId) && activeTranslationJobs.size >= MAX_LOCAL_TRANSLATION_CACHE) {
+    const oldestKey = activeTranslationJobs.keys().next().value;
+    if (oldestKey) activeTranslationJobs.delete(oldestKey);
+  }
   activeTranslationJobs.set(job.jobId, job);
   if (isRedisAvailable()) {
     try {
@@ -4550,7 +4658,9 @@ exports.translateCloneBook = async (req, res) => {
       src_lang = "eng_Latn",
       tgt_lang = "tam_Taml",
       tgt_name = "Tamil",
-      newBookName: customName
+      newBookName: customName,
+      folderName: reqFolderName,
+      folder_id: reqFolderId
     } = req.body;
 
     if (!userQuery || !v_id) {
@@ -4756,20 +4866,28 @@ exports.translateCloneBook = async (req, res) => {
       if (!healthRes.ok) {
         return res.status(503).json({
           success: false,
-          message: "Translation service is not available right now. Please try again later."
+          message: "AI Translator is temporarily unavailable. Please try again later."
         });
       }
     } catch (healthErr) {
       return res.status(503).json({
         success: false,
-        message: "Translation service is not available. Please start the translation service and try again."
+        message: "AI Translator is temporarily unavailable. Please try again in a few moments."
       });
     }
 
     // Register active job in Redis (shared across backend replicas) + local memory fallback
+    if (translationJobQueue.length >= MAX_TRANSLATION_QUEUE_SIZE) {
+      return res.status(503).json({
+        success: false,
+        message: "AI Translator is busy right now. Please try again in a few moments."
+      });
+    }
+
+    const initialStatus = activeTranslationWorkerCount >= MAX_CONCURRENT_TRANSLATION_JOBS ? "queued" : "in_progress";
     const initialJob = {
       jobId,
-      status: "in_progress",
+      status: initialStatus,
       current: 0,
       total: totalPages,
       percent: 0,
@@ -4792,11 +4910,23 @@ exports.translateCloneBook = async (req, res) => {
       newBookName
     });
 
-    // Run translation worker asynchronously in background
-    setImmediate(async () => {
+    // Run translation worker via bounded queue to protect Node & Python under high concurrency
+    enqueueTranslationJob(async () => {
       try {
+        const queuedJob = activeTranslationJobs.get(jobId);
+        if (queuedJob && queuedJob.status === "queued") {
+          queuedJob.status = "in_progress";
+          await saveTranslationJob(queuedJob);
+        }
         const targetOwnerFolder = customUserId || existing.userID || userFolders[0] || "default";
-        const targetFolderName = folder || "default";
+        const requestedTargetFolder = reqFolderName || reqFolderId
+          ? await resolvePhysicalFolderForBook({
+              folderName: reqFolderName,
+              folder_id: reqFolderId,
+              userQuery
+            })
+          : null;
+        const targetFolderName = requestedTargetFolder || folder || "default";
         const userBaseDir = path.join(storageRoot, targetOwnerFolder, "books", targetFolderName);
         const targetBookDir = path.join(userBaseDir, newBookName);
         if (!fs.existsSync(targetBookDir)) {
@@ -4837,6 +4967,15 @@ exports.translateCloneBook = async (req, res) => {
         cloneData.book_v_id = newVId;
         cloneData.flipbookName = newBookName;
         cloneData.userID = targetOwnerFolder;
+        delete cloneData.language;
+        cloneData.bookLanguage = tgt_name || tgt_lang || 'Translated';
+        cloneData.languageCode = tgt_lang || '';
+        if (reqFolderId) {
+          cloneData.folder_id = reqFolderId;
+        }
+        if (reqFolderName) {
+          cloneData.folderName = reqFolderName;
+        }
         cloneData.trash = false;
         cloneData.trashedAt = null;
         cloneData.isPublished = false;
@@ -4909,7 +5048,7 @@ exports.translateCloneBook = async (req, res) => {
                   const errText = await response.text();
                   console.error(`[Translation] Microservice HTTP ${response.status} for Page ${pageNum}:`, errText.slice(0, 300));
                   if (response.status >= 500) {
-                    serviceUnavailableReason = `Translation service error (${response.status})`;
+                    serviceUnavailableReason = "Unable to translate right now. Please try again.";
                   }
                 }
               } catch (transErr) {
@@ -4922,7 +5061,7 @@ exports.translateCloneBook = async (req, res) => {
                   transErr?.name === "TimeoutError" ||
                   transErr?.name === "AbortError"
                 ) {
-                  serviceUnavailableReason = "Translation service is not available.";
+                  serviceUnavailableReason = "AI Translator is temporarily unavailable. Please try again.";
                   break;
                 }
               }
@@ -4970,7 +5109,7 @@ exports.translateCloneBook = async (req, res) => {
           const job = activeTranslationJobs.get(jobId);
           if (job) {
             job.status = "failed";
-            job.error = serviceUnavailableReason || "Translation service is not available. Please try again.";
+            job.error = serviceUnavailableReason || "AI Translator is temporarily unavailable. Please try again.";
             await saveTranslationJob(job);
           }
           console.error(`[Translation] Aborted clone ${newBookName}: ${serviceUnavailableReason || "No pages were translated"}`);
@@ -5068,7 +5207,7 @@ exports.translateTextSnippet = async (req, res) => {
       const errText = await response.text();
       return res.status(response.status).json({
         success: false,
-        message: `Translation service error: ${errText.slice(0, 200)}`
+        message: "Unable to translate right now. Please try again."
       });
     }
 
@@ -5094,7 +5233,7 @@ exports.translateTextSnippet = async (req, res) => {
     if (err?.message === "fetch failed" || causeCode === "ECONNREFUSED" || causeCode === "ECONNRESET") {
       return res.status(503).json({
         success: false,
-        message: "Translation service is unavailable or still warming up. Ensure the translation service is running and try again."
+        message: "AI Translator is getting ready. Please wait a moment and try again."
       });
     }
     return res.status(500).json({ success: false, message: err.message || "Failed to translate text" });

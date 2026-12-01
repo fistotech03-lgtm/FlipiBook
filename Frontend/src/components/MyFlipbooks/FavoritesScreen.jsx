@@ -77,14 +77,6 @@ export default function FavoritesScreen({
                 return false;
             }
 
-            // If isFavorite is an array of user tokens, ensure THIS user is in it
-            if (Array.isArray(b.isFavorite)) {
-                return b.isFavorite.some((u) => {
-                    const s = String(u).trim().toLowerCase();
-                    return (currentEmail && s === currentEmail) || (currentUid && s === currentUid);
-                });
-            }
-
             // Must be marked as favorite
             return Boolean(b.isFavorite || b.favorite || b.isFav);
         });

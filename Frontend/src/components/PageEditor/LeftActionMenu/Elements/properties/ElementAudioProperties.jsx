@@ -26,6 +26,7 @@ import {
   getTemplatePauseIconSvg,
   fitAudioTitle
 } from '../utils/audioElementUtils';
+import HexColorInput from '../../../../Color/HexColorInput';
 
 // Helper to sync live SVG filters on the DOM element for Drop Shadow
 const syncLiveFilters = (el) => {
@@ -264,7 +265,8 @@ const FillColorCard = ({
 
         {/* Input box */}
         <div className="flex-1 h-[2.1vw] rounded-[0.45vw] border border-gray-300 bg-white flex items-center justify-between px-[0.75vw] hover:border-gray-400 focus-within:border-[#4D47FF] transition-colors shadow-2xs">
-          <input
+          <HexColorInput
+            allowEmpty
             type="text"
             value={displayHex}
             disabled={isGradient}

@@ -6,6 +6,8 @@
  */
 
 import { getPaperSegments, getPaperCurves } from './vectorNodeEngine';
+import { showLineAngleGuide, clearLineAngleGuide } from '../mainEditor/utils/lineAngleGuide';
+import { clearSmartGuides } from '../mainEditor/utils/smartGuides';
 import { isPlaceholderImage, hasCustomImageInShape } from '../LeftActionMenu/Elements/utils/imageFramingUtils';
 
 /**
@@ -257,7 +259,7 @@ export const drawShapeImageAdjustOverlay = (shapeEl, pageIndex, zoom = 100) => {
   });
 };
 
-export const drawNodeEditOverlay = (
+const drawNodeEditOverlayImpl = (
   pathEl,
   paperPath,
   pageIndex,
@@ -481,7 +483,10 @@ export const drawNodeEditOverlay = (
       const isSplit = splitPt ? (splitSegIdx === segIdx || Math.hypot(pt.x - splitPt.x, pt.y - splitPt.y) < 1.5) : false;
       const isRetractThisNode = retractHandle && retractHandle.segIdx === segIdx && retractHandle.isReadyToDelete;
 
-      const existing = drawnAnchors.find(a => Math.hypot(a.mappedPt.x - mappedPt.x, a.mappedPt.y - mappedPt.y) < 2.0);
+      // Only collapse anchors that are truly on top of each other (≈1.5 screen px). The old fixed
+      // 2.0 overlay units hid real nodes that are close in page units — e.g. both corners at the
+      // narrow end of a cut-out in an imported SVG — which are clearly apart on screen.
+      const existing = drawnAnchors.find(a => Math.hypot(a.mappedPt.x - mappedPt.x, a.mappedPt.y - mappedPt.y) < 1.5 * invScale);
       if (existing) {
         if (isRetractThisNode) {
           existing.circleEl.setAttribute('r', String(3.5 * invScale));
@@ -554,7 +559,7 @@ export const clearPenToolNodes = (pageIndex) => {
   if (nodeGroup) nodeGroup.remove();
 };
 
-export const drawPenToolNodes = (pageIndex, parentEl, nestedPoints, currentPoint = null, zoom = 100) => {
+const drawPenToolNodesImpl = (pageIndex, parentEl, nestedPoints, currentPoint = null, zoom = 100) => {
   const overlay = document.getElementById(`highlight-overlay-${pageIndex}`);
   if (!overlay || !parentEl) return;
 
@@ -609,7 +614,7 @@ export const drawPenToolNodes = (pageIndex, parentEl, nestedPoints, currentPoint
   } catch (e) { }
 };
 
-export const drawBendingNodes = (pageIndex, pathEl, paperPath, activeCurveIndex, zoom = 100, refs = {}) => {
+const drawBendingNodesImpl = (pageIndex, pathEl, paperPath, activeCurveIndex, zoom = 100, refs = {}) => {
   const overlay = document.getElementById(`highlight-overlay-${pageIndex}`);
   if (!overlay || !pathEl) return;
 
@@ -698,7 +703,7 @@ export const drawBendingNodes = (pageIndex, pathEl, paperPath, activeCurveIndex,
   } catch (e) { }
 };
 
-export const renderVectraOverlay = (pageIndex, parentEl, vectraSession, zoom = 100) => {
+const renderVectraOverlayImpl = (pageIndex, parentEl, vectraSession, zoom = 100) => {
   const overlay = document.getElementById(`highlight-overlay-${pageIndex}`);
   if (!overlay || !parentEl || !vectraSession) return;
 
@@ -728,6 +733,23 @@ export const renderVectraOverlay = (pageIndex, parentEl, vectraSession, zoom = 1
       return p.matrixTransform(matrix);
     };
 
+    // Straight-segment indicator for the next segment (same look as the Line tool): magenta
+    // highlight when exactly 0°/45°/90°/135° + live angle badge at the cursor
+    const angleSnap = vectraSession.ui.angleSnap;
+    if (vectraSession.ui.previewD && angleSnap) {
+      const toClient = (p) => ({ x: ctm.a * p.x + ctm.c * p.y + ctm.e, y: ctm.b * p.x + ctm.d * p.y + ctm.f });
+      const endClient = toClient(angleSnap.to);
+      showLineAngleGuide({
+        startClient: toClient(angleSnap.from),
+        endClient,
+        snapped: angleSnap.snapped,
+        angle: angleSnap.angle,
+        cursor: endClient,
+      });
+    } else {
+      clearLineAngleGuide();
+    }
+
     if (vectraSession.ui.previewD) {
       const previewG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
       const matrixStr = `matrix(${matrix.a} ${matrix.b} ${matrix.c} ${matrix.d} ${matrix.e} ${matrix.f})`;
@@ -739,8 +761,16 @@ export const renderVectraOverlay = (pageIndex, parentEl, vectraSession, zoom = 1
       previewPath.setAttribute('d', vectraSession.ui.previewD);
       previewPath.setAttribute('fill', 'none');
       previewPath.setAttribute('stroke', '#6366f1');
-      previewPath.setAttribute('stroke-width', '1');
-      previewPath.setAttribute('vector-effect', 'non-scaling-stroke');
+      // Exactly 1 screen px at any zoom. vector-effect:non-scaling-stroke does not cancel the canvas
+      // zoom (a CSS scale on an HTML ancestor), so size it explicitly in the path's local units:
+      // 1px / (local → screen scale), then follow the live --fbe-inv-zoom (same as the node dots).
+      const localToScreen = (Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c)) || 1) * overlayScale;
+      const rubberW = 1 / localToScreen;
+      previewPath.setAttribute('stroke-width', String(rubberW));
+      const inv0 = parseFloat(getComputedStyle(overlay).getPropertyValue('--fbe-inv-zoom'));
+      if (inv0 > 0) {
+        previewPath.style.strokeWidth = `calc(${rubberW}px * var(--fbe-inv-zoom, ${inv0}) / ${inv0})`;
+      }
       previewPath.setAttribute('stroke-linecap', 'round');
       previewPath.setAttribute('stroke-opacity', '0.9');
       previewPath.style.pointerEvents = 'none';
@@ -822,6 +852,8 @@ export const clearVectraOverlay = (pageIndex) => {
   if (!overlay) return;
   const vectraGroup = overlay.querySelector('#vectra-overlay-group');
   if (vectraGroup) vectraGroup.innerHTML = '';
+  clearLineAngleGuide();
+  clearSmartGuides();
 };
 
 export const generatePathData = (pts, isClosed = false, toolType = 'pen', activePoint = null) => {
@@ -877,3 +909,51 @@ export const generatePathData = (pts, isClosed = false, toolType = 'pen', active
   if (subIsClosed) d += " Z";
   return d;
 };
+
+
+/* ── Constant on-screen size for node / handle markers while zooming ─────────────────────────────
+ * Markers are sized for the zoom at draw time (r = 3.5 × invScale …) and the overlay is not redrawn
+ * on every zoom frame, so they used to grow / shrink with the canvas. Pin them to the live
+ * --fbe-inv-zoom CSS variable (set on the zoom container in the same frame as the zoom transform):
+ * each marker scales around its own centre by inv(now) / inv(at draw) → same size on screen.
+ */
+const OVERLAY_GROUP_IDS = ['node-edit-overlay-group', 'vectra-overlay-group'];
+
+const pinOverlayMarkersToScreen = (pageIndex) => {
+  const overlay = document.getElementById(`highlight-overlay-${pageIndex}`);
+  if (!overlay) return;
+  OVERLAY_GROUP_IDS.forEach((gid) => {
+    const group = overlay.querySelector(`#${gid}`);
+    if (!group) return;
+    const inv0 = parseFloat(getComputedStyle(group).getPropertyValue('--fbe-inv-zoom'));
+    if (!(inv0 > 0)) return;
+    const k = `calc(var(--fbe-inv-zoom, ${inv0}) / ${inv0})`;
+    group.querySelectorAll('circle, rect, line, path').forEach((m) => {
+      // leave transformed sub-groups (mask crop preview, path previews) and defs alone
+      if (m.parentElement && m.parentElement !== group && m.parentElement.closest('[transform], mask, defs, clipPath')) return;
+      const tag = m.tagName.toLowerCase();
+      if (tag === 'circle' || tag === 'rect') {
+        if (tag === 'rect' && parseFloat(m.getAttribute('width')) > 100) return; // backgrounds, not markers
+        let rotate = '';
+        const t = m.getAttribute('transform');
+        if (t) {
+          const r = t.match(/^\s*rotate\(\s*([-\d.]+)/);
+          if (!r) return;
+          rotate = `rotate(${r[1]}deg) `; // rotate(a, cx, cy) about its own centre == CSS rotate with fill-box origin
+          m.removeAttribute('transform');
+        }
+        m.style.transformBox = 'fill-box';
+        m.style.transformOrigin = 'center';
+        m.style.transform = `${rotate}scale(${k})`;
+      } else {
+        const sw = parseFloat(m.getAttribute('stroke-width'));
+        if (sw > 0) m.style.strokeWidth = `calc(${sw}px * ${k})`;
+      }
+    });
+  });
+};
+
+export const drawNodeEditOverlay = (...args) => { const r = drawNodeEditOverlayImpl(...args); pinOverlayMarkersToScreen(args[2]); return r; };
+export const drawPenToolNodes = (...args) => { const r = drawPenToolNodesImpl(...args); pinOverlayMarkersToScreen(args[0]); return r; };
+export const drawBendingNodes = (...args) => { const r = drawBendingNodesImpl(...args); pinOverlayMarkersToScreen(args[0]); return r; };
+export const renderVectraOverlay = (...args) => { const r = renderVectraOverlayImpl(...args); pinOverlayMarkersToScreen(args[0]); return r; };

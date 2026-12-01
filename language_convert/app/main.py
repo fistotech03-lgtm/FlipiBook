@@ -1,3 +1,4 @@
+import asyncio
 import threading
 import time
 from fastapi import FastAPI, HTTPException  # type: ignore
@@ -32,6 +33,7 @@ app.add_middleware(
 
 engine = IndicTransEngine.get_instance()
 svg_translator = SvgPageTranslator(engine)
+_infer_semaphore = asyncio.Semaphore(max(1, settings.MAX_CONCURRENT_INFERENCE))
 
 
 @app.on_event("startup")
@@ -59,7 +61,7 @@ def list_supported_languages():
     return LanguagesListResponse(total=len(items), languages=items)
 
 @app.post("/translate", response_model=TranslationResponse)
-def translate_text(req: TranslationRequest):
+async def translate_text(req: TranslationRequest):
     start_time = time.time()
 
     src_lang = resolve_language_code(req.src_lang)
@@ -84,12 +86,21 @@ def translate_text(req: TranslationRequest):
         )
 
     try:
-        translations = engine.translate_batch(
-            sentences=req.texts,
-            src_lang=src_lang,
-            tgt_lang=tgt_lang,
-            batch_size=req.batch_size or settings.DEFAULT_BATCH_SIZE,
-        )
+        try:
+            await asyncio.wait_for(_infer_semaphore.acquire(), timeout=settings.MAX_QUEUE_WAIT_SEC)
+        except asyncio.TimeoutError:
+            raise HTTPException(status_code=503, detail="AI Translator is busy. Please try again in a moment.")
+
+        try:
+            translations = await asyncio.to_thread(
+                engine.translate_batch,
+                sentences=req.texts,
+                src_lang=src_lang,
+                tgt_lang=tgt_lang,
+                batch_size=req.batch_size or settings.DEFAULT_BATCH_SIZE,
+            )
+        finally:
+            _infer_semaphore.release()
         elapsed_ms = round((time.time() - start_time) * 1000, 2)
 
         return TranslationResponse(
@@ -99,6 +110,8 @@ def translate_text(req: TranslationRequest):
             count=len(translations),
             time_taken_ms=elapsed_ms,
         )
+    except HTTPException:
+        raise
     except Exception as e:
         err_msg = str(e)
         if "gated repo" in err_msg or "401" in err_msg or "restricted" in err_msg:
@@ -112,7 +125,7 @@ def translate_text(req: TranslationRequest):
         raise HTTPException(status_code=500, detail=f"Translation failed: {str(e)}")
 
 @app.post("/translate/page", response_model=FlipbookPageTranslationResponse)
-def translate_flipbook_page(req: FlipbookPageTranslationRequest):
+async def translate_flipbook_page(req: FlipbookPageTranslationRequest):
     print(f"[API] Incoming /translate/page request: src={req.src_lang}, tgt={req.tgt_lang}, svg_len={len(req.svg_content)}", flush=True)
     start_time = time.time()
 
@@ -128,11 +141,20 @@ def translate_flipbook_page(req: FlipbookPageTranslationRequest):
         )
 
     try:
-        translated_svg, count = svg_translator.translate_svg_page(
-            svg_content=req.svg_content,
-            src_lang=src_lang,
-            tgt_lang=tgt_lang,
-        )
+        try:
+            await asyncio.wait_for(_infer_semaphore.acquire(), timeout=settings.MAX_QUEUE_WAIT_SEC)
+        except asyncio.TimeoutError:
+            raise HTTPException(status_code=503, detail="AI Translator is busy. Please try again in a moment.")
+
+        try:
+            translated_svg, count = await asyncio.to_thread(
+                svg_translator.translate_svg_page,
+                svg_content=req.svg_content,
+                src_lang=src_lang,
+                tgt_lang=tgt_lang,
+            )
+        finally:
+            _infer_semaphore.release()
         elapsed_ms = round((time.time() - start_time) * 1000, 2)
 
         return FlipbookPageTranslationResponse(

@@ -70,6 +70,12 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           secure: false,
         },
+        "/socket.io": {
+          target: backendTarget,
+          changeOrigin: true,
+          ws: true,
+          secure: false,
+        },
       },
     },
   };

@@ -13,6 +13,7 @@ import { useAuth } from '../context/AuthContext';
 import { prepareExportSvg } from './PageEditor/utils/exportPageRenderer';
 import { analyticsApi } from '../api/analyticsApi';
 import { TemplatePreview, COVER_TEMPLATES, detectFlipbookOrientation } from './FlipbookInfoModal';
+import HexColorInput from './Color/HexColorInput';
 
 
 const SCRIBBLE_ICONS = {
@@ -2322,7 +2323,7 @@ const ExportModal = ({
           if (coverCanvas) {
             const coverData = coverCanvas.toDataURL('image/png');
             const coverSvg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${coverCanvas.width}" height="${coverCanvas.height}" viewBox="0 0 ${coverCanvas.width} ${coverCanvas.height}"><image href="${coverData}" width="${coverCanvas.width}" height="${coverCanvas.height}"/></svg>`;
-            folder.file(`00_Cover_Picture.svg`, new Blob([coverSvg], { type: 'image/svg+xml;charset=utf-8' }));
+            folder.file(`CoverPicture.svg`, new Blob([coverSvg], { type: 'image/svg+xml;charset=utf-8' }));
           }
 
           for (const idx of indices) {
@@ -2373,7 +2374,7 @@ const ExportModal = ({
             coverCanvas.toBlob((b) => resolve(b), mime, 0.95);
           });
           if (coverBlob) {
-            folder.file(`00_Cover_Picture.${ext}`, coverBlob);
+            folder.file(`CoverPicture.${ext}`, coverBlob);
           }
         }
 
@@ -3269,7 +3270,7 @@ const ExportModal = ({
                                             />
                                           </div>
                                           <div className="flex-1 flex items-center border border-gray-300 rounded-[0.4vw] bg-white overflow-hidden shadow-sm">
-                                            <input
+                                            <HexColorInput
                                               type="text"
                                               value={posterBgColor}
                                               onChange={(e) => setPosterBgColor(e.target.value)}
@@ -3334,7 +3335,7 @@ const ExportModal = ({
                                     <div className="flex items-center gap-[0.6vw]">
                                       <div className="w-[1.8vw] h-[1.6vw] rounded-[0.3vw] bg-black shadow-sm shrink-0" style={{ backgroundColor: posterShadowColor }}></div>
                                       <div className="flex-1 flex items-center border border-gray-300 rounded-[0.4vw] bg-white overflow-hidden shadow-sm min-w-0">
-                                        <input
+                                        <HexColorInput
                                           type="text"
                                           value={posterShadowColor}
                                           onChange={(e) => setPosterShadowColor(e.target.value)}
@@ -3824,7 +3825,7 @@ const ExportModal = ({
                       )}
                     </div>
                     <div className="w-[10.5vw] flex items-center border border-gray-300 rounded-[0.6vw] bg-white overflow-hidden shadow-sm h-[2.2vw] px-[0.6vw]">
-                      <input
+                      <HexColorInput
                         type="text"
                         value={color}
                         onChange={(e) => setColor(e.target.value)}

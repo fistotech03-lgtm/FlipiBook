@@ -470,47 +470,45 @@ const TreeItem = ({
                         });
                     }}
                     title={`Object: ${visualTitle} (${childMeshCount} meshes)`}
-                    className={`group relative flex items-center justify-between py-[0.45vw] px-[0.48vw] rounded-[0.45vw] text-[0.85vw] cursor-pointer transition-all duration-150 border select-none w-full min-w-0 ${
+                    className={`group relative flex items-center justify-between py-[0.36vw] px-[0.42vw] rounded-[0.42vw] text-[0.8vw] cursor-pointer transition-all duration-150 select-none w-full min-w-0 ${
                         isSelected
-                            ? "bg-indigo-50/95 border-indigo-200/90 text-indigo-950 font-semibold shadow-2xs"
-                            : "border-transparent text-gray-800 hover:bg-gray-100/75"
+                            ? "bg-[#ea543a]/10 text-[#ea543a] font-semibold"
+                            : "text-gray-800 hover:bg-gray-100/80 font-medium"
                     } ${!isVisible ? "opacity-40" : ""}`}
                 >
                     {/* Left Selected Accent Pill */}
                     {isSelected && (
-                        <div className="absolute left-0 top-[18%] bottom-[18%] w-[3px] bg-[#5d5efc] rounded-r-full" />
+                        <div className="absolute left-0 top-[20%] bottom-[20%] w-[2.5px] bg-[#ea543a] rounded-r-full" />
                     )}
 
-                    {/* Left: Chevron + Folder Icon + Object Badge + Name + Mesh Count */}
-                    <div className="flex items-center gap-[0.45vw] min-w-0 flex-1 pr-[0.2vw]">
+                    {/* Left: Chevron + Folder Icon + Name + Mesh Count */}
+                    <div className="flex items-center gap-[0.38vw] min-w-0 flex-1 pr-[0.2vw]">
                         <button
                             type="button"
                             onClick={(e) => {
                                 e.stopPropagation();
                                 setIsOpen(!isOpen);
                             }}
-                            className="w-[1.15vw] h-[1.15vw] flex items-center justify-center rounded-[0.25vw] text-gray-400 hover:text-gray-700 hover:bg-gray-200/60 transition-colors shrink-0 cursor-pointer"
+                            className="w-[1.05vw] h-[1.05vw] flex items-center justify-center rounded-[0.25vw] text-gray-400 hover:text-gray-700 hover:bg-gray-200/60 transition-colors shrink-0 cursor-pointer"
                             title={isOpen ? "Collapse folder" : "Expand folder"}
                         >
                             <Icon
                                 icon="heroicons:chevron-down-20-solid"
-                                width="0.9vw"
-                                height="0.9vw"
+                                width="0.85vw"
+                                height="0.85vw"
                                 className={`transition-transform duration-200 ${isOpen ? "rotate-0" : "-rotate-90"}`}
                             />
                         </button>
 
-                        <div className="w-[1.35vw] h-[1.35vw] rounded-[0.3vw] flex items-center justify-center shrink-0">
+                        <div className="w-[1.2vw] h-[1.2vw] rounded-[0.28vw] flex items-center justify-center shrink-0">
                             <Icon
                                 icon={isOpen ? "lucide:folder-open" : "lucide:folder"}
-                                width="1.15vw"
-                                height="1.15vw"
+                                width="1vw"
+                                height="1vw"
                                 className={`transition-colors ${
                                     isSelected
-                                        ? "text-[#5d5efc]"
-                                        : node.isModel
-                                            ? "text-amber-500 group-hover:text-amber-600"
-                                            : "text-indigo-400 group-hover:text-indigo-500"
+                                        ? "text-[#ea543a]"
+                                        : "text-amber-500 group-hover:text-amber-600"
                                 }`}
                             />
                         </div>
@@ -524,26 +522,30 @@ const TreeItem = ({
                                 onBlur={handleRenameSubmit}
                                 onKeyDown={handleKeyDown}
                                 onClick={(e) => e.stopPropagation()}
-                                className="bg-white border border-indigo-400 rounded px-[0.25vw] py-[0.06vw] text-[0.85vw] text-gray-900 font-normal outline-none w-full shadow-xs"
+                                className="bg-white border border-[#ea543a] rounded px-[0.25vw] py-[0.06vw] text-[0.8vw] text-gray-900 font-normal outline-none w-full shadow-xs"
                             />
                         ) : (
                             <span 
-                                className="truncate font-medium text-[0.85vw] text-gray-900 tracking-tight flex-1 min-w-0 leading-tight"
+                                className={`truncate text-[0.8vw] tracking-tight flex-1 min-w-0 leading-tight ${
+                                    isSelected ? "text-[#ea543a] font-semibold" : "text-gray-800 font-medium"
+                                }`}
                                 title={displayName}
                             >
                                 {visualTitle}
                             </span>
                         )}
 
-                        <span className="text-[0.68vw] font-medium px-[0.38vw] py-[0.08vw] rounded-[0.25vw] bg-gray-100 text-gray-600 shrink-0 ml-auto mr-[0.1vw]">
+                        <span className={`text-[0.68vw] font-medium px-[0.38vw] py-[0.06vw] rounded-full shrink-0 ml-auto ${
+                            isSelected ? "bg-[#ea543a]/15 text-[#ea543a]" : "bg-gray-100 text-gray-500"
+                        }`}>
                             {childMeshCount}
                         </span>
                     </div>
                 </div>
 
-                {/* Subtree with elegant guide line */}
+                {/* Subtree with subtle guide line */}
                 {isOpen && Array.isArray(node.children) && node.children.length > 0 && (
-                    <div className="ml-[0.55vw] pl-[0.42vw] border-l-[1.5px] border-gray-200/80 hover:border-indigo-200/90 transition-colors space-y-[0.03vw] my-[0.04vw]">
+                    <div className="ml-[0.55vw] pl-[0.4vw] border-l border-gray-200/90 hover:border-[#ea543a]/35 transition-colors space-y-[0.05vw] my-[0.06vw]">
                         {node.children.map((childNode, cIdx) => (
                             <TreeItem
                                 key={childNode.id || `${displayName}_child_${cIdx}`}
@@ -594,27 +596,27 @@ const TreeItem = ({
             data-mesh-key={toSafeString(node.meshUuid || node.id || displayName)}
             data-mesh-name={displayName}
             title={displayName}
-            className={`group relative flex items-center justify-between py-[0.4vw] px-[0.45vw] rounded-[0.42vw] text-[0.82vw] cursor-pointer transition-all duration-150 border select-none w-full min-w-0 my-[0.04vw] ${
+            className={`group relative flex items-center justify-between py-[0.34vw] px-[0.42vw] rounded-[0.4vw] text-[0.78vw] cursor-pointer transition-all duration-150 select-none w-full min-w-0 my-[0.04vw] ${
                 isSelected
-                    ? "bg-indigo-50/90 border-indigo-200/90 text-indigo-950 font-normal shadow-2xs"
-                    : "border-transparent text-gray-700 hover:bg-gray-100/70"
+                    ? "bg-[#ea543a]/10 text-[#ea543a] font-medium"
+                    : "text-gray-700 hover:bg-gray-100/80 hover:text-gray-900 font-normal"
             } ${!isVisible ? "opacity-40" : ""}`}
         >
             {/* Left Accent indicator when selected */}
             {isSelected && (
-                <div className="absolute left-0 top-[18%] bottom-[18%] w-[3px] bg-[#5d5efc] rounded-r-full" />
+                <div className="absolute left-0 top-[20%] bottom-[20%] w-[2.5px] bg-[#ea543a] rounded-r-full" />
             )}
 
             {/* Left: 3D Box Icon + Mesh Name */}
-            <div className="flex items-center gap-[0.45vw] min-w-0 flex-1 pr-[0.2vw]">
+            <div className="flex items-center gap-[0.42vw] min-w-0 flex-1 pr-[0.2vw]">
                 <div
-                    className={`w-[1.3vw] h-[1.3vw] rounded-[0.3vw] flex items-center justify-center shrink-0 transition-colors ${
+                    className={`w-[1.15vw] h-[1.15vw] rounded-[0.28vw] flex items-center justify-center shrink-0 transition-colors ${
                         isSelected
-                            ? "bg-indigo-100 text-[#5d5efc]"
-                            : "bg-gray-100/90 text-gray-400 group-hover:text-[#5d5efc] group-hover:bg-indigo-50/80"
+                            ? "text-[#ea543a]"
+                            : "text-gray-400 group-hover:text-[#ea543a]"
                     }`}
                 >
-                    <Icon icon="f7:cube" width="0.95vw" height="0.95vw" />
+                    <Icon icon="f7:cube" width="0.92vw" height="0.92vw" />
                 </div>
 
                 {isEditing ? (
@@ -626,11 +628,13 @@ const TreeItem = ({
                         onBlur={handleRenameSubmit}
                         onKeyDown={handleKeyDown}
                         onClick={(e) => e.stopPropagation()}
-                        className="bg-white border border-indigo-400 rounded px-[0.25vw] py-[0.06vw] text-[0.82vw] text-gray-900 font-normal outline-none w-full shadow-xs"
+                        className="bg-white border border-[#ea543a] rounded px-[0.25vw] py-[0.06vw] text-[0.78vw] text-gray-900 font-normal outline-none w-full shadow-xs"
                     />
                 ) : (
                     <span 
-                        className="truncate font-normal text-[0.82vw] text-gray-700 group-hover:text-gray-900 tracking-tight flex-1 min-w-0 leading-tight"
+                        className={`truncate text-[0.78vw] tracking-tight flex-1 min-w-0 leading-tight ${
+                            isSelected ? "text-[#ea543a] font-medium" : "text-gray-700 group-hover:text-gray-900 font-normal"
+                        }`}
                         title={displayName}
                     >
                         {visualTitle}

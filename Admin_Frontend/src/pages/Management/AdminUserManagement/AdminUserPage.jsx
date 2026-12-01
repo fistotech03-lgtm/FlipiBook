@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useAdmin } from '../../../context/AdminContext';
 import AdminHeaderActions from '../../../components/AdminHeaderActions';
 import AdminDropdown from '../../../components/AdminDropdown';
 import {
@@ -15,7 +16,6 @@ import {
   Check,
   X
 } from 'lucide-react';
-import { getStoredRoles, getStoredUsers, saveStoredUsers } from '../../../services/adminStorage';
 import {
   getAdminRoles,
   getManagementStaffUsers,
@@ -27,15 +27,48 @@ import {
 
 const generateUserId = (num) => `FLIP_AD${String(num).padStart(4, '0')}`;
 
-export default function ManagementUserPage() {
-  const [users, setUsers] = useState(() => getStoredUsers());
-  const [roles, setRoles] = useState(() => getStoredRoles());
+export const validatePassword = (password) => {
+  if (!password || typeof password !== 'string') {
+    return 'Password is required.';
+  }
+  if (password.length < 8 || password.length > 16) {
+    return 'Password must be between 8 and 16 characters.';
+  }
+  if (!/[A-Z]/.test(password)) {
+    return 'Password must contain at least 1 uppercase letter.';
+  }
+  if (!/[a-z]/.test(password)) {
+    return 'Password must contain at least 1 lowercase letter.';
+  }
+  if (!/[0-9]/.test(password)) {
+    return 'Password must contain at least 1 number.';
+  }
+  if (!/[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?`~]/.test(password)) {
+    return 'Password must contain at least 1 special character.';
+  }
+  return '';
+};
+
+export default function AdminUserPage() {
+  const { showToast } = useAdmin();
+  const [users, setUsers] = useState([]);
+  const [roles, setRoles] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingUser, setEditingUser] = useState(null); // null = Add mode, object = Edit mode
   const [sortAsc, setSortAsc] = useState(true);
   const [editingUserId, setEditingUserId] = useState(null);
   const [inlinePasswordVal, setInlinePasswordVal] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [isDesignationOpen, setIsDesignationOpen] = useState(false);
+  const [visiblePasswords, setVisiblePasswords] = useState({});
+
+  const togglePasswordVisibility = (userId) => {
+    setVisiblePasswords((prev) => ({
+      ...prev,
+      [userId]: !prev[userId]
+    }));
+  };
 
   const handleSaveInlinePassword = async (userId) => {
     if (!inlinePasswordVal.trim()) {
@@ -43,16 +76,22 @@ export default function ManagementUserPage() {
       return;
     }
     const pass = inlinePasswordVal.trim();
+    const validationErr = validatePassword(pass);
+    if (validationErr) {
+      showToast(validationErr, 'error');
+      return;
+    }
     const updated = users.map((u) =>
       u.userId === userId ? { ...u, password: pass } : u
     );
     setUsers(updated);
-    saveStoredUsers(updated);
 
     try {
       await updateManagementStaffPassword(userId, pass);
+      showToast('Password updated successfully', 'success');
     } catch (err) {
       console.error('Inline password update backend error:', err);
+      showToast('Failed to update password on server', 'error');
     }
     setEditingUserId(null);
     setInlinePasswordVal('');
@@ -67,36 +106,49 @@ export default function ManagementUserPage() {
           getManagementStaffUsers().catch(() => null)
         ]);
 
+        let currentRolesMap = new Map();
         if (rolesRes?.success && rolesRes.roles) {
-          const mappedRoles = rolesRes.roles.map((r) => ({
-            id: r.roleId || r._id,
-            name: r.roleName,
-            designation: r.designation
-          }));
+          const mappedRoles = rolesRes.roles.map((r) => {
+            const roleName = r.Role || r.roleName || r.name || '';
+            const rId = String(r.roleId || r._id || '');
+            if (r._id) currentRolesMap.set(String(r._id), roleName);
+            if (r.roleId) currentRolesMap.set(String(r.roleId), roleName);
+            return {
+              id: rId,
+              name: roleName,
+              designation: r.designation || roleName
+            };
+          });
           setRoles(mappedRoles);
         }
 
-        if (usersRes?.success && usersRes.users && usersRes.users.length > 0) {
-          const mappedUsers = usersRes.users.map((u, i) => ({
-            sNo: i + 1,
-            id: u._id,
-            name: u.name,
-            userId: u.userid || u.userId,
-            password: u.rawPassword || u.password || u.userid || u.userId,
-            designation: u.designation,
-            roleId: u.roleId || '',
-            teamHead: Boolean(u.teamHead),
-            createdDate: u.createddate
-              ? new Date(u.createddate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-              : (u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Nov 23, 2026'),
-            email: u.e_mailid || u.email,
-            status: u.status || 'Active',
-            Access: u.Access || []
-          }));
+        if (usersRes?.success && Array.isArray(usersRes.users) && usersRes.users.length > 0) {
+          const mappedUsers = usersRes.users.map((u, i) => {
+            const uid = u.userid || u.userId;
+            const pwd = u.password;
+            const rawDesignation = String(u.designation || '').trim();
+            const resolvedDesignation = currentRolesMap.get(rawDesignation) || u.designation;
+
+            return {
+              sNo: i + 1,
+              id: u._id,
+              name: u.name,
+              userId: uid,
+              password: pwd || '',
+              designation: resolvedDesignation,
+              roleId: u.roleId || '',
+              teamHead: Boolean(u.teamHead),
+              createdDate: u.createddate
+                ? new Date(u.createddate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                : (u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Nov 23, 2026'),
+              email: u.e_mailid || u.email,
+              status: u.status || 'Active',
+              Access: u.Access || []
+            };
+          });
           setUsers(mappedUsers);
-          saveStoredUsers(mappedUsers);
         } else {
-          setUsers(getStoredUsers());
+          setUsers([]);
         }
       } catch (err) {
         console.error('Failed to load users from backend:', err);
@@ -104,17 +156,6 @@ export default function ManagementUserPage() {
     };
 
     fetchBackendData();
-
-    const handleRolesSync = () => setRoles(getStoredRoles());
-    const handleUsersSync = () => setUsers(getStoredUsers());
-
-    window.addEventListener('flipibook_roles_updated', handleRolesSync);
-    window.addEventListener('flipibook_users_updated', handleUsersSync);
-
-    return () => {
-      window.removeEventListener('flipibook_roles_updated', handleRolesSync);
-      window.removeEventListener('flipibook_users_updated', handleUsersSync);
-    };
   }, []);
 
   // Deduplicate and filter available roles for selection
@@ -161,38 +202,50 @@ export default function ManagementUserPage() {
   });
   const [showPassword, setShowPassword] = useState(true);
 
-  const nextUserId = generateUserId(users.length + 1);
+  const staffOnly = users.filter((u) => String(u.userId || '').toLowerCase() !== 'admin');
+  const nextUserId = generateUserId(staffOnly.length + 1);
 
-  const handleDelete = async (id) => {
-    if (window.confirm('Are you sure you want to delete this user?')) {
-      const updated = users.filter((u) => u.userId !== id);
-      setUsers(updated);
-      saveStoredUsers(updated);
-      try {
-        await deleteManagementStaffUser(id);
-      } catch (e) {
-        console.error('Delete user backend error:', e);
-      }
+  const [userToDelete, setUserToDelete] = useState(null);
+
+  const handleDelete = (id) => {
+    setUserToDelete(id);
+  };
+
+  const confirmDelete = async () => {
+    if (!userToDelete) return;
+    const id = userToDelete;
+    const updated = users.filter((u) => u.userId !== id);
+    setUsers(updated);
+    setUserToDelete(null);
+
+    try {
+      await deleteManagementStaffUser(id);
+      showToast('User deleted successfully', 'success');
+    } catch (e) {
+      console.error('Delete user backend error:', e);
+      showToast('Failed to delete user on server', 'error');
     }
   };
 
   const handleOpenAddModal = () => {
     setEditingUser(null);
+    setPasswordError('');
     setNewUser({
       name: '',
       email: '',
-      password: nextUserId,
+      password: '',
       roleId: '',
       designation: '',
       createdDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
       status: 'Active'
     });
-    setShowPassword(true);
+    setShowPassword(false);
     setShowAddModal(true);
   };
 
   const handleOpenEditModal = (userToEdit) => {
     setEditingUser(userToEdit);
+    setPasswordError('');
     const isSuperAdmin =
       String(userToEdit.userId || '').toLowerCase() === 'admin' ||
       String(userToEdit.name || '').toLowerCase().includes('super administrator') ||
@@ -207,7 +260,7 @@ export default function ManagementUserPage() {
       createdDate: userToEdit.createdDate || '',
       status: userToEdit.status || 'Active'
     });
-    setShowPassword(true);
+    setShowPassword(false);
     setShowAddModal(true);
   };
 
@@ -216,8 +269,17 @@ export default function ManagementUserPage() {
     if (!newUser.name) return;
 
     if (editingUser) {
-      // Edit / Update existing user
-      const effectivePassword = newUser.password && newUser.password.trim() ? newUser.password.trim() : (editingUser.password || editingUser.userId);
+      // Edit / Update existing user: if password entered, validate it; otherwise keep current
+      let effectivePassword = editingUser.password;
+      if (newUser.password && newUser.password.trim()) {
+        const passErr = validatePassword(newUser.password.trim());
+        if (passErr) {
+          setPasswordError(passErr);
+          return;
+        }
+        effectivePassword = newUser.password.trim();
+      }
+
       const updatedUser = {
         ...editingUser,
         ...newUser,
@@ -238,14 +300,21 @@ export default function ManagementUserPage() {
 
       const updatedList = users.map((u) => (u.userId === editingUser.userId ? updatedUser : u));
       setUsers(updatedList);
-      saveStoredUsers(updatedList);
       setShowAddModal(false);
       setEditingUser(null);
+      setPasswordError('');
       return;
     }
 
-    // Default password to auto-assigned User ID if left blank
-    const effectivePassword = newUser.password && newUser.password.trim() ? newUser.password.trim() : nextUserId;
+    // Creating new user: manual password is required with rules
+    const passToValidate = (newUser.password || '').trim();
+    const passErr = validatePassword(passToValidate);
+    if (passErr) {
+      setPasswordError(passErr);
+      return;
+    }
+
+    const effectivePassword = passToValidate;
 
     try {
       // 1. Save directly to MongoDB via Backend Service
@@ -257,7 +326,12 @@ export default function ManagementUserPage() {
         roleId: newUser.roleId
       });
 
-      const assignedId = res?.user?.userId || nextUserId;
+      if (!res?.success) {
+        showToast(`Failed to save user: ${res?.message || 'Server error'}`, 'error');
+        return;
+      }
+
+      const assignedId = res?.user?.userid || res?.user?.userId || nextUserId;
 
       const newRecord = {
         ...newUser,
@@ -268,19 +342,11 @@ export default function ManagementUserPage() {
       };
       const updated = [...users, newRecord];
       setUsers(updated);
-      saveStoredUsers(updated);
+      showToast('Staff user created successfully', 'success');
     } catch (err) {
       console.error('Save user backend error:', err);
-      // Fallback local save
-      const newRecord = {
-        ...newUser,
-        password: effectivePassword,
-        sNo: users.length + 1,
-        userId: nextUserId
-      };
-      const updated = [...users, newRecord];
-      setUsers(updated);
-      saveStoredUsers(updated);
+      const errMsg = err.response?.data?.message || err.message || 'Server error';
+      showToast(`Error saving user to database: ${errMsg}`, 'error');
     }
 
     setShowAddModal(false);
@@ -293,7 +359,8 @@ export default function ManagementUserPage() {
       createdDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
       status: 'Active'
     });
-    setShowPassword(true);
+    setPasswordError('');
+    setShowPassword(false);
   };
 
   const filteredUsers = users
@@ -320,7 +387,7 @@ export default function ManagementUserPage() {
       {/* Top Header */}
       <div className="flex items-center justify-between pb-[0.3vw] border-b border-gray-100">
         <div>
-          <h1 className="text-[1.6vw] font-bold text-[#111827] tracking-tight leading-tight">
+          <h1 className="text-[1.6vw] font-semibold text-[#111827] tracking-tight leading-tight">
             User Details
           </h1>
           <p className="text-[0.72vw] text-[#9ca3af] font-medium mt-[0.15vw]">
@@ -336,7 +403,7 @@ export default function ManagementUserPage() {
         <div className="flex flex-wrap items-center justify-between gap-[0.8vw] mb-[0.7vw]">
           {/* Active Users Heading */}
           <div className="flex items-center gap-[0.5vw]">
-            <h2 className="text-[0.95vw] font-bold text-[#111827]">
+            <h2 className="text-[0.95vw] font-semibold text-[#111827]">
               Active Users <span className="text-gray-400 font-normal">({filteredUsers.length})</span>
             </h2>
           </div>
@@ -385,7 +452,7 @@ export default function ManagementUserPage() {
                 >
                   <div className="flex items-center gap-1">
                     <span>Created Date</span>
-                    <span className="text-blue-600 font-bold">↑</span>
+                    <span className="text-blue-600 font-semibold">↑</span>
                   </div>
                 </th>
                 <th className="py-[0.55vw] px-[1vw] text-center font-semibold">Status</th>
@@ -395,9 +462,9 @@ export default function ManagementUserPage() {
 
             {/* Table Body */}
             <tbody className="divide-y divide-[#f5f5f5] bg-white text-[0.78vw] font-normal">
-              {filteredUsers.map((u) => (
+              {filteredUsers.map((u, idx) => (
                 <tr
-                  key={u.userId}
+                  key={u.id || u.userId || idx}
                   className="group hover:bg-[#fafafa] transition-colors duration-150 text-[#4b5563]"
                 >
                   {/* S.NO */}
@@ -407,7 +474,11 @@ export default function ManagementUserPage() {
 
                   {/* User ID in FLIP_AD0001 format */}
                   <td className="py-[0.55vw] px-[1vw] font-mono text-[#4b5563] font-medium whitespace-nowrap">
-                    {u.userId}
+                    {u.userId ? (
+                      u.userId
+                    ) : (
+                      <span className="text-amber-500 font-sans text-[0.7vw] bg-amber-50 px-2 py-0.5 rounded">Unassigned</span>
+                    )}
                   </td>
 
                   {/* Name */}
@@ -421,7 +492,16 @@ export default function ManagementUserPage() {
                   <td className="py-[0.55vw] px-[1vw]">
                     <div>
                       <span className="text-[#374151] font-medium whitespace-nowrap">
-                        {u.designation || '-'}
+                        {(() => {
+                          const desig = String(u.designation || '').trim();
+                          // If designation is a MongoDB ObjectId (24 hex characters) or matches any role id
+                          if (/^[0-9a-fA-F]{24}$/.test(desig)) {
+                            const foundRole = roles.find((r) => String(r.id) === desig || String(r._id) === desig);
+                            if (foundRole) return foundRole.name || foundRole.Role || foundRole.designation || 'Super Admin';
+                            return 'Super Admin';
+                          }
+                          return desig || '-';
+                        })()}
                       </span>
                     </div>
                   </td>
@@ -433,13 +513,33 @@ export default function ManagementUserPage() {
                         {u.email}
                       </span>
                     ) : (
-                      <span className="text-gray-300">-</span>
+                      <span className="text-amber-500 text-[0.7vw] bg-amber-50 px-2 py-0.5 rounded">Not Set</span>
                     )}
                   </td>
 
                   {/* Password Column */}
-                  <td className="py-[0.55vw] px-[1vw] text-[#4b5563] whitespace-nowrap">
-                    {u.password || u.userId}
+                  <td className="py-[0.55vw] px-[1vw] text-[#4b5563] whitespace-nowrap font-mono text-[0.75vw]">
+                    <div className="flex items-center gap-[0.5vw]">
+                      <span>
+                        {visiblePasswords[u.userId]
+                          ? (u.password || '')
+                          : (u.password ? '•'.repeat(Math.min(Math.max(u.password.length, 8), 12)) : '')}
+                      </span>
+                      {u.password && (
+                        <button
+                          type="button"
+                          onClick={() => togglePasswordVisibility(u.userId)}
+                          className="text-gray-400 hover:text-gray-600 transition cursor-pointer p-[0.15vw] rounded hover:bg-gray-100"
+                          title={visiblePasswords[u.userId] ? 'Hide password' : 'Show password'}
+                        >
+                          {visiblePasswords[u.userId] ? (
+                            <EyeOff className="w-[0.85vw] h-[0.85vw]" />
+                          ) : (
+                            <Eye className="w-[0.85vw] h-[0.85vw]" />
+                          )}
+                        </button>
+                      )}
+                    </div>
                   </td>
 
                   {/* Created Date */}
@@ -515,27 +615,24 @@ export default function ManagementUserPage() {
       {/* Add User Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-[1vw] shadow-2xl w-full max-w-[28vw] overflow-hidden border border-gray-100 animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-[1vw] shadow-2xl w-full max-w-[28vw] overflow-visible border border-gray-100 animate-in fade-in zoom-in-95 duration-150 transition-all">
             {/* Modal Header */}
-            <div className="flex items-center justify-between px-[1.5vw] py-[1.1vw] border-b border-gray-100 bg-[#f8fafc]">
+            <div className="flex items-center justify-between px-[1.5vw] py-[1.1vw] border-b border-gray-100 bg-[#f8fafc] rounded-t-[1vw]">
               <div>
-                <h3 className="text-[1.05vw] font-bold text-[#111827]">
+                <h3 className="text-[1.05vw] font-semibold text-[#111827]">
                   {editingUser ? 'Update User' : 'Add New User'}
                 </h3>
                 <p className="text-[0.72vw] text-gray-400 mt-[0.1vw]">
                   {editingUser ? 'Update administrative credentials and assigned role' : 'Create administrative credentials and assign roles'}
                 </p>
               </div>
-              <span className="text-[0.72vw] font-mono font-semibold px-[0.7vw] py-[0.25vw] rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
-                {editingUser ? editingUser.userId : nextUserId}
-              </span>
             </div>
 
             {/* Modal Form */}
             <form onSubmit={handleSaveUser} className="p-[1.5vw] space-y-[1.1vw] text-[0.8vw]">
               {/* 1. Full Name */}
               <div className="space-y-[0.35vw]">
-                <label className="block text-[#334155] font-bold text-[0.8vw]">
+                <label className="block text-[#334155] font-semibold text-[0.8vw]">
                   Full Name <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -550,7 +647,7 @@ export default function ManagementUserPage() {
 
               {/* 2. Email ID */}
               <div className="space-y-[0.35vw]">
-                <label className="block text-[#334155] font-bold text-[0.8vw]">
+                <label className="block text-[#334155] font-semibold text-[0.8vw]">
                   Email ID
                 </label>
                 <input
@@ -564,16 +661,19 @@ export default function ManagementUserPage() {
 
               {/* 3. Password */}
               <div className="space-y-[0.35vw]">
-                <label className="block text-[#334155] font-bold text-[0.8vw]">
-                  Password <span className="text-gray-400 font-normal">({editingUser ? `Current: ${editingUser.password || editingUser.userId}` : `Default: ${nextUserId}`})</span>
+                <label className="block text-[#334155] font-semibold text-[0.8vw]">
+                  Password <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
                   <input
                     type={showPassword ? 'text' : 'password'}
                     value={newUser.password}
-                    onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
-                    placeholder={editingUser ? 'Enter new password' : `e.g. ${nextUserId}`}
-                    className="w-full bg-[#f8fafc] border border-gray-200 text-[#1e293b] text-[0.82vw] rounded-[0.55vw] pl-[1vw] pr-[2.5vw] py-[0.55vw] focus:outline-none focus:ring-1 focus:ring-blue-500 focus:bg-white transition"
+                    onChange={(e) => {
+                      setNewUser({ ...newUser, password: e.target.value });
+                      if (passwordError) setPasswordError('');
+                    }}
+                    placeholder={editingUser ? 'Enter password' : 'Enter password (8-16 characters)'}
+                    className={`w-full bg-[#f8fafc] border ${passwordError ? 'border-red-400 focus:ring-red-400' : 'border-gray-200 focus:ring-blue-500'} text-[#1e293b] text-[0.82vw] rounded-[0.55vw] pl-[1vw] pr-[2.5vw] py-[0.55vw] focus:outline-none focus:ring-1 focus:bg-white transition`}
                   />
                   <button
                     type="button"
@@ -587,11 +687,18 @@ export default function ManagementUserPage() {
                     )}
                   </button>
                 </div>
+                {passwordError ? (
+                  <p className="text-[0.72vw] text-red-500 font-medium">{passwordError}</p>
+                ) : (
+                  <p className="text-[0.7vw] text-gray-400 leading-tight">
+                    Must be 8–16 characters with at least 1 uppercase letter, 1 lowercase letter, 1 number, and 1 special character.
+                  </p>
+                )}
               </div>
 
               {/* 4. Select Designation */}
-              <div className="space-y-[0.35vw]">
-                <label className="block text-[#334155] font-bold text-[0.8vw]">
+              <div className={`space-y-[0.35vw] transition-all duration-200 ${isDesignationOpen ? 'pb-[7.5vw]' : 'pb-0'}`}>
+                <label className="block text-[#334155] font-semibold text-[0.8vw]">
                   Select Designation <span className="text-gray-400 font-normal">({availableRoles.length} available)</span>
                 </label>
                 {availableRoles.length > 0 ? (
@@ -602,6 +709,7 @@ export default function ManagementUserPage() {
                     }))}
                     value={newUser.roleId}
                     placeholder="Select Designation"
+                    onOpenChange={setIsDesignationOpen}
                     onChange={(selId) => {
                       const matched = availableRoles.find((r) => (r.id || r.roleId || r.name) === selId);
                       setNewUser({
@@ -637,6 +745,39 @@ export default function ManagementUserPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Dialog for Deleting User */}
+      {userToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl shadow-2xl border border-gray-100 p-6 w-[24rem] max-w-[90vw] animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center gap-3 text-red-600 mb-3">
+              <div className="w-10 h-10 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5 text-red-600" />
+              </div>
+              <h3 className="text-base font-bold text-gray-900">Delete Staff User</h3>
+            </div>
+            <p className="text-sm text-gray-500 mb-6 leading-relaxed">
+              Are you sure you want to delete user <span className="font-semibold text-gray-800">{userToDelete}</span>? This action cannot be undone.
+            </p>
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setUserToDelete(null)}
+                className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                className="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-xl transition shadow-xs"
+              >
+                Delete
+              </button>
+            </div>
           </div>
         </div>
       )}

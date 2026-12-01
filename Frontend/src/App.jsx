@@ -53,7 +53,7 @@ const ComingSoon = lazy(() => import("./pages/ComingSoon"));
 
 const Forum = lazy(() => import("./pages/Forum"));
 const Overview = lazy(() => import("./pages/Overview"));
-const LeadFormAnalytics = lazy(() => import("./pages/LeadFormAnalytics"));
+const LeadFormAnalytics = lazy(() => import("./components/MyFlipbooks/LeadFormAnalytics"));
 const Guide = lazy(() => import("./pages/Guide/Guide"));
 const TermsAndConditions = lazy(() => import("./pages/LegalFile/LegalTerms"));
 const PrivacyPolicy = lazy(() => import("./pages/LegalFile/LegalPrivacy"));

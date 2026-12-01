@@ -1,10 +1,14 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Icon } from "@iconify/react";
+import { Lock, Unlock } from "lucide-react";
 import { resolveUploadsPath } from "../../../../utils/assets/assetUtils";
 import { textureData } from "../../../../data/textureData";
 import ColorPicker from "../../../Color";
-import { AxisInput, SliderRow, DualAxisInput, ToggleSwitch } from "../common/PanelInputs";
+import { AxisInput, SliderRow, DualAxisInput, ToggleSwitch, SCRUB_HOVER_CURSOR, FloatingColorPicker } from "../common/PanelInputs";
 import FloorPresetSelector from "../../Components/FloorPresetSelector";
+import { ElementSlider } from "../../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls";
+import { handleScrubHelper } from "../../../PageEditor/utils/scrubValue";
+import HexColorInput from '../../../Color/HexColorInput';
 
 export function ModelPanel({
   // Position & View transforms
@@ -51,6 +55,7 @@ export function ModelPanel({
 
   useEffect(() => {
     const handleOutsideClick = (e) => {
+      if (e.target?.closest?.('[data-threed-color-picker="true"]')) return;
       if (colorPickerContainerRef.current && !colorPickerContainerRef.current.contains(e.target)) {
         setIsColorPickerOpen(false);
       }
@@ -155,8 +160,8 @@ export function ModelPanel({
 
         {/* Move */}
         <div className="flex items-center justify-between gap-[0.4vw]">
-          <div className="flex items-center gap-[0.2vw] w-[3.8vw] shrink-0">
-            <span className="text-[0.75vw] font-normal text-gray-900">Move</span>
+          <div className="flex items-center gap-[0.2vw] w-[4.2vw] shrink-0">
+            <span className="text-[0.8vw] font-medium text-gray-800">Move :</span>
           </div>
           <div className="grid grid-cols-3 gap-[0.3vw] flex-1 min-w-0">
             <AxisInput
@@ -182,8 +187,8 @@ export function ModelPanel({
 
         {/* Rotate */}
         <div className="flex items-center justify-between gap-[0.4vw]">
-          <div className="flex items-center gap-[0.2vw] w-[3.8vw] shrink-0">
-            <span className="text-[0.75vw] font-normal text-gray-900">Rotate</span>
+          <div className="flex items-center gap-[0.2vw] w-[4.2vw] shrink-0">
+            <span className="text-[0.8vw] font-medium text-gray-800">Rotate :</span>
           </div>
           <div className="grid grid-cols-3 gap-[0.3vw] flex-1 min-w-0">
             <AxisInput
@@ -209,17 +214,21 @@ export function ModelPanel({
 
         {/* Scale */}
         <div className="flex items-center justify-between gap-[0.4vw]">
-          <div className="flex items-center gap-[0.2vw] w-[3.8vw] shrink-0">
-            <span className="text-[0.75vw] font-normal text-gray-900">Scale</span>
+          <div className="flex items-center gap-[0.2vw] w-[4.2vw] shrink-0">
+            <span className="text-[0.8vw] font-medium text-gray-800">Scale :</span>
             <button
               type="button"
               onClick={() => setIsUniformScale(!isUniformScale)}
-              className={`p-[0.1vw] rounded transition-colors cursor-pointer ${
-                isUniformScale ? "text-[#ea543a]" : "text-gray-400 hover:text-gray-600"
+              className={`p-[0.2vw] rounded-[0.3vw] transition-colors cursor-pointer ${
+                isUniformScale ? "text-gray-900 bg-gray-200/80 hover:bg-gray-300/80" : "text-gray-400 hover:text-gray-600 hover:bg-gray-200"
               }`}
-              title={isUniformScale ? "All axes linked" : "Individual axes"}
+              title={isUniformScale ? "Unlock uniform scale" : "Lock uniform scale"}
             >
-              <Icon icon={isUniformScale ? "solar:link-bold" : "solar:link-broken-linear"} className="w-[0.8vw] h-[0.8vw]" />
+              {isUniformScale ? (
+                <Lock size="0.8vw" className="text-gray-900" />
+              ) : (
+                <Unlock size="0.8vw" className="text-gray-400 hover:text-gray-600" />
+              )}
             </button>
           </div>
           <div className="grid grid-cols-3 gap-[0.3vw] flex-1 min-w-0">
@@ -322,23 +331,41 @@ export function ModelPanel({
         </div>
 
         {/* Alpha Factor */}
-        <div className="flex items-center justify-between gap-[0.6vw] pt-[0.2vw]">
-          <span className="text-[0.75vw] font-normal text-gray-800 w-[6vw] shrink-0">
+        <div className="flex items-center justify-between gap-[0.65vw] py-[0.2vw]">
+          <span
+            onPointerDown={(e) => {
+              const cur = Math.round(Number(materialSettings?.alpha ?? 100));
+              handleScrubHelper(
+                e,
+                cur,
+                (next) =>
+                  onUpdateMaterialSetting &&
+                  onUpdateMaterialSetting("alpha", Math.max(0, Math.min(100, Math.round(next)))),
+                5,
+                { step: 1, precision: 0 }
+              );
+            }}
+            style={{ cursor: SCRUB_HOVER_CURSOR }}
+            className="text-[0.78vw] font-semibold text-gray-700 w-[6vw] shrink-0 select-none"
+            title="Drag left or right to scrub"
+          >
             Alpha Factor :
           </span>
           <div className="flex-1 relative flex items-center">
-            <input
-              type="range"
-              min="0"
-              max="100"
+            <ElementSlider
+              min={0}
+              max={100}
+              step={1}
               value={Math.round(Number(materialSettings?.alpha ?? 100))}
-              onChange={(e) => onUpdateMaterialSetting && onUpdateMaterialSetting("alpha", Number(e.target.value))}
-              className="w-full h-[0.22vw] bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#ea543a]"
+              onChange={(v) => onUpdateMaterialSetting && onUpdateMaterialSetting("alpha", Math.round(v))}
             />
           </div>
-          <span className="text-[0.72vw] font-normal text-gray-700 bg-gray-100 px-[0.45vw] py-[0.12vw] rounded min-w-[2.3vw] text-center">
-            {Math.round(Number(materialSettings?.alpha ?? 100))}%
-          </span>
+          <div className="w-[3.1vw] h-[1.75vw] flex items-center justify-center bg-white border border-gray-200 rounded-[0.4vw] shadow-2xs shrink-0 px-[0.2vw]">
+            <span className="text-[0.76vw] font-semibold text-gray-700">
+              {Math.round(Number(materialSettings?.alpha ?? 100))}
+            </span>
+            <span className="text-[0.66vw] text-gray-400 font-semibold ml-[0.1vw]">%</span>
+          </div>
         </div>
 
         {/* Base Color swatch + HEX input + Custom ColorPicker */}
@@ -354,7 +381,7 @@ export function ModelPanel({
             />
 
             <div className="flex-1 flex items-center justify-between bg-white border border-gray-200 rounded-[0.4vw] px-[0.45vw] py-[0.2vw] focus-within:border-[#ea543a]">
-              <input
+              <HexColorInput
                 type="text"
                 value={(materialSettings?.color || "#EC5137").toUpperCase()}
                 onChange={(e) => onUpdateMaterialSetting && onUpdateMaterialSetting("color", e.target.value)}
@@ -409,9 +436,10 @@ export function ModelPanel({
 
           {/* Floating Custom ColorPicker Popover */}
           {isColorPickerOpen && (
-            <div className="absolute left-0 top-full mt-[0.4vw] z-[120] shadow-2xl rounded-xl">
+            <FloatingColorPicker>
               <ColorPicker
                 color={materialSettings?.color || "#EC5137"}
+                disableGradient={true}
                 onChange={(newColor) => {
                   onUpdateMaterialSetting && onUpdateMaterialSetting("color", newColor);
                 }}
@@ -424,7 +452,7 @@ export function ModelPanel({
                 }}
                 onClose={() => setIsColorPickerOpen(false)}
               />
-            </div>
+            </FloatingColorPicker>
           )}
         </div>
 
@@ -588,23 +616,40 @@ export function ModelPanel({
         </div>
 
         {/* Rotate Speed */}
-        <div className="flex flex-col gap-[0.2vw]">
-          <div className="flex items-center justify-between">
-            <span className="text-[0.72vw] font-normal text-gray-700">Rotate Speed</span>
-            <span className="text-[0.68vw] font-semibold text-gray-700 bg-gray-100 px-[0.4vw] py-[0.1vw] rounded">
+        <div className="flex items-center justify-between gap-[0.6vw] py-[0.15vw]">
+          <span
+            onPointerDown={(e) => {
+              const cur = Number(autoRotateSpeed || 1.0);
+              handleScrubHelper(
+                e,
+                cur,
+                (next) => {
+                  const clamped = Math.max(0.2, Math.min(5.0, Math.round(next * 10) / 10));
+                  setAutoRotateSpeed && setAutoRotateSpeed(clamped);
+                },
+                8,
+                { step: 0.1, precision: 1 }
+              );
+            }}
+            style={{ cursor: SCRUB_HOVER_CURSOR }}
+            className="text-[0.75vw] font-normal text-gray-800 w-[5.8vw] shrink-0 select-none"
+            title="Drag left or right to scrub"
+          >
+            Rotate Speed :
+          </span>
+          <div className="flex-1 relative flex items-center">
+            <ElementSlider
+              min={0.2}
+              max={5.0}
+              step={0.1}
+              value={autoRotateSpeed || 1.0}
+              onChange={(v) => setAutoRotateSpeed && setAutoRotateSpeed(v)}
+            />
+          </div>
+          <div className="w-[3.1vw] h-[1.75vw] flex items-center justify-center bg-white border border-gray-200 rounded-[0.4vw] shadow-2xs shrink-0 px-[0.2vw]">
+            <span className="text-[0.74vw] font-semibold text-gray-700">
               {(autoRotateSpeed || 1.0).toFixed(1)}X
             </span>
-          </div>
-          <div className="relative flex items-center w-full">
-            <input
-              type="range"
-              min="0.2"
-              max="5.0"
-              step="0.1"
-              value={autoRotateSpeed || 1.0}
-              onChange={(e) => setAutoRotateSpeed && setAutoRotateSpeed(parseFloat(e.target.value))}
-              className="w-full h-[0.25vw] bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#ea543a]"
-            />
           </div>
         </div>
 

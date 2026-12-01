@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Icon } from "@iconify/react";
+import { Settings, ChevronsLeft, ChevronsRight } from "lucide-react";
 import MaterialList from "./MaterialList";
 import { ModelPanel } from "./panels/ModelTab/ModelPanel";
 import { MaterialsPanel } from "./panels/MaterialsTab/MaterialsPanel";
@@ -85,10 +86,15 @@ export default function RightPanel({
   onToggleMinimize,
   onSelectLeftTab
 }) {
-  // Minimized Compact Rail View
-  if (isMinimized) {
-    return (
-      <div className="w-full h-full bg-white flex flex-col items-center py-[0.75vw] px-[0.4vw] select-none shrink-0 transition-all duration-200">
+  return (
+    <div className="w-full h-full bg-white relative overflow-hidden select-none font-sans">
+      {/* Minimized Compact Rail View */}
+      <div
+        aria-hidden={!isMinimized}
+        className={`w-[3.2vw] min-w-[48px] h-full bg-white flex flex-col items-center py-[0.75vw] px-[0.4vw] absolute inset-y-0 right-0 z-20 transition-opacity duration-200 ${
+          isMinimized ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+        }`}
+      >
         {/* Expand / Maximize Button */}
         <button
           type="button"
@@ -96,7 +102,7 @@ export default function RightPanel({
           className="w-[2.2vw] h-[2.2vw] min-w-[32px] min-h-[32px] flex items-center justify-center rounded-[0.5vw] bg-gray-100 hover:bg-[#ea543a] text-gray-600 hover:text-white transition-all cursor-pointer shadow-2xs mb-[0.8vw]"
           title="Expand Properties panel"
         >
-          <Icon icon="solar:double-alt-arrow-left-linear" className="w-[1.2vw] h-[1.2vw]" />
+          <ChevronsLeft className="w-[1.2vw] h-[1.2vw]" strokeWidth={2.2} />
         </button>
 
         {/* Minimized Icon */}
@@ -107,23 +113,26 @@ export default function RightPanel({
             className="w-[2.2vw] h-[2.2vw] min-w-[32px] min-h-[32px] flex items-center justify-center rounded-[0.5vw] bg-[#ea543a]/10 text-[#ea543a] hover:bg-[#ea543a] hover:text-white transition-colors cursor-pointer"
             title="Properties"
           >
-            <Icon icon="qlementine-icons:properties-16" className="w-[1.2vw] h-[1.2vw]" />
+            <Settings className="w-[1.15vw] h-[1.15vw]" strokeWidth={1.9} />
           </button>
         </div>
       </div>
-    );
-  }
 
-  return (
-    <div className="w-full h-full bg-white flex flex-col overflow-hidden select-none font-sans">
+      {/* Expanded Right Panel */}
+      <div
+        aria-hidden={isMinimized}
+        className={`w-[21vw] h-full flex flex-col overflow-hidden transition-opacity duration-200 ${
+          isMinimized ? "opacity-0 pointer-events-none" : "opacity-100 pointer-events-auto"
+        }`}
+      >
       {/* ─── RIGHT PANEL HEADER ─── */}
-      <div className="flex items-center justify-between border-b border-gray-100 bg-white shrink-0 px-[1.2vw] py-[0.75vw]">
-        <div className="flex items-center gap-[0.55vw]">
-          <Icon
-            icon="qlementine-icons:properties-16"
-            className="w-[1.25vw] h-[1.25vw] text-[#ea543a] shrink-0"
+      <div className="flex items-center justify-between border-b border-gray-200/80 bg-white shrink-0 px-[1.1vw] py-[0.7vw]">
+        <div className="flex items-center gap-[0.5vw]">
+          <Settings
+            className="w-[1.15vw] h-[1.15vw] text-[#ea543a] shrink-0"
+            strokeWidth={1.9}
           />
-          <span className="text-[1vw] font-semibold text-gray-900 tracking-tight">
+          <span className="text-[0.92vw] font-semibold text-gray-900 tracking-tight">
             Properties
           </span>
         </div>
@@ -135,7 +144,7 @@ export default function RightPanel({
             className="text-gray-400 hover:text-gray-700 hover:bg-gray-100 hover:scale-110 active:scale-95 transition-all cursor-pointer p-[0.3vw] rounded-[0.35vw]"
             title="Minimize Properties panel"
           >
-            <Icon icon="solar:double-alt-arrow-right-linear" className="w-[1.2vw] h-[1.2vw] min-w-[18px] min-h-[18px]" />
+            <ChevronsRight className="w-[1.2vw] h-[1.2vw] min-w-[18px] min-h-[18px]" strokeWidth={2.2} />
           </button>
         )}
       </div>
@@ -257,6 +266,7 @@ export default function RightPanel({
               />
             )}
           </div>
+      </div>
       </div>
 
       <style>{`

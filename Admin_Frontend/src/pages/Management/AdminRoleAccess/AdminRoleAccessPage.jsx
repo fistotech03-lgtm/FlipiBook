@@ -3,28 +3,72 @@ import { Plus, Shield, X, Trash2, Save, Check } from 'lucide-react';
 import AdminHeaderActions from '../../../components/AdminHeaderActions';
 import AdminDropdown from '../../../components/AdminDropdown';
 import {
-  getStoredRoles,
-  getStoredUsers,
-  saveStoredRoles,
-  saveStoredUsers,
-  getStoredPermissionsMap,
-  saveStoredPermissionsMap,
-  DEFAULT_MODULE_PERMISSIONS,
-  mergeWithDefaultPermissions
-} from '../../../services/adminStorage';
-import {
   getAdminRoles,
   createAdminRole,
   updateAdminRolePermissions,
   getManagementStaffUsers
 } from '../../../services/adminApi';
 
+// Default permissions state
+export const DEFAULT_MODULE_PERMISSIONS = [
+  {
+    id: 'dashboard',
+    name: 'Dashboard',
+    description: 'Analytics, statistics, and system overview',
+    enabled: false,
+  },
+  {
+    id: 'threed_editor_assets',
+    name: '3D Editor Assets',
+    description: 'Manage 3D assets, models, materials, and canvas editor files',
+    enabled: false,
+  },
+  {
+    id: 'user_management',
+    name: 'User Management',
+    description: 'User accounts, credential controls, and access',
+    enabled: false,
+  },
+  {
+    id: 'template_management',
+    name: 'Template Management',
+    description: 'Document templates and design presets',
+    enabled: false,
+  },
+  {
+    id: 'management_role_access',
+    name: 'Management - Role Access',
+    description: 'Role access control, designation privileges, and permissions matrix',
+    enabled: false,
+  },
+  {
+    id: 'management_user',
+    name: 'Management - User',
+    description: 'Internal staff and management users, account credentials, and roles',
+    enabled: false,
+  },
+];
+
+const mergeWithDefaultPermissions = (permissionsList) => {
+  if (!Array.isArray(permissionsList)) {
+    return DEFAULT_MODULE_PERMISSIONS.map((p) => ({ ...p }));
+  }
+  return DEFAULT_MODULE_PERMISSIONS.map((defaultMod) => {
+    const matched = permissionsList.find((p) => p && (p.id === defaultMod.id || p.name === defaultMod.name));
+    return {
+      ...defaultMod,
+      enabled: matched ? Boolean(matched.enabled) : false
+    };
+  });
+};
+
 // Helper to format Role ID
 const formatRoleId = (num) => `R_ID${String(num).padStart(2, '0')}`;
 
-export default function RoleAccessPage() {
-  const [rolesList, setRolesList] = useState(() => getStoredRoles());
-  const [usersList, setUsersList] = useState(() => getStoredUsers());
+export default function AdminRoleAccessPage() {
+  const [rolesList, setRolesList] = useState([]);
+  const [usersList, setUsersList] = useState([]);
+  const [permissionsMap, setPermissionsMap] = useState({});
 
   // Fetch roles and users from MongoDB backend on mount
   useEffect(() => {
@@ -36,31 +80,30 @@ export default function RoleAccessPage() {
         ]);
 
         if (rolesRes?.success && rolesRes.roles) {
-          const mappedRoles = rolesRes.roles.map((r) => ({
-            id: r.roleId || r._id,
-            name: r.roleName,
-            designation: r.designation,
-            permissions: r.permissions || []
-          }));
+          const mappedRoles = rolesRes.roles.map((r) => {
+            const roleName = r.Role || r.roleName || r.name || '';
+            return {
+              id: r.roleId || r._id,
+              name: roleName,
+              designation: r.designation || roleName,
+              permissions: r.permissions || []
+            };
+          });
           setRolesList(mappedRoles);
-          saveStoredRoles(mappedRoles);
 
           // Populate permissions map from DB roles
-          const permMap = getStoredPermissionsMap();
-          // Ensure default for Admin only if not yet set
-          if (!permMap['Admin'] && !permMap['Super Administrator']) {
-            const allAdminEnabled = DEFAULT_MODULE_PERMISSIONS.map((p) => ({ ...p, enabled: true }));
-            permMap['Admin'] = allAdminEnabled;
-            permMap['All Admin'] = allAdminEnabled;
-            permMap['Super Administrator'] = allAdminEnabled;
-            permMap['Super Administrator (Admin)'] = allAdminEnabled;
-          }
+          const permMap = {};
+          // Ensure default for super_admin
+          const allAdminEnabled = DEFAULT_MODULE_PERMISSIONS.map((p) => ({ ...p, enabled: true }));
+          permMap['super_admin'] = allAdminEnabled;
 
           rolesRes.roles.forEach((r) => {
+            const roleName = r.Role || r.roleName || r.name || '';
+            const designation = r.designation || roleName;
             if (r.permissions && r.permissions.length > 0) {
               const fullPerms = mergeWithDefaultPermissions(r.permissions);
-              permMap[r.roleName] = fullPerms;
-              permMap[`All ${r.designation || r.roleName}`] = fullPerms;
+              if (roleName) permMap[roleName] = fullPerms;
+              if (designation) permMap[`All ${designation}`] = fullPerms;
               if (r.appliedPersonId) {
                 permMap[r.appliedPersonId] = fullPerms;
               }
@@ -69,29 +112,49 @@ export default function RoleAccessPage() {
               }
             }
           });
-          saveStoredPermissionsMap(permMap);
+          setPermissionsMap((prev) => ({ ...prev, ...permMap }));
         }
 
         if (usersRes?.success && usersRes.users && usersRes.users.length > 0) {
-          const mappedUsers = usersRes.users.map((u, i) => ({
-            sNo: i + 1,
-            id: u._id,
-            name: u.name,
-            userId: u.userid || u.userId,
-            designation: u.designation,
-            roleId: u.roleId || '',
-            teamHead: Boolean(u.teamHead),
-            createdDate: u.createddate
-              ? new Date(u.createddate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-              : (u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Nov 23, 2026'),
-            email: u.e_mailid || u.email,
-            status: u.status || 'Active',
-            Access: u.Access || []
-          }));
+          const userPermMap = {};
+          const mappedUsers = usersRes.users.map((u, i) => {
+            const uid = u.userid || u.userId;
+            // If user has Access array from DB, populate/sync into permMap for this user
+            if (Array.isArray(u.Access) && u.Access.length > 0) {
+              const accessMap = {};
+              u.Access.forEach((item) => {
+                const [k, v] = Object.entries(item)[0] || [];
+                if (k) accessMap[k.toLowerCase()] = Boolean(v);
+              });
+              const convertedPerms = DEFAULT_MODULE_PERMISSIONS.map((p) => {
+                const key = p.name.toLowerCase();
+                const idKey = p.id.toLowerCase();
+                const isEnabled = accessMap[key] !== undefined ? accessMap[key] : Boolean(accessMap[idKey]);
+                return { ...p, enabled: isEnabled };
+              });
+              userPermMap[uid] = convertedPerms;
+            }
+
+            return {
+              sNo: i + 1,
+              id: u._id,
+              name: u.name,
+              userId: uid,
+              designation: u.designation,
+              roleId: u.roleId || '',
+              teamHead: Boolean(u.teamHead),
+              createdDate: u.createddate
+                ? new Date(u.createddate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                : (u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Nov 23, 2026'),
+              email: u.e_mailid || u.email,
+              status: u.status || 'Active',
+              Access: u.Access || []
+            };
+          });
+          setPermissionsMap((prev) => ({ ...prev, ...userPermMap }));
           setUsersList(mappedUsers);
-          saveStoredUsers(mappedUsers);
         } else {
-          setUsersList(getStoredUsers());
+          setUsersList([]);
         }
       } catch (err) {
         console.error('Error fetching role access from backend:', err);
@@ -99,47 +162,34 @@ export default function RoleAccessPage() {
     };
 
     fetchBackendData();
-
-    const handleSyncRoles = () => setRolesList(getStoredRoles());
-    const handleSyncUsers = () => setUsersList(getStoredUsers());
-
-    window.addEventListener('flipibook_roles_updated', handleSyncRoles);
-    window.addEventListener('flipibook_users_updated', handleSyncUsers);
-
-    return () => {
-      window.removeEventListener('flipibook_roles_updated', handleSyncRoles);
-      window.removeEventListener('flipibook_users_updated', handleSyncUsers);
-    };
   }, []);
 
-  // Designations list populated by user-added roles AND any designations typed in User Management
+  // Designations list populated strictly by user-added roles AND designations typed in User Management
+  // Excludes super_admin because super_admin permissions are permanent and cannot be restricted
   const designationsList = React.useMemo(() => {
     const list = [];
-    // 1. Roles added via + Add Roles
+    const isSuperAdminRole = (name) => {
+      const lower = String(name || '').trim().toLowerCase();
+      return lower === 'super_admin' || lower === 'super admin' || lower === 'admin' || lower === 'super administrator';
+    };
+
+    // 1. Roles added via + Add Roles (exclude super_admin)
     rolesList.forEach((r) => {
       const name = (r.name || r.roleName || '').trim();
-      // Skip admin variations from dynamic list so "Admin" is placed cleanly at top
-      if (name.toLowerCase() === 'admin' || name.toLowerCase() === 'super administrator' || name.toLowerCase() === 'super admin') return;
-      if (name && !list.some((item) => item.toLowerCase() === name.toLowerCase())) {
+      if (name && !isSuperAdminRole(name) && !list.some((item) => item.toLowerCase() === name.toLowerCase())) {
         list.push(name);
       }
     });
-    // 2. Custom designations entered on users
+
+    // 2. Custom designations entered on users (exclude super_admin)
     usersList.forEach((u) => {
       const desig = (u.designation || '').trim();
-      // Skip admin variations from dynamic list so "Admin" is placed cleanly at top
-      if (desig.toLowerCase() === 'admin' || desig.toLowerCase() === 'super administrator' || desig.toLowerCase() === 'super admin') return;
-      if (desig && !list.some((item) => item.toLowerCase() === desig.toLowerCase())) {
+      if (desig && !isSuperAdminRole(desig) && !list.some((item) => item.toLowerCase() === desig.toLowerCase())) {
         list.push(desig);
       }
     });
 
-    // Ensure "Admin" is always included and placed at the top as the Designation
-    const withoutAdmin = list.filter(
-      (item) => item.toLowerCase() !== 'super administrator' && item.toLowerCase() !== 'admin' && item.toLowerCase() !== 'super admin'
-    );
-
-    return ['Admin', ...withoutAdmin];
+    return list;
   }, [rolesList, usersList]);
 
   const [designation, setDesignation] = useState('');
@@ -152,13 +202,14 @@ export default function RoleAccessPage() {
 
     const desigClean = designation.trim().toLowerCase();
     const isSuperAdminDesig =
+      desigClean === 'super_admin' ||
       desigClean === 'admin' ||
       desigClean === 'super admin' ||
       desigClean === 'super administrator';
 
-    // 1. If Super Administrator is selected, Apply To should show Super Administrator
+    // 1. If super_admin is selected, Apply To should show super_admin
     if (isSuperAdminDesig) {
-      return [{ label: 'Super Administrator', value: 'Super Administrator' }];
+      return [{ label: 'super_admin', value: 'super_admin' }];
     }
 
     // Filter users assigned to this role or designation
@@ -167,9 +218,13 @@ export default function RoleAccessPage() {
       const userRoleName = (matchedRole?.name || u.roleId || '').trim().toLowerCase();
       const userDesig = (u.designation || '').trim().toLowerCase();
       const userName = (u.name || '').trim().toLowerCase();
-      const isUserAdmin = String(u.userId || '').toLowerCase() === 'admin' || userName.includes('super administrator');
+      const isUserAdmin =
+        String(u.userId || '').toLowerCase() === 'admin' ||
+        String(u.role || '').toLowerCase() === 'super_admin' ||
+        userName.includes('super administrator') ||
+        userName.includes('super_admin');
 
-      // If viewing any other designation: NEVER include the Super Admin user
+      // If viewing any other designation: NEVER include the super_admin user
       if (isUserAdmin) {
         return false;
       }
@@ -224,43 +279,58 @@ export default function RoleAccessPage() {
       return;
     }
 
-    const permMap = getStoredPermissionsMap();
     const targetKey = applyTo;
     const isSuperAdminTarget =
+      String(designation || '').toLowerCase() === 'super_admin' ||
       String(designation || '').toLowerCase() === 'admin' ||
       String(designation || '').toLowerCase() === 'super admin' ||
       String(designation || '').toLowerCase() === 'super administrator' ||
+      String(applyTo || '').toLowerCase() === 'super_admin' ||
       String(applyTo || '').toLowerCase() === 'admin' ||
-      String(applyTo || '').toLowerCase().includes('super administrator');
+      String(applyTo || '').toLowerCase().includes('super administrator') ||
+      String(applyTo || '').toLowerCase().includes('super_admin');
 
-    if (targetKey && permMap[targetKey]) {
-      setPermissions(mergeWithDefaultPermissions(permMap[targetKey]));
-    } else if (isSuperAdminTarget && (permMap['Super Administrator'] || permMap['Admin'])) {
-      setPermissions(mergeWithDefaultPermissions(permMap['Super Administrator'] || permMap['Admin']));
+    // 1. Direct custom permissions for this specific user/group
+    if (targetKey && permissionsMap[targetKey]) {
+      setPermissions(mergeWithDefaultPermissions(permissionsMap[targetKey]));
+    } else if (isSuperAdminTarget && permissionsMap['super_admin']) {
+      setPermissions(mergeWithDefaultPermissions(permissionsMap['super_admin']));
     } else if (isSuperAdminTarget) {
       setPermissions(DEFAULT_MODULE_PERMISSIONS.map((p) => ({ ...p, enabled: true })));
+    } else if (permissionsMap[`All ${designation}`]) {
+      // 2. Fall back to group permissions set on "All <Designation>"
+      setPermissions(mergeWithDefaultPermissions(permissionsMap[`All ${designation}`]));
+    } else if (permissionsMap[designation]) {
+      // 3. Fall back to designation permissions
+      setPermissions(mergeWithDefaultPermissions(permissionsMap[designation]));
     } else {
-      // By default for any target (including "All <Designation>"), set all modules unselected
+      // By default, set all modules unselected
       setPermissions(DEFAULT_MODULE_PERMISSIONS.map((p) => ({ ...p, enabled: false })));
     }
-  }, [applyTo, designation]);
+  }, [applyTo, designation, permissionsMap]);
 
-  // Persist permission updates directly into storage & MongoDB backend
+  // Persist permission updates directly into state & MongoDB backend
   const updateAndSavePermissions = async (newPermissions) => {
     if (!designation || !applyTo) return;
     setPermissions(newPermissions);
     const targetKey = applyTo;
     if (targetKey) {
-      const permMap = getStoredPermissionsMap();
-      permMap[targetKey] = newPermissions;
-      if (applyTo === 'Super Administrator' || designation === 'Admin') {
-        permMap['Super Administrator'] = newPermissions;
-        permMap['Admin'] = newPermissions;
+      const updatedPermMap = { ...permissionsMap, [targetKey]: newPermissions };
+      if (applyTo === 'super_admin' || designation === 'super_admin' || applyTo === 'Super Administrator' || designation === 'Admin') {
+        updatedPermMap['super_admin'] = newPermissions;
       }
       if (applyTo === `All ${designation}`) {
-        permMap[designation] = newPermissions;
+        updatedPermMap[designation] = newPermissions;
+        // When setting permissions on "All <Designation>", also update all users under this designation
+        const assignedUsers = usersList.filter((u) => {
+          const userDesig = (u.designation || '').trim().toLowerCase();
+          return userDesig === designation.trim().toLowerCase();
+        });
+        assignedUsers.forEach((u) => {
+          updatedPermMap[u.userId] = newPermissions;
+        });
       }
-      saveStoredPermissionsMap(permMap);
+      setPermissionsMap(updatedPermMap);
 
       // Save to MongoDB collection 'adminroles' and user record
       try {
@@ -362,6 +432,7 @@ export default function RoleAccessPage() {
                 // Dynamically pick initial default:
                 const desigClean = (val || '').trim().toLowerCase();
                 const isSuperAdminDesig =
+                  desigClean === 'super_admin' ||
                   desigClean === 'admin' ||
                   desigClean === 'super admin' ||
                   desigClean === 'super administrator';
@@ -371,10 +442,14 @@ export default function RoleAccessPage() {
                   const userRoleName = (matchedRole?.name || u.roleId || '').trim().toLowerCase();
                   const userDesig = (u.designation || '').trim().toLowerCase();
                   const userName = (u.name || '').trim().toLowerCase();
-                  const isUserAdmin = String(u.userId || '').toLowerCase() === 'admin' || userName.includes('super administrator');
+                  const isUserAdmin =
+                    String(u.userId || '').toLowerCase() === 'admin' ||
+                    String(u.role || '').toLowerCase() === 'super_admin' ||
+                    userName.includes('super administrator') ||
+                    userName.includes('super_admin');
 
                   if (isSuperAdminDesig) {
-                    return isUserAdmin || userDesig === 'admin' || userRoleName === 'admin';
+                    return isUserAdmin || userDesig === 'admin' || userRoleName === 'admin' || userDesig === 'super_admin';
                   }
 
                   if (isUserAdmin) {
@@ -389,7 +464,7 @@ export default function RoleAccessPage() {
                   );
                 });
                 if (isSuperAdminDesig) {
-                  setApplyTo('Fist-O');
+                  setApplyTo('super_admin');
                 } else if (assigned.length >= 2) {
                   setApplyTo(`All ${val}`);
                 } else if (assigned.length === 1) {
@@ -612,9 +687,15 @@ export default function RoleAccessPage() {
                     // 1. Save directly to MongoDB 'adminroles' collection
                     try {
                       const res = await createAdminRole({
+                        roleId: nextRoleId,
                         roleName: roleTitle,
+                        Role: roleTitle,
                         designation: roleTitle
                       });
+                      if (!res?.success) {
+                        alert(`Failed to create role: ${res?.message || 'Server error'}`);
+                        return;
+                      }
                       const createdId = res?.role?.roleId || nextRoleId;
                       const newRoleObj = {
                         id: createdId,
@@ -623,17 +704,10 @@ export default function RoleAccessPage() {
                       };
                       const updated = [...rolesList, newRoleObj];
                       setRolesList(updated);
-                      saveStoredRoles(updated);
                     } catch (e) {
-                      console.error('Backend role create failed, using local:', e);
-                      const newRoleObj = {
-                        id: nextRoleId,
-                        name: roleTitle,
-                        designation: roleTitle,
-                      };
-                      const updated = [...rolesList, newRoleObj];
-                      setRolesList(updated);
-                      saveStoredRoles(updated);
+                      console.error('Backend role create failed:', e);
+                      const errorMsg = e.response?.data?.message || e.message || 'Server error';
+                      alert(`Error creating role in database: ${errorMsg}`);
                     }
 
                     setDesignation(roleTitle);

@@ -11,7 +11,7 @@ import {
   ChevronDown, AlignLeft, Bold, Minus, List,
   AlignCenter, AlignRight, AlignJustify,
   ListOrdered,
-  ArrowLeftRight, ArrowUpDown, Maximize, Check
+  ArrowLeftRight, ArrowUpDown, Maximize, Check, Search, X
 } from 'lucide-react';
 import { FONT_FAMILIES, loadGoogleFont, getFontWeights } from '../../../config/fonts';
 
@@ -1110,11 +1110,32 @@ const TextProperties = ({
     }
   }, [fontFamily]);
 
+  // Font family search
+  const [fontSearch, setFontSearch] = useState('');
+  const filteredFontFamilies = useMemo(() => {
+    const q = fontSearch.trim().toLowerCase().replace(/[_\s-]+/g, '');
+    if (!q) return availableFontFamilies;
+    const norm = (f) => f.toLowerCase().replace(/[_\s-]+/g, '');
+    const starts = [];
+    const contains = [];
+    availableFontFamilies.forEach((f) => {
+      const n = norm(f);
+      if (n.startsWith(q)) starts.push(f);
+      else if (n.includes(q)) contains.push(f);
+    });
+    return [...starts, ...contains];
+  }, [availableFontFamilies, fontSearch]);
+
+  useEffect(() => {
+    if (!showFontDropdown) setFontSearch('');
+  }, [showFontDropdown]);
+
   useEffect(() => {
     if (showFontDropdown) {
-      fontFamilies.slice(0, 15).forEach(f => loadGoogleFont(f));
+      // preview-load the fonts currently visible at the top of the (filtered) list
+      filteredFontFamilies.slice(0, 15).forEach(f => loadGoogleFont(f));
     }
-  }, [showFontDropdown]);
+  }, [showFontDropdown, filteredFontFamilies]);
 
   const selectedLayerId = useMemo(() => {
     if (!selectedElement) return null;
@@ -3271,7 +3292,8 @@ const TextProperties = ({
       const tspanStyle = firstTspanEl ? window.getComputedStyle(firstTspanEl) : null;
 
       const ff = el.getAttribute('font-family') || (el.tagName.toLowerCase() === 'foreignobject' && el.firstElementChild ? el.firstElementChild.style.fontFamily : '') || getDeepStyle(el, 'fontFamily') || style.fontFamily;
-      const fs = el.getAttribute('font-size') || (el.tagName.toLowerCase() === 'foreignobject' && el.firstElementChild ? el.firstElementChild.style.fontSize : '') || getDeepStyle(el, 'fontSize') || style.fontSize;
+      // foreignObject text: the inner div holds the live size (the element attribute can be stale)
+      const fs = (el.tagName.toLowerCase() === 'foreignobject' && el.firstElementChild ? el.firstElementChild.style.fontSize : '') || el.getAttribute('font-size') || getDeepStyle(el, 'fontSize') || style.fontSize;
 
       if (ff) {
         const cleanFf = ff.replace(/['"]/g, '').split(',')[0].trim();
@@ -3283,7 +3305,7 @@ const TextProperties = ({
       if (fs) {
         let fontSizeVal;
         const innerDiv = el.tagName.toLowerCase() === 'foreignobject' ? el.firstElementChild : null;
-        const rawAttr = el.getAttribute('font-size') || (innerDiv && innerDiv.style.fontSize) || el.style.fontSize || '';
+        const rawAttr = (innerDiv && innerDiv.style.fontSize) || el.getAttribute('font-size') || el.style.fontSize || '';
         if (rawAttr.includes('pt')) {
           fontSizeVal = parseFloat(rawAttr) || 12;
         } else if (rawAttr.includes('px')) {
@@ -3376,16 +3398,28 @@ const TextProperties = ({
     const el = document.getElementById(selectedLayerId);
     let observer = null;
     if (el) {
-      observer = new MutationObserver(() => {
+      let syncRaf = null;
+      observer = new MutationObserver((mutations) => {
         if (isUpdatingRef.current) return;
         if (el.getAttribute('data-editing') === 'true') return;
-        if (el.getAttribute('data-dragging') === 'true' || document.body.classList.contains('dragging-active')) return;
-        syncFromCanvas();
+        // Font-size changes (corner scaling) must reach the panel live, even mid-drag
+        const isSvgText = el.tagName.toLowerCase() !== 'foreignobject';
+        const fontSizeChanged = mutations.some(m =>
+          m.attributeName === 'data-font-size' || m.attributeName === 'font-size' ||
+          (isSvgText && m.target === el && m.attributeName === 'transform') // <text> scales via matrix
+        );
+        if (!fontSizeChanged && (el.getAttribute('data-dragging') === 'true' || document.body.classList.contains('dragging-active'))) return;
+        if (syncRaf) return;
+        syncRaf = requestAnimationFrame(() => {
+          syncRaf = null;
+          syncFromCanvas();
+        });
       });
+      observer.__cancelSync = () => { if (syncRaf) cancelAnimationFrame(syncRaf); };
 
       observer.observe(el, {
         attributes: true,
-        attributeFilter: ['data-sizing-mode'],
+        attributeFilter: ['data-sizing-mode', 'data-font-size', 'font-size', 'transform'],
         characterData: true,
         childList: true,
         subtree: true
@@ -3431,6 +3465,7 @@ const TextProperties = ({
       if (selectionTimeout) clearTimeout(selectionTimeout);
       document.removeEventListener('selectionchange', handleSelectionChange);
       window.removeEventListener('text-sizing-mode-changed', handleSizingModeChanged);
+      observer?.__cancelSync?.();
       observer?.disconnect();
       if (commitTimerRef.current) {
         clearTimeout(commitTimerRef.current);
@@ -3504,8 +3539,51 @@ const TextProperties = ({
           {showFontDropdown && (
             <>
               <div className="fixed inset-0 z-[90]" onClick={() => { endFontPreview(); setShowFontDropdown(false); }} />
-              <div onMouseLeave={endFontPreview} className="absolute left-0 top-full mt-[0.35vw] w-full bg-white border border-gray-200 rounded-[0.5vw] shadow-xl max-h-[16vw] overflow-y-auto p-[0.25vw] z-[100] [&::-webkit-scrollbar]:w-[0.25vw] [&::-webkit-scrollbar-thumb]:bg-gray-200 [&::-webkit-scrollbar-thumb]:rounded-full animate-in fade-in zoom-in-95 duration-150">
-                {availableFontFamilies.map(font => {
+              <div onMouseLeave={endFontPreview} className="absolute left-0 top-full mt-[0.35vw] w-full min-w-[12vw] bg-white border border-gray-200 rounded-[0.5vw] shadow-xl max-h-[18vw] overflow-y-auto p-[0.25vw] pt-0 z-[100] [&::-webkit-scrollbar]:w-[0.25vw] [&::-webkit-scrollbar-thumb]:bg-gray-200 [&::-webkit-scrollbar-thumb]:rounded-full animate-in fade-in zoom-in-95 duration-150">
+                {/* Search */}
+                <div className="sticky top-0 z-10 bg-white pt-[0.25vw] pb-[0.25vw]">
+                  <div className="flex items-center gap-[0.4vw] h-[1.9vw] px-[0.55vw] border border-gray-200 rounded-[0.4vw] bg-gray-50 focus-within:border-[#4D47FF] focus-within:bg-white transition-colors">
+                    <Search size="0.8vw" className="text-gray-400 flex-shrink-0" />
+                    <input
+                      type="text"
+                      autoFocus
+                      value={fontSearch}
+                      onChange={(e) => setFontSearch(e.target.value)}
+                      onKeyDown={(e) => {
+                        e.stopPropagation(); // don't trigger editor shortcuts while typing
+                        if (e.key === 'Enter' && filteredFontFamilies.length) {
+                          const font = filteredFontFamilies[0];
+                          endFontPreview();
+                          loadGoogleFont(font);
+                          updateStyle('fontFamily', font);
+                          setShowFontDropdown(false);
+                        } else if (e.key === 'Escape') {
+                          endFontPreview();
+                          setShowFontDropdown(false);
+                        }
+                      }}
+                      placeholder="Search fonts"
+                      spellCheck={false}
+                      autoComplete="off"
+                      className="flex-1 min-w-0 text-[0.75vw] text-gray-800 bg-transparent outline-none placeholder:text-gray-400"
+                    />
+                    {fontSearch && (
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => setFontSearch('')}
+                        className="text-gray-400 hover:text-gray-700 cursor-pointer flex-shrink-0"
+                        title="Clear"
+                      >
+                        <X size="0.75vw" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {filteredFontFamilies.length === 0 && (
+                  <div className="px-[0.75vw] py-[0.8vw] text-[0.75vw] text-gray-400 text-center">No fonts found</div>
+                )}
+                {filteredFontFamilies.map(font => {
                   const isSelected = font.toLowerCase() === (fontFamily || '').toLowerCase();
                   return (
                     <div
@@ -3546,6 +3624,19 @@ const TextProperties = ({
                   setFontSize(e.target.value);
                 }}
                 onKeyDown={(e) => {
+                  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    const current = parsePtValue(e.target.value);
+                    const base = !isNaN(current) ? current : 16;
+                    const step = e.shiftKey ? 10 : 1;
+                    const nextVal = Math.max(1, Math.round((base + (e.key === 'ArrowUp' ? step : -step)) * 10) / 10);
+                    endFontPreview();
+                    setFontSize(nextVal);
+                    updateStyle('fontSize', `${nextVal}pt`);
+                    const input = e.target;
+                    requestAnimationFrame(() => input.select());
+                    return;
+                  }
                   if (e.key === 'Enter') {
                     const val = parsePtValue(e.target.value);
                     if (!isNaN(val)) {
@@ -3563,11 +3654,15 @@ const TextProperties = ({
                     updateStyle('fontSize', `${val}pt`);
                   }
                 }}
-                onFocus={() => setShowFontSizeDropdown(true)}
+                onFocus={(e) => {
+                  const input = e.target;
+                  input.select();
+                  requestAnimationFrame(() => input.select());
+                  setShowFontSizeDropdown(true);
+                }}
                 className="w-full bg-transparent outline-none text-[0.8vw] text-gray-800 font-medium"
                 placeholder="16"
               />
-              <span className="text-[0.7vw] font-medium text-gray-400 select-none uppercase tracking-wider mr-[0.1vw]">pt</span>
             </div>
             <ChevronDown
               size="0.8vw"
@@ -3594,7 +3689,6 @@ const TextProperties = ({
                     className={`px-[0.75vw] py-[0.35vw] cursor-pointer text-[0.8vw] flex items-center justify-between transition-colors ${Number(fontSize) === size ? 'bg-gray-50 font-semibold text-[#4D47FF]' : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'}`}
                   >
                     <span>{size}</span>
-                    <span className="text-[0.68vw] text-gray-400 font-normal">pt</span>
                   </div>
                 ))}
               </div>

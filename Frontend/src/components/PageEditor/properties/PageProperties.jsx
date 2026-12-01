@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import ColorPicker, { parseGradient, generateGradientString } from '../../Color';
 import { ScrubPercentInput } from './controls/propertiesShared';
+import HexColorInput from '../../Color/HexColorInput';
 
 export const getDocumentInfo = (w, h) => {
   const roundedW = Math.round(w || 210);
@@ -161,7 +162,7 @@ const ColorPropertyRow = ({
               Gradient
             </span>
           ) : (
-            <input
+            <HexColorInput
               type="text"
               value={hexValue}
               onChange={onHexChange}

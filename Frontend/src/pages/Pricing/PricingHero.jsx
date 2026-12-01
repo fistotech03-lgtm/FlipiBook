@@ -52,7 +52,7 @@ const PricingHero = ({
             >
               <span>Annual billing</span>
               <span className="bg-[#ec5137] text-white text-[0.62vw] font-semibold px-[0.45vw] py-[0.1vw] rounded-full uppercase tracking-wider">
-                Save up to ₹1,688
+                Save up to ₹1,988
               </span>
             </button>
           </div>

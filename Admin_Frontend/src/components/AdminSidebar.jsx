@@ -1,7 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAdmin } from '../context/AdminContext';
-import { getUserEffectivePermissions } from '../services/adminStorage';
 
 export default function AdminSidebar() {
   const location = useLocation();
@@ -11,32 +10,25 @@ export default function AdminSidebar() {
     location.pathname.startsWith('/management')
   );
 
-  const [permissions, setPermissions] = useState(() =>
-    getUserEffectivePermissions(adminUser)
-  );
+  // Determine which sections to render based on user role or permissions
+  const isSuperAdmin =
+    Boolean(adminUser?.isSuperAdmin) ||
+    String(adminUser?.role || '').toLowerCase().includes('super') ||
+    String(adminUser?.designation || '').toLowerCase().includes('super');
 
-  useEffect(() => {
-    const handleUpdate = () => {
-      setPermissions(getUserEffectivePermissions(adminUser));
-    };
-    window.addEventListener('flipibook_permissions_updated', handleUpdate);
-    window.addEventListener('flipibook_roles_updated', handleUpdate);
-    window.addEventListener('flipibook_users_updated', handleUpdate);
+  const permissions = Array.isArray(adminUser?.permissions)
+    ? adminUser.permissions.reduce((acc, p) => ({ ...acc, [p.id]: Boolean(p.enabled) }), {})
+    : null;
 
-    return () => {
-      window.removeEventListener('flipibook_permissions_updated', handleUpdate);
-      window.removeEventListener('flipibook_roles_updated', handleUpdate);
-      window.removeEventListener('flipibook_users_updated', handleUpdate);
-    };
-  }, [adminUser]);
-
-  // Determine which sections to render based on permissions
-  const canViewDashboard = permissions?.dashboard !== false;
-  const canView3DAssets = permissions?.threed_editor_assets !== false;
-  const canViewUsers = permissions?.user_management !== false;
-  const canViewTemplates = permissions?.template_management !== false;
-  // Always keep Management accessible if user has access to it or is configuring role access
-  const canViewManagement = permissions?.management !== false;
+  const canViewDashboard = isSuperAdmin || permissions?.dashboard !== false;
+  const canView3DAssets = isSuperAdmin || permissions?.threed_editor_assets !== false;
+  const canViewUsers = isSuperAdmin || permissions?.user_management !== false;
+  const canViewTemplates = isSuperAdmin || permissions?.template_management !== false;
+  // Sub-permissions for Management modules
+  const canViewRoleAccess = isSuperAdmin || permissions?.management_role_access !== false;
+  const canViewManagementUsers = isSuperAdmin || permissions?.management_user !== false;
+  // Show Management accordion if at least one sub-page or legacy management is permitted
+  const canViewManagement = isSuperAdmin || (permissions?.management !== false && (canViewRoleAccess || canViewManagementUsers));
 
   return (
     <aside className="w-[16.5vw] bg-[#161c28] h-screen flex flex-col justify-between py-[1.8vw] px-[1.1vw] select-none text-white flex-shrink-0">
@@ -179,31 +171,35 @@ export default function AdminSidebar() {
               {/* Sub-items */}
               {managementOpen && (
                 <div className="pl-[2.1vw] pr-[0.4vw] py-[0.2vw] space-y-[0.3vw] mt-[0.2vw]">
-                  <NavLink
-                    to="/management/role-access"
-                    className={({ isActive }) =>
-                      `flex items-center gap-[0.6vw] px-[0.75vw] py-[0.55vw] rounded-[0.45vw] text-[0.82vw] font-medium transition cursor-pointer ${isActive
-                        ? 'bg-[#374151]/80 text-white font-semibold'
-                        : 'text-[#9ca3af] hover:text-white hover:bg-[#1e2636]'
-                      }`
-                    }
-                  >
-                    <span className="w-[0.4vw] h-[0.4vw] rounded-full bg-gray-400"></span>
-                    <span>Role Access</span>
-                  </NavLink>
+                  {canViewRoleAccess && (
+                    <NavLink
+                      to="/management/role-access"
+                      className={({ isActive }) =>
+                        `flex items-center gap-[0.6vw] px-[0.75vw] py-[0.55vw] rounded-[0.45vw] text-[0.82vw] font-medium transition cursor-pointer ${isActive
+                          ? 'bg-[#374151]/80 text-white font-semibold'
+                          : 'text-[#9ca3af] hover:text-white hover:bg-[#1e2636]'
+                        }`
+                      }
+                    >
+                      <span className="w-[0.4vw] h-[0.4vw] rounded-full bg-gray-400"></span>
+                      <span>Role Access</span>
+                    </NavLink>
+                  )}
 
-                  <NavLink
-                    to="/management/users"
-                    className={({ isActive }) =>
-                      `flex items-center gap-[0.6vw] px-[0.75vw] py-[0.55vw] rounded-[0.45vw] text-[0.82vw] font-medium transition cursor-pointer ${isActive
-                        ? 'bg-[#374151]/80 text-white font-semibold'
-                        : 'text-[#9ca3af] hover:text-white hover:bg-[#1e2636]'
-                      }`
-                    }
-                  >
-                    <span className="w-[0.4vw] h-[0.4vw] rounded-full bg-gray-400"></span>
-                    <span>User Management</span>
-                  </NavLink>
+                  {canViewManagementUsers && (
+                    <NavLink
+                      to="/management/users"
+                      className={({ isActive }) =>
+                        `flex items-center gap-[0.6vw] px-[0.75vw] py-[0.55vw] rounded-[0.45vw] text-[0.82vw] font-medium transition cursor-pointer ${isActive
+                          ? 'bg-[#374151]/80 text-white font-semibold'
+                          : 'text-[#9ca3af] hover:text-white hover:bg-[#1e2636]'
+                        }`
+                      }
+                    >
+                      <span className="w-[0.4vw] h-[0.4vw] rounded-full bg-gray-400"></span>
+                      <span>User Management</span>
+                    </NavLink>
+                  )}
                 </div>
               )}
             </div>

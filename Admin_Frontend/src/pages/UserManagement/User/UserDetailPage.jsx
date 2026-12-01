@@ -4,9 +4,11 @@ import {
   ArrowLeft,
   Loader2,
   MoreVertical,
-  ChevronRight
+  ChevronRight,
+  Trash2,
+  AlertTriangle
 } from 'lucide-react';
-import { getUserDetails, getUsers } from '../../../services/adminApi';
+import { getUserDetails, getUsers, deleteUser } from '../../../services/adminApi';
 import { useAdmin } from '../../../context/AdminContext';
 import AdminHeaderActions from '../../../components/AdminHeaderActions';
 
@@ -30,6 +32,24 @@ export default function UserDetailPage() {
   const [profileData, setProfileData] = useState(null);
   const [flipbooks, setFlipbooks] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDeleteUser = async () => {
+    try {
+      setDeleting(true);
+      const targetId = userData?._id || userData?.userID || id;
+      await deleteUser(targetId);
+      showToast('User deleted successfully', 'success');
+      navigate('/users');
+    } catch (err) {
+      showToast(err.response?.data?.message || err.message || 'Failed to delete user', 'error');
+    } finally {
+      setDeleting(false);
+      setShowDeleteModal(false);
+    }
+  };
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -176,7 +196,7 @@ export default function UserDetailPage() {
                     className={`w-full h-full flex items-center justify-center text-white ${avatarSrc ? 'hidden' : 'flex'}`}
                     style={{ backgroundColor: avatarBgColor }}
                   >
-                    <span className="text-white text-[1.5vw] font-bold select-none">
+                    <span className="text-white text-[1.5vw] font-semibold select-none">
                       {initialLetter}
                     </span>
                   </div>
@@ -231,10 +251,36 @@ export default function UserDetailPage() {
                   <span className="text-[0.8vw] font-semibold text-gray-900">{status}</span>
                 </div>
 
-                {/* Three dots action */}
-                <button className="text-gray-400 hover:text-gray-600 p-[0.3vw] rounded-full hover:bg-gray-100 transition cursor-pointer ml-[0.5vw]">
-                  <MoreVertical size="1.1vw" />
-                </button>
+                {/* Three dots action dropdown */}
+                <div className="relative ml-[0.5vw]">
+                  <button
+                    onClick={() => setMenuOpen(!menuOpen)}
+                    className="text-gray-400 hover:text-gray-600 p-[0.3vw] rounded-full hover:bg-gray-100 transition cursor-pointer"
+                  >
+                    <MoreVertical size="1.1vw" />
+                  </button>
+
+                  {menuOpen && (
+                    <>
+                      <div
+                        className="fixed inset-0 z-40"
+                        onClick={() => setMenuOpen(false)}
+                      />
+                      <div className="absolute right-0 mt-[0.3vw] w-[10vw] bg-white border border-gray-200 rounded-[0.6vw] shadow-lg py-[0.3vw] z-50 text-[0.78vw]">
+                        <button
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setShowDeleteModal(true);
+                          }}
+                          className="w-full text-left px-[0.8vw] py-[0.45vw] text-red-600 hover:bg-red-50 flex items-center gap-[0.4vw] transition font-medium cursor-pointer"
+                        >
+                          <Trash2 size="0.9vw" />
+                          <span>Delete User</span>
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -316,6 +362,49 @@ export default function UserDetailPage() {
               <ActivityTab user={userData} />
             )}
           </div>
+
+          {/* Delete User Confirmation Modal */}
+          {showDeleteModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-[1vw]">
+              <div className="bg-white rounded-[1vw] shadow-2xl max-w-[24vw] w-full p-[1.4vw] border border-gray-100 animate-in fade-in zoom-in duration-150">
+                <div className="w-[2.8vw] h-[2.8vw] rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-[0.8vw]">
+                  <AlertTriangle size="1.4vw" />
+                </div>
+                <h3 className="text-[1.1vw] font-bold text-gray-900 text-center">
+                  Delete User Account?
+                </h3>
+                <p className="text-[0.78vw] text-gray-500 text-center mt-[0.4vw] leading-relaxed">
+                  Are you sure you want to delete <span className="font-semibold text-gray-800">{name} ({userIdDisplay})</span>? This action will permanently remove their account, profile data, and associated records.
+                </p>
+                <div className="flex items-center gap-[0.7vw] mt-[1.2vw]">
+                  <button
+                    disabled={deleting}
+                    onClick={() => setShowDeleteModal(false)}
+                    className="flex-1 py-[0.55vw] rounded-[0.5vw] border border-gray-200 text-gray-700 hover:bg-gray-50 text-[0.8vw] font-medium transition cursor-pointer disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    disabled={deleting}
+                    onClick={handleDeleteUser}
+                    className="flex-1 py-[0.55vw] rounded-[0.5vw] bg-red-600 text-white hover:bg-red-700 text-[0.8vw] font-medium transition flex items-center justify-center gap-[0.4vw] cursor-pointer shadow-xs disabled:opacity-50"
+                  >
+                    {deleting ? (
+                      <>
+                        <Loader2 size="0.9vw" className="animate-spin" />
+                        <span>Deleting...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Trash2 size="0.9vw" />
+                        <span>Yes, Delete</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>

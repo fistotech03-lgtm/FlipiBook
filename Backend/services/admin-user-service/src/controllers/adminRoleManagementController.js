@@ -1,17 +1,11 @@
+const mongoose = require('mongoose');
 const { AdminRole, AdminUser } = require('../models');
+const {
+  formatPermissionsToAccess,
+  buildAdminUserQuery
+} = require('./adminUserController');
 
-// Helper to convert permissions array [ { id, name, enabled } ]
-// into user's requested Access format: [ { "dashboard": 1 }, { "user_management": 0 }, ... ]
-const formatPermissionsToAccess = (permissions) => {
-  if (!Array.isArray(permissions)) return [];
-  return permissions.map((p) => {
-    const key = p.name || p.id;
-    const val = p.enabled ? 1 : 0;
-    return { [key]: val };
-  });
-};
-
-// ── ADMIN ROLES CONTROLLER ──────────────────────────────────────────────
+// ── ADMIN ROLES & PERMISSIONS CONTROLLER ──────────────────────────────────────
 
 // GET /api/admin/roles
 const getRoles = async (req, res) => {
@@ -27,13 +21,21 @@ const getRoles = async (req, res) => {
 // POST /api/admin/roles
 const createRole = async (req, res) => {
   try {
-    const { Role, roleName } = req.body;
+    const { Role, roleName, roleId } = req.body;
     const targetRole = (Role || roleName || '').trim();
     if (!targetRole) {
       return res.status(400).json({ success: false, message: 'Role Name is required' });
     }
 
+    // Auto-generate unique roleId (e.g. R_ID01, R_ID02) if not passed
+    let effectiveRoleId = (roleId || '').trim();
+    if (!effectiveRoleId) {
+      const count = await AdminRole.countDocuments();
+      effectiveRoleId = `R_ID${String(count + 1).padStart(2, '0')}`;
+    }
+
     const newRole = await AdminRole.create({
+      roleId: effectiveRoleId,
       Role: targetRole,
       createdDate: new Date()
     });
@@ -56,27 +58,46 @@ const updateRolePermissions = async (req, res) => {
 
     const accessList = formatPermissionsToAccess(permissions);
 
-    // Identify if the target refers to Super Admin / Fist-O / Admin
+    // Identify if the target refers to super_admin
     const isSuperAdminTarget =
+      String(targetKey).toLowerCase() === 'super_admin' ||
+      String(targetKey).toLowerCase() === 'super admin' ||
       String(targetKey).toLowerCase() === 'admin' ||
       String(targetKey).toLowerCase() === 'super administrator' ||
       String(targetKey).toLowerCase() === 'fist-o' ||
+      String(applyTo || '').toLowerCase() === 'super_admin' ||
+      String(applyTo || '').toLowerCase() === 'super admin' ||
       String(applyTo || '').toLowerCase() === 'admin' ||
       String(applyTo || '').toLowerCase() === 'fist-o' ||
       String(applyTo || '').toLowerCase() === 'super administrator' ||
+      String(appliedPersonName || '').toLowerCase() === 'super_admin' ||
       String(appliedPersonName || '').toLowerCase() === 'fist-o';
 
     if (isSuperAdminTarget) {
+      // Also update or ensure super_admin entry exists in AdminRole
+      await AdminRole.findOneAndUpdate(
+        { Role: 'super_admin' },
+        {
+          $set: {
+            Role: 'super_admin',
+            createdDate: new Date()
+          }
+        },
+        { upsert: true, new: true }
+      ).catch(() => { });
+
       const adminUser = await AdminUser.findOne({
         $or: [
+          { role: { $regex: /^super_admin$/i } },
           { userid: { $regex: /^admin$/i } },
-          { name: { $regex: /super administrator|fist-o/i } },
+          { name: { $regex: /super_admin|super administrator|fist-o/i } },
           { e_mailid: 'admin@flipibook.com' }
         ]
       });
 
       if (adminUser) {
         adminUser.Access = accessList;
+        adminUser.markModified('Access');
         await adminUser.save();
         return res.status(200).json({ success: true, user: adminUser });
       }
@@ -84,13 +105,12 @@ const updateRolePermissions = async (req, res) => {
 
     // 1. If an individual person was selected (or targetKey is a specific User ID or personId)
     const specificUserId = appliedPersonId || (targetKey && (targetKey.startsWith('FLIP_') || targetKey === 'Admin') ? targetKey : null);
-    const userMatch = specificUserId
-      ? await AdminUser.findOne({ $or: [{ userid: specificUserId }, { e_mailid: specificUserId.toLowerCase() }] })
-      : await AdminUser.findOne({ $or: [{ userid: targetKey }, { name: targetKey }, { e_mailid: targetKey.toLowerCase() }] });
+    const userMatch = await AdminUser.findOne(buildAdminUserQuery(specificUserId || targetKey));
 
     if (userMatch) {
       // Update individual user's Access in AdminUser
       userMatch.Access = accessList;
+      userMatch.markModified('Access');
       await userMatch.save();
 
       return res.status(200).json({ success: true, user: userMatch });
@@ -109,12 +129,19 @@ const updateRolePermissions = async (req, res) => {
       { upsert: true, new: true }
     );
 
-    // Sync all members under this designation
+    // Sync all members under this designation (match by role name, designation string, or roleId)
     if (updatedRole) {
+      const roleIdStr = updatedRole._id ? updatedRole._id.toString() : '';
       await AdminUser.updateMany(
-        { designation: cleanTarget },
+        {
+          $or: [
+            { designation: cleanTarget },
+            { designation: new RegExp(`^${cleanTarget}$`, 'i') },
+            ...(roleIdStr ? [{ designation: roleIdStr }] : [])
+          ]
+        },
         { $set: { Access: accessList } }
-      ).catch(() => {});
+      ).catch(() => { });
     }
 
     return res.status(200).json({ success: true, role: updatedRole });
@@ -124,178 +151,8 @@ const updateRolePermissions = async (req, res) => {
   }
 };
 
-// ── ADMIN STAFF USERS CONTROLLER ────────────────────────────────────────
-
-// Default full access for Admin
-const DEFAULT_ADMIN_ACCESS = [
-  { "Dashboard": 1 },
-  { "3D Editor Assets": 1 },
-  { "User Management": 1 },
-  { "Template Management": 1 },
-  { "Management": 1 }
-];
-
-// GET /api/admin/management-users
-const getAdminUsers = async (req, res) => {
-  try {
-    // Ensure default Super Admin exists in AdminUser collection
-    const superAdminExists = await AdminUser.findOne({
-      $or: [{ userid: { $regex: /^admin$/i } }, { e_mailid: 'admin@flipibook.com' }],
-      isDeleted: false
-    });
-
-    if (!superAdminExists) {
-      await AdminUser.create({
-        userid: 'ADMIN',
-        name: 'Fist-O',
-        designation: 'Admin',
-        e_mailid: 'admin@flipibook.com',
-        password: 'Admin@123',
-        createddate: new Date(),
-        status: 'Active',
-        Access: DEFAULT_ADMIN_ACCESS
-      }).catch((createErr) => {
-        console.warn('[Ensure SuperAdmin Warning]:', createErr.message);
-      });
-    } else {
-      let needsSave = false;
-      if (superAdminExists.name !== 'Fist-O') {
-        superAdminExists.name = 'Fist-O';
-        needsSave = true;
-      }
-      if (!Array.isArray(superAdminExists.Access) || superAdminExists.Access.length === 0) {
-        superAdminExists.Access = DEFAULT_ADMIN_ACCESS;
-        needsSave = true;
-      }
-      if (needsSave) {
-        await superAdminExists.save().catch(() => {});
-      }
-    }
-
-    const users = await AdminUser.find({ isDeleted: false }).sort({ createdAt: 1 }).lean();
-    return res.status(200).json({ success: true, users });
-  } catch (err) {
-    console.error('[getAdminUsers error]:', err);
-    return res.status(500).json({ success: false, message: err.message });
-  }
-};
-
-// POST /api/admin/management-users
-const createAdminUser = async (req, res) => {
-  try {
-    const { name, email, e_mailid, designation, password, status, Access, permissions } = req.body;
-    if (!name || !name.trim()) {
-      return res.status(400).json({ success: false, message: 'Full name is required' });
-    }
-
-    // Auto-generate userid (starting from FLIP_AD0001)
-    const userCount = await AdminUser.countDocuments();
-    const userid = `FLIP_AD${String(userCount + 1).padStart(4, '0')}`;
-    const cleanEmail = (e_mailid || email || `admin_${Date.now()}@flipibook.com`).trim().toLowerCase();
-    const effectivePassword = password && password.trim() ? password.trim() : userid;
-    const effectiveAccess = Array.isArray(Access) && Access.length > 0
-      ? Access
-      : (Array.isArray(permissions) ? formatPermissionsToAccess(permissions) : []);
-
-    const newUser = await AdminUser.create({
-      userid,
-      name: name.trim(),
-      designation: (designation || 'Staff').trim(),
-      e_mailid: cleanEmail,
-      password: effectivePassword,
-      createddate: new Date(),
-      status: status || 'Active',
-      Access: effectiveAccess
-    });
-
-    return res.status(201).json({ success: true, user: newUser });
-  } catch (err) {
-    console.error('[createAdminUser error]:', err);
-    return res.status(500).json({ success: false, message: err.message });
-  }
-};
-
-// PUT /api/admin/management-users/:id
-const updateAdminUser = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { name, email, e_mailid, designation, password, status, Access, permissions } = req.body;
-
-    const user = await AdminUser.findOne({
-      $or: [{ userid: id }, { _id: id }],
-      isDeleted: false
-    });
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'User not found' });
-    }
-
-    if (name) user.name = name.trim();
-    if (e_mailid || email) {
-      user.e_mailid = (e_mailid || email).trim().toLowerCase();
-    }
-    if (designation) user.designation = designation.trim();
-    if (status) user.status = status;
-    if (Access || permissions) {
-      user.Access = Access || formatPermissionsToAccess(permissions);
-    }
-    if (password && password.trim()) {
-      user.password = password.trim();
-    }
-
-    await user.save();
-    return res.status(200).json({ success: true, message: 'User updated successfully', user });
-  } catch (err) {
-    console.error('[updateAdminUser error]:', err);
-    return res.status(500).json({ success: false, message: err.message });
-  }
-};
-
-// PATCH /api/admin/management-users/:id/password
-const updateAdminUserPassword = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { password } = req.body;
-    if (!password || !password.trim()) {
-      return res.status(400).json({ success: false, message: 'Password is required' });
-    }
-
-    const user = await AdminUser.findOne({ $or: [{ userid: id }, { _id: id }] });
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'User not found' });
-    }
-
-    user.password = password.trim();
-    await user.save();
-
-    return res.status(200).json({ success: true, message: 'Password updated successfully' });
-  } catch (err) {
-    console.error('[updateAdminUserPassword error]:', err);
-    return res.status(500).json({ success: false, message: err.message });
-  }
-};
-
-// DELETE /api/admin/management-users/:id
-const deleteAdminUser = async (req, res) => {
-  try {
-    const { id } = req.params;
-    await AdminUser.findOneAndUpdate(
-      { $or: [{ userid: id }, { _id: id }] },
-      { $set: { isDeleted: true } }
-    );
-    return res.status(200).json({ success: true, message: 'User marked as deleted' });
-  } catch (err) {
-    console.error('[deleteAdminUser error]:', err);
-    return res.status(500).json({ success: false, message: err.message });
-  }
-};
-
 module.exports = {
   getRoles,
   createRole,
-  updateRolePermissions,
-  getAdminUsers,
-  createAdminUser,
-  updateAdminUser,
-  updateAdminUserPassword,
-  deleteAdminUser
+  updateRolePermissions
 };

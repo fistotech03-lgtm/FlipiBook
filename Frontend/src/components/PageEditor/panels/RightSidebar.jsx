@@ -742,10 +742,10 @@ const RightSidebar = ({
           const patternId = fillValue.match(/url\(#([^)]+)\)/)?.[1];
           if (patternId) {
             // Try finding the pattern in the document or live canvas root
-            const safePatternId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(patternId) : patternId;
+            const escapedPatternId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(patternId) : patternId;
             const pattern =
               (typeof doc.getElementById === 'function' ? doc.getElementById(patternId) : null) ||
-              doc.querySelector(`pattern[id="${safePatternId}"], [id="${safePatternId}"]`);
+              doc.querySelector(`pattern[id="${escapedPatternId}"], [id="${escapedPatternId}"]`);
             if (pattern) {
               // Templates often use <use xlink:href="#imageId"> inside <pattern>
               const hasUse = pattern.querySelector('use') !== null;

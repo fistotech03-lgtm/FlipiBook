@@ -4,35 +4,6 @@ const mongoose = require('mongoose');
 const { Template } = require('../../../../shared/models');
 const { getStorageRoot } = require('../utils/storageHelper');
 
-const LEGACY_METADATA = {
-  interior_book: {
-    name: 'Corporate Modern',
-    category: 'Industrial',
-    badge: 'Industrial',
-    formatId: 'corporate',
-    formatLabel: 'A4',
-    dim: 'A4 (Portrait)',
-    width: 210,
-    height: 297,
-    description: 'A clean and professional template perfect for company profiles, business presentations and corporate brochures.',
-    popular: true,
-    popularity: 100
-  },
-  mobile_book: {
-    name: 'Mobile App & Tech Showcase',
-    category: 'Product Catalog',
-    badge: 'Product Catalog',
-    formatId: 'corporate',
-    formatLabel: 'A4',
-    dim: 'A4 (Portrait)',
-    width: 210,
-    height: 297,
-    description: 'Full 12-page digital mobile app, tech device showcase and modern product catalog booklet.',
-    popular: true,
-    popularity: 99
-  }
-};
-
 const sortPageFiles = (files) =>
   files
     .filter((f) => f.toLowerCase().endsWith('.svg'))
@@ -102,7 +73,6 @@ async function syncTemplatesFromStorage({ force = false, only = null } = {}) {
         }
 
         const slug = dirName.toLowerCase();
-        const meta = LEGACY_METADATA[slug] || {};
 
         if (existing) {
           existing.folder = activeFolderName;
@@ -116,25 +86,25 @@ async function syncTemplatesFromStorage({ force = false, only = null } = {}) {
         } else {
           await Template.create({
             _id: docId,
-            name: meta.name || dirName.replace(/_/g, ' '),
+            name: dirName.replace(/_/g, ' '),
             slug,
             type: 'book',
             folder: activeFolderName,
             storagePath: `templates/bookTemplates/${activeFolderName}`,
-            category: meta.category || 'Product Catalog',
-            badge: meta.badge || meta.category || `${pages.length} Pages Book`,
-            formatId: meta.formatId || 'corporate',
-            formatLabel: meta.formatLabel || 'A4',
-            dim: meta.dim || 'A4 (Portrait)',
-            width: meta.width || 210,
-            height: meta.height || 297,
-            description: meta.description || `Full ${pages.length} page template book.`,
+            category: 'Product Catalog',
+            badge: `${pages.length} Pages Book`,
+            formatId: 'corporate',
+            formatLabel: 'A4',
+            dim: 'A4 (Portrait)',
+            width: 210,
+            height: 297,
+            description: `Full ${pages.length} page template book.`,
             pagesCount: pages.length,
             pages,
             totalSize,
             thumbnail: pages[0]?.url || '',
-            popular: meta.popular ?? true,
-            popularity: meta.popularity ?? 50,
+            popular: true,
+            popularity: 50,
             isMultiPageBook: pages.length > 1,
             isActive: true
           });
@@ -216,6 +186,8 @@ const formatBookResponse = (t) => {
     popular: t.popular ?? true,
     popularity: t.popularity ?? 0,
     isMultiPageBook: t.isMultiPageBook ?? ((t.pages?.length || 0) > 1),
+    isPublished: Boolean(t.isPublished),
+    type: t.type || 'book',
     createdAt: t.createdAt
   };
 };
@@ -225,7 +197,7 @@ exports.getBookTemplates = async (req, res) => {
     const force = req.query.sync === '1' || req.query.sync === 'true';
     await syncTemplatesFromStorage({ force, only: 'book' });
 
-    const templates = await Template.find({ type: 'book', isActive: true })
+    const templates = await Template.find({ type: 'book', isActive: true, isPublished: true })
       .sort({ popularity: -1, createdAt: -1 })
       .lean();
 
@@ -246,7 +218,7 @@ exports.getPopupTemplates = async (req, res) => {
     const force = req.query.sync === '1' || req.query.sync === 'true';
     await syncTemplatesFromStorage({ force, only: 'popup' });
 
-    const templates = await Template.find({ type: 'popup', isActive: true })
+    const templates = await Template.find({ type: 'popup', isActive: true, isPublished: true })
       .sort({ popularity: -1, name: 1 })
       .lean();
 
@@ -294,6 +266,252 @@ exports.getTemplateById = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Failed to fetch template',
+      error: error.message
+    });
+  }
+};
+
+exports.getAllAdminTemplates = async (req, res) => {
+  try {
+    const force = req.query.sync === '1' || req.query.sync === 'true';
+    await syncTemplatesFromStorage({ force });
+
+    const templates = await Template.find({ isActive: true })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const formatted = templates.map((t) => ({
+      ...formatBookResponse(t),
+      type: t.type || 'book',
+      isPublished: Boolean(t.isPublished)
+    }));
+
+    return res.status(200).json({ success: true, templates: formatted });
+  } catch (error) {
+    console.error('[Template Controller] Error fetching admin templates:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch admin templates',
+      error: error.message
+    });
+  }
+};
+
+exports.uploadTemplate = async (req, res) => {
+  const uploadedFiles = Array.isArray(req.files) ? req.files : [];
+  try {
+    const svgFiles = uploadedFiles.filter(
+      (f) => /\.svg$/i.test(f.originalname) || f.mimetype === 'image/svg+xml'
+    );
+
+    if (svgFiles.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'At least one valid SVG (.svg) file is required'
+      });
+    }
+
+    const {
+      name,
+      type = 'book',
+      category = 'Business',
+      badge = '',
+      formatId = 'corporate',
+      formatLabel = 'A4',
+      dim = 'A4 (Portrait)',
+      width = 210,
+      height = 297,
+      description = '',
+      popular = 'true',
+      isPublished = 'false'
+    } = req.body || {};
+
+    const cleanName = String(name || '').trim();
+    if (!cleanName) {
+      return res.status(400).json({ success: false, message: 'Template name is required' });
+    }
+
+    const cleanType = type === 'popup' ? 'popup' : 'book';
+    const docId = new mongoose.Types.ObjectId();
+    const folderName = docId.toString();
+    const storageRoot = getStorageRoot();
+    const slug = cleanName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '') || folderName;
+
+    // Sort SVG files naturally by numeric suffix if present
+    svgFiles.sort(
+      (a, b) =>
+        (parseInt(a.originalname.replace(/\D/g, ''), 10) || 0) -
+        (parseInt(b.originalname.replace(/\D/g, ''), 10) || 0)
+    );
+
+    let storagePath = '';
+    const pages = [];
+    let totalSize = 0;
+
+    if (cleanType === 'popup') {
+      const popupDir = path.join(storageRoot, 'templates', 'popupTemplates');
+      await fs.promises.mkdir(popupDir, { recursive: true });
+
+      const firstFile = svgFiles[0];
+      const safeName = `${folderName}_${path.basename(firstFile.originalname).replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+      const destPath = path.join(popupDir, safeName);
+      await fs.promises.rename(firstFile.path, destPath);
+
+      const stat = await fs.promises.stat(destPath).catch(() => null);
+      const size = stat ? stat.size : firstFile.size || 0;
+      totalSize = size;
+      storagePath = `templates/popupTemplates/${safeName}`;
+      pages.push({
+        pageNumber: 1,
+        fileName: safeName,
+        size,
+        url: `/storage/templates/popupTemplates/${encodeURIComponent(safeName)}`
+      });
+    } else {
+      const bookDir = path.join(storageRoot, 'templates', 'bookTemplates', folderName);
+      await fs.promises.mkdir(bookDir, { recursive: true });
+      storagePath = `templates/bookTemplates/${folderName}`;
+
+      for (let i = 0; i < svgFiles.length; i++) {
+        const file = svgFiles[i];
+        const baseName = path.basename(file.originalname).replace(/[^a-zA-Z0-9._-]/g, '_');
+        const destPath = path.join(bookDir, baseName);
+        await fs.promises.rename(file.path, destPath);
+
+        const stat = await fs.promises.stat(destPath).catch(() => null);
+        const size = stat ? stat.size : file.size || 0;
+        totalSize += size;
+        pages.push({
+          pageNumber: i + 1,
+          fileName: baseName,
+          size,
+          url: `/storage/templates/bookTemplates/${encodeURIComponent(folderName)}/${encodeURIComponent(baseName)}`
+        });
+      }
+    }
+
+    // Clean up any non-SVG temp files
+    for (const f of uploadedFiles) {
+      if (f.path && fs.existsSync(f.path)) {
+        await fs.promises.unlink(f.path).catch(() => {});
+      }
+    }
+
+    const created = await Template.create({
+      _id: docId,
+      name: cleanName,
+      slug,
+      type: cleanType,
+      folder: folderName,
+      storagePath,
+      category: String(category || 'Business').trim(),
+      badge: String(badge || '').trim(),
+      formatId: String(formatId || 'corporate').trim(),
+      formatLabel: String(formatLabel || 'A4').trim(),
+      dim: String(dim || 'A4 (Portrait)').trim(),
+      width: Number(width) || 210,
+      height: Number(height) || 297,
+      description: String(description || '').trim(),
+      pagesCount: pages.length,
+      pages,
+      totalSize,
+      thumbnail: pages[0]?.url || '',
+      popular: popular === true || popular === 'true',
+      popularity: 50,
+      isMultiPageBook: pages.length > 1,
+      isActive: true,
+      isPublished: isPublished === true || isPublished === 'true'
+    });
+
+    return res.status(201).json({
+      success: true,
+      template: formatBookResponse(created)
+    });
+  } catch (error) {
+    for (const f of uploadedFiles) {
+      if (f.path && fs.existsSync(f.path)) {
+        await fs.promises.unlink(f.path).catch(() => {});
+      }
+    }
+    console.error('[Template Controller] Error uploading template:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to upload template',
+      error: error.message
+    });
+  }
+};
+
+exports.togglePublishTemplate = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { isPublished, name, category, description, badge, popular } = req.body || {};
+
+    const query = mongoose.Types.ObjectId.isValid(id)
+      ? { _id: id, isActive: true }
+      : { $or: [{ folder: id }, { slug: String(id).toLowerCase() }], isActive: true };
+
+    const update = {};
+    if (typeof isPublished === 'boolean') update.isPublished = isPublished;
+    if (typeof name === 'string' && name.trim()) update.name = name.trim();
+    if (typeof category === 'string' && category.trim()) update.category = category.trim();
+    if (typeof description === 'string') update.description = description.trim();
+    if (typeof badge === 'string') update.badge = badge.trim();
+    if (typeof popular === 'boolean') update.popular = popular;
+
+    const updated = await Template.findOneAndUpdate(query, { $set: update }, { new: true }).lean();
+    if (!updated) {
+      return res.status(404).json({ success: false, message: 'Template not found' });
+    }
+
+    return res.status(200).json({
+      success: true,
+      template: formatBookResponse(updated)
+    });
+  } catch (error) {
+    console.error('[Template Controller] Error updating template publish status:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to update template',
+      error: error.message
+    });
+  }
+};
+
+exports.deleteTemplate = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const query = mongoose.Types.ObjectId.isValid(id)
+      ? { _id: id }
+      : { $or: [{ folder: id }, { slug: String(id).toLowerCase() }] };
+
+    const deleted = await Template.findOneAndDelete(query).lean();
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Template not found' });
+    }
+
+    if (deleted.folder) {
+      const storageRoot = getStorageRoot();
+      const subDir = deleted.type === 'popup' ? 'popupTemplates' : 'bookTemplates';
+      const baseDir = path.resolve(storageRoot, 'templates', subDir);
+      const targetDir = path.resolve(baseDir, path.basename(deleted.folder));
+      if (targetDir.startsWith(baseDir + path.sep) && fs.existsSync(targetDir)) {
+        await fs.promises.rm(targetDir, { recursive: true, force: true });
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Template deleted successfully'
+    });
+  } catch (error) {
+    console.error('[Template Controller] Error deleting template:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to delete template',
       error: error.message
     });
   }

@@ -4,12 +4,12 @@ import {
   Bookmark, 
   ChevronDown,
   ChevronUp,
-  MessageSquare,
   Eye,
-  HelpCircle,
-  Lightbulb
+  HelpCircle
 } from 'lucide-react';
+import { Icon } from '@iconify/react';
 import { formatForumDate } from './utils';
+import forumAdminLogo from '../../assets/forum/forum_admin_logo.webp';
 
 export default function PostCard({ 
   group, 
@@ -89,12 +89,12 @@ export default function PostCard({
   const visibleReplies = isExpanded ? replies : replies.slice(0, 1);
 
   return (
-    <article className="bg-white border border-stone-200/80 rounded-2xl p-4 sm:p-5 transition-all hover:shadow-xs space-y-3.5">
+    <article className="bg-white border border-stone-200/80 rounded-2xl md:rounded-[0.9vw] p-4 md:p-[1.15vw] transition-all hover:shadow-xs space-y-3.5 md:space-y-[0.85vw]">
       {/* Top Main Question Row */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0 flex-1">
+      <div className="flex items-start justify-between gap-3 md:gap-[0.8vw]">
+        <div className="flex items-start gap-3 md:gap-[0.75vw] min-w-0 flex-1">
           {/* Author Initial Circle (Navy Blue #1e1b4b / #2a1b6e) */}
-          <div className="w-8 h-8 rounded-full bg-[#201c58] text-white flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
+          <div className="w-8 h-8 md:w-[2.1vw] md:h-[2.1vw] rounded-full bg-[#201c58] text-white flex items-center justify-center font-bold text-xs md:text-[0.76vw] shrink-0 mt-0.5 md:mt-[0.1vw]">
             {authorInitials}
           </div>
 
@@ -102,23 +102,21 @@ export default function PostCard({
             {/* Title */}
             <h3 
               onClick={() => onSelectPost(primaryPost.id)}
-              className="text-sm sm:text-[15px] font-semibold text-stone-900 hover:text-[#ec5137] cursor-pointer transition-colors leading-snug"
+              className="text-sm md:text-[0.95vw] font-semibold text-stone-900 hover:text-[#ec5137] cursor-pointer transition-colors leading-snug"
             >
               {primaryPost.title}
             </h3>
 
             {/* Description / Question Details */}
-            <p className="mt-1 text-xs text-stone-500 leading-relaxed font-normal">
+            <p className="mt-1 md:mt-[0.25vw] text-xs md:text-[0.78vw] text-stone-500 leading-relaxed font-normal">
               {primaryPost.description}
             </p>
 
-            {/* Author meta + Tag */}
-            <div className="flex items-center gap-2 mt-2 text-[11px] text-stone-400">
-              <span className="font-medium text-stone-600">{authorName}</span>
-              <span>•</span>
+            {/* Author meta + Highlighted Module Tag (Screenshot 3) */}
+            <div className="flex items-center gap-2.5 md:gap-[0.6vw] mt-2 md:mt-[0.5vw] text-[11px] md:text-[0.72vw] text-stone-400 flex-wrap">
+              <span className="font-normal text-stone-500">{authorName}</span>
               <span>{formatForumDate(primaryPost.createdAt) || '2 Days Ago'}</span>
-              <span>•</span>
-              <span className="text-blue-500 font-medium">
+              <span className="px-2.5 md:px-[0.65vw] py-0.5 md:py-[0.15vw] rounded-full bg-[#EEF4FF] text-[#2563EB] font-medium text-[11px] md:text-[0.7vw]">
                 {primaryPost.moduleName || 'My Flipbook'}
               </span>
             </div>
@@ -126,29 +124,29 @@ export default function PostCard({
         </div>
 
         {/* Right Badges & Actions */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-3 md:gap-[0.8vw] shrink-0">
           {/* Badge: Questions or Suggestions */}
           {isSuggestion ? (
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-600 border border-amber-200 text-[11px] font-medium">
-              <Lightbulb className="w-3 h-3" />
+            <span className="inline-flex items-center gap-1 md:gap-[0.25vw] px-2.5 md:px-[0.65vw] py-0.5 md:py-[0.18vw] rounded-full bg-[#FFF8DF] text-[#D97706] border border-[#FDE68A] text-[11px] md:text-[0.72vw] font-medium">
+              <Icon icon="humbleicons:bulb" className="w-3.5 h-3.5 md:w-[0.9vw] md:h-[0.9vw]" />
               Suggestions
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-600 border border-blue-200 text-[11px] font-medium">
-              <HelpCircle className="w-3 h-3" />
+            <span className="inline-flex items-center gap-1 md:gap-[0.25vw] px-2.5 md:px-[0.65vw] py-0.5 md:py-[0.18vw] rounded-full bg-blue-50 text-blue-600 border border-blue-200 text-[11px] md:text-[0.72vw] font-medium">
+              <HelpCircle className="w-3 h-3 md:w-[0.8vw] md:h-[0.8vw]" />
               Questions
             </span>
           )}
 
           {/* Comments count */}
-          <div className="flex items-center gap-1 text-stone-400 text-xs font-normal">
-            <MessageSquare className="w-3.5 h-3.5 text-[#ec5137]" />
+          <div className="flex items-center gap-1 md:gap-[0.25vw] text-stone-500 text-xs md:text-[0.78vw] font-normal">
+            <Icon icon="stash:comments" className="w-4 h-4 md:w-[1vw] md:h-[1vw] text-[#ec5137]" />
             <span>{totalComments > 0 ? totalComments : (primaryPost.commentsCount || 1)}</span>
           </div>
 
           {/* Views count */}
-          <div className="flex items-center gap-1 text-stone-400 text-xs font-normal">
-            <Eye className="w-3.5 h-3.5 text-[#ec5137]" />
+          <div className="flex items-center gap-1 md:gap-[0.25vw] text-stone-400 text-xs md:text-[0.78vw] font-normal">
+            <Eye className="w-3.5 h-3.5 md:w-[0.95vw] md:h-[0.95vw] text-[#ec5137]" />
             <span>{formattedViews}</span>
           </div>
 
@@ -159,45 +157,42 @@ export default function PostCard({
               e.stopPropagation();
               setIsBookmarked(!isBookmarked);
             }}
-            className="text-stone-300 hover:text-[#ec5137] transition-colors p-0.5 cursor-pointer"
+            className="text-stone-300 hover:text-[#ec5137] transition-colors p-0.5 md:p-[0.15vw] cursor-pointer"
             title={isBookmarked ? "Remove bookmark" : "Save Discussion"}
           >
             <Bookmark 
-              size={15} 
-              className={isBookmarked ? "fill-[#ec5137] text-[#ec5137]" : "text-stone-300 hover:text-stone-500"} 
+              className={`w-3.5 h-3.5 md:w-[0.95vw] md:h-[0.95vw] ${isBookmarked ? "fill-[#ec5137] text-[#ec5137]" : "text-stone-300 hover:text-stone-500"}`} 
             />
           </button>
         </div>
       </div>
 
-      {/* Embedded Replies & Answers */}
+      {/* Embedded Replies & Answers (Matching Screenshot 2) */}
       {hasReplies && (
-        <div className="space-y-3 pt-2 pl-4 sm:pl-7 border-l-2 border-stone-100">
+        <div className="ml-11 md:ml-[2.85vw] border-t border-stone-100 pt-3 md:pt-[0.8vw] space-y-3.5 md:space-y-[0.9vw]">
           {visibleReplies.map((reply, rIdx) => (
-            <div key={reply.id || rIdx} className="flex items-start gap-2.5 text-xs">
-              {/* Logo / Avatar */}
+            <div key={reply.id || rIdx} className="flex items-start gap-3 md:gap-[0.75vw] text-xs md:text-[0.8vw]">
+              {/* Admin Logo / User Avatar */}
               {reply.isAdmin ? (
-                <div className="w-6 h-6 rounded-md bg-[#ea4335] text-white flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5 shadow-2xs">
-                  F
-                </div>
+                <img
+                  src={forumAdminLogo}
+                  alt={reply.author || 'FlipBook Admin'}
+                  className="w-7 h-7 md:w-[1.85vw] md:h-[1.85vw] object-contain shrink-0 mt-0.5"
+                />
               ) : (
-                <div className="w-6 h-6 rounded-full bg-stone-200 text-stone-700 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
+                <div className="w-7 h-7 md:w-[1.85vw] md:h-[1.85vw] rounded-full bg-stone-200 text-stone-700 flex items-center justify-center font-bold text-[10px] md:text-[0.7vw] shrink-0 mt-0.5">
                   {reply.initials}
                 </div>
               )}
 
               <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-stone-800 text-[11px]">
-                    {reply.isAdmin ? (reply.author || 'FlipBook Team') : reply.author}
-                  </span>
-                  <span className="text-stone-400 text-[10px]">
-                    • {formatForumDate(reply.createdAt) || '2 Days Ago'}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-stone-600 text-xs leading-relaxed font-normal">
+                <p className="text-stone-700 text-xs md:text-[0.8vw] leading-relaxed font-normal">
                   {reply.content}
                 </p>
+                <div className="flex items-center gap-2.5 md:gap-[0.6vw] mt-1.5 md:mt-[0.35vw] text-[11px] md:text-[0.72vw] text-stone-400">
+                  <span>{reply.isAdmin ? (reply.author || 'FlipBook Team') : reply.author}</span>
+                  <span>{formatForumDate(reply.createdAt) || '2 Days Ago'}</span>
+                </div>
               </div>
             </div>
           ))}
@@ -206,21 +201,22 @@ export default function PostCard({
 
       {/* View All / View Less Accordion button */}
       {hasReplies && replies.length > 1 && (
-        <div className="flex justify-end pt-1">
+        <div className="flex justify-end border-t border-stone-100 pt-2.5 md:pt-[0.65vw]">
           <button
             type="button"
             onClick={() => setIsExpanded(!isExpanded)}
-            className="inline-flex items-center gap-1 text-[11px] text-stone-500 hover:text-stone-800 font-medium cursor-pointer transition-colors"
+            className="inline-flex items-center gap-1.5 md:gap-[0.35vw] text-[11px] md:text-[0.74vw] text-stone-600 hover:text-stone-900 font-medium cursor-pointer transition-colors"
           >
+            <Icon icon="stash:comments" className="w-3.5 h-3.5 md:w-[0.95vw] md:h-[0.95vw] text-stone-700" />
             {isExpanded ? (
               <>
                 <span>View Less</span>
-                <ChevronUp className="w-3.5 h-3.5" />
+                <ChevronUp className="w-3.5 h-3.5 md:w-[0.9vw] md:h-[0.9vw]" />
               </>
             ) : (
               <>
                 <span>View All</span>
-                <ChevronDown className="w-3.5 h-3.5" />
+                <ChevronDown className="w-3.5 h-3.5 md:w-[0.9vw] md:h-[0.9vw]" />
               </>
             )}
           </button>

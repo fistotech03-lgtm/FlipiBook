@@ -285,17 +285,44 @@ const findFallbackPixabayData = (cacheKey, q, orientation) => {
   }
   const cleanQ = (q || '').toLowerCase();
   for (const [key, val] of pixabayCache.entries()) {
-    if (cleanQ && key.startsWith(`v3|${cleanQ}|`) && val?.data?.hits?.length) {
+    if (key.startsWith(`v3|${cleanQ}|`) && val?.data?.hits?.length) {
       return val.data;
     }
   }
-  // Fallback to any cached popular results
-  for (const [, val] of pixabayCache.entries()) {
-    if (val?.data?.hits?.length) {
-      return val.data;
+  // Only the default (empty-query) browse may fall back to unrelated cached results.
+  // A real search must never show images from a different search.
+  if (!cleanQ) {
+    for (const [, val] of pixabayCache.entries()) {
+      if (val?.data?.hits?.length) return val.data;
     }
   }
   return null;
+};
+
+/**
+ * Relevance re-rank: the API orders by popularity only, so loosely-matching popular photos
+ * came first. Score each hit by how well its tags match the query words; ties keep the
+ * API (popularity) order.
+ */
+const rankByRelevance = (hits, q) => {
+  const words = String(q || '').toLowerCase().split(/[\s,]+/).map((w) => w.trim()).filter(Boolean);
+  if (words.length === 0 || hits.length < 2) return hits;
+  const phrase = words.join(' ');
+  const scored = hits.map((h, idx) => {
+    const tags = String(h.tags || '').toLowerCase().split(',').map((t) => t.trim()).filter(Boolean);
+    let score = 0;
+    if (tags.includes(phrase)) score += 10; // exact multi-word tag, e.g. "red car"
+    words.forEach((w) => {
+      if (tags.includes(w)) score += 4; // exact tag
+      else if (tags.some((t) => t.split(/\s+/).includes(w))) score += 3; // whole word inside a tag
+      else if (tags.some((t) => t.startsWith(w) || t.includes(w))) score += 1; // partial (plural, etc.)
+    });
+    // Words matched in the FIRST tag (Pixabay's primary subject) weigh more
+    if (tags[0] && words.some((w) => tags[0].includes(w))) score += 2;
+    return { h, idx, score };
+  });
+  scored.sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
+  return scored.map((x) => x.h);
 };
 
 const cdnSize = (previewURL, size) => (
@@ -329,7 +356,7 @@ const searchPixabay = async (req, res) => {
         success: false,
         rateLimited: true,
         hits: [],
-        message: 'Pixabay is busy right now. Please wait a few moments before trying again.',
+        message: 'Image search is busy right now. Please wait a few moments before trying again.',
       });
     }
 
@@ -363,7 +390,7 @@ const searchPixabay = async (req, res) => {
     });
 
     const json = JSON.parse(body);
-    let rawHits = json.hits || [];
+    let rawHits = rankByRelevance(json.hits || [], q);
     if (orientation === 'square') {
       rawHits = rawHits.filter((h) => {
         const ratio = (h.imageWidth && h.imageHeight) ? (h.imageWidth / h.imageHeight) : 1;
@@ -402,7 +429,7 @@ const searchPixabay = async (req, res) => {
         success: false,
         rateLimited: true,
         hits: [],
-        message: 'Pixabay is receiving too many requests right now. Please wait a few moments.',
+        message: 'Image search is busy right now. Please wait a few moments.',
       });
     }
     console.error('[Page Editor Controller] searchPixabay error:', error.message);

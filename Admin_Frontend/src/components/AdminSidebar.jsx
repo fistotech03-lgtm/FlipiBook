@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAdmin } from '../context/AdminContext';
+import AlertModal from './AlertModal';
 
 export default function AdminSidebar() {
   const location = useLocation();
   const navigate = useNavigate();
   const { adminUser, logout } = useAdmin();
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [managementOpen, setManagementOpen] = useState(
     location.pathname.startsWith('/management')
   );
@@ -26,6 +28,7 @@ export default function AdminSidebar() {
   const canViewTemplates = isSuperAdmin || permissions?.template_management !== false;
   const canViewForum = isSuperAdmin || permissions?.forum_moderation !== false;
   const canViewTickets = isSuperAdmin || permissions?.support_tickets !== false;
+  const canViewDesigner = isSuperAdmin || permissions?.designer !== false;
   // Sub-permissions for Management modules
   const canViewRoleAccess = isSuperAdmin || permissions?.management_role_access !== false;
   const canViewManagementUsers = isSuperAdmin || permissions?.management_user !== false;
@@ -185,6 +188,28 @@ export default function AdminSidebar() {
             </NavLink>
           )}
 
+          {/* Designer Portal */}
+          {canViewDesigner && (
+            <NavLink
+              to="/designer/my-templates"
+              className={({ isActive }) =>
+                `w-full flex items-center gap-[0.85vw] px-[0.95vw] py-[0.7vw] rounded-[0.55vw] text-[0.88vw] font-medium transition cursor-pointer ${isActive || location.pathname.startsWith('/designer')
+                  ? 'bg-[#374151]/70 text-white shadow-xs'
+                  : 'text-[#9ca3af] hover:text-white hover:bg-[#1e2636]'
+                }`
+              }
+            >
+              <span className="text-gray-400 group-hover:text-white">
+                <svg className="w-[1.1vw] h-[1.1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                  <path d="M10.42 12.61a2.1 2.1 0 1 1 2.97 2.97L8.95 20 6 20.5l.5-2.95 3.92-4.94z"></path>
+                </svg>
+              </span>
+              <span>Designer</span>
+            </NavLink>
+          )}
+
           {/* Management with Sub-menu */}
           {canViewManagement && (
             <div>
@@ -259,12 +284,7 @@ export default function AdminSidebar() {
       <div className="pt-[1vw] border-t border-[#212a3b]">
         <button
           type="button"
-          onClick={() => {
-            if (window.confirm('Are you sure you want to log out?')) {
-              logout();
-              navigate('/login');
-            }
-          }}
+          onClick={() => setShowLogoutConfirm(true)}
           className="w-full flex items-center gap-[0.85vw] px-[0.95vw] py-[0.7vw] rounded-[0.55vw] text-[0.85vw] font-medium text-red-400 hover:text-red-300 hover:bg-red-500/10 transition cursor-pointer"
         >
           <svg className="w-[1.1vw] h-[1.1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -275,6 +295,22 @@ export default function AdminSidebar() {
           <span>Sign Out</span>
         </button>
       </div>
+
+      <AlertModal
+        isOpen={showLogoutConfirm}
+        onClose={() => setShowLogoutConfirm(false)}
+        onConfirm={() => {
+          setShowLogoutConfirm(false);
+          logout();
+          navigate('/login');
+        }}
+        type="danger"
+        title="Sign Out"
+        message="Are you sure you want to log out of the Admin console?"
+        showCancel
+        confirmText="Sign Out"
+        cancelText="Cancel"
+      />
     </aside>
   );
 }

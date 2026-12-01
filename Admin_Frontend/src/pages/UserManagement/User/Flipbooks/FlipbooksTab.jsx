@@ -34,119 +34,20 @@ export default function FlipbooksTab({
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterVisibility, setFilterVisibility] = useState('Public');
+  const [filterVisibility, setFilterVisibility] = useState('All');
   const [sortOrder, setSortOrder] = useState('Newest First');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
   const [activityFilter, setActivityFilter] = useState('All Activity');
 
-  // Sample default flipbooks matching Image 1
-  const defaultBooks = [
-    {
-      id: 'FB-BK-001',
-      title: 'Product Catalogue 2026',
-      createdAt: '12 Oct 2026 · 10:45 AM',
-      createdDate: '12 OCT 2026',
-      lastUpdated: '27 OCT 2026',
-      visibility: 'Public',
-      status: 'Published',
-      reportsCount: 0,
-      rating: 4.0,
-      category: 'Product Catalogue',
-      language: 'English',
-      totalPages: 12,
-      description: 'User Management-la Reports count mattum show pannunga. Actual complaints ellame separate Reported Flipbooks module-la manage pannunga',
-      stats: {
-        totalViews: '1.24K',
-        rating: 4.0,
-        reviews: 264,
-        uniqueReaders: '1000',
-        avgReadingTime: '16 Mins',
-        downloads: '800'
-      },
-      coverImage: null
-    },
-    {
-      id: 'FB-BK-002',
-      title: 'Product Catalogue 2026',
-      createdAt: '12 Oct 2026 · 10:45 AM',
-      createdDate: '12 OCT 2026',
-      lastUpdated: '27 OCT 2026',
-      visibility: 'Public',
-      status: 'Published',
-      reportsCount: 0,
-      rating: 4.0,
-      category: 'Product Catalogue',
-      language: 'English',
-      totalPages: 12,
-      description: 'User Management-la Reports count mattum show pannunga. Actual complaints ellame separate Reported Flipbooks module-la manage pannunga',
-      stats: {
-        totalViews: '1.24K',
-        rating: 4.0,
-        reviews: 264,
-        uniqueReaders: '1000',
-        avgReadingTime: '16 Mins',
-        downloads: '800'
-      },
-      coverImage: null
-    },
-    {
-      id: 'FB-BK-003',
-      title: 'Product Catalogue 2026',
-      createdAt: '12 Oct 2026 · 10:45 AM',
-      createdDate: '12 OCT 2026',
-      lastUpdated: '27 OCT 2026',
-      visibility: 'Public',
-      status: 'Published',
-      reportsCount: 1, // Red badge Reports : 1
-      rating: 4.0,
-      category: 'Product Catalogue',
-      language: 'English',
-      totalPages: 12,
-      description: 'User Management-la Reports count mattum show pannunga. Actual complaints ellame separate Reported Flipbooks module-la manage pannunga',
-      stats: {
-        totalViews: '1.24K',
-        rating: 4.0,
-        reviews: 264,
-        uniqueReaders: '1000',
-        avgReadingTime: '16 Mins',
-        downloads: '800'
-      },
-      coverImage: null
-    },
-    {
-      id: 'FB-BK-004',
-      title: 'Product Catalogue 2026',
-      createdAt: '12 Oct 2026 · 10:45 AM',
-      createdDate: '12 OCT 2026',
-      lastUpdated: '27 OCT 2026',
-      visibility: 'Public',
-      status: 'Published',
-      reportsCount: 0,
-      rating: 4.0,
-      category: 'Product Catalogue',
-      language: 'English',
-      totalPages: 12,
-      description: 'User Management-la Reports count mattum show pannunga. Actual complaints ellame separate Reported Flipbooks module-la manage pannunga',
-      stats: {
-        totalViews: '1.24K',
-        rating: 4.0,
-        reviews: 264,
-        uniqueReaders: '1000',
-        avgReadingTime: '16 Mins',
-        downloads: '800'
-      },
-      coverImage: null
-    }
-  ];
-
-  // Merge backend flipbooks if provided, else use defaults
-  const books = (flipbooks && flipbooks.length > 0)
+  // Map real backend flipbooks (no dummy fallback)
+  const books = Array.isArray(flipbooks)
     ? flipbooks.map((fb, idx) => {
-        const bookTitle = fb.flipbookName || fb.title || fb.name || 'Product Catalogue 2026';
-        const bookId = fb._id || fb.bookID || fb.book_v_id || fb.v_id || `FB-BK-00${idx + 1}`;
-        const isPub = fb.isPublished !== undefined ? fb.isPublished : (fb.status ? fb.status.toLowerCase() === 'published' : true);
+        const bookTitle = fb.flipbookName || fb.title || fb.name || 'Untitled Flipbook';
+        const bookId = fb._id || fb.bookID || fb.book_v_id || fb.v_id || `FB-${idx + 1}`;
+        const isPub = fb.isPublished !== undefined ? Boolean(fb.isPublished) : (fb.status ? fb.status.toLowerCase() === 'published' : false);
         const vis = fb.visibility ? (fb.visibility.charAt(0).toUpperCase() + fb.visibility.slice(1)) : 'Public';
-        
-        // Resolve cover image or first page thumbnail if available
+
         let coverImg = null;
         if (fb.coverPicture?.url) {
           coverImg = fb.coverPicture.url;
@@ -156,11 +57,11 @@ export default function FlipbooksTab({
 
         const dateFormatted = fb.createdAt
           ? new Date(fb.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) + ' · ' + new Date(fb.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })
-          : '12 Oct 2026 · 10:45 AM';
+          : '—';
 
         const createdDateOnly = fb.createdAt
           ? new Date(fb.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()
-          : '12 OCT 2026';
+          : '—';
 
         const lastUpdatedDateOnly = fb.updatedAt
           ? new Date(fb.updatedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()
@@ -179,27 +80,27 @@ export default function FlipbooksTab({
           visibility: vis,
           status: isPub ? 'Published' : 'Draft',
           reportsCount: fb.reportsCount !== undefined ? fb.reportsCount : 0,
-          rating: fb.averageRating || fb.rating || 4.0,
-          category: fb.category || fb.bookType?.toUpperCase() || 'Product Catalogue',
+          rating: fb.averageRating || fb.rating || 0,
+          category: fb.category || fb.bookType?.toUpperCase() || '—',
           language: fb.language || 'English',
-          totalPages: fb.pages?.length || fb.totalPages || 0,
-          description: fb.description || `${bookTitle} created with ${fb.pages?.length || 0} pages.`,
+          totalPages: fb.pages?.length ?? fb.totalPages ?? 0,
+          description: fb.description || `${bookTitle} (${fb.pages?.length ?? 0} pages).`,
           stats: {
-            totalViews: fb.viewsCount !== undefined ? `${fb.viewsCount}` : (fb.views ? `${fb.views}` : '0'),
-            rating: fb.averageRating || fb.rating || 4.0,
+            totalViews: String(fb.viewsCount ?? fb.views ?? 0),
+            rating: fb.averageRating || fb.rating || 0,
             reviews: fb.totalRatings || fb.reviewsCount || 0,
-            uniqueReaders: fb.viewers?.length ? `${fb.viewers.length}` : (fb.uniqueReaders || '0'),
-            avgReadingTime: fb.avgReadingTime || '16 Mins',
-            downloads: fb.downloads || '0'
+            uniqueReaders: fb.viewers?.length ? String(fb.viewers.length) : String(fb.uniqueReaders ?? 0),
+            avgReadingTime: fb.avgReadingTime || '—',
+            downloads: String(fb.downloads ?? 0)
           },
           coverImage: coverImg,
           coverPicture: fb.coverPicture,
           thumbnail: fb.thumbnail
         };
       })
-    : defaultBooks;
+    : [];
 
-  const currentBook = books.find((b) => b.id === selectedBookId) || books[0];
+  const currentBook = books.find((b) => b.id === selectedBookId) || null;
 
   // Render Star rating helper
   const renderStars = (rating = 4) => {
@@ -218,41 +119,43 @@ export default function FlipbooksTab({
             }`}
           />
         ))}
-        <span className="text-[0.8vw] text-gray-500 font-semibold ml-[0.3vw]">4/5</span>
+        <span className="text-[0.76vw] text-slate-500 font-semibold ml-[0.3vw]">
+          {Number(rating).toFixed(1)}/5
+        </span>
       </div>
     );
   };
 
   /* ------------------------------------------------------------- */
-  /* DETAIL VIEW (Image 2)                                         */
+  /* DETAIL VIEW                                                   */
   /* ------------------------------------------------------------- */
-  if (selectedBookId) {
+  if (selectedBookId && currentBook) {
     return (
-      <div className="space-y-[1.4vw] font-sans">
+      <div className="space-y-[1.2vw] font-sans">
         {/* Flipbook Header Showcase Card */}
-        <div className="bg-white rounded-[0.85vw] border border-gray-100/90 p-[1.4vw] shadow-xs flex items-center gap-[1.5vw]">
-          <div className="w-[8.5vw] h-[5.8vw] rounded-[0.5vw] overflow-hidden shrink-0 shadow-xs border border-gray-200 bg-gray-50 flex items-center justify-center">
+        <div className="bg-white rounded-[0.75vw] border border-slate-200/90 p-[1.2vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex items-center gap-[1.4vw]">
+          <div className="w-[8.5vw] h-[5.8vw] rounded-[0.5vw] overflow-hidden shrink-0 shadow-xs border border-slate-200 bg-slate-50 flex items-center justify-center">
             <BookThumbnail
               book={currentBook}
               className="w-full h-full"
-              fallbackClassName="text-[0.8vw] font-medium text-gray-400 select-none"
+              fallbackClassName="text-[0.8vw] font-medium text-slate-400 select-none"
             />
           </div>
 
           <div className="space-y-[0.35vw]">
-            <h2 className="text-[1vw] font-semibold text-gray-900 tracking-tight">
+            <h2 className="text-[1vw] font-semibold text-slate-900 tracking-tight">
               {currentBook.title}
             </h2>
-            <p className="text-[0.7vw] text-gray-400 font-semibold">
+            <p className="text-[0.72vw] text-slate-500 font-normal">
               {currentBook.id} · Created {currentBook.createdDate}
             </p>
 
             <div className="flex items-center gap-[0.45vw] pt-[0.1vw]">
-              <span className="inline-flex items-center gap-[0.2vw] text-[0.7vw] font-semibold text-[#2563eb] bg-[#eff6ff] px-[0.55vw] py-[0.18vw] rounded-[0.3vw]">
+              <span className="inline-flex items-center gap-[0.2vw] text-[0.7vw] font-medium text-blue-700 bg-blue-50 border border-blue-200/60 px-[0.55vw] py-[0.15vw] rounded-[0.35vw]">
                 <Globe size="0.65vw" />
                 {currentBook.visibility}
               </span>
-              <span className="inline-flex items-center text-[0.7vw] font-semibold text-[#16a34a] bg-[#f0fdf4] px-[0.55vw] py-[0.18vw] rounded-[0.3vw]">
+              <span className="inline-flex items-center text-[0.7vw] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-[0.55vw] py-[0.15vw] rounded-[0.35vw]">
                 {currentBook.status}
               </span>
             </div>
@@ -265,17 +168,17 @@ export default function FlipbooksTab({
 
         {/* 01 Book Information Section */}
         <div className="space-y-[0.6vw]">
-          <div className="flex items-center gap-[0.5vw]">
-            <span className="w-[1.4vw] h-[1.4vw] rounded-full border border-[#f87171] text-[#ef4444] text-[0.8vw] font-semibold flex items-center justify-center">
+          <div className="flex items-center gap-[0.45vw]">
+            <span className="text-[0.72vw] font-semibold text-[#F05338] bg-orange-50 px-[0.45vw] py-[0.1vw] rounded-[0.3vw]">
               01
             </span>
-            <h3 className="text-[1.1vw] font-semibold text-[#ef4444]">Book Information</h3>
+            <h3 className="text-[0.95vw] font-semibold text-slate-900">Book Information</h3>
           </div>
 
-          <div className="bg-white rounded-[0.75vw] border border-gray-100 shadow-xs overflow-hidden">
-            <table className="w-full text-left text-[0.8vw]">
+          <div className="bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden">
+            <table className="w-full text-left text-[0.76vw]">
               <thead>
-                <tr className="border-b border-gray-100 bg-gray-50/50 text-[0.7vw] font-semibold text-gray-900">
+                <tr className="border-b border-slate-200 bg-slate-50/95 text-[0.72vw] font-semibold text-slate-600 uppercase tracking-wide">
                   <th className="py-[0.7vw] px-[1.2vw] w-[26%]">Field</th>
                   <th className="py-[0.7vw] px-[1.2vw]">Details</th>
                 </tr>
@@ -598,124 +501,201 @@ export default function FlipbooksTab({
   }
 
   /* ------------------------------------------------------------- */
-  /* LIST VIEW (Image 1)                                           */
+  /* LIST VIEW                                                     */
   /* ------------------------------------------------------------- */
+  const filteredBooks = books
+    .filter((book) => {
+      if (filterVisibility !== 'All' && book.visibility.toLowerCase() !== filterVisibility.toLowerCase()) {
+        return false;
+      }
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return (
+          book.title.toLowerCase().includes(q) ||
+          book.id.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortOrder === 'Name (A-Z)') return a.title.localeCompare(b.title);
+      if (sortOrder === 'Oldest First') return a.id.localeCompare(b.id);
+      return 0;
+    });
+
   return (
-    <div className="space-y-[1.2vw] font-sans">
+    <div className="space-y-[1vw] font-sans">
       {/* Top Header Card */}
-      <div className="bg-white rounded-[0.85vw] border border-gray-100/90 p-[1.2vw] shadow-xs space-y-[1vw]">
+      <div className="bg-white rounded-[0.75vw] border border-slate-200/90 p-[1.1vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] space-y-[0.9vw]">
         {/* Title & Counters */}
         <div className="flex items-start justify-between">
           <div>
-            <h2 className="text-[1.2vw] font-semibold text-gray-900 tracking-tight leading-none">Flipbooks</h2>
-            <p className="text-[0.85vw] text-gray-400 mt-[0.35vw] leading-tight">All flipbooks created by this user.</p>
+            <h2 className="text-[1.1vw] font-semibold text-slate-900 tracking-tight leading-none">Flipbooks</h2>
+            <p className="text-[0.76vw] text-slate-500 mt-[0.25vw] leading-tight">All flipbooks created by this user.</p>
           </div>
 
-          <div className="flex items-center gap-[0.6vw]">
-            <span className="inline-flex items-center text-[0.8vw] font-semibold text-[#16a34a] bg-[#dcfce7] px-[0.9vw] py-[0.35vw] rounded-[0.4vw]">
+          <div className="flex items-center gap-[0.55vw]">
+            <span className="inline-flex items-center text-[0.74vw] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-[0.8vw] py-[0.28vw] rounded-[0.45vw]">
               Published : {books.filter(b => b.status === 'Published').length}
             </span>
-            <span className="inline-flex items-center text-[0.8vw] font-semibold text-[#eab308] bg-[#fef9c3] px-[0.9vw] py-[0.35vw] rounded-[0.4vw]">
+            <span className="inline-flex items-center text-[0.74vw] font-medium text-amber-700 bg-amber-50 border border-amber-200/70 px-[0.8vw] py-[0.28vw] rounded-[0.45vw]">
               Draft : {books.filter(b => b.status === 'Draft').length}
             </span>
-            <span className="inline-flex items-center text-[0.8vw] font-semibold text-[#ef4444] bg-[#fee2e2] px-[0.9vw] py-[0.35vw] rounded-[0.4vw]">
+            <span className="inline-flex items-center text-[0.74vw] font-medium text-[#F05338] bg-orange-50 border border-orange-200/70 px-[0.8vw] py-[0.28vw] rounded-[0.45vw]">
               Total Books : {books.length}
             </span>
           </div>
         </div>
 
         {/* Search, Filter by, Sort by Controls */}
-        <div className="flex items-center gap-[0.8vw] pt-[0.2vw]">
-          {/* Search Input */}
-          <div className="relative flex-1 max-w-[20vw]">
+        <div className="flex items-center justify-between gap-[0.8vw] pt-[0.1vw]">
+          <div className="relative w-full max-w-[20vw]">
             <Search
-              size="0.85vw"
-              className="absolute left-[0.8vw] top-1/2 -translate-y-1/2 text-[#ef4444]"
+              size="0.9vw"
+              className="absolute left-[0.8vw] top-1/2 -translate-y-1/2 text-[#F05338] pointer-events-none"
             />
             <input
               type="text"
               placeholder="Search by Book Name..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-[2.2vw] pr-[0.8vw] py-[0.48vw] rounded-full border border-gray-200/90 text-[0.8vw] text-gray-700 placeholder-gray-400 focus:outline-none focus:border-red-300 shadow-xs"
+              className="w-full pl-[2.3vw] pr-[0.9vw] py-[0.44vw] bg-white border-[1.5px] border-slate-300 hover:border-slate-400 rounded-[0.55vw] text-[0.76vw] text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#F05338] focus:ring-2 focus:ring-[#F05338]/10 transition-all shadow-xs"
             />
           </div>
 
-          {/* Filter by - Public */}
-          <div className="relative">
-            <button
-              type="button"
-              className="inline-flex items-center gap-[0.45vw] text-[0.8vw] font-semibold text-gray-600 bg-white border border-gray-200/90 rounded-full px-[0.9vw] py-[0.48vw] shadow-xs hover:border-gray-300"
-            >
-              <Filter size="0.75vw" className="text-[#ef4444]" />
-              <span>Filter by - Public</span>
-              <ChevronDown size="0.7vw" className="text-gray-400 ml-[0.3vw]" />
-            </button>
-          </div>
+          <div className="flex items-center gap-[0.65vw]">
+            {/* Visibility Filter */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterOpen(!filterOpen);
+                  setSortOpen(false);
+                }}
+                className={`inline-flex items-center gap-[0.45vw] px-[0.9vw] py-[0.42vw] text-[0.76vw] font-medium bg-white border-[1.5px] rounded-[0.55vw] transition-all cursor-pointer shadow-xs select-none ${
+                  filterOpen
+                    ? 'border-[#F05338] ring-2 ring-[#F05338]/20 text-slate-800'
+                    : 'border-slate-300 hover:border-slate-400 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <Filter size="0.82vw" className="text-[#F05338]" />
+                <span className="text-slate-500 font-normal">Visibility:</span>
+                <span className="font-medium text-slate-800">{filterVisibility}</span>
+                <ChevronDown size="0.75vw" className="text-slate-400 ml-[0.1vw]" />
+              </button>
 
-          {/* Sort by - Newest First */}
-          <div className="relative">
-            <button
-              type="button"
-              className="inline-flex items-center gap-[0.45vw] text-[0.8vw] font-semibold text-gray-600 bg-white border border-gray-200/90 rounded-full px-[0.9vw] py-[0.48vw] shadow-xs hover:border-gray-300"
-            >
-              <ArrowUpDown size="0.75vw" className="text-[#ef4444]" />
-              <span>Sort by - Newest First</span>
-              <ChevronDown size="0.7vw" className="text-gray-400 ml-[0.3vw]" />
-            </button>
+              {filterOpen && (
+                <div className="absolute right-0 mt-[0.4vw] w-[10vw] bg-white border border-slate-200 rounded-[0.55vw] shadow-[0_6px_24px_rgba(0,0,0,0.08)] py-[0.35vw] px-[0.3vw] z-30 text-[0.76vw]">
+                  {['All', 'Public', 'Private'].map((opt) => (
+                    <button
+                      key={opt}
+                      onClick={() => {
+                        setFilterVisibility(opt);
+                        setFilterOpen(false);
+                      }}
+                      className={`w-full text-left px-[0.8vw] py-[0.4vw] rounded-[0.4vw] transition-colors cursor-pointer ${
+                        filterVisibility === opt ? 'text-[#F05338] font-medium bg-orange-50/60' : 'text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Sort Dropdown */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setSortOpen(!sortOpen);
+                  setFilterOpen(false);
+                }}
+                className={`inline-flex items-center gap-[0.45vw] px-[0.9vw] py-[0.42vw] text-[0.76vw] font-medium bg-white border-[1.5px] rounded-[0.55vw] transition-all cursor-pointer shadow-xs select-none ${
+                  sortOpen
+                    ? 'border-[#F05338] ring-2 ring-[#F05338]/20 text-slate-800'
+                    : 'border-slate-300 hover:border-slate-400 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <ArrowUpDown size="0.82vw" className="text-[#F05338]" />
+                <span className="text-slate-500 font-normal">Sort:</span>
+                <span className="font-medium text-slate-800">{sortOrder}</span>
+                <ChevronDown size="0.75vw" className="text-slate-400 ml-[0.1vw]" />
+              </button>
+
+              {sortOpen && (
+                <div className="absolute right-0 mt-[0.4vw] w-[11vw] bg-white border border-slate-200 rounded-[0.55vw] shadow-[0_6px_24px_rgba(0,0,0,0.08)] py-[0.35vw] px-[0.3vw] z-30 text-[0.76vw]">
+                  {['Newest First', 'Oldest First', 'Name (A-Z)'].map((opt) => (
+                    <button
+                      key={opt}
+                      onClick={() => {
+                        setSortOrder(opt);
+                        setSortOpen(false);
+                      }}
+                      className={`w-full text-left px-[0.8vw] py-[0.4vw] rounded-[0.4vw] transition-colors cursor-pointer ${
+                        sortOrder === opt ? 'text-[#F05338] font-medium bg-orange-50/60' : 'text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
       {/* Flipbooks List Container */}
-      <div className="space-y-[0.6vw]">
-        {books
-          .filter((book) =>
-            book.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            book.id.toLowerCase().includes(searchQuery.toLowerCase())
-          )
-          .map((book) => (
+      <div className="space-y-[0.65vw]">
+        {filteredBooks.length === 0 ? (
+          <div className="bg-white rounded-[0.75vw] border border-slate-200/90 p-[3vw] text-center text-slate-500 text-[0.78vw]">
+            No flipbooks found.
+          </div>
+        ) : (
+          filteredBooks.map((book) => (
             <div
               key={book.id}
               onClick={() => setSelectedBookId(book.id)}
-              className="bg-white rounded-[0.75vw] border border-gray-100/90 p-[0.9vw] shadow-xs flex items-center justify-between hover:shadow-sm hover:border-gray-200 transition cursor-pointer group"
+              className="bg-white rounded-[0.75vw] border border-slate-200/90 p-[0.95vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex items-center justify-between hover:border-[#F05338]/50 hover:shadow-md transition cursor-pointer group"
             >
               {/* Left Side: Thumbnail & Book Meta */}
-              <div className="flex items-center gap-[1.2vw]">
+              <div className="flex items-center gap-[1.1vw]">
                 {/* Book Thumbnail */}
-                <div className="w-[5.2vw] h-[3.8vw] rounded-[0.4vw] overflow-hidden shrink-0 shadow-xs border border-gray-200 bg-gray-50 flex items-center justify-center">
+                <div className="w-[5.2vw] h-[3.8vw] rounded-[0.45vw] overflow-hidden shrink-0 shadow-2xs border border-slate-200 bg-slate-50 flex items-center justify-center">
                   <BookThumbnail
                     book={book}
                     className="w-full h-full"
-                    fallbackClassName="text-[0.7vw] font-medium text-gray-400 select-none"
+                    fallbackClassName="text-[0.7vw] font-medium text-slate-400 select-none"
                   />
                 </div>
 
                 {/* Book Title & Badges */}
                 <div className="space-y-[0.3vw]">
-                  <h4 className="text-[0.9vw] font-semibold text-gray-900 leading-tight group-hover:text-[#ef4444] transition">
+                  <h4 className="text-[0.88vw] font-semibold text-slate-900 leading-tight group-hover:text-[#F05338] transition">
                     {book.title}
                   </h4>
-                  <p className="text-[0.7vw] text-gray-400">
+                  <p className="text-[0.7vw] text-slate-400">
                     {book.id} · Created {book.createdAt}
                   </p>
 
-                  <div className="flex items-center gap-[0.4vw] pt-[0.1vw]">
+                  <div className="flex items-center gap-[0.45vw] pt-[0.1vw]">
                     {/* Visibility Tag */}
-                    <span className="inline-flex items-center gap-[0.2vw] text-[0.7vw] font-semibold text-[#2563eb] bg-[#eff6ff] px-[0.5vw] py-[0.15vw] rounded-[0.25vw]">
+                    <span className="inline-flex items-center gap-[0.2vw] text-[0.68vw] font-medium text-blue-700 bg-blue-50 border border-blue-200/60 px-[0.5vw] py-[0.12vw] rounded-[0.3vw]">
                       <Globe size="0.65vw" />
                       {book.visibility}
                     </span>
 
                     {/* Status Tag */}
-                    <span className="inline-flex items-center text-[0.7vw] font-semibold text-[#16a34a] bg-[#f0fdf4] px-[0.5vw] py-[0.15vw] rounded-[0.25vw]">
+                    <span className="inline-flex items-center text-[0.68vw] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-[0.5vw] py-[0.12vw] rounded-[0.3vw]">
                       {book.status}
                     </span>
 
                     {/* Reports Tag */}
                     <span
-                      className={`inline-flex items-center text-[0.7vw] font-semibold ${
-                        book.reportsCount > 0 ? 'text-[#ef4444] font-semibold' : 'text-gray-400'
+                      className={`inline-flex items-center text-[0.7vw] font-medium ${
+                        book.reportsCount > 0 ? 'text-red-600' : 'text-slate-400'
                       }`}
                     >
                       Reports : {book.reportsCount}
@@ -725,14 +705,15 @@ export default function FlipbooksTab({
               </div>
 
               {/* Right Side: View More */}
-              <div className="flex flex-col items-center justify-center text-gray-400 group-hover:text-[#ef4444] transition p-[0.4vw]">
-                <ChevronRight size="1.2vw" className="text-gray-400 group-hover:text-[#ef4444] transition" />
-                <span className="text-[0.7vw] text-gray-400 group-hover:text-[#ef4444] transition mt-[0.1vw]">
+              <div className="flex flex-col items-center justify-center text-slate-400 group-hover:text-[#F05338] transition p-[0.4vw]">
+                <ChevronRight size="1.15vw" className="text-slate-400 group-hover:text-[#F05338] transition" />
+                <span className="text-[0.68vw] text-slate-400 group-hover:text-[#F05338] transition mt-[0.1vw]">
                   View More
                 </span>
               </div>
             </div>
-          ))}
+          ))
+        )}
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useEffect } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
+import { useToast } from '../components/CustomToast';
 import {
   verifyCurrentSession,
   loginAdmin,
@@ -21,26 +22,17 @@ export const useAdmin = () => {
 
 export const AdminProvider = ({ children }) => {
   const dispatch = useDispatch();
+  const toast = useToast();
   const adminUser = useSelector(selectAdminUser);
   const isValidatingSession = useSelector(selectIsValidatingSession);
-
-  const [toasts, setToasts] = useState([]);
 
   // Validate active session against Backend on mount via Redux Thunk
   useEffect(() => {
     dispatch(verifyCurrentSession());
   }, [dispatch]);
 
-  const showToast = (message, type = 'info') => {
-    const id = Date.now() + Math.random().toString(36).substring(2, 6);
-    setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4000);
-  };
-
-  const removeToast = (id) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+  const showToast = (message, type = 'info', options = {}) => {
+    toast.showToast(message, type, options);
   };
 
   const login = async (userIdOrEmail, password) => {
@@ -92,35 +84,12 @@ export const AdminProvider = ({ children }) => {
         logout,
         hasPermission,
         showToast,
+        toast,
         updatePermissions,
         updateRole
       }}
     >
       {children}
-
-      {/* Global Toast Notifications Container */}
-      <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none">
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            className={`pointer-events-auto px-4 py-3 rounded-xl shadow-2xl border text-sm font-medium flex items-center gap-3 transition-all transform animate-in fade-in slide-in-from-bottom-3 duration-200 ${
-              toast.type === 'success'
-                ? 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200'
-                : toast.type === 'error'
-                  ? 'bg-red-950/90 border-red-500/40 text-red-200'
-                  : 'bg-stone-900/90 border-stone-700 text-stone-200'
-            }`}
-          >
-            <span>{toast.message}</span>
-            <button
-              onClick={() => removeToast(toast.id)}
-              className="text-stone-400 hover:text-white cursor-pointer ml-2 text-xs"
-            >
-              ✕
-            </button>
-          </div>
-        ))}
-      </div>
     </AdminContext.Provider>
   );
 };

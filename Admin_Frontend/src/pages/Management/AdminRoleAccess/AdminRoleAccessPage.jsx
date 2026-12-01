@@ -399,14 +399,14 @@ export default function AdminRoleAccessPage() {
   const isEditable = Boolean(designation && (isAdminSelected || applyTo));
 
   return (
-    <div className="w-full space-y-[1.4vw] font-sans pb-[2vw] text-gray-800">
+    <div className="w-full space-y-[1.1vw] font-sans pb-[2vw] text-slate-800 antialiased">
       {/* Top Header */}
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-[1.8vw] font-bold text-[#111827] tracking-tight leading-tight">
+          <h1 className="text-[1.45vw] font-semibold text-slate-900 tracking-tight leading-tight">
             Role Access
           </h1>
-          <p className="text-[0.78vw] text-[#9ca3af] font-medium mt-[0.2vw]">
+          <p className="text-[0.76vw] text-slate-600 font-normal mt-[0.1vw]">
             Manage permissions, feature matrix, and designation-level access.
           </p>
         </div>
@@ -414,13 +414,13 @@ export default function AdminRoleAccessPage() {
         <AdminHeaderActions />
       </div>
 
-      {/* Action Bar Card */}
-      <div className="w-full bg-white rounded-[0.8vw] border border-gray-100 shadow-xs px-[1.5vw] py-[1.1vw] flex items-center justify-between">
+      {/* Action Bar Card (matching LeadFormAnalytics) */}
+      <div className="w-full bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] px-[1.1vw] py-[0.9vw] flex items-center justify-between">
         {/* Left Filters */}
-        <div className="flex items-center gap-[1.8vw]">
+        <div className="flex items-center gap-[1.5vw]">
           {/* Select Designation(s) */}
-          <div className="flex items-center gap-[0.7vw]">
-            <span className="text-[0.85vw] font-bold text-[#1e293b]">
+          <div className="flex items-center gap-[0.65vw]">
+            <span className="text-[0.78vw] font-medium text-slate-700">
               Select Designation(s):
             </span>
             <AdminDropdown

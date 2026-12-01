@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Icon } from '@iconify/react';
 import axios from 'axios';
 import { analyticsApi } from '../../../api/analyticsApi';
+import LeadPhoneInput from './LeadPhoneInput';
+import { validateLeadPhoneNumber } from './leadPhoneValidation';
 
 const hexToRgba = (hex, opacity = 100) => {
     if (!hex || hex === '#' || hex === 'transparent') return 'transparent';
@@ -38,6 +40,16 @@ const LeadFormPopup = ({
     const [productDropdownOpen, setProductDropdownOpen] = useState({});
     const [productSearchTerm, setProductSearchTerm] = useState({});
     const hasRecordedView = useRef(false);
+    const phoneMetaRef = useRef({});
+
+    const isPhoneField = (field) => {
+        if (!field) return false;
+        const type = (field.type || '').toLowerCase();
+        if (['phone', 'mobile', 'tel'].includes(type)) return true;
+        if (['dropdown', 'checkbox', 'rating', 'feedback', 'products', 'email'].includes(type)) return false;
+        const label = (field.label || '').toLowerCase();
+        return label.includes('phone') || label.includes('mobile');
+    };
 
     // Extract core question concept (name, email, phone, company, feedback/message)
     const getFieldConceptKey = (field) => {
@@ -139,6 +151,11 @@ const LeadFormPopup = ({
         }
     };
 
+    const handlePhoneChange = (fieldKey, value, meta) => {
+        phoneMetaRef.current[fieldKey] = meta;
+        handleInputChange(fieldKey, value);
+    };
+
     const handleToggleProduct = (fieldKey, prod) => {
         const currentList = Array.isArray(formValues[fieldKey]) ? formValues[fieldKey] : [];
         const exists = currentList.find(p => (p.id ? p.id === prod.id : (typeof p === 'string' ? p : p.name) === prod.name));
@@ -197,10 +214,13 @@ const LeadFormPopup = ({
                 }
             }
 
-            // 3. Phone validation
-            if (field.type === 'phone' && value) {
-                const phoneRegex = /^[0-9+\-\s()]{7,15}$/;
-                if (!phoneRegex.test(value)) {
+            // 3. Phone validation (libphonenumber-js matching CallInteractionInput)
+            if (isPhoneField(field) && value) {
+                const phoneMeta = phoneMetaRef.current[fieldKey];
+                const isPhoneValid = phoneMeta?.hasDigits
+                    ? phoneMeta.isValid && validateLeadPhoneNumber(value, phoneMeta.country)
+                    : validateLeadPhoneNumber(value, phoneMeta?.country);
+                if (!isPhoneValid) {
                     newErrors[fieldKey] = 'Please enter a valid phone number';
                 }
             }
@@ -938,28 +958,39 @@ const LeadFormPopup = ({
                                                         >
                                                             {field.label} {field.required && <span className="text-red-500 font-semibold">*</span>}
                                                         </label>
-                                                        <div className="relative">
-                                                            <div className={`absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${field.type === 'phone' ? 'text-gray-400' : 'text-gray-900'}`}>
-                                                                {field.type === 'email' ? <Icon icon="logos:google-gmail" className="w-4 h-4" /> :
-                                                                 field.type === 'phone' ? <Icon icon="material-symbols:call" className="w-4 h-4 text-gray-500" /> :
-                                                                 field.type === 'company' ? <Icon icon="lucide:building-2" className="w-4 h-4 text-gray-500" /> :
-                                                                 field.type === 'services' ? <Icon icon="lucide:settings" className="w-4 h-4 text-gray-500" /> :
-                                                                 field.type === 'enquiry' ? <Icon icon="lucide:message-square" className="w-4 h-4 text-gray-500" /> :
-                                                                 <Icon icon="lucide:user" className="w-4 h-4 text-gray-500" />}
-                                                            </div>
-                                                            <input
-                                                                type={field.type === 'email' ? 'email' : field.type === 'phone' ? 'tel' : 'text'}
-                                                                placeholder={field.placeholder || `Enter your ${field.label || field.type}`}
+                                                        {isPhoneField(field) ? (
+                                                            <LeadPhoneInput
                                                                 value={formValues[fieldKey] || ''}
-                                                                onChange={(e) => handleInputChange(fieldKey, e.target.value)}
-                                                                className={`w-full border ${hasError ? '!border-red-500 ring-2 ring-red-100' : ''} rounded-lg py-2.5 pl-9 pr-3 text-[12px] font-medium focus:outline-none transition-all shadow-sm`}
-                                                                style={{
-                                                                    backgroundColor: inputBgColor, borderColor: hasError ? '#EF4444' : (bgStrokeColor !== 'transparent' && bgStrokeColor !== '#' ? bgStrokeColor : '#D1D5DB'),
-                                                                    color: textFillColor,
-                                                                    fontFamily: 'inherit'
-                                                                }}
+                                                                onChange={(val, meta) => handlePhoneChange(fieldKey, val, meta)}
+                                                                hasError={hasError}
+                                                                isMobile={true}
+                                                                inputBgColor={inputBgColor}
+                                                                bgStrokeColor={bgStrokeColor}
+                                                                textFillColor={textFillColor}
                                                             />
-                                                        </div>
+                                                        ) : (
+                                                            <div className="relative">
+                                                                <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-900">
+                                                                    {field.type === 'email' ? <Icon icon="logos:google-gmail" className="w-4 h-4" /> :
+                                                                     field.type === 'company' ? <Icon icon="lucide:building-2" className="w-4 h-4 text-gray-500" /> :
+                                                                     field.type === 'services' ? <Icon icon="lucide:settings" className="w-4 h-4 text-gray-500" /> :
+                                                                     field.type === 'enquiry' ? <Icon icon="lucide:message-square" className="w-4 h-4 text-gray-500" /> :
+                                                                     <Icon icon="lucide:user" className="w-4 h-4 text-gray-500" />}
+                                                                </div>
+                                                                <input
+                                                                    type={field.type === 'email' ? 'email' : 'text'}
+                                                                    placeholder={field.placeholder || `Enter your ${field.label || field.type}`}
+                                                                    value={formValues[fieldKey] || ''}
+                                                                    onChange={(e) => handleInputChange(fieldKey, e.target.value)}
+                                                                    className={`w-full border ${hasError ? '!border-red-500 ring-2 ring-red-100' : ''} rounded-lg py-2.5 pl-9 pr-3 text-[12px] font-medium focus:outline-none transition-all shadow-sm`}
+                                                                    style={{
+                                                                        backgroundColor: inputBgColor, borderColor: hasError ? '#EF4444' : (bgStrokeColor !== 'transparent' && bgStrokeColor !== '#' ? bgStrokeColor : '#D1D5DB'),
+                                                                        color: textFillColor,
+                                                                        fontFamily: 'inherit'
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 );
                                             })()}
@@ -1559,19 +1590,28 @@ const LeadFormPopup = ({
                                                                     </div>
                                                                 );
                                                             })()
+                                                        ) : isPhoneField(field) ? (
+                                                            <LeadPhoneInput
+                                                                value={formValues[fieldKey] || ''}
+                                                                onChange={(val, meta) => handlePhoneChange(fieldKey, val, meta)}
+                                                                hasError={hasError}
+                                                                isTablet={isTablet}
+                                                                inputBgColor={inputBgColor}
+                                                                bgStrokeColor={bgStrokeColor}
+                                                                textFillColor={textFillColor}
+                                                            />
                                                         ) : (
-                                                            /* 7. Standard Input Box (Email, Phone, Company, Services, Enquiry, Name, etc.) */
+                                                            /* 7. Standard Input Box (Email, Company, Services, Enquiry, Name, etc.) */
                                                             <div className="relative">
-                                                                <div className={`${isTablet ? 'left-[0.6vw] pr-[0.5vw]' : 'left-[0.8vw] pr-[0.7vw]'} absolute top-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-none ${field.type === 'phone' ? 'text-gray-400' : 'text-gray-900'}`}>
+                                                                <div className={`${isTablet ? 'left-[0.6vw] pr-[0.5vw]' : 'left-[0.8vw] pr-[0.7vw]'} absolute top-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-none text-gray-900`}>
                                                                     {field.type === 'email' ? <Icon icon="logos:google-gmail" className={`${isTablet ? 'w-[1vw] h-[1vw]' : 'w-[1.2vw] h-[1.2vw]'}`} /> :
-                                                                     field.type === 'phone' ? <Icon icon="material-symbols:call" className={`${isTablet ? 'w-[1vw] h-[1vw]' : 'w-[1.2vw] h-[1.2vw]'}`} /> :
                                                                      field.type === 'company' ? <Icon icon="lucide:building-2" className={`${isTablet ? 'w-[1vw] h-[1vw]' : 'w-[1.2vw] h-[1.2vw]'}`} /> :
                                                                      field.type === 'services' ? <Icon icon="lucide:settings" className={`${isTablet ? 'w-[1vw] h-[1vw]' : 'w-[1.2vw] h-[1.2vw]'}`} /> :
                                                                      field.type === 'enquiry' ? <Icon icon="lucide:message-square" className={`${isTablet ? 'w-[1vw] h-[1vw]' : 'w-[1.2vw] h-[1.2vw]'}`} /> :
                                                                      <Icon icon="lucide:user" className={`${isTablet ? 'w-[1vw] h-[1vw]' : 'w-[1.2vw] h-[1.2vw]'}`} />}
                                                                 </div>
                                                                 <input
-                                                                    type={field.type === 'email' ? 'email' : field.type === 'phone' ? 'tel' : 'text'}
+                                                                    type={field.type === 'email' ? 'email' : 'text'}
                                                                     placeholder={field.placeholder || `Enter your ${field.label || field.type}`}
                                                                     value={formValues[fieldKey] || ''}
                                                                     onChange={(e) => handleInputChange(fieldKey, e.target.value)}

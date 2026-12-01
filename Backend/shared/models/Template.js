@@ -110,6 +110,11 @@ const templateSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
       index: true
+    },
+    isPublished: {
+      type: Boolean,
+      default: false,
+      index: true
     }
   },
   {

@@ -256,6 +256,7 @@ export default function Templates() {
 
     const fetchTemplateBooks = async () => {
       try {
+        setIsLoadingTemplates(true);
         const res = await axios.get(`${backendUrl}/api/templates/books`);
         if (res.data?.books && Array.isArray(res.data.books)) {
           setDynamicBooks(res.data.books);

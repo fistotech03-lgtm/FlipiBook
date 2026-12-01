@@ -2098,8 +2098,22 @@ const Layer = ({
                                     );
                                   }
                                   const isSingleRoot = realLayers.length === 1;
-                                  return [...realLayers].reverse().map((layer, idx) => {
-                                    const isBaseLayer = isSingleRoot && (layer.name === page.name || layer.name?.startsWith('Page '));
+                                  const rootLayer = realLayers[0];
+                                  // The page's root folder ("Page N") is structural only: the card header already
+                                  // represents it, so list its contents directly. The root stays in the page /
+                                  // DOM untouched — only its row is hidden here.
+                                  const hideRootRow = isSingleRoot && rootLayer &&
+                                    (rootLayer.name === page.name || rootLayer.name?.startsWith('Page ') || rootLayer.displayName === page.name);
+                                  if (hideRootRow && !(rootLayer.children && rootLayer.children.length > 0)) {
+                                    return (
+                                      <div className="text-[0.7vw] text-gray-400 italic px-[0.8vw] py-[0.5vh]">
+                                        No layers yet
+                                      </div>
+                                    );
+                                  }
+                                  const rowsToRender = hideRootRow ? rootLayer.children : realLayers;
+                                  return [...rowsToRender].reverse().map((layer, idx) => {
+                                    const isBaseLayer = !hideRootRow && isSingleRoot && (layer.name === page.name || layer.name?.startsWith('Page '));
                                     return (
                                       <LayerItem
                                         key={layer.id || idx}

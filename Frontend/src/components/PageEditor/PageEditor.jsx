@@ -1311,14 +1311,42 @@ const PageEditor = () => {
       }
 
       // 0. Instantly initialize new books in memory (zero latency, no upfront DB creation)
-      if (location.state?.isNewBook) {
+      const searchParams = new URLSearchParams(location.search);
+      const isQueryNewBook =
+        searchParams.get("isNewBook") === "1" ||
+        searchParams.get("isNewBook") === "true";
+      const newBookConfig = location.state?.isNewBook
+        ? location.state
+        : isQueryNewBook
+          ? {
+              isNewBook: true,
+              pageCount: Math.max(1, Number(searchParams.get("pageCount")) || 12),
+              flipbookName:
+                searchParams.get("flipbookName") || "Untitled Flipbook",
+              folderName: searchParams.get("folderName") || "My Flipbooks",
+              folder_v_id:
+                searchParams.get("folder_v_id") || folder || "default",
+              templateId: searchParams.get("templateId") || "corporate",
+              orientation: searchParams.get("orientation") || "portrait",
+              width: Number(searchParams.get("width")) || 210,
+              height: Number(searchParams.get("height")) || 297,
+              bookType: searchParams.get("bookType") || "template",
+              isTemplate: searchParams.get("isTemplate") !== "0",
+              templateName:
+                searchParams.get("templateName") ||
+                searchParams.get("flipbookName") ||
+                "",
+            }
+          : null;
+
+      if (newBookConfig?.isNewBook) {
         console.log("[PageEditor] Instantly initializing new book:", activeVId);
-        const count = location.state.pageCount || 12;
+        const count = newBookConfig.pageCount || 12;
         const newBookPages = Array.from({ length: count }, (_, i) => {
           const name = `Page ${i + 1}`;
           let html, layers;
-          if (location.state?.templatePages?.[i]) {
-            html = location.state.templatePages[i];
+          if (newBookConfig?.templatePages?.[i]) {
+            html = newBookConfig.templatePages[i];
             const parser = new DOMParser();
             const doc = parser.parseFromString(html, "image/svg+xml");
             const svgEl = doc.querySelector("svg");
@@ -1326,8 +1354,8 @@ const PageEditor = () => {
           } else {
             const def = createDefaultPageDataRef.current(
               name,
-              location.state.width || 210,
-              location.state.height || 297,
+              newBookConfig.width || 210,
+              newBookConfig.height || 297,
             );
             html = def.html;
             layers = def.layers;
@@ -1351,21 +1379,28 @@ const PageEditor = () => {
         }
         setCurrentBook({
           v_id: activeVId,
-          flipbookName: location.state?.flipbookName || "Untitled Flipbook",
-          folderName: resolvePhysicalFolder(location.state?.folderName),
-          folder_v_id: location.state?.folder_v_id || folder,
-          templateId: location.state?.templateId,
-          orientation: location.state?.orientation,
-          width: location.state?.width || 210,
-          height: location.state?.height || 297,
-          bookType: location.state?.bookType || (location.state?.isTemplate ? 'template' : 'plain'),
-          isTemplate: Boolean(location.state?.isTemplate),
-          templateName: location.state?.templateName || '',
+          flipbookName: newBookConfig?.flipbookName || "Untitled Flipbook",
+          folderName: resolvePhysicalFolder(newBookConfig?.folderName),
+          folder_v_id: newBookConfig?.folder_v_id || folder,
+          templateId: newBookConfig?.templateId,
+          orientation: newBookConfig?.orientation,
+          width: newBookConfig?.width || 210,
+          height: newBookConfig?.height || 297,
+          bookType:
+            newBookConfig?.bookType ||
+            (newBookConfig?.isTemplate ? "template" : "plain"),
+          isTemplate: Boolean(newBookConfig?.isTemplate),
+          templateName: newBookConfig?.templateName || "",
         });
 
         setIsLoading(false);
         isFirstLoadRef.current = false;
         setHasUnsavedChanges(true);
+
+        if (isQueryNewBook && typeof window !== "undefined") {
+          const cleanPath = `/editor/${encodeURIComponent(newBookConfig.folder_v_id || folder || "default")}/${activeVId}`;
+          window.history.replaceState(window.history.state, "", cleanPath);
+        }
 
         // If auto-save is enabled, sync in the background to the backend
         if (isAutoSaveEnabled) {

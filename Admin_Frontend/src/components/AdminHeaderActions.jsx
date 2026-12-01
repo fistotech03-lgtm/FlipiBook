@@ -4,7 +4,7 @@ import { useAdmin } from '../context/AdminContext';
 import ProfileModal from './ProfileModal';
 import AdminNotificationDrawer from './AdminNotificationDrawer';
 
-export default function AdminHeaderActions() {
+export default function AdminHeaderActions({ showNotificationBell = false, showChevron = false }) {
   const { adminUser } = useAdmin();
   const [modalOpen, setModalOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);

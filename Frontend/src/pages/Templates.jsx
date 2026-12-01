@@ -205,8 +205,26 @@ export default function Templates() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedTemplateIdForModal, setSelectedTemplateIdForModal] = useState('corporate');
   const [existingFlipbooks, setExistingFlipbooks] = useState([]);
-  const [dynamicBooks, setDynamicBooks] = useState([]);
-  const [isLoadingTemplates, setIsLoadingTemplates] = useState(true);
+  const [dynamicBooks, setDynamicBooks] = useState(() => {
+    try {
+      const cached = sessionStorage.getItem('flipibook_templates_books_v1');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (_) {}
+    return [];
+  });
+  const [isLoadingTemplates, setIsLoadingTemplates] = useState(() => {
+    try {
+      const cached = sessionStorage.getItem('flipibook_templates_books_v1');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) return false;
+      }
+    } catch (_) {}
+    return true;
+  });
 
   // Page Selection Modal States (Exact match to user screenshot)
   const [isPageSelectModalOpen, setIsPageSelectModalOpen] = useState(false);
@@ -242,6 +260,9 @@ export default function Templates() {
         const res = await axios.get(`${backendUrl}/api/templates/books`);
         if (res.data?.books && Array.isArray(res.data.books)) {
           setDynamicBooks(res.data.books);
+          try {
+            sessionStorage.setItem('flipibook_templates_books_v1', JSON.stringify(res.data.books));
+          } catch (_) {}
         }
       } catch (err) {
         console.warn('Failed to load dynamic template books:', err);
@@ -697,7 +718,6 @@ export default function Templates() {
 
     const pages = formattedPagesContent.map((content, i) => ({
       pageName: `Page ${i + 1}`,
-      content: content || '',
       html: content || ''
     }));
 
@@ -829,7 +849,6 @@ export default function Templates() {
 
     const pages = formattedPagesContent.map((content, i) => ({
       pageName: `Page ${i + 1}`,
-      content: content || '',
       html: content || ''
     }));
 
@@ -964,7 +983,6 @@ export default function Templates() {
 
     const pages = formattedPagesContent.map((content, i) => ({
       pageName: `Page ${i + 1}`,
-      content: content || '',
       html: content || ''
     }));
 
@@ -1279,11 +1297,20 @@ export default function Templates() {
           </div>
 
           {/* Templates Grid with automatic responsive adjustment - ONLY scrollable container */}
-          {isLoadingTemplates ? (
-            <div className="w-full bg-white rounded-[0.8vw] border border-gray-200 p-[4vw] mt-[0.5vw] flex flex-col items-center justify-center text-center">
-              <div className="animate-spin rounded-full h-[2.4vw] w-[2.4vw] border-[3px] border-gray-200 border-t-[#ea543a] mb-[0.9vw]" />
-              <h3 className="text-[0.95vw] font-semibold text-gray-900">Loading templates...</h3>
-              <p className="text-[0.74vw] text-gray-500 mt-[0.2vw]">Fetching published templates from the library</p>
+          {isLoadingTemplates && filteredTemplates.length === 0 ? (
+            <div className="flex-1 overflow-y-auto custom-scrollbar pr-[0.4vw] pb-[1vw]">
+              <div className="grid gap-[1vw] grid-cols-[repeat(auto-fill,minmax(14.5vw,1fr))]">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="w-full bg-white rounded-[0.8vw] border border-gray-200/90 p-[0.6vw] flex flex-col animate-pulse"
+                  >
+                    <div className="w-full aspect-[4/3.1] rounded-[0.6vw] bg-gray-200" />
+                    <div className="h-[0.9vw] w-3/4 bg-gray-200 rounded mt-[0.65vw]" />
+                    <div className="h-[0.7vw] w-1/2 bg-gray-100 rounded mt-[0.35vw]" />
+                  </div>
+                ))}
+              </div>
             </div>
           ) : filteredTemplates.length === 0 ? (
             <div className="w-full bg-white rounded-[0.8vw] border border-gray-200 p-[3vw] mt-[0.5vw] flex flex-col items-center justify-center text-center">

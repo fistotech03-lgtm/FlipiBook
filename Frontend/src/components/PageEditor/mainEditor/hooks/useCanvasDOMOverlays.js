@@ -320,7 +320,17 @@ export const useCanvasDOMOverlays = ({ activePageIndex = 0 }) => {
           }
         });
 
-        // ONLY copy transform to the overlay, NOT to the clip/mask shapes (which use userSpaceOnUse coordinate system)
+        // ONLY copy transform to the overlay, NOT to the clip/mask shapes (which use userSpaceOnUse coordinate system).
+        // Heal shapes saved while the resize code still copied it onto the clip/mask shape.
+        if (refShape) {
+          if (refShape.hasAttribute('transform')) refShape.removeAttribute('transform');
+          if (refShape.style && (refShape.style.transform || refShape.style.translate || refShape.style.scale || refShape.style.rotate)) {
+            refShape.style.transform = '';
+            refShape.style.translate = '';
+            refShape.style.scale = '';
+            refShape.style.rotate = '';
+          }
+        }
         const transformAttr = el.getAttribute('transform');
         if (transformAttr !== null) overlay.setAttribute('transform', transformAttr);
         else overlay.removeAttribute('transform');
@@ -438,7 +448,82 @@ export const useCanvasDOMOverlays = ({ activePageIndex = 0 }) => {
     };
 
     const interval = setInterval(syncOverlays, 100);
-    return () => clearInterval(interval);
+
+    // Live geometry sync: the 100ms poll above let a shape's separate stroke overlay trail behind
+    // the shape while dragging / resizing (fill and stroke visibly split). Mirror position and
+    // geometry onto the overlay as soon as the shape changes — MutationObserver callbacks run
+    // before the next paint, so both always render in the same frame.
+    const GEOMETRY_ATTRS = ['x', 'y', 'width', 'height', 'd', 'cx', 'cy', 'r', 'rx', 'ry', 'points'];
+    const mirrorToOverlay = (el) => {
+      if (!el || !el.id || !el.hasAttribute?.('data-stroke-position')) return;
+      const parent = el.parentNode;
+      if (!parent) return;
+      let overlay = null;
+      try { overlay = parent.querySelector(`:scope > .svg-shape-stroke-overlay[data-target="${CSS.escape(el.id)}"]`); } catch { overlay = null; }
+      if (!overlay) return;
+      const svg = el.ownerSVGElement;
+      const safeId = el.id.replace(/[^a-zA-Z0-9-_]/g, '_');
+      const pos = el.getAttribute('data-stroke-position') || 'Inside';
+      const refShape = svg
+        ? (pos === 'Inside'
+          ? svg.querySelector(`clipPath[id="clip-shape-${safeId}"]`)?.firstChild
+          : svg.querySelector(`mask[id="mask-shape-${safeId}"]`)?.lastChild)
+        : null;
+      GEOMETRY_ATTRS.forEach((attr) => {
+        const val = el.getAttribute(attr);
+        if (val !== null) {
+          if (overlay.getAttribute(attr) !== val) overlay.setAttribute(attr, val);
+          if (refShape && refShape.getAttribute(attr) !== val) refShape.setAttribute(attr, val);
+        } else {
+          overlay.removeAttribute(attr);
+          if (refShape) refShape.removeAttribute(attr);
+        }
+      });
+      // Transform goes on the overlay only (mask / clip shapes live in the overlay's user space).
+      // Clear any transform left on the clip / mask shape, or it is applied twice and the stroke
+      // gets clipped away.
+      if (refShape) {
+        if (refShape.hasAttribute('transform')) refShape.removeAttribute('transform');
+        if (refShape.style) {
+          refShape.style.transform = '';
+          refShape.style.translate = '';
+          refShape.style.scale = '';
+          refShape.style.rotate = '';
+        }
+      }
+      const t = el.getAttribute('transform');
+      if (t !== null) { if (overlay.getAttribute('transform') !== t) overlay.setAttribute('transform', t); }
+      else overlay.removeAttribute('transform');
+      overlay.style.transform = el.style.transform;
+      overlay.style.translate = el.style.translate;
+      overlay.style.scale = el.style.scale;
+      overlay.style.rotate = el.style.rotate;
+    };
+
+    let geomObserver = null;
+    const container = document.querySelector(`.page-svg-container[data-page-index="${activePageIndex}"]`);
+    if (container && typeof MutationObserver !== 'undefined') {
+      geomObserver = new MutationObserver((mutations) => {
+        const seen = new Set();
+        for (const m of mutations) {
+          const el = m.target;
+          if (el.nodeType !== 1 || seen.has(el)) continue;
+          seen.add(el);
+          if (el.classList?.contains('svg-shape-stroke-overlay')) continue; // our own writes
+          mirrorToOverlay(el);
+        }
+      });
+      geomObserver.observe(container, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['transform', 'style', ...GEOMETRY_ATTRS],
+      });
+    }
+
+    return () => {
+      clearInterval(interval);
+      if (geomObserver) geomObserver.disconnect();
+    };
   }, [activePageIndex]);
 };
 

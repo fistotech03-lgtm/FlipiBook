@@ -373,8 +373,11 @@ const uploadAsset = async (req, res) => {
       }
     }
 
-    // Generate unique filename
-    const fileExt = path.extname(file.originalname);
+    // Generate unique filename (preserve .svg if mimetype is SVG even if client sent fallback .png/.jpg)
+    let fileExt = path.extname(file.originalname);
+    if (file.mimetype === 'image/svg+xml') {
+      fileExt = '.svg';
+    }
     const file_v_id = generateId(16);
     const uniqueFilename = `${file_v_id}${fileExt}`;
     const destinationPath = path.join(targetDir, uniqueFilename);

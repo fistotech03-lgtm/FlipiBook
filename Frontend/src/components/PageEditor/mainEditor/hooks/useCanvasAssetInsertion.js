@@ -129,7 +129,16 @@ export const useCanvasAssetInsertion = ({
               try {
                 const res = await fetch(sourceBlobUrl);
                 const blob = await res.blob();
-                const ext = dataType === 'gif' ? '.gif' : (blob.type?.includes('png') ? '.png' : '.jpg');
+                const ext =
+                  dataType === 'gif'
+                    ? '.gif'
+                    : blob.type?.includes('svg')
+                      ? '.svg'
+                      : blob.type?.includes('webp')
+                        ? '.webp'
+                        : blob.type?.includes('png')
+                          ? '.png'
+                          : '.jpg';
                 uploadFile = new File([blob], `asset_${Date.now()}${ext}`, { type: blob.type || 'image/png' });
               } catch (fetchErr) {
                 console.warn('[useCanvasAssetInsertion] Failed to fetch source blob:', fetchErr);

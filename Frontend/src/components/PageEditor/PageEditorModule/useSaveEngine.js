@@ -710,11 +710,13 @@ export const useSaveEngine = ({
                 fileExt = ".gif";
               } else {
                 fileExt =
-                  mimeType.includes("jpeg") || mimeType.includes("jpg")
-                    ? ".jpg"
-                    : mimeType.includes("webp")
-                      ? ".webp"
-                      : ".png";
+                  mimeType.includes("svg")
+                    ? ".svg"
+                    : mimeType.includes("jpeg") || mimeType.includes("jpg")
+                      ? ".jpg"
+                      : mimeType.includes("webp")
+                        ? ".webp"
+                        : ".png";
               }
 
               const formData = new FormData();
@@ -1393,11 +1395,24 @@ export const useSaveEngine = ({
           window.__skipCanvasUpdateForPage = activePageIndex;
         }
         setPages((prevPages) => {
-          if (!prevPages || prevPages.length === 0) return pagesToSave;
+          const resolveLiveHtml = (htmlStr) => {
+            if (!htmlStr || typeof htmlStr !== "string" || !projectBaseUrl) return htmlStr;
+            let live = htmlStr;
+            if (live.includes("../assets/")) {
+              live = live.split("../assets/").join(`${projectBaseUrl}assets/`);
+            }
+            if (live.includes("./assets/")) {
+              live = live.split("./assets/").join(`${projectBaseUrl}assets/`);
+            }
+            return live;
+          };
+          if (!prevPages || prevPages.length === 0) {
+            return pagesToSave.map((p) => ({ ...p, html: resolveLiveHtml(p.html) }));
+          }
           const backendPages = lastRes?.data?.pages || [];
           return prevPages.map((page, idx) => {
             const bPage = backendPages[idx];
-            const savedHtml = pagesToSave[idx]?.html;
+            const savedHtml = resolveLiveHtml(pagesToSave[idx]?.html);
             return {
               ...page,
               ...(savedHtml ? { html: savedHtml } : {}),

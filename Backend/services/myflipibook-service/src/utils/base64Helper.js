@@ -1,7 +1,58 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const { execFileSync } = require('child_process');
 const { getStorageRoot } = require('./storageHelper');
+
+let cachedCwebpPath = undefined;
+function getCwebpPath() {
+  if (cachedCwebpPath !== undefined) return cachedCwebpPath;
+  const candidates = ['/opt/homebrew/bin/cwebp', '/usr/local/bin/cwebp', '/usr/bin/cwebp', 'cwebp'];
+  for (const bin of candidates) {
+    try {
+      execFileSync(bin, ['-version'], { stdio: 'ignore' });
+      cachedCwebpPath = bin;
+      return bin;
+    } catch (_) {}
+  }
+  cachedCwebpPath = null;
+  return null;
+}
+
+/**
+ * Compresses raster PNG/JPG buffers (>30 KB) into visually lossless WebP using cwebp.
+ * Falls back safely to the original buffer if cwebp is not available or output is larger.
+ */
+function compressRasterToWebP(buffer, ext) {
+  const lowerExt = String(ext || '').toLowerCase();
+  if (!['png', 'jpg', 'jpeg'].includes(lowerExt) || !buffer || buffer.length < 30 * 1024) {
+    return { buffer, ext: lowerExt };
+  }
+  const cwebp = getCwebpPath();
+  if (!cwebp) {
+    return { buffer, ext: lowerExt };
+  }
+  const tmpId = crypto.randomBytes(6).toString('hex');
+  const tmpIn = path.join(os.tmpdir(), `flipi_in_${tmpId}.${lowerExt}`);
+  const tmpOut = path.join(os.tmpdir(), `flipi_out_${tmpId}.webp`);
+  try {
+    fs.writeFileSync(tmpIn, buffer);
+    execFileSync(cwebp, ['-q', '82', '-mt', '-quiet', tmpIn, '-o', tmpOut], { timeout: 15000 });
+    if (fs.existsSync(tmpOut)) {
+      const webpBuf = fs.readFileSync(tmpOut);
+      if (webpBuf.length > 0 && webpBuf.length < buffer.length) {
+        return { buffer: webpBuf, ext: 'webp' };
+      }
+    }
+  } catch (_) {
+    // Fallback to original buffer
+  } finally {
+    try { if (fs.existsSync(tmpIn)) fs.unlinkSync(tmpIn); } catch (_) {}
+    try { if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut); } catch (_) {}
+  }
+  return { buffer, ext: lowerExt };
+}
 
 /**
  * Detects any gallery asset URLs used in page SVG/HTML or interactions,
@@ -245,18 +296,22 @@ const processAndSaveBase64Assets = ({
     if (normalizedExt.includes('+')) normalizedExt = normalizedExt.split('+')[0];
 
     const contentHash = crypto.createHash('md5').update(base64Data).digest('hex').slice(0, 16);
-    const assetFileName = `asset_${contentHash}.${normalizedExt}`;
-    const relativePath = `../assets/${subfolder}/${assetFileName}`;
 
     try {
-      const buffer = Buffer.from(base64Data, 'base64');
+      const rawBuffer = Buffer.from(base64Data, 'base64');
+      const { buffer, ext: finalExt } =
+        subfolder === 'Image' ? compressRasterToWebP(rawBuffer, normalizedExt) : { buffer: rawBuffer, ext: normalizedExt };
+      const assetFileName = `asset_${contentHash}.${finalExt}`;
+      const relativePath = `../assets/${subfolder}/${assetFileName}`;
       const targetDir = path.join(wsBookDir, 'assets', subfolder);
       if (!fs.existsSync(targetDir)) {
         fs.mkdirSync(targetDir, { recursive: true });
       }
 
       const filePath = path.join(targetDir, assetFileName);
-      fs.writeFileSync(filePath, buffer);
+      if (!fs.existsSync(filePath)) {
+        fs.writeFileSync(filePath, buffer);
+      }
 
       newFlipbookAssets.push({
         book_v_id: flipbook_v_id,

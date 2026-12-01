@@ -428,7 +428,7 @@ const uploadAsset = async (req, res) => {
       });
       if (!assetDoc) {
         assetDoc = new FlipbookAsset({
-          userObjectID: dbDoc?.userObjectID || userObjectID || new mongoose.Types.ObjectId(),
+          userObjectID: dbDoc?.userObjectID || req.user?.userObjectID || req.user?._id || new mongoose.Types.ObjectId(),
           userID: userFolder || 'default',
           book_v_id: bookVId,
           flipbookName: safeFlipbookName,

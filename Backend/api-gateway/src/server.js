@@ -254,54 +254,11 @@ const staticConfig = {
   }
 };
 
-// Mount storage, uploads, and page-editor template static directories
+// Mount storage and uploads static directories
 app.use('/storage', storageStaticMiddleware);
 app.use('/storage', express.static(storageRoot, staticConfig));
 app.use('/uploads', storageStaticMiddleware);
 app.use('/uploads', express.static(storageRoot, staticConfig));
-
-const templateAssetsRoot = path.resolve(__dirname, '../../services/page-editor-service/src/assets');
-app.use('/assets', express.static(templateAssetsRoot, staticConfig));
-
-// List built-in SVG template books from page-editor-service assets
-app.get('/api/templates/books', async (req, res) => {
-  try {
-    const templatesDir = path.join(templateAssetsRoot, 'Templates');
-    if (!fs.existsSync(templatesDir)) {
-      return res.json({ success: true, books: [] });
-    }
-
-    const entries = await fs.promises.readdir(templatesDir, { withFileTypes: true });
-    const bookFolders = entries.filter(e => e.isDirectory());
-
-    const books = await Promise.all(
-      bookFolders.map(async (folder) => {
-        const folderPath = path.join(templatesDir, folder.name);
-        const files = await fs.promises.readdir(folderPath);
-        const svgFiles = files
-          .filter(f => f.toLowerCase().endsWith('.svg'))
-          .sort((a, b) => (parseInt(a.replace(/\D/g, ''), 10) || 0) - (parseInt(b.replace(/\D/g, ''), 10) || 0));
-
-        const pages = svgFiles.map(f => `/assets/Templates/${folder.name}/${f}`);
-        return {
-          id: folder.name.toLowerCase(),
-          folder: folder.name,
-          title: folder.name === 'Interior_Book' ? 'Corporate Modern' : folder.name === 'Mobile_Book' ? 'Mobile App & Tech Showcase' : folder.name.replace(/_/g, ' '),
-          category: folder.name === 'Interior_Book' ? 'Industrial' : 'Product Catalog',
-          pagesCount: svgFiles.length,
-          thumbnail: pages.length > 0 ? pages[0] : '',
-          pages,
-          isMultiPageBook: svgFiles.length > 1
-        };
-      })
-    );
-
-    res.json({ success: true, books });
-  } catch (error) {
-    console.error('Error fetching template books:', error);
-    res.status(500).json({ success: false, message: 'Failed to read template books', error: error.message });
-  }
-});
 
 // Return 404 JSON for unmatched /storage or /uploads paths
 app.use(['/storage', '/uploads'], (req, res) => {
@@ -543,6 +500,14 @@ app.use('/api/presets', createServiceProxy({
   serviceName: 'threed-editor-service',
   unavailableMessage: '3D Editor Service unavailable. Please ensure threed-editor-service is running.',
   timeout: 300000
+}));
+
+// Proxy template API requests to page-editor-service (backed by MongoDB `templates` collection + storage/templates)
+app.use('/api/templates', createServiceProxy({
+  target: `${PAGE_EDITOR_SERVICE_URL}/api/templates`,
+  serviceName: 'page-editor-service',
+  unavailableMessage: 'Template Service unavailable. Please ensure page-editor-service is running.',
+  timeout: 60000
 }));
 
 app.use('/hdri', createProxyMiddleware({

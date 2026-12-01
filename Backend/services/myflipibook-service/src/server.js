@@ -127,8 +127,16 @@ const storageStaticMiddleware = async (req, res, next) => {
   // Fallback for flipbook assets where relative navigation (e.g. ../assets/) skipped the book folder
   const assetMatch = relPath.match(/assets[/\\](Image|video|gif|audio|3D_Model|download)[/\\]([^/\\]+)$/i);
   if (assetMatch) {
-    const assetSub = assetMatch[1];
     const assetFile = assetMatch[2];
+    const cacheKey = assetFile.toLowerCase();
+    if (!global.__flipiAssetFallbackCache) {
+      global.__flipiAssetFallbackCache = new Map();
+    }
+    const cachedPath = global.__flipiAssetFallbackCache.get(cacheKey);
+    if (cachedPath && fs.existsSync(cachedPath)) {
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+      return res.sendFile(cachedPath);
+    }
     try {
       const topDirs = fs.readdirSync(storageRoot);
       for (const d of topDirs) {
@@ -140,7 +148,7 @@ const storageStaticMiddleware = async (req, res, next) => {
               const entries = fs.readdirSync(dir, { withFileTypes: true });
               for (const ent of entries) {
                 const full = path.join(dir, ent.name);
-                if (ent.isFile() && ent.name.toLowerCase() === assetFile.toLowerCase()) {
+                if (ent.isFile() && ent.name.toLowerCase() === cacheKey) {
                   return full;
                 }
                 if (ent.isDirectory()) {
@@ -152,7 +160,15 @@ const storageStaticMiddleware = async (req, res, next) => {
             return null;
           };
           const found = scanForFile(userFlipbooksDir);
-          if (found) return res.sendFile(found);
+          if (found) {
+            if (global.__flipiAssetFallbackCache.size >= 2000) {
+              const firstKey = global.__flipiAssetFallbackCache.keys().next().value;
+              if (firstKey) global.__flipiAssetFallbackCache.delete(firstKey);
+            }
+            global.__flipiAssetFallbackCache.set(cacheKey, found);
+            res.setHeader('Cache-Control', 'public, max-age=604800');
+            return res.sendFile(found);
+          }
         }
       }
     } catch (e) {}
@@ -161,10 +177,16 @@ const storageStaticMiddleware = async (req, res, next) => {
   next();
 };
 
+const staticCacheOptions = {
+  maxAge: '7d',
+  etag: true,
+  lastModified: true,
+};
+
 app.use('/storage', storageStaticMiddleware);
-app.use('/storage', express.static(getStorageRoot()));
+app.use('/storage', express.static(getStorageRoot(), staticCacheOptions));
 app.use('/uploads', storageStaticMiddleware);
-app.use('/uploads', express.static(getStorageRoot()));
+app.use('/uploads', express.static(getStorageRoot(), staticCacheOptions));
 
 // Service routes (Both /api/myflipibook and /api/flipbook, plus root fallback for full compatibility)
 app.use('/api/analytics', analyticsRoutes);

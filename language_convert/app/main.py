@@ -1,6 +1,8 @@
 import asyncio
 import threading
 import time
+import uuid
+from collections import OrderedDict
 from fastapi import FastAPI, HTTPException  # type: ignore
 from fastapi.middleware.cors import CORSMiddleware  # type: ignore
 from app.config import settings
@@ -10,6 +12,7 @@ from app.schemas import (
     TranslationResponse,
     FlipbookPageTranslationRequest,
     FlipbookPageTranslationResponse,
+    FlipbookBookTranslationRequest,
     LanguagesListResponse,
     LanguageItem,
 )
@@ -34,6 +37,9 @@ app.add_middleware(
 engine = IndicTransEngine.get_instance()
 svg_translator = SvgPageTranslator(engine)
 _infer_semaphore = asyncio.Semaphore(max(1, settings.MAX_CONCURRENT_INFERENCE))
+_book_jobs: "OrderedDict[str, dict]" = OrderedDict()
+_book_jobs_lock = threading.Lock()
+_MAX_BOOK_JOBS = 150
 
 
 @app.on_event("startup")
@@ -166,6 +172,106 @@ async def translate_flipbook_page(req: FlipbookPageTranslationRequest):
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Page translation failed: {str(e)}")
+
+
+async def _run_book_translation_job(job_id: str, pages_payload: list, src_lang: str, tgt_lang: str):
+    try:
+        try:
+            await asyncio.wait_for(_infer_semaphore.acquire(), timeout=settings.MAX_QUEUE_WAIT_SEC)
+        except asyncio.TimeoutError:
+            with _book_jobs_lock:
+                if job_id in _book_jobs:
+                    _book_jobs[job_id].update({"status": "failed", "error": "AI Translator is busy. Please try again in a moment."})
+            return
+
+        def _on_progress(phase: str, percent: int, pages_done: int, pages_total: int, unique_segments: int):
+            with _book_jobs_lock:
+                job = _book_jobs.get(job_id)
+                if job:
+                    job["phase"] = phase
+                    job["percent"] = max(job.get("percent", 0), percent)
+                    job["pages_done"] = pages_done
+                    job["pages_total"] = pages_total
+                    job["unique_segments"] = unique_segments
+
+        try:
+            reconstructed, timings = await asyncio.to_thread(
+                svg_translator.translate_book_pages,
+                pages_payload,
+                src_lang,
+                tgt_lang,
+                _on_progress,
+            )
+            with _book_jobs_lock:
+                if job_id in _book_jobs:
+                    _book_jobs[job_id].update({
+                        "status": "completed",
+                        "phase": "completed",
+                        "percent": 100,
+                        "pages_done": len(reconstructed),
+                        "pages_total": len(reconstructed),
+                        "pages": reconstructed,
+                        "timings": timings,
+                    })
+        finally:
+            _infer_semaphore.release()
+    except Exception as exc:
+        with _book_jobs_lock:
+            if job_id in _book_jobs:
+                _book_jobs[job_id].update({
+                    "status": "failed",
+                    "error": f"Book translation failed: {str(exc)}",
+                })
+
+
+@app.post("/translate/book/start", status_code=202)
+async def start_book_translation(req: FlipbookBookTranslationRequest):
+    src_lang = resolve_language_code(req.src_lang)
+    tgt_lang = resolve_language_code(req.tgt_lang)
+
+    if not src_lang or not tgt_lang:
+        raise HTTPException(status_code=400, detail="Invalid source or target language code provided.")
+    if src_lang != "eng_Latn" or tgt_lang == "eng_Latn":
+        raise HTTPException(
+            status_code=400,
+            detail="Only English ('eng_Latn') to Indian languages translation is supported."
+        )
+    if not req.pages:
+        raise HTTPException(status_code=400, detail="No pages provided for translation.")
+
+    job_id = f"pybook_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}"
+    pages_payload = [{"pageNumber": p.pageNumber, "svg_content": p.svg_content} for p in req.pages]
+
+    with _book_jobs_lock:
+        while len(_book_jobs) >= _MAX_BOOK_JOBS:
+            _book_jobs.popitem(last=False)
+        _book_jobs[job_id] = {
+            "job_id": job_id,
+            "status": "in_progress",
+            "phase": "queued",
+            "percent": 1,
+            "pages_done": 0,
+            "pages_total": len(pages_payload),
+            "unique_segments": 0,
+            "pages": None,
+            "timings": None,
+            "error": None,
+        }
+
+    asyncio.create_task(_run_book_translation_job(job_id, pages_payload, src_lang, tgt_lang))
+    return {"success": True, "job_id": job_id, "pages_total": len(pages_payload)}
+
+
+@app.get("/translate/book/status/{job_id}")
+async def get_book_translation_status(job_id: str):
+    with _book_jobs_lock:
+        job = _book_jobs.get(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Book translation job not found")
+        snapshot = dict(job)
+        if snapshot.get("status") in ("completed", "failed"):
+            _book_jobs.pop(job_id, None)
+    return snapshot
 
 if __name__ == "__main__":
     import uvicorn  # type: ignore

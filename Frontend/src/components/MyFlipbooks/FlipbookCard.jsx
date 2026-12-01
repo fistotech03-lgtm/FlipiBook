@@ -577,12 +577,12 @@ function FlipbookCard({
 
   return (
     <div className="flex items-center group w-full" data-card-item="true">
-      {/* Checkbox Outside Card - Visible When Selection Mode Active */}
+      {/* Checkbox Outside Card - Visible Only When This Card Is Selected */}
       <div
         className={`transition-all duration-200 ease-in-out cursor-pointer flex items-center justify-center overflow-hidden flex-shrink-0 ${
-          selectionList.length > 0
+          isSelected
             ? "w-[1.6vw] opacity-100 mr-[0.75vw]"
-            : "w-0 opacity-0 mr-0"
+            : "w-0 opacity-0 mr-0 pointer-events-none"
         }`}
         onClick={(e) => {
           e.stopPropagation();
@@ -606,17 +606,8 @@ function FlipbookCard({
       <div
         onClick={(e) => {
           if (isBookEditing) return;
-          if (selectionList && selectionList.length > 0) {
-            e.stopPropagation();
-            onToggleSelect?.(bookKey);
-          }
-        }}
-        onDoubleClick={(e) => {
-          if (isBookEditing) return;
           e.stopPropagation();
-          if (!selectionList || selectionList.length === 0) {
-            onToggleSelect?.(bookKey);
-          }
+          onToggleSelect?.(bookKey);
         }}
         className={`flex-1 bg-white rounded-[0.9vw] p-[0.9vw] flex gap-[1.2vw] items-center border transition-all relative cursor-pointer select-none ${
           isSelected
@@ -813,7 +804,7 @@ function FlipbookCard({
             </div>
           ) : (
             /* Standard & Favorites Actions */
-            <div className="w-full flex items-center justify-between pt-[0.2vw]">
+            <div className={`w-full pt-[0.2vw] ${(!isFavorites && !book.isOtherUserBook) ? 'grid grid-cols-[1fr_1fr_1.15fr_1fr_1.35fr_auto] items-center gap-[0.5vw]' : 'flex items-center justify-between'}`}>
               {/* View Book */}
               <button
                 type="button"
@@ -822,7 +813,7 @@ function FlipbookCard({
                   handleView();
                 }}
                 onDoubleClick={(e) => e.stopPropagation()}
-                className="flex items-center cursor-pointer text-[0.75vw] font-medium text-blue-600 hover:text-blue-700 transition-colors whitespace-nowrap shrink-0"
+                className="flex items-center justify-self-start cursor-pointer text-[0.75vw] font-medium text-blue-600 hover:text-blue-700 transition-colors whitespace-nowrap shrink-0"
               >
                 <span>View Book</span>
               </button>
@@ -863,6 +854,7 @@ function FlipbookCard({
                             {!isFavorites && !book.isOtherUserBook && (
                                 <button
                                     type="button"
+                                    onClick={(e) => e.stopPropagation()}
                                     onDoubleClick={(e) => e.stopPropagation()}
                                     className="flex items-center gap-[0.35vw] cursor-pointer text-[0.75vw] font-medium text-gray-600 hover:text-gray-900 transition-colors whitespace-nowrap shrink-0"
                                 >
@@ -871,20 +863,24 @@ function FlipbookCard({
                                 </button>
                             )}
 
-                            {/* Language Translation - Minimalistic Orange AI Action (Only for English non-PDF books) */}
-                            {!isFavorites && !book.isOtherUserBook && !isPdfBook && isEnglishBook && (
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        openTranslateModal(book);
-                                    }}
-                                    onDoubleClick={(e) => e.stopPropagation()}
-                                    className="group flex items-center gap-[0.35vw] cursor-pointer text-[0.75vw] font-semibold text-[#ea543a] hover:text-[#d63e22] transition-colors whitespace-nowrap shrink-0"
-                                >
-                                    <Languages size="0.85vw" className="text-[#ff6b35] shrink-0 transition-transform duration-200 group-hover:scale-110" />
-                                    <span>Language Translation</span>
-                                </button>
+                            {/* Language Translation - Minimalistic Orange AI Action (Only for English non-PDF books; empty cell keeps columns aligned) */}
+                            {!isFavorites && !book.isOtherUserBook && (
+                                !isPdfBook && isEnglishBook ? (
+                                    <button
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            openTranslateModal(book);
+                                        }}
+                                        onDoubleClick={(e) => e.stopPropagation()}
+                                        className="group flex items-center justify-self-start gap-[0.35vw] cursor-pointer text-[0.75vw] font-semibold text-[#ea543a] hover:text-[#d63e22] transition-colors whitespace-nowrap shrink-0"
+                                    >
+                                        <Languages size="0.85vw" className="text-[#ff6b35] shrink-0 transition-transform duration-200 group-hover:scale-110" />
+                                        <span>Language Translation</span>
+                                    </button>
+                                ) : (
+                                    <div aria-hidden="true" />
+                                )
                             )}
 
                             {/* More Menu Trigger */}

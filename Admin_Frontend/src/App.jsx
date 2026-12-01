@@ -11,6 +11,8 @@ import ManagementPage from './pages/Management/ManagementPage';
 import AdminRoleAccessPage from './pages/Management/AdminRoleAccess/AdminRoleAccessPage';
 import AdminUserPage from './pages/Management/AdminUserManagement/AdminUserPage';
 import ThreeDAssetsPage from './pages/ThreeDAssetsPage';
+import ForumModerationPage from './pages/ForumModerationPage';
+import TicketsModerationPage from './pages/TicketsModerationPage';
 import AdminLoginPage from './pages/AdminLoginPage';
 
 function ProtectedLayout() {
@@ -46,6 +48,8 @@ function ProtectedLayout() {
           <Route path="/management/role-access" element={<AdminRoleAccessPage />} />
           <Route path="/management/users" element={<AdminUserPage />} />
           <Route path="/3d-editor-assets" element={<ThreeDAssetsPage />} />
+          <Route path="/forum" element={<ForumModerationPage />} />
+          <Route path="/tickets" element={<TicketsModerationPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

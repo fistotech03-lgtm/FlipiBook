@@ -24,6 +24,8 @@ export default function AdminSidebar() {
   const canView3DAssets = isSuperAdmin || permissions?.threed_editor_assets !== false;
   const canViewUsers = isSuperAdmin || permissions?.user_management !== false;
   const canViewTemplates = isSuperAdmin || permissions?.template_management !== false;
+  const canViewForum = isSuperAdmin || permissions?.forum_moderation !== false;
+  const canViewTickets = isSuperAdmin || permissions?.support_tickets !== false;
   // Sub-permissions for Management modules
   const canViewRoleAccess = isSuperAdmin || permissions?.management_role_access !== false;
   const canViewManagementUsers = isSuperAdmin || permissions?.management_user !== false;
@@ -134,6 +136,52 @@ export default function AdminSidebar() {
                 </svg>
               </span>
               <span>Template Management</span>
+            </NavLink>
+          )}
+
+          {/* Forum & Feedback */}
+          {canViewForum && (
+            <NavLink
+              to="/forum"
+              className={({ isActive }) =>
+                `w-full flex items-center gap-[0.85vw] px-[0.95vw] py-[0.7vw] rounded-[0.55vw] text-[0.88vw] font-medium transition cursor-pointer ${isActive
+                  ? 'bg-[#374151]/70 text-white shadow-xs'
+                  : 'text-[#9ca3af] hover:text-white hover:bg-[#1e2636]'
+                }`
+              }
+            >
+              <span className="text-gray-400 group-hover:text-white">
+                <svg className="w-[1.1vw] h-[1.1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                </svg>
+              </span>
+              <span>Forum &amp; Feedback</span>
+            </NavLink>
+          )}
+
+          {/* Support Tickets */}
+          {canViewTickets && (
+            <NavLink
+              to="/tickets"
+              className={({ isActive }) =>
+                `w-full flex items-center gap-[0.85vw] px-[0.95vw] py-[0.7vw] rounded-[0.55vw] text-[0.88vw] font-medium transition cursor-pointer ${isActive
+                  ? 'bg-[#374151]/70 text-white shadow-xs'
+                  : 'text-[#9ca3af] hover:text-white hover:bg-[#1e2636]'
+                }`
+              }
+            >
+              <span className="text-gray-400 group-hover:text-white">
+                <svg className="w-[1.1vw] h-[1.1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <circle cx="12" cy="12" r="4"></circle>
+                  <line x1="4.93" y1="4.93" x2="9.17" y2="9.17"></line>
+                  <line x1="14.83" y1="14.83" x2="19.07" y2="19.07"></line>
+                  <line x1="14.83" y1="9.17" x2="19.07" y2="4.93"></line>
+                  <line x1="14.83" y1="9.17" x2="18.36" y2="5.64"></line>
+                  <line x1="4.93" y1="19.07" x2="9.17" y2="14.83"></line>
+                </svg>
+              </span>
+              <span>Support Tickets</span>
             </NavLink>
           )}
 

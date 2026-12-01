@@ -447,7 +447,7 @@ const MainEditor = ({
   // truth meanwhile, and every pending page is flushed SYNCHRONOUSLY (flushSync) before anything
   // can read stale page state: at the start of any pointerdown / keydown / drop / paste /
   // contextmenu (capture phase, before React handlers run), before undo/redo and save, on tab hide.
-  // Kill switch: localStorage.editorDeferSave = '0' restores immediate serialization.
+  // Disabled by default (see saveModifiedPageHtml); opt in with localStorage.editorDeferSave = '1'.
   const commitPageHtmlRef = useRef(null);
   const pendingPageSavesRef = useRef(new Map()); // pageIndex -> { svg, layers }
   const pendingTimerRef = useRef({ trailing: null, maxWait: null });
@@ -475,8 +475,11 @@ const MainEditor = ({
   };
 
   const saveModifiedPageHtml = (targetPageIndex, targetSvg, explicitLayers = null) => {
-    let deferEnabled = true;
-    try { deferEnabled = window.localStorage?.getItem('editorDeferSave') !== '0'; } catch { /* ignore */ }
+    // OFF by default: deferring let code that reads page state right after an edit see the
+    // pre-edit markup and write it back (lost typed text). Opt in for testing only:
+    // localStorage.editorDeferSave = '1'
+    let deferEnabled = false;
+    try { deferEnabled = window.localStorage?.getItem('editorDeferSave') === '1'; } catch { /* ignore */ }
     if (!deferEnabled || !targetSvg) {
       commitPageHtmlRef.current?.(targetPageIndex, targetSvg, explicitLayers);
       return;

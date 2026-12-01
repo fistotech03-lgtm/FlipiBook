@@ -8,6 +8,7 @@ const cookieParser = require('cookie-parser');
 const connectDB = require('./config/db');
 const { getStorageRoot } = require('./utils/storageHelper');
 const pageEditorRoutes = require('./routes/pageEditorRoutes');
+const templateRoutes = require('./routes/templateRoutes');
 
 const app = express();
 app.set('trust proxy', true);
@@ -51,17 +52,19 @@ app.use(express.json({ limit: '100mb' }));
 app.use(express.urlencoded({ extended: true, limit: '100mb' }));
 
 // Static file serving for storage/assets (and legacy /uploads)
-app.use('/storage', express.static(getStorageRoot()));
-app.use('/uploads', express.static(getStorageRoot()));
+const staticCacheOptions = { maxAge: '7d', etag: true, lastModified: true };
+app.use('/storage', express.static(getStorageRoot(), staticCacheOptions));
+app.use('/uploads', express.static(getStorageRoot(), staticCacheOptions));
 
 // Health check endpoint
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'UP', service: 'page-editor-service' });
 });
 
-// Service routes - support both /api/page-editor and /api/flipbook prefixes
+// Service routes - support both /api/page-editor, /api/flipbook, and /api/templates prefixes
 app.use('/api/page-editor', pageEditorRoutes);
 app.use('/api/flipbook', pageEditorRoutes);
+app.use('/api/templates', templateRoutes);
 
 // Fallback 404
 app.use((req, res) => {

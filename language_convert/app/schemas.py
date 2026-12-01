@@ -26,6 +26,15 @@ class FlipbookPageTranslationResponse(BaseModel):
     tgt_lang: str
     time_taken_ms: float
 
+class BookPageInput(BaseModel):
+    pageNumber: int
+    svg_content: str
+
+class FlipbookBookTranslationRequest(BaseModel):
+    pages: List[BookPageInput] = Field(..., description="All SVG pages of the flipbook")
+    src_lang: str = Field(default="eng_Latn")
+    tgt_lang: str = Field(default="tam_Taml")
+
 class LanguageItem(BaseModel):
     code: str
     name: str

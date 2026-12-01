@@ -49,9 +49,10 @@ export function TranslationProvider({ children }) {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [activeTask?.status]);
 
-  const startPolling = useCallback((jobId, newBookName) => {
+  const startPolling = useCallback((jobId, newBookName, knownNewBookId = null) => {
     if (!jobId) return;
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+    let consecutive404s = 0;
 
     pollIntervalRef.current = setInterval(async () => {
       try {
@@ -59,6 +60,7 @@ export function TranslationProvider({ children }) {
           credentials: 'include'
         });
         if (pollRes.ok) {
+          consecutive404s = 0;
           const pollData = await pollRes.json();
           if (pollData.success && pollData.job) {
             const updatedJob = pollData.job;
@@ -72,6 +74,8 @@ export function TranslationProvider({ children }) {
               pollIntervalRef.current = null;
               queryClient.invalidateQueries({ queryKey: ['flipbook-books'] });
               queryClient.invalidateQueries({ queryKey: ['flipbook-folders'] });
+              queryClient.refetchQueries({ queryKey: ['flipbook-books'], type: 'active' });
+              queryClient.refetchQueries({ queryKey: ['flipbook-folders'], type: 'active' });
               toast.success(`✓ "${newBookName || updatedJob.newBookName || 'Translated Book'}" is ready!`);
             } else if (updatedJob.status === 'failed') {
               clearInterval(pollIntervalRef.current);
@@ -80,9 +84,48 @@ export function TranslationProvider({ children }) {
             }
           }
         } else if (pollRes.status === 404) {
+          consecutive404s += 1;
+          if (consecutive404s < 3) return;
+
           clearInterval(pollIntervalRef.current);
           pollIntervalRef.current = null;
-          setActiveTask(null);
+
+          // Check if the translated book was already created (e.g. backend restarted after saving)
+          let recoveredBook = null;
+          if (knownNewBookId) {
+            try {
+              const checkRes = await fetch(
+                `${backendUrl}/api/myflipibook/getBook?v_id=${encodeURIComponent(knownNewBookId)}`,
+                { credentials: 'include' }
+              );
+              if (checkRes.ok) {
+                const checkData = await checkRes.json();
+                if (checkData?.book || checkData?.v_id || checkData?.data) {
+                  recoveredBook = checkData.book || checkData.data || checkData;
+                }
+              }
+            } catch (_) {}
+          }
+
+          if (recoveredBook) {
+            queryClient.invalidateQueries({ queryKey: ['flipbook-books'] });
+            queryClient.invalidateQueries({ queryKey: ['flipbook-folders'] });
+            queryClient.refetchQueries({ queryKey: ['flipbook-books'], type: 'active' });
+            setActiveTask(prev => ({
+              ...(prev || {}),
+              status: 'completed',
+              percent: 100,
+              current: prev?.total || 0,
+              newBook: recoveredBook
+            }));
+            toast.success(`✓ "${newBookName || 'Translated Book'}" is ready!`);
+          } else {
+            setActiveTask(prev => prev ? {
+              ...prev,
+              status: 'failed',
+              error: 'Translation status was lost. Please check your folder.'
+            } : null);
+          }
         }
       } catch (pollErr) {
         console.warn('[TranslationContext] Polling warning:', pollErr);
@@ -97,7 +140,7 @@ export function TranslationProvider({ children }) {
       activeTask?.jobId &&
       !pollIntervalRef.current
     ) {
-      startPolling(activeTask.jobId, activeTask.newBookName);
+      startPolling(activeTask.jobId, activeTask.newBookName, activeTask.newBookId);
     }
     return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
@@ -183,7 +226,7 @@ export function TranslationProvider({ children }) {
       setIsMinimized(false);
       toast.success(`Translation started into ${tgt_name}`);
 
-      startPolling(jobId, newBookName);
+      startPolling(jobId, newBookName, newBookId);
     } catch (err) {
       console.error('[TranslationContext] Error starting translation:', err);
       toast.error('Network error starting translation');

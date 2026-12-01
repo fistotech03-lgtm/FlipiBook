@@ -1,14 +1,40 @@
 import time
 import logging
 import os
+import queue
 import re
 import sqlite3
 import sys
 import threading
 import types
 from collections import OrderedDict
-from typing import List, Tuple, Optional, Dict
+from typing import List, Tuple, Optional, Dict, Callable
 from app.config import settings
+
+
+def _get_effective_cpu_count() -> int:
+    """Reads container cgroup CPU quota (v2/v1) so we don't oversubscribe threads."""
+    host_cpus = os.cpu_count() or 4
+    try:
+        # cgroup v2: /sys/fs/cgroup/cpu.max -> "<quota> <period>"
+        if os.path.exists("/sys/fs/cgroup/cpu.max"):
+            with open("/sys/fs/cgroup/cpu.max", "r") as f:
+                parts = f.read().strip().split()
+                if len(parts) == 2 and parts[0] != "max":
+                    quota, period = int(parts[0]), int(parts[1])
+                    if period > 0 and quota > 0:
+                        return max(1, min(host_cpus, quota // period or 1))
+        # cgroup v1
+        q_path = "/sys/fs/cgroup/cpu/cpu.cfs_quota_us"
+        p_path = "/sys/fs/cgroup/cpu/cpu.cfs_period_us"
+        if os.path.exists(q_path) and os.path.exists(p_path):
+            with open(q_path, "r") as fq, open(p_path, "r") as fp:
+                quota, period = int(fq.read().strip()), int(fp.read().strip())
+                if quota > 0 and period > 0:
+                    return max(1, min(host_cpus, quota // period or 1))
+    except Exception:
+        pass
+    return host_cpus
 
 # Backward compatibility shim for IndicTrans2 remote code referencing deprecated transformers.onnx
 if "transformers.onnx" not in sys.modules or "transformers.onnx.utils" not in sys.modules:
@@ -46,6 +72,7 @@ class IndicTransEngine:
     def __init__(self):
         self.models = {}
         self.tokenizers = {}
+        self.ct2_translators = {}
         self.processor = None
         self._cache: OrderedDict[Tuple[str, str, str], str] = OrderedDict()
         self._cache_lock = threading.Lock()
@@ -53,6 +80,7 @@ class IndicTransEngine:
         self._warmed_up = False
         self._max_cache_size = 10000
         self._db_conn: Optional[sqlite3.Connection] = None
+        self._db_write_queue: "queue.Queue[Tuple[str, str, List[Tuple[str, str]]]]" = queue.Queue(maxsize=512)
         self._init_disk_cache()
         self._init_processor()
 
@@ -78,25 +106,41 @@ class IndicTransEngine:
             )
             conn.commit()
             self._db_conn = conn
+            threading.Thread(target=self._disk_cache_writer_loop, daemon=True).start()
             logger.info(f"Persistent SQLite translation cache ready at {db_path}")
         except Exception as e:
             logger.warning(f"Persistent SQLite cache disabled: {e}")
             self._db_conn = None
+
+    def _disk_cache_writer_loop(self):
+        while True:
+            try:
+                src_lang, tgt_lang, pairs = self._db_write_queue.get()
+                if self._db_conn and pairs:
+                    self._db_conn.executemany(
+                        "INSERT OR REPLACE INTO translations (src_lang, tgt_lang, src_text, tgt_text) VALUES (?, ?, ?, ?)",
+                        [(src_lang, tgt_lang, s, t) for s, t in pairs],
+                    )
+                    self._db_conn.commit()
+            except Exception:
+                pass
 
     def _lookup_disk_cache(self, src_lang: str, tgt_lang: str, texts: List[str]) -> Dict[str, str]:
         if not self._db_conn or not texts:
             return {}
         found: Dict[str, str] = {}
         try:
-            with self._cache_lock:
-                cur = self._db_conn.cursor()
-                for t in texts:
-                    row = cur.execute(
-                        "SELECT tgt_text FROM translations WHERE src_lang = ? AND tgt_lang = ? AND src_text = ?",
-                        (src_lang, tgt_lang, t),
-                    ).fetchone()
-                    if row:
-                        found[t] = row[0]
+            cur = self._db_conn.cursor()
+            chunk_size = 200
+            for i in range(0, len(texts), chunk_size):
+                batch = texts[i : i + chunk_size]
+                placeholders = ",".join("?" for _ in batch)
+                rows = cur.execute(
+                    f"SELECT src_text, tgt_text FROM translations WHERE src_lang = ? AND tgt_lang = ? AND src_text IN ({placeholders})",
+                    [src_lang, tgt_lang, *batch],
+                ).fetchall()
+                for s_txt, t_txt in rows:
+                    found[s_txt] = t_txt
         except Exception:
             pass
         return found
@@ -105,12 +149,8 @@ class IndicTransEngine:
         if not self._db_conn or not pairs:
             return
         try:
-            self._db_conn.executemany(
-                "INSERT OR REPLACE INTO translations (src_lang, tgt_lang, src_text, tgt_text) VALUES (?, ?, ?, ?)",
-                [(src_lang, tgt_lang, s, t) for s, t in pairs],
-            )
-            self._db_conn.commit()
-        except Exception:
+            self._db_write_queue.put_nowait((src_lang, tgt_lang, pairs))
+        except queue.Full:
             pass
 
     @classmethod
@@ -156,9 +196,10 @@ class IndicTransEngine:
             import torch  # type: ignore
             from transformers import AutoModelForSeq2SeqLM, AutoTokenizer  # type: ignore
 
-            # Leave 1-2 host cores headroom on CPU containers to prevent OS/OpenMP contention stalls
-            cpu_cnt = os.cpu_count() or 4
-            torch.set_num_threads(max(1, min(6, cpu_cnt - 2 if cpu_cnt >= 6 else cpu_cnt)))
+            # Derive threads from cgroup quota so containers don't oversubscribe CPU cores
+            eff_cpus = _get_effective_cpu_count()
+            torch_threads = max(1, min(8, eff_cpus))
+            torch.set_num_threads(torch_threads)
             hf_token = settings.HF_TOKEN
             resolved_dtype = torch.float16 if settings.DEVICE == "cuda" else torch.float32
 
@@ -187,6 +228,30 @@ class IndicTransEngine:
             model.eval()
             self.models[direction] = model
             self.tokenizers[direction] = tokenizer
+
+            # Optional CTranslate2 INT8 (CPU) / FP16 (CUDA) accelerator
+            if settings.USE_CTRANSLATE2 and settings.DEVICE in ("cpu", "cuda"):
+                try:
+                    import ctranslate2  # type: ignore
+                    ct2_dir = os.path.join(settings.CTRANSLATE2_MODEL_DIR, direction)
+                    compute_type = "float16" if settings.DEVICE == "cuda" else "int8"
+                    if not os.path.exists(os.path.join(ct2_dir, "model.bin")):
+                        os.makedirs(ct2_dir, exist_ok=True)
+                        logger.info(f"Converting {model_name} to CTranslate2 ({compute_type}) at {ct2_dir}...")
+                        converter = ctranslate2.converters.TransformersConverter(model_name, low_cpu_mem_usage=True)
+                        converter.convert(ct2_dir, quantization=compute_type, force=True)
+                    translator = ctranslate2.Translator(
+                        ct2_dir,
+                        device=settings.DEVICE,
+                        compute_type=compute_type,
+                        inter_threads=1 if settings.DEVICE == "cpu" else 2,
+                        intra_threads=torch_threads,
+                    )
+                    self.ct2_translators[direction] = translator
+                    logger.info(f"CTranslate2 ({compute_type}) active for [{direction}].")
+                except Exception as ct2_err:
+                    logger.info(f"CTranslate2 not active ({ct2_err}); using PyTorch backend.")
+
             logger.info(f"Model [{direction}] loaded successfully.")
             return model, tokenizer
         except Exception as e:
@@ -210,8 +275,9 @@ class IndicTransEngine:
         sentences: List[str],
         src_lang: str,
         tgt_lang: str,
-        batch_size: int = 16,
-        skip_split: bool = False
+        batch_size: int = 32,
+        skip_split: bool = False,
+        progress_cb: Optional[Callable[[int, int], None]] = None,
     ) -> List[str]:
         """Translates a list of sentences from src_lang to tgt_lang with caching and length-sorted batching."""
         if not sentences:
@@ -324,7 +390,11 @@ class IndicTransEngine:
                 b = _beam_for_text(text)
                 bucketed.setdefault(b, []).append((idx, text))
 
-            micro_batch_size = min(batch_size or settings.DEFAULT_BATCH_SIZE, 16)
+            micro_batch_size = min(batch_size or settings.DEFAULT_BATCH_SIZE, 32)
+            total_est_tokens = sum(max(1, len(t.split())) for _, t in still_uncached)
+            done_est_tokens = 0
+            ct2_translator = self.ct2_translators.get(direction)
+            t_infer_start = time.time()
 
             for beam_count, bucket_items in bucketed.items():
                 bucket_items.sort(key=lambda item: len(item[1]))
@@ -337,36 +407,63 @@ class IndicTransEngine:
                     else:
                         preprocessed = chunk
 
-                    inputs = tokenizer(
-                        preprocessed,
-                        padding="longest",
-                        truncation=True,
-                        max_length=settings.MAX_LENGTH,
-                        return_tensors="pt",
-                        return_attention_mask=True,
-                    ).to(settings.DEVICE)
-
-                    in_len = inputs["input_ids"].shape[1]
-                    # Scale max_new_tokens tightly to batch length so short labels exit quickly
-                    dynamic_max_tokens = min(144, max(14, in_len * 2 + 12))
-
-                    with torch.no_grad():
-                        generated_tokens = model.generate(
-                            **inputs,
-                            use_cache=True,
-                            min_length=0,
-                            max_new_tokens=dynamic_max_tokens,
-                            num_beams=beam_count,
-                            do_sample=False,
-                            pad_token_id=tokenizer.pad_token_id,
-                            eos_token_id=tokenizer.eos_token_id,
+                    if ct2_translator is not None:
+                        tokenized_batches = [
+                            tokenizer.convert_ids_to_tokens(
+                                tokenizer.encode(p, truncation=True, max_length=settings.MAX_LENGTH)
+                            )
+                            for p in preprocessed
+                        ]
+                        max_in_tokens = max((len(t) for t in tokenized_batches), default=8)
+                        dynamic_max_tokens = min(256, max(14, max_in_tokens * 2 + 10))
+                        ct2_results = ct2_translator.translate_batch(
+                            tokenized_batches,
+                            batch_type="tokens",
+                            max_batch_size=settings.MAX_BATCH_TOKENS,
+                            beam_size=beam_count,
+                            max_decoding_length=dynamic_max_tokens,
+                            no_repeat_ngram_size=3,
+                            return_scores=False,
                         )
+                        decoded = [
+                            tokenizer.decode(
+                                tokenizer.convert_tokens_to_ids(res.hypotheses[0]),
+                                skip_special_tokens=True,
+                            )
+                            for res in ct2_results
+                        ]
+                    else:
+                        inputs = tokenizer(
+                            preprocessed,
+                            padding="longest",
+                            truncation=True,
+                            max_length=settings.MAX_LENGTH,
+                            return_tensors="pt",
+                            return_attention_mask=True,
+                        ).to(settings.DEVICE)
 
-                    with tokenizer.as_target_tokenizer():
-                        decoded = tokenizer.batch_decode(
-                            generated_tokens.detach().cpu().numpy(),
-                            skip_special_tokens=True
-                        )
+                        in_len = inputs["input_ids"].shape[1]
+                        # Scale max_new_tokens tightly to batch length so short labels exit quickly
+                        dynamic_max_tokens = min(256, max(14, in_len * 2 + 10))
+
+                        with torch.no_grad():
+                            generated_tokens = model.generate(
+                                **inputs,
+                                use_cache=True,
+                                min_length=0,
+                                max_new_tokens=dynamic_max_tokens,
+                                num_beams=beam_count,
+                                no_repeat_ngram_size=3,
+                                do_sample=False,
+                                pad_token_id=tokenizer.pad_token_id,
+                                eos_token_id=tokenizer.eos_token_id,
+                            )
+
+                        with tokenizer.as_target_tokenizer():
+                            decoded = tokenizer.batch_decode(
+                                generated_tokens.detach().cpu().numpy(),
+                                skip_special_tokens=True
+                            )
 
                     if self.processor:
                         postprocessed = self.processor.postprocess_batch(decoded, lang=tgt_lang)
@@ -384,6 +481,20 @@ class IndicTransEngine:
                         while len(self._cache) > self._max_cache_size:
                             self._cache.popitem(last=False)
                     self._save_disk_cache(src_lang, tgt_lang, new_pairs)
+
+                    done_est_tokens += sum(max(1, len(t.split())) for t in chunk)
+                    if progress_cb:
+                        try:
+                            progress_cb(done_est_tokens, total_est_tokens)
+                        except Exception:
+                            pass
+
+            infer_ms = round((time.time() - t_infer_start) * 1000, 1)
+            backend_name = "ctranslate2" if ct2_translator is not None else "pytorch"
+            logger.info(
+                f"[Engine] backend={backend_name} device={settings.DEVICE} "
+                f"uncached={len(still_uncached)}/{len(sentences)} tokens~={total_est_tokens} infer_ms={infer_ms}"
+            )
 
         self._warmed_up = True
         return [r or "" for r in results]

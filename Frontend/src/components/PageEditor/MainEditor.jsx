@@ -778,6 +778,26 @@ const MainEditor = ({
     return canvaColor;
   }, [canvaColor, canvaOpacity, isPopupEditor]);
 
+  // Trim view masks everything outside the page with this colour. It must look exactly like the
+  // canvas colour (not a grey wash) while staying opaque so overflowing content is hidden:
+  // canvas colour composited over the white editor background at the chosen opacity.
+  const trimMatColor = useMemo(() => {
+    if (isPopupEditor) return 'rgba(244, 245, 247, 0.78)';
+    const src = canvaColor || '#E6E7E7';
+    const hexMatch = src.startsWith('#') ? src : (src.match(/#[0-9a-fA-F]{3,6}\b/) || [null])[0];
+    if (!hexMatch) {
+      const rgbMatch = src.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+      return rgbMatch ? `rgba(${rgbMatch[1]}, ${rgbMatch[2]}, ${rgbMatch[3]}, 0.78)` : 'rgba(244, 245, 247, 0.78)';
+    }
+    let hex = hexMatch.replace('#', '');
+    if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
+    const a = src.includes('gradient') ? 1 : Math.max(0, Math.min(1, Number(canvaOpacity ?? 1)));
+    const mix = (i) => Math.round((parseInt(hex.substring(i, i + 2), 16) || 0) * a + 255 * (1 - a));
+    // 0.78 keeps trim view's faint ghost of content outside the page; since the mat colour equals
+    // the rendered canvas colour, the empty canvas looks exactly the same as with trim view off.
+    return `rgba(${mix(0)}, ${mix(2)}, ${mix(4)}, 0.78)`;
+  }, [canvaColor, canvaOpacity, isPopupEditor]);
+
 
   // ── Modular Hook Call: Canvas Context Menu & Interaction Badges ──
   const { handleSvgContextMenu } = useCanvasContextMenuAndBadges({
@@ -2096,6 +2116,7 @@ const getDraggableElement = (target, canvasRoot) => {
             pages={pages}
             activePageIndex={activePageIndex}
             localTrimView={localTrimView}
+            trimMatColor={trimMatColor}
             isPopupEditor={isPopupEditor}
             canvasAspectRatio={canvasAspectRatio}
             isConvertedFlipbook={isConvertedFlipbook}

@@ -161,7 +161,7 @@ export const ImagesModal = ({
                 <Icon icon="lucide:image" className="w-[1.15vw] h-[1.15vw] text-gray-900" />
                 <h2 className="text-[1.1vw] font-bold text-gray-900 leading-tight">Images</h2>
               </div>
-              <p className="text-[0.68vw] text-gray-400 mt-[0.2vh]">Free stock photos from Pixabay</p>
+              <p className="text-[0.68vw] text-gray-400 mt-[0.2vh]">Free stock photos</p>
             </div>
 
             <button
@@ -180,7 +180,7 @@ export const ImagesModal = ({
               <Search size="0.9vw" className="absolute left-[0.75vw] text-gray-400 pointer-events-none" />
               <input
                 type="text"
-                placeholder="Search free images (Pixabay)..."
+                placeholder="Search free images..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onPointerDown={(e) => e.stopPropagation()}

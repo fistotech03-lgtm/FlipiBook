@@ -27,6 +27,7 @@ export const CanvasViewport = ({
   pages = [],
   activePageIndex = 0,
   localTrimView,
+  trimMatColor = 'rgba(244, 245, 247, 0.78)',
   isPopupEditor,
   canvasAspectRatio = '210 / 297',
   isConvertedFlipbook,
@@ -683,7 +684,7 @@ export const CanvasViewport = ({
                                     key={`trim-view-mat-${displayIndex}`}
                                     className="pointer-events-none absolute inset-0 z-10"
                                     style={{
-                                      boxShadow: '0 4px 20px rgba(0, 0, 0, 0.12), 0 1px 4px rgba(0, 0, 0, 0.08), 0 0 0 99999px rgba(244, 245, 247, 0.78)',
+                                      boxShadow: `0 4px 20px rgba(0, 0, 0, 0.12), 0 1px 4px rgba(0, 0, 0, 0.08), 0 0 0 99999px ${trimMatColor}`,
                                     }}
                                   />
                                 )}

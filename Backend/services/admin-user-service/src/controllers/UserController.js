@@ -153,6 +153,7 @@ const getUserDetails = async (req, res) => {
 
         let flipbooks = [];
         let profile = null;
+        let loginLogs = [];
 
         try {
             const bookOrConditions = [
@@ -178,6 +179,26 @@ const getUserDetails = async (req, res) => {
             console.warn(`[UserController] Could not fetch profile for user ${user._id}:`, err.message);
         }
 
+        try {
+            const emailVal = (user.emailId || user.email || '').toLowerCase().trim();
+            const logOrConditions = [
+                ...(user.userID ? [{ userId: String(user.userID) }] : []),
+                ...(user._id ? [{ userObjectId: user._id }] : []),
+                ...(emailVal ? [{ emailId: emailVal }] : [])
+            ];
+            if (logOrConditions.length > 0) {
+                loginLogs = await mongoose.connection
+                    .collection('loginlogs')
+                    .find({ $or: logOrConditions })
+                    .sort({ loginTime: -1, createdAt: -1 })
+                    .limit(50)
+                    .toArray();
+            }
+        } catch (err) {
+            console.warn(`[UserController] Could not fetch loginLogs for user ${user._id}:`, err.message);
+        }
+
+        const latestLogin = loginLogs[0] || null;
         const resolvedAccountType = profile?.accountType || profile?.profileType || user.accountType || user.profileType || 'Individual';
 
         res.json({
@@ -190,10 +211,13 @@ const getUserDetails = async (req, res) => {
                 picture: profile?.picture || user.picture || null,
                 avatarBgColor: profile?.avatarBgColor || user.avatarBgColor || '#E8D4C8',
                 plan: user.plan || 'Free',
-                status: user.status || 'Active'
+                status: user.status || 'Active',
+                lastLogin: latestLogin
             },
             profile: profile || null,
             flipbooks,
+            loginLogs,
+            lastLogin: latestLogin,
             totalBooks: flipbooks.length
         });
     } catch (error) {

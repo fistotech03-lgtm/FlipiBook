@@ -206,6 +206,7 @@ export default function Templates() {
   const [selectedTemplateIdForModal, setSelectedTemplateIdForModal] = useState('corporate');
   const [existingFlipbooks, setExistingFlipbooks] = useState([]);
   const [dynamicBooks, setDynamicBooks] = useState([]);
+  const [isLoadingTemplates, setIsLoadingTemplates] = useState(true);
 
   // Page Selection Modal States (Exact match to user screenshot)
   const [isPageSelectModalOpen, setIsPageSelectModalOpen] = useState(false);
@@ -237,12 +238,15 @@ export default function Templates() {
 
     const fetchTemplateBooks = async () => {
       try {
+        setIsLoadingTemplates(true);
         const res = await axios.get(`${backendUrl}/api/templates/books`);
         if (res.data?.books && Array.isArray(res.data.books)) {
           setDynamicBooks(res.data.books);
         }
       } catch (err) {
         console.warn('Failed to load dynamic template books:', err);
+      } finally {
+        setIsLoadingTemplates(false);
       }
     };
 
@@ -1275,7 +1279,13 @@ export default function Templates() {
           </div>
 
           {/* Templates Grid with automatic responsive adjustment - ONLY scrollable container */}
-          {filteredTemplates.length === 0 ? (
+          {isLoadingTemplates ? (
+            <div className="w-full bg-white rounded-[0.8vw] border border-gray-200 p-[4vw] mt-[0.5vw] flex flex-col items-center justify-center text-center">
+              <div className="animate-spin rounded-full h-[2.4vw] w-[2.4vw] border-[3px] border-gray-200 border-t-[#ea543a] mb-[0.9vw]" />
+              <h3 className="text-[0.95vw] font-semibold text-gray-900">Loading templates...</h3>
+              <p className="text-[0.74vw] text-gray-500 mt-[0.2vw]">Fetching published templates from the library</p>
+            </div>
+          ) : filteredTemplates.length === 0 ? (
             <div className="w-full bg-white rounded-[0.8vw] border border-gray-200 p-[3vw] mt-[0.5vw] flex flex-col items-center justify-center text-center">
               <div className="w-[3vw] h-[3vw] rounded-full bg-red-50 text-[#ea543a] flex items-center justify-center mb-[0.8vw]">
                 <Filter className="w-[1.5vw] h-[1.5vw]" />

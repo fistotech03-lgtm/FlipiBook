@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, X, Upload, AlertCircle, ArrowLeft, Check, ChevronDown, ArrowRight, FileText, FilePlus } from 'lucide-react';
+import { Search, X, ArrowLeft, Check, ChevronDown, ArrowRight, FileText, FilePlus } from 'lucide-react';
 import axios from 'axios';
 import { getBookPageUrl } from '../utils/templateAssets';
 
@@ -65,10 +65,7 @@ const TemplateModal = ({
   const [activeTab, setActiveTab] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [dynamicBooks, setDynamicBooks] = useState(DEFAULT_BACKEND_BOOKS);
-  const [uploadedTemplates, setUploadedTemplates] = useState([]);
-  const [uploadError, setUploadError] = useState(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const fileInputRef = useRef(null);
+  const [isLoadingTemplates, setIsLoadingTemplates] = useState(true);
 
   // Existing flipbook paper size & orientation calculation (read-only)
   const existingPaperSizeLabel = useMemo(() => {
@@ -154,6 +151,7 @@ const TemplateModal = ({
     let isMounted = true;
     const fetchBooks = async () => {
       try {
+        if (isMounted) setIsLoadingTemplates(true);
         const res = await axios.get(`${backendUrl}/api/templates/books`);
         if (isMounted && res.data?.books && Array.isArray(res.data.books)) {
           const parsed = res.data.books.map(b => {
@@ -180,6 +178,8 @@ const TemplateModal = ({
         }
       } catch (err) {
         console.warn('Could not load backend template books:', err);
+      } finally {
+        if (isMounted) setIsLoadingTemplates(false);
       }
     };
     fetchBooks();
@@ -213,18 +213,17 @@ const TemplateModal = ({
 
   // All combined templates
   const allTemplates = useMemo(() => {
-    return [...uploadedTemplates, ...dynamicBooks];
-  }, [uploadedTemplates, dynamicBooks]);
+    return dynamicBooks;
+  }, [dynamicBooks]);
 
   // Categories list
   const categories = useMemo(() => {
     const set = new Set(['All']);
-    if (uploadedTemplates.length > 0) set.add('Uploaded');
     allTemplates.forEach(t => {
       if (t.category) set.add(t.category);
     });
     return Array.from(set);
-  }, [allTemplates, uploadedTemplates.length]);
+  }, [allTemplates]);
 
   // Filtered templates in Gallery View
   const filteredTemplates = useMemo(() => {
@@ -235,82 +234,6 @@ const TemplateModal = ({
       return matchesCategory && matchesSearch;
     });
   }, [allTemplates, activeTab, searchQuery]);
-
-  // Handle uploading custom SVG
-  const handleSvgFileUpload = async (file) => {
-    if (!file) return;
-    setUploadError(null);
-
-    const isSvgExt = file.name.toLowerCase().endsWith('.svg');
-    const isSvgMime = file.type === 'image/svg+xml' || file.type.includes('svg');
-
-    if (!isSvgExt && !isSvgMime) {
-      setUploadError('Invalid file format. Please select an SVG file (.svg).');
-      return;
-    }
-
-    try {
-      const text = await file.text();
-      if (!text || !text.toLowerCase().includes('<svg')) {
-        setUploadError('The selected file does not contain valid SVG content.');
-        return;
-      }
-
-      const newId = `upload_${Date.now()}`;
-      const newTemplate = {
-        id: newId,
-        title: file.name.replace(/\.svg$/i, '') || 'Custom SVG Template',
-        category: 'Uploaded',
-        badge: 'Custom SVG',
-        dim: 'A4 (Portrait)',
-        desc: 'User uploaded custom SVG vector template.',
-        pagesCount: 1,
-        thumbnail: `data:image/svg+xml;utf8,${encodeURIComponent(text)}`,
-        pages: [`data:image/svg+xml;utf8,${encodeURIComponent(text)}`],
-        rawSvg: text,
-        isMultiPageBook: false
-      };
-
-      templateCache[newId] = text;
-      setUploadedTemplates(prev => [newTemplate, ...prev]);
-      setSelectedTemplate(newTemplate);
-    } catch (err) {
-      console.error('Error uploading SVG template:', err);
-      setUploadError('Failed to read or parse the SVG file.');
-    }
-  };
-
-  const handleFileChange = (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (file) {
-      handleSvgFileUpload(file);
-    }
-    e.target.value = '';
-  };
-
-  // Drag & drop handlers
-  const handleDragOver = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!isDragging) setIsDragging(true);
-  };
-
-  const handleDragLeave = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.currentTarget.contains(e.relatedTarget)) return;
-    setIsDragging(false);
-  };
-
-  const handleDrop = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      const file = e.dataTransfer.files[0];
-      handleSvgFileUpload(file);
-    }
-  };
 
   // Compute pages list for selectedTemplate
   const currentTemplatePages = useMemo(() => {
@@ -396,31 +319,17 @@ const TemplateModal = ({
     <div
       className="fixed inset-0 z-[100000] w-screen h-screen bg-black/60 flex items-center justify-center p-[2vw] backdrop-blur-sm select-none animate-in fade-in duration-200"
       onClick={() => setShowTemplateModal(false)}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
     >
       <div
-        className="bg-white rounded-[1.2vw] shadow-2xl w-full max-w-[78vw] h-[86vh] max-h-[86vh] flex flex-col overflow-hidden relative"
+        className="bg-white rounded-[0.9vw] shadow-2xl border border-slate-200/80 w-full max-w-[78vw] h-[86vh] max-h-[86vh] flex flex-col overflow-hidden relative"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Loading Overlay */}
         {isApplying && (
           <div className="absolute inset-0 z-[300] bg-white/90 backdrop-blur-sm flex flex-col items-center justify-center">
-            <div className="animate-spin rounded-full h-[3vw] w-[3vw] border-4 border-gray-200 border-t-[#ea543a] mb-[1vw]" />
-            <p className="text-gray-900 font-bold text-[1.1vw]">Adding Pages to Flipbook...</p>
-            <p className="text-gray-400 text-[0.75vw] mt-[0.2vw]">Formatting vector canvas and layer structures</p>
-          </div>
-        )}
-
-        {/* Drag & Drop Overlay */}
-        {isDragging && (
-          <div className="absolute inset-0 z-[350] bg-black/75 backdrop-blur-md flex flex-col items-center justify-center border-4 border-dashed border-white/80 rounded-[1.2vw]">
-            <div className="w-[4.5vw] h-[4.5vw] rounded-full bg-white/20 flex items-center justify-center mb-[1vw] text-white animate-bounce">
-              <Upload size="2.2vw" />
-            </div>
-            <p className="text-white text-[1.3vw] font-bold">Drop your SVG template here</p>
-            <p className="text-white/80 text-[0.8vw] mt-[0.3vw]">Instant vector import onto your canvas</p>
+            <div className="animate-spin rounded-full h-[3vw] w-[3vw] border-4 border-gray-200 border-t-[#F05338] mb-[1vw]" />
+            <p className="text-slate-900 font-semibold text-[1.1vw]">Adding Pages to Flipbook...</p>
+            <p className="text-slate-500 text-[0.75vw] mt-[0.2vw]">Formatting vector canvas and layer structures</p>
           </div>
         )}
 
@@ -713,158 +622,125 @@ const TemplateModal = ({
             </div>
           </div>
         ) : (
-          /* VIEW 1: TEMPLATE GALLERY (Only existing backend templates + Custom SVG upload) */
-          <div className="flex-1 flex flex-col h-full overflow-hidden bg-white">
+          /* VIEW 1: TEMPLATE GALLERY (Published backend templates only) */
+          <div className="flex-1 flex flex-col h-full overflow-hidden bg-white text-slate-800 antialiased">
             {/* Modal Header */}
-            <div className="px-[2vw] py-[1.5vw] border-b border-gray-100 flex items-center justify-between flex-shrink-0">
+            <div className="px-[1.8vw] py-[1.25vw] border-b border-slate-100 flex items-center justify-between flex-shrink-0">
               <div>
-                <h2 className="text-[1.5vw] font-bold text-gray-900 tracking-tight">Template Gallery</h2>
-                <p className="text-[0.8vw] text-gray-400 mt-[0.2vw]">
-                  Select a template to choose pages, or upload your own SVG template
+                <h2 className="text-[1.35vw] font-semibold text-slate-900 tracking-tight leading-tight">
+                  Template Gallery
+                </h2>
+                <p className="text-[0.76vw] text-slate-500 font-normal mt-[0.15vw]">
+                  Select a published template to browse and apply pages to your flipbook.
                 </p>
               </div>
-              <div className="flex items-center gap-[1vw]">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".svg,image/svg+xml"
-                  onChange={handleFileChange}
-                  className="hidden"
-                />
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center gap-[0.4vw] px-[1vw] py-[0.5vw] bg-[#ea543a] text-white hover:bg-[#d9482f] active:scale-95 rounded-[0.6vw] text-[0.75vw] font-semibold transition-all shadow-sm cursor-pointer whitespace-nowrap"
-                  title="Upload SVG File"
-                >
-                  <Upload size="1vw" />
-                  <span>Upload SVG</span>
-                </button>
-
+              <div className="flex items-center gap-[0.8vw]">
                 <div className="relative">
-                  <Search size="1vw" className="absolute left-[0.8vw] top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                  <Search size="0.95vw" className="absolute left-[0.8vw] top-1/2 -translate-y-1/2 text-[#F05338] pointer-events-none" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search templates..."
-                    className="pl-[2.2vw] pr-[1vw] py-[0.45vw] bg-gray-50 border border-gray-200 rounded-[0.6vw] text-[0.75vw] w-[15vw] focus:outline-none focus:bg-white focus:border-[#ea543a] transition-all"
+                    className="pl-[2.3vw] pr-[1vw] py-[0.45vw] bg-white border-[1.5px] border-slate-300 hover:border-slate-400 rounded-[0.55vw] text-[0.78vw] text-slate-800 placeholder-slate-400 w-[18vw] focus:outline-none focus:border-[#F05338] focus:ring-2 focus:ring-[#F05338]/10 transition-all shadow-xs"
                   />
                 </div>
                 <button
                   onClick={() => setShowTemplateModal(false)}
-                  className="p-[0.4vw] hover:bg-gray-100 rounded-full transition-colors cursor-pointer"
+                  className="p-[0.4vw] hover:bg-slate-100 rounded-[0.45vw] transition-colors cursor-pointer"
                 >
-                  <X size="1.4vw" className="text-gray-400 hover:text-gray-700" />
+                  <X size="1.2vw" className="text-slate-400 hover:text-slate-700" />
                 </button>
               </div>
             </div>
 
-            {/* Error Notification */}
-            {uploadError && (
-              <div className="mx-[2vw] mt-[1vw] p-[0.8vw] bg-red-50 border border-red-200 text-red-700 rounded-[0.6vw] flex items-center justify-between text-[0.75vw]">
-                <div className="flex items-center gap-[0.5vw]">
-                  <AlertCircle size="1vw" className="text-red-500 flex-shrink-0" />
-                  <span>{uploadError}</span>
-                </div>
-                <button onClick={() => setUploadError(null)} className="p-[0.2vw] hover:bg-red-100 rounded-full cursor-pointer">
-                  <X size="0.9vw" />
-                </button>
-              </div>
-            )}
-
             {/* Category Pills */}
-            <div className="px-[2vw] py-[0.8vw] flex gap-[0.6vw] overflow-x-auto border-b border-gray-100 flex-shrink-0 bg-white">
+            <div className="px-[1.8vw] py-[0.75vw] flex gap-[0.5vw] overflow-x-auto border-b border-slate-100 flex-shrink-0 bg-white">
               {categories.map(cat => (
                 <button
                   key={cat}
                   onClick={() => setActiveTab(cat)}
-                  className={`px-[1vw] py-[0.35vw] rounded-[0.4vw] text-[0.75vw] font-medium whitespace-nowrap transition-all cursor-pointer ${activeTab === cat
-                    ? 'bg-[#ea543a] text-white shadow-sm'
-                    : 'bg-white text-gray-600 border border-gray-200 hover:border-gray-300 hover:bg-gray-50'
-                    }`}
+                  className={`px-[0.95vw] py-[0.38vw] rounded-[0.45vw] text-[0.74vw] font-medium whitespace-nowrap transition-all cursor-pointer ${
+                    activeTab === cat
+                      ? 'bg-[#F05338] text-white shadow-xs'
+                      : 'bg-white text-slate-600 border border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                  }`}
                 >
-                  {cat} {cat === 'Uploaded' && `(${uploadedTemplates.length})`}
+                  {cat}
                 </button>
               ))}
             </div>
 
             {/* Templates Grid */}
-            <div className="flex-1 overflow-y-auto p-[2vw] bg-[#fafafa]">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-[1.5vw] pb-[2.5vw]">
-                {/* Upload SVG Card */}
-                {(activeTab === 'All' || activeTab === 'Uploaded') && !searchQuery && (
-                  <div
-                    onClick={() => fileInputRef.current?.click()}
-                    className="group bg-white border-2 border-dashed border-gray-300 hover:border-[#ea543a] hover:bg-orange-50/20 rounded-[0.8vw] overflow-hidden cursor-pointer transition-all duration-300 hover:shadow-md hover:-translate-y-[0.2vw] flex flex-col items-center justify-center p-[1.5vw] text-center aspect-[1/1.3]"
-                  >
-                    <div className="w-[3.5vw] h-[3.5vw] rounded-full bg-orange-50 border border-orange-200 flex items-center justify-center text-[#ea543a] group-hover:scale-110 transition-transform mb-[0.8vw]">
-                      <Upload size="1.6vw" />
-                    </div>
-                    <h4 className="font-bold text-gray-900 text-[0.85vw]">Upload Custom SVG</h4>
-                    <p className="text-[0.7vw] text-gray-400 mt-[0.3vw]">Click or drop an SVG file here</p>
-                    <span className="mt-[0.8vw] px-[0.8vw] py-[0.3vw] bg-[#ea543a] text-white text-[0.7vw] font-semibold rounded-[0.4vw]">
-                      Browse Files
-                    </span>
-                  </div>
-                )}
-
-                {/* Backend Server Templates */}
-                {filteredTemplates.map(tpl => (
-                  <div
-                    key={tpl.id}
-                    onClick={() => setSelectedTemplate(tpl)}
-                    className="group bg-white rounded-[0.8vw] border border-gray-200 hover:border-[#ea543a] overflow-hidden cursor-pointer transition-all duration-200 hover:shadow-lg hover:-translate-y-[0.2vw] flex flex-col"
-                  >
-                    {/* Thumbnail Cover */}
-                    <div className="relative w-full aspect-[4/3] bg-gray-50 flex items-center justify-center overflow-hidden border-b border-gray-100">
-                      <img
-                        src={tpl.thumbnail}
-                        alt={tpl.title}
-                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        loading="lazy"
-                      />
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                        <span className="px-[1vw] py-[0.4vw] bg-[#ea543a] text-white font-semibold text-[0.75vw] rounded-[0.4vw] shadow-md flex items-center gap-[0.3vw]">
-                          Select Pages <ArrowRight size="0.8vw" />
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Card Meta */}
-                    <div className="p-[0.8vw] flex flex-col flex-1 justify-between">
-                      <div>
-                        <h4 className="font-bold text-gray-900 text-[0.8vw] truncate" title={tpl.title}>
-                          {tpl.title}
-                        </h4>
-                        <p className="text-[0.68vw] text-gray-400 line-clamp-2 mt-[0.2vw]">
-                          {tpl.desc}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center justify-between mt-[0.6vw] pt-[0.4vw] border-t border-gray-50 text-[0.68vw]">
-                        <span className="text-gray-500 font-medium">
-                          {tpl.pagesCount || (tpl.pages ? tpl.pages.length : 1)} Pages
-                        </span>
-                        <span className="px-[0.4vw] py-[0.1vw] bg-orange-50 text-[#ea543a] rounded-[0.2vw] font-semibold">
-                          {tpl.badge || tpl.category}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Empty state */}
-              {filteredTemplates.length === 0 && (
-                <div className="py-[6vw] flex flex-col items-center justify-center text-center">
-                  <div className="w-[4vw] h-[4vw] bg-red-50 text-[#ea543a] rounded-full flex items-center justify-center mb-[1vw]">
-                    <Search size="1.8vw" />
-                  </div>
-                  <p className="text-[1.1vw] font-bold text-gray-800">No templates found</p>
-                  <p className="text-[0.75vw] text-gray-400 mt-[0.3vw]">
-                    No templates matched "{searchQuery}" in category "{activeTab}".
-                  </p>
+            <div className="flex-1 overflow-y-auto p-[1.8vw] bg-[#FDFBF9]">
+              {isLoadingTemplates ? (
+                <div className="py-[7vw] flex flex-col items-center justify-center text-center">
+                  <div className="animate-spin rounded-full h-[2.4vw] w-[2.4vw] border-[3px] border-slate-200 border-t-[#F05338] mb-[0.9vw]" />
+                  <p className="text-[0.95vw] font-semibold text-slate-800">Loading templates...</p>
+                  <p className="text-[0.74vw] text-slate-400 mt-[0.2vw]">Fetching published templates from the library</p>
                 </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-[1.1vw] pb-[2vw]">
+                    {/* Backend Server Templates */}
+                    {filteredTemplates.map(tpl => (
+                      <div
+                        key={tpl.id}
+                        onClick={() => setSelectedTemplate(tpl)}
+                        className="group bg-white rounded-[0.75vw] border border-slate-200/90 hover:border-[#F05338] overflow-hidden cursor-pointer transition-all duration-200 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-md hover:-translate-y-[0.15vw] flex flex-col"
+                      >
+                        {/* Thumbnail Cover */}
+                        <div className="relative w-full aspect-[4/3] bg-slate-50/70 flex items-center justify-center overflow-hidden border-b border-slate-100 p-[0.5vw]">
+                          <img
+                            src={tpl.thumbnail}
+                            alt={tpl.title}
+                            className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
+                            loading="lazy"
+                          />
+                          <div className="absolute inset-0 bg-slate-900/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center backdrop-blur-[1px]">
+                            <span className="px-[0.95vw] py-[0.42vw] bg-[#F05338] text-white font-medium text-[0.74vw] rounded-[0.45vw] shadow-md flex items-center gap-[0.3vw]">
+                              Select Pages <ArrowRight size="0.8vw" />
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Card Meta */}
+                        <div className="p-[0.9vw] flex flex-col flex-1 justify-between">
+                          <div>
+                            <h4 className="font-semibold text-slate-900 text-[0.82vw] truncate" title={tpl.title}>
+                              {tpl.title}
+                            </h4>
+                            <p className="text-[0.7vw] text-slate-500 font-normal line-clamp-2 mt-[0.2vw] leading-relaxed">
+                              {tpl.desc}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center justify-between mt-[0.7vw] pt-[0.5vw] border-t border-slate-100 text-[0.7vw]">
+                            <span className="text-slate-500 font-medium">
+                              {tpl.pagesCount || (tpl.pages ? tpl.pages.length : 1)} Pages
+                            </span>
+                            <span className="px-[0.5vw] py-[0.12vw] bg-orange-50 text-[#F05338] rounded-[0.35vw] font-medium">
+                              {tpl.badge || tpl.category}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Empty state */}
+                  {filteredTemplates.length === 0 && (
+                    <div className="py-[6vw] flex flex-col items-center justify-center text-center">
+                      <div className="w-[4vw] h-[4vw] bg-red-50 text-[#ea543a] rounded-full flex items-center justify-center mb-[1vw]">
+                        <Search size="1.8vw" />
+                      </div>
+                      <p className="text-[1.1vw] font-bold text-gray-800">No templates found</p>
+                      <p className="text-[0.75vw] text-gray-400 mt-[0.3vw]">
+                        No templates matched "{searchQuery}" in category "{activeTab}".
+                      </p>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>

@@ -1,23 +1,71 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Upload, FolderUp, FileCode2, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Upload, FolderUp, FileCode2, X, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
 import { useAdmin } from '../../context/AdminContext';
+import api from '../../services/apiClient';
+
+const FORMAT_PRESETS = [
+  { id: 'a4-portrait', formatId: 'corporate', formatLabel: 'A4', dim: 'A4 (Portrait)', width: 210, height: 297 },
+  { id: 'a4-landscape', formatId: 'corporate', formatLabel: 'A4', dim: 'A4 (Landscape)', width: 297, height: 210 },
+  { id: 'square', formatId: 'square', formatLabel: 'Square', dim: 'Square (1:1)', width: 210, height: 210 },
+  { id: 'letter', formatId: 'letter', formatLabel: 'Letter', dim: 'US Letter', width: 216, height: 279 },
+];
 
 export default function TemplateManagementPage() {
   const navigate = useNavigate();
   const { showToast } = useAdmin();
   const [search, setSearch] = useState('');
-  const [filterCategory, setFilterCategory] = useState('All Templetes');
+  const [filterCategory, setFilterCategory] = useState('All Templates');
   const [sortBy, setSortBy] = useState('Newest First');
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
   const [uploadName, setUploadName] = useState('');
-  const [uploadCategory, setUploadCategory] = useState('Business');
+  const [uploadType, setUploadType] = useState('book');
+  const [uploadCategory, setUploadCategory] = useState('Product Catalog');
+  const [uploadFormatId, setUploadFormatId] = useState('a4-portrait');
+  const [uploadBadge, setUploadBadge] = useState('');
+  const [uploadDescription, setUploadDescription] = useState('');
+  const [uploadPopular, setUploadPopular] = useState(true);
   const [uploadFiles, setUploadFiles] = useState([]);
+  const [dbTemplates, setDbTemplates] = useState([]);
+  const [loadingTemplates, setLoadingTemplates] = useState(true);
   const fileInputRef = useRef(null);
   const folderInputRef = useRef(null);
+
+  const fetchTemplates = useCallback(async () => {
+    try {
+      setLoadingTemplates(true);
+      const res = await api.get('/api/templates/admin/all');
+      if (res.data?.success && Array.isArray(res.data.templates)) {
+        const mapped = res.data.templates.map((t) => ({
+          id: t._id || t.id,
+          name: t.name,
+          templateId: t.slug || (t._id ? `TMP-${String(t._id).slice(-5).toUpperCase()}` : '—'),
+          category: t.category || 'Product Catalog',
+          createdBy: t.type === 'popup' ? 'Popup' : 'Book',
+          submittedDate: t.createdAt
+            ? new Date(t.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+            : '—',
+          status: t.isPublished ? 'Published' : 'Draft',
+          raw: t,
+        }));
+        setDbTemplates(mapped);
+      } else {
+        setDbTemplates([]);
+      }
+    } catch {
+      setDbTemplates([]);
+    } finally {
+      setLoadingTemplates(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchTemplates();
+  }, [fetchTemplates]);
 
   const handleSvgSelection = (fileList) => {
     const allFiles = Array.from(fileList || []);
@@ -43,156 +91,81 @@ export default function TemplateManagementPage() {
     }
   };
 
-  // Stats data matching the image
-  const stats = [
-    {
-      count: '186',
-      label: 'Published',
-      color: 'text-[#34A853]', // green
-      bgCircle: 'bg-[#34A853]/10',
-      iconColor: 'text-[#34A853]',
-      // Up arrow icon inside green circle
-      icon: (
-        <svg className="w-[1.1vw] h-[1.1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-          <line x1="12" y1="19" x2="12" y2="5" />
-          <polyline points="6 11 12 5 18 11" />
-        </svg>
-      )
-    },
-    {
-      count: '12',
-      label: 'Pending Review',
-      color: 'text-[#eab308]', // amber / yellow
-      bgCircle: 'bg-[#fefce8]',
-      iconColor: 'text-[#eab308]',
-      // Document / sheet icon inside yellow circle
-      icon: (
-        <svg className="w-[1.1vw] h-[1.1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-          <polyline points="14 2 14 8 20 8" />
-          <line x1="16" y1="13" x2="8" y2="13" />
-          <line x1="16" y1="17" x2="8" y2="17" />
-          <polyline points="10 9 9 9 8 9" />
-        </svg>
-      )
-    },
-    {
-      count: '12',
-      label: 'Working Templets',
-      color: 'text-[#38bdf8]', // cyan / sky blue
-      bgCircle: 'bg-[#f0f9ff]',
-      iconColor: 'text-[#0284c7]',
-      // Pen / edit icon inside blue circle
-      icon: (
-        <svg className="w-[1.1vw] h-[1.1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
-        </svg>
-      )
-    },
-    {
-      count: '248',
-      label: 'Total Templates',
-      color: 'text-[#f87171]', // soft red / salmon
-      bgCircle: 'bg-[#fef2f2]',
-      iconColor: 'text-[#f87171]',
-      // Document checklist icon inside light red circle
-      icon: (
-        <svg className="w-[1.1vw] h-[1.1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-          <polyline points="14 2 14 8 20 8" />
-          <line x1="9" y1="13" x2="15" y2="13" />
-          <line x1="9" y1="17" x2="15" y2="17" />
-        </svg>
-      )
-    }
-  ];
+  // Stats computed from fetched templates
+  const stats = useMemo(() => {
+    const publishedCount = dbTemplates.filter((t) => t.status === 'Published').length;
+    const pendingCount = dbTemplates.filter((t) => t.status === 'Review Pending').length;
+    const draftCount = dbTemplates.filter((t) => t.status === 'Draft').length;
+    const totalCount = dbTemplates.length;
 
-  // Mock template list exactly as seen in the image
-  const initialTemplates = [
-    {
-      id: 1,
-      name: 'Product Catalogue',
-      templateId: 'TMP-FB-001',
-      category: 'Business',
-      createdBy: 'Karbharaksha',
-      submittedDate: '14 Oct 2027',
-      status: 'Published'
-    },
-    {
-      id: 2,
-      name: 'Company Profile',
-      templateId: 'TMP-FB-001',
-      category: 'Portfolio',
-      createdBy: 'Karbharaksha',
-      submittedDate: '14 Oct 2027',
-      status: 'Draft'
-    },
-    {
-      id: 3,
-      name: 'Portfolio Design',
-      templateId: 'TMP-FB-001',
-      category: 'Business',
-      createdBy: 'Karbharaksha',
-      submittedDate: '14 Oct 2027',
-      status: 'Review Pending'
-    },
-    {
-      id: 4,
-      name: 'Industrial Design',
-      templateId: 'TMP-FB-001',
-      category: 'Product',
-      createdBy: 'Karbharaksha',
-      submittedDate: '14 Oct 2027',
-      status: 'Awaking Publication'
-    },
-    {
-      id: 5,
-      name: 'Restaurant hub',
-      templateId: 'TMP-FB-001',
-      category: 'Business',
-      createdBy: 'Naveen',
-      submittedDate: '14 Oct 2027',
-      status: 'Published'
-    },
-    {
-      id: 6,
-      name: 'Restaurant hub',
-      templateId: 'TMP-FB-001',
-      category: 'Portfolio',
-      createdBy: 'Naveen',
-      submittedDate: '14 Oct 2027',
-      status: 'Published'
-    },
-    {
-      id: 7,
-      name: 'Restaurant hub',
-      templateId: 'TMP-FB-001',
-      category: 'Product',
-      createdBy: 'Naveen',
-      submittedDate: '14 Oct 2027',
-      status: 'Draft'
-    },
-    {
-      id: 8,
-      name: 'Restaurant hub',
-      templateId: 'TMP-FB-001',
-      category: 'Product',
-      createdBy: 'Pradeepa',
-      submittedDate: '14 Oct 2027',
-      status: 'Review Pending'
-    },
-    {
-      id: 9,
-      name: 'Restaurant hub',
-      templateId: 'TMP-FB-001',
-      category: 'Product',
-      createdBy: 'Pradeepa',
-      submittedDate: '14 Oct 2027',
-      status: 'Published'
-    }
-  ];
+    return [
+      {
+        count: String(publishedCount),
+        label: 'Published',
+        color: 'text-[#34A853]', // green
+        bgCircle: 'bg-[#34A853]/10',
+        iconColor: 'text-[#34A853]',
+        // Up arrow icon inside green circle
+        icon: (
+          <svg className="w-[1.1vw] h-[1.1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="12" y1="19" x2="12" y2="5" />
+            <polyline points="6 11 12 5 18 11" />
+          </svg>
+        )
+      },
+      {
+        count: String(pendingCount),
+        label: 'Pending Review',
+        color: 'text-[#eab308]', // amber / yellow
+        bgCircle: 'bg-[#fefce8]',
+        iconColor: 'text-[#eab308]',
+        // Document / sheet icon inside yellow circle
+        icon: (
+          <svg className="w-[1.1vw] h-[1.1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="16" y1="13" x2="8" y2="13" />
+            <line x1="16" y1="17" x2="8" y2="17" />
+            <polyline points="10 9 9 9 8 9" />
+          </svg>
+        )
+      },
+      {
+        count: String(draftCount),
+        label: 'Draft Templates',
+        color: 'text-[#38bdf8]', // cyan / sky blue
+        bgCircle: 'bg-[#f0f9ff]',
+        iconColor: 'text-[#0284c7]',
+        // Pen / edit icon inside blue circle
+        icon: (
+          <svg className="w-[1.1vw] h-[1.1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
+          </svg>
+        )
+      },
+      {
+        count: String(totalCount),
+        label: 'Total Templates',
+        color: 'text-[#f87171]', // soft red / salmon
+        bgCircle: 'bg-[#fef2f2]',
+        iconColor: 'text-[#f87171]',
+        // Document checklist icon inside light red circle
+        icon: (
+          <svg className="w-[1.1vw] h-[1.1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="9" y1="13" x2="15" y2="13" />
+            <line x1="9" y1="17" x2="15" y2="17" />
+          </svg>
+        )
+      }
+    ];
+  }, [dbTemplates]);
 
-  const categories = ['All Templetes', 'Business', 'Portfolio', 'Product'];
+  const categories = useMemo(() => {
+    const uniqueCats = Array.from(new Set(dbTemplates.map((t) => t.category).filter(Boolean)));
+    return ['All Templates', ...uniqueCats];
+  }, [dbTemplates]);
   const sortOptions = ['Newest First', 'Oldest First', 'Name (A-Z)'];
 
   // Filter and sort
@@ -200,8 +173,8 @@ export default function TemplateManagementPage() {
   const pageSize = 7;
 
   const filteredTemplates = useMemo(() => {
-    const list = initialTemplates.filter((item) => {
-      if (filterCategory !== 'All Templetes' && item.category !== filterCategory) {
+    const list = dbTemplates.filter((item) => {
+      if (filterCategory !== 'All Templates' && item.category !== filterCategory) {
         return false;
       }
       if (search.trim()) {
@@ -219,10 +192,10 @@ export default function TemplateManagementPage() {
       return [...list].sort((a, b) => a.name.localeCompare(b.name));
     }
     if (sortBy === 'Oldest First') {
-      return [...list].sort((a, b) => a.id - b.id);
+      return [...list].sort((a, b) => String(a.id).localeCompare(String(b.id)));
     }
     return list;
-  }, [search, filterCategory, sortBy]);
+  }, [dbTemplates, search, filterCategory, sortBy]);
 
   const totalPages = Math.ceil(filteredTemplates.length / pageSize) || 1;
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
@@ -507,7 +480,23 @@ export default function TemplateManagementPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] text-slate-700">
-                {paginatedTemplates.map((template) => (
+                {loadingTemplates ? (
+                  <tr>
+                    <td colSpan={8} className="py-[3vw] text-center text-slate-500">
+                      <div className="inline-flex items-center gap-[0.5vw]">
+                        <Loader2 className="w-[1.1vw] h-[1.1vw] animate-spin text-[#F05338]" />
+                        <span>Loading templates...</span>
+                      </div>
+                    </td>
+                  </tr>
+                ) : paginatedTemplates.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-[3vw] text-center text-slate-500">
+                      No templates found.
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedTemplates.map((template) => (
                   <tr
                     key={template.id}
                     className="hover:bg-slate-50/70 transition-colors duration-150"
@@ -586,7 +575,8 @@ export default function TemplateManagementPage() {
                       </button>
                     </td>
                   </tr>
-                ))}
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -656,7 +646,7 @@ export default function TemplateManagementPage() {
           onClick={() => setUploadOpen(false)}
         >
           <div
-            className="bg-white rounded-[0.75vw] border border-slate-200 shadow-[0_16px_48px_rgba(0,0,0,0.16)] w-full max-w-[28vw] p-[1.3vw] space-y-[1vw]"
+            className="bg-white rounded-[0.75vw] border border-slate-200 shadow-[0_16px_48px_rgba(0,0,0,0.16)] w-full max-w-[34vw] max-h-[90vh] overflow-y-auto p-[1.3vw] space-y-[0.9vw]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -671,7 +661,7 @@ export default function TemplateManagementPage() {
             </div>
 
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
                 if (!uploadName.trim()) {
                   showToast('Please enter a template name', 'warning');
@@ -681,42 +671,148 @@ export default function TemplateManagementPage() {
                   showToast('Please select at least one SVG file or folder', 'warning');
                   return;
                 }
-                showToast(
-                  `Queued "${uploadName.trim()}" (${uploadFiles.length} SVG file${uploadFiles.length > 1 ? 's' : ''})`,
-                  'success'
-                );
-                setUploadName('');
-                setUploadFiles([]);
-                setUploadOpen(false);
+
+                const preset = FORMAT_PRESETS.find((p) => p.id === uploadFormatId) || FORMAT_PRESETS[0];
+                const formData = new FormData();
+                formData.append('name', uploadName.trim());
+                formData.append('type', uploadType);
+                formData.append('category', uploadCategory);
+                formData.append('badge', uploadBadge.trim() || uploadCategory);
+                formData.append('formatId', preset.formatId);
+                formData.append('formatLabel', preset.formatLabel);
+                formData.append('dim', preset.dim);
+                formData.append('width', String(preset.width));
+                formData.append('height', String(preset.height));
+                formData.append('description', uploadDescription.trim());
+                formData.append('popular', String(uploadPopular));
+                formData.append('isPublished', 'false');
+                uploadFiles.forEach((f) => formData.append('files', f));
+
+                try {
+                  setIsUploading(true);
+                  const res = await api.post('/api/templates/upload', formData, {
+                    headers: { 'Content-Type': 'multipart/form-data' },
+                  });
+                  if (res.data?.success) {
+                    showToast(`Template "${uploadName.trim()}" uploaded as Draft (isPublished: false)`, 'success');
+                    setUploadName('');
+                    setUploadBadge('');
+                    setUploadDescription('');
+                    setUploadFiles([]);
+                    setUploadOpen(false);
+                    fetchTemplates();
+                  } else {
+                    showToast(res.data?.message || 'Upload failed', 'error');
+                  }
+                } catch (err) {
+                  showToast(err?.response?.data?.message || err.message || 'Failed to upload template', 'error');
+                } finally {
+                  setIsUploading(false);
+                }
               }}
-              className="space-y-[0.85vw]"
+              className="space-y-[0.75vw]"
             >
-              <div>
-                <label className="block text-[0.76vw] font-medium text-slate-700 mb-[0.3vw]">
-                  Template Name
+              <div className="grid grid-cols-2 gap-[0.65vw]">
+                <div>
+                  <label className="block text-[0.74vw] font-medium text-slate-700 mb-[0.25vw]">
+                    Template Name <span className="text-[#F05338]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={uploadName}
+                    onChange={(e) => setUploadName(e.target.value)}
+                    placeholder="Enter template name..."
+                    className="w-full px-[0.8vw] py-[0.42vw] bg-white border-[1.5px] border-slate-300 rounded-[0.5vw] text-[0.76vw] text-slate-800 focus:outline-none focus:border-[#F05338]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[0.74vw] font-medium text-slate-700 mb-[0.25vw]">
+                    Template Type
+                  </label>
+                  <select
+                    value={uploadType}
+                    onChange={(e) => setUploadType(e.target.value)}
+                    className="w-full px-[0.8vw] py-[0.42vw] bg-white border-[1.5px] border-slate-300 rounded-[0.5vw] text-[0.76vw] text-slate-800 focus:outline-none focus:border-[#F05338]"
+                  >
+                    <option value="book">Book Template</option>
+                    <option value="popup">Pop-up Template</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-[0.65vw]">
+                <div>
+                  <label className="block text-[0.74vw] font-medium text-slate-700 mb-[0.25vw]">
+                    Category
+                  </label>
+                  <select
+                    value={uploadCategory}
+                    onChange={(e) => setUploadCategory(e.target.value)}
+                    className="w-full px-[0.8vw] py-[0.42vw] bg-white border-[1.5px] border-slate-300 rounded-[0.5vw] text-[0.76vw] text-slate-800 focus:outline-none focus:border-[#F05338]"
+                  >
+                    <option value="Product Catalog">Product Catalog</option>
+                    <option value="Business">Business</option>
+                    <option value="Portfolio">Portfolio</option>
+                    <option value="Industrial">Industrial</option>
+                    <option value="Restaurant">Restaurant</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[0.74vw] font-medium text-slate-700 mb-[0.25vw]">
+                    Format &amp; Dimensions
+                  </label>
+                  <select
+                    value={uploadFormatId}
+                    onChange={(e) => setUploadFormatId(e.target.value)}
+                    className="w-full px-[0.8vw] py-[0.42vw] bg-white border-[1.5px] border-slate-300 rounded-[0.5vw] text-[0.76vw] text-slate-800 focus:outline-none focus:border-[#F05338]"
+                  >
+                    {FORMAT_PRESETS.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.dim} ({p.width}×{p.height})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-[0.65vw] items-end">
+                <div>
+                  <label className="block text-[0.74vw] font-medium text-slate-700 mb-[0.25vw]">
+                    Badge <span className="text-slate-400 font-normal">(optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={uploadBadge}
+                    onChange={(e) => setUploadBadge(e.target.value)}
+                    placeholder="e.g. New, Pro, Business"
+                    className="w-full px-[0.8vw] py-[0.42vw] bg-white border-[1.5px] border-slate-300 rounded-[0.5vw] text-[0.76vw] text-slate-800 focus:outline-none focus:border-[#F05338]"
+                  />
+                </div>
+
+                <label className="flex items-center gap-[0.45vw] py-[0.45vw] px-[0.6vw] rounded-[0.5vw] bg-slate-50 border border-slate-200 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={uploadPopular}
+                    onChange={(e) => setUploadPopular(e.target.checked)}
+                    className="accent-[#F05338] w-[0.9vw] h-[0.9vw] cursor-pointer"
+                  />
+                  <span className="text-[0.74vw] font-medium text-slate-700">Mark as Popular</span>
                 </label>
-                <input
-                  type="text"
-                  value={uploadName}
-                  onChange={(e) => setUploadName(e.target.value)}
-                  placeholder="Enter template name..."
-                  className="w-full px-[0.85vw] py-[0.45vw] bg-white border-[1.5px] border-slate-300 rounded-[0.5vw] text-[0.78vw] text-slate-800 focus:outline-none focus:border-[#F05338]"
-                />
               </div>
 
               <div>
-                <label className="block text-[0.76vw] font-medium text-slate-700 mb-[0.3vw]">
-                  Category
+                <label className="block text-[0.74vw] font-medium text-slate-700 mb-[0.25vw]">
+                  Description
                 </label>
-                <select
-                  value={uploadCategory}
-                  onChange={(e) => setUploadCategory(e.target.value)}
-                  className="w-full px-[0.85vw] py-[0.45vw] bg-white border-[1.5px] border-slate-300 rounded-[0.5vw] text-[0.78vw] text-slate-800 focus:outline-none focus:border-[#F05338]"
-                >
-                  <option value="Business">Business</option>
-                  <option value="Portfolio">Portfolio</option>
-                  <option value="Product">Product</option>
-                </select>
+                <textarea
+                  rows={2}
+                  value={uploadDescription}
+                  onChange={(e) => setUploadDescription(e.target.value)}
+                  placeholder="Short description for this template..."
+                  className="w-full px-[0.8vw] py-[0.42vw] bg-white border-[1.5px] border-slate-300 rounded-[0.5vw] text-[0.76vw] text-slate-800 focus:outline-none focus:border-[#F05338] resize-none"
+                />
               </div>
 
               <div>
@@ -807,9 +903,11 @@ export default function TemplateManagementPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-[1vw] py-[0.42vw] text-[0.76vw] font-medium text-white bg-[#F05338] hover:bg-[#d94127] rounded-[0.5vw] shadow-xs cursor-pointer"
+                  disabled={isUploading}
+                  className="inline-flex items-center gap-[0.4vw] px-[1vw] py-[0.42vw] text-[0.76vw] font-medium text-white bg-[#F05338] hover:bg-[#d94127] rounded-[0.5vw] shadow-xs cursor-pointer disabled:opacity-60"
                 >
-                  Upload Template
+                  {isUploading && <Loader2 className="w-[0.85vw] h-[0.85vw] animate-spin" />}
+                  <span>{isUploading ? 'Uploading...' : 'Upload Template'}</span>
                 </button>
               </div>
             </form>

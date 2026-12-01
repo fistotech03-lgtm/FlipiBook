@@ -1,22 +1,161 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import { Loader2, Trash2 } from 'lucide-react';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
+import AlertModal from '../../components/AlertModal';
+import TurnBook from '../../components/TurnBook';
+import { useAdmin } from '../../context/AdminContext';
+import api from '../../services/apiClient';
+
+const formatBytes = (bytes) => {
+  if (!bytes || bytes <= 0) return '0 KB';
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+};
+
+const formatDate = (val) => {
+  if (!val) return '—';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+};
 
 export default function TemplateDetails() {
   const navigate = useNavigate();
   const { id } = useParams();
   const location = useLocation();
+  const { showToast } = useAdmin();
 
+  const initialRaw = location.state?.template?.raw || null;
   const templateData = location.state?.template;
+  const [template, setTemplate] = useState(initialRaw);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [currentPageIdx, setCurrentPageIdx] = useState(0);
+  const bookRef = useRef(null);
+
   const [selectedPlan, setSelectedPlan] = useState('Free Plan');
-  const [templateNameInput, setTemplateNameInput] = useState(templateData?.name || 'Industrial Train');
-  const [categoryInput, setCategoryInput] = useState(templateData?.category || 'Product catalogue');
+  const [templateNameInput, setTemplateNameInput] = useState(
+    initialRaw?.name || templateData?.name || ''
+  );
+  const [categoryInput, setCategoryInput] = useState(
+    initialRaw?.category || templateData?.category || ''
+  );
   const [descriptionInput, setDescriptionInput] = useState(
-    'A professionally designed product catalogue template to showcase products, highlight key features, and present product information with a clean and engaging layout.'
+    initialRaw?.description || ''
   );
   const [isPublished, setIsPublished] = useState(
-    templateData?.status === 'Published' || false
+    Boolean(initialRaw?.isPublished ?? templateData?.status === 'Published')
   );
+
+  const syncFormFromTemplate = useCallback((t) => {
+    if (!t) return;
+    setTemplate(t);
+    setTemplateNameInput(t.name || templateData?.name || '');
+    setCategoryInput(t.category || templateData?.category || '');
+    setDescriptionInput(t.description || '');
+    setIsPublished(Boolean(t.isPublished));
+    setCurrentPageIdx(0);
+  }, [templateData]);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadTemplate = async () => {
+      if (!id) return;
+      try {
+        setLoading(true);
+        const res = await api.get(`/api/templates/${id}`);
+        if (mounted && res.data?.success && res.data.template) {
+          syncFormFromTemplate(res.data.template);
+        }
+      } catch {
+        // Keep dummy/fallback data if API does not match or is unavailable
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    };
+    loadTemplate();
+    return () => {
+      mounted = false;
+    };
+  }, [id, syncFormFromTemplate]);
+
+  const pageUrls = useMemo(() => {
+    if (!template) return [];
+    if (Array.isArray(template.pages) && template.pages.length > 0) {
+      return template.pages
+        .map((p) => (typeof p === 'string' ? p : p?.url))
+        .filter(Boolean);
+    }
+    if (template.thumbnail) return [template.thumbnail];
+    return [];
+  }, [template]);
+
+  const handleUpdatePublish = async (nextPublishState) => {
+    const targetId = template?._id || template?.id || id;
+    if (!targetId) return;
+    try {
+      setSaving(true);
+      const res = await api.patch(`/api/templates/${targetId}/publish`, {
+        isPublished: nextPublishState,
+        name: templateNameInput.trim() || template?.name,
+        category: categoryInput,
+        description: descriptionInput.trim(),
+      });
+      if (res.data?.success && res.data.template) {
+        syncFormFromTemplate(res.data.template);
+        showToast(
+          nextPublishState ? 'Template published to library' : 'Template unpublished (Draft)',
+          'success'
+        );
+      }
+    } catch (err) {
+      showToast(err?.response?.data?.message || 'Failed to update template status', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSavePreferences = async () => {
+    const targetId = template?._id || template?.id || id;
+    if (!targetId) return;
+    try {
+      setSaving(true);
+      const res = await api.patch(`/api/templates/${targetId}/publish`, {
+        name: templateNameInput.trim() || template?.name,
+        category: categoryInput,
+        description: descriptionInput.trim(),
+      });
+      if (res.data?.success && res.data.template) {
+        syncFormFromTemplate(res.data.template);
+        showToast('Template preferences saved', 'success');
+      }
+    } catch (err) {
+      showToast(err?.response?.data?.message || 'Failed to save preferences', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteTemplate = async () => {
+    const targetId = template?._id || template?.id || id;
+    if (!targetId) return;
+    try {
+      setDeleting(true);
+      const res = await api.delete(`/api/templates/${targetId}`);
+      if (res.data?.success) {
+        showToast('Book template deleted successfully', 'success');
+        setDeleteConfirmOpen(false);
+        navigate('/templates');
+      }
+    } catch (err) {
+      showToast(err?.response?.data?.message || 'Failed to delete book template', 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <div className="w-full space-y-[1.1vw] font-sans pb-[3vw] text-slate-800 antialiased">
@@ -44,7 +183,7 @@ export default function TemplateDetails() {
             <span>Back to Template Management</span>
           </button>
           <span className="text-slate-300">|</span>
-          <span className="text-slate-500 font-normal">{id || 'TMP-FB-001'}</span>
+          <span className="text-slate-500 font-normal">{template?.slug || id || '—'}</span>
         </div>
 
         {/* Right Admin Header Actions (bell & avatar) */}
@@ -57,15 +196,15 @@ export default function TemplateDetails() {
         <div className="flex items-start justify-between">
           <div>
             <h1 className="text-[1.45vw] font-semibold text-slate-900 tracking-tight leading-tight">
-              {templateNameInput}
+              {template?.name || templateNameInput || '—'}
             </h1>
             <p className="text-[0.76vw] text-slate-500 font-normal mt-[0.15vw]">
-              {id || 'TPL-001'} • {categoryInput} • Created 12 Nov 2026
+              {template?.slug || id || '—'} • {template?.category || categoryInput || '—'} • Created {template?.createdAt ? formatDate(template.createdAt) : '—'}
             </p>
           </div>
 
           <span className="inline-block px-[0.8vw] py-[0.22vw] rounded-full text-[0.72vw] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/70">
-            Approved
+            {isPublished ? 'Published' : 'Approved'}
           </span>
         </div>
 
@@ -81,134 +220,124 @@ export default function TemplateDetails() {
           </div>
 
           {/* Interactive Flipbook Container */}
-          <div className="w-full bg-slate-50/70 rounded-[0.65vw] p-[1.5vw] flex flex-col items-center justify-center border border-slate-200/80 relative">
-            {/* Book Display Container */}
-            <div className="relative w-[75%] max-w-[50vw] aspect-[16/9] flex items-center justify-center">
-              {/* Prev Arrow */}
-              <button
-                type="button"
-                className="absolute left-[-2.2vw] top-1/2 -translate-y-1/2 w-[1.8vw] h-[1.8vw] rounded-full flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-200 transition cursor-pointer"
-              >
-                <svg className="w-[1vw] h-[1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="15 18 9 12 15 6" />
-                </svg>
-              </button>
+          <div className="w-full bg-[#EBEBEB] rounded-[0.85vw] p-[1.8vw] flex flex-col items-center justify-center border border-slate-200/80 relative overflow-hidden">
+            {/* Book Display Container: Single View for 1 page, TurnBook for multi-page */}
+            <div
+              className={`relative flex items-center justify-center ${
+                pageUrls.length === 1
+                  ? 'h-[28vw] min-h-[300px] max-h-[460px]'
+                  : pageUrls.length > 1
+                  ? 'w-[86%] max-w-[49vw] aspect-[420/297] max-h-[60vh]'
+                  : 'w-[75%] max-w-[50vw] aspect-[16/9]'
+              }`}
+              style={
+                pageUrls.length === 1
+                  ? { aspectRatio: `${template?.width || 210} / ${template?.height || 297}` }
+                  : undefined
+              }
+            >
+              {/* Prev Arrow (hidden for single page) */}
+              {pageUrls.length !== 1 && (
+                <button
+                  type="button"
+                  disabled={pageUrls.length > 1 && currentPageIdx <= 0}
+                  onClick={() => {
+                    if (pageUrls.length > 1) {
+                      bookRef.current?.pageFlip()?.flipPrev();
+                    }
+                  }}
+                  className={`absolute -left-[2.6vw] top-1/2 -translate-y-1/2 z-30 w-[2vw] h-[2vw] rounded-full flex items-center justify-center transition ${
+                    pageUrls.length > 1 && currentPageIdx <= 0
+                      ? 'text-gray-300 opacity-40 cursor-not-allowed'
+                      : 'text-[#555555] hover:text-[#EC5137] hover:bg-black/5 cursor-pointer'
+                  }`}
+                >
+                  <svg className="w-[1.2vw] h-[1.2vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="15 18 9 12 15 6" />
+                  </svg>
+                </button>
+              )}
 
-              {/* Realistic Spread Showcase */}
-              <div className="w-full h-full bg-[#faf7f2] rounded-[0.4vw] shadow-[0_8px_30px_rgba(0,0,0,0.12)] border border-gray-200/70 flex overflow-hidden">
-                {/* Left Page: Sidebar info + Food photos */}
-                <div className="w-1/2 h-full border-r border-[#eae2d5] flex flex-row p-[1vw] gap-[0.7vw] bg-[#fdfbf7]">
-                  {/* Miniature recipe/item column */}
-                  <div className="w-[30%] flex flex-col justify-around py-[0.5vw] border-r border-[#f1ebd9] pr-[0.4vw]">
-                    {[
-                      { title: 'Greek Salad', sub: 'Healthy Recipe' },
-                      { title: 'Chicken Tacos', sub: 'Mexican Food' },
-                      { title: 'Garden Cooker', sub: 'Traditional Pot' },
-                      { title: 'Hotel Recipes', sub: 'Premium Dish' }
-                    ].map((item, idx) => (
-                      <div key={idx} className="flex flex-col items-center text-center">
-                        <div className="w-[1.4vw] h-[1.4vw] rounded-full bg-[#faecd6] text-[#b45309] flex items-center justify-center mb-[0.15vw]">
-                          <svg className="w-[0.8vw] h-[0.8vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                            <path d="M18 8h1a4 4 0 0 1 0 8h-1" />
-                            <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z" />
-                          </svg>
-                        </div>
-                        <span className="text-[0.48vw] font-semibold text-gray-800 leading-tight">
-                          {item.title}
-                        </span>
-                        <span className="text-[0.4vw] text-gray-400 leading-tight">
-                          {item.sub}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Main appetizing visual dish */}
-                  <div className="flex-1 flex flex-col justify-between">
-                    <div className="w-full h-[65%] rounded-[0.3vw] overflow-hidden relative shadow-inner">
-                      <img
-                        src="https://images.unsplash.com/photo-1544025162-d76694265947?w=600&auto=format&fit=crop&q=80"
-                        alt="Gourmet dish"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                    <div className="w-full h-[30%] rounded-[0.3vw] overflow-hidden relative shadow-inner">
-                      <img
-                        src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=600&auto=format&fit=crop&q=80"
-                        alt="Restaurant ambiance"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  </div>
+              {pageUrls.length === 1 ? (
+                <div className="w-full h-full bg-white rounded-[0.4vw] shadow-[0_8px_30px_rgba(0,0,0,0.12)] border border-gray-200/70 flex items-center justify-center overflow-hidden">
+                  <img
+                    src={pageUrls[0]}
+                    alt={`${template?.name || 'Template'} preview`}
+                    className="w-full h-full object-contain select-none"
+                  />
                 </div>
-
-                {/* Right Page: Contents Menu Page */}
-                <div className="w-1/2 h-full p-[1.4vw] flex flex-col justify-between bg-[#fdfbf7]">
-                  <div>
-                    <h3 className="text-[1.2vw] font-serif font-black tracking-widest text-[#2c3327] uppercase">
-                      CONTENTS
-                    </h3>
-                    <div className="w-[3vw] h-[2px] bg-[#d97706] mt-[0.1vw] mb-[0.8vw]" />
-                  </div>
-
-                  {/* Numbered Table of Contents items */}
-                  <div className="space-y-[0.7vw]">
-                    {[
-                      { num: '01', title: 'The Art of Flavour', desc: 'Introduction and culinary philosophy' },
-                      { num: '02', title: "Chef's Special", desc: 'Handcrafted seasonal signatures' },
-                      { num: '03', title: 'World on a Plate', desc: 'Global street inspirations refined' },
-                      { num: '04', title: 'The Dining Experience', desc: 'Atmosphere, cellar & private spaces' },
-                      { num: '05', title: 'Contact Us', desc: 'Reservations, locations & catering' }
-                    ].map((row) => (
-                      <div key={row.num} className="flex items-start gap-[0.6vw]">
-                        <span className="text-[0.85vw] font-serif font-semibold text-[#b45309]">
-                          {row.num}
-                        </span>
-                        <div>
-                          <p className="text-[0.65vw] font-semibold text-gray-900 leading-tight">
-                            {row.title}
-                          </p>
-                          <p className="text-[0.45vw] text-gray-500 leading-tight">
-                            {row.desc}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="text-[0.45vw] text-gray-400 font-serif pt-[0.4vw]">
-                    FLIPBOOK EXCLUSIVE • 2027
-                  </div>
+              ) : pageUrls.length > 1 ? (
+                <div className="w-full h-full flex items-center justify-center">
+                  <TurnBook
+                    key={`${template?._id || id}-${pageUrls.length}`}
+                    ref={bookRef}
+                    pages={pageUrls}
+                    width={template?.width || 595}
+                    height={template?.height || 842}
+                    duration={900}
+                    startPage={0}
+                    singleBelow={640}
+                    onFlip={({ data }) => setCurrentPageIdx(data)}
+                    className="mx-auto"
+                  />
                 </div>
-              </div>
+              ) : (
+                <div className="w-full h-full bg-white rounded-[0.4vw] shadow-[0_8px_30px_rgba(0,0,0,0.08)] border border-gray-200/70 flex flex-col items-center justify-center text-slate-400 gap-[0.6vw]">
+                  {loading ? (
+                    <>
+                      <Loader2 className="w-[1.8vw] h-[1.8vw] animate-spin text-[#F05338]" />
+                      <span className="text-[0.8vw] font-medium">Loading template preview...</span>
+                    </>
+                  ) : (
+                    <span className="text-[0.85vw] font-medium">No preview pages available</span>
+                  )}
+                </div>
+              )}
 
-              {/* Next Arrow */}
-              <button
-                type="button"
-                className="absolute right-[-2.2vw] top-1/2 -translate-y-1/2 w-[1.8vw] h-[1.8vw] rounded-full flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-200 transition cursor-pointer"
-              >
-                <svg className="w-[1vw] h-[1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="9 18 15 12 9 6" />
-                </svg>
-              </button>
+              {/* Next Arrow (hidden for single page) */}
+              {pageUrls.length !== 1 && (
+                <button
+                  type="button"
+                  disabled={pageUrls.length > 1 && currentPageIdx >= pageUrls.length - 1}
+                  onClick={() => {
+                    if (pageUrls.length > 1) {
+                      bookRef.current?.pageFlip()?.flipNext();
+                    }
+                  }}
+                  className={`absolute -right-[2.6vw] top-1/2 -translate-y-1/2 z-30 w-[2vw] h-[2vw] rounded-full flex items-center justify-center transition ${
+                    pageUrls.length > 1 && currentPageIdx >= pageUrls.length - 1
+                      ? 'text-gray-300 opacity-40 cursor-not-allowed'
+                      : 'text-[#555555] hover:text-[#EC5137] hover:bg-black/5 cursor-pointer'
+                  }`}
+                >
+                  <svg className="w-[1.2vw] h-[1.2vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="9 18 15 12 9 6" />
+                  </svg>
+                </button>
+              )}
             </div>
 
             {/* Bottom Media / Flip Player Controls */}
             <div className="w-[65%] flex items-center justify-between gap-[1vw] mt-[1.2vw] pt-[0.4vw]">
-              {/* Play button */}
               <button type="button" className="text-gray-500 hover:text-gray-800 transition cursor-pointer">
                 <svg className="w-[0.9vw] h-[0.9vw] fill-current" viewBox="0 0 24 24">
                   <polygon points="5 3 19 12 5 21 5 3" />
                 </svg>
               </button>
 
-              {/* Progress track */}
               <div className="flex-1 h-[3px] bg-gray-200 rounded-full relative flex items-center">
-                <div className="w-[28%] h-full bg-[#f87171] rounded-full" />
+                <div
+                  className="h-full bg-[#f87171] rounded-full transition-all"
+                  style={{
+                    width:
+                      pageUrls.length > 0
+                        ? `${((currentPageIdx + 1) / pageUrls.length) * 100}%`
+                        : '0%'
+                  }}
+                />
                 <div className="w-[0.65vw] h-[0.65vw] bg-white border-2 border-[#f87171] rounded-full -ml-[0.32vw] shadow-xs cursor-pointer" />
               </div>
 
-              {/* Sound & Fullscreen */}
               <div className="flex items-center gap-[0.7vw] text-gray-400">
                 <button type="button" className="hover:text-gray-700 transition cursor-pointer">
                   <svg className="w-[0.9vw] h-[0.9vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -229,16 +358,16 @@ export default function TemplateDetails() {
         {/* Section 02: Template Information */}
         <div>
           <div className="flex items-center gap-[0.45vw] mb-[0.9vw]">
-            <span className="text-[0.78vw] font-semibold text-[#f87171] bg-[#fef2f2] px-[0.4vw] py-[0.1vw] rounded-[0.25vw]">
+            <span className="text-[0.72vw] font-semibold text-[#F05338] bg-orange-50 px-[0.45vw] py-[0.1vw] rounded-[0.3vw]">
               02
             </span>
-            <h2 className="text-[1vw] font-semibold text-[#f87171]">
+            <h2 className="text-[0.95vw] font-semibold text-slate-900">
               Template Information
             </h2>
           </div>
 
           <div className="bg-[#f9fafb]/60 rounded-[0.7vw] border border-gray-100 overflow-hidden">
-            <table className="w-full text-left border-collapse text-[0.8vw]">
+            <table className="w-full text-left border-collapse text-[0.78vw]">
               <thead>
                 <tr className="bg-[#f3f4f6]/70 text-gray-700 font-semibold border-b border-gray-100">
                   <th className="py-[0.8vw] px-[1.4vw] w-[25%] font-semibold">Field</th>
@@ -248,33 +377,35 @@ export default function TemplateDetails() {
               <tbody className="divide-y divide-gray-100 text-gray-700">
                 <tr>
                   <td className="py-[0.7vw] px-[1.4vw] font-medium text-gray-900">Template Name</td>
-                  <td className="py-[0.7vw] px-[1.4vw] text-gray-600">Product Catalogue</td>
+                  <td className="py-[0.7vw] px-[1.4vw] text-gray-600">{template?.name || templateNameInput || '—'}</td>
                 </tr>
                 <tr>
                   <td className="py-[0.7vw] px-[1.4vw] font-medium text-gray-900">Template ID</td>
-                  <td className="py-[0.7vw] px-[1.4vw] text-gray-600">TPL-001</td>
+                  <td className="py-[0.7vw] px-[1.4vw] text-gray-600">{template?._id || templateData?.templateId || id || '—'}</td>
                 </tr>
                 <tr>
                   <td className="py-[0.7vw] px-[1.4vw] font-medium text-gray-900">Category</td>
-                  <td className="py-[0.7vw] px-[1.4vw] text-gray-600">Business</td>
+                  <td className="py-[0.7vw] px-[1.4vw] text-gray-600">{template?.category || categoryInput || '—'}</td>
                 </tr>
                 <tr>
                   <td className="py-[0.7vw] px-[1.4vw] font-medium text-gray-900 align-top">Description</td>
                   <td className="py-[0.7vw] px-[1.4vw] text-gray-600 leading-relaxed max-w-[45vw]">
-                    A professionally designed product catalogue template to showcase products, highlight key features, and present product information with a clean and engaging layout.
+                    {template?.description || descriptionInput || '—'}
                   </td>
                 </tr>
                 <tr>
                   <td className="py-[0.7vw] px-[1.4vw] font-medium text-gray-900">Created By</td>
-                  <td className="py-[0.7vw] px-[1.4vw] text-gray-600">Gayathri</td>
+                  <td className="py-[0.7vw] px-[1.4vw] text-gray-600">
+                    {template?.createdBy || templateData?.createdBy || (template?.type === 'popup' ? 'Popup' : template?.type === 'book' ? 'Book' : '—')}
+                  </td>
                 </tr>
                 <tr>
                   <td className="py-[0.7vw] px-[1.4vw] font-medium text-gray-900">Created Date</td>
-                  <td className="py-[0.7vw] px-[1.4vw] text-gray-600">12 Nov 2026</td>
+                  <td className="py-[0.7vw] px-[1.4vw] text-gray-600">{template?.createdAt ? formatDate(template.createdAt) : '—'}</td>
                 </tr>
                 <tr>
                   <td className="py-[0.7vw] px-[1.4vw] font-medium text-gray-900">Last Updated</td>
-                  <td className="py-[0.7vw] px-[1.4vw] text-gray-600">13 Nov 2026</td>
+                  <td className="py-[0.7vw] px-[1.4vw] text-gray-600">{template?.updatedAt ? formatDate(template.updatedAt) : '—'}</td>
                 </tr>
               </tbody>
             </table>
@@ -284,10 +415,10 @@ export default function TemplateDetails() {
         {/* Section 03: Review Information */}
         <div>
           <div className="flex items-center gap-[0.45vw] mb-[0.9vw]">
-            <span className="text-[0.78vw] font-semibold text-[#f87171] bg-[#fef2f2] px-[0.4vw] py-[0.1vw] rounded-[0.25vw]">
+            <span className="text-[0.72vw] font-semibold text-[#F05338] bg-orange-50 px-[0.45vw] py-[0.1vw] rounded-[0.3vw]">
               03
             </span>
-            <h2 className="text-[1vw] font-semibold text-[#f87171]">
+            <h2 className="text-[0.95vw] font-semibold text-slate-900">
               Review Information
             </h2>
           </div>
@@ -296,14 +427,14 @@ export default function TemplateDetails() {
             <div>
               <p className="text-[0.68vw] text-gray-400 font-medium">Reviewer</p>
               <p className="text-[0.88vw] font-semibold text-gray-900 mt-[0.1vw]">
-                Akshaya
+                {template?.reviewedBy || template?.reviewer || '—'}
               </p>
             </div>
 
             <div>
               <p className="text-[0.68vw] text-gray-400 font-medium">Last Reviewed Date</p>
               <p className="text-[0.84vw] font-semibold text-gray-900 mt-[0.1vw]">
-                14 Nov 2026
+                {template?.updatedAt ? formatDate(template.updatedAt) : '—'}
               </p>
             </div>
 
@@ -311,7 +442,7 @@ export default function TemplateDetails() {
               <p className="text-[0.68vw] text-gray-400 font-medium">Status</p>
               <div className="mt-[0.2vw]">
                 <span className="inline-block px-[0.9vw] py-[0.22vw] rounded-full text-[0.72vw] font-medium bg-[#f0fdf4] text-[#16a34a] border border-[#bbf7d0]/50">
-                  Approved
+                  {isPublished ? 'Published' : 'Draft'}
                 </span>
               </div>
             </div>
@@ -319,7 +450,7 @@ export default function TemplateDetails() {
             <div>
               <p className="text-[0.68vw] text-gray-400 font-medium">Approved Date</p>
               <p className="text-[0.84vw] font-semibold text-gray-900 mt-[0.1vw]">
-                14 Nov 2026
+                {template?.createdAt ? formatDate(template.createdAt) : '—'}
               </p>
             </div>
           </div>
@@ -544,75 +675,88 @@ export default function TemplateDetails() {
 
         {/* Buttons on right */}
         <div className="flex items-center gap-[0.65vw]">
+          <button
+            type="button"
+            disabled={saving || deleting}
+            onClick={() => setDeleteConfirmOpen(true)}
+            className="inline-flex items-center justify-center gap-[0.45vw] px-[1vw] py-[0.5vw] rounded-[0.5vw] bg-white hover:bg-red-50 border border-red-200 hover:border-red-300 text-[0.76vw] font-medium text-red-600 shadow-xs transition active:scale-[0.99] cursor-pointer disabled:opacity-50"
+          >
+            <Trash2 className="w-[0.9vw] h-[0.9vw] shrink-0" />
+            <span>Delete Book</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={saving || deleting}
+            onClick={handleSavePreferences}
+            className="inline-flex items-center justify-center gap-[0.45vw] px-[1vw] py-[0.5vw] rounded-[0.5vw] bg-white hover:bg-slate-50 border border-slate-300 text-[0.76vw] font-medium text-slate-700 shadow-xs transition active:scale-[0.99] cursor-pointer disabled:opacity-50"
+          >
+            <svg
+              className="w-[0.9vw] h-[0.9vw] text-slate-600 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+              <path d="M18.375 2.625a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4Z" />
+            </svg>
+            <span>Save Changes</span>
+          </button>
+
           {isPublished ? (
-            <>
-              <button
-                type="button"
-                className="inline-flex items-center justify-center gap-[0.45vw] px-[1vw] py-[0.5vw] rounded-[0.5vw] bg-white hover:bg-slate-50 border border-slate-300 text-[0.76vw] font-medium text-slate-700 shadow-xs transition active:scale-[0.99] cursor-pointer"
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => handleUpdatePublish(false)}
+              className="inline-flex items-center justify-center gap-[0.45vw] px-[1vw] py-[0.5vw] rounded-[0.5vw] bg-white hover:bg-slate-50 border border-slate-300 text-[0.76vw] font-medium text-slate-700 shadow-xs transition active:scale-[0.99] cursor-pointer disabled:opacity-50"
+            >
+              <span>Unpublish Template</span>
+              <svg
+                className="w-[0.9vw] h-[0.9vw] text-slate-600 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               >
-                <svg
-                  className="w-[0.9vw] h-[0.9vw] text-slate-600 shrink-0"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                  <path d="M18.375 2.625a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4Z" />
-                </svg>
-                <span>Edit Setup</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsPublished(false)}
-                className="inline-flex items-center justify-center gap-[0.45vw] px-[1vw] py-[0.5vw] rounded-[0.5vw] bg-white hover:bg-slate-50 border border-slate-300 text-[0.76vw] font-medium text-slate-700 shadow-xs transition active:scale-[0.99] cursor-pointer"
-              >
-                <span>Unpublish Template</span>
-                <svg
-                  className="w-[0.9vw] h-[0.9vw] text-slate-600 shrink-0"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <circle cx="12" cy="12" r="10" />
-                  <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
-                </svg>
-              </button>
-            </>
+                <circle cx="12" cy="12" r="10" />
+                <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+              </svg>
+            </button>
           ) : (
-            <>
-              <button
-                type="button"
-                className="inline-flex items-center justify-center gap-[0.45vw] px-[1vw] py-[0.5vw] rounded-[0.5vw] bg-white hover:bg-slate-50 border border-slate-300 text-[0.76vw] font-medium text-slate-700 shadow-xs transition active:scale-[0.99] cursor-pointer"
-              >
-                <svg className="w-[0.9vw] h-[0.9vw] text-slate-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                  <path d="M18.375 2.625a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4Z" />
-                </svg>
-                <span>Request Changes</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsPublished(true)}
-                className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-[#F05338] hover:bg-[#d94127] text-[0.76vw] font-medium text-white shadow-xs transition active:scale-[0.99] cursor-pointer"
-              >
-                <span>Publish This Template</span>
-                <svg className="w-[0.9vw] h-[0.9vw] text-white shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                  <polyline points="9 3 9 21" />
-                </svg>
-              </button>
-            </>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => handleUpdatePublish(true)}
+              className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-[#F05338] hover:bg-[#d94127] text-[0.76vw] font-medium text-white shadow-xs transition active:scale-[0.99] cursor-pointer disabled:opacity-50"
+            >
+              <span>{saving ? 'Publishing...' : 'Publish This Template'}</span>
+              <svg className="w-[0.9vw] h-[0.9vw] text-white shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                <polyline points="9 3 9 21" />
+              </svg>
+            </button>
           )}
         </div>
       </div>
+
+      {/* Delete Book Confirmation Modal */}
+      <AlertModal
+        isOpen={deleteConfirmOpen}
+        onClose={() => !deleting && setDeleteConfirmOpen(false)}
+        onConfirm={handleDeleteTemplate}
+        type="danger"
+        title="Delete Book Template"
+        message={`Are you sure you want to permanently delete "${template?.name || templateNameInput || 'this book'}"? This action cannot be undone.`}
+        showCancel
+        confirmText="Delete"
+        cancelText="Cancel"
+        isLoading={deleting}
+      />
     </div>
   );
 }

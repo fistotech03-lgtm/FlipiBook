@@ -1,7 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAdmin } from '../context/AdminContext';
-import { getUserEffectivePermissions } from '../services/adminStorage';
 
 export default function AdminSidebar() {
   const location = useLocation();
@@ -11,35 +10,25 @@ export default function AdminSidebar() {
     location.pathname.startsWith('/management')
   );
 
-  const [permissions, setPermissions] = useState(() =>
-    getUserEffectivePermissions(adminUser)
-  );
+  // Determine which sections to render based on user role or permissions
+  const isSuperAdmin =
+    Boolean(adminUser?.isSuperAdmin) ||
+    String(adminUser?.role || '').toLowerCase().includes('super') ||
+    String(adminUser?.designation || '').toLowerCase().includes('super');
 
-  useEffect(() => {
-    const handleUpdate = () => {
-      setPermissions(getUserEffectivePermissions(adminUser));
-    };
-    window.addEventListener('flipibook_permissions_updated', handleUpdate);
-    window.addEventListener('flipibook_roles_updated', handleUpdate);
-    window.addEventListener('flipibook_users_updated', handleUpdate);
+  const permissions = Array.isArray(adminUser?.permissions)
+    ? adminUser.permissions.reduce((acc, p) => ({ ...acc, [p.id]: Boolean(p.enabled) }), {})
+    : null;
 
-    return () => {
-      window.removeEventListener('flipibook_permissions_updated', handleUpdate);
-      window.removeEventListener('flipibook_roles_updated', handleUpdate);
-      window.removeEventListener('flipibook_users_updated', handleUpdate);
-    };
-  }, [adminUser]);
-
-  // Determine which sections to render based on permissions
-  const canViewDashboard = permissions?.dashboard !== false;
-  const canView3DAssets = permissions?.threed_editor_assets !== false;
-  const canViewUsers = permissions?.user_management !== false;
-  const canViewTemplates = permissions?.template_management !== false;
+  const canViewDashboard = isSuperAdmin || permissions?.dashboard !== false;
+  const canView3DAssets = isSuperAdmin || permissions?.threed_editor_assets !== false;
+  const canViewUsers = isSuperAdmin || permissions?.user_management !== false;
+  const canViewTemplates = isSuperAdmin || permissions?.template_management !== false;
   // Sub-permissions for Management modules
-  const canViewRoleAccess = permissions?.management_role_access !== false;
-  const canViewManagementUsers = permissions?.management_user !== false;
+  const canViewRoleAccess = isSuperAdmin || permissions?.management_role_access !== false;
+  const canViewManagementUsers = isSuperAdmin || permissions?.management_user !== false;
   // Show Management accordion if at least one sub-page or legacy management is permitted
-  const canViewManagement = permissions?.management !== false && (canViewRoleAccess || canViewManagementUsers);
+  const canViewManagement = isSuperAdmin || (permissions?.management !== false && (canViewRoleAccess || canViewManagementUsers));
 
   return (
     <aside className="w-[16.5vw] bg-[#161c28] h-screen flex flex-col justify-between py-[1.8vw] px-[1.1vw] select-none text-white flex-shrink-0">

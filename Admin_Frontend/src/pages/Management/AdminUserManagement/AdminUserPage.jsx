@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useAdmin } from '../../../context/AdminContext';
 import AdminHeaderActions from '../../../components/AdminHeaderActions';
 import AdminDropdown from '../../../components/AdminDropdown';
 import {
@@ -15,7 +16,6 @@ import {
   Check,
   X
 } from 'lucide-react';
-import { getStoredRoles, getStoredUsers, saveStoredUsers } from '../../../services/adminStorage';
 import {
   getAdminRoles,
   getManagementStaffUsers,
@@ -49,9 +49,10 @@ export const validatePassword = (password) => {
   return '';
 };
 
-export default function ManagementUserPage() {
-  const [users, setUsers] = useState(() => getStoredUsers());
-  const [roles, setRoles] = useState(() => getStoredRoles());
+export default function AdminUserPage() {
+  const { showToast } = useAdmin();
+  const [users, setUsers] = useState([]);
+  const [roles, setRoles] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingUser, setEditingUser] = useState(null); // null = Add mode, object = Edit mode
@@ -77,19 +78,20 @@ export default function ManagementUserPage() {
     const pass = inlinePasswordVal.trim();
     const validationErr = validatePassword(pass);
     if (validationErr) {
-      alert(validationErr);
+      showToast(validationErr, 'error');
       return;
     }
     const updated = users.map((u) =>
       u.userId === userId ? { ...u, password: pass } : u
     );
     setUsers(updated);
-    saveStoredUsers(updated);
 
     try {
       await updateManagementStaffPassword(userId, pass);
+      showToast('Password updated successfully', 'success');
     } catch (err) {
       console.error('Inline password update backend error:', err);
+      showToast('Failed to update password on server', 'error');
     }
     setEditingUserId(null);
     setInlinePasswordVal('');
@@ -145,15 +147,8 @@ export default function ManagementUserPage() {
             };
           });
           setUsers(mappedUsers);
-          saveStoredUsers(mappedUsers);
         } else {
-          // If backend returned empty or was unreachable, fallback to localStorage
-          const stored = getStoredUsers();
-          if (stored && stored.length > 0) {
-            setUsers(stored);
-          } else {
-            setUsers([]);
-          }
+          setUsers([]);
         }
       } catch (err) {
         console.error('Failed to load users from backend:', err);
@@ -161,17 +156,6 @@ export default function ManagementUserPage() {
     };
 
     fetchBackendData();
-
-    const handleRolesSync = () => setRoles(getStoredRoles());
-    const handleUsersSync = () => setUsers(getStoredUsers());
-
-    window.addEventListener('flipibook_roles_updated', handleRolesSync);
-    window.addEventListener('flipibook_users_updated', handleUsersSync);
-
-    return () => {
-      window.removeEventListener('flipibook_roles_updated', handleRolesSync);
-      window.removeEventListener('flipibook_users_updated', handleUsersSync);
-    };
   }, []);
 
   // Deduplicate and filter available roles for selection
@@ -221,16 +205,25 @@ export default function ManagementUserPage() {
   const staffOnly = users.filter((u) => String(u.userId || '').toLowerCase() !== 'admin');
   const nextUserId = generateUserId(staffOnly.length + 1);
 
-  const handleDelete = async (id) => {
-    if (window.confirm('Are you sure you want to delete this user?')) {
-      const updated = users.filter((u) => u.userId !== id);
-      setUsers(updated);
-      saveStoredUsers(updated);
-      try {
-        await deleteManagementStaffUser(id);
-      } catch (e) {
-        console.error('Delete user backend error:', e);
-      }
+  const [userToDelete, setUserToDelete] = useState(null);
+
+  const handleDelete = (id) => {
+    setUserToDelete(id);
+  };
+
+  const confirmDelete = async () => {
+    if (!userToDelete) return;
+    const id = userToDelete;
+    const updated = users.filter((u) => u.userId !== id);
+    setUsers(updated);
+    setUserToDelete(null);
+
+    try {
+      await deleteManagementStaffUser(id);
+      showToast('User deleted successfully', 'success');
+    } catch (e) {
+      console.error('Delete user backend error:', e);
+      showToast('Failed to delete user on server', 'error');
     }
   };
 
@@ -307,7 +300,6 @@ export default function ManagementUserPage() {
 
       const updatedList = users.map((u) => (u.userId === editingUser.userId ? updatedUser : u));
       setUsers(updatedList);
-      saveStoredUsers(updatedList);
       setShowAddModal(false);
       setEditingUser(null);
       setPasswordError('');
@@ -335,7 +327,7 @@ export default function ManagementUserPage() {
       });
 
       if (!res?.success) {
-        alert(`Failed to save user: ${res?.message || 'Server error'}`);
+        showToast(`Failed to save user: ${res?.message || 'Server error'}`, 'error');
         return;
       }
 
@@ -350,11 +342,11 @@ export default function ManagementUserPage() {
       };
       const updated = [...users, newRecord];
       setUsers(updated);
-      saveStoredUsers(updated);
+      showToast('Staff user created successfully', 'success');
     } catch (err) {
       console.error('Save user backend error:', err);
       const errMsg = err.response?.data?.message || err.message || 'Server error';
-      alert(`Error saving user to database: ${errMsg}`);
+      showToast(`Error saving user to database: ${errMsg}`, 'error');
     }
 
     setShowAddModal(false);
@@ -482,7 +474,11 @@ export default function ManagementUserPage() {
 
                   {/* User ID in FLIP_AD0001 format */}
                   <td className="py-[0.55vw] px-[1vw] font-mono text-[#4b5563] font-medium whitespace-nowrap">
-                    {u.userId}
+                    {u.userId ? (
+                      u.userId
+                    ) : (
+                      <span className="text-amber-500 font-sans text-[0.7vw] bg-amber-50 px-2 py-0.5 rounded">Unassigned</span>
+                    )}
                   </td>
 
                   {/* Name */}
@@ -517,7 +513,7 @@ export default function ManagementUserPage() {
                         {u.email}
                       </span>
                     ) : (
-                      <span className="text-gray-300">-</span>
+                      <span className="text-amber-500 text-[0.7vw] bg-amber-50 px-2 py-0.5 rounded">Not Set</span>
                     )}
                   </td>
 
@@ -749,6 +745,39 @@ export default function ManagementUserPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Dialog for Deleting User */}
+      {userToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl shadow-2xl border border-gray-100 p-6 w-[24rem] max-w-[90vw] animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center gap-3 text-red-600 mb-3">
+              <div className="w-10 h-10 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5 text-red-600" />
+              </div>
+              <h3 className="text-base font-bold text-gray-900">Delete Staff User</h3>
+            </div>
+            <p className="text-sm text-gray-500 mb-6 leading-relaxed">
+              Are you sure you want to delete user <span className="font-semibold text-gray-800">{userToDelete}</span>? This action cannot be undone.
+            </p>
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setUserToDelete(null)}
+                className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                className="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-xl transition shadow-xs"
+              >
+                Delete
+              </button>
+            </div>
           </div>
         </div>
       )}

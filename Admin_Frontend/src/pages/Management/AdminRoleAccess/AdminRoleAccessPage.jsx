@@ -3,28 +3,72 @@ import { Plus, Shield, X, Trash2, Save, Check } from 'lucide-react';
 import AdminHeaderActions from '../../../components/AdminHeaderActions';
 import AdminDropdown from '../../../components/AdminDropdown';
 import {
-  getStoredRoles,
-  getStoredUsers,
-  saveStoredRoles,
-  saveStoredUsers,
-  getStoredPermissionsMap,
-  saveStoredPermissionsMap,
-  DEFAULT_MODULE_PERMISSIONS,
-  mergeWithDefaultPermissions
-} from '../../../services/adminStorage';
-import {
   getAdminRoles,
   createAdminRole,
   updateAdminRolePermissions,
   getManagementStaffUsers
 } from '../../../services/adminApi';
 
+// Default permissions state
+export const DEFAULT_MODULE_PERMISSIONS = [
+  {
+    id: 'dashboard',
+    name: 'Dashboard',
+    description: 'Analytics, statistics, and system overview',
+    enabled: false,
+  },
+  {
+    id: 'threed_editor_assets',
+    name: '3D Editor Assets',
+    description: 'Manage 3D assets, models, materials, and canvas editor files',
+    enabled: false,
+  },
+  {
+    id: 'user_management',
+    name: 'User Management',
+    description: 'User accounts, credential controls, and access',
+    enabled: false,
+  },
+  {
+    id: 'template_management',
+    name: 'Template Management',
+    description: 'Document templates and design presets',
+    enabled: false,
+  },
+  {
+    id: 'management_role_access',
+    name: 'Management - Role Access',
+    description: 'Role access control, designation privileges, and permissions matrix',
+    enabled: false,
+  },
+  {
+    id: 'management_user',
+    name: 'Management - User',
+    description: 'Internal staff and management users, account credentials, and roles',
+    enabled: false,
+  },
+];
+
+const mergeWithDefaultPermissions = (permissionsList) => {
+  if (!Array.isArray(permissionsList)) {
+    return DEFAULT_MODULE_PERMISSIONS.map((p) => ({ ...p }));
+  }
+  return DEFAULT_MODULE_PERMISSIONS.map((defaultMod) => {
+    const matched = permissionsList.find((p) => p && (p.id === defaultMod.id || p.name === defaultMod.name));
+    return {
+      ...defaultMod,
+      enabled: matched ? Boolean(matched.enabled) : false
+    };
+  });
+};
+
 // Helper to format Role ID
 const formatRoleId = (num) => `R_ID${String(num).padStart(2, '0')}`;
 
-export default function RoleAccessPage() {
-  const [rolesList, setRolesList] = useState(() => getStoredRoles());
-  const [usersList, setUsersList] = useState(() => getStoredUsers());
+export default function AdminRoleAccessPage() {
+  const [rolesList, setRolesList] = useState([]);
+  const [usersList, setUsersList] = useState([]);
+  const [permissionsMap, setPermissionsMap] = useState({});
 
   // Fetch roles and users from MongoDB backend on mount
   useEffect(() => {
@@ -46,15 +90,12 @@ export default function RoleAccessPage() {
             };
           });
           setRolesList(mappedRoles);
-          saveStoredRoles(mappedRoles);
 
           // Populate permissions map from DB roles
-          const permMap = getStoredPermissionsMap();
-          // Ensure default for super_admin only if not yet set
-          if (!permMap['super_admin']) {
-            const allAdminEnabled = DEFAULT_MODULE_PERMISSIONS.map((p) => ({ ...p, enabled: true }));
-            permMap['super_admin'] = allAdminEnabled;
-          }
+          const permMap = {};
+          // Ensure default for super_admin
+          const allAdminEnabled = DEFAULT_MODULE_PERMISSIONS.map((p) => ({ ...p, enabled: true }));
+          permMap['super_admin'] = allAdminEnabled;
 
           rolesRes.roles.forEach((r) => {
             const roleName = r.Role || r.roleName || r.name || '';
@@ -71,11 +112,11 @@ export default function RoleAccessPage() {
               }
             }
           });
-          saveStoredPermissionsMap(permMap);
+          setPermissionsMap((prev) => ({ ...prev, ...permMap }));
         }
 
         if (usersRes?.success && usersRes.users && usersRes.users.length > 0) {
-          const permMap = getStoredPermissionsMap();
+          const userPermMap = {};
           const mappedUsers = usersRes.users.map((u, i) => {
             const uid = u.userid || u.userId;
             // If user has Access array from DB, populate/sync into permMap for this user
@@ -91,9 +132,7 @@ export default function RoleAccessPage() {
                 const isEnabled = accessMap[key] !== undefined ? accessMap[key] : Boolean(accessMap[idKey]);
                 return { ...p, enabled: isEnabled };
               });
-              if (!permMap[uid]) {
-                permMap[uid] = convertedPerms;
-              }
+              userPermMap[uid] = convertedPerms;
             }
 
             return {
@@ -112,11 +151,10 @@ export default function RoleAccessPage() {
               Access: u.Access || []
             };
           });
-          saveStoredPermissionsMap(permMap);
+          setPermissionsMap((prev) => ({ ...prev, ...userPermMap }));
           setUsersList(mappedUsers);
-          saveStoredUsers(mappedUsers);
         } else {
-          setUsersList(getStoredUsers());
+          setUsersList([]);
         }
       } catch (err) {
         console.error('Error fetching role access from backend:', err);
@@ -124,17 +162,6 @@ export default function RoleAccessPage() {
     };
 
     fetchBackendData();
-
-    const handleSyncRoles = () => setRolesList(getStoredRoles());
-    const handleSyncUsers = () => setUsersList(getStoredUsers());
-
-    window.addEventListener('flipibook_roles_updated', handleSyncRoles);
-    window.addEventListener('flipibook_users_updated', handleSyncUsers);
-
-    return () => {
-      window.removeEventListener('flipibook_roles_updated', handleSyncRoles);
-      window.removeEventListener('flipibook_users_updated', handleSyncUsers);
-    };
   }, []);
 
   // Designations list populated strictly by user-added roles AND designations typed in User Management
@@ -252,7 +279,6 @@ export default function RoleAccessPage() {
       return;
     }
 
-    const permMap = getStoredPermissionsMap();
     const targetKey = applyTo;
     const isSuperAdminTarget =
       String(designation || '').toLowerCase() === 'super_admin' ||
@@ -265,48 +291,46 @@ export default function RoleAccessPage() {
       String(applyTo || '').toLowerCase().includes('super_admin');
 
     // 1. Direct custom permissions for this specific user/group
-    if (targetKey && permMap[targetKey]) {
-      setPermissions(mergeWithDefaultPermissions(permMap[targetKey]));
-    } else if (isSuperAdminTarget && permMap['super_admin']) {
-      setPermissions(mergeWithDefaultPermissions(permMap['super_admin']));
+    if (targetKey && permissionsMap[targetKey]) {
+      setPermissions(mergeWithDefaultPermissions(permissionsMap[targetKey]));
+    } else if (isSuperAdminTarget && permissionsMap['super_admin']) {
+      setPermissions(mergeWithDefaultPermissions(permissionsMap['super_admin']));
     } else if (isSuperAdminTarget) {
       setPermissions(DEFAULT_MODULE_PERMISSIONS.map((p) => ({ ...p, enabled: true })));
-    } else if (permMap[`All ${designation}`]) {
+    } else if (permissionsMap[`All ${designation}`]) {
       // 2. Fall back to group permissions set on "All <Designation>"
-      setPermissions(mergeWithDefaultPermissions(permMap[`All ${designation}`]));
-    } else if (permMap[designation]) {
+      setPermissions(mergeWithDefaultPermissions(permissionsMap[`All ${designation}`]));
+    } else if (permissionsMap[designation]) {
       // 3. Fall back to designation permissions
-      setPermissions(mergeWithDefaultPermissions(permMap[designation]));
+      setPermissions(mergeWithDefaultPermissions(permissionsMap[designation]));
     } else {
       // By default, set all modules unselected
       setPermissions(DEFAULT_MODULE_PERMISSIONS.map((p) => ({ ...p, enabled: false })));
     }
-  }, [applyTo, designation]);
+  }, [applyTo, designation, permissionsMap]);
 
-  // Persist permission updates directly into storage & MongoDB backend
+  // Persist permission updates directly into state & MongoDB backend
   const updateAndSavePermissions = async (newPermissions) => {
     if (!designation || !applyTo) return;
     setPermissions(newPermissions);
     const targetKey = applyTo;
     if (targetKey) {
-      const permMap = getStoredPermissionsMap();
-      permMap[targetKey] = newPermissions;
+      const updatedPermMap = { ...permissionsMap, [targetKey]: newPermissions };
       if (applyTo === 'super_admin' || designation === 'super_admin' || applyTo === 'Super Administrator' || designation === 'Admin') {
-        permMap['super_admin'] = newPermissions;
+        updatedPermMap['super_admin'] = newPermissions;
       }
       if (applyTo === `All ${designation}`) {
-        permMap[designation] = newPermissions;
+        updatedPermMap[designation] = newPermissions;
         // When setting permissions on "All <Designation>", also update all users under this designation
-        // who do not already have individual overrides
         const assignedUsers = usersList.filter((u) => {
           const userDesig = (u.designation || '').trim().toLowerCase();
           return userDesig === designation.trim().toLowerCase();
         });
         assignedUsers.forEach((u) => {
-          permMap[u.userId] = newPermissions;
+          updatedPermMap[u.userId] = newPermissions;
         });
       }
-      saveStoredPermissionsMap(permMap);
+      setPermissionsMap(updatedPermMap);
 
       // Save to MongoDB collection 'adminroles' and user record
       try {
@@ -680,7 +704,6 @@ export default function RoleAccessPage() {
                       };
                       const updated = [...rolesList, newRoleObj];
                       setRolesList(updated);
-                      saveStoredRoles(updated);
                     } catch (e) {
                       console.error('Backend role create failed:', e);
                       const errorMsg = e.response?.data?.message || e.message || 'Server error';

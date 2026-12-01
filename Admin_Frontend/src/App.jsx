@@ -8,8 +8,8 @@ import UserDetailPage from './pages/UserManagement/User/UserDetailPage';
 import TemplateManagementPage from './pages/TemplateManagement/TemplateManagementPage';
 import TemplateDetails from './pages/TemplateManagement/TemplateDetails';
 import ManagementPage from './pages/Management/ManagementPage';
-import RoleAccessPage from './pages/Management/RoleAccess/RoleAccessPage';
-import ManagementUserPage from './pages/Management/UserManagement/ManagementUserPage';
+import AdminRoleAccessPage from './pages/Management/AdminRoleAccess/AdminRoleAccessPage';
+import AdminUserPage from './pages/Management/AdminUserManagement/AdminUserPage';
 import ThreeDAssetsPage from './pages/ThreeDAssetsPage';
 import AdminLoginPage from './pages/AdminLoginPage';
 
@@ -43,8 +43,8 @@ function ProtectedLayout() {
           <Route path="/templates" element={<TemplateManagementPage />} />
           <Route path="/templates/:id" element={<TemplateDetails />} />
           <Route path="/management" element={<ManagementPage />} />
-          <Route path="/management/role-access" element={<RoleAccessPage />} />
-          <Route path="/management/users" element={<ManagementUserPage />} />
+          <Route path="/management/role-access" element={<AdminRoleAccessPage />} />
+          <Route path="/management/users" element={<AdminUserPage />} />
           <Route path="/3d-editor-assets" element={<ThreeDAssetsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

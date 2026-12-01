@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAdmin } from '../context/AdminContext';
-import { getStoredRoles, getStoredUsers } from '../services/adminStorage';
 
 export default function ProfileModal({ isOpen, onClose, user }) {
   const navigate = useNavigate();
@@ -31,18 +30,7 @@ export default function ProfileModal({ isOpen, onClose, user }) {
     }
   };
 
-  const storedUsers = getStoredUsers();
-  const storedRoles = getStoredRoles();
-
-  // Find freshest user data matching logged-in user
-  const currentUserId = user?.userId || user?.id || user?.userID;
-  const matchedUser = storedUsers.find(
-    (u) =>
-      (currentUserId && String(u.userId).toLowerCase() === String(currentUserId).toLowerCase()) ||
-      (user?.email && String(u.email).toLowerCase() === String(user.email).toLowerCase())
-  );
-
-  const effectiveUser = matchedUser || user;
+  const effectiveUser = user;
 
   const avatarUrl =
     effectiveUser?.avatar ||
@@ -51,14 +39,10 @@ export default function ProfileModal({ isOpen, onClose, user }) {
 
   const name = effectiveUser?.name || user?.name || 'Super Administrator';
 
-  // Resolve designation: resolve MongoDB ObjectId to real role name or fallback to Super Admin
+  // Resolve designation: fallback to Super Admin
   const rawRole = String(effectiveUser?.designation || effectiveUser?.role || user?.role || user?.designation || '').trim();
   let resolvedDesignation = rawRole;
-  if (/^[0-9a-fA-F]{24}$/.test(rawRole)) {
-    const foundRole = storedRoles.find((r) => String(r.id) === rawRole || String(r._id) === rawRole);
-    resolvedDesignation = foundRole ? (foundRole.name || foundRole.Role || foundRole.designation) : 'Super Admin';
-  }
-  if (!resolvedDesignation || resolvedDesignation.toLowerCase() === 'admin') {
+  if (/^[0-9a-fA-F]{24}$/.test(rawRole) || !resolvedDesignation || resolvedDesignation.toLowerCase() === 'admin') {
     resolvedDesignation = 'Super Admin';
   }
 

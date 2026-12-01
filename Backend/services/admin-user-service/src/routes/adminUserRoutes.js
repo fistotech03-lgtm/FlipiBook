@@ -1,18 +1,19 @@
 const express = require('express');
 const {
-  listUsers,
-  getUserDetails,
-  updateUserRole,
-  updateUserStatus,
-  deleteUser
+  getAdminUsers,
+  createAdminUser,
+  updateAdminUser,
+  updateAdminUserPassword,
+  deleteAdminUser
 } = require('../controllers/adminUserController');
 
 const router = express.Router();
 
-router.get('/', listUsers);
-router.get('/:id', getUserDetails);
-router.patch('/:id/role', updateUserRole);
-router.patch('/:id/status', updateUserStatus);
-router.delete('/:id', deleteUser);
+// Admin staff management routes
+router.get('/', getAdminUsers);
+router.post('/', createAdminUser);
+router.put('/:id', updateAdminUser);
+router.patch('/:id/password', updateAdminUserPassword);
+router.delete('/:id', deleteAdminUser);
 
 module.exports = router;

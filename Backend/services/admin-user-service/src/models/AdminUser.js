@@ -8,6 +8,7 @@ const adminUserSchema = new mongoose.Schema(
       trim: true,
       uppercase: true,
       unique: true,
+      sparse: true,
       index: true
       // e.g. 'FLIP_AD0001'
     },
@@ -26,6 +27,8 @@ const adminUserSchema = new mongoose.Schema(
       required: true,
       trim: true,
       lowercase: true,
+      unique: true,
+      sparse: true,
       index: true
     },
     password: {
@@ -64,8 +67,23 @@ adminUserSchema.pre('save', async function () {
   // Auto-generate userId if not present
   if (!this.userId) {
     try {
-      const staffCount = await this.constructor.countDocuments({ userId: /^FLIP_AD/i });
-      this.userId = `FLIP_AD${String(staffCount + 1).padStart(4, '0')}`;
+      const allStaff = await this.constructor.find({
+        $or: [{ userId: /^FLIP_AD\d+/i }, { userid: /^FLIP_AD\d+/i }]
+      }).select('userId userid').lean();
+
+      let maxNum = 0;
+      allStaff.forEach((doc) => {
+        const idVal = doc.userId || doc.userid;
+        if (idVal) {
+          const match = idVal.match(/\d+$/);
+          if (match) {
+            const n = parseInt(match[0], 10);
+            if (n > maxNum) maxNum = n;
+          }
+        }
+      });
+
+      this.userId = `FLIP_AD${String(maxNum + 1).padStart(4, '0')}`;
     } catch (err) {
       this.userId = `FLIP_AD${Date.now().toString().slice(-4)}`;
     }

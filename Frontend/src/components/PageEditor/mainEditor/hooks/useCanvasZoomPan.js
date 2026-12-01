@@ -22,9 +22,52 @@ const calculateFitZoom = (containerWidth, containerHeight, baseWidth, baseHeight
   return Math.max(55, Math.min(250, Math.round(autoZoom)));
 };
 
+// Cache of how far page content sticks out past the sheet edges (in unscaled px).
+const overflowCache = new WeakMap();
+
 /**
- * Calculates pan boundaries to ensure the canvas book/sheet is never hidden or lost out of view.
- * Guarantees that at least a comfortable margin of the sheet remains visible on screen at all times.
+ * Measures how far elements overflow the sheet on each side (unscaled px), e.g. a long
+ * text line running off the page. Cached for 250ms so panning stays cheap.
+ */
+const measureContentOverflow = (sheetEl, currentScale) => {
+  const none = { left: 0, right: 0, top: 0, bottom: 0 };
+  if (!sheetEl?.getBoundingClientRect) return none;
+  const now = performance.now();
+  const cached = overflowCache.get(sheetEl);
+  if (cached && now - cached.t < 250) return cached.v;
+
+  const sheetRect = sheetEl.getBoundingClientRect();
+  const svg = sheetEl.querySelector('.page-svg-container svg') || sheetEl.querySelector('svg');
+  let minX = sheetRect.left, minY = sheetRect.top, maxX = sheetRect.right, maxY = sheetRect.bottom;
+  if (svg) {
+    for (const child of svg.children) {
+      const tag = child.tagName?.toLowerCase();
+      if (!child.id || tag === 'defs' || tag === 'style' || tag === 'clippath' || tag === 'mask') continue;
+      if (child.getAttribute('display') === 'none' || child.style?.display === 'none') continue;
+      const r = child.getBoundingClientRect();
+      if (!r.width && !r.height) continue;
+      if (r.left < minX) minX = r.left;
+      if (r.top < minY) minY = r.top;
+      if (r.right > maxX) maxX = r.right;
+      if (r.bottom > maxY) maxY = r.bottom;
+    }
+  }
+  const sc = currentScale || 1;
+  const v = {
+    left: Math.max(0, (sheetRect.left - minX) / sc),
+    right: Math.max(0, (maxX - sheetRect.right) / sc),
+    top: Math.max(0, (sheetRect.top - minY) / sc),
+    bottom: Math.max(0, (maxY - sheetRect.bottom) / sc),
+  };
+  overflowCache.set(sheetEl, { t: now, v });
+  return v;
+};
+
+/**
+ * Calculates pan boundaries so the sheet is never lost out of view, while still letting the
+ * user scroll to every element - including content that overflows past the page edges.
+ * Returns asymmetric limits: pan.x must stay within [minPanX, maxPanX] (same for y).
+ * maxPanX / maxPanY are kept for older callers.
  */
 export const computePanBounds = (containerEl, zoomContainerEl, currentScale = 1, baseW = 210, baseH = 297) => {
   const containerWidth = containerEl?.clientWidth || window.innerWidth;
@@ -41,10 +84,17 @@ export const computePanBounds = (containerEl, zoomContainerEl, currentScale = 1,
   const minVisibleX = Math.min(100, scaledW * 0.3);
   const minVisibleY = Math.min(100, scaledH * 0.3);
 
-  const maxPanX = Math.max(0, (containerWidth / 2) + (scaledW / 2) - minVisibleX);
-  const maxPanY = Math.max(0, (containerHeight / 2) + (scaledH / 2) - minVisibleY);
+  const baseX = Math.max(0, (containerWidth / 2) + (scaledW / 2) - minVisibleX);
+  const baseY = Math.max(0, (containerHeight / 2) + (scaledH / 2) - minVisibleY);
 
-  return { maxPanX, maxPanY };
+  // Extend each side by the content that overflows the sheet on that side
+  const o = measureContentOverflow(sheetEl, currentScale);
+  const maxPanX = baseX + o.left * currentScale;   // pan right -> reveal content left of the page
+  const minPanX = -(baseX + o.right * currentScale); // pan left -> reveal content right of the page
+  const maxPanY = baseY + o.top * currentScale;
+  const minPanY = -(baseY + o.bottom * currentScale);
+
+  return { maxPanX, maxPanY, minPanX, minPanY };
 };
 
 /**
@@ -224,9 +274,9 @@ export const useCanvasZoomPan = ({
           const rawNextX = currentPan.x + (zoomAnchorRef.current.x - centerX) * (1 - ratio);
           const rawNextY = currentPan.y + (zoomAnchorRef.current.y - centerY) * (1 - ratio);
 
-          const { maxPanX, maxPanY } = computePanBounds(el, zoomContainerRef.current, nextZoom / 100, baseWidth, baseHeight);
-          const clampedX = Math.min(Math.max(rawNextX, -maxPanX), maxPanX);
-          const clampedY = Math.min(Math.max(rawNextY, -maxPanY), maxPanY);
+          const { maxPanX, maxPanY, minPanX, minPanY } = computePanBounds(el, zoomContainerRef.current, nextZoom / 100, baseWidth, baseHeight);
+          const clampedX = Math.min(Math.max(rawNextX, minPanX), maxPanX);
+          const clampedY = Math.min(Math.max(rawNextY, minPanY), maxPanY);
           const nextPan = { x: clampedX, y: clampedY };
 
           currentZoomRef.current = nextZoom;
@@ -297,14 +347,14 @@ export const useCanvasZoomPan = ({
         const currentZ = currentZoomRef.current || zoom || 100;
         const currentScale = currentZ / 100;
 
-        const { maxPanX, maxPanY } = computePanBounds(el, containerEl, currentScale, baseWidth, baseHeight);
+        const { maxPanX, maxPanY, minPanX, minPanY } = computePanBounds(el, containerEl, currentScale, baseWidth, baseHeight);
 
         // Accumulate displacement on targetPan so rapid wheel ticks stack smoothly with natural momentum
         const baseTargetX = targetPanRef.current ? targetPanRef.current.x : currentP.x;
         const baseTargetY = targetPanRef.current ? targetPanRef.current.y : currentP.y;
 
-        const nextTargetX = Math.min(Math.max(baseTargetX - dx, -maxPanX), maxPanX);
-        const nextTargetY = Math.min(Math.max(baseTargetY - dy, -maxPanY), maxPanY);
+        const nextTargetX = Math.min(Math.max(baseTargetX - dx, minPanX), maxPanX);
+        const nextTargetY = Math.min(Math.max(baseTargetY - dy, minPanY), maxPanY);
 
         targetPanRef.current = { x: nextTargetX, y: nextTargetY };
 

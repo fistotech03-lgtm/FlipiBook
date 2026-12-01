@@ -4,6 +4,8 @@ import { AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 const SelectionTooltip = () => null;
 import { checkIsAnimatedWebp } from '../../utils/editorUtils';
+import { isSvgFile } from '../../utils/svgVectorImport';
+import { perfSpan } from '../../utils/editorPerf';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../../utils/imageOptimizer';
 import { syncDOM, syncChildrenKeyed } from '../utils/geometryUtils';
 import {
@@ -246,6 +248,7 @@ export const CanvasViewport = ({
                                       const isSamePage = el.__lastPageIndex === displayIndex && el.childNodes.length > 0;
                                       if (el.__lastPageIndex !== displayIndex || !isTextEditing) {
                                         let patched = false;
+                                        const endPerf = perfSpan('canvasPatch');
                                         if (isSamePage) {
                                           try {
                                             const parsed = new DOMParser().parseFromString(newHtml, 'text/html');
@@ -256,6 +259,7 @@ export const CanvasViewport = ({
                                           }
                                         }
                                         if (!patched) el.innerHTML = newHtml;
+                                        endPerf();
                                         el.__lastPageIndex = displayIndex;
                                         el.__lastHtml = newHtml;
                                         // Auto-heal any path.audio-fill-layer into rect.audio-fill-layer
@@ -411,7 +415,7 @@ export const CanvasViewport = ({
                                         const fileUrl = URL.createObjectURL(file);
                                         const offsetPoint = { x: dropPoint.x + idx * 20, y: dropPoint.y + idx * 20 };
 
-                                        if (file.type.startsWith('image/')) {
+                                        if (file.type.startsWith('image/') || isSvgFile(file)) {
                                           let isGif = file.type === 'image/gif';
                                           if (!isGif && file.type.includes('webp')) {
                                             isGif = await checkIsAnimatedWebp(file);

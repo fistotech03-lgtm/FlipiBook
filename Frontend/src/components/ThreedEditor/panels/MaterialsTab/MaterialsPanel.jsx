@@ -4,6 +4,7 @@ import { resolveUploadsPath } from "../../../../utils/assets/assetUtils";
 import { textureData } from "../../../../data/textureData";
 import ColorPicker from "../../../Color";
 import { SliderRow, DualAxisInput, FloatingColorPicker } from "../common/PanelInputs";
+import HexColorInput from '../../../Color/HexColorInput';
 
 // Helper to extract all selectable parts and materials recursively
 const extractSelectableItems = (rawList) => {
@@ -449,7 +450,7 @@ export function MaterialsPanel({
               />
 
               <div className="flex-1 flex items-center justify-between bg-white border border-gray-200 rounded-[0.4vw] px-[0.45vw] py-[0.2vw] focus-within:border-[#ea543a]">
-                <input
+                <HexColorInput
                   type="text"
                   value={(materialSettings?.color || "#EC5137").toUpperCase()}
                   onChange={(e) => onUpdateMaterialSetting && onUpdateMaterialSetting("color", e.target.value)}

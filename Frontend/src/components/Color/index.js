@@ -3,3 +3,4 @@ export { default as ColorPallet } from './ColorPallet';
 export { default } from './ColorPicker';
 export * from './ColorPicker';
 export { cssColorToHex } from './utils/colorUtils';
+export { default as HexColorInput, sanitizeHex, toValidHex } from './HexColorInput';

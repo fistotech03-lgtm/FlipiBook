@@ -14,6 +14,7 @@ import ReplaceMediaModal from "../../../PageEditor/modals/ReplaceMediaModal";
 import { useAuth } from "../../../../context/AuthContext";
 import { fontFamilies } from "../../utils/fontConstants";
 import { getLogoAnimationStyle } from "../../components/PreloaderOverlay";
+import HexColorInput from '../../../Color/HexColorInput';
 
 const Branding = ({
   logoSettings,
@@ -2137,7 +2138,7 @@ const Branding = ({
                         }}
                       />
                       <div className="flex-1 flex items-center justify-between border border-gray-300 rounded-[0.4vw] px-[0.6vw] py-[0.4vw] bg-white">
-                        <input
+                        <HexColorInput
                           type="text"
                           value={(
                             tempPreloaderSettings?.textColor || "#1E293B"
@@ -2182,7 +2183,7 @@ const Branding = ({
                         }}
                       />
                       <div className="flex-1 flex items-center justify-between border border-gray-300 rounded-[0.4vw] px-[0.6vw] py-[0.4vw] bg-white">
-                        <input
+                        <HexColorInput
                           type="text"
                           value={(
                             tempPreloaderSettings?.bgColor || "#D6E0F4"
@@ -2230,7 +2231,7 @@ const Branding = ({
                           }}
                         />
                         <div className="flex-1 flex items-center justify-between border border-gray-300 rounded-[0.4vw] px-[0.6vw] py-[0.4vw] bg-white">
-                          <input
+                          <HexColorInput
                             type="text"
                             value={(
                               (!tempPreloaderSettings?.spinnerColor || tempPreloaderSettings.spinnerColor === "#3B3C8A")

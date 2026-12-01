@@ -6,6 +6,7 @@ import ColorPicker from '../../../../Color';
 import { DEFAULT_MAP_DATA, MAP_TEMPLATES, generateOverlayHtml, escapeXml } from '../utils/mapElementUtils';
 import { ElementToggle, ElementDropdown, ElementSlider } from './ElementUIControls';
 import { ScrubPercentInput } from '../../../properties/controls/propertiesShared';
+import HexColorInput from '../../../../Color/HexColorInput';
 
 // Section header matching editor design standards
 const SectionHeader = ({ title, rightElement }) => (
@@ -63,7 +64,8 @@ const ColorBoxRow = ({
 
         {/* Input box */}
         <div className="flex-1 h-[2.1vw] rounded-[0.45vw] border border-gray-300 bg-white flex items-center justify-between px-[0.75vw] hover:border-gray-400 focus-within:border-indigo-400 transition-colors shadow-2xs">
-          <input
+          <HexColorInput
+            allowEmpty
             type="text"
             value={displayColor}
             onChange={(e) => {

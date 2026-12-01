@@ -23,6 +23,7 @@ import MediaGalleryPopup from '../../../modals/MediaGalleryPopup';
 import ReplaceMediaModal from '../../../modals/ReplaceMediaModal';
 import { ElementToggle, ElementSlider } from './ElementUIControls';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../../../utils/imageOptimizer';
+import HexColorInput from '../../../../Color/HexColorInput';
 
 // Predefined brand logos (clean inline SVG data URIs)
 const PREDEFINED_LOGOS = [
@@ -478,7 +479,8 @@ const FillColorCard = ({
 
         {/* Input box */}
         <div className="flex-1 h-[2.1vw] rounded-[0.45vw] border border-gray-300 bg-white flex items-center justify-between px-[0.75vw] hover:border-gray-400 focus-within:border-[#EC5137] transition-colors shadow-2xs">
-          <input
+          <HexColorInput
+            allowEmpty
             type="text"
             value={displayHex}
             onChange={(e) => {

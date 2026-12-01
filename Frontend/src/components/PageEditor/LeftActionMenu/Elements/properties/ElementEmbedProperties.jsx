@@ -11,6 +11,7 @@ import Effect from '../../../properties/controls/Effect';
 import { ElementToggle, ElementDropdown } from './ElementUIControls';
 import { getEmbedOverlayHtml } from '../utils/embedElementUtils';
 import { handleScrubHelper, ScrubPercentInput } from '../../../properties/controls/propertiesShared';
+import HexColorInput from '../../../../Color/HexColorInput';
 
 const SectionHeader = ({ title, rightElement }) => (
   <div className="flex items-center gap-[0.8vw]">
@@ -67,7 +68,8 @@ const ColorBoxRow = ({
 
         {/* Input box */}
         <div className="flex-1 h-[2.1vw] rounded-[0.45vw] border border-gray-300 bg-white flex items-center justify-between px-[0.75vw] hover:border-gray-400 focus-within:border-indigo-400 transition-colors shadow-2xs">
-          <input
+          <HexColorInput
+            allowEmpty
             type="text"
             value={displayColor}
             onChange={(e) => {

@@ -20,6 +20,8 @@ import editCacheManager from '../../utils/EditCacheManager';
 import { updateShapeMaskTransform } from '../../LeftActionMenu/Elements/utils/shapeMaskUtils';
 import { drawShapeImageAdjustOverlay } from '../../penTool/penOverlayEngine';
 import { hasCustomImageInShape } from '../../LeftActionMenu/Elements/utils/imageFramingUtils';
+import { findByIdIn } from '../../utils/findById';
+import { buildSpatialGrid, querySpatialGrid } from '../utils/spatialGrid';
 
 // ── Smart guides for the Pen tool ──────────────────────────────────────────────────────────────
 // Snap the next pen point to page edges / centre and other elements (magenta guides), like the Line
@@ -309,7 +311,7 @@ export const useCanvasPointerEvents = ({
     const hitRoot = topFrames.find(f => hitTest(f, clientX, clientY));
 
     if (activeId) {
-      const activeEl = svg.querySelector(`[id="${activeId}"]`);
+      const activeEl = findByIdIn(svg, activeId);
       if (activeEl && !hitTest(activeEl, clientX, clientY) && hitRoot) {
         activeId = hitRoot.id;
         setCurrentFrameId(hitRoot.id);
@@ -319,7 +321,7 @@ export const useCanvasPointerEvents = ({
       activeId = hitRoot.id;
     }
     const rootPageFrame = topFrames.find(f => isPageRootElement(f, svg)) || svg.querySelector('g[data-type="frame"]') || svg.querySelector('g') || svg;
-    return activeId ? (svg.querySelector(`[id="${activeId}"]`) || rootPageFrame) : rootPageFrame;
+    return activeId ? (findByIdIn(svg, activeId) || rootPageFrame) : rootPageFrame;
   };
 
   const shapeImageAdjustTargetRef = useRef(null);
@@ -1094,7 +1096,7 @@ export const useCanvasPointerEvents = ({
           }
 
           // Highlight it instantly and put the caret in it
-          const mountedText = container.querySelector(`[id="${id}"]`);
+          const mountedText = findByIdIn(container, id);
           if (mountedText) {
             // Click-created text (Figma): only a blinking caret until the first character is typed —
             // no selection box yet. A dragged box (fixed) shows its box immediately.
@@ -1376,7 +1378,7 @@ export const useCanvasPointerEvents = ({
     let effectiveFrameId = currentFrameIdRef.current;
 
     if (effectiveFrameId) {
-      const frameEl = svg.querySelector(`[id="${effectiveFrameId}"]`);
+      const frameEl = findByIdIn(svg, effectiveFrameId);
       candidates = frameEl ? getDirectChildFrames(frameEl) : [];
     } else {
       candidates = getTopLevelFrames(svg);
@@ -1418,7 +1420,7 @@ export const useCanvasPointerEvents = ({
     const currentMultiIds = multiSelectedIdsRef.current;
     if (currentMultiIds.size > 0) {
       for (const id of currentMultiIds) {
-        const el = svg.querySelector(`[id="${id}"]`);
+        const el = findByIdIn(svg, id);
         if (el && hitTest(el, e.clientX, e.clientY, 2)) {
           hitAnySelected = true;
           break;
@@ -1452,7 +1454,7 @@ export const useCanvasPointerEvents = ({
     let hitSelectedImage = false;
     if (hitAnySelected && currentMultiIds.size === 1) {
       const id = Array.from(currentMultiIds)[0];
-      const el = svg.querySelector(`[id="${id}"]`);
+      const el = findByIdIn(svg, id);
       if (el && (el.getAttribute('data-type') === 'image' || el.tagName.toLowerCase() === 'image')) {
         hitSelectedImage = true;
       }
@@ -1500,6 +1502,8 @@ export const useCanvasPointerEvents = ({
         id: el.id,
         rect: el.getBoundingClientRect()
       }));
+      // Spatial index: each marquee move only tests elements in the grid cells it covers
+      marqueeCandidatesRef.current.grid = buildSpatialGrid(marqueeCandidatesRef.current);
 
       setMarquee({ pageIndex });
       if (marqueeRef) marqueeRef.current = { pageIndex };
@@ -2129,7 +2133,7 @@ export const useCanvasPointerEvents = ({
     let isChild = false;
 
     if (effectiveFrameId) {
-      const frameEl = svg.querySelector(`[id="${effectiveFrameId}"]`);
+      const frameEl = findByIdIn(svg, effectiveFrameId);
       if (frameEl && frameEl.contains(e.target) && e.target !== frameEl) {
         // Outline exactly what a click here selects (handleSvgClick → getDraggableElement), so the
         // hover box and the selection box are the same box
@@ -2170,7 +2174,7 @@ export const useCanvasPointerEvents = ({
       const gapGroup = findGroupAtPoint(svg, e.clientX, e.clientY, selectedLayerIdRef.current);
       if (gapGroup) {
         candidate = gapGroup;
-        isChild = Boolean(effectiveFrameId && svg.querySelector(`[id="${effectiveFrameId}"]`)?.contains(gapGroup));
+        isChild = Boolean(effectiveFrameId && findByIdIn(svg, effectiveFrameId)?.contains(gapGroup));
       }
     }
 
@@ -2181,7 +2185,7 @@ export const useCanvasPointerEvents = ({
       const groupAware = resolveGroupTarget(leaf, svg, selectedLayerIdRef.current);
       if (groupAware && groupAware.id) {
         candidate = groupAware;
-        isChild = Boolean(effectiveFrameId && svg.querySelector(`[id="${effectiveFrameId}"]`)?.contains(groupAware));
+        isChild = Boolean(effectiveFrameId && findByIdIn(svg, effectiveFrameId)?.contains(groupAware));
       }
     }
 
@@ -2212,7 +2216,9 @@ export const useCanvasPointerEvents = ({
 
     const newSelectedIds = new Set();
 
-    (marqueeCandidatesRef.current || []).forEach(item => {
+    const marqueeItems = marqueeCandidatesRef.current || [];
+    const hitItems = marqueeItems.grid ? querySpatialGrid(marqueeItems.grid, minX, minY, maxX, maxY) : marqueeItems;
+    hitItems.forEach(item => {
       const { id, rect: elRect } = item;
       if (!elRect || (elRect.width === 0 && elRect.height === 0)) return;
 
@@ -2563,7 +2569,7 @@ export const useCanvasPointerEvents = ({
       const layerId = e?.detail?.layerId;
       if (!layerId) return;
       const svg = document.querySelector(`.page-svg-container[data-page-index="${activePageIndex}"] svg`) || document.querySelector('svg');
-      let targetPath = svg?.querySelector(`[id="${CSS.escape(layerId)}"]`) || document.getElementById(layerId);
+      let targetPath = findByIdIn(svg, layerId) || document.getElementById(layerId);
       if (!targetPath) return;
 
       const slotId = e?.detail?.slotId;
@@ -2619,7 +2625,7 @@ export const useCanvasPointerEvents = ({
 
       if (!targetContainer) return;
 
-      const targetEl = targetContainer.querySelector(`[id="${CSS.escape(layerId)}"]`)
+      const targetEl = findByIdIn(targetContainer, layerId)
                     || targetContainer.querySelector(`[data-name="${CSS.escape(layerId)}"]`)
                     || document.getElementById(layerId);
 
@@ -2929,7 +2935,7 @@ export const useCanvasPointerEvents = ({
       // Check if clicking an overlay polygon for a selected element
       if (e.target.tagName?.toLowerCase() === 'polygon' && e.target.id?.includes('overlay-poly-')) {
         const polyId = e.target.id.replace(/^overlay-poly-(selected|child-selected|hover|child-hover|entered|multi-child-selected)-/, '');
-        const underEl = svg.querySelector(`[id="${polyId}"]`);
+        const underEl = findByIdIn(svg, polyId);
         if (underEl) {
           const isHotspot = underEl.getAttribute('data-is-hotspot') === 'true' || underEl.getAttribute('data-type') === 'hotspot';
           const isFreeFrame = (underEl.getAttribute('data-name') === 'Free Frame' || underEl.getAttribute('data-type') === 'free-frame' || underEl.id?.startsWith('free-frame')) && isInteractiveTool;
@@ -3036,12 +3042,12 @@ export const useCanvasPointerEvents = ({
             if (isPageRootElement(hitUnder, svg)) return;
             const currentSet = new Set(multiSelectedIdsRef.current);
             const primaryId = selectedLayerIdRef.current;
-            const primaryEl = primaryId ? svg.querySelector(`[id="${primaryId}"]`) : null;
+            const primaryEl = primaryId ? findByIdIn(svg, primaryId) : null;
             if (primaryId && !isPageRootElement(primaryEl, svg)) currentSet.add(primaryId);
 
             // Strip any root IDs
             for (const id of Array.from(currentSet)) {
-              const el = svg.querySelector(`[id="${id}"]`);
+              const el = findByIdIn(svg, id);
               if (isPageRootElement(el, svg)) currentSet.delete(id);
             }
 
@@ -3074,7 +3080,7 @@ export const useCanvasPointerEvents = ({
       }
 
       if (polySelectionId) {
-        const clickedEl = svg.querySelector(`[id="${polySelectionId}"]`);
+        const clickedEl = findByIdIn(svg, polySelectionId);
         const isFreeFrame = clickedEl ? (
           clickedEl.getAttribute('data-name') === 'Free Frame' ||
           clickedEl.getAttribute('data-type') === 'free-frame' ||
@@ -3092,12 +3098,12 @@ export const useCanvasPointerEvents = ({
           if (isPageRootElement(clickedEl, svg)) return;
           const currentSet = new Set(multiSelectedIdsRef.current);
           const primaryId = selectedLayerIdRef.current;
-          const primaryEl = primaryId ? svg.querySelector(`[id="${primaryId}"]`) : null;
+          const primaryEl = primaryId ? findByIdIn(svg, primaryId) : null;
           if (primaryId && !isPageRootElement(primaryEl, svg)) currentSet.add(primaryId);
 
           // Strip any root IDs
           for (const id of Array.from(currentSet)) {
-            const el = svg.querySelector(`[id="${id}"]`);
+            const el = findByIdIn(svg, id);
             if (isPageRootElement(el, svg)) currentSet.delete(id);
           }
 
@@ -3132,7 +3138,7 @@ export const useCanvasPointerEvents = ({
         if (selectedLayerIdRef.current === polySelectionId && multiSelectedIdsRef.current.size <= 1) {
           // If the Type tool is active, clicking on the selected text enters inline editing
           if (activeMainToolRef.current === 'type') {
-            const underlyingEl = svg.querySelector(`[id="${polySelectionId}"]`);
+            const underlyingEl = findByIdIn(svg, polySelectionId);
             const isTextTag = underlyingEl && ['text', 'tspan', 'foreignobject'].includes(underlyingEl.tagName?.toLowerCase());
             const isNotWidget = underlyingEl && !underlyingEl.closest?.(
               '[data-is-element-button="true"], [data-type="button"], g[id^="button-"], ' +
@@ -3150,7 +3156,7 @@ export const useCanvasPointerEvents = ({
         setSingleSelection(polySelectionId);
 
         // Enter frame context if the element is inside a frame
-        const underlyingEl = svg.querySelector(`[id="${polySelectionId}"]`);
+        const underlyingEl = findByIdIn(svg, polySelectionId);
         if (underlyingEl) {
           const topFrames = getTopLevelFrames(svg);
           const frameParent = topFrames.find(f => f.contains(underlyingEl));
@@ -3230,7 +3236,7 @@ export const useCanvasPointerEvents = ({
       // Determine candidate element pool (same as current navigation level)
       let candidates = [];
       if (frameId) {
-        const frameEl = svg.querySelector(`[id="${frameId}"]`);
+        const frameEl = findByIdIn(svg, frameId);
         candidates = frameEl ? getDirectChildFrames(frameEl) : [];
       }
       if (candidates.length === 0) {
@@ -3253,7 +3259,7 @@ export const useCanvasPointerEvents = ({
       // If primary selection is a leaf text box inside a group (or clicking directly onto another text box
       // while multi-selecting), prefer the direct leaf text box so Shift/Ctrl/Cmd+Click pairs sibling words!
       const primaryIdCheck = selectedLayerIdRef.current;
-      const primaryElCheck = primaryIdCheck ? svg.querySelector(`[id="${primaryIdCheck}"]`) : null;
+      const primaryElCheck = primaryIdCheck ? findByIdIn(svg, primaryIdCheck) : null;
       const directLeafText = e.target?.closest?.('text[id], foreignObject[id]');
       if (
         directLeafText &&
@@ -3302,12 +3308,12 @@ export const useCanvasPointerEvents = ({
 
         // Always keep the primary selectedLayerId in the set (if it exists AND is not root)
         const primaryId = selectedLayerIdRef.current;
-        const primaryEl = primaryId ? svg.querySelector(`[id="${primaryId}"]`) : null;
+        const primaryEl = primaryId ? findByIdIn(svg, primaryId) : null;
         if (primaryId && !isPageRootElement(primaryEl, svg)) currentSet.add(primaryId);
 
         // Strip any root IDs
         for (const id of Array.from(currentSet)) {
-          const el = svg.querySelector(`[id="${id}"]`);
+          const el = findByIdIn(svg, id);
           if (isPageRootElement(el, svg)) currentSet.delete(id);
         }
 
@@ -3347,7 +3353,7 @@ export const useCanvasPointerEvents = ({
 
     // ── Case 1: We are INSIDE an entered frame — INFINITE RECURSIVE DRILL-DOWN ─
     if (effectiveFrameId) {
-      const frameEl = svg.querySelector(`[id="${effectiveFrameId}"]`);
+      const frameEl = findByIdIn(svg, effectiveFrameId);
 
       if (frameEl && hitTest(frameEl, e.clientX, e.clientY)) {
         // ── Clicked INSIDE the currently entered frame ──
@@ -3389,7 +3395,7 @@ export const useCanvasPointerEvents = ({
 
           if (e.target.tagName.toLowerCase() === 'polygon' && e.target.id?.includes('overlay-poly-')) {
             const polySelectionId = e.target.id.replace(/^overlay-poly-(selected|child-selected|hover|child-hover|entered|multi-child-selected)-/, '');
-            const underlyingEl = svg.querySelector(`[id="${polySelectionId}"]`);
+            const underlyingEl = findByIdIn(svg, polySelectionId);
             if (underlyingEl) {
               const isFreeFrame = underlyingEl.getAttribute('data-name') === 'Free Frame' || underlyingEl.getAttribute('data-type') === 'free-frame' || underlyingEl.id?.startsWith('free-frame');
               if (!(isFreeFrame && activeTopToolRef.current !== 'interaction' && activeTopToolRef.current !== 'animation')) {
@@ -3404,7 +3410,7 @@ export const useCanvasPointerEvents = ({
           }
 
           // 1. STICKY SELECTION PRIORITY: If clicking near the already-selected element, keep it selected!
-          const activeSel = selectedLayerIdRef.current ? svg.querySelector(`[id="${selectedLayerIdRef.current}"]`) : null;
+          const activeSel = selectedLayerIdRef.current ? findByIdIn(svg, selectedLayerIdRef.current) : null;
           if (activeSel && frameEl.contains(activeSel) && hitTest(activeSel, e.clientX, e.clientY, 15)) {
             setSingleSelection(activeSel.id);
             return;
@@ -3531,7 +3537,7 @@ export const useCanvasPointerEvents = ({
 
       if (e.target.tagName.toLowerCase() === 'polygon' && e.target.id?.includes('overlay-poly-')) {
         const polySelectionId = e.target.id.replace('overlay-poly-selected-', '').replace('overlay-poly-child-selected-', '').replace('overlay-poly-hover-', '');
-        const underlyingEl = svg.querySelector(`[id="${polySelectionId}"]`);
+        const underlyingEl = findByIdIn(svg, polySelectionId);
         if (underlyingEl) {
           const isFreeFrame = underlyingEl.getAttribute('data-name') === 'Free Frame' || underlyingEl.getAttribute('data-type') === 'free-frame' || underlyingEl.id?.startsWith('free-frame');
           if (!(isFreeFrame && activeTopToolRef.current !== 'interaction' && activeTopToolRef.current !== 'animation')) {
@@ -3548,7 +3554,7 @@ export const useCanvasPointerEvents = ({
       }
 
       // STICKY SELECTION PRIORITY (Case 2)
-      const activeSel = selectedLayerIdRef.current ? svg.querySelector(`[id="${selectedLayerIdRef.current}"]`) : null;
+      const activeSel = selectedLayerIdRef.current ? findByIdIn(svg, selectedLayerIdRef.current) : null;
       if (activeSel && hitFrame.contains(activeSel) && hitTest(activeSel, e.clientX, e.clientY, 15)) {
         setCurrentFrameId(hitFrame.id);
         currentFrameIdRef.current = hitFrame.id;
@@ -3607,7 +3613,7 @@ export const useCanvasPointerEvents = ({
       // ── STICKY SELECTION PRIORITY (Case 3) ──
       // If we are about to clear the selection, check if the click was VERY close to the active selection!
       // This protects against accidental deselection when trying to double-click text!
-      const activeSel = selectedLayerIdRef.current ? svg.querySelector(`[id="${selectedLayerIdRef.current}"]`) : null;
+      const activeSel = selectedLayerIdRef.current ? findByIdIn(svg, selectedLayerIdRef.current) : null;
       if (activeSel && hitTest(activeSel, e.clientX, e.clientY, 15)) {
         return; // Keep selection intact!
       }
@@ -3719,7 +3725,7 @@ export const useCanvasPointerEvents = ({
 
     // Fallback: check currently selected layer if it's text within hitTest range (exclude buttons, slideshows, etc.)
     if (!directTextEl && selectedLayerIdRef.current) {
-      const activeEl = svg.querySelector(`[id="${selectedLayerIdRef.current}"]`);
+      const activeEl = findByIdIn(svg, selectedLayerIdRef.current);
       if (activeEl && isGenuineTextElement(activeEl)) {
         if (hitTest(activeEl, e.clientX, e.clientY, 15)) {
           directTextEl = activeEl.tagName?.toLowerCase() === 'tspan' ? (activeEl.parentElement || activeEl.parentNode) : activeEl;
@@ -3730,11 +3736,11 @@ export const useCanvasPointerEvents = ({
     let effectiveTarget = directTextEl || e.target;
     if (effectiveTarget && effectiveTarget.tagName?.toLowerCase() === 'polygon' && effectiveTarget.id?.includes('overlay-poly-')) {
       const polyId = effectiveTarget.id.replace(/^overlay-poly-(selected|child-selected|hover|child-hover|entered|multi-child-selected)-/, '');
-      const underlying = svg.querySelector(`[id="${polyId}"]`);
+      const underlying = findByIdIn(svg, polyId);
       if (underlying) effectiveTarget = underlying;
     }
     if ((!effectiveTarget || effectiveTarget === svg || effectiveTarget.closest?.('[id^="highlight-overlay"]')) && selectedLayerIdRef.current) {
-      const selEl = svg.querySelector(`[id="${CSS.escape(selectedLayerIdRef.current)}"]`) || document.getElementById(selectedLayerIdRef.current);
+      const selEl = findByIdIn(svg, selectedLayerIdRef.current) || document.getElementById(selectedLayerIdRef.current);
       if (selEl) effectiveTarget = selEl;
     }
 
@@ -3847,10 +3853,10 @@ export const useCanvasPointerEvents = ({
     let clickedEl = e.target;
     if (clickedEl && clickedEl.tagName?.toLowerCase() === 'polygon' && clickedEl.id?.includes('overlay-poly-')) {
       const polyId = clickedEl.id.replace(/^overlay-poly-(selected|child-selected|hover|child-hover|entered|multi-child-selected)-/, '');
-      const underlying = svg.querySelector(`[id="${polyId}"]`);
+      const underlying = findByIdIn(svg, polyId);
       if (underlying) clickedEl = underlying;
     }
-    let target = getDraggableElement(clickedEl, e.currentTarget) || (selectedLayerIdRef.current ? svg.querySelector(`[id="${selectedLayerIdRef.current}"]`) : null);
+    let target = getDraggableElement(clickedEl, e.currentTarget) || (selectedLayerIdRef.current ? findByIdIn(svg, selectedLayerIdRef.current) : null);
     const isFlattenedTarget = Boolean(
       target?.getAttribute?.('data-flattened') === 'true' ||
       target?.closest?.('[data-flattened="true"]') !== null
@@ -4001,7 +4007,7 @@ export const useCanvasPointerEvents = ({
 
     if (!frameId && selId) {
       // Enter the currently selected frame
-      const selEl = svg.querySelector(`[id="${selId}"]`);
+      const selEl = findByIdIn(svg, selId);
       if (selEl && hitTest(selEl, e.clientX, e.clientY)) {
         const hasChildren = getDirectChildFrames(selEl).length > 0;
         if (hasChildren) {

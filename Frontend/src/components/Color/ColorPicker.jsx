@@ -5,6 +5,7 @@ import PremiumDropdown from "../CustomizedEditor/components/PremiumDropdown";
 
 import { createScreenEyeDropper, canPickScreenColor } from '../../utils/screenColorPicker';
 import { ScrubPercentInput } from '../PageEditor/properties/controls/propertiesShared';
+import HexColorInput from './HexColorInput';
 // Helper functions for color conversion
 export const rgbToHex = (r, g, b) => {
   return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1).toUpperCase();
@@ -924,7 +925,7 @@ export default function ColorPicker({
                       )}
                     </div>
                     <div className="flex-1 h-[2vw] border border-gray-300 rounded-[0.45vw] shadow-2xs flex items-center px-[0.6vw] justify-between bg-white hover:border-gray-400 focus-within:border-[#4D47FF] transition-colors min-w-0">
-                      <input
+                      <HexColorInput
                         type="text"
                         value={(!color || color === 'none' || color === 'transparent' || color === '#') ? 'NONE' : color.toUpperCase()}
                         onChange={(e) => onChange(e.target.value)}
@@ -1088,7 +1089,8 @@ export default function ColorPicker({
                         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[140%] h-[1.5px] bg-red-500 rotate-45" />
                       )}
                     </button>
-                    <input
+                    <HexColorInput
+                      allowEmpty
                       type="text"
                       value={!stop.color || stop.color === 'none' ? 'NONE' : stop.color.toUpperCase()}
                       onChange={(e) => {

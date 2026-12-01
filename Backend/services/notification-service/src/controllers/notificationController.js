@@ -3,13 +3,7 @@ const Profile = require('../../../../shared/models/Profile');
 const { emitToUser } = require('../socket/socketManager');
 
 const resolveUserEmail = (req) => {
-  const raw =
-    req.user?.emailId ||
-    req.user?.email ||
-    req.query?.email ||
-    req.body?.email ||
-    req.headers['x-user-email'] ||
-    '';
+  const raw = req.user?.emailId || req.user?.email || '';
   return String(raw).trim().toLowerCase();
 };
 
@@ -21,10 +15,9 @@ exports.getNotifications = async (req, res) => {
   try {
     const recipientEmail = resolveUserEmail(req);
     if (!recipientEmail) {
-      return res.status(200).json({
-        success: true,
-        notifications: [],
-        unreadCount: 0
+      return res.status(401).json({
+        success: false,
+        message: 'Authentication required'
       });
     }
 
@@ -60,8 +53,11 @@ exports.markAsRead = async (req, res) => {
   try {
     const recipientEmail = resolveUserEmail(req);
     const { id } = req.params;
-    if (!recipientEmail || !id) {
-      return res.status(400).json({ success: false, message: 'Missing notification id or user email' });
+    if (!recipientEmail) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
+    }
+    if (!id) {
+      return res.status(400).json({ success: false, message: 'Missing notification id' });
     }
 
     await Notification.updateOne(
@@ -84,7 +80,7 @@ exports.markAllAsRead = async (req, res) => {
   try {
     const recipientEmail = resolveUserEmail(req);
     if (!recipientEmail) {
-      return res.status(400).json({ success: false, message: 'Missing user email' });
+      return res.status(401).json({ success: false, message: 'Authentication required' });
     }
 
     await Notification.updateMany(

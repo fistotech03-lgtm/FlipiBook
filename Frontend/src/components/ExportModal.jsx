@@ -13,6 +13,7 @@ import { useAuth } from '../context/AuthContext';
 import { prepareExportSvg } from './PageEditor/utils/exportPageRenderer';
 import { analyticsApi } from '../api/analyticsApi';
 import { TemplatePreview, COVER_TEMPLATES, detectFlipbookOrientation } from './FlipbookInfoModal';
+import HexColorInput from './Color/HexColorInput';
 
 
 const SCRIBBLE_ICONS = {
@@ -3269,7 +3270,7 @@ const ExportModal = ({
                                             />
                                           </div>
                                           <div className="flex-1 flex items-center border border-gray-300 rounded-[0.4vw] bg-white overflow-hidden shadow-sm">
-                                            <input
+                                            <HexColorInput
                                               type="text"
                                               value={posterBgColor}
                                               onChange={(e) => setPosterBgColor(e.target.value)}
@@ -3334,7 +3335,7 @@ const ExportModal = ({
                                     <div className="flex items-center gap-[0.6vw]">
                                       <div className="w-[1.8vw] h-[1.6vw] rounded-[0.3vw] bg-black shadow-sm shrink-0" style={{ backgroundColor: posterShadowColor }}></div>
                                       <div className="flex-1 flex items-center border border-gray-300 rounded-[0.4vw] bg-white overflow-hidden shadow-sm min-w-0">
-                                        <input
+                                        <HexColorInput
                                           type="text"
                                           value={posterShadowColor}
                                           onChange={(e) => setPosterShadowColor(e.target.value)}
@@ -3824,7 +3825,7 @@ const ExportModal = ({
                       )}
                     </div>
                     <div className="w-[10.5vw] flex items-center border border-gray-300 rounded-[0.6vw] bg-white overflow-hidden shadow-sm h-[2.2vw] px-[0.6vw]">
-                      <input
+                      <HexColorInput
                         type="text"
                         value={color}
                         onChange={(e) => setColor(e.target.value)}

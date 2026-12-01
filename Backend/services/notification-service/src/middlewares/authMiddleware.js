@@ -1,9 +1,6 @@
 const { verifyToken } = require('../../../app-service/src/utils/jwtHelper');
 
-/**
- * Optional authentication: attaches req.user if valid token or gateway email header is present.
- */
-const optionalAuth = (req, res, next) => {
+const extractDecodedUser = (req) => {
   const token =
     req.cookies?.token ||
     req.cookies?.accessToken ||
@@ -12,21 +9,27 @@ const optionalAuth = (req, res, next) => {
       : null);
   const refreshToken = req.cookies?.refreshToken;
 
-  let decoded = verifyToken(token);
+  let decoded = token ? verifyToken(token) : null;
   if ((!decoded || (!decoded.userId && !decoded.id && !decoded.emailId)) && refreshToken) {
     decoded = verifyToken(refreshToken);
   }
 
   if (decoded && (decoded.userId || decoded.id || decoded.emailId)) {
-    req.user = decoded;
-    return next();
+    return decoded;
   }
-
-  const headerEmail = req.headers['x-user-email'] || req.headers['x-client-email'];
-  if (headerEmail) {
-    req.user = { emailId: headerEmail.trim().toLowerCase() };
-  }
-  next();
+  return null;
 };
 
-module.exports = { optionalAuth };
+/**
+ * Strict authentication: verifies JWT from HttpOnly cookies or Bearer header.
+ */
+const requireAuth = (req, res, next) => {
+  const decoded = extractDecodedUser(req);
+  if (!decoded) {
+    return res.status(401).json({ success: false, message: 'Authentication required' });
+  }
+  req.user = decoded;
+  return next();
+};
+
+module.exports = { requireAuth, extractDecodedUser };

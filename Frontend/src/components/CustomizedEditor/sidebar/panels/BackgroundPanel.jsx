@@ -26,6 +26,7 @@ import {
 } from '../../AppearanceShared';
 import ReplaceMediaModal from '../../../PageEditor/modals/ReplaceMediaModal';
 import { useAuth } from '../../../../context/AuthContext';
+import HexColorInput from '../../../Color/HexColorInput';
 
 const themeStaticCache = {};
 
@@ -1501,7 +1502,7 @@ const BackgroundSection = ({
                       <div
                         className="flex-1 h-[2.25vw] border border-gray-600 rounded-[0.5vw] flex items-center px-[0.75vw] justify-start bg-white hover:border-indigo-400 transition-colors"
                       >
-                        <input
+                        <HexColorInput
                           type="text"
                           value={stop.color.toUpperCase()}
                           onChange={(e) => {

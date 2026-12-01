@@ -25,7 +25,9 @@ const PricingCards = ({ selectedCol, setSelectedCol, isAnnual }) => {
             </div>
 
             {/* Title & Description */}
-            <h3 className="text-[1.2vw] font-semibold text-gray-800 mb-[0.2vw]">Bronze</h3>
+            <h3 className="text-[1.2vw] font-semibold text-gray-800 mb-[0.2vw]">
+              Bronze <span className="text-gray-400 font-medium text-[0.95vw]">(Free)</span>
+            </h3>
             <p className="text-gray-500 text-[0.72vw] font-normal mb-[0.9vw] leading-relaxed">
               Everything you need to explore and design your first interactive digital flipbook.
             </p>

@@ -23,6 +23,7 @@ import { convertTextToForeignObject } from '../utils/textConversionUtils';
 import { snapLineEnd, showLineAngleGuide } from '../utils/lineAngleGuide';
 import { findGroupAtPoint, isStrokeOnly } from '../utils/hitTargetResolver';
 import { isPageRootElement as fallbackIsPageRootElement } from '../utils/frameHierarchyUtils';
+import { findByIdIn } from '../../utils/findById';
 
 /**
  * Synchronizes the visual cell selection overlay box (.table-cell-selection-overlay)
@@ -111,6 +112,27 @@ export const syncTableCellSelectionOverlay = (tableEl) => {
  * Custom hook encapsulating the Interact.js pointer drag and resize engine
  * for SVG canvas elements, handles, aspect ratio locking, multi-selection bounds, and snapping.
  */
+
+/**
+ * Root-SVG -> parent coordinate matrix, cached for the whole drag. The parent does not move while
+ * its child is dragged, and zoom/pan scale parent and root CTMs equally, so the ratio is constant.
+ * Reading getScreenCTM() twice per item per pointermove forced a layout every move.
+ */
+const getCachedRootToParent = (dragState, parentNode) => {
+  if (!dragState || !parentNode) return null;
+  if (!dragState.rootToParentCache) dragState.rootToParentCache = new Map();
+  const cache = dragState.rootToParentCache;
+  if (cache.has(parentNode)) return cache.get(parentNode);
+  let m = null;
+  try {
+    const parentCtm = parentNode.getScreenCTM();
+    const svgCtm = dragState.svgElement?.getScreenCTM();
+    if (parentCtm && svgCtm) m = parentCtm.inverse().multiply(svgCtm);
+  } catch { m = null; }
+  cache.set(parentNode, m);
+  return m;
+};
+
 export const useInteractEngine = ({
   zoom,
   activePageIndex,
@@ -259,7 +281,7 @@ export const useInteractEngine = ({
             const moveHandle = event.target.closest?.('.video-move-handle');
             if (moveHandle) {
               const dragTargetId = moveHandle.getAttribute('data-drag-target-id');
-              const targetEl = dragTargetId ? container?.querySelector(`[id="${dragTargetId}"]`) : null;
+              const targetEl = dragTargetId ? findByIdIn(container, dragTargetId) : null;
               if (targetEl) {
                 target = targetEl;
               }
@@ -269,7 +291,7 @@ export const useInteractEngine = ({
             // (Only for normal select mode, direct mode always targets whatever is hit)
             const selectedId = selectedLayerIdRef.current;
             if (selectedId && selectedSelectToolRef.current !== 'direct') {
-              const selectedEl = container?.querySelector(`[id="${selectedId}"]`);
+              const selectedEl = findByIdIn(container, selectedId);
               if (selectedEl && selectedEl !== svgElement) {
                 // If the user clicked directly on an actual child element with an ID inside the frame,
                 // allow the child element to be targeted directly rather than forcing the parent frame!
@@ -293,7 +315,7 @@ export const useInteractEngine = ({
               if (multiIds.size > 1) {
                 let hitElement = false;
                 for (const id of multiIds) {
-                  const el = container?.querySelector(`[id="${id}"]`);
+                  const el = findByIdIn(container, id);
                   if (el && el !== svgElement) {
                     if (hitTest(el, event.clientX, event.clientY, 2)) {
                       target = el;
@@ -309,7 +331,7 @@ export const useInteractEngine = ({
                     const rect = multiPoly.getBoundingClientRect();
                     if (event.clientX >= rect.left && event.clientX <= rect.right &&
                       event.clientY >= rect.top && event.clientY <= rect.bottom) {
-                      const firstEl = container?.querySelector(`[id="${Array.from(multiIds)[0]}"]`);
+                      const firstEl = findByIdIn(container, Array.from(multiIds)[0]);
                       if (firstEl) target = firstEl;
                     }
                   }
@@ -384,7 +406,7 @@ export const useInteractEngine = ({
               if (currentMultiIds.size > 0 && selectedSelectToolRef.current !== 'direct') {
                 const entries = Array.from(currentMultiIds);
                 for (const id of entries) {
-                  const selEl = container?.querySelector(`[id="${id}"]`);
+                  const selEl = findByIdIn(container, id);
                   if (selEl && selEl !== svgElement) {
                     // Check if we hit the element's bounding box OR one of its descendants
                     let isHit = false;
@@ -437,7 +459,7 @@ export const useInteractEngine = ({
               // 2. Identify candidate from hit-test (Drill-down support)
               if (!elementToDrag) {
                 const frameId = currentFrameIdRef.current;
-                let context = frameId ? svgElement.querySelector(`[id="${frameId}"]`) : svgElement;
+                let context = frameId ? findByIdIn(svgElement, frameId) : svgElement;
 
                 // Auto-Enter logic for root frames (matching mousedown behavior)
                 const topFrames = getTopLevelFrames(svgElement);
@@ -583,13 +605,13 @@ export const useInteractEngine = ({
               }
               const nextSet = new Set(multiSelectedIdsRef.current);
               const primaryId = selectedLayerIdRef.current;
-              const primaryEl = primaryId ? svgElement.querySelector(`[id="${primaryId}"]`) : null;
+              const primaryEl = primaryId ? findByIdIn(svgElement, primaryId) : null;
               if (primaryId && !isPageRoot(primaryEl, svgElement)) {
                 nextSet.add(primaryId);
               }
               // Purge any root elements
               for (const id of Array.from(nextSet)) {
-                const el = svgElement.querySelector(`[id="${id}"]`);
+                const el = findByIdIn(svgElement, id);
                 if (isPageRoot(el, svgElement)) {
                   nextSet.delete(id);
                 }
@@ -656,7 +678,7 @@ export const useInteractEngine = ({
             if (allowDrag) {
               if (multiIds.size > 1) {
                 for (const id of multiIds) {
-                  const el = container?.querySelector(`[id="${id}"]`);
+                  const el = findByIdIn(container, id);
                   if (el && el !== svgElement &&
                     el.getAttribute('data-hidden') !== 'true' &&
                     el.getAttribute('data-locked') !== 'true') {
@@ -712,13 +734,13 @@ export const useInteractEngine = ({
               if (liveSvg) dragState.svgElement = liveSvg;
             }
             if (dragState.element && !dragState.element.isConnected) {
-              const liveEl = liveSvg?.querySelector(`[id="${CSS.escape(dragState.element.id)}"]`) || document.getElementById(dragState.element.id);
+              const liveEl = findByIdIn(liveSvg, dragState.element.id) || document.getElementById(dragState.element.id);
               if (liveEl) dragState.element = liveEl;
             }
             if (dragState.multiDragItems) {
               for (const item of dragState.multiDragItems) {
                 if (!item.element.isConnected) {
-                  const liveEl = liveSvg?.querySelector(`[id="${CSS.escape(item.element.id)}"]`) || document.getElementById(item.element.id);
+                  const liveEl = findByIdIn(liveSvg, item.element.id) || document.getElementById(item.element.id);
                   if (liveEl) item.element = liveEl;
                 }
               }
@@ -897,15 +919,11 @@ export const useInteractEngine = ({
                 let itemDeltaX = snap.snappedDx;
                 let itemDeltaY = snap.snappedDy;
                 if (item.element.parentNode && item.element.parentNode !== dragState.svgElement) {
-                  try {
-                    const parentCtm = item.element.parentNode.getScreenCTM();
-                    const svgCtm = dragState.svgElement.getScreenCTM();
-                    if (parentCtm && svgCtm) {
-                      const rootToParent = parentCtm.inverse().multiply(svgCtm);
-                      itemDeltaX = rootToParent.a * snap.snappedDx + rootToParent.c * snap.snappedDy;
-                      itemDeltaY = rootToParent.b * snap.snappedDx + rootToParent.d * snap.snappedDy;
-                    }
-                  } catch { /* fallback */ }
+                  const rootToParent = getCachedRootToParent(dragState, item.element.parentNode);
+                  if (rootToParent) {
+                    itemDeltaX = rootToParent.a * snap.snappedDx + rootToParent.c * snap.snappedDy;
+                    itemDeltaY = rootToParent.b * snap.snappedDx + rootToParent.d * snap.snappedDy;
+                  }
                 }
                 const translation = new DOMMatrix().translate(itemDeltaX, itemDeltaY);
                 const nextMatrix = translation.multiply(item.initialMatrix);
@@ -936,16 +954,10 @@ export const useInteractEngine = ({
               let localDeltaY = snap.snappedDy;
 
               if (target.parentNode && target.parentNode !== dragState.svgElement) {
-                try {
-                  const parentCtm = target.parentNode.getScreenCTM();
-                  const svgCtm = dragState.svgElement.getScreenCTM();
-                  if (parentCtm && svgCtm) {
-                    const rootToParent = parentCtm.inverse().multiply(svgCtm);
-                    localDeltaX = rootToParent.a * snap.snappedDx + rootToParent.c * snap.snappedDy;
-                    localDeltaY = rootToParent.b * snap.snappedDx + rootToParent.d * snap.snappedDy;
-                  }
-                } catch {
-                  /* fallback to localDeltaX/Y */
+                const rootToParent = getCachedRootToParent(dragState, target.parentNode);
+                if (rootToParent) {
+                  localDeltaX = rootToParent.a * snap.snappedDx + rootToParent.c * snap.snappedDy;
+                  localDeltaY = rootToParent.b * snap.snappedDx + rootToParent.d * snap.snappedDy;
                 }
               }
 
@@ -1293,16 +1305,16 @@ export const useInteractEngine = ({
             let el = null;
             if (canvasSvg) {
               try {
-                el = canvasSvg.querySelector(`[id="${CSS.escape(elId)}"]`);
+                el = findByIdIn(canvasSvg, elId);
               } catch {
-                el = canvasSvg.querySelector(`[id="${elId}"]`);
+                el = findByIdIn(canvasSvg, elId);
               }
             }
             if (!el && pageContainer) {
               try {
-                el = pageContainer.querySelector(`[id="${CSS.escape(elId)}"]`);
+                el = findByIdIn(pageContainer, elId);
               } catch {
-                el = pageContainer.querySelector(`[id="${elId}"]`);
+                el = findByIdIn(pageContainer, elId);
               }
             }
             if (!el) {
@@ -1324,13 +1336,13 @@ export const useInteractEngine = ({
             const resolveChild = (id) => {
               if (canvasSvg) {
                 try {
-                  const c = canvasSvg.querySelector(`[id="${CSS.escape(id)}"]`);
+                  const c = findByIdIn(canvasSvg, id);
                   if (c) return c;
                 } catch { /* ignored */ }
               }
               if (pageContainer) {
                 try {
-                  const c = pageContainer.querySelector(`[id="${CSS.escape(id)}"]`);
+                  const c = findByIdIn(pageContainer, id);
                   if (c) return c;
                 } catch { /* ignored */ }
               }
@@ -2105,10 +2117,29 @@ export const useInteractEngine = ({
                       const origH = state.bbox?.height || 1;
                       const scale = Math.max(0.1, Math.min(finalWidth / origW, finalHeight / origH));
                       if (!state.initialFontSize) {
-                        state.initialFontSize = parseFloat(div.style.fontSize) || parseFloat(el.getAttribute('data-font-size')) || 16;
+                        // Keep the original unit (text is stored in pt) so scaling never changes the size by unit mix-up
+                        const fsRaw = div.style.fontSize || '';
+                        state.initialFontSize = parseFloat(fsRaw) || parseFloat(el.getAttribute('data-font-size')) || 16;
+                        state.initialFontUnit = (fsRaw.match(/[a-z%]+$/i) || [])[0] || 'px';
+                        // Rich-text runs with their own size must scale too (relative sizes are kept)
+                        state.initialChildFontSizes = Array.from(div.querySelectorAll('[style*="font-size"]'))
+                          .map((node) => {
+                            const raw = node.style.fontSize || '';
+                            const v = parseFloat(raw);
+                            const unit = (raw.match(/[a-z%]+$/i) || [])[0] || 'px';
+                            return v && unit !== 'em' && unit !== '%' ? { node, v, unit } : null;
+                          })
+                          .filter(Boolean);
                       }
-                      const newFs = Math.max(6, Math.round(state.initialFontSize * scale));
-                      div.style.fontSize = `${newFs}px`;
+                      const minFs = state.initialFontUnit === 'pt' ? 5 : 6;
+                      const newFs = Math.max(minFs, Math.round(state.initialFontSize * scale * 10) / 10);
+                      const fsScale = newFs / state.initialFontSize;
+                      div.style.fontSize = `${newFs}${state.initialFontUnit}`;
+                      (state.initialChildFontSizes || []).forEach(({ node, v, unit }) => {
+                        node.style.fontSize = `${Math.round(v * fsScale * 10) / 10}${unit}`;
+                      });
+                      // Keep the element-level size attribute in sync (read by the properties panel & on save)
+                      if (el.hasAttribute('font-size')) el.setAttribute('font-size', `${newFs}${state.initialFontUnit}`);
                       el.setAttribute('data-font-size', newFs.toString());
                       adjustedHeight = Math.max(10, div.scrollHeight + 4);
                     } else {
@@ -3088,7 +3119,7 @@ export const useInteractEngine = ({
                         }
 
                         const groupClipId = `crop-group-clip-${el.id}`;
-                        let grpClipPath = defs.querySelector(`[id="${groupClipId}"]`);
+                        let grpClipPath = findByIdIn(defs, groupClipId);
                         if (!grpClipPath) {
                           grpClipPath = document.createElementNS('http://www.w3.org/2000/svg', 'clipPath');
                           grpClipPath.id = groupClipId;

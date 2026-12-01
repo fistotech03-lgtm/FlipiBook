@@ -11,6 +11,7 @@ import {
 import { getElementMatrix, matrixToTransform } from '../utils/geometryUtils';
 import { getTopLevelFrames, getDirectChildFrames, isPageRootElement, getAllSelectablePageElements } from '../utils/frameHierarchyUtils';
 import { updateShapeMaskTransform, applySvgGradientOrSolid } from '../../LeftActionMenu/Elements/utils/shapeMaskUtils';
+import { findByIdIn } from '../../utils/findById';
 
 /**
  * Hook managing canvas keyboard shortcuts:
@@ -242,7 +243,7 @@ export const useCanvasKeyboardShortcuts = ({
           return false;
         };
 
-        const currentSelected = selectedLayerIdRef?.current ? svg.querySelector(`[id="${selectedLayerIdRef.current}"]`) : null;
+        const currentSelected = selectedLayerIdRef?.current ? findByIdIn(svg, selectedLayerIdRef.current) : null;
         const currentMulti = multiSelectedIdsRef?.current || new Set();
         let targetIds = null;
 
@@ -306,7 +307,7 @@ export const useCanvasKeyboardShortcuts = ({
 
         if (!isUngroup && ids.length > 0) {
           // GROUP
-          const elements = ids.map(id => svg.querySelector(`[id="${id}"]`)).filter(Boolean);
+          const elements = ids.map(id => findByIdIn(svg, id)).filter(Boolean);
           if (elements.length > 0) {
             const parent = elements[0].parentNode;
             const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -332,7 +333,7 @@ export const useCanvasKeyboardShortcuts = ({
 
           const groupsToUngroup = new Set();
           ids.forEach(id => {
-            let el = svg.querySelector(`[id="${id}"]`);
+            let el = findByIdIn(svg, id);
             if (el && el.tagName.toLowerCase() !== 'g') {
               let parentG = el.closest('g');
               if (parentG) el = parentG;
@@ -474,7 +475,7 @@ export const useCanvasKeyboardShortcuts = ({
 
         let deleted = false;
         ids.forEach(id => {
-          const el = svg.querySelector(`[id="${id}"]`);
+          const el = findByIdIn(svg, id);
           if (!el) return;
 
           const elName = el.getAttribute('data-name') || '';
@@ -587,7 +588,7 @@ export const useCanvasKeyboardShortcuts = ({
       }
       if (ids.length === 0) return;
 
-      const elements = ids.map(id => svg.querySelector(`[id="${CSS.escape(id)}"]`) || doc.getElementById(id) || document.getElementById(id)).filter(Boolean);
+      const elements = ids.map(id => findByIdIn(svg, id) || doc.getElementById(id) || document.getElementById(id)).filter(Boolean);
       if (elements.length === 0) return;
 
       // Check if selected element is already part of a mask group to toggle/unmask
@@ -770,7 +771,7 @@ export const useCanvasKeyboardShortcuts = ({
       }
       if (ids.length === 0) return;
 
-      let elements = ids.map(id => svg.querySelector(`[id="${CSS.escape(id)}"]`) || document.getElementById(id)).filter(Boolean);
+      let elements = ids.map(id => findByIdIn(svg, id) || document.getElementById(id)).filter(Boolean);
       elements = elements.filter(el => {
         const dType = el.getAttribute?.('data-type');
         const dName = el.getAttribute?.('data-name');
@@ -1365,7 +1366,7 @@ export const useCanvasKeyboardShortcuts = ({
 
       // Immediately enter vector node edit mode so anchor points and curve handles are editable
       setTimeout(() => {
-        const livePath = svg.querySelector(`[id="${CSS.escape(flatPath.id)}"]`) || document.getElementById(flatPath.id) || flatPath;
+        const livePath = findByIdIn(svg, flatPath.id) || document.getElementById(flatPath.id) || flatPath;
         if (livePath && typeof enterNodeEditMode === 'function') {
           enterNodeEditMode(livePath, activePageIndex);
         }

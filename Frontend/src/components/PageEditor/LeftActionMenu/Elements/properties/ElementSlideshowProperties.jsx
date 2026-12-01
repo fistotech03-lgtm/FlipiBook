@@ -27,6 +27,7 @@ import { ElementToggle, ElementSlider, ElementDropdown } from './ElementUIContro
 import { update3FrameSlideshow, RingBuffer } from '../utils/slideshowElementUtils';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../../../utils/imageOptimizer';
 import { createManagedBlobUrl, revokeManagedBlobUrl, isManagedBlobUrlAlive } from '../../../../../utils';
+import HexColorInput from '../../../../Color/HexColorInput';
 
 // Clean up any lingering debuggers from Vite HMR
 ['my-slideshow-debug', 'my-slideshow-debug2', 'my-slideshow-debug3'].forEach(id => {
@@ -1868,7 +1869,7 @@ const SlideshowEditor = ({ selectedElement, activePageIndex, onUpdate, isOpen, o
                 <div
                   className="flex-1 min-w-0 h-[2vw] border border-gray-300 rounded-[0.4vw] px-[0.5vw] flex items-center justify-between gap-[0.25vw] bg-white shadow-2xs hover:border-gray-400 transition-colors"
                 >
-                  <input
+                  <HexColorInput
                     type="text"
                     size={7}
                     value={(slideshowSettings.navIconColor || '#ffffff').toUpperCase()}
@@ -1982,7 +1983,7 @@ const SlideshowEditor = ({ selectedElement, activePageIndex, onUpdate, isOpen, o
                 <div
                   className="flex-1 min-w-0 h-[2vw] border border-gray-300 rounded-[0.4vw] px-[0.5vw] flex items-center justify-between gap-[0.25vw] bg-white shadow-2xs hover:border-gray-400 transition-colors"
                 >
-                  <input
+                  <HexColorInput
                     type="text"
                     size={7}
                     value={(slideshowSettings.dotColor || '#4D47FF').toUpperCase()}

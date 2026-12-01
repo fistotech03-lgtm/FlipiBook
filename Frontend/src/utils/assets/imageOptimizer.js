@@ -38,7 +38,9 @@ export function shouldOptimizeImage(input, minBytes = 3 * 1024 * 1024) {
   }
   if (input instanceof Blob || (typeof File !== 'undefined' && input instanceof File)) {
     const type = input.type || '';
-    if (type.includes('svg') || type.includes('gif') || type.startsWith('video/')) {
+    const name = (input.name || '').toLowerCase();
+    // SVG must never be rasterised (keeps it editable as vector); some OSes give .svg an empty MIME type
+    if (type.includes('svg') || name.endsWith('.svg') || type.includes('gif') || type.startsWith('video/')) {
       return false;
     }
     return input.size > minBytes;

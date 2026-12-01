@@ -157,7 +157,7 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
       for (let i = 0; i < e.target.files.length; i++) {
         const file = e.target.files[i];
         const lowerName = file.name.toLowerCase();
-        const isAllowedType = file.type.startsWith('image/') || file.type.startsWith('video/');
+        const isAllowedType = file.type.startsWith('image/') || file.type.startsWith('video/') || isSvgFile(file);
         if (!isAllowedType || lowerName.endsWith('.glb') || lowerName.endsWith('.gltf') || lowerName.endsWith('.pdf')) {
           toast.error('Only Image, Video, and GIF formats are allowed.');
         } else {
@@ -239,7 +239,7 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
     if (e.target.files?.length && itemToReplaceId) {
       const newFile = e.target.files[0];
       const lowerName = newFile.name.toLowerCase();
-      const isAllowedType = newFile.type.startsWith('image/') || newFile.type.startsWith('video/');
+      const isAllowedType = newFile.type.startsWith('image/') || newFile.type.startsWith('video/') || isSvgFile(newFile);
       if (!isAllowedType || lowerName.endsWith('.glb') || lowerName.endsWith('.gltf') || lowerName.endsWith('.pdf')) {
         toast.error('Only Image, Video, and GIF formats are allowed.');
         return;

@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import { analyticsApi } from '../api/analyticsApi';
 import { TemplatePreview, COVER_TEMPLATES } from './FlipbookInfoModal';
 import { FONT_FAMILIES, buildGoogleFontLinks, buildCustomFontFaceCss } from '../config/fonts';
+import HexColorInput from './Color/HexColorInput';
 
 
 // Lazy-load preview iframe: only fetches HTML when card is visible in viewport
@@ -2386,7 +2387,7 @@ const ShareModal = ({ isOpen, onClose, flipbookUrl, flipbookThumbnail, currentBo
                                                                             style={{ backgroundColor: qrColor }}
                                                                         />
                                                                         <div className="flex-1 flex items-center border border-gray-300 rounded-[0.4vw] bg-white overflow-hidden shadow-sm min-w-0">
-                                                                            <input
+                                                                            <HexColorInput
                                                                                 type="text"
                                                                                 value={qrColor}
                                                                                 onChange={(e) => setQrColor(e.target.value)}
@@ -2413,7 +2414,7 @@ const ShareModal = ({ isOpen, onClose, flipbookUrl, flipbookThumbnail, currentBo
                                                                             style={{ backgroundColor: qrBgColor === 'transparent' ? '#ffffff' : qrBgColor }}
                                                                         />
                                                                         <div className="flex-1 flex items-center border border-gray-300 rounded-[0.4vw] bg-white overflow-hidden shadow-sm min-w-0">
-                                                                            <input
+                                                                            <HexColorInput
                                                                                 type="text"
                                                                                 value={qrBgColor}
                                                                                 onChange={(e) => setQrBgColor(e.target.value)}
@@ -2734,7 +2735,7 @@ const ShareModal = ({ isOpen, onClose, flipbookUrl, flipbookThumbnail, currentBo
                                                                             style={{ background: customBgColor }}
                                                                         />
                                                                         <div className="flex-1 flex items-center border border-gray-300 rounded-[0.4vw] bg-white overflow-hidden shadow-sm">
-                                                                            <input
+                                                                            <HexColorInput
                                                                                 type="text"
                                                                                 value={customBgColor}
                                                                                 onChange={(e) => setCustomBgColor(e.target.value)}
@@ -3365,7 +3366,7 @@ const ShareModal = ({ isOpen, onClose, flipbookUrl, flipbookThumbnail, currentBo
                                     </div>
 
                                     <div className="w-[10.5vw] flex items-center border border-gray-300 rounded-[0.6vw] bg-white overflow-hidden shadow-sm h-[2.2vw] px-[0.6vw]">
-                                        <input
+                                        <HexColorInput
                                             type="text"
                                             value={color}
                                             onChange={(e) => setColor(e.target.value)}

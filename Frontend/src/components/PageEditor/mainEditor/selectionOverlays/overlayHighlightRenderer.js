@@ -9,6 +9,7 @@ import {
   isElementHidden,
   purgeElementOverlays
 } from './overlayDomUtils';
+import { findByIdIn } from '../../utils/findById';
 
 // Live pointer state: a drag / text-edit flag that outlived its gesture must never hide the handles.
 // Native drag-and-drop (e.g. dragging an element in from the Elements panel) never fires
@@ -369,7 +370,7 @@ export const createOverlayHighlightRenderer = ({
 
           // â”€â”€ Exact Path Shape Overlay for Vector Paths â”€â”€
           let pathOverlayId = `overlay-path-${type}-${el.id}`;
-          let pathOverlay = overlay.querySelector(`[id="${pathOverlayId}"]`);
+          let pathOverlay = findByIdIn(overlay, pathOverlayId);
 
           if (isVectorPath) {
             const d = el.getAttribute('d');
@@ -401,7 +402,7 @@ export const createOverlayHighlightRenderer = ({
             }
 
             let polyId = `overlay-poly-${type}-${el.id}`;
-            let polygon = overlay.querySelector(`[id="${polyId}"]`);
+            let polygon = findByIdIn(overlay, polyId);
 
             if (isHover) {
               if (polygon) polygon.remove();
@@ -421,7 +422,7 @@ export const createOverlayHighlightRenderer = ({
             if (pathOverlay) pathOverlay.remove();
 
             let polyId = `overlay-poly-${type}-${el.id}`;
-            let polygon = overlay.querySelector(`[id="${polyId}"]`);
+            let polygon = findByIdIn(overlay, polyId);
             if (!polygon) {
               const otherPoly = overlay.querySelector(`[id^="overlay-poly-"][id$="-${el.id}"]`);
               if (otherPoly) {
@@ -518,7 +519,7 @@ export const createOverlayHighlightRenderer = ({
                 const isSide = ['n', 'e', 's', 'w'].includes(name);
                 const handleId = `resize-handle-${el.id}-${name}`;
                 const safeHandleId = (window.CSS && CSS.escape) ? CSS.escape(handleId) : handleId;
-                let handle = htmlOverlay.querySelector(`[id="${safeHandleId}"]`) || document.getElementById(handleId);
+                let handle = findByIdIn(htmlOverlay, safeHandleId) || document.getElementById(handleId);
 
                 if (isSide && !showSideHandles) {
                   if (handle) handle.remove();
@@ -750,11 +751,11 @@ export const createOverlayHighlightRenderer = ({
 
       if (isVectorPath) {
         let polyId = `overlay-poly-${type}-${el.id}`;
-        let polygon = overlay.querySelector(`[id="${polyId}"]`);
+        let polygon = findByIdIn(overlay, polyId);
         if (polygon) polygon.remove();
       } else {
         let polyId = `overlay-poly-${type}-${el.id}`;
-        let polygon = overlay.querySelector(`[id="${polyId}"]`);
+        let polygon = findByIdIn(overlay, polyId);
         if (!polygon) {
           const otherPoly = overlay.querySelector(`[id^="overlay-poly-"][id$="-${el.id}"]`);
           if (otherPoly) {
@@ -878,7 +879,7 @@ export const createOverlayHighlightRenderer = ({
             const isSide = ['n', 'e', 's', 'w'].includes(name);
             const handleId = `resize-handle-${el.id}-${name}`;
             const safeHandleId = (window.CSS && CSS.escape) ? CSS.escape(handleId) : handleId;
-            let handle = htmlOverlay?.querySelector(`[id="${safeHandleId}"]`) || document.getElementById(handleId);
+            let handle = findByIdIn(htmlOverlay, safeHandleId) || document.getElementById(handleId);
 
             if (isSide && !showSideHandlesFB) {
               if (handle) handle.remove();
@@ -1030,7 +1031,7 @@ export const createOverlayHighlightRenderer = ({
         if (isVideoEl && (type === 'selected' || type === 'child-selected') && htmlOverlay) {
           const isInteractive = el.getAttribute('data-video-interactive') === 'true';
           const toggleId = `video-mode-toggle-${el.id}`;
-          let toggleBtn = htmlOverlay.querySelector(`[id="${toggleId}"]`);
+          let toggleBtn = findByIdIn(htmlOverlay, toggleId);
           if (!toggleBtn) {
             toggleBtn = document.createElement('div');
             toggleBtn.id = toggleId;

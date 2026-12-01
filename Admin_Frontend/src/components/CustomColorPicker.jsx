@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Pipette, X } from 'lucide-react';
+import HexColorInput from './HexColorInput';
 
 // Helpers
 const hexToHsv = (hex, currentHue = 0) => {
@@ -260,7 +261,8 @@ export default function CustomColorPicker({
           <span className="text-[0.76vw] font-semibold text-gray-800">Color Code :</span>
           <div className="flex items-center gap-[0.35vw] border-2 border-gray-200 rounded-[0.45vw] px-[0.45vw] py-[0.25vw] w-[7.5vw] focus-within:border-[#5d5efc] transition-all bg-white">
             <span className="text-gray-400 text-[0.68vw] font-medium">#</span>
-            <input
+            <HexColorInput
+              withHash={false}
               type="text"
               value={color && typeof color === 'string' ? color.replace('#', '').toUpperCase() : ''}
               onChange={(e) => onChange && onChange(`#${e.target.value}`)}

@@ -8,6 +8,7 @@ import { AxisInput, SliderRow, DualAxisInput, ToggleSwitch, SCRUB_HOVER_CURSOR, 
 import FloorPresetSelector from "../../Components/FloorPresetSelector";
 import { ElementSlider } from "../../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls";
 import { handleScrubHelper } from "../../../PageEditor/utils/scrubValue";
+import HexColorInput from '../../../Color/HexColorInput';
 
 export function ModelPanel({
   // Position & View transforms
@@ -380,7 +381,7 @@ export function ModelPanel({
             />
 
             <div className="flex-1 flex items-center justify-between bg-white border border-gray-200 rounded-[0.4vw] px-[0.45vw] py-[0.2vw] focus-within:border-[#ea543a]">
-              <input
+              <HexColorInput
                 type="text"
                 value={(materialSettings?.color || "#EC5137").toUpperCase()}
                 onChange={(e) => onUpdateMaterialSetting && onUpdateMaterialSetting("color", e.target.value)}

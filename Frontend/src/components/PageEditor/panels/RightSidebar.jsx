@@ -465,6 +465,11 @@ const RightSidebar = ({
   const selectedElementProps = useMemo(() => {
     if (!selectedLayerId) return null;
 
+    // Live element + its canvas root: read attributes straight from the DOM instead of
+    // re-parsing the whole page HTML (multi-MB with base64 images) on every edit.
+    let liveSelectedEl = null;
+    let liveCanvasRoot = null;
+
     // Check live canvas DOM first: if the canvas container is mounted and element was removed, return null immediately
     if (typeof document !== 'undefined') {
       const pageContainer = document.querySelector(`.page-svg-container[data-page-index="${activePageIndex}"]`);
@@ -478,14 +483,23 @@ const RightSidebar = ({
         if (!liveEl) {
           return null;
         }
+        const liveSvg = pageContainer.querySelector('[id^="canvas-content-"] > svg');
+        if (liveSvg && liveSvg.contains(liveEl)) {
+          liveSelectedEl = liveEl;
+          liveCanvasRoot = liveSvg.parentNode; // supports doc.querySelector('svg > g') below
+        }
       }
     }
 
     const page = pages[activePageIndex];
     if (page && page.html) {
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(page.html, 'image/svg+xml');
-      let el = doc.getElementById(selectedLayerId);
+      let doc = liveCanvasRoot;
+      let el = liveSelectedEl;
+      if (!doc || !el) {
+        const parser = new DOMParser();
+        doc = parser.parseFromString(page.html, 'image/svg+xml');
+        el = doc.getElementById(selectedLayerId);
+      }
       if (!el) {
         // Fallback to querying the live canvas DOM directly
         const pageContainer = document.querySelector(`.page-svg-container[data-page-index="${activePageIndex}"]`);

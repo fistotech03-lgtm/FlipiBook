@@ -25,7 +25,7 @@ const faqItems = [
   },
   {
     q: 'Is there a discount for annual billing?',
-    a: 'Yes. By choosing annual billing, you save compared to month-to-month billing on every paid plan: ₹438 a year on Silver, ₹738 on Gold, and ₹1,688 on Diamond (about 2% on each plan).'
+    a: 'Yes. By choosing annual billing, you save compared to month-to-month billing on every paid plan: ₹488 a year on Silver, ₹988 on Gold, and ₹1,988 on Diamond (about 2% on each plan).'
   }
 ];
 

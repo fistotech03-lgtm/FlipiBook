@@ -1,344 +1,278 @@
-const User = require('../../../../shared/models/User');
-const Profile = require('../../../../shared/models/Profile');
-const Flipbook = require('../../../../shared/models/Flipbook');
-const backupService = require('../../../../shared/backupService');
-const { recordAdminLog } = require('../middlewares/adminAuthMiddleware');
+const mongoose = require('mongoose');
+const { AdminRole, AdminUser } = require('../models');
 
-/**
- * 1. List All Users (with Search, Filtering, Pagination)
- * GET /api/admin/users
- */
-const listUsers = async (req, res) => {
+// Helper to convert permissions array [ { id, name, enabled } ]
+// into user's requested Access format: [ { "dashboard": 1 }, { "user_management": 0 }, ... ]
+const formatPermissionsToAccess = (permissions) => {
+  if (!Array.isArray(permissions)) return [];
+  return permissions.map((p) => {
+    const key = p.name || p.id;
+    const val = p.enabled ? 1 : 0;
+    return { [key]: val };
+  });
+};
+
+// Helper to build a unified MongoDB query matcher for AdminUser (by userId, userid, _id, name, or email)
+const buildAdminUserQuery = (identifier, extraConditions = {}) => {
+  if (!identifier) return extraConditions;
+  const cleanId = String(identifier).trim();
+  const lowerId = cleanId.toLowerCase();
+
+  const isObjectId = mongoose.Types.ObjectId.isValid(cleanId);
+  const idOrConditions = [
+    { userid: cleanId },
+    { userId: cleanId },
+    { name: cleanId },
+    { e_mailid: lowerId },
+    { email: lowerId }
+  ];
+  if (isObjectId) {
+    idOrConditions.push({ _id: cleanId });
+  }
+
+  return {
+    $or: idOrConditions,
+    ...extraConditions
+  };
+};
+
+// GET /api/admin/management-users
+const getAdminUsers = async (req, res) => {
   try {
-    const {
-      page = 1,
-      limit = 20,
-      search = '',
-      role = 'all',
-      status = 'all',
-      sort = 'newest'
-    } = req.query;
+    // Auto-normalize existing documents and fix missing/duplicate IDs:
+    try {
+      const allUsers = await AdminUser.find({});
+      const seenUserIds = new Set();
+      let maxNum = 0;
 
-    const filter = {
-      role: { $nin: ['admin', 'superadmin', 'Super Admin'] },
-      userID: { $nin: ['Admin', 'admin'], $not: /^FLIP_AD/i }
-    };
-
-    if (role && role !== 'all') {
-      filter.role = role;
-    }
-
-    if (status && status !== 'all') {
-      filter.status = status;
-    }
-
-    if (search && search.trim()) {
-      const q = search.trim();
-      filter.$or = [
-        { name: { $regex: q, $options: 'i' } },
-        { emailId: { $regex: q, $options: 'i' } },
-        { email: { $regex: q, $options: 'i' } },
-        { userID: { $regex: q, $options: 'i' } }
-      ];
-    }
-
-    const sortOptions = {};
-    if (sort === 'oldest') {
-      sortOptions.createdAt = 1;
-    } else if (sort === 'name') {
-      sortOptions.name = 1;
-    } else {
-      sortOptions.createdAt = -1;
-    }
-
-    const skip = (Number(page) - 1) * Number(limit);
-
-    const [users, total] = await Promise.all([
-      User.find(filter)
-        .sort(sortOptions)
-        .skip(skip)
-        .limit(Number(limit))
-        .select('-password')
-        .lean(),
-      User.countDocuments(filter)
-    ]);
-
-    // Attach profile and flipbook count for each user safely
-    const usersWithCounts = await Promise.all(
-      users.map(async (u) => {
-        let profile = null;
-        let bookCount = 0;
-
-        try {
-          const profileOrConditions = [
-            ...(u.userID ? [{ userID: String(u.userID) }] : []),
-            ...(u.emailId ? [{ emailId: String(u.emailId).toLowerCase().trim() }] : []),
-            ...(u.email ? [{ emailId: String(u.email).toLowerCase().trim() }] : [])
-          ];
-
-          if (profileOrConditions.length > 0) {
-            profile = await Profile.findOne({ $or: profileOrConditions }).lean();
+      // First pass: find the highest numeric sequence in FLIP_ADxxxx
+      for (const u of allUsers) {
+        const uid = u.userId || u.userid;
+        if (uid && typeof uid === 'string') {
+          const match = uid.match(/\d+$/);
+          if (match) {
+            const n = parseInt(match[0], 10);
+            if (n > maxNum) maxNum = n;
           }
-        } catch (err) {
-          console.warn(`[AdminUserController] Could not fetch profile for user ${u._id}:`, err.message);
         }
-
-        try {
-          const bookOrConditions = [
-            { userObjectID: u._id },
-            ...(u.userID ? [{ userID: String(u.userID) }] : []),
-            ...(u.emailId ? [{ userEmail: String(u.emailId) }] : [])
-          ];
-
-          bookCount = await Flipbook.countDocuments({ $or: bookOrConditions });
-        } catch (err) {
-          console.warn(`[AdminUserController] Could not count flipbooks for user ${u._id}:`, err.message);
-        }
-
-        const resolvedAccountType = profile?.accountType || profile?.profileType || u.accountType || u.profileType || 'Individual';
-
-        return {
-          ...u,
-          displayName: profile?.displayName || u.displayName || u.name || 'User',
-          accountType: resolvedAccountType,
-          profileType: resolvedAccountType,
-          picture: profile?.picture || u.picture || null,
-          avatarBgColor: profile?.avatarBgColor || u.avatarBgColor || '#E8D4C8',
-          plan: u.plan || 'Free',
-          status: u.status || 'Active',
-          booksCount: bookCount,
-          profile: profile || null
-        };
-      })
-    );
-
-    res.json({
-      success: true,
-      total,
-      page: Number(page),
-      totalPages: Math.ceil(total / Number(limit)),
-      users: usersWithCounts
-    });
-  } catch (error) {
-    console.error('[AdminUserController - listUsers] Error:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch users', error: error.message });
-  }
-};
-
-/**
- * 2. Get Single User Details
- * GET /api/admin/users/:id
- */
-const getUserDetails = async (req, res) => {
-  try {
-    const { id } = req.params;
-    let user = null;
-
-    if (mongoose.Types.ObjectId.isValid(id)) {
-      user = await User.findById(id).select('-password').lean();
-    }
-
-    if (!user) {
-      user = await User.findOne({
-        $or: [
-          { userID: id },
-          { emailId: id.toLowerCase().trim() }
-        ]
-      }).select('-password').lean();
-    }
-
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'User not found' });
-    }
-
-    let flipbooks = [];
-    let profile = null;
-
-    try {
-      const bookOrConditions = [
-        { userObjectID: user._id },
-        ...(user.userID ? [{ userID: String(user.userID) }] : []),
-        ...(user.emailId ? [{ userEmail: String(user.emailId) }] : [])
-      ];
-      flipbooks = await Flipbook.find({ $or: bookOrConditions }).sort({ createdAt: -1 }).lean();
-    } catch (err) {
-      console.warn(`[AdminUserController] Could not fetch flipbooks for user ${user._id}:`, err.message);
-    }
-
-    try {
-      const profileOrConditions = [
-        ...(user.userID ? [{ userID: String(user.userID) }] : []),
-        ...(user.emailId ? [{ emailId: String(user.emailId).toLowerCase().trim() }] : []),
-        ...(user.email ? [{ emailId: String(user.email).toLowerCase().trim() }] : [])
-      ];
-      if (profileOrConditions.length > 0) {
-        profile = await Profile.findOne({ $or: profileOrConditions }).lean();
       }
-    } catch (err) {
-      console.warn(`[AdminUserController] Could not fetch profile for user ${user._id}:`, err.message);
-    }
 
-    const resolvedAccountType = profile?.accountType || profile?.profileType || user.accountType || user.profileType || 'Individual';
+      // Second pass: fix missing IDs, duplicates, and missing emails
+      for (const u of allUsers) {
+        let uid = (u.userId || u.userid || '').trim();
+        const uEmail = (u.email || u.e_mailid || '').trim();
 
-    res.json({
-      success: true,
-      user: {
-        ...user,
-        displayName: profile?.displayName || user.displayName || user.name || 'User',
-        accountType: resolvedAccountType,
-        profileType: resolvedAccountType,
-        picture: profile?.picture || user.picture || null,
-        avatarBgColor: profile?.avatarBgColor || user.avatarBgColor || '#E8D4C8',
-        plan: user.plan || 'Free',
-        status: user.status || 'Active'
-      },
-      profile: profile || null,
-      flipbooks,
-      totalBooks: flipbooks.length
-    });
-  } catch (error) {
-    console.error('[AdminUserController - getUserDetails] Error:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch user profile', error: error.message });
-  }
-};
-
-/**
- * 3. Update User Role (Admin / Moderator / User)
- * PATCH /api/admin/users/:id/role
- */
-const updateUserRole = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { role } = req.body;
-
-    const allowedRoles = ['user', 'admin', 'moderator', 'staff'];
-    if (!allowedRoles.includes(role)) {
-      return res.status(400).json({ success: false, message: `Invalid role: ${role}` });
-    }
-
-    const user = await User.findByIdAndUpdate(
-      id,
-      { $set: { role, isAdmin: role === 'admin' } },
-      { new: true }
-    ).select('-password');
-
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'User not found' });
-    }
-
-    await recordAdminLog({
-      adminEmail: req.admin?.emailId || 'admin@flipibook.com',
-      adminName: req.admin?.name || 'Administrator',
-      action: 'UPDATE_USER_ROLE',
-      targetType: 'user',
-      targetId: id,
-      details: { updatedRole: role, userEmail: user.emailId }
-    });
-
-    res.json({
-      success: true,
-      message: `User role successfully updated to ${role}`,
-      user
-    });
-  } catch (error) {
-    console.error('[AdminUserController - updateUserRole] Error:', error);
-    res.status(500).json({ success: false, message: 'Failed to update user role', error: error.message });
-  }
-};
-
-/**
- * 4. Update User Account Status (Active, Suspended, Banned)
- * PATCH /api/admin/users/:id/status
- */
-const updateUserStatus = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { status, reason = '' } = req.body;
-
-    const allowedStatuses = ['active', 'suspended', 'banned'];
-    if (!allowedStatuses.includes(status)) {
-      return res.status(400).json({ success: false, message: `Invalid status: ${status}` });
-    }
-
-    const user = await User.findByIdAndUpdate(
-      id,
-      {
-        $set: {
-          status,
-          isActive: status === 'active'
+        // If no userId or already seen duplicate, assign a unique one
+        if (!uid || seenUserIds.has(uid.toUpperCase())) {
+          maxNum += 1;
+          uid = `FLIP_AD${String(maxNum).padStart(4, '0')}`;
         }
-      },
-      { new: true }
-    ).select('-password');
+        seenUserIds.add(uid.toUpperCase());
 
+        const updateFields = { userId: uid };
+        if (uEmail) {
+          updateFields.email = uEmail;
+        } else {
+          // If completely missing email from raw DB insertion, assign placeholder
+          updateFields.email = `${uid.toLowerCase()}@flipibook.com`;
+        }
+
+        // Ensure default Access exists if not present
+        if (!u.Access || !Array.isArray(u.Access) || u.Access.length === 0) {
+          updateFields.Access = [
+            { "Dashboard": 0 },
+            { "3D Editor Assets": 0 },
+            { "User Management": 0 },
+            { "Template Management": 0 },
+            { "Management - Role Access": 0 },
+            { "Management - User": 0 }
+          ];
+        }
+
+        await AdminUser.collection.updateOne(
+          { _id: u._id },
+          {
+            $set: updateFields,
+            $unset: {
+              userid: "",
+              e_mailid: "",
+              isDeleted: ""
+            }
+          }
+        );
+      }
+    } catch (normErr) {
+      console.warn('[AdminUserController getAdminUsers normalize error]:', normErr.message);
+    }
+
+    let users = [];
+    try {
+      users = await AdminUser.find({}).sort({ createdAt: 1 }).lean();
+    } catch (dbErr) {
+      console.error('[AdminUserController getAdminUsers DB query error]:', dbErr.message);
+    }
+
+    // Resolve ObjectId designations to Role names if applicable
+    let allRoles = [];
+    try {
+      allRoles = await AdminRole.find().lean();
+    } catch (_) { }
+    const roleMap = new Map();
+    allRoles.forEach((r) => {
+      if (r._id) roleMap.set(r._id.toString(), r.Role || r.roleName || '');
+      if (r.roleId) roleMap.set(r.roleId.toString(), r.Role || r.roleName || '');
+    });
+
+    const populatedUsers = users.map((u) => {
+      const desigStr = String(u.designation || '').trim();
+      const matchedRoleName = roleMap.get(desigStr);
+      return {
+        ...u,
+        designation: matchedRoleName || u.designation
+      };
+    });
+
+    return res.status(200).json({ success: true, users: populatedUsers });
+  } catch (err) {
+    console.error('[AdminUserController getAdminUsers error]:', err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/admin/management-users
+const createAdminUser = async (req, res) => {
+  try {
+    const { name, email, designation, password, status, Access, permissions } = req.body;
+    if (!name || !name.trim()) {
+      return res.status(400).json({ success: false, message: 'Full name is required' });
+    }
+
+    // Auto-generate userId (staff users start from FLIP_AD0001) using highest sequence
+    const allStaff = await AdminUser.find({
+      $or: [{ userId: /^FLIP_AD\d+/i }, { userid: /^FLIP_AD\d+/i }]
+    }).select('userId userid').lean();
+
+    let maxNum = 0;
+    allStaff.forEach((doc) => {
+      const idVal = doc.userId || doc.userid;
+      if (idVal) {
+        const match = idVal.match(/\d+$/);
+        if (match) {
+          const n = parseInt(match[0], 10);
+          if (n > maxNum) maxNum = n;
+        }
+      }
+    });
+
+    const generatedUserId = `FLIP_AD${String(maxNum + 1).padStart(4, '0')}`;
+    const cleanEmail = (email || req.body.e_mailid || `admin_${Date.now()}@flipibook.com`).trim().toLowerCase();
+    const effectivePassword = String(password || '').trim() || 'Admin@123';
+    const defaultAccessList = [
+      { "Dashboard": 0 },
+      { "3D Editor Assets": 0 },
+      { "User Management": 0 },
+      { "Template Management": 0 },
+      { "Management - Role Access": 0 },
+      { "Management - User": 0 }
+    ];
+
+    const effectiveAccess = Array.isArray(Access) && Access.length > 0
+      ? Access
+      : (Array.isArray(permissions) && permissions.length > 0 ? formatPermissionsToAccess(permissions) : defaultAccessList);
+
+    const newUser = await AdminUser.create({
+      userId: generatedUserId,
+      name: name.trim(),
+      designation: (designation || "").trim(),
+      email: cleanEmail,
+      password: effectivePassword,
+      createddate: new Date(),
+      status: status || 'Active',
+      Access: effectiveAccess
+    });
+
+    return res.status(201).json({ success: true, user: newUser });
+  } catch (err) {
+    console.error('[AdminUserController createAdminUser error]:', err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// PUT /api/admin/management-users/:id
+const updateAdminUser = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, email, e_mailid, designation, password, status, Access, permissions } = req.body;
+
+    const user = await AdminUser.findOne(buildAdminUserQuery(id));
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    await recordAdminLog({
-      adminEmail: req.admin?.emailId || 'admin@flipibook.com',
-      adminName: req.admin?.name || 'Administrator',
-      action: 'UPDATE_USER_STATUS',
-      targetType: 'user',
-      targetId: id,
-      details: { status, reason, userEmail: user.emailId }
-    });
+    if (password && password.trim()) {
+      user.password = password.trim();
+    }
 
-    res.json({
-      success: true,
-      message: `User status set to ${status}`,
-      user
-    });
-  } catch (error) {
-    console.error('[AdminUserController - updateUserStatus] Error:', error);
-    res.status(500).json({ success: false, message: 'Failed to update user status', error: error.message });
+    if (name) user.name = name.trim();
+    if (e_mailid || email) {
+      user.e_mailid = (e_mailid || email).trim().toLowerCase();
+    }
+    if (designation) user.designation = designation.trim();
+    if (status) user.status = status;
+    if (Access || permissions) {
+      user.Access = Access || formatPermissionsToAccess(permissions);
+    }
+
+    await user.save();
+    return res.status(200).json({ success: true, message: 'User updated successfully', user });
+  } catch (err) {
+    console.error('[AdminUserController updateAdminUser error]:', err);
+    return res.status(500).json({ success: false, message: err.message });
   }
 };
 
-/**
- * 5. Delete User Account
- * DELETE /api/admin/users/:id
- */
-const deleteUser = async (req, res) => {
+// PATCH /api/admin/management-users/:id/password
+const updateAdminUserPassword = async (req, res) => {
   try {
     const { id } = req.params;
-    const user = await User.findByIdAndDelete(id);
-
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'User not found or already deleted' });
+    const { password } = req.body;
+    if (!password || !password.trim()) {
+      return res.status(400).json({ success: false, message: 'Password is required' });
     }
 
-    // Record user deletion in backup database
-    backupService.recordUserDeletion(user, {
-      req,
-      user: req.admin,
-      reason: 'ADMIN_DELETE'
-    });
+    const user = await AdminUser.findOne(buildAdminUserQuery(id));
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
 
-    await recordAdminLog({
-      adminEmail: req.admin?.emailId || 'admin@flipibook.com',
-      adminName: req.admin?.name || 'Administrator',
-      action: 'DELETE_USER',
-      targetType: 'user',
-      targetId: id,
-      details: { deletedEmail: user.emailId, name: user.name }
-    });
+    user.password = password.trim();
+    await user.save();
 
-    res.json({
-      success: true,
-      message: `User ${user.emailId} permanently removed from platform`,
-      id
-    });
-  } catch (error) {
-    console.error('[AdminUserController - deleteUser] Error:', error);
-    res.status(500).json({ success: false, message: 'Failed to delete user', error: error.message });
+    return res.status(200).json({ success: true, message: 'Password updated successfully' });
+  } catch (err) {
+    console.error('[AdminUserController updateAdminUserPassword error]:', err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// DELETE /api/admin/management-users/:id
+const deleteAdminUser = async (req, res) => {
+  try {
+    const { id } = req.params;
+    await AdminUser.findOneAndDelete(buildAdminUserQuery(id));
+    return res.status(200).json({ success: true, message: 'User deleted successfully' });
+  } catch (err) {
+    console.error('[AdminUserController deleteAdminUser error]:', err);
+    return res.status(500).json({ success: false, message: err.message });
   }
 };
 
 module.exports = {
-  listUsers,
-  getUserDetails,
-  updateUserRole,
-  updateUserStatus,
-  deleteUser
+  getAdminUsers,
+  createAdminUser,
+  updateAdminUser,
+  updateAdminUserPassword,
+  deleteAdminUser,
+  buildAdminUserQuery,
+  formatPermissionsToAccess
 };

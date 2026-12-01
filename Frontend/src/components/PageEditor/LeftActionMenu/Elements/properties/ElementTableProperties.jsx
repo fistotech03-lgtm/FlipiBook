@@ -45,6 +45,7 @@ import {
   normalizeToTailwindWeight
 } from '../../../properties/TextProperties';
 import { FONT_FAMILIES } from '../../../../../config/fonts';
+import HexColorInput from '../../../../Color/HexColorInput';
 
 
 const BORDER_STYLES = [
@@ -427,7 +428,8 @@ const ColorBoxRow = ({
 
         {/* Input box */}
         <div className="flex-1 h-[2.1vw] rounded-[0.45vw] border border-gray-300 bg-white flex items-center justify-between px-[0.75vw] hover:border-gray-400 focus-within:border-indigo-400 transition-colors shadow-2xs">
-          <input
+          <HexColorInput
+            allowEmpty
             type="text"
             value={displayColor}
             onChange={(e) => {

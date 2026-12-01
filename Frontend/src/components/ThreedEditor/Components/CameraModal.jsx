@@ -8,6 +8,7 @@ import RenderModel from "./ModelLoaders";
 import { ColorPallet as ColorPicker } from "../../Color";
 import axios from "axios";
 import { useAuth } from "../../../context/AuthContext";
+import HexColorInput from '../../Color/HexColorInput';
 export default function CameraModal({ 
     isOpen, 
     onClose, 
@@ -747,7 +748,7 @@ export default function CameraModal({
                                         onMouseDown={(e) => e.stopPropagation()}
                                     />
                                     <div className="flex-1 flex items-center h-[2.5vw] gap-[0.6vw] border border-gray-200 rounded-[0.6vw] px-[0.8vw] bg-gray-50/50 focus-within:bg-white focus-within:border-[#5d5efc] transition-all">
-                                        <input 
+                                        <HexColorInput 
                                             type="text" 
                                             value={customColor} 
                                             onChange={(e) => {

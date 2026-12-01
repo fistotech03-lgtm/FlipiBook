@@ -1,5 +1,15 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import axios from 'axios';
+import { useSelector, useDispatch } from 'react-redux';
+import {
+  verifyCurrentSession,
+  loginAdmin,
+  logoutAdmin,
+  setAdminUser as setReduxAdminUser,
+  updateAdminPermissions as updateReduxPermissions,
+  updateAdminRole as updateReduxRole,
+  selectAdminUser,
+  selectIsValidatingSession
+} from '../store/slices/adminAuthSlice';
 
 const AdminContext = createContext(null);
 
@@ -10,19 +20,16 @@ export const useAdmin = () => {
 };
 
 export const AdminProvider = ({ children }) => {
-  const [adminUser, setAdminUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem('flipibook_admin_user');
-      if (saved) return JSON.parse(saved);
-    } catch (_) {}
-    return null;
-  });
+  const dispatch = useDispatch();
+  const adminUser = useSelector(selectAdminUser);
+  const isValidatingSession = useSelector(selectIsValidatingSession);
 
   const [toasts, setToasts] = useState([]);
 
+  // Validate active session against Backend on mount via Redux Thunk
   useEffect(() => {
-    window.__CURRENT_ADMIN__ = adminUser;
-  }, [adminUser]);
+    dispatch(verifyCurrentSession());
+  }, [dispatch]);
 
   const showToast = (message, type = 'info') => {
     const id = Date.now() + Math.random().toString(36).substring(2, 6);
@@ -37,74 +44,42 @@ export const AdminProvider = ({ children }) => {
   };
 
   const login = async (userIdOrEmail, password) => {
-    const cleanId = String(userIdOrEmail || '').trim();
-    const cleanIdLower = cleanId.toLowerCase();
-
-    // Check for Super Admin credentials
-    const isSuperAdmin =
-      (cleanIdLower === 'admin' || cleanIdLower === 'super admin' || cleanIdLower === 'admin@flipibook.com') &&
-      password === 'Admin@123';
-
     try {
-      const res = await axios.post(
-        '/api/auth/login',
-        {
-          userId: cleanId,
-          emailId: cleanId,
-          password
-        },
-        { withCredentials: true }
-      );
-
-      if (res.data?.success) {
-        const userData = res.data.user || {};
-        const isSuper =
-          String(userData.userId || cleanId).toLowerCase() === 'admin' ||
-          String(userData.emailId || cleanId).toLowerCase() === 'admin@flipibook.com';
-
-        const newAdmin = {
-          name: userData.name || (isSuper ? 'Super Administrator' : 'Staff Member'),
-          email: userData.emailId || userData.email || cleanId,
-          userId: userData.userID || userData.userId || cleanId,
-          designation: userData.designation || (isSuper ? 'Admin' : 'Staff'),
-          role: isSuper ? 'Super Admin' : (userData.role || userData.designation || 'Staff'),
-          roleId: userData.roleId || '',
-          permissions: userData.permissions || [],
-          avatar: userData.picture || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-          initials: (userData.name || 'Admin').slice(0, 2).toUpperCase()
-        };
-        localStorage.setItem('flipibook_admin_user', JSON.stringify(newAdmin));
-        setAdminUser(newAdmin);
-        window.dispatchEvent(new Event('flipibook_permissions_updated'));
-        return { success: true, user: newAdmin };
+      const resultAction = await dispatch(loginAdmin({ userIdOrEmail, password }));
+      if (loginAdmin.fulfilled.match(resultAction)) {
+        const user = resultAction.payload;
+        showToast(`Welcome back, ${user.name}!`, 'success');
+        return { success: true, user };
+      } else {
+        return { success: false, message: resultAction.payload || 'Login failed' };
       }
-      return { success: false, message: res.data?.message || 'Login failed' };
     } catch (err) {
-      // Direct handling for Super Admin credentials
-      if (isSuperAdmin) {
-        const superAdminUser = {
-          name: 'Super Administrator',
-          email: 'admin@flipibook.com',
-          userId: 'Admin',
-          role: 'Super Admin',
-          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-          initials: 'SA'
-        };
-        localStorage.setItem('flipibook_admin_user', JSON.stringify(superAdminUser));
-        setAdminUser(superAdminUser);
-        return { success: true, user: superAdminUser };
-      }
-
       throw err;
     }
   };
 
   const logout = () => {
-    localStorage.removeItem('flipibook_admin_user');
-    setAdminUser(null);
-    try {
-      axios.post('/api/auth/logout', {}, { withCredentials: true }).catch(() => {});
-    } catch (_) {}
+    dispatch(logoutAdmin());
+  };
+
+  const setAdminUser = (user) => {
+    dispatch(setReduxAdminUser(user));
+  };
+
+  const updatePermissions = (permissions) => {
+    dispatch(updateReduxPermissions(permissions));
+  };
+
+  const updateRole = (roleData) => {
+    dispatch(updateReduxRole(roleData));
+  };
+
+  const hasPermission = (moduleKey) => {
+    if (!adminUser) return false;
+    if (adminUser.isSuperAdmin) return true;
+    if (!Array.isArray(adminUser.permissions)) return false;
+    const matched = adminUser.permissions.find((p) => p && (p.id === moduleKey || p.name === moduleKey));
+    return Boolean(matched?.enabled);
   };
 
   return (
@@ -112,9 +87,13 @@ export const AdminProvider = ({ children }) => {
       value={{
         adminUser,
         setAdminUser,
+        isValidatingSession,
         login,
         logout,
-        showToast
+        hasPermission,
+        showToast,
+        updatePermissions,
+        updateRole
       }}
     >
       {children}
@@ -128,8 +107,8 @@ export const AdminProvider = ({ children }) => {
               toast.type === 'success'
                 ? 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200'
                 : toast.type === 'error'
-                ? 'bg-red-950/90 border-red-500/40 text-red-200'
-                : 'bg-stone-900/90 border-stone-700 text-stone-200'
+                  ? 'bg-red-950/90 border-red-500/40 text-red-200'
+                  : 'bg-stone-900/90 border-stone-700 text-stone-200'
             }`}
           >
             <span>{toast.message}</span>

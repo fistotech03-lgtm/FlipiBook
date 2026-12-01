@@ -5,8 +5,11 @@
  */
 
 import { useState, useRef } from 'react';
+import { encodeSnapshot, decodeSnapshot, isSnapshotEncoded } from '../utils/historyDelta';
+import { runWhenIdle } from '../utils/editorPerf';
 
 const MAX_HISTORY = 50;
+const AUTO_COALESCE_MS = 250;
 
 export const useHistoryManager = ({
   pages,
@@ -33,6 +36,9 @@ export const useHistoryManager = ({
   const activePageIndexRef = useRef(activePageIndex);
   const multiSelectedIdsRef = useRef(multiSelectedIds);
   const lastBurstRef = useRef({ key: null, time: 0 });
+  // Auto-coalescing of un-keyed bursts (slider drags, arrow-key nudges, colour scrubbing):
+  // edits to the same page + selection within AUTO_COALESCE_MS share one undo step.
+  const lastPushRef = useRef({ time: 0, pageIndex: -1, layerId: null });
 
   pagesRef.current = pages;
   selectedLayerIdRef.current = selectedLayerId;
@@ -43,6 +49,24 @@ export const useHistoryManager = ({
     const next = typeof updater === 'function' ? updater(historyRef.current) : updater;
     historyRef.current = next;
     setHistoryState(next);
+  };
+
+  // Phase 3: once a new step is pushed, the step below it is delta-encoded against it in idle
+  // time (top of the stack always stays full; see utils/historyDelta.js).
+  const scheduleEncodeBelowTop = () => {
+    const stack = historyRef.current;
+    if (stack.length < 2) return;
+    const older = stack[stack.length - 2];
+    const newer = stack[stack.length - 1];
+    if (isSnapshotEncoded(older)) return;
+    runWhenIdle(() => {
+      const cur = historyRef.current;
+      const idx = cur.indexOf(older);
+      // Only encode while the pair is still adjacent and the newer one is still full
+      if (idx < 0 || cur[idx + 1] !== newer || isSnapshotEncoded(newer)) return;
+      const encoded = encodeSnapshot(older, newer);
+      if (encoded !== older) cur[idx] = encoded; // same array object: no re-render needed
+    });
   };
 
   const setRedoStack = (updater) => {
@@ -77,6 +101,18 @@ export const useHistoryManager = ({
       lastBurstRef.current = { key: coalesceKey, time: now };
     } else {
       lastBurstRef.current = { key: null, time: 0 };
+      const now = Date.now();
+      const lp = lastPushRef.current;
+      if (
+        historyRef.current.length > 0 &&
+        now - lp.time < AUTO_COALESCE_MS &&
+        lp.pageIndex === srcPageIndex &&
+        lp.layerId === srcLayerId
+      ) {
+        // Same burst: the snapshot taken at the start of the burst is already the undo point
+        lp.time = now;
+        return;
+      }
     }
 
     // Fast shallow clone of page objects without re-serializing giant 10MB+ strings
@@ -108,11 +144,13 @@ export const useHistoryManager = ({
       }
     }
 
+    lastPushRef.current = { time: Date.now(), pageIndex: srcPageIndex, layerId: srcLayerId };
     const nextHistory = [...prev.slice(-(MAX_HISTORY - 1)), snap];
     historyRef.current = nextHistory;
     redoStackRef.current = [];
     setHistoryState(nextHistory);
     setRedoStackState([]);
+    scheduleEncodeBelowTop();
   };
 
   const applySnapshot = (targetSnap) => {
@@ -161,12 +199,16 @@ export const useHistoryManager = ({
   };
 
   const undo = () => {
+    // Deferred canvas edits must become an undo step before we move through history.
+    // sync: re-render so pagesRef (used for the redo snapshot below) includes them.
+    window.__flushPendingPageSaves?.({ sync: true });
     // While drawing with the Pen, Undo removes the last point only
     if (window.__penPointHistory?.undo?.()) return;
     const currentHistory = historyRef.current;
     if (currentHistory.length === 0) return;
 
     lastBurstRef.current = { key: null, time: 0 };
+    lastPushRef.current = { time: 0, pageIndex: -1, layerId: null };
     isUndoRedoActiveRef.current = true;
     // Undo/redo must ALWAYS repaint the canvas
     window.__skipCanvasUpdateForPage = -1;
@@ -180,6 +222,10 @@ export const useHistoryManager = ({
 
     const prevSnap = currentHistory[currentHistory.length - 1];
     const nextHistory = currentHistory.slice(0, -1);
+    // The new top was delta-encoded against prevSnap: make it full again while prevSnap is at hand
+    if (nextHistory.length > 0 && isSnapshotEncoded(nextHistory[nextHistory.length - 1])) {
+      nextHistory[nextHistory.length - 1] = decodeSnapshot(nextHistory[nextHistory.length - 1], prevSnap);
+    }
     const nextRedo = [currentSnap, ...redoStackRef.current];
 
     historyRef.current = nextHistory;
@@ -191,12 +237,16 @@ export const useHistoryManager = ({
   };
 
   const redo = () => {
+    // Deferred canvas edits must become an undo step before we move through history.
+    // sync: re-render so pagesRef (used for the redo snapshot below) includes them.
+    window.__flushPendingPageSaves?.({ sync: true });
     // While drawing with the Pen, Redo brings back the last removed point
     if (window.__penPointHistory?.redo?.()) return;
     const currentRedo = redoStackRef.current;
     if (currentRedo.length === 0) return;
 
     lastBurstRef.current = { key: null, time: 0 };
+    lastPushRef.current = { time: 0, pageIndex: -1, layerId: null };
     isUndoRedoActiveRef.current = true;
     // Undo/redo must ALWAYS repaint the canvas
     window.__skipCanvasUpdateForPage = -1;
@@ -216,6 +266,7 @@ export const useHistoryManager = ({
     historyRef.current = nextHistory;
     setRedoStackState(nextRedo);
     setHistoryState(nextHistory);
+    scheduleEncodeBelowTop();
 
     applySnapshot(nextSnap);
   };

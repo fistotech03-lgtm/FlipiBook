@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChevronDown, Check } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import HexColorInput from '../../../../Color/HexColorInput';
 
 const VisualsTab = ({
   lightIntensity,
@@ -174,7 +175,7 @@ const VisualsTab = ({
                     (color) => setBgColor(color)
                   )}
                   <div className="flex-1 border border-gray-300 rounded-[0.45vw] h-[2vw] bg-white flex items-center justify-between px-[0.65vw]">
-                    <input
+                    <HexColorInput
                       type="text"
                       value={bgColor}
                       onChange={(e) => setBgColor(e.target.value)}

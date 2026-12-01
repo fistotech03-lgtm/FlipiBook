@@ -2,6 +2,7 @@ import React from 'react';
 import { Icon } from '@iconify/react';
 import { ChevronDown, Check } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import HexColorInput from '../../../../Color/HexColorInput';
 
 const ARViewTab = ({
   CustomQRCode,
@@ -203,7 +204,7 @@ const ARViewTab = ({
                     (color) => setQrColor(color)
                   )}
                   <div className="flex-1 h-[2vw] border border-gray-300 rounded-[0.4vw] bg-white shadow-2xs flex items-center justify-between px-[0.55vw]">
-                    <input
+                    <HexColorInput
                       type="text"
                       value={qrColor}
                       onChange={(e) => setQrColor(e.target.value)}
@@ -282,7 +283,7 @@ const ARViewTab = ({
                         (color) => setQrBgColor(color)
                       )}
                       <div className="flex-1 h-[2vw] border border-gray-300 rounded-[0.4vw] bg-white shadow-2xs flex items-center justify-between px-[0.55vw]">
-                        <input
+                        <HexColorInput
                           type="text"
                           value={qrBgColor}
                           onChange={(e) => setQrBgColor(e.target.value)}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams, useOutletContext } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import {
@@ -23,6 +23,7 @@ import CustomScrollbar from '../../CustomScrollbar';
 import { MaskIcon, FlattenIcon } from '../mainEditor/components/editorIcons';
 import { getCachedPageThumbnail, renderPageThumbnail } from '../utils/pageThumbnailRenderer';
 import { TRANSLATE_LANGUAGES } from '../utils/inlineTranslationHelper';
+import { findByIdIn } from '../utils/findById';
 
 // Memoized isolated vector SVG preview container with CSS containment
 const MemoizedPagePreview = React.memo(({ pageId, pageHtml, isHidden }) => {
@@ -306,6 +307,101 @@ const applyFigmaLayerNames = (layers, liveSvg, pageName) => {
   return layers.map((l) => transformNode(l, isSingleRoot));
 };
 
+
+// ── Layer panel helpers (Phase 6) ─────────────────────────────────────────────
+
+const COMPOUND_PRIMARY_TEXT_SEL = '[data-typography-type="motion-graphic"], [data-motion-template], ';
+const COMPOUND_PRIMARY_SEL = '[data-typography-type="motion-graphic"], [data-subtopic="Titles"], [data-motion-template], ';
+const COMPOUND_COMMON_SEL =
+  '[data-is-element-shape="true"], [data-shape-type], [data-type="shape"], g[id^="shape-"], ' +
+  '[data-is-element-button="true"], [data-type="button"], g[id^="button-"], [data-type="audio-frame"], g[id^="audio-"], ' +
+  '[data-type="map"], g[id^="map-"], [data-type="qrcode"], g[id^="qrcode-"], [data-type="embed-frame"], g[id^="embed-"], [data-is-slideshow="true"], [data-type="slideshow"], g[id^="slideshow-"], ' +
+  '[data-is-image-group="true"], [data-is-video-group="true"], [data-is-gif-group="true"]';
+const COMPOUND_MULTI_SEL = '[data-is-element-typography="true"], [data-typography-type], [data-subtopic="Titles"], g[id^="typography-"], [data-is-element-shape="true"], [data-shape-type], [data-type="shape"], g[id^="shape-"], [data-is-element-button="true"], [data-type="button"], g[id^="button-"], [data-type="audio-frame"], g[id^="audio-"], [data-type="map"], g[id^="map-"], [data-type="qrcode"], g[id^="qrcode-"], [data-type="embed-frame"], g[id^="embed-"], [data-is-slideshow="true"], [data-type="slideshow"], g[id^="slideshow-"], [data-is-image-group="true"], [data-is-video-group="true"], [data-is-gif-group="true"]';
+const COMPOUND_ROOT_SEL = 'g[id^="map-"], g[data-type="map"], g[id^="embed-"], g[id^="qrcode-"], g[id^="slideshow-"]';
+
+let compoundRootsCache = null;
+/**
+ * Set of layer ids that are the compound root of the primary selection or any multi-selected id.
+ * Same rules as the old per-row check; cached for the current synchronous render pass only
+ * (cleared in a microtask), so every row of one render shares one computation.
+ */
+const getSelectionCompoundRoots = (pageIndex, selectedLayerId, multiSelectedIds) => {
+  const c = compoundRootsCache;
+  if (c && c.pageIndex === pageIndex && c.sel === selectedLayerId && c.multi === multiSelectedIds) return c.roots;
+
+  const roots = new Set();
+  if (typeof document !== 'undefined') {
+    const doc = document.getElementById('main-flipbook-editor')?.contentDocument || document;
+    const pageContainer = document.querySelector(`.page-svg-container[data-page-index="${pageIndex}"]`);
+    const lookup = (id) => (pageContainer ? findByIdIn(pageContainer, id) : null) || doc.getElementById(id);
+    const addRoot = (comp) => {
+      if (!comp) return;
+      const root = (comp.tagName?.toLowerCase() === 'g' ? comp : comp.closest?.(COMPOUND_ROOT_SEL)) || comp;
+      if (root?.id) roots.add(root.id);
+    };
+    if (selectedLayerId) {
+      const selEl = lookup(selectedLayerId);
+      if (selEl) {
+        const isInternalText = ['text', 'tspan', 'foreignobject'].includes(selEl.tagName?.toLowerCase());
+        addRoot(selEl.closest?.((isInternalText ? COMPOUND_PRIMARY_TEXT_SEL : COMPOUND_PRIMARY_SEL) + COMPOUND_COMMON_SEL));
+      }
+    }
+    if (multiSelectedIds && multiSelectedIds.size > 0) {
+      for (const id of multiSelectedIds) {
+        const el = lookup(id);
+        if (el) addRoot(el.closest?.(COMPOUND_MULTI_SEL));
+      }
+    }
+  }
+  compoundRootsCache = { pageIndex, sel: selectedLayerId, multi: multiSelectedIds, roots };
+  queueMicrotask(() => { compoundRootsCache = null; });
+  return roots;
+};
+
+const descendantIdsCache = new WeakMap();
+/** All descendant ids of a layer node, memoised per node object (built bottom-up once). */
+const getDescendantIds = (node) => {
+  if (!node || typeof node !== 'object') return new Set();
+  const hit = descendantIdsCache.get(node);
+  if (hit) return hit;
+  const ids = new Set();
+  if (Array.isArray(node.children)) {
+    for (const child of node.children) {
+      if (child?.id) ids.add(child.id);
+      getDescendantIds(child).forEach((id) => ids.add(id));
+    }
+  }
+  descendantIdsCache.set(node, ids);
+  return ids;
+};
+
+const LAYER_CHILD_BATCH = 80;
+
+/** Sentinel that asks for the next batch of child rows when it scrolls into view. */
+const LayerLoadMore = ({ remaining, onLoadMore }) => {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((en) => en.isIntersecting)) onLoadMore();
+    }, { rootMargin: '200px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [onLoadMore]);
+  return (
+    <button
+      ref={ref}
+      type="button"
+      onClick={onLoadMore}
+      className="text-[0.65vw] text-gray-400 hover:text-gray-600 py-[0.4vh] text-left pl-[1.5vw]"
+    >
+      Show {remaining} more…
+    </button>
+  );
+};
+
 const LayerItem = ({
   layer,
   depth = 0,
@@ -332,6 +428,8 @@ const LayerItem = ({
   const [editName, setEditName] = useState(displayName);
   const [isDragOver, setIsDragOver] = useState(false);
   const inputRef = useRef(null);
+  const [childLimit, setChildLimit] = useState(LAYER_CHILD_BATCH);
+  const loadMoreChildren = useCallback(() => setChildLimit((n) => n + LAYER_CHILD_BATCH), []);
   const isInteraction = isInteractionLayer(layer);
   const isGroup = !isInteraction && Boolean(layer.children && layer.children.length > 0);
   const itemRef = useRef(null);
@@ -376,44 +474,9 @@ const LayerItem = ({
       return false;
     }
 
-    // Check compound parent in live DOM (e.g. clicking internal child of a compound shape/button)
-    const doc = document.getElementById('main-flipbook-editor')?.contentDocument || document;
-    const pageContainer = document.querySelector(`.page-svg-container[data-page-index="${pageIndex}"]`);
-    if (selectedLayerId) {
-      const selEl = pageContainer?.querySelector(`[id="${selectedLayerId}"]`) || doc.getElementById(selectedLayerId);
-      if (selEl) {
-        const isInternalText = ['text', 'tspan', 'foreignobject'].includes(selEl.tagName?.toLowerCase());
-        const compound = selEl.closest?.(
-          (isInternalText
-            ? '[data-typography-type="motion-graphic"], [data-motion-template], '
-            : '[data-typography-type="motion-graphic"], [data-subtopic="Titles"], [data-motion-template], ') +
-          '[data-is-element-shape="true"], [data-shape-type], [data-type="shape"], g[id^="shape-"], ' +
-          '[data-is-element-button="true"], [data-type="button"], g[id^="button-"], [data-type="audio-frame"], g[id^="audio-"], ' +
-          '[data-type="map"], g[id^="map-"], [data-type="qrcode"], g[id^="qrcode-"], [data-type="embed-frame"], g[id^="embed-"], [data-is-slideshow="true"], [data-type="slideshow"], g[id^="slideshow-"], ' +
-          '[data-is-image-group="true"], [data-is-video-group="true"], [data-is-gif-group="true"]'
-        );
-        if (compound) {
-          const rootCompound = (compound.tagName?.toLowerCase() === 'g' ? compound : compound.closest?.('g[id^="map-"], g[data-type="map"], g[id^="embed-"], g[id^="qrcode-"], g[id^="slideshow-"]')) || compound;
-          if (rootCompound && rootCompound.id === layer.id) return true;
-        }
-      }
-    }
-
-    // Check if any multi-selected ID is an internal child of this compound layer
-    if (multiSelectedIds && multiSelectedIds.size > 0) {
-      for (const id of multiSelectedIds) {
-        const el = pageContainer?.querySelector(`[id="${id}"]`) || doc.getElementById(id);
-        if (el) {
-          const comp = el.closest?.('[data-is-element-typography="true"], [data-typography-type], [data-subtopic="Titles"], g[id^="typography-"], [data-is-element-shape="true"], [data-shape-type], [data-type="shape"], g[id^="shape-"], [data-is-element-button="true"], [data-type="button"], g[id^="button-"], [data-type="audio-frame"], g[id^="audio-"], [data-type="map"], g[id^="map-"], [data-type="qrcode"], g[id^="qrcode-"], [data-type="embed-frame"], g[id^="embed-"], [data-is-slideshow="true"], [data-type="slideshow"], g[id^="slideshow-"], [data-is-image-group="true"], [data-is-video-group="true"], [data-is-gif-group="true"]');
-          if (comp) {
-            const rootComp = (comp.tagName?.toLowerCase() === 'g' ? comp : comp.closest?.('g[id^="map-"], g[data-type="map"], g[id^="embed-"], g[id^="qrcode-"], g[id^="slideshow-"]')) || comp;
-            if (rootComp && rootComp.id === layer.id) return true;
-          }
-        }
-      }
-    }
-
-    return false;
+    // Compound parents of the current selection, computed once per render pass for ALL rows
+    // (each row used to run its own DOM queries + wide closest() walks: O(rows x selection)).
+    return getSelectionCompoundRoots(pageIndex, selectedLayerId, multiSelectedIds).has(layer.id);
   })();
 
   // Is it part of multi-selection but not the primary?
@@ -436,16 +499,7 @@ const LayerItem = ({
     const handleExpandChain = (e) => {
       if (!isGroup) return;
 
-      const hasDescendant = (node, id) => {
-        if (!node.children) return false;
-        for (const child of node.children) {
-          if (child.id === id) return true;
-          if (hasDescendant(child, id)) return true;
-        }
-        return false;
-      };
-
-      if (hasDescendant(layer, e.detail.id)) {
+      if (getDescendantIds(layer).has(e.detail.id)) {
         setIsOpen(true);
       }
     };
@@ -456,15 +510,7 @@ const LayerItem = ({
   // Auto-expand folder if a child is selected
   useEffect(() => {
     if (selectedLayerId && isGroup && !isOpen) {
-      const hasSelectedDescendant = (node, id) => {
-        if (!node.children) return false;
-        for (const child of node.children) {
-          if (child.id === id) return true;
-          if (hasSelectedDescendant(child, id)) return true;
-        }
-        return false;
-      };
-      if (hasSelectedDescendant(layer, selectedLayerId)) {
+      if (getDescendantIds(layer).has(selectedLayerId)) {
         setIsOpen(true);
       }
     }
@@ -852,7 +898,19 @@ const LayerItem = ({
             transition={{ duration: 0.3, ease: 'easeInOut' }}
             className="flex flex-col gap-[0.1vh] overflow-hidden py-[0.15vh] px-[0.1vw]"
           >
-            {[...layer.children].reverse().map((child, idx) => (
+            {(() => {
+              // Big groups (e.g. imported SVGs, PDF vectors) render in batches; the row holding the
+              // current selection is always included so it can be shown / scrolled to.
+              const ordered = [...layer.children].reverse();
+              let needed = 0;
+              if (ordered.length > childLimit && selectedLayerId) {
+                const selIdx = ordered.findIndex((c) => c.id === selectedLayerId || getDescendantIds(c).has(selectedLayerId));
+                if (selIdx >= 0) needed = selIdx + 1;
+              }
+              const shown = ordered.slice(0, Math.max(childLimit, needed));
+              return (
+                <>
+            {shown.map((child, idx) => (
               <LayerItem
                 key={child.id || idx}
                 layer={child}
@@ -874,6 +932,12 @@ const LayerItem = ({
                 setCurrentFrameId={setCurrentFrameId}
               />
             ))}
+            {ordered.length > shown.length && (
+              <LayerLoadMore remaining={ordered.length - shown.length} onLoadMore={loadMoreChildren} />
+            )}
+                </>
+              );
+            })()}
           </motion.div>
         )}
       </AnimatePresence>

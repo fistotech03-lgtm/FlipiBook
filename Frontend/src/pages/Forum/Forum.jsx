@@ -11,11 +11,11 @@ import {
   MessageCircle,
   TrendingUp,
   Search,
-  Lightbulb,
   HelpCircle,
   ShieldCheck,
   Check
 } from 'lucide-react';
+import { Icon } from '@iconify/react';
 import ForumSidebar from './ForumSidebar';
 import PostCard from './PostCard';
 import CreatePostModal from './CreatePostModal';
@@ -123,22 +123,23 @@ export default function Forum() {
   }, [filteredPosts, currentPage, itemsPerPage]);
 
   return (
-    <div className="flex flex-col min-h-screen w-full bg-[#fcfcfc] overflow-y-auto select-none font-sans">
+    <div className="flex flex-col min-h-[93vh] w-full bg-[#fcfcfc] overflow-x-hidden select-none font-sans">
       {/* 1. Header Banner with #F3F3F3 background */}
-      <section className="w-full bg-[#F3F3F3] border-b border-stone-200/60 pt-8 sm:pt-10 pb-12 sm:pb-14 px-4 sm:px-8 lg:px-14">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
+      <section className="w-full bg-[#F3F3F3] border-b border-stone-200/60 py-6 md:py-[2vw] px-4 md:px-[2.2vw]">
+        <div className="w-full md:max-w-[84vw] mx-auto flex flex-col md:flex-row items-center justify-between gap-6 md:gap-[2vw]">
           {/* Left Text */}
-          <div className="max-w-xl text-center md:text-left">
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-stone-900 tracking-tight leading-tight">
+          <div className="max-w-xl md:max-w-[38vw] text-center md:text-left">
+            <h1 className="text-3xl sm:text-4xl md:text-[2.9vw] font-bold text-stone-900 tracking-tight leading-tight">
               Forum Highlights
             </h1>
-            <p className="mt-3 text-xs sm:text-sm text-stone-500 leading-relaxed max-w-lg">
+            <p className="mt-3 md:mt-[0.75vw] text-xs sm:text-sm md:text-[0.85vw] text-stone-500 leading-relaxed max-w-lg md:max-w-[33vw]">
               Ask questions, share suggestions, and get official responses from the FlipiBook team. Explore answered questions, discover helpful solutions, and learn more about FlipiBook's features and tools—all in one place.
             </p>
+            <div className="w-24 md:w-[6vw] h-[1.5px] bg-stone-800 mt-5 md:mt-[1.2vw] mx-auto md:mx-0" />
           </div>
 
           {/* Right Hero Image from src-assets-forum-inside forum-img */}
-          <div className="w-full max-w-[280px] sm:max-w-[340px] md:max-w-[380px] lg:max-w-[420px] flex justify-center md:justify-end">
+          <div className="w-full max-w-[280px] sm:max-w-[340px] md:max-w-[24vw] flex justify-center md:justify-end">
             <img 
               src={forumImg} 
               alt="Forum Highlights Illustration" 
@@ -148,71 +149,77 @@ export default function Forum() {
         </div>
       </section>
 
-      {/* 2. Four Stats Metrics Floating Bar - directly below header banner */}
-      <section className="max-w-7xl mx-auto w-full px-4 sm:px-8 lg:px-14 -mt-7 sm:-mt-8 relative z-20">
-        <div className="bg-white rounded-2xl border border-stone-200/90 shadow-sm px-4 sm:px-6 py-4 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-stone-200 gap-y-4 lg:gap-y-0">
+      {/* 2. Four Stats Metrics Box - placed cleanly below header banner */}
+      <section className="w-full px-4 md:px-[2.2vw] mt-6 md:mt-[1.5vw] relative z-10">
+        <div className="w-full md:max-w-[84vw] mx-auto bg-white rounded-2xl md:rounded-[1vw] border border-stone-200/70 shadow-[0_2px_12px_rgba(0,0,0,0.05)] px-6 md:px-[2.6vw] py-4 md:py-[1.1vw] grid grid-cols-2 lg:flex lg:items-center lg:justify-between gap-y-5 md:gap-y-[1.2vw] gap-x-4 md:gap-x-[1vw]">
           {/* Members */}
-          <div className="flex items-center gap-3.5 px-3 sm:px-5">
-            <div className="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center text-[#ec5137] shrink-0">
-              <Users className="w-4.5 h-4.5" />
+          <div className="flex items-center gap-3.5 md:gap-[0.9vw]">
+            <div className="w-10 h-10 md:w-[2.5vw] md:h-[2.5vw] rounded-full bg-rose-50 flex items-center justify-center text-[#ec5137] shrink-0">
+              <Users className="w-4.5 h-4.5 md:w-[1.1vw] md:h-[1.1vw]" />
             </div>
             <div>
-              <div className="text-lg sm:text-xl font-bold text-stone-900 leading-tight">2,348</div>
-              <div className="text-[11px] sm:text-xs text-stone-400 font-normal mt-0.5">Members</div>
+              <div className="text-lg md:text-[1.25vw] font-bold text-stone-900 leading-tight">2,348</div>
+              <div className="text-[11px] md:text-[0.75vw] text-stone-400 font-normal mt-0.5 md:mt-[0.15vw]">Members</div>
             </div>
           </div>
+
+          <div className="hidden lg:block w-[1px] h-9 lg:h-[2.2vw] bg-[#ec5137]/55 shrink-0" />
 
           {/* Discussions */}
-          <div className="flex items-center gap-3.5 px-3 sm:px-5 pt-3 lg:pt-0">
-            <div className="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center text-[#ec5137] shrink-0">
-              <MessageSquare className="w-4.5 h-4.5" />
+          <div className="flex items-center gap-3.5 md:gap-[0.9vw]">
+            <div className="w-10 h-10 md:w-[2.5vw] md:h-[2.5vw] rounded-full bg-rose-50 flex items-center justify-center text-[#ec5137] shrink-0">
+              <MessageSquare className="w-4.5 h-4.5 md:w-[1.1vw] md:h-[1.1vw]" />
             </div>
             <div>
-              <div className="text-lg sm:text-xl font-bold text-stone-900 leading-tight">731</div>
-              <div className="text-[11px] sm:text-xs text-stone-400 font-normal mt-0.5">Discussions</div>
+              <div className="text-lg md:text-[1.25vw] font-bold text-stone-900 leading-tight">731</div>
+              <div className="text-[11px] md:text-[0.75vw] text-stone-400 font-normal mt-0.5 md:mt-[0.15vw]">Discussions</div>
             </div>
           </div>
+
+          <div className="hidden lg:block w-[1px] h-9 lg:h-[2.2vw] bg-[#ec5137]/55 shrink-0" />
 
           {/* Replies */}
-          <div className="flex items-center gap-3.5 px-3 sm:px-5 pt-3 lg:pt-0">
-            <div className="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center text-[#ec5137] shrink-0">
-              <MessageCircle className="w-4.5 h-4.5" />
+          <div className="flex items-center gap-3.5 md:gap-[0.9vw]">
+            <div className="w-10 h-10 md:w-[2.5vw] md:h-[2.5vw] rounded-full bg-rose-50 flex items-center justify-center text-[#ec5137] shrink-0">
+              <MessageCircle className="w-4.5 h-4.5 md:w-[1.1vw] md:h-[1.1vw]" />
             </div>
             <div>
-              <div className="text-lg sm:text-xl font-bold text-stone-900 leading-tight">4,562</div>
-              <div className="text-[11px] sm:text-xs text-stone-400 font-normal mt-0.5">Replies</div>
+              <div className="text-lg md:text-[1.25vw] font-bold text-stone-900 leading-tight">4,562</div>
+              <div className="text-[11px] md:text-[0.75vw] text-stone-400 font-normal mt-0.5 md:mt-[0.15vw]">Replies</div>
             </div>
           </div>
 
+          <div className="hidden lg:block w-[1px] h-9 lg:h-[2.2vw] bg-[#ec5137]/55 shrink-0" />
+
           {/* Contributors */}
-          <div className="flex items-center gap-3.5 px-3 sm:px-5 pt-3 lg:pt-0">
-            <div className="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center text-[#ec5137] shrink-0">
-              <TrendingUp className="w-4.5 h-4.5" />
+          <div className="flex items-center gap-3.5 md:gap-[0.9vw]">
+            <div className="w-10 h-10 md:w-[2.5vw] md:h-[2.5vw] rounded-full bg-rose-50 flex items-center justify-center text-[#ec5137] shrink-0">
+              <TrendingUp className="w-4.5 h-4.5 md:w-[1.1vw] md:h-[1.1vw]" />
             </div>
             <div>
-              <div className="text-lg sm:text-xl font-bold text-stone-900 leading-tight">98</div>
-              <div className="text-[11px] sm:text-xs text-stone-400 font-normal mt-0.5">Contributors</div>
+              <div className="text-lg md:text-[1.25vw] font-bold text-stone-900 leading-tight">98</div>
+              <div className="text-[11px] md:text-[0.75vw] text-stone-400 font-normal mt-0.5 md:mt-[0.15vw]">Contributors</div>
             </div>
           </div>
         </div>
       </section>
 
       {/* 3. Section Title: Explore Questions & Answers */}
-      <section className="max-w-7xl mx-auto w-full px-4 sm:px-8 lg:px-14 pt-8 pb-3">
-        <h2 className="text-base sm:text-lg font-bold text-stone-900">
+      <section className="w-full px-4 md:px-[4.5vw] pt-8 md:pt-[1.8vw] pb-3 md:pb-[0.7vw]">
+        <h2 className="text-base md:text-[1.15vw] font-bold text-stone-900">
           Explore Questions & Answers
         </h2>
-        <p className="text-xs text-stone-400 mt-0.5">
+        <p className="text-xs md:text-[0.78vw] text-stone-400 mt-0.5 md:mt-[0.2vw]">
           Search existing questions, explore helpful answers, or share your queries and suggestions with the FlipiBook team.
         </p>
       </section>
 
       {/* 4. Search Bar & + Create New Post Button */}
-      <section className="max-w-7xl mx-auto w-full px-4 sm:px-8 lg:px-14 pb-5">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+      <section className="w-full px-4 md:px-[4.5vw] pb-5 md:pb-[1.2vw]">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 md:gap-[0.8vw]">
           {/* Search Input */}
           <div className="relative flex-1">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
+            <Search className="w-4 h-4 md:w-[1vw] md:h-[1vw] absolute left-3.5 md:left-[0.9vw] top-1/2 -translate-y-1/2 text-[#ec5137]" />
             <input
               type="text"
               value={searchQuery}
@@ -221,12 +228,12 @@ export default function Forum() {
                 setCurrentPage(1);
               }}
               placeholder="Search Discussions, topics or Questions...."
-              className="w-full pl-10 pr-9 py-2.5 bg-white border border-stone-200/90 rounded-xl text-xs sm:text-sm text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#ec5137] shadow-2xs transition-all"
+              className="w-full pl-10 md:pl-[2.5vw] pr-9 md:pr-[2vw] py-2.5 md:py-[0.65vw] bg-white border border-stone-200/90 rounded-xl md:rounded-[0.65vw] text-xs md:text-[0.82vw] text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#ec5137] shadow-2xs transition-all"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 text-xs p-0.5 cursor-pointer"
+                className="absolute right-3 md:right-[0.8vw] top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 text-xs md:text-[0.78vw] p-0.5 cursor-pointer"
               >
                 ✕
               </button>
@@ -236,16 +243,16 @@ export default function Forum() {
           {/* + Create New Post Button */}
           <button
             onClick={() => setIsCreateModalOpen(true)}
-            className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white bg-[#ec5137] hover:bg-[#d9442b] transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs shrink-0"
+            className="px-5 md:px-[1.3vw] py-2.5 md:py-[0.65vw] rounded-xl md:rounded-[0.65vw] text-xs md:text-[0.82vw] font-semibold text-white bg-[#ec5137] hover:bg-[#d9442b] transition-all flex items-center justify-center gap-1.5 md:gap-[0.4vw] cursor-pointer shadow-xs shrink-0"
           >
-            <Plus size={16} />
+            <Plus className="w-4 h-4 md:w-[1vw] md:h-[1vw]" />
             <span>Create New Post</span>
           </button>
         </div>
       </section>
 
       {/* 5. Main Body: Sidebar + Posts Feed Area */}
-      <main className="max-w-7xl mx-auto w-full px-4 sm:px-8 lg:px-14 pb-8 flex-1 flex flex-col md:flex-row gap-6 items-start">
+      <main className="w-full px-4 md:px-[4.5vw] pb-8 md:pb-[2vw] flex-1 flex flex-col md:flex-row gap-6 md:gap-[1.5vw] items-start">
         {/* Left Sidebar */}
         <div className="hidden md:block flex-shrink-0">
           <ForumSidebar
@@ -298,7 +305,7 @@ export default function Forum() {
 
         {/* Post Detail View Modal / In-place Display */}
         {activePost ? (
-          <div className="flex-1 w-full bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 shadow-2xs">
+          <div className="flex-1 w-full bg-white rounded-2xl md:rounded-[1vw] border border-stone-200 p-4 md:p-[1.5vw] shadow-2xs">
             <PostDetailView
               post={activePost}
               allPosts={posts}
@@ -311,18 +318,18 @@ export default function Forum() {
             />
           </div>
         ) : (
-          <div className="flex-1 w-full min-w-0 space-y-4">
+          <div className="flex-1 w-full min-w-0 bg-[#F3F3F3] rounded-2xl md:rounded-[1vw] p-4 md:p-[1.25vw] space-y-4 md:space-y-[1vw]">
             {/* Filter Pills & Sort Row */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-[0.8vw] pb-1 md:pb-[0.2vw]">
               {/* Category Pills: All Discussions | Suggestions | Questions */}
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+              <div className="inline-flex items-center gap-1 md:gap-[0.25vw] bg-white rounded-full p-1 md:p-[0.25vw] shadow-[0_2px_8px_rgba(0,0,0,0.05)] border border-stone-100 overflow-x-auto no-scrollbar self-start">
                 <button
                   type="button"
                   onClick={() => {
                     setTypeFilter('all');
                     setCurrentPage(1);
                   }}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-all ${
+                  className={`px-3.5 md:px-[0.9vw] py-1.5 md:py-[0.4vw] rounded-full text-xs md:text-[0.78vw] font-medium cursor-pointer transition-all ${
                     typeFilter === 'all'
                       ? 'bg-[#ec5137] text-white shadow-2xs font-semibold'
                       : 'bg-transparent text-stone-600 hover:bg-stone-100'
@@ -337,13 +344,13 @@ export default function Forum() {
                     setTypeFilter('suggestions');
                     setCurrentPage(1);
                   }}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-all ${
+                  className={`inline-flex items-center gap-1.5 md:gap-[0.35vw] px-3.5 md:px-[0.9vw] py-1.5 md:py-[0.4vw] rounded-full text-xs md:text-[0.78vw] font-medium cursor-pointer transition-all ${
                     typeFilter === 'suggestions'
                       ? 'bg-[#ec5137] text-white shadow-2xs font-semibold'
                       : 'bg-transparent text-stone-600 hover:bg-stone-100'
                   }`}
                 >
-                  <Lightbulb className="w-3.5 h-3.5" />
+                  <Icon icon="humbleicons:bulb" className="w-3.5 h-3.5 md:w-[0.95vw] md:h-[0.95vw]" />
                   Suggestions
                 </button>
 
@@ -353,20 +360,34 @@ export default function Forum() {
                     setTypeFilter('questions');
                     setCurrentPage(1);
                   }}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-all ${
+                  className={`inline-flex items-center gap-1.5 md:gap-[0.35vw] px-3.5 md:px-[0.9vw] py-1.5 md:py-[0.4vw] rounded-full text-xs md:text-[0.78vw] font-medium cursor-pointer transition-all ${
                     typeFilter === 'questions'
                       ? 'bg-[#ec5137] text-white shadow-2xs font-semibold'
                       : 'bg-transparent text-stone-600 hover:bg-stone-100'
                   }`}
                 >
-                  <HelpCircle className="w-3.5 h-3.5" />
+                  <HelpCircle className="w-3.5 h-3.5 md:w-[0.95vw] md:h-[0.95vw]" />
                   Questions
                 </button>
               </div>
 
-              {/* Sort by Dropdown */}
-              <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
-                <span className="text-xs text-stone-500 font-medium">Sort by</span>
+              {/* Sort by Dropdown Pill (Matching Screenshot 2) */}
+              <div className="inline-flex items-center gap-2.5 md:gap-[0.65vw] bg-white rounded-full px-3.5 md:px-[0.9vw] py-1.5 md:py-[0.35vw] shadow-[0_2px_8px_rgba(0,0,0,0.05)] border border-stone-100 shrink-0 self-end sm:self-auto">
+                <div className="flex items-center gap-1.5 md:gap-[0.35vw] text-xs md:text-[0.78vw] text-stone-700 font-medium whitespace-nowrap">
+                  <svg
+                    className="w-4 h-4 md:w-[1vw] md:h-[1vw] text-[#ec5137] shrink-0"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M7 4v12M7 16l-3-3" />
+                    <path d="M13 16V4M13 4l3 3" />
+                  </svg>
+                  <span>Sort by</span>
+                </div>
                 <CustomDropdown
                   options={[
                     { value: 'Newest First', label: 'Newest First' },
@@ -378,30 +399,31 @@ export default function Forum() {
                     setSortDropdown(val);
                     setCurrentPage(1);
                   }}
-                  width="w-[130px]"
-                  buttonClassName="!py-1 !px-2.5 !bg-transparent !border-stone-200 text-xs rounded-lg text-stone-700 !shadow-none font-medium"
+                  align="right"
+                  width="w-[128px] md:w-[8.5vw]"
+                  buttonClassName="!py-1 md:!py-[0.25vw] !px-3 md:!px-[0.75vw] !bg-white !border-stone-200/80 !rounded-full text-xs md:!text-[0.78vw] text-stone-600 !shadow-none font-normal"
                   itemClassName="hover:!bg-stone-100 !text-stone-700 font-normal"
                 />
               </div>
             </div>
 
             {/* Discussions List */}
-            <div className="space-y-3.5">
+            <div className="space-y-3.5 md:space-y-[0.85vw]">
               {isLoading ? (
-                <div className="py-20 text-center text-stone-500 bg-white rounded-2xl border border-stone-200/80">
-                  <Loader2 size={26} className="animate-spin text-[#ec5137] mx-auto mb-3" />
-                  <p className="text-xs font-semibold text-stone-700">Loading discussions...</p>
+                <div className="py-20 md:py-[5vw] text-center text-stone-500 bg-white rounded-2xl md:rounded-[0.9vw] border border-stone-200/80">
+                  <Loader2 className="w-6 h-6 md:w-[1.6vw] md:h-[1.6vw] animate-spin text-[#ec5137] mx-auto mb-3 md:mb-[0.7vw]" />
+                  <p className="text-xs md:text-[0.8vw] font-semibold text-stone-700">Loading discussions...</p>
                 </div>
               ) : loadError ? (
-                <div className="py-12 text-center bg-white rounded-2xl border border-red-100 p-6">
-                  <div className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center mx-auto mb-2">
-                    <AlertCircle size={20} />
+                <div className="py-12 md:py-[3vw] text-center bg-white rounded-2xl md:rounded-[0.9vw] border border-red-100 p-6 md:p-[1.5vw]">
+                  <div className="w-10 h-10 md:w-[2.5vw] md:h-[2.5vw] rounded-xl md:rounded-[0.65vw] bg-red-50 text-red-600 flex items-center justify-center mx-auto mb-2 md:mb-[0.5vw]">
+                    <AlertCircle className="w-5 h-5 md:w-[1.25vw] md:h-[1.25vw]" />
                   </div>
-                  <h3 className="text-xs font-semibold text-stone-900">Failed to connect to forum server</h3>
-                  <p className="text-xs text-stone-500 mt-1">{loadError}</p>
+                  <h3 className="text-xs md:text-[0.82vw] font-semibold text-stone-900">Failed to connect to forum server</h3>
+                  <p className="text-xs md:text-[0.78vw] text-stone-500 mt-1 md:mt-[0.25vw]">{loadError}</p>
                   <button
                     onClick={loadPosts}
-                    className="mt-3 px-4 py-1.5 text-xs font-semibold text-white bg-[#ec5137] hover:bg-[#d9442b] rounded-lg cursor-pointer"
+                    className="mt-3 md:mt-[0.75vw] px-4 md:px-[1vw] py-1.5 md:py-[0.4vw] text-xs md:text-[0.78vw] font-semibold text-white bg-[#ec5137] hover:bg-[#d9442b] rounded-lg md:rounded-[0.45vw] cursor-pointer"
                   >
                     Retry
                   </button>
@@ -415,21 +437,21 @@ export default function Forum() {
                   />
                 ))
               ) : (
-                <div className="py-16 text-center text-stone-500 bg-white rounded-2xl border border-stone-200/80 p-8">
-                  <div className="w-12 h-12 rounded-xl bg-orange-50 text-[#ec5137] flex items-center justify-center mx-auto mb-3 border border-orange-100">
-                    <Inbox size={22} />
+                <div className="py-16 md:py-[4vw] text-center text-stone-500 bg-white rounded-2xl md:rounded-[0.9vw] border border-stone-200/80 p-8 md:p-[2vw]">
+                  <div className="w-12 h-12 md:w-[3vw] md:h-[3vw] rounded-xl md:rounded-[0.7vw] bg-orange-50 text-[#ec5137] flex items-center justify-center mx-auto mb-3 md:mb-[0.75vw] border border-orange-100">
+                    <Inbox className="w-5 h-5 md:w-[1.35vw] md:h-[1.35vw]" />
                   </div>
-                  <h3 className="text-sm font-semibold text-stone-900">
+                  <h3 className="text-sm md:text-[0.95vw] font-semibold text-stone-900">
                     No discussions found
                   </h3>
-                  <p className="text-xs text-stone-500 mt-1 max-w-sm mx-auto">
+                  <p className="text-xs md:text-[0.78vw] text-stone-500 mt-1 md:mt-[0.25vw] max-w-sm md:max-w-[24vw] mx-auto">
                     {searchQuery 
                       ? `No results matching "${searchQuery}".` 
                       : `No posts available under this filter.`}
                   </p>
                   <button
                     onClick={() => setIsCreateModalOpen(true)}
-                    className="mt-4 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-[#ec5137] hover:bg-[#d9442b] transition-all cursor-pointer shadow-xs"
+                    className="mt-4 md:mt-[1vw] px-4 md:px-[1.1vw] py-2 md:py-[0.5vw] rounded-xl md:rounded-[0.65vw] text-xs md:text-[0.78vw] font-semibold text-white bg-[#ec5137] hover:bg-[#d9442b] transition-all cursor-pointer shadow-xs"
                   >
                     Create the first post
                   </button>
@@ -439,8 +461,8 @@ export default function Forum() {
 
             {/* Pagination Controls */}
             {!isLoading && !loadError && totalPages > 1 && (
-              <div className="flex items-center justify-end pt-5 pb-2">
-                <div className="inline-flex items-center gap-1.5 bg-transparent">
+              <div className="flex items-center justify-end pt-5 md:pt-[1.2vw] pb-2 md:pb-[0.4vw]">
+                <div className="inline-flex items-center gap-1.5 md:gap-[0.4vw] bg-transparent">
                   {Array.from({ length: totalPages }).map((_, idx) => {
                     const pageNum = idx + 1;
                     const isActive = currentPage === pageNum;
@@ -449,7 +471,7 @@ export default function Forum() {
                         key={pageNum}
                         type="button"
                         onClick={() => setCurrentPage(pageNum)}
-                        className={`w-7 h-7 rounded-md flex items-center justify-center text-xs font-medium transition-colors cursor-pointer ${
+                        className={`w-7 h-7 md:w-[1.8vw] md:h-[1.8vw] rounded-md md:rounded-[0.35vw] flex items-center justify-center text-xs md:text-[0.78vw] font-medium transition-colors cursor-pointer ${
                           isActive
                             ? 'bg-[#ec5137] text-white font-semibold'
                             : 'bg-white border border-stone-200 text-stone-600 hover:bg-stone-50'
@@ -464,7 +486,7 @@ export default function Forum() {
                     <button
                       type="button"
                       onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                      className="px-2.5 h-7 rounded-md border border-stone-200 bg-white flex items-center justify-center text-xs font-normal text-stone-600 hover:bg-stone-50 transition-colors cursor-pointer"
+                      className="px-2.5 md:px-[0.7vw] h-7 md:h-[1.8vw] rounded-md md:rounded-[0.35vw] border border-stone-200 bg-white flex items-center justify-center text-xs md:text-[0.78vw] font-normal text-stone-600 hover:bg-stone-50 transition-colors cursor-pointer"
                     >
                       Next
                     </button>
@@ -477,86 +499,84 @@ export default function Forum() {
       </main>
 
       {/* 6. Community Guidelines Section */}
-      <section className="max-w-7xl mx-auto w-full px-4 sm:px-8 lg:px-14 pb-12">
-        <div className="bg-[#FFF8F7] border border-[#FEECEB] rounded-2xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 sm:gap-8">
+      <section className="w-full px-4 md:px-[4.5vw] pb-12 md:pb-[2.6vw]">
+        <div className="bg-[#FFF8F7] border border-[#FEECEB] rounded-2xl md:rounded-[1vw] p-6 md:p-[1.8vw] flex flex-col lg:flex-row lg:items-center justify-between gap-6 md:gap-[2vw]">
           {/* Left Title & Description */}
-          <div className="max-w-md">
-            <div className="w-10 h-10 rounded-xl bg-white border border-rose-100 flex items-center justify-center text-[#ec5137] mb-3 shadow-2xs">
-              <ShieldCheck className="w-5 h-5 text-[#ec5137]" />
-            </div>
-            <h3 className="text-xl sm:text-2xl font-bold text-stone-900 tracking-tight">
+          <div className="max-w-md md:max-w-[26vw]">
+            <ShieldCheck className="w-8 h-8 md:w-[2.1vw] md:h-[2.1vw] text-[#ec5137] mb-3 md:mb-[0.75vw]" strokeWidth={1.6} />
+            <h3 className="text-xl md:text-[1.45vw] font-bold text-stone-900 tracking-tight">
               Community Guidelines
             </h3>
-            <p className="mt-2 text-xs sm:text-sm text-stone-500 leading-relaxed">
+            <p className="mt-2 md:mt-[0.5vw] text-xs md:text-[0.82vw] text-stone-500 leading-relaxed">
               Help us keep the forum friendly, useful, and productive for everyone.
             </p>
           </div>
 
           {/* Vertical divider on desktop */}
-          <div className="hidden lg:block w-[1px] h-28 bg-[#FDD9D7]" />
+          <div className="hidden lg:block w-[1px] h-28 lg:h-[7vw] bg-[#FDD9D7]" />
 
           {/* Right Rules 2-column checklist */}
-          <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3.5 text-xs sm:text-[13px] text-stone-700">
+          <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-x-8 md:gap-x-[2vw] gap-y-3.5 md:gap-y-[0.85vw] text-xs md:text-[0.82vw] text-stone-700">
             {/* Rule 1 */}
-            <div className="flex items-center gap-2.5">
-              <div className="w-4 h-4 rounded-full bg-[#ec5137]/10 flex items-center justify-center text-[#ec5137] shrink-0">
-                <Check className="w-2.5 h-2.5 stroke-[2.5]" />
+            <div className="flex items-center gap-2.5 md:gap-[0.6vw]">
+              <div className="w-4 h-4 md:w-[1.1vw] md:h-[1.1vw] rounded-full bg-[#ec5137]/10 flex items-center justify-center text-[#ec5137] shrink-0">
+                <Check className="w-2.5 h-2.5 md:w-[0.65vw] md:h-[0.65vw] stroke-[2.5]" />
               </div>
               <span>Be respectful and welcoming.</span>
             </div>
 
             {/* Rule 2 */}
-            <div className="flex items-center gap-2.5">
-              <div className="w-4 h-4 rounded-full bg-[#ec5137]/10 flex items-center justify-center text-[#ec5137] shrink-0">
-                <Check className="w-2.5 h-2.5 stroke-[2.5]" />
+            <div className="flex items-center gap-2.5 md:gap-[0.6vw]">
+              <div className="w-4 h-4 md:w-[1.1vw] md:h-[1.1vw] rounded-full bg-[#ec5137]/10 flex items-center justify-center text-[#ec5137] shrink-0">
+                <Check className="w-2.5 h-2.5 md:w-[0.65vw] md:h-[0.65vw] stroke-[2.5]" />
               </div>
               <span>Provide clear details when asking questions.</span>
             </div>
 
             {/* Rule 3 */}
-            <div className="flex items-center gap-2.5">
-              <div className="w-4 h-4 rounded-full bg-[#ec5137]/10 flex items-center justify-center text-[#ec5137] shrink-0">
-                <Check className="w-2.5 h-2.5 stroke-[2.5]" />
+            <div className="flex items-center gap-2.5 md:gap-[0.6vw]">
+              <div className="w-4 h-4 md:w-[1.1vw] md:h-[1.1vw] rounded-full bg-[#ec5137]/10 flex items-center justify-center text-[#ec5137] shrink-0">
+                <Check className="w-2.5 h-2.5 md:w-[0.65vw] md:h-[0.65vw] stroke-[2.5]" />
               </div>
               <span>Keep discussions relevant to FlipiBook.</span>
             </div>
 
             {/* Rule 4 */}
-            <div className="flex items-center gap-2.5">
-              <div className="w-4 h-4 rounded-full bg-[#ec5137]/10 flex items-center justify-center text-[#ec5137] shrink-0">
-                <Check className="w-2.5 h-2.5 stroke-[2.5]" />
+            <div className="flex items-center gap-2.5 md:gap-[0.6vw]">
+              <div className="w-4 h-4 md:w-[1.1vw] md:h-[1.1vw] rounded-full bg-[#ec5137]/10 flex items-center justify-center text-[#ec5137] shrink-0">
+                <Check className="w-2.5 h-2.5 md:w-[0.65vw] md:h-[0.65vw] stroke-[2.5]" />
               </div>
               <span>Avoid posting duplicate questions or suggestions.</span>
             </div>
 
             {/* Rule 5 */}
-            <div className="flex items-center gap-2.5">
-              <div className="w-4 h-4 rounded-full bg-[#ec5137]/10 flex items-center justify-center text-[#ec5137] shrink-0">
-                <Check className="w-2.5 h-2.5 stroke-[2.5]" />
+            <div className="flex items-center gap-2.5 md:gap-[0.6vw]">
+              <div className="w-4 h-4 md:w-[1.1vw] md:h-[1.1vw] rounded-full bg-[#ec5137]/10 flex items-center justify-center text-[#ec5137] shrink-0">
+                <Check className="w-2.5 h-2.5 md:w-[0.65vw] md:h-[0.65vw] stroke-[2.5]" />
               </div>
               <span>Search before creating a new topic.</span>
             </div>
 
             {/* Rule 6 */}
-            <div className="flex items-center gap-2.5">
-              <div className="w-4 h-4 rounded-full bg-[#ec5137]/10 flex items-center justify-center text-[#ec5137] shrink-0">
-                <Check className="w-2.5 h-2.5 stroke-[2.5]" />
+            <div className="flex items-center gap-2.5 md:gap-[0.6vw]">
+              <div className="w-4 h-4 md:w-[1.1vw] md:h-[1.1vw] rounded-full bg-[#ec5137]/10 flex items-center justify-center text-[#ec5137] shrink-0">
+                <Check className="w-2.5 h-2.5 md:w-[0.65vw] md:h-[0.65vw] stroke-[2.5]" />
               </div>
               <span>Use appropriate categories for your posts.</span>
             </div>
 
             {/* Rule 7 */}
-            <div className="flex items-center gap-2.5">
-              <div className="w-4 h-4 rounded-full bg-[#ec5137]/10 flex items-center justify-center text-[#ec5137] shrink-0">
-                <Check className="w-2.5 h-2.5 stroke-[2.5]" />
+            <div className="flex items-center gap-2.5 md:gap-[0.6vw]">
+              <div className="w-4 h-4 md:w-[1.1vw] md:h-[1.1vw] rounded-full bg-[#ec5137]/10 flex items-center justify-center text-[#ec5137] shrink-0">
+                <Check className="w-2.5 h-2.5 md:w-[0.65vw] md:h-[0.65vw] stroke-[2.5]" />
               </div>
               <span>Avoid sharing sensitive or private data.</span>
             </div>
 
             {/* Rule 8 */}
-            <div className="flex items-center gap-2.5">
-              <div className="w-4 h-4 rounded-full bg-[#ec5137]/10 flex items-center justify-center text-[#ec5137] shrink-0">
-                <Check className="w-2.5 h-2.5 stroke-[2.5]" />
+            <div className="flex items-center gap-2.5 md:gap-[0.6vw]">
+              <div className="w-4 h-4 md:w-[1.1vw] md:h-[1.1vw] rounded-full bg-[#ec5137]/10 flex items-center justify-center text-[#ec5137] shrink-0">
+                <Check className="w-2.5 h-2.5 md:w-[0.65vw] md:h-[0.65vw] stroke-[2.5]" />
               </div>
               <span>Follow the FlipiBook team's official guidance.</span>
             </div>

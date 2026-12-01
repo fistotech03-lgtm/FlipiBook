@@ -85,14 +85,10 @@ export function TranslationProvider({ children }) {
           }
         } else if (pollRes.status === 404) {
           consecutive404s += 1;
-          if (consecutive404s < 3) return;
 
-          clearInterval(pollIntervalRef.current);
-          pollIntervalRef.current = null;
-
-          // Check if the translated book was already created (e.g. backend restarted after saving)
+          // Check if the translated book was already created (e.g. backend restarted or hit another replica)
           let recoveredBook = null;
-          if (knownNewBookId) {
+          if (knownNewBookId && consecutive404s >= 3) {
             try {
               const checkRes = await fetch(
                 `${backendUrl}/api/myflipibook/getBook?v_id=${encodeURIComponent(knownNewBookId)}`,
@@ -108,6 +104,8 @@ export function TranslationProvider({ children }) {
           }
 
           if (recoveredBook) {
+            clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
             queryClient.invalidateQueries({ queryKey: ['flipbook-books'] });
             queryClient.invalidateQueries({ queryKey: ['flipbook-folders'] });
             queryClient.refetchQueries({ queryKey: ['flipbook-books'], type: 'active' });
@@ -119,7 +117,9 @@ export function TranslationProvider({ children }) {
               newBook: recoveredBook
             }));
             toast.success(`✓ "${newBookName || 'Translated Book'}" is ready!`);
-          } else {
+          } else if (consecutive404s >= 45) {
+            clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
             setActiveTask(prev => prev ? {
               ...prev,
               status: 'failed',

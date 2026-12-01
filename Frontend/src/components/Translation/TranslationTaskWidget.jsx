@@ -119,9 +119,52 @@ export default function TranslationTaskWidget({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 50, scale: 0.95 }}
           transition={{ type: 'spring', stiffness: 350, damping: 28 }}
-          className="pointer-events-auto fixed bottom-[1.5vw] right-[1.5vw] bg-gradient-to-b from-[#131926] to-[#0d111a] rounded-[1vw] shadow-[0_16px_40px_rgba(0,0,0,0.45)] border border-orange-500/30 overflow-hidden font-sans text-slate-100 select-none"
-          style={{ width: isMinimized ? '20vw' : '26vw' }}
+          className={`pointer-events-auto fixed bottom-[1.5vw] right-[1.5vw] overflow-hidden font-sans text-slate-100 select-none ${
+            isCompleted
+              ? 'bg-gradient-to-r from-[#131926] via-[#151d2d] to-[#0d111a] rounded-full shadow-[0_14px_36px_rgba(0,0,0,0.45)] border border-emerald-500/35'
+              : 'bg-gradient-to-b from-[#131926] to-[#0d111a] rounded-[1vw] shadow-[0_16px_40px_rgba(0,0,0,0.45)] border border-orange-500/30'
+          }`}
+          style={{ width: isCompleted ? '28vw' : isMinimized ? '20vw' : '26vw' }}
         >
+        {isCompleted ? (
+          /* Option C5 — Floating Capsule Complete */
+          <div className="px-[0.95vw] py-[0.55vw] flex items-center justify-between gap-[0.75vw] cursor-grab active:cursor-grabbing">
+            <div className="flex items-center gap-[0.65vw] min-w-0">
+              <div className="w-[2vw] h-[2vw] rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-400 flex items-center justify-center flex-shrink-0">
+                <Check className="w-[0.95vw] h-[0.95vw]" strokeWidth={2.5} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[0.74vw] font-bold text-white truncate">
+                  {task.newBookName || task.sourceBookName}
+                </p>
+                <p className="text-[0.64vw] text-slate-400 truncate">
+                  English → <span className="text-[#ff7a18] font-semibold">{task.tgtName || 'Target'}</span>
+                  {totalPages > 0 ? ` • ${totalPages}/${totalPages} pages` : ''}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-[0.4vw] flex-shrink-0" onPointerDown={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={handleOpenBook}
+                className="px-[0.8vw] py-[0.35vw] rounded-full bg-gradient-to-r from-[#ff7a18] to-[#ea543a] hover:brightness-110 text-white text-[0.68vw] font-semibold shadow-md shadow-orange-500/25 transition-all flex items-center gap-[0.25vw] active:scale-95 cursor-pointer"
+              >
+                <span>Open</span>
+                <ExternalLink className="w-[0.7vw] h-[0.7vw]" />
+              </button>
+              <button
+                type="button"
+                onClick={handleCloseClick}
+                className="w-[1.65vw] h-[1.65vw] rounded-full hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                title="Close"
+              >
+                <X className="w-[0.8vw] h-[0.8vw]" />
+              </button>
+            </div>
+          </div>
+        ) : (
+        <>
         {/* Header Bar (Draggable) */}
         <div className="flex items-center justify-between px-[1vw] py-[0.7vw] border-b border-white/10 cursor-grab active:cursor-grabbing">
           <div className="flex items-center gap-[0.55vw] min-w-0">
@@ -197,9 +240,19 @@ export default function TranslationTaskWidget({
                 >
                   →
                 </motion.span>
-                <span className="px-[0.48vw] py-[0.16vw] rounded-[0.3vw] bg-[#ea543a]/20 text-orange-300 border border-[#ea543a]/40">
+                <motion.span
+                  animate={!isCompleted && !isFailed ? { backgroundPosition: ['150% 0%', '-50% 0%'] } : {}}
+                  transition={{ duration: 1.8, repeat: Infinity, ease: 'linear' }}
+                  className="font-bold bg-clip-text text-transparent"
+                  style={{
+                    backgroundImage: !isCompleted && !isFailed
+                      ? 'linear-gradient(90deg, #ff7a18 0%, #ff7a18 35%, #f1f5f9 50%, #ff7a18 65%, #ff7a18 100%)'
+                      : 'linear-gradient(90deg, #ff7a18, #ff7a18)',
+                    backgroundSize: '200% 100%',
+                  }}
+                >
                   {task.tgtName || 'Target'}
-                </span>
+                </motion.span>
               </div>
               {totalPages > 0 && (
                 <span className="text-[0.68vw] font-mono text-slate-400 tabular-nums">
@@ -246,6 +299,8 @@ export default function TranslationTaskWidget({
               </div>
             )}
           </div>
+        )}
+        </>
         )}
         </motion.div>
       </div>

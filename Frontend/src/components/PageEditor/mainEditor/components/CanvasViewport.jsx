@@ -1,6 +1,6 @@
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useState } from 'react';
 import { Icon } from '@iconify/react';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, motion as Motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 const SelectionTooltip = () => null;
 import { checkIsAnimatedWebp } from '../../utils/editorUtils';
@@ -138,6 +138,82 @@ export const CanvasViewport = ({
     if (el) el.style.willChange = 'auto';
   }, [zoom]);
 
+  const loadedImageUrlsRef = useRef(new Set());
+  const [, setImageLoadTick] = useState(0);
+  const currentActivePage = pages?.[activePageIndex];
+  const currentActiveHtml = currentActivePage?.html || currentActivePage?.content || currentActivePage?.svgString || '';
+  const isWaitingForPageHtml =
+    pages.length === 0 ||
+    !currentActivePage ||
+    Boolean(currentActivePage?.isLoading) ||
+    (!currentActiveHtml &&
+      Boolean(
+        currentActivePage?.fileName ||
+          currentActivePage?.url ||
+          currentActivePage?.page_v_id ||
+          currentActivePage?.v_id
+      ));
+
+  // Synchronously detect any external image URLs in currentActiveHtml not yet loaded in this session
+  const pendingExternalUrls = (() => {
+    if (!currentActiveHtml) return [];
+    const urls = [];
+    const seen = new Set();
+    const imgAttrRe = /(?:xlink:href|href|src)=["']([^"']+)["']/gi;
+    let m;
+    while ((m = imgAttrRe.exec(currentActiveHtml)) !== null) {
+      const u = m[1];
+      if (
+        u &&
+        !u.startsWith('data:') &&
+        !u.startsWith('blob:') &&
+        !u.startsWith('#') &&
+        /\.(?:png|jpe?g|webp|gif|svg)(?:\?.*)?$/i.test(u) &&
+        !loadedImageUrlsRef.current.has(u) &&
+        !seen.has(u)
+      ) {
+        seen.add(u);
+        urls.push(u);
+      }
+    }
+    return urls;
+  })();
+
+  useEffect(() => {
+    if (pendingExternalUrls.length === 0) return;
+
+    let cancelled = false;
+    let remaining = pendingExternalUrls.length;
+    const safetyTimer = setTimeout(() => {
+      pendingExternalUrls.forEach((u) => loadedImageUrlsRef.current.add(u));
+      if (!cancelled) setImageLoadTick((t) => t + 1);
+    }, 2500);
+
+    const markDone = (url) => {
+      loadedImageUrlsRef.current.add(url);
+      remaining -= 1;
+      if (remaining <= 0 && !cancelled) {
+        clearTimeout(safetyTimer);
+        setImageLoadTick((t) => t + 1);
+      }
+    };
+
+    pendingExternalUrls.forEach((url) => {
+      const probe = new Image();
+      probe.onload = () => markDone(url);
+      probe.onerror = () => markDone(url);
+      probe.src = url;
+      if (probe.complete) markDone(url);
+    });
+
+    return () => {
+      cancelled = true;
+      clearTimeout(safetyTimer);
+    };
+  }, [activePageIndex, pendingExternalUrls.join('|')]);
+
+  const showPageSpinner = isWaitingForPageHtml || pendingExternalUrls.length > 0;
+
   return (
           <div
             id="main-zoom-container"
@@ -165,6 +241,25 @@ export const CanvasViewport = ({
             {/* Pages Container Centered */}
             <div className="flex items-center justify-center gap-[0] relative z-10 shadow-[0_4px_20px_rgba(0,0,0,0.10),0_1px_4px_rgba(0,0,0,0.06)] rounded-sm">
               {/* Single A4 Canvas Page */}
+              {pages.length === 0 && (
+                <div className="relative group/page">
+                  <div
+                    className="relative z-0 flex flex-col items-center justify-center bg-white"
+                    style={isPopupEditor ? {
+                      width: `min(55vw, 72vh * (${canvasAspectRatio}))`,
+                      height: `min(72vh, 55vw / (${canvasAspectRatio}))`,
+                      borderRadius: '1.2vw',
+                      backgroundColor: '#ffffff'
+                    } : {
+                      height: '78vh',
+                      aspectRatio: canvasAspectRatio,
+                      minHeight: '400px',
+                    }}
+                  >
+                    <div className="w-10 h-10 border-4 border-[#ea543a]/25 border-t-[#ea543a] rounded-full animate-spin" />
+                  </div>
+                </div>
+              )}
               {pages.length > 0 && pages[activePageIndex] && (
                 <div className="relative group/page">
                   {/* A4 Canvas Page Inner */}
@@ -223,11 +318,24 @@ export const CanvasViewport = ({
                             className={`absolute inset-0 w-full h-full overflow-visible flex items-center justify-center ${isPopupEditor ? 'bg-transparent' : 'bg-white'}`}
                             style={{ cursor: (isEditingTextRef?.current ? 'default' : (isPencilActive ? PENCIL_CURSOR : (isPenToolActive ? PEN_CURSOR : (isShapeActive ? SHAPE_CURSOR : (isTypeActive ? TEXT_TOOL_CURSOR : 'default'))))) }}
                           >
+                            <AnimatePresence>
+                              {showPageSpinner && (
+                                <Motion.div
+                                  key={`page-spinner-${displayIndex}`}
+                                  initial={{ opacity: 1 }}
+                                  exit={{ opacity: 0 }}
+                                  transition={{ duration: 0.22, ease: 'easeOut' }}
+                                  className="absolute inset-0 z-30 flex items-center justify-center bg-white pointer-events-none"
+                                >
+                                  <div className="w-10 h-10 border-4 border-[#ea543a]/25 border-t-[#ea543a] rounded-full animate-spin" />
+                                </Motion.div>
+                              )}
+                            </AnimatePresence>
                             {pageHtml && (
                               <div
                                 key={`canvas-content-${displayIndex}`}
                                 id={`canvas-content-${displayIndex}`}
-                                className="w-full h-full flex items-center justify-center"
+                                className={`w-full h-full flex items-center justify-center transition-opacity duration-200 ${showPageSpinner ? 'opacity-0' : 'opacity-100'}`}
                                 ref={(el) => {
                                   if (el) {
                                     const newHtml = getHtmlToRender(displayIndex, pages[displayIndex]?.html);

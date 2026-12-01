@@ -15,6 +15,10 @@ class Settings:
     USE_DISTILLED: bool = os.getenv("USE_DISTILLED", "true").lower() in ("1", "true")
     MODEL_EN_INDIC_DISTILLED: str = "ai4bharat/indictrans2-en-indic-dist-200M"
 
+    # CTranslate2 INT8 (CPU) / FP16 (CUDA) fast inference backend (auto-fallback to PyTorch if unavailable)
+    USE_CTRANSLATE2: bool = os.getenv("USE_CTRANSLATE2", "true").lower() in ("1", "true")
+    CTRANSLATE2_MODEL_DIR: str = os.getenv("CTRANSLATE2_MODEL_DIR", "/tmp/ct2_indictrans2")
+
     # Hardware Acceleration
     if HAS_TORCH and torch.cuda.is_available():
         DEVICE: str = "cuda"
@@ -32,7 +36,8 @@ class Settings:
     # Server Configuration
     HOST: str = os.getenv("HOST", "0.0.0.0")
     PORT: int = int(os.getenv("PORT", "8010"))
-    DEFAULT_BATCH_SIZE: int = int(os.getenv("DEFAULT_BATCH_SIZE", "16"))
+    DEFAULT_BATCH_SIZE: int = int(os.getenv("DEFAULT_BATCH_SIZE", "32"))
+    MAX_BATCH_TOKENS: int = int(os.getenv("MAX_BATCH_TOKENS", "2048" if DEVICE == "cpu" else "4096"))
     MAX_LENGTH: int = int(os.getenv("MAX_LENGTH", "256"))
     # Adaptive beam search: balanced accuracy & speed (override via env if needed)
     BEAM_SIZE: int = int(os.getenv("BEAM_SIZE", "1" if DEVICE == "cpu" else "4"))

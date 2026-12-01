@@ -2134,27 +2134,9 @@ const PageEditor = () => {
           onUnlock={() => setIsUnlocked(true)}
         />
       )}
-      <AnimatePresence>
-        {isLoading && pages.length === 0 && (
-          <Motion.div
-            key="editor-loader"
-            initial={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.3, ease: "easeInOut" }}
-            className="absolute inset-0 z-[9999] flex flex-col items-center justify-center bg-white h-full w-full gap-3"
-          >
-            <div className="w-10 h-10 border-4 border-indigo-600/30 border-t-indigo-600 rounded-full animate-spin"></div>
-            <span className="text-[0.85vw] font-semibold text-gray-600 tracking-wide">
-              Loading Editor...
-            </span>
-          </Motion.div>
-        )}
-      </AnimatePresence>
-
       <Motion.div
-        initial={{ opacity: pages.length > 0 ? 1 : 0 }}
-        animate={{ opacity: isLoading && pages.length === 0 ? 0 : 1 }}
-        transition={{ duration: 0.3, ease: "easeOut" }}
+        initial={{ opacity: 1 }}
+        animate={{ opacity: 1 }}
         className="flex h-full w-full overflow-hidden relative"
       >
         <div

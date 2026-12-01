@@ -20,6 +20,13 @@ const {
 } = require("../utils/base64Helper");
 const backupService = require("../../../../shared/backupService");
 const { getRedis, isAvailable: isRedisAvailable } = require("../../../../shared/redisClient");
+const {
+  canAcceptTranslationJob,
+  shouldStartQueued,
+  enqueueTranslationJob,
+  acquireUserQuota,
+  releaseUserQuota,
+} = require("../utils/translationQueue");
 
 // In-memory cache for chunked uploads with 30-minute TTL eviction to prevent memory leaks
 const CHUNK_TTL_MS = 30 * 60 * 1000;
@@ -4564,29 +4571,6 @@ const activeTranslationJobs = new Map();
 const TRANSLATION_JOB_TTL_SEC = 60 * 60;
 const TRANSLATION_JOB_PREFIX = "flipibook:trans_job:";
 const MAX_LOCAL_TRANSLATION_CACHE = 500;
-const MAX_CONCURRENT_TRANSLATION_JOBS = Math.max(1, Number(process.env.MAX_CONCURRENT_TRANSLATION_JOBS) || 4);
-const MAX_TRANSLATION_QUEUE_SIZE = Math.max(20, Number(process.env.MAX_TRANSLATION_QUEUE_SIZE) || 250);
-const translationJobQueue = [];
-let activeTranslationWorkerCount = 0;
-
-function drainTranslationQueue() {
-  while (activeTranslationWorkerCount < MAX_CONCURRENT_TRANSLATION_JOBS && translationJobQueue.length > 0) {
-    const nextTask = translationJobQueue.shift();
-    activeTranslationWorkerCount++;
-    Promise.resolve()
-      .then(() => nextTask())
-      .catch((err) => console.error("[Translation] Queue worker error:", err))
-      .finally(() => {
-        activeTranslationWorkerCount = Math.max(0, activeTranslationWorkerCount - 1);
-        drainTranslationQueue();
-      });
-  }
-}
-
-function enqueueTranslationJob(taskFn) {
-  translationJobQueue.push(taskFn);
-  drainTranslationQueue();
-}
 
 async function saveTranslationJob(job) {
   if (!job || !job.jobId) return;
@@ -4877,14 +4861,25 @@ exports.translateCloneBook = async (req, res) => {
     }
 
     // Register active job in Redis (shared across backend replicas) + local memory fallback
-    if (translationJobQueue.length >= MAX_TRANSLATION_QUEUE_SIZE) {
-      return res.status(503).json({
+    if (!canAcceptTranslationJob()) {
+      res.setHeader("Retry-After", "15");
+      return res.status(429).json({
         success: false,
         message: "AI Translator is busy right now. Please try again in a few moments."
       });
     }
 
-    const initialStatus = activeTranslationWorkerCount >= MAX_CONCURRENT_TRANSLATION_JOBS ? "queued" : "in_progress";
+    const userQuotaKey = customUserId || (objectId ? String(objectId) : null) || emailId || "anon";
+    const hasUserSlot = await acquireUserQuota(userQuotaKey);
+    if (!hasUserSlot) {
+      res.setHeader("Retry-After", "15");
+      return res.status(429).json({
+        success: false,
+        message: "You already have multiple books translating. Please wait for one to finish."
+      });
+    }
+
+    const initialStatus = shouldStartQueued() ? "queued" : "in_progress";
     const initialJob = {
       jobId,
       status: initialStatus,
@@ -4980,12 +4975,13 @@ exports.translateCloneBook = async (req, res) => {
         cloneData.trashedAt = null;
         cloneData.isPublished = false;
 
-        // Translate each page's SVG (including pages stored by custom name, Page N.svg, or inline HTML/content)
+        // Translate all pages using Submit-and-Report book-level pipeline (with /translate/page fallback)
         let translatedPageCount = 0;
         let svgPageCount = 0;
         let serviceUnavailableReason = null;
 
         if (Array.isArray(cloneData.pages) && cloneData.pages.length > 0) {
+          const collectedPages = [];
           for (let i = 0; i < cloneData.pages.length; i++) {
             const page = cloneData.pages[i];
             const pageNum = page.pageNumber || (i + 1);
@@ -5021,78 +5017,151 @@ exports.translateCloneBook = async (req, res) => {
 
             if (rawSvg) {
               svgPageCount++;
-              let translatedSvg = rawSvg;
-              let pageTranslated = false;
+              collectedPages.push({ index: i, page, pageNum, pageSvgPath, rawSvg });
+            }
+          }
 
-              try {
-                const response = await fetch(translationUrl, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    svg_content: rawSvg,
-                    src_lang,
-                    tgt_lang
-                  }),
-                  signal: AbortSignal.timeout(240000)
-                });
+          if (collectedPages.length > 0) {
+            const bookStartUrl = `${microserviceBase}/translate/book/start`;
+            let usedBookPipeline = false;
 
-                if (response.ok) {
-                  const data = await response.json();
-                  if (data && data.translated_svg) {
-                    translatedSvg = data.translated_svg;
-                    pageTranslated = true;
-                    translatedPageCount++;
-                    console.log(`[Translation] Page ${pageNum} translated successfully (${data.translated_count || data.segments_translated || 0} segments)`);
+            try {
+              const startRes = await fetch(bookStartUrl, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  pages: collectedPages.map((cp) => ({
+                    pageNumber: cp.pageNum,
+                    svg_content: cp.rawSvg,
+                  })),
+                  src_lang,
+                  tgt_lang,
+                }),
+                signal: AbortSignal.timeout(30000),
+              });
+
+              if (startRes.status === 202 || startRes.ok) {
+                const startJson = await startRes.json();
+                const pyJobId = startJson?.job_id;
+                if (pyJobId) {
+                  usedBookPipeline = true;
+                  const statusUrl = `${microserviceBase}/translate/book/status/${encodeURIComponent(pyJobId)}`;
+                  const pollStartMs = Date.now();
+                  let pyDone = false;
+
+                  while (!pyDone && Date.now() - pollStartMs < 600000) {
+                    await new Promise((r) => setTimeout(r, 500));
+                    const stRes = await fetch(statusUrl, { signal: AbortSignal.timeout(15000) });
+                    if (!stRes.ok) {
+                      if (stRes.status === 404) {
+                        serviceUnavailableReason = "AI Translator lost track of the job. Please try again.";
+                        break;
+                      }
+                      continue;
+                    }
+                    const stJson = await stRes.json();
+                    const job = (await loadTranslationJob(jobId)) || activeTranslationJobs.get(jobId);
+                    if (job && stJson.status === "in_progress") {
+                      job.current = Math.max(job.current || 0, Number(stJson.pages_done) || 0);
+                      job.percent = Math.max(job.percent || 1, Math.min(95, Number(stJson.percent) || 1));
+                      await saveTranslationJob(job);
+                    }
+
+                    if (stJson.status === "completed" && Array.isArray(stJson.pages)) {
+                      pyDone = true;
+                      const byPageNum = new Map(stJson.pages.map((rp) => [rp.pageNumber, rp]));
+                      await Promise.all(
+                        collectedPages.map(async (cp) => {
+                          const resPage = byPageNum.get(cp.pageNum);
+                          const translatedSvg = resPage?.translated_svg || cp.rawSvg;
+                          if (resPage?.translated_svg) translatedPageCount++;
+
+                          const targetFileName = cp.page.fileName || (cp.pageSvgPath ? path.basename(cp.pageSvgPath) : `Page ${cp.pageNum}.svg`);
+                          await fs.promises.writeFile(path.join(targetPagesDir, targetFileName), translatedSvg, "utf-8");
+                          if (targetFileName !== `Page ${cp.pageNum}.svg`) {
+                            await fs.promises.writeFile(path.join(targetPagesDir, `Page ${cp.pageNum}.svg`), translatedSvg, "utf-8");
+                          }
+                          if (typeof cp.page.html === "string" && cp.page.html.trim()) cp.page.html = translatedSvg;
+                          if (typeof cp.page.content === "string" && cp.page.content.trim()) cp.page.content = translatedSvg;
+                        })
+                      );
+                      console.log(`[Translation] Book-level pipeline completed:`, stJson.timings || {});
+                    } else if (stJson.status === "failed") {
+                      serviceUnavailableReason = stJson.error || "Unable to translate right now. Please try again.";
+                      break;
+                    }
                   }
-                } else {
-                  const errText = await response.text();
-                  console.error(`[Translation] Microservice HTTP ${response.status} for Page ${pageNum}:`, errText.slice(0, 300));
-                  if (response.status >= 500) {
-                    serviceUnavailableReason = "Unable to translate right now. Please try again.";
+                  if (!pyDone && !serviceUnavailableReason) {
+                    serviceUnavailableReason = "AI Translator timed out. Please try again.";
                   }
                 }
-              } catch (transErr) {
-                console.warn(`[Translation] Page ${pageNum} microservice warning:`, transErr.message);
-                const causeCode = transErr?.cause?.code || transErr?.code || "";
-                if (
-                  transErr?.message === "fetch failed" ||
-                  causeCode === "ECONNREFUSED" ||
-                  causeCode === "ECONNRESET" ||
-                  transErr?.name === "TimeoutError" ||
-                  transErr?.name === "AbortError"
-                ) {
-                  serviceUnavailableReason = "AI Translator is temporarily unavailable. Please try again.";
-                  break;
-                }
+              } else if (startRes.status !== 404) {
+                const errText = await startRes.text();
+                console.error(`[Translation] Book pipeline HTTP ${startRes.status}:`, errText.slice(0, 300));
               }
-
-              // Save translated SVG using exact filename expected by getBook + Page N.svg
-              const targetFileName = page.fileName || (pageSvgPath ? path.basename(pageSvgPath) : `Page ${pageNum}.svg`);
-              const outSvgPath = path.join(targetPagesDir, targetFileName);
-              fs.writeFileSync(outSvgPath, translatedSvg, "utf-8");
-              if (targetFileName !== `Page ${pageNum}.svg`) {
-                fs.writeFileSync(path.join(targetPagesDir, `Page ${pageNum}.svg`), translatedSvg, "utf-8");
-              }
-
-              // Keep MongoDB page subdocument fields in sync if present
-              if (typeof page.html === "string" && page.html.trim()) {
-                page.html = translatedSvg;
-              }
-              if (typeof page.content === "string" && page.content.trim()) {
-                page.content = translatedSvg;
-              }
-
-              if (!pageTranslated && serviceUnavailableReason) {
-                break;
-              }
+            } catch (bookPipeErr) {
+              console.warn(`[Translation] Book pipeline warning, checking fallback:`, bookPipeErr.message);
             }
 
-            // Update job progress
-            const job = activeTranslationJobs.get(jobId);
-            if (job) {
-              job.current = i + 1;
-              job.percent = Math.round(((i + 1) / totalPages) * 100);
-              await saveTranslationJob(job);
+            // Fallback to /translate/page only if /translate/book/start endpoint is not available
+            if (!usedBookPipeline && !serviceUnavailableReason) {
+              for (const cp of collectedPages) {
+                let translatedSvg = cp.rawSvg;
+                let pageTranslated = false;
+
+                try {
+                  const response = await fetch(translationUrl, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      svg_content: cp.rawSvg,
+                      src_lang,
+                      tgt_lang
+                    }),
+                    signal: AbortSignal.timeout(240000)
+                  });
+
+                  if (response.ok) {
+                    const data = await response.json();
+                    if (data && data.translated_svg) {
+                      translatedSvg = data.translated_svg;
+                      pageTranslated = true;
+                      translatedPageCount++;
+                    }
+                  } else if (response.status >= 500) {
+                    serviceUnavailableReason = "Unable to translate right now. Please try again.";
+                  }
+                } catch (transErr) {
+                  const causeCode = transErr?.cause?.code || transErr?.code || "";
+                  if (
+                    transErr?.message === "fetch failed" ||
+                    causeCode === "ECONNREFUSED" ||
+                    causeCode === "ECONNRESET" ||
+                    transErr?.name === "TimeoutError" ||
+                    transErr?.name === "AbortError"
+                  ) {
+                    serviceUnavailableReason = "AI Translator is temporarily unavailable. Please try again.";
+                    break;
+                  }
+                }
+
+                const targetFileName = cp.page.fileName || (cp.pageSvgPath ? path.basename(cp.pageSvgPath) : `Page ${cp.pageNum}.svg`);
+                fs.writeFileSync(path.join(targetPagesDir, targetFileName), translatedSvg, "utf-8");
+                if (targetFileName !== `Page ${cp.pageNum}.svg`) {
+                  fs.writeFileSync(path.join(targetPagesDir, `Page ${cp.pageNum}.svg`), translatedSvg, "utf-8");
+                }
+                if (typeof cp.page.html === "string" && cp.page.html.trim()) cp.page.html = translatedSvg;
+                if (typeof cp.page.content === "string" && cp.page.content.trim()) cp.page.content = translatedSvg;
+
+                if (!pageTranslated && serviceUnavailableReason) break;
+
+                const job = (await loadTranslationJob(jobId)) || activeTranslationJobs.get(jobId);
+                if (job) {
+                  job.current = cp.index + 1;
+                  job.percent = Math.round(((cp.index + 1) / totalPages) * 100);
+                  await saveTranslationJob(job);
+                }
+              }
             }
           }
         }
@@ -5106,7 +5175,7 @@ exports.translateCloneBook = async (req, res) => {
           } catch (cleanupErr) {
             console.warn("[Translation] Cleanup warning:", cleanupErr.message);
           }
-          const job = activeTranslationJobs.get(jobId);
+          const job = (await loadTranslationJob(jobId)) || activeTranslationJobs.get(jobId);
           if (job) {
             job.status = "failed";
             job.error = serviceUnavailableReason || "AI Translator is temporarily unavailable. Please try again.";
@@ -5131,7 +5200,7 @@ exports.translateCloneBook = async (req, res) => {
 
         const createdDoc = await Flipbook.create(cloneData);
 
-        const job = activeTranslationJobs.get(jobId);
+        const job = (await loadTranslationJob(jobId)) || activeTranslationJobs.get(jobId);
         if (job) {
           job.status = "completed";
           job.percent = 100;
@@ -5141,12 +5210,14 @@ exports.translateCloneBook = async (req, res) => {
         console.log(`[Translation] Successfully cloned and translated book ${newVId} (${newBookName}) to ${tgt_name}`);
       } catch (workerErr) {
         console.error(`[Translation] Worker error for job ${jobId}:`, workerErr);
-        const job = activeTranslationJobs.get(jobId);
+        const job = (await loadTranslationJob(jobId)) || activeTranslationJobs.get(jobId);
         if (job) {
           job.status = "failed";
           job.error = workerErr.message || "Failed to translate book";
           await saveTranslationJob(job);
         }
+      } finally {
+        await releaseUserQuota(userQuotaKey);
       }
     });
   } catch (err) {

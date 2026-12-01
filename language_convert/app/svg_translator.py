@@ -1,9 +1,14 @@
-import re
+import concurrent.futures
 import html
+import logging
+import re
+import time
 import unicodedata
 from html.parser import HTMLParser
-from typing import Tuple, List, Dict, Any, Optional
+from typing import Tuple, List, Dict, Any, Optional, Callable
 from app.engine import IndicTransEngine
+
+_svg_logger = logging.getLogger("SvgPageTranslator")
 
 LANG_FONT_MAP: Dict[str, str] = {
     "tam_Taml": "Noto Sans Tamil",
@@ -730,19 +735,16 @@ class SvgPageTranslator:
         next_below_top = (next_below_y - next_below_fs * 0.8) if next_below_y is not None else None
         return max(20.0, avail_w), avail_bottom, next_below_y, next_below_top
 
-    def translate_svg_page(
+    def extract_svg_page(
         self,
         svg_content: str,
-        src_lang: str,
-        tgt_lang: str
-    ) -> Tuple[str, int]:
+    ) -> Tuple[Optional[Dict[str, Any]], List[str]]:
         """
-        Parses an SVG flipbook page, extracts text from BOTH <text>/<tspan> and <foreignObject>,
-        translates coherently using IndicTrans2, fits translated text cleanly inside previous
-        boxes/cards, and preserves bold/weight/italic/color/alignment properties accurately.
+        Extracts all translatable text units, layout boxes, and <foreignObject> fragments
+        from a single SVG page without invoking the NMT model.
         """
         if not svg_content:
-            return svg_content, 0
+            return None, []
 
         vb_m = re.search(r'\bviewBox=(["\'])\s*[\d\.\-]+\s+[\d\.\-]+\s+([\d\.]+)\s+([\d\.]+)\s*\1', svg_content)
         vb_w = float(vb_m.group(2)) if vb_m else 210.0
@@ -1099,7 +1101,7 @@ class SvgPageTranslator:
         group_queries = [gp['combined'] for gp in group_phrases]
         unique_units = list(dict.fromkeys(standalone_units + group_queries))
         if not unique_units:
-            return svg_content, 0
+            return None, []
 
         # Expand long multi-sentence paragraphs into per-sentence queries so NMT keeps context sharp & fast
         unit_sentences_map: Dict[str, List[str]] = {}
@@ -1122,17 +1124,50 @@ class SvgPageTranslator:
                 norm_for_engine[s_item] = us
         engine_queries = list(dict.fromkeys(norm_for_engine.values()))
 
-        # 2. Batch translate all unique sentences & combined phrases
-        translations = self.engine.translate_batch(
-            sentences=engine_queries,
-            src_lang=src_lang,
-            tgt_lang=tgt_lang,
-            skip_split=True
-        )
-        engine_map = dict(zip(engine_queries, translations))
+        page_state: Dict[str, Any] = {
+            "svg_content": svg_content,
+            "parsed_patches": parsed_patches,
+            "group_phrases": group_phrases,
+            "unique_units": unique_units,
+            "unit_sentences_map": unit_sentences_map,
+            "norm_for_engine": norm_for_engine,
+            "design_w": design_w,
+            "design_h": design_h,
+            "shape_boxes": shape_boxes,
+            "all_text_anchors": all_text_anchors,
+            "design_scale": design_scale,
+        }
+        return page_state, engine_queries
+
+    def reconstruct_svg_page(
+        self,
+        page_state: Optional[Dict[str, Any]],
+        engine_map: Dict[str, str],
+        tgt_lang: str,
+        fallback_svg: str = "",
+    ) -> Tuple[str, int]:
+        """Reconstructs an SVG page from its extracted state and global translation lookup map."""
+        if not page_state:
+            return fallback_svg, 0
+
+        svg_content = page_state["svg_content"]
+        parsed_patches = page_state["parsed_patches"]
+        group_phrases = page_state["group_phrases"]
+        unique_units = page_state["unique_units"]
+        unit_sentences_map = page_state["unit_sentences_map"]
+        norm_for_engine = page_state["norm_for_engine"]
+        design_w = page_state["design_w"]
+        design_h = page_state["design_h"]
+        shape_boxes = page_state["shape_boxes"]
+        all_text_anchors = page_state["all_text_anchors"]
+        design_scale = page_state["design_scale"]
+
         trans_map: Dict[str, str] = {}
         for u in unique_units:
-            translated_sents = [engine_map[norm_for_engine[s_item]] for s_item in unit_sentences_map[u]]
+            translated_sents = [
+                engine_map.get(norm_for_engine[s_item], norm_for_engine[s_item])
+                for s_item in unit_sentences_map[u]
+            ]
             trans_map[u] = " ".join(ts.strip() for ts in translated_sents if ts and ts.strip())
 
         # Map each split-phrase group's combined translation back onto its constituent boxes
@@ -1421,3 +1456,116 @@ class SvgPageTranslator:
                     modified_svg = modified_svg[:ins_pos] + f"<defs>{style_tag}</defs>" + modified_svg[ins_pos:]
 
         return modified_svg, len(unique_units)
+
+    def translate_svg_page(
+        self,
+        svg_content: str,
+        src_lang: str,
+        tgt_lang: str
+    ) -> Tuple[str, int]:
+        """Single-page translation helper built on extract_svg_page + reconstruct_svg_page."""
+        page_state, engine_queries = self.extract_svg_page(svg_content)
+        if not page_state or not engine_queries:
+            return svg_content, 0
+        translations = self.engine.translate_batch(
+            sentences=engine_queries,
+            src_lang=src_lang,
+            tgt_lang=tgt_lang,
+            skip_split=True,
+        )
+        engine_map = dict(zip(engine_queries, translations))
+        return self.reconstruct_svg_page(page_state, engine_map, tgt_lang, fallback_svg=svg_content)
+
+    def translate_book_pages(
+        self,
+        pages: List[Dict[str, Any]],
+        src_lang: str,
+        tgt_lang: str,
+        progress_cb: Optional[Callable[[str, int, int, int, int], None]] = None,
+    ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        """
+        Book-level pipeline:
+          1. Parallel SVG extraction across all pages
+          2. Global cross-book deduplication
+          3. Single batched NMT inference with token-weighted progress
+          4. Parallel SVG reconstruction across all pages
+        """
+        t_start = time.time()
+        total_pages = len(pages)
+        if total_pages == 0:
+            return [], {"total_ms": 0}
+
+        if progress_cb:
+            progress_cb("extract", 2, 0, total_pages, 0)
+
+        t_ext = time.time()
+        max_workers = min(8, max(1, total_pages))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+            extracted = list(pool.map(lambda p: self.extract_svg_page(p.get("svg_content", "")), pages))
+        extract_ms = round((time.time() - t_ext) * 1000, 1)
+
+        all_queries_raw: List[str] = []
+        for _, queries in extracted:
+            all_queries_raw.extend(queries)
+        unique_queries = list(dict.fromkeys(all_queries_raw))
+
+        if progress_cb:
+            progress_cb("translate", 10, 0, total_pages, len(unique_queries))
+
+        t_inf = time.time()
+        engine_map: Dict[str, str] = {}
+        if unique_queries:
+            def _on_tokens(tokens_done: int, tokens_total: int):
+                if progress_cb:
+                    frac = (tokens_done / tokens_total) if tokens_total > 0 else 1.0
+                    pct = min(85, max(10, 10 + int(round(frac * 75))))
+                    approx_pages = min(total_pages, max(0, int(round(frac * total_pages))))
+                    progress_cb("translate", pct, approx_pages, total_pages, len(unique_queries))
+
+            translations = self.engine.translate_batch(
+                sentences=unique_queries,
+                src_lang=src_lang,
+                tgt_lang=tgt_lang,
+                batch_size=32,
+                skip_split=True,
+                progress_cb=_on_tokens,
+            )
+            engine_map = dict(zip(unique_queries, translations))
+        infer_ms = round((time.time() - t_inf) * 1000, 1)
+
+        if progress_cb:
+            progress_cb("reconstruct", 86, total_pages, total_pages, len(unique_queries))
+
+        t_rec = time.time()
+        def _reconstruct_one(idx: int) -> Dict[str, Any]:
+            page_item = pages[idx]
+            page_state, _ = extracted[idx]
+            raw_svg = page_item.get("svg_content", "")
+            translated_svg, seg_count = self.reconstruct_svg_page(
+                page_state, engine_map, tgt_lang, fallback_svg=raw_svg
+            )
+            return {
+                "pageNumber": page_item.get("pageNumber", idx + 1),
+                "translated_svg": translated_svg,
+                "translated_count": seg_count,
+            }
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+            reconstructed = list(pool.map(_reconstruct_one, range(total_pages)))
+        reconstruct_ms = round((time.time() - t_rec) * 1000, 1)
+        total_ms = round((time.time() - t_start) * 1000, 1)
+
+        if progress_cb:
+            progress_cb("completed", 95, total_pages, total_pages, len(unique_queries))
+
+        timings = {
+            "pages": total_pages,
+            "raw_segments": len(all_queries_raw),
+            "unique_segments": len(unique_queries),
+            "extract_ms": extract_ms,
+            "infer_ms": infer_ms,
+            "reconstruct_ms": reconstruct_ms,
+            "total_ms": total_ms,
+        }
+        _svg_logger.info(f"[BookPipeline] {timings}")
+        return reconstructed, timings

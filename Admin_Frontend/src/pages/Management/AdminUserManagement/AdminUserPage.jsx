@@ -383,42 +383,42 @@ export default function AdminUserPage() {
     });
 
   return (
-    <div className="w-full space-y-[0.9vw] font-sans select-none">
+    <div className="w-full space-y-[1.1vw] font-sans select-none pb-[2vw] text-slate-800 antialiased">
       {/* Top Header */}
-      <div className="flex items-center justify-between pb-[0.3vw] border-b border-gray-100">
+      <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-[1.6vw] font-semibold text-[#111827] tracking-tight leading-tight">
-            User Details
+          <h1 className="text-[1.45vw] font-semibold text-slate-900 tracking-tight leading-tight">
+            Admin Users
           </h1>
-          <p className="text-[0.72vw] text-[#9ca3af] font-medium mt-[0.15vw]">
+          <p className="text-[0.76vw] text-slate-600 font-normal mt-[0.1vw]">
             Manage system users, roles, and administrative access.
           </p>
         </div>
         <AdminHeaderActions />
       </div>
 
-      {/* Main Container Card */}
-      <div className="bg-white rounded-[0.85vw] border border-gray-100/90 p-[1vw] shadow-xs">
+      {/* Main Container Card (matching LeadFormAnalytics) */}
+      <div className="bg-white rounded-[0.75vw] border border-slate-200/90 p-[1.1vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] space-y-[0.9vw]">
         {/* Title bar + Search Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-[0.8vw] mb-[0.7vw]">
+        <div className="flex flex-wrap items-center justify-between gap-[0.8vw]">
           {/* Active Users Heading */}
           <div className="flex items-center gap-[0.5vw]">
-            <h2 className="text-[0.95vw] font-semibold text-[#111827]">
-              Active Users <span className="text-gray-400 font-normal">({filteredUsers.length})</span>
+            <h2 className="text-[0.95vw] font-semibold text-slate-900">
+              Active Users <span className="text-slate-400 font-normal">({filteredUsers.length})</span>
             </h2>
           </div>
 
           {/* Right Search Bar + Add Users Button */}
-          <div className="flex items-center gap-[0.8vw]">
+          <div className="flex items-center gap-[0.7vw]">
             {/* Search Input */}
             <div className="relative">
-              <Search className="w-[0.85vw] h-[0.85vw] absolute left-[0.8vw] top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+              <Search className="w-[0.95vw] h-[0.95vw] absolute left-[0.8vw] top-1/2 -translate-y-1/2 text-[#F05338] pointer-events-none" />
               <input
                 type="text"
                 placeholder="Search users..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-[2.2vw] pr-[0.8vw] py-[0.42vw] bg-gray-50/80 hover:bg-gray-100/60 focus:bg-white text-[0.78vw] border border-gray-200/90 rounded-full text-gray-700 placeholder-gray-400 focus:outline-none focus:border-red-300 w-[18vw] transition shadow-xs"
+                className="pl-[2.4vw] pr-[0.8vw] py-[0.45vw] bg-white border-[1.5px] border-slate-300 hover:border-slate-400 rounded-[0.55vw] text-[0.78vw] text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#F05338] focus:ring-2 focus:ring-[#F05338]/10 w-[18vw] transition-all shadow-xs"
               />
             </div>
 
@@ -426,20 +426,20 @@ export default function AdminUserPage() {
             <button
               type="button"
               onClick={handleOpenAddModal}
-              className="flex items-center gap-[0.4vw] px-[1vw] py-[0.42vw] bg-[#0f172a] hover:bg-slate-800 text-white text-[0.78vw] font-semibold rounded-full shadow-xs transition cursor-pointer"
+              className="flex items-center gap-[0.4vw] px-[0.95vw] py-[0.45vw] bg-[#F05338] hover:bg-[#d94127] text-white text-[0.76vw] font-medium rounded-[0.5vw] shadow-xs transition cursor-pointer"
             >
-              <Plus className="w-[0.8vw] h-[0.8vw]" />
+              <Plus className="w-[0.85vw] h-[0.85vw]" />
               <span>Add Users</span>
             </button>
           </div>
         </div>
 
-        {/* The Exact Table Layout matching UI styling */}
-        <div className="rounded-[0.7vw] border border-[#f0f0f0] overflow-hidden">
-          <table className="w-full text-left border-collapse table-auto">
+        {/* Inner Table Frame (matching LeadFormAnalytics) */}
+        <div className="rounded-[0.65vw] border border-slate-200 overflow-hidden">
+          <table className="w-full text-left border-collapse table-auto text-[0.76vw]">
             {/* Table Head */}
             <thead>
-              <tr className="bg-[#f8f8f8] text-[#111827] font-semibold border-b border-[#f0f0f0] text-[0.78vw]">
+              <tr className="bg-slate-50/80 text-slate-600 font-semibold border-b border-slate-200 text-[0.72vw] uppercase tracking-wide">
                 <th className="py-[0.55vw] px-[1vw] w-12 text-center font-semibold">S.NO</th>
                 <th className="py-[0.55vw] px-[1vw] font-semibold">User ID</th>
                 <th className="py-[0.55vw] px-[1vw] font-semibold">Name</th>

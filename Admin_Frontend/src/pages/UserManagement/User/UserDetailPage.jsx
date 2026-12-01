@@ -140,21 +140,21 @@ export default function UserDetailPage() {
   const avatarBgColor = getAvatarColor(name || email || userIdDisplay, userData?.avatarBgColor || profileData?.avatarBgColor);
 
   return (
-    <div className="space-y-[1.2vw] max-w-[98%] mx-auto pb-[2.5vw] font-sans">
+    <div className="space-y-[1.1vw] max-w-[98%] mx-auto pb-[2.5vw] font-sans text-slate-800 antialiased">
       {/* Top Back Navigation Bar & Right Profile Actions */}
       <div className="flex items-center justify-between pt-[0.2vw]">
-        <div className="flex items-center gap-[0.7vw]">
+        <div className="flex items-center gap-[0.65vw]">
           <button
             onClick={() => navigate('/users')}
-            className="inline-flex items-center gap-[0.45vw] text-[0.8vw] font-semibold text-gray-700 hover:text-gray-900 bg-white border border-gray-200/90 px-[0.7vw] py-[0.35vw] rounded-[0.4vw] shadow-xs transition cursor-pointer"
+            className="inline-flex items-center gap-[0.4vw] text-[0.76vw] font-medium text-slate-700 hover:text-slate-950 bg-white border border-slate-300 px-[0.75vw] py-[0.38vw] rounded-[0.45vw] shadow-xs transition cursor-pointer"
           >
-            <ArrowLeft size="0.9vw" className="text-gray-600" />
+            <ArrowLeft size="0.85vw" className="text-slate-600" />
             <span>Back to User Management</span>
           </button>
 
-          <span className="text-gray-300 text-[0.8vw]">|</span>
+          <span className="text-slate-300 text-[0.76vw]">|</span>
 
-          <span className="text-[0.8vw] font-semibold text-gray-600">
+          <span className="text-[0.76vw] font-medium text-slate-600">
             {userIdDisplay} - {name}
           </span>
         </div>
@@ -163,16 +163,16 @@ export default function UserDetailPage() {
       </div>
 
       {loading ? (
-        <div className="py-[6vw] text-center bg-white rounded-[0.85vw] border border-gray-100 shadow-xs">
-          <Loader2 className="animate-spin text-[#ec5137] mx-auto mb-[0.6vw]" size="2vw" />
-          <p className="text-[0.8vw] font-semibold text-gray-600">Loading user profile details...</p>
+        <div className="py-[6vw] text-center bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
+          <Loader2 className="animate-spin text-[#F05338] mx-auto mb-[0.6vw]" size="2vw" />
+          <p className="text-[0.76vw] font-medium text-slate-600">Loading user profile details...</p>
         </div>
       ) : (
         <>
           {/* Sticky Header Wrapper: Profile Card + Navigation Tabs */}
           <div className="sticky top-[-2vw] z-30 bg-white pt-[0.4vw] pb-[0.6vw] space-y-[1vw] shadow-[0_4px_12px_-4px_rgba(0,0,0,0.05)]">
             {/* User Header Profile Card */}
-            <div className="bg-[#f8f8f8] rounded-[0.85vw] border border-gray-100/90 px-[1.2vw] py-[0.7vw] shadow-xs flex items-center justify-between">
+            <div className="bg-slate-50/70 rounded-[0.75vw] border border-slate-200/90 px-[1.2vw] py-[0.75vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex items-center justify-between">
               <div className="flex items-start gap-[1.2vw]">
                 {/* Profile Avatar */}
                 <div

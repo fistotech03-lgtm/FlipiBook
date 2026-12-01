@@ -24,6 +24,7 @@ import {
   updateTicketStatus
 } from '../services/adminApi';
 import { useAdmin } from '../context/AdminContext';
+import AdminHeaderActions from '../components/AdminHeaderActions';
 
 export default function TicketsModerationPage() {
   const { adminUser, showToast } = useAdmin();
@@ -135,69 +136,69 @@ export default function TicketsModerationPage() {
   ];
 
   return (
-    <div className="space-y-[1.2vw]">
-      {/* Header Banner */}
-      <div className="flex items-center justify-between bg-white border border-gray-200 rounded-[1vw] p-[1.5vw] shadow-sm">
+    <div className="w-full space-y-[1.1vw] font-sans pb-[2vw] text-slate-800 antialiased">
+      {/* Header */}
+      <div className="flex items-start justify-between">
         <div>
-          <div className="flex items-center gap-[0.55vw]">
-            <span className="p-[0.4vw] bg-[#fff1ee] text-[#ec5137] rounded-[0.5vw] border border-[#fecaca]">
-              <LifeBuoy size="1.2vw" />
-            </span>
-            <h1 className="text-[1.35vw] font-semibold text-gray-800 tracking-tight leading-tight">Support Tickets Moderation</h1>
-          </div>
-          <p className="text-[0.74vw] text-gray-500 font-normal mt-[0.25vw]">
-            Inspect client inquiries, filter by department & status, and dispatch official staff replies.
+          <h1 className="text-[1.45vw] font-semibold text-slate-900 tracking-tight leading-tight">
+            Support Tickets Moderation
+          </h1>
+          <p className="text-[0.76vw] text-slate-600 font-normal mt-[0.1vw]">
+            Inspect client inquiries, filter by department &amp; status, and dispatch official staff replies.
           </p>
         </div>
-        <button
-          onClick={fetchTicketsList}
-          disabled={loading}
-          className="flex items-center gap-[0.45vw] px-[0.85vw] py-[0.42vw] bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-[0.78vw] font-medium rounded-[0.5vw] transition-all shadow-xs cursor-pointer active:scale-[0.98] disabled:opacity-50"
-        >
-          <RefreshCw size="0.85vw" className={loading ? 'animate-spin text-[#ec5137]' : ''} />
-          <span>Refresh</span>
-        </button>
+        <div className="flex items-center gap-[0.65vw]">
+          <button
+            onClick={fetchTicketsList}
+            disabled={loading}
+            className="inline-flex items-center gap-[0.35vw] px-[0.85vw] py-[0.42vw] bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-950 border border-slate-300 rounded-[0.45vw] text-[0.74vw] font-medium shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-[0.85vw] h-[0.85vw] text-slate-600 ${loading ? 'animate-spin text-[#F05338]' : ''}`} />
+            <span>Refresh</span>
+          </button>
+          <AdminHeaderActions />
+        </div>
       </div>
 
-      {/* Metrics Row */}
-      <div className="grid grid-cols-4 gap-[1vw]">
-        <div className="bg-white border border-gray-200 rounded-[1vw] p-[1.2vw] shadow-sm">
-          <p className="text-[0.72vw] text-gray-500 font-medium tracking-tight">Total Tickets</p>
-          <p className="text-[1.5vw] font-semibold text-gray-800 mt-[0.2vw] leading-tight">{counts.total || tickets.length}</p>
+      {/* Metrics Row (matching LeadFormAnalytics) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-[0.8vw]">
+        <div className="bg-white rounded-[0.75vw] p-[0.95vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow">
+          <p className="text-[1.45vw] font-semibold text-slate-950 leading-tight tracking-tight">{counts.total || tickets.length}</p>
+          <p className="text-[0.74vw] font-medium text-slate-600 mt-[0.15vw]">Total Tickets</p>
         </div>
-        <div className="bg-white border border-gray-200 rounded-[1vw] p-[1.2vw] shadow-sm">
-          <p className="text-[0.72vw] text-gray-500 font-medium tracking-tight">Open Inquiries</p>
-          <p className="text-[1.5vw] font-semibold text-emerald-600 mt-[0.2vw] leading-tight">
+        <div className="bg-white rounded-[0.75vw] p-[0.95vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow">
+          <p className="text-[1.45vw] font-semibold text-emerald-600 leading-tight tracking-tight">
             {counts.open || tickets.filter((t) => t.status === 'open').length}
           </p>
+          <p className="text-[0.74vw] font-medium text-emerald-700 mt-[0.15vw]">Open Inquiries</p>
         </div>
-        <div className="bg-white border border-gray-200 rounded-[1vw] p-[1.2vw] shadow-sm">
-          <p className="text-[0.72vw] text-gray-500 font-medium tracking-tight">Closed Tickets</p>
-          <p className="text-[1.5vw] font-semibold text-gray-600 mt-[0.2vw] leading-tight">
+        <div className="bg-white rounded-[0.75vw] p-[0.95vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow">
+          <p className="text-[1.45vw] font-semibold text-slate-700 leading-tight tracking-tight">
             {counts.closed || tickets.filter((t) => t.status === 'closed').length}
           </p>
+          <p className="text-[0.74vw] font-medium text-slate-500 mt-[0.15vw]">Closed Tickets</p>
         </div>
-        <div className="bg-white border border-gray-200 rounded-[1vw] p-[1.2vw] shadow-sm">
-          <p className="text-[0.72vw] text-gray-500 font-medium tracking-tight">Replied by Staff</p>
-          <p className="text-[1.5vw] font-semibold text-[#ec5137] mt-[0.2vw] leading-tight">
+        <div className="bg-white rounded-[0.75vw] p-[0.95vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow">
+          <p className="text-[1.45vw] font-semibold text-[#F05338] leading-tight tracking-tight">
             {tickets.filter((t) => t.messages?.some((m) => m.sender === 'admin' || m.sender === 'agent' || m.sender === 'staff')).length}
           </p>
+          <p className="text-[0.74vw] font-medium text-[#F05338] mt-[0.15vw]">Replied by Staff</p>
         </div>
       </div>
 
       {/* Filter Toolbar */}
-      <div className="bg-white border border-gray-200 rounded-[1vw] p-[0.9vw] shadow-sm flex flex-wrap items-center justify-between gap-[0.8vw]">
+      <div className="bg-white rounded-[0.75vw] border border-slate-200/90 p-[0.9vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-[0.8vw]">
         <div className="flex items-center gap-[0.55vw]">
           {/* Status Tabs */}
-          <div className="flex bg-gray-100 p-[0.2vw] rounded-[0.5vw]">
+          <div className="flex bg-slate-100 p-[0.2vw] rounded-[0.5vw]">
             {['all', 'open', 'closed'].map((tab) => (
               <button
                 key={tab}
                 onClick={() => setStatusFilter(tab)}
-                className={`px-[0.9vw] py-[0.35vw] text-[0.78vw] font-medium rounded-[0.4vw] capitalize transition-all cursor-pointer ${
+                className={`px-[0.9vw] py-[0.35vw] text-[0.76vw] font-medium rounded-[0.4vw] capitalize transition-all cursor-pointer ${
                   statusFilter === tab
-                    ? 'bg-white text-gray-900 shadow-xs'
-                    : 'text-gray-500 hover:text-gray-800'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
                 {tab}
@@ -209,7 +210,7 @@ export default function TicketsModerationPage() {
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="bg-white border border-gray-200 text-gray-700 text-[0.78vw] font-medium px-[0.7vw] py-[0.42vw] rounded-[0.5vw] outline-none focus:border-[#ec5137]"
+            className="bg-white border-[1.5px] border-slate-300 hover:border-slate-400 text-slate-700 text-[0.76vw] font-medium px-[0.75vw] py-[0.42vw] rounded-[0.55vw] outline-none focus:border-[#F05338] shadow-xs cursor-pointer"
           >
             {categories.map((cat) => (
               <option key={cat.id} value={cat.id}>
@@ -220,14 +221,14 @@ export default function TicketsModerationPage() {
         </div>
 
         {/* Search Input */}
-        <form onSubmit={handleSearchSubmit} className="relative w-[18vw]">
-          <Search size="0.9vw" className="absolute left-[0.7vw] top-1/2 -translate-y-1/2 text-gray-400" />
+        <form onSubmit={handleSearchSubmit} className="relative w-[20vw]">
+          <Search className="absolute left-[0.8vw] top-1/2 -translate-y-1/2 w-[0.95vw] h-[0.95vw] text-[#F05338] pointer-events-none" />
           <input
             type="text"
             placeholder="Search tickets by ID, subject, email..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-[2.2vw] pr-[0.8vw] py-[0.45vw] bg-[#f8f9fa] border border-gray-200 rounded-[0.5vw] text-[0.78vw] text-gray-800 placeholder-gray-400 focus:bg-white focus:border-[#ec5137] outline-none transition-all"
+            className="w-full pl-[2.4vw] pr-[0.8vw] py-[0.45vw] bg-white border-[1.5px] border-slate-300 hover:border-slate-400 rounded-[0.55vw] text-[0.78vw] text-slate-800 placeholder-slate-400 focus:border-[#F05338] focus:ring-2 focus:ring-[#F05338]/10 outline-none transition-all shadow-xs"
           />
         </form>
       </div>

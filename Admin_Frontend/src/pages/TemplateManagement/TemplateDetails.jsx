@@ -19,18 +19,18 @@ export default function TemplateDetails() {
   );
 
   return (
-    <div className="w-full space-y-[1.6vw] font-sans pb-[3vw] text-[#1f2937]">
+    <div className="w-full space-y-[1.1vw] font-sans pb-[3vw] text-slate-800 antialiased">
       {/* Top Navigation & Header Row */}
       <div className="flex items-center justify-between">
         {/* Left: Back Link & Breadcrumb */}
-        <div className="flex items-center gap-[0.7vw] text-[0.82vw]">
+        <div className="flex items-center gap-[0.65vw] text-[0.76vw]">
           <button
             type="button"
             onClick={() => navigate('/templates')}
-            className="flex items-center gap-[0.35vw] text-gray-700 hover:text-black font-medium transition cursor-pointer"
+            className="flex items-center gap-[0.35vw] text-slate-700 hover:text-slate-950 font-medium transition cursor-pointer"
           >
             <svg
-              className="w-[1vw] h-[1vw]"
+              className="w-[0.95vw] h-[0.95vw]"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -43,45 +43,45 @@ export default function TemplateDetails() {
             </svg>
             <span>Back to Template Management</span>
           </button>
-          <span className="text-gray-300">|</span>
-          <span className="text-gray-500 font-normal">TMP-FB-001</span>
+          <span className="text-slate-300">|</span>
+          <span className="text-slate-500 font-normal">{id || 'TMP-FB-001'}</span>
         </div>
 
         {/* Right Admin Header Actions (bell & avatar) */}
         <AdminHeaderActions />
       </div>
 
-      {/* Main White Card Wrapper */}
-      <div className="bg-white rounded-[1.1vw] border border-gray-100/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] p-[1.8vw] space-y-[2vw]">
+      {/* Main White Card Wrapper (matching LeadFormAnalytics card) */}
+      <div className="bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] p-[1.4vw] space-y-[1.6vw]">
         {/* Title Header with Status Badge */}
         <div className="flex items-start justify-between">
           <div>
-            <h1 className="text-[1.7vw] font-semibold text-[#111827] tracking-tight leading-tight">
-              Product Catalogue
+            <h1 className="text-[1.45vw] font-semibold text-slate-900 tracking-tight leading-tight">
+              {templateNameInput}
             </h1>
-            <p className="text-[0.76vw] text-gray-500 mt-[0.25vw]">
-              TPL-001 • Business • Created 12 Nov 2026
+            <p className="text-[0.76vw] text-slate-500 font-normal mt-[0.15vw]">
+              {id || 'TPL-001'} • {categoryInput} • Created 12 Nov 2026
             </p>
           </div>
 
-          <span className="inline-block px-[0.9vw] py-[0.25vw] rounded-full text-[0.74vw] font-medium bg-[#f0fdf4] text-[#16a34a] border border-[#bbf7d0]/50">
+          <span className="inline-block px-[0.8vw] py-[0.22vw] rounded-full text-[0.72vw] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/70">
             Approved
           </span>
         </div>
 
         {/* Section 01: Template Preview */}
         <div>
-          <div className="flex items-center gap-[0.45vw] mb-[1vw]">
-            <span className="text-[0.78vw] font-semibold text-[#f87171] bg-[#fef2f2] px-[0.4vw] py-[0.1vw] rounded-[0.25vw]">
+          <div className="flex items-center gap-[0.45vw] mb-[0.85vw]">
+            <span className="text-[0.72vw] font-semibold text-[#F05338] bg-orange-50 px-[0.45vw] py-[0.1vw] rounded-[0.3vw]">
               01
             </span>
-            <h2 className="text-[1vw] font-semibold text-[#f87171]">
+            <h2 className="text-[0.95vw] font-semibold text-slate-900">
               Template Preview
             </h2>
           </div>
 
           {/* Interactive Flipbook Container */}
-          <div className="w-full bg-[#f8f9fa] rounded-[0.9vw] p-[1.8vw] flex flex-col items-center justify-center border border-gray-100 relative">
+          <div className="w-full bg-slate-50/70 rounded-[0.65vw] p-[1.5vw] flex flex-col items-center justify-center border border-slate-200/80 relative">
             {/* Book Display Container */}
             <div className="relative w-[75%] max-w-[50vw] aspect-[16/9] flex items-center justify-center">
               {/* Prev Arrow */}
@@ -326,46 +326,46 @@ export default function TemplateDetails() {
         </div>
       </div>
 
-      {/* Setup Publishing Preferences Peach / Warm Box */}
-      <div className="bg-[#fff9f6] rounded-[1vw] border border-[#ffedd5] p-[1.8vw] space-y-[1.4vw]">
+      {/* Setup Publishing Preferences Card (matching LeadFormAnalytics) */}
+      <div className="bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] p-[1.4vw] space-y-[1.2vw]">
         {/* Title */}
         <div className="flex items-center gap-[0.5vw]">
-          <div className="w-[1.4vw] h-[1.4vw] rounded-full bg-[#ffedd5] text-[#eb4b36] flex items-center justify-center">
+          <div className="w-[1.6vw] h-[1.6vw] rounded-full bg-orange-50 text-[#F05338] flex items-center justify-center">
             <svg className="w-[0.85vw] h-[0.85vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="3" />
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
             </svg>
           </div>
-          <h3 className="text-[1.05vw] font-semibold text-[#eb4b36]">
+          <h3 className="text-[0.95vw] font-semibold text-slate-900">
             Setup Publishing Preferences
           </h3>
         </div>
 
         {/* Inputs */}
-        <div className="space-y-[1.1vw]">
+        <div className="space-y-[1vw]">
           {/* Template Name */}
           <div className="w-[30vw]">
-            <label className="block text-[0.76vw] font-medium text-gray-700 mb-[0.35vw]">
-              Template Name <span className="text-[#f87171]">*</span>
+            <label className="block text-[0.76vw] font-medium text-slate-700 mb-[0.35vw]">
+              Template Name <span className="text-[#F05338]">*</span>
             </label>
             <input
               type="text"
               value={templateNameInput}
               onChange={(e) => setTemplateNameInput(e.target.value)}
-              className="w-full px-[0.9vw] py-[0.52vw] bg-white border border-gray-200/90 rounded-[0.45vw] text-[0.82vw] text-gray-800 focus:outline-none focus:border-[#eb4b36] shadow-2xs"
+              className="w-full px-[0.85vw] py-[0.48vw] bg-white border-[1.5px] border-slate-300 hover:border-slate-400 rounded-[0.5vw] text-[0.78vw] text-slate-800 focus:outline-none focus:border-[#F05338] focus:ring-2 focus:ring-[#F05338]/10 transition-all shadow-xs"
             />
           </div>
 
           {/* Template Category */}
           <div className="w-[30vw]">
-            <label className="block text-[0.76vw] font-medium text-gray-700 mb-[0.35vw]">
-              Template Category <span className="text-[#f87171]">*</span>
+            <label className="block text-[0.76vw] font-medium text-slate-700 mb-[0.35vw]">
+              Template Category <span className="text-[#F05338]">*</span>
             </label>
             <div className="relative">
               <select
                 value={categoryInput}
                 onChange={(e) => setCategoryInput(e.target.value)}
-                className="w-full px-[0.9vw] py-[0.52vw] bg-white border border-gray-200/90 rounded-[0.45vw] text-[0.82vw] text-gray-800 focus:outline-none focus:border-[#eb4b36] appearance-none shadow-2xs cursor-pointer"
+                className="w-full px-[0.85vw] py-[0.48vw] bg-white border-[1.5px] border-slate-300 hover:border-slate-400 rounded-[0.5vw] text-[0.78vw] text-slate-800 focus:outline-none focus:border-[#F05338] focus:ring-2 focus:ring-[#F05338]/10 appearance-none shadow-xs cursor-pointer transition-all"
               >
                 <option value="Product catalogue">Product catalogue</option>
                 <option value="Business">Business</option>
@@ -373,7 +373,7 @@ export default function TemplateDetails() {
                 <option value="Restaurant">Restaurant</option>
               </select>
               <svg
-                className="absolute right-[0.9vw] top-1/2 -translate-y-1/2 w-[0.85vw] h-[0.85vw] text-gray-400 pointer-events-none"
+                className="absolute right-[0.85vw] top-1/2 -translate-y-1/2 w-[0.85vw] h-[0.85vw] text-slate-400 pointer-events-none"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -388,14 +388,14 @@ export default function TemplateDetails() {
 
           {/* Description */}
           <div>
-            <label className="block text-[0.76vw] font-medium text-gray-700 mb-[0.35vw]">
-              Description <span className="text-[#f87171]">*</span>
+            <label className="block text-[0.76vw] font-medium text-slate-700 mb-[0.35vw]">
+              Description <span className="text-[#F05338]">*</span>
             </label>
             <input
               type="text"
               value={descriptionInput}
               onChange={(e) => setDescriptionInput(e.target.value)}
-              className="w-full px-[0.9vw] py-[0.52vw] bg-white border border-gray-200/90 rounded-[0.45vw] text-[0.82vw] text-gray-800 focus:outline-none focus:border-[#eb4b36] shadow-2xs"
+              className="w-full px-[0.85vw] py-[0.48vw] bg-white border-[1.5px] border-slate-300 hover:border-slate-400 rounded-[0.5vw] text-[0.78vw] text-slate-800 focus:outline-none focus:border-[#F05338] focus:ring-2 focus:ring-[#F05338]/10 transition-all shadow-xs"
             />
           </div>
 
@@ -543,17 +543,15 @@ export default function TemplateDetails() {
         </div>
 
         {/* Buttons on right */}
-        <div className="flex items-center gap-[0.9vw]">
+        <div className="flex items-center gap-[0.65vw]">
           {isPublished ? (
             <>
-              {/* Edit Setup button - Hug content with compact side padding */}
               <button
                 type="button"
-                className="inline-flex items-center justify-center gap-[10px] px-[20px] h-[48px] rounded-[12px] bg-white hover:bg-[#fafafa] text-[15px] font-normal text-[#858585] shadow-[0px_2px_4px_rgba(0,0,0,0.25)] transition active:scale-[0.99] cursor-pointer"
+                className="inline-flex items-center justify-center gap-[0.45vw] px-[1vw] py-[0.5vw] rounded-[0.5vw] bg-white hover:bg-slate-50 border border-slate-300 text-[0.76vw] font-medium text-slate-700 shadow-xs transition active:scale-[0.99] cursor-pointer"
               >
-                {/* Outlined square sheet with pencil protruding through top-right edge */}
                 <svg
-                  className="w-[18px] h-[18px] text-[#858585] shrink-0"
+                  className="w-[0.9vw] h-[0.9vw] text-slate-600 shrink-0"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -567,15 +565,14 @@ export default function TemplateDetails() {
                 <span>Edit Setup</span>
               </button>
 
-              {/* Un Publish this Template button - matching exact Figma specs */}
               <button
                 type="button"
                 onClick={() => setIsPublished(false)}
-                className="inline-flex items-center justify-center gap-[10px] px-[20px] h-[48px] rounded-[12px] bg-white hover:bg-[#fafafa] text-[15px] font-normal text-[#858585] shadow-[0px_2px_4px_rgba(0,0,0,0.25)] transition active:scale-[0.99] cursor-pointer"
+                className="inline-flex items-center justify-center gap-[0.45vw] px-[1vw] py-[0.5vw] rounded-[0.5vw] bg-white hover:bg-slate-50 border border-slate-300 text-[0.76vw] font-medium text-slate-700 shadow-xs transition active:scale-[0.99] cursor-pointer"
               >
-                <span>Un Publish this Template</span>
+                <span>Unpublish Template</span>
                 <svg
-                  className="w-[18px] h-[18px] text-[#858585] shrink-0"
+                  className="w-[0.9vw] h-[0.9vw] text-slate-600 shrink-0"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -590,26 +587,24 @@ export default function TemplateDetails() {
             </>
           ) : (
             <>
-              {/* Request Changes button */}
               <button
                 type="button"
-                className="inline-flex items-center justify-center gap-[10px] px-[20px] h-[48px] rounded-[12px] bg-white hover:bg-[#fafafa] text-[15px] font-normal text-[#858585] shadow-[0px_2px_4px_rgba(0,0,0,0.25)] transition active:scale-[0.99] cursor-pointer"
+                className="inline-flex items-center justify-center gap-[0.45vw] px-[1vw] py-[0.5vw] rounded-[0.5vw] bg-white hover:bg-slate-50 border border-slate-300 text-[0.76vw] font-medium text-slate-700 shadow-xs transition active:scale-[0.99] cursor-pointer"
               >
-                <svg className="w-[18px] h-[18px] text-[#858585] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <svg className="w-[0.9vw] h-[0.9vw] text-slate-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                   <path d="M18.375 2.625a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4Z" />
                 </svg>
                 <span>Request Changes</span>
               </button>
 
-              {/* Publish This Template button */}
               <button
                 type="button"
                 onClick={() => setIsPublished(true)}
-                className="inline-flex items-center justify-center gap-[10px] px-[22px] h-[48px] rounded-[12px] bg-[#eb4b36] hover:bg-[#d9422e] text-[15px] font-medium text-white shadow-[0px_2px_4px_rgba(0,0,0,0.25)] transition active:scale-[0.99] cursor-pointer"
+                className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-[#F05338] hover:bg-[#d94127] text-[0.76vw] font-medium text-white shadow-xs transition active:scale-[0.99] cursor-pointer"
               >
                 <span>Publish This Template</span>
-                <svg className="w-[18px] h-[18px] text-white shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <svg className="w-[0.9vw] h-[0.9vw] text-white shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
                   <polyline points="9 3 9 21" />
                 </svg>

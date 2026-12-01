@@ -24,9 +24,12 @@ import {
   getForumStats
 } from '../services/adminApi';
 import { useAdmin } from '../context/AdminContext';
+import AdminHeaderActions from '../components/AdminHeaderActions';
+import AlertModal from '../components/AlertModal';
 
 export default function ForumModerationPage() {
   const { adminUser, showToast } = useAdmin();
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [discussions, setDiscussions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -129,8 +132,14 @@ export default function ForumModerationPage() {
     }
   };
 
-  const handleDeleteDiscussion = async (postId, title) => {
-    if (!window.confirm(`Delete discussion "${title}"?`)) return;
+  const handleDeleteDiscussion = (postId, title) => {
+    setDeleteTarget({ postId, title });
+  };
+
+  const confirmDeleteDiscussion = async () => {
+    if (!deleteTarget) return;
+    const { postId } = deleteTarget;
+    setDeleteTarget(null);
     try {
       await deleteDiscussion(postId);
       setDiscussions((prev) => prev.filter((d) => d.id !== postId));
@@ -141,73 +150,75 @@ export default function ForumModerationPage() {
   };
 
   return (
-    <div className="space-y-[1.2vw]">
+    <div className="w-full space-y-[1.1vw] font-sans pb-[2vw] text-slate-800 antialiased">
       {/* Top Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-[1.35vw] font-semibold text-gray-800 tracking-tight flex items-center gap-[0.5vw]">
-            <MessageSquare className="w-[1.25vw] h-[1.25vw] text-[#ec5137]" />
-            <span>Developer & Community Forum Governance</span>
+          <h1 className="text-[1.45vw] font-semibold text-slate-900 tracking-tight leading-tight">
+            Developer &amp; Community Forum
           </h1>
-          <p className="text-[0.74vw] text-gray-500 font-normal mt-[0.25vw]">
-            Publish verified official answers, pin announcements, and manage feedback status
+          <p className="text-[0.76vw] text-slate-600 font-normal mt-[0.1vw]">
+            Publish verified official answers, pin announcements, and manage feedback status.
           </p>
         </div>
 
-        <button
-          onClick={fetchDiscussionsList}
-          disabled={loading}
-          className="flex items-center gap-[0.45vw] px-[0.85vw] py-[0.42vw] rounded-[0.5vw] text-[0.78vw] font-medium bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 shadow-xs transition active:scale-[0.98] cursor-pointer disabled:opacity-50"
-        >
-          <RefreshCw className={`w-[0.9vw] h-[0.9vw] text-[#ec5137] ${loading ? 'animate-spin' : ''}`} />
-          <span>Refresh</span>
-        </button>
+        <div className="flex items-center gap-[0.65vw]">
+          <button
+            onClick={fetchDiscussionsList}
+            disabled={loading}
+            className="inline-flex items-center gap-[0.35vw] px-[0.85vw] py-[0.42vw] bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-950 border border-slate-300 rounded-[0.45vw] text-[0.74vw] font-medium shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-[0.85vw] h-[0.85vw] text-slate-600 ${loading ? 'animate-spin text-[#F05338]' : ''}`} />
+            <span>Refresh</span>
+          </button>
+          <AdminHeaderActions />
+        </div>
       </div>
 
-      {/* Metric Cards Row */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-[1vw]">
-        <div className="bg-white p-[1.2vw] rounded-[1vw] border border-gray-200 shadow-sm">
-          <p className="text-[0.72vw] font-medium text-gray-500 tracking-tight">Total Discussions</p>
-          <p className="text-[1.5vw] font-semibold text-gray-800 mt-[0.2vw] leading-tight">{stats?.total || 0}</p>
+      {/* Metric Cards Row (matching LeadFormAnalytics) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-[0.8vw]">
+        <div className="bg-white rounded-[0.75vw] p-[0.95vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow">
+          <p className="text-[1.45vw] font-semibold text-slate-950 leading-tight tracking-tight">{stats?.total || 0}</p>
+          <p className="text-[0.74vw] font-medium text-slate-600 mt-[0.15vw]">Total Discussions</p>
         </div>
-        <div className="bg-white p-[1.2vw] rounded-[1vw] border border-gray-200 shadow-sm">
-          <p className="text-[0.72vw] font-medium text-amber-700 tracking-tight">Awaiting Admin</p>
-          <p className="text-[1.5vw] font-semibold text-amber-600 mt-[0.2vw] leading-tight">{stats?.awaitingAdmin || 0}</p>
+        <div className="bg-white rounded-[0.75vw] p-[0.95vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow">
+          <p className="text-[1.45vw] font-semibold text-amber-600 leading-tight tracking-tight">{stats?.awaitingAdmin || 0}</p>
+          <p className="text-[0.74vw] font-medium text-amber-700 mt-[0.15vw]">Awaiting Admin</p>
         </div>
-        <div className="bg-white p-[1.2vw] rounded-[1vw] border border-gray-200 shadow-sm">
-          <p className="text-[0.72vw] font-medium text-[#ec5137] tracking-tight">Under Review</p>
-          <p className="text-[1.5vw] font-semibold text-[#ec5137] mt-[0.2vw] leading-tight">{stats?.underReview || 0}</p>
+        <div className="bg-white rounded-[0.75vw] p-[0.95vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow">
+          <p className="text-[1.45vw] font-semibold text-[#F05338] leading-tight tracking-tight">{stats?.underReview || 0}</p>
+          <p className="text-[0.74vw] font-medium text-[#F05338] mt-[0.15vw]">Under Review</p>
         </div>
-        <div className="bg-white p-[1.2vw] rounded-[1vw] border border-gray-200 shadow-sm">
-          <p className="text-[0.72vw] font-medium text-emerald-700 tracking-tight">Answered & Solved</p>
-          <p className="text-[1.5vw] font-semibold text-emerald-600 mt-[0.2vw] leading-tight">{stats?.answered || 0}</p>
+        <div className="bg-white rounded-[0.75vw] p-[0.95vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow">
+          <p className="text-[1.45vw] font-semibold text-emerald-600 leading-tight tracking-tight">{stats?.answered || 0}</p>
+          <p className="text-[0.74vw] font-medium text-emerald-700 mt-[0.15vw]">Answered &amp; Solved</p>
         </div>
       </div>
 
       {/* Toolbar */}
-      <div className="bg-white rounded-[1vw] border border-gray-200 p-[0.9vw] shadow-sm flex flex-wrap items-center justify-between gap-[0.8vw]">
+      <div className="bg-white rounded-[0.75vw] border border-slate-200/90 p-[0.9vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-[0.8vw]">
         {/* Search */}
-        <form onSubmit={handleSearchSubmit} className="relative flex-1 min-w-[15vw] max-w-[22vw]">
-          <Search size="0.95vw" className="absolute left-[0.75vw] top-1/2 -translate-y-1/2 text-gray-400" />
+        <form onSubmit={handleSearchSubmit} className="relative flex-1 min-w-[15vw] max-w-[24vw]">
+          <Search className="absolute left-[0.8vw] top-1/2 -translate-y-1/2 w-[0.95vw] h-[0.95vw] text-[#F05338] pointer-events-none" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search discussions by topic or author..."
-            className="w-full pl-[2.2vw] pr-[0.8vw] py-[0.45vw] bg-[#f8f9fa] hover:bg-white focus:bg-white border border-gray-200 rounded-[0.5vw] text-[0.78vw] text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ec5137] transition"
+            className="w-full pl-[2.4vw] pr-[0.8vw] py-[0.45vw] bg-white border-[1.5px] border-slate-300 hover:border-slate-400 rounded-[0.55vw] text-[0.78vw] text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#F05338] focus:ring-2 focus:ring-[#F05338]/10 transition-all shadow-xs"
           />
         </form>
 
         {/* Filter Pills */}
-        <div className="flex items-center gap-[0.45vw] flex-wrap">
+        <div className="flex items-center gap-[0.4vw] flex-wrap">
           {['all', 'unanswered', 'answered', 'under_review', 'planned'].map((st) => (
             <button
               key={st}
               onClick={() => setStatusFilter(st)}
-              className={`px-[0.85vw] py-[0.38vw] rounded-[0.5vw] text-[0.75vw] font-medium capitalize transition cursor-pointer ${
+              className={`px-[0.85vw] py-[0.4vw] rounded-[0.5vw] text-[0.74vw] font-medium capitalize transition cursor-pointer ${
                 statusFilter === st
-                  ? 'bg-[#ec5137] text-white shadow-xs'
-                  : 'bg-white hover:bg-gray-50 text-gray-600 border border-gray-200 shadow-xs'
+                  ? 'bg-[#F05338] text-white shadow-xs'
+                  : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-xs'
               }`}
             >
               {st.replace('_', ' ')}
@@ -219,14 +230,14 @@ export default function ForumModerationPage() {
       {/* Discussion Feed */}
       <div className="space-y-[0.8vw]">
         {loading ? (
-          <div className="py-[4vw] text-center bg-white rounded-[1vw] border border-gray-200 shadow-sm">
-            <Loader2 className="animate-spin text-[#ec5137] mx-auto mb-[0.5vw]" size="1.5vw" />
-            <p className="text-[0.78vw] font-medium text-gray-600">Loading forum inquiries...</p>
+          <div className="py-[4vw] text-center bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
+            <Loader2 className="animate-spin text-[#F05338] mx-auto mb-[0.5vw]" size="1.5vw" />
+            <p className="text-[0.76vw] font-medium text-slate-600">Loading forum inquiries...</p>
           </div>
         ) : discussions.length === 0 ? (
-          <div className="py-[3vw] text-center bg-white rounded-[1vw] border border-gray-200 p-[1.5vw] shadow-sm">
-            <MessageSquare size="2vw" className="mx-auto text-gray-300 mb-[0.4vw]" />
-            <p className="text-[0.88vw] font-medium text-gray-800">No discussions found matching criteria</p>
+          <div className="py-[3vw] text-center bg-white rounded-[0.75vw] border border-slate-200/90 p-[1.5vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
+            <MessageSquare size="2vw" className="mx-auto text-slate-300 mb-[0.4vw]" />
+            <p className="text-[0.84vw] font-medium text-slate-800">No discussions found matching criteria</p>
           </div>
         ) : (
           discussions.map((post) => (
@@ -397,6 +408,18 @@ export default function ForumModerationPage() {
           ))
         )}
       </div>
+
+      <AlertModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDeleteDiscussion}
+        type="danger"
+        title="Delete Discussion"
+        message={deleteTarget ? `Are you sure you want to delete "${deleteTarget.title}"? This action cannot be undone.` : ''}
+        showCancel
+        confirmText="Delete"
+        cancelText="Cancel"
+      />
     </div>
   );
 }

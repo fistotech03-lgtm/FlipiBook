@@ -38,16 +38,19 @@ const sortPageFiles = (files) =>
     .filter((f) => f.toLowerCase().endsWith('.svg'))
     .sort((a, b) => (parseInt(a.replace(/\D/g, ''), 10) || 0) - (parseInt(b.replace(/\D/g, ''), 10) || 0));
 
+let hasSyncedBooks = false;
+let hasSyncedPopups = false;
+
 /**
  * Sync template folders from <storageRoot>/templates/{bookTemplates,popupTemplates}
  * into the MongoDB `templates` collection if not yet registered.
  */
-async function syncTemplatesFromStorage({ force = false } = {}) {
+async function syncTemplatesFromStorage({ force = false, only = null } = {}) {
   const storageRoot = getStorageRoot();
   const bookTemplatesDir = path.join(storageRoot, 'templates', 'bookTemplates');
   const popupTemplatesDir = path.join(storageRoot, 'templates', 'popupTemplates');
 
-  if (fs.existsSync(bookTemplatesDir)) {
+  if ((!only || only === 'book') && (!hasSyncedBooks || force) && fs.existsSync(bookTemplatesDir)) {
     const entries = await fs.promises.readdir(bookTemplatesDir, { withFileTypes: true });
     const dirs = entries.filter((e) => e.isDirectory());
 
@@ -138,9 +141,10 @@ async function syncTemplatesFromStorage({ force = false } = {}) {
         }
       }
     }
+    hasSyncedBooks = true;
   }
 
-  if (fs.existsSync(popupTemplatesDir)) {
+  if ((!only || only === 'popup') && (!hasSyncedPopups || force) && fs.existsSync(popupTemplatesDir)) {
     const files = await fs.promises.readdir(popupTemplatesDir);
     const svgFiles = files.filter((f) => f.toLowerCase().endsWith('.svg')).sort();
     const existingPopups = force ? 0 : await Template.countDocuments({ type: 'popup', isActive: true });
@@ -181,6 +185,7 @@ async function syncTemplatesFromStorage({ force = false } = {}) {
         }
       }
     }
+    hasSyncedPopups = true;
   }
 }
 
@@ -218,7 +223,7 @@ const formatBookResponse = (t) => {
 exports.getBookTemplates = async (req, res) => {
   try {
     const force = req.query.sync === '1' || req.query.sync === 'true';
-    await syncTemplatesFromStorage({ force });
+    await syncTemplatesFromStorage({ force, only: 'book' });
 
     const templates = await Template.find({ type: 'book', isActive: true })
       .sort({ popularity: -1, createdAt: -1 })
@@ -239,7 +244,7 @@ exports.getBookTemplates = async (req, res) => {
 exports.getPopupTemplates = async (req, res) => {
   try {
     const force = req.query.sync === '1' || req.query.sync === 'true';
-    await syncTemplatesFromStorage({ force });
+    await syncTemplatesFromStorage({ force, only: 'popup' });
 
     const templates = await Template.find({ type: 'popup', isActive: true })
       .sort({ popularity: -1, name: 1 })

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { Icon } from '@iconify/react';
 import { formatForumDate } from './utils';
+import forumAdminLogo from '../../assets/forum/forum_admin_logo.webp';
 
 export default function PostCard({ 
   group, 
@@ -166,34 +167,32 @@ export default function PostCard({
         </div>
       </div>
 
-      {/* Embedded Replies & Answers */}
+      {/* Embedded Replies & Answers (Matching Screenshot 2) */}
       {hasReplies && (
-        <div className="space-y-3 md:space-y-[0.75vw] pt-2 md:pt-[0.5vw] pl-4 md:pl-[1.8vw] border-l-2 border-stone-100">
+        <div className="ml-11 md:ml-[2.85vw] border-t border-stone-100 pt-3 md:pt-[0.8vw] space-y-3.5 md:space-y-[0.9vw]">
           {visibleReplies.map((reply, rIdx) => (
-            <div key={reply.id || rIdx} className="flex items-start gap-2.5 md:gap-[0.65vw] text-xs md:text-[0.78vw]">
-              {/* Logo / Avatar */}
+            <div key={reply.id || rIdx} className="flex items-start gap-3 md:gap-[0.75vw] text-xs md:text-[0.8vw]">
+              {/* Admin Logo / User Avatar */}
               {reply.isAdmin ? (
-                <div className="w-6 h-6 md:w-[1.6vw] md:h-[1.6vw] rounded-md md:rounded-[0.35vw] bg-[#ea4335] text-white flex items-center justify-center font-bold text-[10px] md:text-[0.68vw] shrink-0 mt-0.5 shadow-2xs">
-                  F
-                </div>
+                <img
+                  src={forumAdminLogo}
+                  alt={reply.author || 'FlipBook Admin'}
+                  className="w-7 h-7 md:w-[1.85vw] md:h-[1.85vw] object-contain shrink-0 mt-0.5"
+                />
               ) : (
-                <div className="w-6 h-6 md:w-[1.6vw] md:h-[1.6vw] rounded-full bg-stone-200 text-stone-700 flex items-center justify-center font-bold text-[10px] md:text-[0.68vw] shrink-0 mt-0.5">
+                <div className="w-7 h-7 md:w-[1.85vw] md:h-[1.85vw] rounded-full bg-stone-200 text-stone-700 flex items-center justify-center font-bold text-[10px] md:text-[0.7vw] shrink-0 mt-0.5">
                   {reply.initials}
                 </div>
               )}
 
               <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 md:gap-[0.5vw]">
-                  <span className="font-semibold text-stone-800 text-[11px] md:text-[0.74vw]">
-                    {reply.isAdmin ? (reply.author || 'FlipBook Team') : reply.author}
-                  </span>
-                  <span className="text-stone-400 text-[10px] md:text-[0.68vw]">
-                    • {formatForumDate(reply.createdAt) || '2 Days Ago'}
-                  </span>
-                </div>
-                <p className="mt-0.5 md:mt-[0.15vw] text-stone-600 text-xs md:text-[0.78vw] leading-relaxed font-normal">
+                <p className="text-stone-700 text-xs md:text-[0.8vw] leading-relaxed font-normal">
                   {reply.content}
                 </p>
+                <div className="flex items-center gap-2.5 md:gap-[0.6vw] mt-1.5 md:mt-[0.35vw] text-[11px] md:text-[0.72vw] text-stone-400">
+                  <span>{reply.isAdmin ? (reply.author || 'FlipBook Team') : reply.author}</span>
+                  <span>{formatForumDate(reply.createdAt) || '2 Days Ago'}</span>
+                </div>
               </div>
             </div>
           ))}
@@ -202,12 +201,13 @@ export default function PostCard({
 
       {/* View All / View Less Accordion button */}
       {hasReplies && replies.length > 1 && (
-        <div className="flex justify-end pt-1 md:pt-[0.25vw]">
+        <div className="flex justify-end border-t border-stone-100 pt-2.5 md:pt-[0.65vw]">
           <button
             type="button"
             onClick={() => setIsExpanded(!isExpanded)}
-            className="inline-flex items-center gap-1 md:gap-[0.25vw] text-[11px] md:text-[0.74vw] text-stone-500 hover:text-stone-800 font-medium cursor-pointer transition-colors"
+            className="inline-flex items-center gap-1.5 md:gap-[0.35vw] text-[11px] md:text-[0.74vw] text-stone-600 hover:text-stone-900 font-medium cursor-pointer transition-colors"
           >
+            <Icon icon="stash:comments" className="w-3.5 h-3.5 md:w-[0.95vw] md:h-[0.95vw] text-stone-700" />
             {isExpanded ? (
               <>
                 <span>View Less</span>

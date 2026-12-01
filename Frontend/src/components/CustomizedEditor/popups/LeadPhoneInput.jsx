@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '@iconify/react';
 import PhoneInputModule from 'react-phone-input-2';
-import { isValidPhoneNumber, parsePhoneNumberFromString } from 'libphonenumber-js';
+import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import 'react-phone-input-2/lib/style.css';
+import { validateLeadPhoneNumber } from './leadPhoneValidation';
 
 const PhoneInput = PhoneInputModule?.default || PhoneInputModule;
 
@@ -105,14 +106,7 @@ const LeadPhoneInput = ({
   }, []);
 
   const hasDigits = localValue.trim().length > 0;
-  let isInvalid = false;
-  if (hasDigits) {
-    try {
-      isInvalid = !isValidPhoneNumber(localValue, selectedCountry.toUpperCase());
-    } catch {
-      isInvalid = true;
-    }
-  }
+  const isInvalid = hasDigits ? !validateLeadPhoneNumber(localValue, selectedCountry) : false;
 
   const isValidAndFilled = hasDigits && !isInvalid;
   const showInvalidState = isInvalid || hasError;
@@ -240,14 +234,9 @@ const LeadPhoneInput = ({
             }
 
             const nextHasDigits = nationalNum.trim().length > 0;
-            let nextValid = false;
-            if (nextHasDigits) {
-              try {
-                nextValid = isValidPhoneNumber(nationalNum, nextCountry.toUpperCase());
-              } catch {
-                nextValid = false;
-              }
-            }
+            const nextValid = nextHasDigits
+              ? validateLeadPhoneNumber(nationalNum, nextCountry)
+              : false;
 
             const combined = nextHasDigits ? `+${nextDial}${nationalNum}` : '';
             if (onChange) {

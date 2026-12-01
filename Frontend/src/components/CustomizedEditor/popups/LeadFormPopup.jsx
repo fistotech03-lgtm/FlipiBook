@@ -2,35 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Icon } from '@iconify/react';
 import axios from 'axios';
 import { analyticsApi } from '../../../api/analyticsApi';
-import { isValidPhoneNumber, parsePhoneNumberFromString } from 'libphonenumber-js';
 import LeadPhoneInput from './LeadPhoneInput';
-
-/**
- * Validates a phone number string using libphonenumber-js, matching CallInteractionInput.
- */
-const validateLeadPhoneNumber = (value, countryCode) => {
-    if (!value || !String(value).trim()) return false;
-    const raw = String(value).trim();
-
-    try {
-        if (countryCode) {
-            const upperCountry = countryCode.toUpperCase();
-            if (isValidPhoneNumber(raw, upperCountry)) return true;
-            const parsedWithCountry = parsePhoneNumberFromString(raw, upperCountry);
-            if (parsedWithCountry && parsedWithCountry.isValid()) return true;
-            if (parsedWithCountry?.nationalNumber && isValidPhoneNumber(parsedWithCountry.nationalNumber, upperCountry)) {
-                return true;
-            }
-        }
-
-        if (isValidPhoneNumber(raw)) return true;
-        const normalized = raw.startsWith('+') ? raw : `+${raw}`;
-        const parsedGlobal = parsePhoneNumberFromString(normalized);
-        return Boolean(parsedGlobal && parsedGlobal.isValid());
-    } catch {
-        return false;
-    }
-};
+import { validateLeadPhoneNumber } from './leadPhoneValidation';
 
 const hexToRgba = (hex, opacity = 100) => {
     if (!hex || hex === '#' || hex === 'transparent') return 'transparent';

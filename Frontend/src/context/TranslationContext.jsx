@@ -2,18 +2,108 @@ import React, { createContext, useContext, useState, useRef, useEffect, useCallb
 import TranslateBookModal from '../components/Translation/TranslateBookModal';
 import TranslationTaskWidget from '../components/Translation/TranslationTaskWidget';
 import { useModernToast } from '../components/ModernToast';
+import { queryClient } from '../queryClient';
 
 const TranslationContext = createContext(null);
+const ACTIVE_TASK_STORAGE_KEY = 'flipibook_active_translation_task';
 
 export function TranslationProvider({ children }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedBook, setSelectedBook] = useState(null);
-  const [activeTask, setActiveTask] = useState(null);
+  const [activeTask, setActiveTask] = useState(() => {
+    try {
+      const saved = localStorage.getItem(ACTIVE_TASK_STORAGE_KEY);
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
   const [isMinimized, setIsMinimized] = useState(false);
   const pollIntervalRef = useRef(null);
   const toast = useModernToast();
 
   const backendUrl = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/+$/, '');
+
+  // Keep activeTask synced to localStorage so navigation/refresh never loses it
+  useEffect(() => {
+    try {
+      if (activeTask) {
+        localStorage.setItem(ACTIVE_TASK_STORAGE_KEY, JSON.stringify(activeTask));
+      } else {
+        localStorage.removeItem(ACTIVE_TASK_STORAGE_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeTask]);
+
+  // Warn user with browser confirmation dialog if refreshing/closing during active translation
+  useEffect(() => {
+    if (activeTask?.status !== 'in_progress' && activeTask?.status !== 'queued') return;
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+      return '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [activeTask?.status]);
+
+  const startPolling = useCallback((jobId, newBookName) => {
+    if (!jobId) return;
+    if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+
+    pollIntervalRef.current = setInterval(async () => {
+      try {
+        const pollRes = await fetch(`${backendUrl}/api/myflipibook/translation-status/${jobId}`, {
+          credentials: 'include'
+        });
+        if (pollRes.ok) {
+          const pollData = await pollRes.json();
+          if (pollData.success && pollData.job) {
+            const updatedJob = pollData.job;
+            setActiveTask(prev => ({
+              ...(prev || {}),
+              ...updatedJob
+            }));
+
+            if (updatedJob.status === 'completed') {
+              clearInterval(pollIntervalRef.current);
+              pollIntervalRef.current = null;
+              queryClient.invalidateQueries({ queryKey: ['flipbook-books'] });
+              queryClient.invalidateQueries({ queryKey: ['flipbook-folders'] });
+              toast.success(`✓ "${newBookName || updatedJob.newBookName || 'Translated Book'}" is ready!`);
+            } else if (updatedJob.status === 'failed') {
+              clearInterval(pollIntervalRef.current);
+              pollIntervalRef.current = null;
+              toast.error(updatedJob.error || 'Translation failed');
+            }
+          }
+        } else if (pollRes.status === 404) {
+          clearInterval(pollIntervalRef.current);
+          pollIntervalRef.current = null;
+          setActiveTask(null);
+        }
+      } catch (pollErr) {
+        console.warn('[TranslationContext] Polling warning:', pollErr);
+      }
+    }, 2000);
+  }, [backendUrl, toast]);
+
+  // Resume polling on mount if an in-progress/queued task was restored from storage
+  useEffect(() => {
+    if (
+      (activeTask?.status === 'in_progress' || activeTask?.status === 'queued') &&
+      activeTask?.jobId &&
+      !pollIntervalRef.current
+    ) {
+      startPolling(activeTask.jobId, activeTask.newBookName);
+    }
+    return () => {
+      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const openTranslateModal = useCallback((book) => {
     setSelectedBook(book);
@@ -39,7 +129,9 @@ export function TranslationProvider({ children }) {
     src_lang,
     tgt_lang,
     tgt_name,
-    newBookName
+    newBookName,
+    folderName,
+    folder_id
   }) => {
     if (!v_id) return;
 
@@ -55,7 +147,9 @@ export function TranslationProvider({ children }) {
           src_lang,
           tgt_lang,
           tgt_name,
-          newBookName
+          newBookName,
+          folderName,
+          folder_id
         })
       });
 
@@ -66,6 +160,12 @@ export function TranslationProvider({ children }) {
       }
 
       const { jobId, newBookId } = data;
+      const initialTotal =
+        selectedBook?.pagesCount ||
+        (Array.isArray(selectedBook?.pages)
+          ? selectedBook.pages.length
+          : Number(selectedBook?.pages) || 0);
+
       const initialTask = {
         jobId,
         newBookId,
@@ -74,7 +174,7 @@ export function TranslationProvider({ children }) {
         tgtName: tgt_name,
         status: 'in_progress',
         current: 0,
-        total: selectedBook?.pages?.length || 0,
+        total: initialTotal,
         percent: 0,
         error: null
       };
@@ -83,49 +183,12 @@ export function TranslationProvider({ children }) {
       setIsMinimized(false);
       toast.success(`Translation started into ${tgt_name}`);
 
-      // Start polling status
-      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-      pollIntervalRef.current = setInterval(async () => {
-        try {
-          const pollRes = await fetch(`${backendUrl}/api/myflipibook/translation-status/${jobId}`, {
-            credentials: 'include'
-          });
-          if (pollRes.ok) {
-            const pollData = await pollRes.json();
-            if (pollData.success && pollData.job) {
-              const updatedJob = pollData.job;
-              setActiveTask(prev => ({
-                ...(prev || {}),
-                ...updatedJob
-              }));
-
-              if (updatedJob.status === 'completed') {
-                clearInterval(pollIntervalRef.current);
-                pollIntervalRef.current = null;
-                toast.success(`✓ "${newBookName}" is ready!`);
-              } else if (updatedJob.status === 'failed') {
-                clearInterval(pollIntervalRef.current);
-                pollIntervalRef.current = null;
-                toast.error(updatedJob.error || 'Translation failed');
-              }
-            }
-          }
-        } catch (pollErr) {
-          console.warn('[TranslationContext] Polling warning:', pollErr);
-        }
-      }, 2000);
+      startPolling(jobId, newBookName);
     } catch (err) {
       console.error('[TranslationContext] Error starting translation:', err);
       toast.error('Network error starting translation');
     }
-  }, [backendUrl, selectedBook, toast]);
-
-  // Clean up interval on unmount
-  useEffect(() => {
-    return () => {
-      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-    };
-  }, []);
+  }, [backendUrl, selectedBook, startPolling, toast]);
 
   const value = {
     openTranslateModal,

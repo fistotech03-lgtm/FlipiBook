@@ -32,10 +32,6 @@ export default function FlipbooksToolbar({
 
     return (
         <div className="w-full mb-[0.8vw] relative z-20 flex-shrink-0" data-selection-keep="true">
-            <h2 className="text-[1.15vw] font-bold text-[#1f2937] mb-[0.6vw]">
-                {activeFolder === 'All Flipbook' || activeFolder === 'All' || !activeFolder ? 'All Flipbooks' : (activeFolder === 'Recent Book' ? 'Recent' : activeFolder)}
-            </h2>
-
             <div className="flex items-center justify-between w-full">
                 {/* Left: Search & Filter Dropdowns */}
                 <div className="flex items-center gap-[0.75vw]">

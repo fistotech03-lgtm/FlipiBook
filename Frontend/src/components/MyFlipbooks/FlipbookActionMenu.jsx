@@ -1,6 +1,5 @@
 import React from 'react';
-import { Share2, Download, Heart, Trash2, Languages } from 'lucide-react';
-import { useTranslation } from '../../context/TranslationContext';
+import { Share2, Download, Heart, Trash2 } from 'lucide-react';
 
 export default function FlipbookActionMenu({
     activeBookMenu,
@@ -14,7 +13,6 @@ export default function FlipbookActionMenu({
     handleRemoveFromRecent,
     handleTrashBookClick
 }) {
-    const { openTranslateModal } = useTranslation();
 
     if (!activeBookMenu) return null;
 
@@ -29,9 +27,6 @@ export default function FlipbookActionMenu({
     }
     if (!book) return null;
 
-    const isPdfBook =
-        Boolean(book?.isPdfProject) ||
-        String(book?.bookType || book?.meta?.bookType || '').toLowerCase() === 'pdf';
 
     return (
         <>
@@ -44,19 +39,6 @@ export default function FlipbookActionMenu({
                     transform: menuPosition.isDropup ? 'translate(-100%, -100%)' : 'translate(-100%, 0)'
                 }}
             >
-                {/* Translate to Indian Language Option - Hidden for PDF books */}
-                {!isPdfBook && (
-                <button
-                    onClick={() => {
-                        setActiveBookMenu(null);
-                        openTranslateModal(book);
-                    }}
-                    className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-gray-700 hover:bg-[#ea543a] hover:text-white transition-colors border-b border-gray-100 group cursor-pointer"
-                >
-                    <Languages size="0.9vw" className="text-[#ea543a] group-hover:text-white transition-colors" />
-                    <span>Translate Book</span>
-                </button>
-                )}
 
                 {/* Share Option */}
                 <button

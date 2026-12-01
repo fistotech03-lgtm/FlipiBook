@@ -313,6 +313,9 @@ const formatBook = (doc, settingsDoc = null, currentUserId = null, folderMap = n
     originalFileSize: Number(doc.fileSize) || 0,
     size: actualFileSize,
     bookType: bookType || 'plain',
+    bookLanguage: doc.bookLanguage || doc.language || 'English',
+    language: doc.bookLanguage || doc.language || 'English',
+    languageCode: doc.languageCode || 'eng_Latn',
     trash: Boolean(doc.trash),
     trashedAt: doc.trashedAt,
     isFavorite: isFav,
@@ -4560,9 +4563,37 @@ exports.deletePage = async (req, res) => {
 const activeTranslationJobs = new Map();
 const TRANSLATION_JOB_TTL_SEC = 60 * 60;
 const TRANSLATION_JOB_PREFIX = "flipibook:trans_job:";
+const MAX_LOCAL_TRANSLATION_CACHE = 500;
+const MAX_CONCURRENT_TRANSLATION_JOBS = Math.max(1, Number(process.env.MAX_CONCURRENT_TRANSLATION_JOBS) || 4);
+const MAX_TRANSLATION_QUEUE_SIZE = Math.max(20, Number(process.env.MAX_TRANSLATION_QUEUE_SIZE) || 250);
+const translationJobQueue = [];
+let activeTranslationWorkerCount = 0;
+
+function drainTranslationQueue() {
+  while (activeTranslationWorkerCount < MAX_CONCURRENT_TRANSLATION_JOBS && translationJobQueue.length > 0) {
+    const nextTask = translationJobQueue.shift();
+    activeTranslationWorkerCount++;
+    Promise.resolve()
+      .then(() => nextTask())
+      .catch((err) => console.error("[Translation] Queue worker error:", err))
+      .finally(() => {
+        activeTranslationWorkerCount = Math.max(0, activeTranslationWorkerCount - 1);
+        drainTranslationQueue();
+      });
+  }
+}
+
+function enqueueTranslationJob(taskFn) {
+  translationJobQueue.push(taskFn);
+  drainTranslationQueue();
+}
 
 async function saveTranslationJob(job) {
   if (!job || !job.jobId) return;
+  if (!activeTranslationJobs.has(job.jobId) && activeTranslationJobs.size >= MAX_LOCAL_TRANSLATION_CACHE) {
+    const oldestKey = activeTranslationJobs.keys().next().value;
+    if (oldestKey) activeTranslationJobs.delete(oldestKey);
+  }
   activeTranslationJobs.set(job.jobId, job);
   if (isRedisAvailable()) {
     try {
@@ -4627,7 +4658,9 @@ exports.translateCloneBook = async (req, res) => {
       src_lang = "eng_Latn",
       tgt_lang = "tam_Taml",
       tgt_name = "Tamil",
-      newBookName: customName
+      newBookName: customName,
+      folderName: reqFolderName,
+      folder_id: reqFolderId
     } = req.body;
 
     if (!userQuery || !v_id) {
@@ -4833,20 +4866,28 @@ exports.translateCloneBook = async (req, res) => {
       if (!healthRes.ok) {
         return res.status(503).json({
           success: false,
-          message: "Translation service is not available right now. Please try again later."
+          message: "AI Translator is temporarily unavailable. Please try again later."
         });
       }
     } catch (healthErr) {
       return res.status(503).json({
         success: false,
-        message: "Translation service is not available. Please start the translation service and try again."
+        message: "AI Translator is temporarily unavailable. Please try again in a few moments."
       });
     }
 
     // Register active job in Redis (shared across backend replicas) + local memory fallback
+    if (translationJobQueue.length >= MAX_TRANSLATION_QUEUE_SIZE) {
+      return res.status(503).json({
+        success: false,
+        message: "AI Translator is busy right now. Please try again in a few moments."
+      });
+    }
+
+    const initialStatus = activeTranslationWorkerCount >= MAX_CONCURRENT_TRANSLATION_JOBS ? "queued" : "in_progress";
     const initialJob = {
       jobId,
-      status: "in_progress",
+      status: initialStatus,
       current: 0,
       total: totalPages,
       percent: 0,
@@ -4869,11 +4910,23 @@ exports.translateCloneBook = async (req, res) => {
       newBookName
     });
 
-    // Run translation worker asynchronously in background
-    setImmediate(async () => {
+    // Run translation worker via bounded queue to protect Node & Python under high concurrency
+    enqueueTranslationJob(async () => {
       try {
+        const queuedJob = activeTranslationJobs.get(jobId);
+        if (queuedJob && queuedJob.status === "queued") {
+          queuedJob.status = "in_progress";
+          await saveTranslationJob(queuedJob);
+        }
         const targetOwnerFolder = customUserId || existing.userID || userFolders[0] || "default";
-        const targetFolderName = folder || "default";
+        const requestedTargetFolder = reqFolderName || reqFolderId
+          ? await resolvePhysicalFolderForBook({
+              folderName: reqFolderName,
+              folder_id: reqFolderId,
+              userQuery
+            })
+          : null;
+        const targetFolderName = requestedTargetFolder || folder || "default";
         const userBaseDir = path.join(storageRoot, targetOwnerFolder, "books", targetFolderName);
         const targetBookDir = path.join(userBaseDir, newBookName);
         if (!fs.existsSync(targetBookDir)) {
@@ -4914,6 +4967,15 @@ exports.translateCloneBook = async (req, res) => {
         cloneData.book_v_id = newVId;
         cloneData.flipbookName = newBookName;
         cloneData.userID = targetOwnerFolder;
+        delete cloneData.language;
+        cloneData.bookLanguage = tgt_name || tgt_lang || 'Translated';
+        cloneData.languageCode = tgt_lang || '';
+        if (reqFolderId) {
+          cloneData.folder_id = reqFolderId;
+        }
+        if (reqFolderName) {
+          cloneData.folderName = reqFolderName;
+        }
         cloneData.trash = false;
         cloneData.trashedAt = null;
         cloneData.isPublished = false;
@@ -4986,7 +5048,7 @@ exports.translateCloneBook = async (req, res) => {
                   const errText = await response.text();
                   console.error(`[Translation] Microservice HTTP ${response.status} for Page ${pageNum}:`, errText.slice(0, 300));
                   if (response.status >= 500) {
-                    serviceUnavailableReason = `Translation service error (${response.status})`;
+                    serviceUnavailableReason = "Unable to translate right now. Please try again.";
                   }
                 }
               } catch (transErr) {
@@ -4999,7 +5061,7 @@ exports.translateCloneBook = async (req, res) => {
                   transErr?.name === "TimeoutError" ||
                   transErr?.name === "AbortError"
                 ) {
-                  serviceUnavailableReason = "Translation service is not available.";
+                  serviceUnavailableReason = "AI Translator is temporarily unavailable. Please try again.";
                   break;
                 }
               }
@@ -5047,7 +5109,7 @@ exports.translateCloneBook = async (req, res) => {
           const job = activeTranslationJobs.get(jobId);
           if (job) {
             job.status = "failed";
-            job.error = serviceUnavailableReason || "Translation service is not available. Please try again.";
+            job.error = serviceUnavailableReason || "AI Translator is temporarily unavailable. Please try again.";
             await saveTranslationJob(job);
           }
           console.error(`[Translation] Aborted clone ${newBookName}: ${serviceUnavailableReason || "No pages were translated"}`);
@@ -5145,7 +5207,7 @@ exports.translateTextSnippet = async (req, res) => {
       const errText = await response.text();
       return res.status(response.status).json({
         success: false,
-        message: `Translation service error: ${errText.slice(0, 200)}`
+        message: "Unable to translate right now. Please try again."
       });
     }
 
@@ -5171,7 +5233,7 @@ exports.translateTextSnippet = async (req, res) => {
     if (err?.message === "fetch failed" || causeCode === "ECONNREFUSED" || causeCode === "ECONNRESET") {
       return res.status(503).json({
         success: false,
-        message: "Translation service is unavailable or still warming up. Ensure the translation service is running and try again."
+        message: "AI Translator is getting ready. Please wait a moment and try again."
       });
     }
     return res.status(500).json({ success: false, message: err.message || "Failed to translate text" });

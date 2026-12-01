@@ -34,9 +34,12 @@ class Settings:
     PORT: int = int(os.getenv("PORT", "8010"))
     DEFAULT_BATCH_SIZE: int = int(os.getenv("DEFAULT_BATCH_SIZE", "16"))
     MAX_LENGTH: int = int(os.getenv("MAX_LENGTH", "256"))
-    # Adaptive beam search: higher beams on short headings/phrases for accuracy, lower on long body blocks for CPU speed
-    BEAM_SIZE: int = int(os.getenv("BEAM_SIZE", "2" if DEVICE == "cpu" else "4"))
-    HEADING_BEAM_SIZE: int = int(os.getenv("HEADING_BEAM_SIZE", "4"))
+    # Adaptive beam search: balanced accuracy & speed (override via env if needed)
+    BEAM_SIZE: int = int(os.getenv("BEAM_SIZE", "1" if DEVICE == "cpu" else "4"))
+    HEADING_BEAM_SIZE: int = int(os.getenv("HEADING_BEAM_SIZE", "2" if DEVICE == "cpu" else "4"))
+    MAX_CONCURRENT_INFERENCE: int = int(os.getenv("MAX_CONCURRENT_INFERENCE", "1"))
+    MAX_QUEUE_WAIT_SEC: float = float(os.getenv("MAX_QUEUE_WAIT_SEC", "120"))
+    CACHE_DB_PATH: str = os.getenv("TRANSLATION_CACHE_DB", "/tmp/indictrans_cache.sqlite3")
     HF_TOKEN = os.getenv("HF_TOKEN") or None
 
 settings = Settings()

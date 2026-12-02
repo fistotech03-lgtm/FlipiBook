@@ -9,6 +9,7 @@ router.post('/internal/book-published', notificationController.createBookPublish
 router.post('/internal/new-follower', notificationController.createNewFollowerNotification);
 router.post('/internal/book-review', notificationController.createBookReviewNotification);
 router.post('/internal/lead-submitted', notificationController.createLeadSubmittedNotification);
+router.post('/internal/forum-reply', notificationController.createForumReplyNotification);
 
 // User-facing notification endpoints (authenticated via JWT cookie/header)
 router.get('/', requireAuth, notificationController.getNotifications);

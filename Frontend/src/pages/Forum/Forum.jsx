@@ -1,5 +1,5 @@
 // Frontend/src/pages/Forum/Forum.jsx
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { 
   Plus, 
   Inbox, 
@@ -21,6 +21,7 @@ import PostCard from './PostCard';
 import CreatePostModal from './CreatePostModal';
 import PostDetailView from './PostDetailView';
 import CustomDropdown from '../../components/CustomDropdown';
+import CustomScrollbar from '../../components/CustomScrollbar';
 import Footer from '../Footer';
 import { useForum } from './hooks';
 import { FORUM_MODULES } from './data/forumData';
@@ -58,6 +59,22 @@ export default function Forum() {
     handleAddComment,
     handleDeletePost
   } = useForum();
+
+  const sidebarRef = useRef(null);
+  const [sidebarHeight, setSidebarHeight] = useState(null);
+
+  useEffect(() => {
+    const el = sidebarRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const updateHeight = () => {
+      const h = el.getBoundingClientRect().height;
+      if (h > 0) setSidebarHeight(Math.round(h));
+    };
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // Sub-filter tabs inside feed (All | Suggestions | Questions)
   const [typeFilter, setTypeFilter] = useState('all'); // 'all' | 'suggestions' | 'questions'
@@ -252,9 +269,12 @@ export default function Forum() {
       </section>
 
       {/* 5. Main Body: Sidebar + Posts Feed Area */}
-      <main className="w-full px-4 md:px-[4.5vw] pb-8 md:pb-[2vw] flex-1 flex flex-col md:flex-row gap-6 md:gap-[1.5vw] items-start">
+      <main
+        className="w-full px-4 md:px-[4.5vw] pb-8 md:pb-[2vw] flex-1 flex flex-col md:flex-row gap-6 md:gap-[1.5vw] items-start"
+        style={sidebarHeight ? { '--forum-sidebar-h': `${sidebarHeight}px` } : undefined}
+      >
         {/* Left Sidebar */}
-        <div className="hidden md:block flex-shrink-0">
+        <div ref={sidebarRef} className="hidden md:block flex-shrink-0">
           <ForumSidebar
             selectedModuleId={selectedModuleId}
             onSelectModule={onSelectModuleFromSidebar}
@@ -305,7 +325,7 @@ export default function Forum() {
 
         {/* Post Detail View Modal / In-place Display */}
         {activePost ? (
-          <div className="flex-1 w-full bg-white rounded-2xl md:rounded-[1vw] border border-stone-200 p-4 md:p-[1.5vw] shadow-2xs">
+          <div className="flex-1 w-full min-w-0 bg-white rounded-2xl md:rounded-[1vw] border border-stone-200 p-4 md:p-[1.5vw] shadow-2xs flex flex-col md:h-[var(--forum-sidebar-h)]">
             <PostDetailView
               post={activePost}
               allPosts={posts}
@@ -318,9 +338,9 @@ export default function Forum() {
             />
           </div>
         ) : (
-          <div className="flex-1 w-full min-w-0 bg-[#F3F3F3] rounded-2xl md:rounded-[1vw] p-4 md:p-[1.25vw] space-y-4 md:space-y-[1vw]">
+          <div className="flex-1 w-full min-w-0 bg-[#F3F3F3] rounded-2xl md:rounded-[1vw] p-4 md:p-[1.25vw] flex flex-col gap-4 md:gap-[1vw] md:h-[var(--forum-sidebar-h)]">
             {/* Filter Pills & Sort Row */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-[0.8vw] pb-1 md:pb-[0.2vw]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-[0.8vw] pb-1 md:pb-[0.2vw] shrink-0">
               {/* Category Pills: All Discussions | Suggestions | Questions */}
               <div className="inline-flex items-center gap-1 md:gap-[0.25vw] bg-white rounded-full p-1 md:p-[0.25vw] shadow-[0_2px_8px_rgba(0,0,0,0.05)] border border-stone-100 overflow-x-auto no-scrollbar self-start">
                 <button
@@ -408,14 +428,14 @@ export default function Forum() {
             </div>
 
             {/* Discussions List */}
-            <div className="space-y-3.5 md:space-y-[0.85vw]">
+            <CustomScrollbar width="5px" className="flex-1 min-h-0 md:pr-1 space-y-3.5 md:space-y-[0.85vw]">
               {isLoading ? (
-                <div className="py-20 md:py-[5vw] text-center text-stone-500 bg-white rounded-2xl md:rounded-[0.9vw] border border-stone-200/80">
+                <div className="py-20 md:py-[5vw] md:h-full flex flex-col items-center justify-center text-center text-stone-500 bg-white rounded-2xl md:rounded-[0.9vw] border border-stone-200/80">
                   <Loader2 className="w-6 h-6 md:w-[1.6vw] md:h-[1.6vw] animate-spin text-[#ec5137] mx-auto mb-3 md:mb-[0.7vw]" />
                   <p className="text-xs md:text-[0.8vw] font-semibold text-stone-700">Loading discussions...</p>
                 </div>
               ) : loadError ? (
-                <div className="py-12 md:py-[3vw] text-center bg-white rounded-2xl md:rounded-[0.9vw] border border-red-100 p-6 md:p-[1.5vw]">
+                <div className="py-12 md:py-[3vw] md:h-full flex flex-col items-center justify-center text-center bg-white rounded-2xl md:rounded-[0.9vw] border border-red-100 p-6 md:p-[1.5vw]">
                   <div className="w-10 h-10 md:w-[2.5vw] md:h-[2.5vw] rounded-xl md:rounded-[0.65vw] bg-red-50 text-red-600 flex items-center justify-center mx-auto mb-2 md:mb-[0.5vw]">
                     <AlertCircle className="w-5 h-5 md:w-[1.25vw] md:h-[1.25vw]" />
                   </div>
@@ -437,7 +457,7 @@ export default function Forum() {
                   />
                 ))
               ) : (
-                <div className="py-16 md:py-[4vw] text-center text-stone-500 bg-white rounded-2xl md:rounded-[0.9vw] border border-stone-200/80 p-8 md:p-[2vw]">
+                <div className="py-16 md:py-[4vw] md:h-full flex flex-col items-center justify-center text-center text-stone-500 bg-white rounded-2xl md:rounded-[0.9vw] border border-stone-200/80 p-8 md:p-[2vw]">
                   <div className="w-12 h-12 md:w-[3vw] md:h-[3vw] rounded-xl md:rounded-[0.7vw] bg-orange-50 text-[#ec5137] flex items-center justify-center mx-auto mb-3 md:mb-[0.75vw] border border-orange-100">
                     <Inbox className="w-5 h-5 md:w-[1.35vw] md:h-[1.35vw]" />
                   </div>
@@ -457,11 +477,11 @@ export default function Forum() {
                   </button>
                 </div>
               )}
-            </div>
+            </CustomScrollbar>
 
             {/* Pagination Controls */}
             {!isLoading && !loadError && totalPages > 1 && (
-              <div className="flex items-center justify-end pt-5 md:pt-[1.2vw] pb-2 md:pb-[0.4vw]">
+              <div className="flex items-center justify-end pt-3 md:pt-[0.6vw] pb-1 shrink-0">
                 <div className="inline-flex items-center gap-1.5 md:gap-[0.4vw] bg-transparent">
                   {Array.from({ length: totalPages }).map((_, idx) => {
                     const pageNum = idx + 1;

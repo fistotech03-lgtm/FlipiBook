@@ -1,5 +1,6 @@
 const ForumPost = require('../../../../shared/models/ForumPost');
 const { FORUM_MODULES } = require('../constants/forumConstants');
+const { notifyForumReply } = require('../utils/forumNotificationHelper');
 const crypto = require('crypto');
 const nanoid = (n = 8) => crypto.randomBytes(Math.ceil(n/2)).toString('hex').slice(0, n);
 const mongoose = require('mongoose');
@@ -16,6 +17,36 @@ const isUserAdmin = async (email) => {
   } catch (err) {
     console.error('[isUserAdmin Error]:', err);
     return false;
+  }
+};
+
+// Helper to notify admin users (non-blocking) when a post is created or author replies
+const notifyAdminsOnForumActivity = async ({ actorEmail, actorName, postId, postTitle, messagePreview }) => {
+  try {
+    const admins = await User.find({ $or: [{ role: 'admin' }, { isAdmin: true }] })
+      .select('emailId email')
+      .limit(10)
+      .lean();
+    const adminEmails = Array.from(
+      new Set(
+        admins
+          .map((a) => String(a.emailId || a.email || '').trim().toLowerCase())
+          .filter((e) => e && e !== String(actorEmail || '').trim().toLowerCase())
+      )
+    );
+    for (const recipientEmail of adminEmails) {
+      notifyForumReply({
+        recipientEmail,
+        actorEmail,
+        actorName,
+        postId,
+        postTitle,
+        messagePreview,
+        senderRole: 'author'
+      });
+    }
+  } catch (err) {
+    console.warn('[notifyAdminsOnForumActivity Error]:', err.message);
   }
 };
 
@@ -196,6 +227,14 @@ const createForumPost = async (req, res) => {
 
     const savedPost = await newPost.save();
 
+    notifyAdminsOnForumActivity({
+      actorEmail: authorData.email,
+      actorName: authorData.name,
+      postId: savedPost.id,
+      postTitle: savedPost.title,
+      messagePreview: savedPost.description
+    });
+
     res.status(201).json({
       success: true,
       message: postType === 'suggestion' 
@@ -264,10 +303,15 @@ const toggleSameQuestion = async (req, res) => {
 const addUserComment = async (req, res) => {
   try {
     const { id } = req.params;
-    const { content, author, isAuthorFollowUp = false } = req.body;
+    const { content, author } = req.body;
 
-    if (!content || !content.trim()) {
-      return res.status(400).json({ success: false, message: 'Comment content cannot be empty' });
+    if (!content || !String(content).trim()) {
+      return res.status(400).json({ success: false, message: 'Reply content cannot be empty' });
+    }
+
+    const callerEmail = String(req.user?.emailId || req.user?.email || '').trim().toLowerCase();
+    if (!callerEmail) {
+      return res.status(401).json({ success: false, message: 'Authentication required to reply' });
     }
 
     const post = await ForumPost.findOne({ id });
@@ -275,35 +319,77 @@ const addUserComment = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Post not found' });
     }
 
+    if (post.isLocked) {
+      return res.status(403).json({ success: false, message: 'This discussion is locked' });
+    }
+
+    const postAuthorEmail = String(post.author?.email || '').trim().toLowerCase();
+    const isOwner = Boolean(postAuthorEmail && callerEmail === postAuthorEmail);
+    const callerIsAdmin = await isUserAdmin(callerEmail);
+
+    if (!isOwner && !callerIsAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the post author or an admin can reply to this post.'
+      });
+    }
+
+    const senderRole = callerIsAdmin ? 'admin' : 'author';
+    const displayName = author?.name || (callerIsAdmin ? 'Flipibook Support' : post.author?.name) || 'User';
     const authorData = {
-      name: author?.name || 'Community Member',
-      email: author?.email || 'user@example.com',
-      initials: author?.initials || (author?.name ? author.name.slice(0, 2).toUpperCase() : 'U'),
-      avatarColor: author?.avatarColor || '#ec5137',
-      role: author?.role || 'User',
-      isAdmin: Boolean(author?.isAdmin)
+      name: displayName,
+      email: callerEmail,
+      initials: author?.initials || displayName.slice(0, 2).toUpperCase(),
+      avatarColor: callerIsAdmin ? '#2563eb' : (author?.avatarColor || post.author?.avatarColor || '#ec5137'),
+      role: callerIsAdmin ? 'Official Reply' : 'Author',
+      isAdmin: callerIsAdmin
     };
 
-    const newComment = {
-      id: `c-${nanoid(8)}`,
+    const trimmedContent = String(content).trim();
+    const newMessage = {
+      id: `msg-${nanoid(8)}`,
+      senderRole,
       author: authorData,
-      content: content.trim(),
-      createdAt: new Date(),
-      isAuthorFollowUp
+      content: trimmedContent,
+      createdAt: new Date()
     };
 
-    post.comments.push(newComment);
+    post.messages = Array.isArray(post.messages) ? post.messages : [];
+    post.messages.push(newMessage);
+    post.status = callerIsAdmin ? 'answered' : 'awaiting_admin';
     await post.save();
+
+    if (callerIsAdmin && postAuthorEmail) {
+      notifyForumReply({
+        recipientEmail: postAuthorEmail,
+        actorEmail: callerEmail,
+        actorName: displayName,
+        postId: post.id,
+        postTitle: post.title,
+        messagePreview: trimmedContent,
+        senderRole: 'admin'
+      });
+    } else if (!callerIsAdmin) {
+      notifyAdminsOnForumActivity({
+        actorEmail: callerEmail,
+        actorName: displayName,
+        postId: post.id,
+        postTitle: post.title,
+        messagePreview: trimmedContent
+      });
+    }
 
     res.status(201).json({
       success: true,
-      message: 'Comment added successfully',
-      comment: newComment,
-      comments: post.comments
+      message: 'Reply added successfully',
+      comment: newMessage,
+      messages: post.messages,
+      comments: post.comments,
+      post
     });
   } catch (error) {
     console.error('[ForumController - addUserComment] Error:', error);
-    res.status(500).json({ success: false, message: 'Failed to add comment', error: error.message });
+    res.status(500).json({ success: false, message: 'Failed to add reply', error: error.message });
   }
 };
 
@@ -315,8 +401,13 @@ const addAuthorFollowUp = async (req, res) => {
     const { id } = req.params;
     const { question, author } = req.body;
 
-    if (!question || !question.trim()) {
+    if (!question || !String(question).trim()) {
       return res.status(400).json({ success: false, message: 'Follow-up question cannot be empty' });
+    }
+
+    const callerEmail = String(req.user?.emailId || req.user?.email || '').trim().toLowerCase();
+    if (!callerEmail) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
     }
 
     const post = await ForumPost.findOne({ id });
@@ -324,30 +415,59 @@ const addAuthorFollowUp = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Post not found' });
     }
 
+    if (post.isLocked) {
+      return res.status(403).json({ success: false, message: 'This discussion is locked' });
+    }
+
+    const postAuthorEmail = String(post.author?.email || '').trim().toLowerCase();
+    const isOwner = Boolean(postAuthorEmail && callerEmail === postAuthorEmail);
+    const callerIsAdmin = await isUserAdmin(callerEmail);
+    if (!isOwner && !callerIsAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the post author or an admin can reply to this post.'
+      });
+    }
+
+    const trimmedQuestion = String(question).trim();
+    const displayName = author?.name || post.author?.name || 'Author';
     const authorData = {
-      name: author?.name || post.author?.name || 'Author',
-      email: author?.email || post.author?.email || 'author@flipibook.com',
-      initials: author?.initials || post.author?.initials || 'AU',
+      name: displayName,
+      email: callerEmail,
+      initials: author?.initials || post.author?.initials || displayName.slice(0, 2).toUpperCase(),
       avatarColor: author?.avatarColor || post.author?.avatarColor || '#ec5137',
-      role: author?.role || 'Author'
+      role: callerIsAdmin ? 'Official Reply' : 'Author',
+      isAdmin: callerIsAdmin
     };
 
+    const now = new Date();
     const newFollowUp = {
       id: `fu-${nanoid(8)}`,
       author: authorData,
-      question: question.trim(),
-      createdAt: new Date(),
+      question: trimmedQuestion,
+      createdAt: now,
       adminReply: null
     };
 
     post.authorFollowUps.push(newFollowUp);
+    post.messages = Array.isArray(post.messages) ? post.messages : [];
+    post.messages.push({
+      id: newFollowUp.id,
+      senderRole: callerIsAdmin ? 'admin' : 'author',
+      author: authorData,
+      content: trimmedQuestion,
+      createdAt: now
+    });
+    post.status = callerIsAdmin ? 'answered' : 'awaiting_admin';
     await post.save();
 
     res.status(201).json({
       success: true,
       message: 'Follow-up question submitted',
       followUp: newFollowUp,
-      authorFollowUps: post.authorFollowUps
+      authorFollowUps: post.authorFollowUps,
+      messages: post.messages,
+      post
     });
   } catch (error) {
     console.error('[ForumController - addAuthorFollowUp] Error:', error);

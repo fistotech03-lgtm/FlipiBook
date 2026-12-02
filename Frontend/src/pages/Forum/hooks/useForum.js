@@ -92,7 +92,24 @@ export function useForum() {
         if (isMounted) setIsLoadingDetail(false);
       });
 
-    return () => { isMounted = false; };
+    const refreshPost = () => {
+      if (document.visibilityState !== 'visible') return;
+      fetchPostById(selectedPostId, currentUserId)
+        .then(fetchedPost => {
+          if (isMounted && fetchedPost) {
+            setActivePost(fetchedPost);
+            setPosts(prev => prev.map(p => p.id === fetchedPost.id ? fetchedPost : p));
+          }
+        })
+        .catch(() => {});
+    };
+
+    const pollInterval = setInterval(refreshPost, 3000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(pollInterval);
+    };
   }, [selectedPostId, currentUserId]);
 
   // Check URL query on initial mount (for direct link sharing)
@@ -173,29 +190,43 @@ export function useForum() {
     }
   };
 
-  const handleAddComment = async (postId, content) => {
+  const handleAddComment = async (postId, commentPayload) => {
     try {
-      const res = await addCommentApi(postId, {
-        content,
-        author: {
-          name: currentUser?.name || 'User',
+      const normalizedContent =
+        typeof commentPayload === 'string'
+          ? commentPayload
+          : commentPayload?.content || '';
+      const normalizedAuthor =
+        (typeof commentPayload === 'object' && commentPayload?.author) || {
+          name: currentUser?.name || currentUser?.email?.split('@')[0] || 'User',
           email: currentUserId,
           avatarColor: currentUser?.avatarBgColor || '#ec5137'
-        }
+        };
+
+      const res = await addCommentApi(postId, {
+        content: normalizedContent,
+        author: normalizedAuthor
       });
-      if (res && res.post) {
-        setPosts(prev => prev.map(p => p.id === postId ? res.post : p));
+
+      if (res) {
+        const updatePost = (p) => {
+          if (p.id !== postId) return p;
+          if (res.post) return res.post;
+          if (Array.isArray(res.comments)) return { ...p, comments: res.comments };
+          if (res.comment) return { ...p, comments: [...(p.comments || []), res.comment] };
+          return p;
+        };
+        setPosts(prev => prev.map(updatePost));
         if (activePost && activePost.id === postId) {
-          setActivePost(res.post);
-        }
-        if (toast?.showToast) {
-          toast.showToast('Comment added!', 'success');
+          setActivePost(prev => (prev ? updatePost(prev) : prev));
         }
       }
+      return res;
     } catch (err) {
       if (toast?.showToast) {
         toast.showToast(err.message || 'Failed to add comment', 'error');
       }
+      throw err;
     }
   };
 

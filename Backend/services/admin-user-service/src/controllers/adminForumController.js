@@ -109,16 +109,45 @@ const replyToDiscussion = async (req, res) => {
       isAdmin: true
     };
 
+    const trimmedContent = content.trim();
+    const replyTimestamp = new Date();
     post.adminReply = {
       id: `admin-rep-${nanoid(8)}`,
       author: adminAuthor,
-      content: content.trim(),
-      createdAt: new Date(),
-      updatedAt: new Date()
+      content: trimmedContent,
+      createdAt: replyTimestamp,
+      updatedAt: replyTimestamp
     };
+
+    post.messages = Array.isArray(post.messages) ? post.messages : [];
+    post.messages.push({
+      id: post.adminReply.id,
+      senderRole: 'admin',
+      author: adminAuthor,
+      content: trimmedContent,
+      createdAt: replyTimestamp
+    });
 
     post.status = status;
     await post.save();
+
+    const notifUrl = process.env.NOTIFICATION_SERVICE_URL || 'http://127.0.0.1:5010';
+    if (post.author?.email) {
+      fetch(`${notifUrl}/api/notifications/internal/forum-reply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recipientEmail: post.author.email,
+          actorEmail: adminAuthor.email,
+          actorName: adminAuthor.name,
+          postId: post.id,
+          postTitle: post.title,
+          messagePreview: trimmedContent,
+          senderRole: 'admin'
+        }),
+        signal: AbortSignal.timeout(3000)
+      }).catch((e) => console.warn('[AdminForum] Notify error:', e.message));
+    }
 
     res.json({
       success: true,
@@ -183,7 +212,12 @@ const toggleDiscussionFlags = async (req, res) => {
 
     const updateFields = {};
     if (typeof isPinned === 'boolean') updateFields.isPinned = isPinned;
-    if (typeof isLocked === 'boolean') updateFields.isLocked = isLocked;
+    if (typeof isLocked === 'boolean') {
+      updateFields.isLocked = isLocked;
+      if (isLocked) {
+        updateFields.status = 'answered';
+      }
+    }
 
     const post = await ForumPost.findOneAndUpdate(
       { id },

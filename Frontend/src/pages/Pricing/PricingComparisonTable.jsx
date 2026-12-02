@@ -33,8 +33,8 @@ const PricingComparisonTable = ({
       colIdx === 0
         ? 'text-gray-600'
         : colIdx === totalCols - 1
-        ? 'font-semibold text-gray-900'
-        : 'font-medium text-gray-800';
+          ? 'font-semibold text-gray-900'
+          : 'font-medium text-gray-800';
     return <span className={textTone}>{val}</span>;
   };
 
@@ -55,57 +55,48 @@ const PricingComparisonTable = ({
 
   return (
     <section className="py-[3vw] px-[3vw] max-w-[92vw] mx-auto">
-      {/* Section Header */}
-      <div className="text-center mb-[1.8vw]">
-        <h2 className="text-[1.5vw] font-bold text-gray-800 tracking-tight leading-tight">
-          Compare Plans &amp; <span className="text-[#ec5137]">Features</span>
-        </h2>
-        <p className="text-gray-500 mt-[0.25vw] text-[0.78vw] font-normal max-w-[40vw] mx-auto">
-          Explore what each plan includes and find the one that fits your publication needs.
-        </p>
+      {/* Sticky Section Header + Table Header */}
+      <div className="sticky top-0 z-30 bg-white pt-[1vw]">
+        <div className="text-center pb-[1.4vw]">
+          <h2 className="text-[1.5vw] font-bold text-gray-800 tracking-tight leading-tight">
+            Compare Plans &amp; <span className="text-[#ec5137]">Features</span>
+          </h2>
+          <p className="text-gray-500 mt-[0.25vw] text-[0.78vw] font-normal max-w-[40vw] mx-auto">
+            Explore what each plan includes and find the one that fits your publication needs.
+          </p>
+        </div>
+
+        {/* Sticky Table Header Bar */}
+        <div className="rounded-t-[0.8vw] border border-b-0 border-gray-200 overflow-clip bg-[#333333] border-b border-[#222222] flex w-full divide-x divide-[#444444]">
+          <div className="w-[32%] shrink-0 bg-[#333333] text-white font-bold py-[1.1vw] px-[1.5vw] text-[1vw] flex items-center">
+            Features
+          </div>
+          {plans.map((plan) => {
+            const isSelected = selectedCol === plan.planId;
+
+            return (
+              <div
+                key={plan.planId}
+                onClick={() => setSelectedCol(plan.planId)}
+                className={`w-[17%] shrink-0 text-center py-[1.1vw] px-[1.2vw] cursor-pointer select-none transition-colors duration-200 flex items-center justify-center ${isSelected ? 'bg-[#444444] text-white' : 'bg-[#333333] text-white hover:bg-[#3d3d3d]'
+                  }`}
+              >
+                <div className="font-bold text-[0.98vw] text-white">{plan.name}</div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Comparison Table Container */}
-      <div className="rounded-[0.8vw] border border-gray-200 shadow-sm bg-white overflow-hidden">
-        <table className="w-full text-left border-collapse">
-          {/* Table Header */}
-          <thead>
-            <tr className="bg-[#333333] border-b border-[#222222] divide-x divide-[#444444]">
-              <th className="w-[32%] bg-[#333333] text-white font-bold py-[1.1vw] px-[1.5vw] text-[1vw]">
-                Features
-              </th>
-              {plans.map((plan) => {
-                const isSelected = selectedCol === plan.planId;
-                const isFree = Number(plan.price) === 0 || plan.billingCycle === 'free';
-                const pricing = plan.pricing || {};
-                const symbol = pricing.currencySymbol || '₹';
-                const monthlyPrice = Number(pricing.monthlyPrice ?? plan.price ?? 0);
-                const annualMonthlyPrice = Number(pricing.annualMonthlyPrice ?? monthlyPrice);
-                const priceLabel = isFree
-                  ? 'Free'
-                  : `${symbol}${formatInr(isAnnual ? annualMonthlyPrice : monthlyPrice)} /mo`;
-
-                return (
-                  <th
-                    key={plan.planId}
-                    onClick={() => setSelectedCol(plan.planId)}
-                    className={`w-[17%] text-center py-[1.1vw] px-[1.2vw] cursor-pointer select-none transition-colors duration-200 ${
-                      isSelected ? 'bg-[#444444] text-white' : 'bg-[#333333] text-white hover:bg-[#3d3d3d]'
-                    }`}
-                  >
-                    <div className="font-bold text-[0.98vw] text-white">{plan.name}</div>
-                    <div
-                      className={`text-[0.76vw] font-normal mt-[0.1vw] ${
-                        isSelected ? 'text-gray-200' : 'text-gray-400'
-                      }`}
-                    >
-                      {priceLabel}
-                    </div>
-                  </th>
-                );
-              })}
-            </tr>
-          </thead>
+      {/* Comparison Table Body Container */}
+      <div className="rounded-b-[0.8vw] border border-t-0 border-gray-200 shadow-sm bg-white overflow-clip">
+        <table className="w-full table-fixed text-left border-collapse">
+          <colgroup>
+            <col className="w-[32%]" />
+            {plans.map((plan) => (
+              <col key={plan.planId} className="w-[17%]" />
+            ))}
+          </colgroup>
 
           {/* Table Body */}
           <tbody className="divide-y divide-gray-100 text-[0.86vw] text-gray-600 font-normal">

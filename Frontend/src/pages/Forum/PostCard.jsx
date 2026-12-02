@@ -29,27 +29,28 @@ export default function PostCard({
   const authorInitials = author?.initials || (authorName ? authorName.slice(0, 2).toUpperCase() : 'PS');
   const isSuggestion = (group ? group.postType : primaryPost.postType) === 'suggestion';
 
-  // Count all replies across the user's questions in this card
-  let totalComments = 0;
-  postsList.forEach(p => {
-    if (p.adminReply && p.adminReply.content) totalComments += 1;
-    if (Array.isArray(p.authorFollowUps)) {
-      p.authorFollowUps.forEach(fu => {
-        if (fu.adminReply && fu.adminReply.content) totalComments += 1;
+  // Collect replies chronologically (including continuous messages[]) and show the latest one by default
+  const replyMap = new Map();
+  postsList.forEach((postItem) => {
+    if (Array.isArray(postItem.messages)) {
+      postItem.messages.forEach((m, idx) => {
+        const key = m.id || `msg-${idx}`;
+        const isAdm = m.senderRole === 'admin' || m.author?.isAdmin;
+        const name = m.author?.name || (isAdm ? 'FlipBook Admin' : 'User');
+        replyMap.set(key, {
+          id: key,
+          author: name,
+          initials: m.author?.initials || name.slice(0, 2).toUpperCase(),
+          content: m.content,
+          createdAt: m.createdAt,
+          isAdmin: isAdm
+        });
       });
     }
-    if (Array.isArray(p.comments)) totalComments += p.comments.length;
-  });
-
-  const viewsCount = primaryPost.viewsCount || 12400;
-  const formattedViews = viewsCount >= 1000 ? `${(viewsCount / 1000).toFixed(1)} K` : viewsCount;
-
-  // Collect replies
-  const replies = [];
-  postsList.forEach((postItem) => {
-    if (postItem.adminReply && postItem.adminReply.content) {
-      replies.push({
-        id: postItem.adminReply.id || 'admin-main',
+    if (postItem.adminReply && postItem.adminReply.content && !replyMap.has(postItem.adminReply.id || 'admin-main')) {
+      const key = postItem.adminReply.id || 'admin-main';
+      replyMap.set(key, {
+        id: key,
         author: postItem.adminReply.author?.name || 'FlipBook Admin',
         initials: 'FL',
         content: postItem.adminReply.content,
@@ -59,9 +60,10 @@ export default function PostCard({
     }
     if (Array.isArray(postItem.authorFollowUps)) {
       postItem.authorFollowUps.forEach((fu, idx) => {
-        if (fu.adminReply && fu.adminReply.content) {
-          replies.push({
-            id: fu.adminReply.id || `fu-${idx}`,
+        if (fu.adminReply && fu.adminReply.content && !replyMap.has(fu.adminReply.id || `fu-${idx}`)) {
+          const key = fu.adminReply.id || `fu-${idx}`;
+          replyMap.set(key, {
+            id: key,
             author: fu.adminReply.author?.name || 'FlipBook Support',
             initials: 'FL',
             content: fu.adminReply.content,
@@ -72,21 +74,33 @@ export default function PostCard({
       });
     }
     if (Array.isArray(postItem.comments)) {
-      postItem.comments.forEach((c) => {
-        replies.push({
-          id: c.id,
-          author: c.author?.name || 'User',
-          initials: (c.author?.name || 'US').slice(0, 2).toUpperCase(),
-          content: c.content,
-          createdAt: c.createdAt,
-          isAdmin: false
-        });
+      postItem.comments.forEach((c, idx) => {
+        const key = c.id || `c-${idx}`;
+        if (!replyMap.has(key)) {
+          const name = c.author?.name || 'User';
+          replyMap.set(key, {
+            id: key,
+            author: name,
+            initials: name.slice(0, 2).toUpperCase(),
+            content: c.content,
+            createdAt: c.createdAt,
+            isAdmin: Boolean(c.author?.isAdmin)
+          });
+        }
       });
     }
   });
 
+  const replies = Array.from(replyMap.values()).sort(
+    (a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
+  );
+  const totalComments = replies.length;
+
   const hasReplies = replies.length > 0;
-  const visibleReplies = isExpanded ? replies : replies.slice(0, 1);
+  const visibleReplies = isExpanded ? replies : replies.slice(-1);
+
+  const viewsCount = primaryPost.viewsCount || 0;
+  const formattedViews = viewsCount >= 1000 ? `${(viewsCount / 1000).toFixed(1)} K` : viewsCount;
 
   return (
     <article className="bg-white border border-stone-200/80 rounded-2xl md:rounded-[0.9vw] p-4 md:p-[1.15vw] transition-all hover:shadow-xs space-y-3.5 md:space-y-[0.85vw]">

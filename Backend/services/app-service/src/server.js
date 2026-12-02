@@ -9,6 +9,7 @@ const connectDB = require('./config/db');
 const userRoutes = require('./routes/userRoutes');
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', true);
 const PORT = process.env.APP_SERVICE_PORT || process.env.APP_PORT || process.env.PORT || 5008;
 
@@ -51,24 +52,11 @@ app.get('/health', (req, res) => {
   res.status(200).json({ status: 'UP', service: 'user-service', port: PORT });
 });
 
-const forumRoutes = require('./routes/forumRoutes');
-const forumAdminRoutes = require('./routes/forumAdminRoutes');
-const ticketRoutes = require('./routes/ticketRoutes');
 const profileRoutes = require('./routes/profileRoutes');
 
 // Profile Routes
 app.use('/api/profile', profileRoutes);
 app.use('/profile', profileRoutes);
-
-// Support Ticket Routes
-app.use('/api/tickets', ticketRoutes);
-app.use('/tickets', ticketRoutes);
-
-// Forum Routes
-app.use('/api/forum', forumRoutes);
-app.use('/forum', forumRoutes);
-app.use('/api/admin/forum', forumAdminRoutes);
-app.use('/api/user/forum', forumRoutes);
 
 // User Routes
 app.use('/api/user', userRoutes);

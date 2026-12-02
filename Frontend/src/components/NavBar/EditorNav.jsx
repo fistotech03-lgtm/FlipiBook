@@ -790,12 +790,14 @@ const EditorNavbar = ({
         isMobileLayout={activeDevice === "Mobile"}
       />
       {/* Render Notification Drawer */}
-      <NotificationDrawer
-        isOpen={isNotificationOpen}
-        onOpen={() => setIsNotificationOpen(true)}
-        onClose={() => setIsNotificationOpen(false)}
-        onUnreadCountChange={setUnreadNotifCount}
-      />
+      {user && (
+        <NotificationDrawer
+          isOpen={isNotificationOpen}
+          onOpen={() => setIsNotificationOpen(true)}
+          onClose={() => setIsNotificationOpen(false)}
+          onUnreadCountChange={setUnreadNotifCount}
+        />
+      )}
     </>
   );
 };

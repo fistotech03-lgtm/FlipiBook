@@ -168,8 +168,15 @@ router.get('/published', async (req, res) => {
         (cs.InteractionThreedModel && Object.keys(cs.InteractionThreedModel).length > 0)
       );
 
+      const {
+        userObjectID: _uObjId,
+        userObjectId: _uObjId2,
+        folder_id: _fId,
+        ...publicBookFields
+      } = book;
+
       return {
-        ...book,
+        ...publicBookFields,
         userEmail: resolvedEmail || book.userEmail || '',
         Customized_Settings: cs,
         orientation: rawOrient,
@@ -478,9 +485,7 @@ router.get('/top-creators', async (req, res) => {
         country: p.country || '',
         totalBooks: publishedCountMap[emailKey] || 0,
         allBooksCount: totalCountMap[emailKey] || 0,
-        followers: followersArr,
         followersCount: followersArr.length,
-        following: p.following || [],
         isFollowing: currentEmail ? followersArr.some((f) => f && f.toLowerCase() === currentEmail) : false
       };
     });
@@ -503,10 +508,8 @@ router.get('/top-creators', async (req, res) => {
           state: '',
           country: '',
           totalBooks: publishedCountMap[emailKey] || 0,
-        allBooksCount: totalCountMap[emailKey] || 0,
-          followers: [],
+          allBooksCount: totalCountMap[emailKey] || 0,
           followersCount: 0,
-          following: [],
           isFollowing: false
         };
       } else if (!creatorMap[emailKey].name && u.name) {

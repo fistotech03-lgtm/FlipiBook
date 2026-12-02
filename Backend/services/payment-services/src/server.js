@@ -10,6 +10,7 @@ const paymentRoutes = require('./routes/paymentRoutes');
 const { expireOverdueSubscriptions } = require('../../../shared/utils/subscriptionState');
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', true);
 const PORT = process.env.PAYMENT_SERVICE_PORT || process.env.PAYMENT_PORT || process.env.PORT || 5007;
 

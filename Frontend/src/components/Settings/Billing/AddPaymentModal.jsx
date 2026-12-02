@@ -7,7 +7,7 @@ const AddPaymentModal = ({ isOpen, onClose, onSave, userName = 'Luffy' }) => {
   const [expiryDate, setExpiryDate] = useState('');
   const [cvv, setCvv] = useState('');
   const [cardholderName, setCardholderName] = useState(userName);
-  const [upiId, setUpiId] = useState('luffy@okaxis');
+  const [upiId, setUpiId] = useState('');
   const [setAsDefaultPayment, setSetAsDefaultPayment] = useState(true);
 
   if (!isOpen) return null;

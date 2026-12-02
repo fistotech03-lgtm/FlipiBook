@@ -2814,10 +2814,13 @@ exports.getBook = async (req, res) => {
         });
     }
 
-    let book = await Flipbook.findOne(filter);
+    let book = null;
+    if (userQuery) {
+      book = await Flipbook.findOne(filter);
+    }
     if (!book && v_id) {
-      // Public / shared fallback by v_id only
-      book = await Flipbook.findOne({ v_id });
+      // Only allow non-owner fallback for explicitly published public books
+      book = await Flipbook.findOne({ v_id, isPublished: true, visibility: 'public' });
     }
 
     if (!book) {
@@ -3210,9 +3213,10 @@ exports.updateSettings = async (req, res) => {
         .json({ success: false, message: "Missing v_id or bookName" });
     }
 
-    if (userQuery) {
-      Object.assign(query, userQuery);
+    if (!userQuery) {
+      return res.status(401).json({ success: false, message: "Authentication required" });
     }
+    Object.assign(query, userQuery);
 
     const book = await Flipbook.findOne(query);
     if (!book) {
@@ -3569,9 +3573,19 @@ exports.previewBook = async (req, res) => {
 
     firstPageHtml = cleanSvgMarkup(firstPageHtml);
 
+    const formattedBook = formatBook(book, null, null, folderMap, reverseFolderMap);
+    const {
+      userObjectID: _uObjId,
+      userObjectId: _uObjId2,
+      userEmail: _uEmail,
+      emailId: _eId,
+      folder_id: _fId,
+      ...safePreviewBook
+    } = formattedBook || {};
+
     res.status(200).json({
       success: true,
-      book: formatBook(book, null, null, folderMap, reverseFolderMap),
+      book: safePreviewBook,
       pages: (book.pages || []).slice().sort((a, b) => (Number(a.pageNumber) || 0) - (Number(b.pageNumber) || 0)),
       html: firstPageHtml,
     });

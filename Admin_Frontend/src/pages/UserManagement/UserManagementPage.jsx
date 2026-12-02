@@ -9,6 +9,7 @@ import {
 import { getUsers } from '../../services/adminApi';
 import { useAdmin } from '../../context/AdminContext';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
+import CustomScrollbar from '../../components/CustomScrollbar';
 
 export default function UserManagementPage() {
   const navigate = useNavigate();
@@ -333,22 +334,44 @@ export default function UserManagementPage() {
           </div>
         </div>
 
-        {/* Inner Table Frame (previous table UI with pagination) */}
+        {/* Inner Table Frame (fixed header outside CustomScrollbar) */}
         <div className="flex-1 min-h-0 border border-slate-200 rounded-[0.65vw] overflow-hidden flex flex-col">
-          <div className="flex-1 min-h-0 overflow-auto">
-            <table className="w-full text-left border-collapse text-[0.76vw]">
-              <thead className="sticky top-0 z-10 bg-slate-50">
-                <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
-                  <th className="py-[0.7vw] px-[1vw]">User ID</th>
-                  <th className="py-[0.7vw] px-[0.9vw]">User Name</th>
-                  <th className="py-[0.7vw] px-[0.9vw]">Display Name</th>
-                  <th className="py-[0.7vw] px-[0.9vw]">Account Type</th>
-                  <th className="py-[0.7vw] px-[0.9vw]">Plan</th>
-                  <th className="py-[0.7vw] px-[0.9vw]">Joined Date</th>
-                  <th className="py-[0.7vw] px-[0.9vw] text-center">Status</th>
-                  <th className="py-[0.7vw] px-[1vw] text-center">Action</th>
-                </tr>
-              </thead>
+          <table className="w-full table-fixed text-left border-collapse text-[0.76vw] shrink-0">
+            <colgroup>
+              <col className="w-[10%]" />
+              <col className="w-[15%]" />
+              <col className="w-[15%]" />
+              <col className="w-[12%]" />
+              <col className="w-[10%]" />
+              <col className="w-[13%]" />
+              <col className="w-[12%]" />
+              <col className="w-[13%]" />
+            </colgroup>
+            <thead className="bg-slate-50">
+              <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
+                <th className="py-[0.7vw] px-[1.5vw]">User ID</th>
+                <th className="py-[0.7vw] px-[1.2vw]">User Name</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Display Name</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Account Type</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Plan</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Joined Date</th>
+                <th className="py-[0.7vw] px-[1.2vw] text-center">Status</th>
+                <th className="py-[0.7vw] px-[1.5vw] text-center">Action</th>
+              </tr>
+            </thead>
+          </table>
+          <CustomScrollbar direction="vertical" className="flex-1 min-h-0">
+            <table className="w-full table-fixed text-left border-collapse text-[0.76vw]">
+              <colgroup>
+                <col className="w-[10%]" />
+                <col className="w-[15%]" />
+                <col className="w-[15%]" />
+                <col className="w-[12%]" />
+                <col className="w-[10%]" />
+                <col className="w-[13%]" />
+                <col className="w-[12%]" />
+                <col className="w-[13%]" />
+              </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
                 {loading ? (
                   <tr>
@@ -428,18 +451,18 @@ export default function UserManagementPage() {
                         </td>
 
                         {/* Action - View User */}
-                        <td className="py-[1.05vw] px-[1.5vw] text-center">
+                        <td className="py-[1.05vw] px-[1vw] text-center">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               navigate(`/users/${user._id || displayUserId}`);
                             }}
-                            className="inline-flex items-center gap-[0.35vw] px-[1.1vw] py-[0.42vw] rounded-[0.55vw] bg-[#fef2f2] text-[#ef4444] hover:bg-[#fee2e2] transition text-[0.72vw] font-medium cursor-pointer"
+                            className="inline-flex items-center gap-[0.35vw] px-[0.95vw] py-[0.42vw] rounded-[0.55vw] bg-[#fef2f2] text-[#ef4444] hover:bg-[#fee2e2] transition text-[0.72vw] font-medium whitespace-nowrap cursor-pointer"
                           >
                             <span>View User</span>
                             <svg
-                              className="w-[0.75vw] h-[0.75vw] text-[#ef4444] stroke-[2.2]"
+                              className="w-[0.75vw] h-[0.75vw] text-[#ef4444] stroke-[2.2] shrink-0"
                               viewBox="0 0 24 24"
                               fill="none"
                               stroke="currentColor"
@@ -457,7 +480,7 @@ export default function UserManagementPage() {
                 )}
               </tbody>
             </table>
-          </div>
+          </CustomScrollbar>
         </div>
 
         {/* Pagination Controls (matching TemplateManagementPage) */}

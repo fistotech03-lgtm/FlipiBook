@@ -13,9 +13,13 @@ const PreviewPage = () => {
   const [data, setData] = useState(null);
   const location = useLocation();
   const { user, isAuthenticated, isLoading } = useAuth();
+  const lastFetchedKeyRef = React.useRef(null);
 
   useEffect(() => {
     if (isLoading) return;
+    const fetchKey = `${location.search}::${user?.emailId || user?.email || ''}::${Boolean(isAuthenticated)}`;
+    if (lastFetchedKeyRef.current === fetchKey) return;
+    lastFetchedKeyRef.current = fetchKey;
 
     const loadData = async () => {
       const searchParams = new URLSearchParams(location.search);

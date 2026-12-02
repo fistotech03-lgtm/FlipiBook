@@ -620,7 +620,7 @@ export default function NotificationDrawer({
                 Notifications
               </h2>
               <p className="text-[clamp(11px,0.78vw,13px)] text-gray-400 font-normal mt-[0.3vh]">
-                Stay update with your activity
+                Stay updated with your activity
               </p>
             </div>
             <button

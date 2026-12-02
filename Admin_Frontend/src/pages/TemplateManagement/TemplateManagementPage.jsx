@@ -2,6 +2,7 @@ import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom';
 import { Upload, FolderUp, FileCode2, X, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
+import CustomScrollbar from '../../components/CustomScrollbar';
 import { useAdmin } from '../../context/AdminContext';
 import api from '../../services/apiClient';
 
@@ -223,36 +224,36 @@ export default function TemplateManagementPage() {
     return pages;
   }, [safeCurrentPage, totalPages]);
 
-  // Status Badge styling helper
+  // Status Badge styling helper (matching UserManagementPage)
   const renderStatusBadge = (status) => {
     switch (status) {
       case 'Published':
         return (
-          <span className="inline-block px-[0.9vw] py-[0.25vw] rounded-full text-[0.72vw] font-medium bg-[#f0fdf4] text-[#16a34a] border border-[#bbf7d0]/40">
+          <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#ecfdf5] text-[#10b981]">
             Published
           </span>
         );
       case 'Draft':
         return (
-          <span className="inline-block px-[0.9vw] py-[0.25vw] rounded-full text-[0.72vw] font-medium bg-[#f3f4f6] text-[#6b7280] border border-gray-200/60">
+          <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#f3f4f6] text-[#6b7280]">
             Draft
           </span>
         );
       case 'Review Pending':
         return (
-          <span className="inline-block px-[0.9vw] py-[0.25vw] rounded-full text-[0.72vw] font-medium bg-[#fffbeb] text-[#f59e0b] border border-[#fde68a]/50">
+          <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#fef3e6] text-[#f58e1e]">
             Review Pending
           </span>
         );
       case 'Awaking Publication':
         return (
-          <span className="inline-block px-[0.9vw] py-[0.25vw] rounded-full text-[0.72vw] font-medium bg-[#faf5ff] text-[#a855f7] border border-[#f3e8ff]">
+          <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#faf5ff] text-[#a855f7]">
             Awaking Publication
           </span>
         );
       default:
         return (
-          <span className="inline-block px-[0.9vw] py-[0.25vw] rounded-full text-[0.72vw] font-medium bg-gray-100 text-gray-600">
+          <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-gray-100 text-gray-600">
             {status}
           </span>
         );
@@ -463,23 +464,45 @@ export default function TemplateManagementPage() {
           </div>
         </div>
 
-        {/* Inner Table Frame (matching LeadFormAnalytics, screen-fitted scroll) */}
+        {/* Inner Table Frame (fixed header outside CustomScrollbar) */}
         <div className="flex-1 min-h-0 border border-slate-200 rounded-[0.65vw] overflow-hidden flex flex-col">
-          <div className="flex-1 min-h-0 overflow-auto">
-            <table className="w-full text-left border-collapse text-[0.76vw]">
-              <thead className="sticky top-0 z-10 bg-slate-50">
-                <tr className="bg-slate-50/95 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
-                  <th className="py-[0.7vw] px-[1vw] font-semibold">Template</th>
-                  <th className="py-[0.7vw] px-[0.9vw] font-semibold">Template Name</th>
-                  <th className="py-[0.7vw] px-[0.9vw] font-semibold">Template ID</th>
-                  <th className="py-[0.7vw] px-[0.9vw] font-semibold">Category</th>
-                  <th className="py-[0.7vw] px-[0.9vw] font-semibold">Created By</th>
-                  <th className="py-[0.7vw] px-[0.9vw] font-semibold">Submitted Date</th>
-                  <th className="py-[0.7vw] px-[0.9vw] text-center font-semibold">Status</th>
-                  <th className="py-[0.7vw] px-[1vw] text-right font-semibold">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-[0.76vw] text-slate-700">
+          <table className="w-full table-fixed text-left border-collapse text-[0.76vw] shrink-0">
+            <colgroup>
+              <col className="w-[8%]" />
+              <col className="w-[18%]" />
+              <col className="w-[14%]" />
+              <col className="w-[12%]" />
+              <col className="w-[10%]" />
+              <col className="w-[13%]" />
+              <col className="w-[11%]" />
+              <col className="w-[14%]" />
+            </colgroup>
+            <thead className="bg-slate-50">
+              <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
+                <th className="py-[0.7vw] px-[1.5vw]">Template</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Template Name</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Template ID</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Category</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Created By</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Submitted Date</th>
+                <th className="py-[0.7vw] px-[1.2vw] text-center">Status</th>
+                <th className="py-[0.7vw] px-[1vw] text-center">Action</th>
+              </tr>
+            </thead>
+          </table>
+          <CustomScrollbar direction="vertical" className="flex-1 min-h-0">
+            <table className="w-full table-fixed text-left border-collapse text-[0.76vw]">
+              <colgroup>
+                <col className="w-[8%]" />
+                <col className="w-[18%]" />
+                <col className="w-[14%]" />
+                <col className="w-[12%]" />
+                <col className="w-[10%]" />
+                <col className="w-[13%]" />
+                <col className="w-[11%]" />
+                <col className="w-[14%]" />
+              </colgroup>
+              <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
                 {loadingTemplates ? (
                   <tr>
                     <td colSpan={8} className="py-[3vw] text-center text-slate-500">
@@ -499,10 +522,15 @@ export default function TemplateManagementPage() {
                   paginatedTemplates.map((template) => (
                   <tr
                     key={template.id}
-                    className="hover:bg-slate-50/70 transition-colors duration-150"
+                    onClick={() =>
+                      navigate(`/templates/${template.templateId || template.id}`, {
+                        state: { template }
+                      })
+                    }
+                    className="group hover:bg-[#fafafa] transition-colors duration-150 cursor-pointer"
                   >
                     {/* Template Thumbnail */}
-                    <td className="py-[0.7vw] px-[1vw]">
+                    <td className="py-[1.05vw] px-[1.5vw]">
                       <div className="w-[3.2vw] h-[2.3vw] rounded-[0.35vw] bg-[#1e2330] overflow-hidden border border-slate-200/80 shadow-2xs flex items-center justify-center p-[0.15vw]">
                         <div className="w-full h-full flex gap-[1px] bg-gray-700 rounded-[1px] overflow-hidden">
                           <div className="w-1/2 h-full bg-[#181c24] flex flex-col justify-center items-center p-[0.2vw]">
@@ -519,53 +547,53 @@ export default function TemplateManagementPage() {
                     </td>
 
                     {/* Template Name */}
-                    <td className="py-[0.7vw] px-[0.9vw] font-medium text-slate-900">
+                    <td className="py-[1.05vw] px-[1.2vw] font-medium text-[#111827]">
                       {template.name}
                     </td>
 
                     {/* Template ID */}
-                    <td className="py-[0.7vw] px-[0.9vw] text-slate-500 font-normal">
+                    <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
                       {template.templateId}
                     </td>
 
                     {/* Category */}
-                    <td className="py-[0.7vw] px-[0.9vw] text-slate-600 font-normal">
+                    <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
                       {template.category}
                     </td>
 
                     {/* Created By */}
-                    <td className="py-[0.7vw] px-[0.9vw] text-slate-600 font-normal">
+                    <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
                       {template.createdBy}
                     </td>
 
                     {/* Submitted Date */}
-                    <td className="py-[0.7vw] px-[0.9vw] text-slate-500 font-normal">
+                    <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
                       {template.submittedDate}
                     </td>
 
                     {/* Status */}
-                    <td className="py-[0.7vw] px-[0.9vw] text-center">
+                    <td className="py-[1.05vw] px-[1.2vw] text-center">
                       {renderStatusBadge(template.status)}
                     </td>
 
                     {/* Action: View Details ↗ */}
-                    <td className="py-[0.7vw] px-[1vw] text-right">
+                    <td className="py-[1.05vw] px-[1vw] text-center">
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={(e) => {
+                          e.stopPropagation();
                           navigate(`/templates/${template.templateId || template.id}`, {
                             state: { template }
-                          })
-                        }
-                        className="inline-flex items-center gap-[0.25vw] text-[0.76vw] font-medium text-[#F05338] hover:text-[#d94127] hover:underline cursor-pointer transition select-none"
+                          });
+                        }}
+                        className="inline-flex items-center gap-[0.35vw] px-[0.95vw] py-[0.42vw] rounded-[0.55vw] bg-[#fef2f2] text-[#ef4444] hover:bg-[#fee2e2] transition text-[0.72vw] font-medium whitespace-nowrap cursor-pointer"
                       >
                         <span>View Details</span>
                         <svg
-                          className="w-[0.8vw] h-[0.8vw]"
+                          className="w-[0.75vw] h-[0.75vw] text-[#ef4444] stroke-[2.2] shrink-0"
                           viewBox="0 0 24 24"
                           fill="none"
                           stroke="currentColor"
-                          strokeWidth="2.2"
                           strokeLinecap="round"
                           strokeLinejoin="round"
                         >
@@ -579,7 +607,7 @@ export default function TemplateManagementPage() {
                 )}
               </tbody>
             </table>
-          </div>
+          </CustomScrollbar>
         </div>
 
         {/* Pagination Controls (matching LeadFormAnalytics) */}

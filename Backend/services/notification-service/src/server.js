@@ -12,6 +12,7 @@ const notificationRoutes = require('./routes/notificationRoutes');
 const { initSocket } = require('./socket/socketManager');
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', true);
 const PORT = process.env.NOTIFICATION_SERVICE_PORT || process.env.PORT || 5010;
 

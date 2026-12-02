@@ -327,8 +327,8 @@ const EditProfile = ({ user, setUser, onActionReady, onPreviewChange }) => {
 
   const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
 
-  // Only update from parent when user identifier changes or is reset, not on every re-render
-  const userKey = `${user?.emailId || user?.email || ''}-${user?.name || ''}`;
+  // Only update from parent when user identifier or persisted profile fields change, not on every re-render
+  const userKey = `${user?.emailId || user?.email || ''}-${user?.name || ''}-${user?.about || ''}-${user?.updatedAt || ''}`;
   const prevUserKeyRef = useRef(userKey);
 
   useEffect(() => {

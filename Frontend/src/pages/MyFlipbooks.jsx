@@ -176,10 +176,6 @@ export default function MyFlipbooks() {
         if (tab === 'favorites' || tab === 'faviourset') return 'favorites';
         if (tab === 'trash') return 'trash';
 
-        const saved = localStorage.getItem('last_active_folder');
-        if (saved === 'Favorites') return 'favorites';
-        if (saved === 'Trash') return 'trash';
-
         return 'books';
     }, [location.pathname, section, searchParams]);
 
@@ -190,6 +186,7 @@ export default function MyFlipbooks() {
         if (mode === 'favorites') return 'Favorites';
         if (mode === 'trash') return 'Trash';
         const saved = localStorage.getItem('last_active_folder');
+        if (saved === 'Favorites' || saved === 'Trash') return 'All Flipbook';
         if (saved === 'Recent Book') return 'Recent';
         if (saved === 'default' || saved === 'My_Flipbooks') return 'My Flipbooks';
         return saved || 'All Flipbook';
@@ -2436,6 +2433,8 @@ export default function MyFlipbooks() {
                     <FlipbooksEmptyState
                         activeFolder={activeFolder}
                         setIsCreateModalOpen={setIsCreateModalOpen}
+                        searchQuery={searchQuery}
+                        onClearSearch={() => setSearchQuery('')}
                     />
                 )}
                     </>

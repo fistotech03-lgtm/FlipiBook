@@ -11,6 +11,7 @@ const pageEditorRoutes = require('./routes/pageEditorRoutes');
 const templateRoutes = require('./routes/templateRoutes');
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', true);
 const PORT = process.env.PAGE_EDITOR_PORT || process.env.PORT || 5003;
 

@@ -1862,15 +1862,19 @@ const PageEditor = () => {
               });
 
               let shareData = res.data.share;
-              if (!shareData || !shareData.shareId) {
+              if ((!shareData || !shareData.shareId) && (user?.emailId || user?.email)) {
                 const newShareId = Math.random().toString(36).substring(2, 14);
                 shareData = { shareId: newShareId, access: "public" };
                 axios
-                  .post(`${backendUrl}/api/flipbook/update-settings`, {
-                    emailId: user?.emailId || user?.email,
-                    v_id: v_id,
-                    share: shareData,
-                  })
+                  .post(
+                    `${backendUrl}/api/flipbook/update-settings`,
+                    {
+                      emailId: user?.emailId || user?.email,
+                      v_id: v_id,
+                      share: shareData,
+                    },
+                    { withCredentials: true },
+                  )
                   .catch((err) =>
                     console.error(
                       "Frontend shareId auto-heal save failed:",
@@ -1892,6 +1896,13 @@ const PageEditor = () => {
             }
           } catch (err) {
             console.error("Failed to fetch flipbook:", err);
+            const status = err?.response?.status;
+            if (status === 401 || status === 403 || status === 404) {
+              toast?.error?.("You do not have access to this flipbook.");
+              setIsLoading(false);
+              navigate("/my-flipbooks", { replace: true });
+              return;
+            }
             // Fallback to IndexedDB offline cache if available
             try {
               const offlineCached = await getPageEditorState(activeVId);

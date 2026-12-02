@@ -1,5 +1,5 @@
 // Backend/services/user-service/src/controllers/ticketController.js
-const SupportTicket = require('../models/SupportTicket');
+const SupportTicket = require('../../../../shared/models/SupportTicket');
 const mongoose = require('mongoose');
 const {
   resolveUserFolder,

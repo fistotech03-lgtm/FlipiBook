@@ -97,22 +97,24 @@ export async function extractPdfDocument({
   // Any capability gap or memory load > 60% → strictly route to VPS immediately.
   const profile = getHardwareProfile({ fileSizeBytes: file.size });
 
-  console.groupCollapsed(`[EdgePipeline] Hardware Profiler Decision: ${profile.mode.toUpperCase()}`);
-  console.table({
-    'File Size (MB)': (file.size / (1024 * 1024)).toFixed(2),
-    'Free Heap Headroom (MB)': profile.heapHeadroomMb,
-    'Estimated Job RAM (MB)': profile.estimatedJobMb,
-    'Required Safe Headroom (MB)': profile.requiredHeadroomMb,
-    'Memory Load (%)': profile.capacityUsagePct ? `${profile.capacityUsagePct}%` : 'N/A',
-    'Decision Engine': profile.mode === 'edge' ? 'Client Edge Engine (Milk-White)' : 'Cloud VPS Engine (Warm Orange)',
-    'Reason': profile.reason
-  });
-  console.log('%c💡 Option 3 Testing Commands:', 'color: #ea7233; font-weight: bold;');
-  console.log('1. To simulate low memory -> VPS: window.__SIMULATE_LOW_MEMORY__ = true;');
-  console.log('2. To force VPS directly:         window.__FORCE_VPS__ = true;');
-  console.log('3. To allocate real RAM memory:   window.__STRESS_TEST_HANG__(600);');
-  console.log('4. To reset back to normal:       window.__CLEAR_STRESS_TEST__();');
-  console.groupEnd();
+  if (import.meta.env?.DEV) {
+    console.groupCollapsed(`[EdgePipeline] Hardware Profiler Decision: ${profile.mode.toUpperCase()}`);
+    console.table({
+      'File Size (MB)': (file.size / (1024 * 1024)).toFixed(2),
+      'Free Heap Headroom (MB)': profile.heapHeadroomMb,
+      'Estimated Job RAM (MB)': profile.estimatedJobMb,
+      'Required Safe Headroom (MB)': profile.requiredHeadroomMb,
+      'Memory Load (%)': profile.capacityUsagePct ? `${profile.capacityUsagePct}%` : 'N/A',
+      'Decision Engine': profile.mode === 'edge' ? 'Client Edge Engine (Milk-White)' : 'Cloud VPS Engine (Warm Orange)',
+      'Reason': profile.reason
+    });
+    console.log('%c💡 Option 3 Testing Commands:', 'color: #ea7233; font-weight: bold;');
+    console.log('1. To simulate low memory -> VPS: window.__SIMULATE_LOW_MEMORY__ = true;');
+    console.log('2. To force VPS directly:         window.__FORCE_VPS__ = true;');
+    console.log('3. To allocate real RAM memory:   window.__STRESS_TEST_HANG__(600);');
+    console.log('4. To reset back to normal:       window.__CLEAR_STRESS_TEST__();');
+    console.groupEnd();
+  }
 
   if (profile.mode !== 'edge') {
     // Less than 100% verified → strictly route to VPS

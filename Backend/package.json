@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "description": "Flipbook Backend Microservices & API Gateway",
   "scripts": {
-    "dev": "concurrently -n \"GATEWAY,AUTH,FLIPBOOK,PAGE_ED,PDF_ED,CUSTOM_ED,THREED_ED,PAYMENT,APP,ADMIN_USER,NOTIF\" -c \"cyan,magenta,blue,yellow,green,red,white,yellow,gray,cyanBright,greenBright\" \"npm run dev:gateway\" \"npm run dev:auth\" \"npm run dev:myflipibook\" \"npm run dev:page-editor\" \"npm run dev:pdf-editor\" \"npm run dev:customized-editor\" \"npm run dev:threed-editor\" \"npm run dev:payment\" \"npm run dev:app\" \"npm run dev:admin-user\" \"npm run dev:notification\"",
-    "start": "concurrently -n \"GATEWAY,AUTH,FLIPBOOK,PAGE_ED,PDF_ED,CUSTOM_ED,THREED_ED,PAYMENT,APP,ADMIN_USER,NOTIF\" -c \"cyan,magenta,blue,yellow,green,red,white,yellow,gray,cyanBright,greenBright\" \"npm run start:gateway\" \"npm run start:auth\" \"npm run start:myflipibook\" \"npm run start:page-editor\" \"npm run start:pdf-editor\" \"npm run start:customized-editor\" \"npm run start:threed-editor\" \"npm run start:payment\" \"npm run start:app\" \"npm run start:admin-user\" \"npm run start:notification\"",
+    "dev": "concurrently -n \"GATEWAY,AUTH,FLIPBOOK,PAGE_ED,PDF_ED,CUSTOM_ED,THREED_ED,PAYMENT,APP,ADMIN_USER,NOTIF,COMM\" -c \"cyan,magenta,blue,yellow,green,red,white,yellow,gray,cyanBright,greenBright,blueBright\" \"npm run dev:gateway\" \"npm run dev:auth\" \"npm run dev:myflipibook\" \"npm run dev:page-editor\" \"npm run dev:pdf-editor\" \"npm run dev:customized-editor\" \"npm run dev:threed-editor\" \"npm run dev:payment\" \"npm run dev:app\" \"npm run dev:admin-user\" \"npm run dev:notification\" \"npm run dev:communication\"",
+    "start": "concurrently -n \"GATEWAY,AUTH,FLIPBOOK,PAGE_ED,PDF_ED,CUSTOM_ED,THREED_ED,PAYMENT,APP,ADMIN_USER,NOTIF,COMM\" -c \"cyan,magenta,blue,yellow,green,red,white,yellow,gray,cyanBright,greenBright,blueBright\" \"npm run start:gateway\" \"npm run start:auth\" \"npm run start:myflipibook\" \"npm run start:page-editor\" \"npm run start:pdf-editor\" \"npm run start:customized-editor\" \"npm run start:threed-editor\" \"npm run start:payment\" \"npm run start:app\" \"npm run start:admin-user\" \"npm run start:notification\" \"npm run start:communication\"",
     "start:gateway": "node api-gateway/src/server.js",
     "start:auth": "node services/auth-service/src/server.js",
     "start:myflipibook": "node services/myflipibook-service/src/server.js",
@@ -16,6 +16,7 @@
     "start:app": "node services/app-service/src/server.js",
     "start:admin-user": "node services/admin-user-service/src/server.js",
     "start:notification": "node services/notification-service/src/server.js",
+    "start:communication": "node services/communication-services/src/server.js",
     "dev:gateway": "node --watch-path=api-gateway/src api-gateway/src/server.js",
     "dev:auth": "node --watch-path=services/auth-service/src services/auth-service/src/server.js",
     "dev:myflipibook": "node --watch-path=services/myflipibook-service/src services/myflipibook-service/src/server.js",
@@ -27,6 +28,7 @@
     "dev:app": "node --watch-path=services/app-service/src services/app-service/src/server.js",
     "dev:admin-user": "node --watch-path=services/admin-user-service/src services/admin-user-service/src/server.js",
     "dev:notification": "node --watch-path=services/notification-service/src services/notification-service/src/server.js",
+    "dev:communication": "node --watch-path=services/communication-services/src services/communication-services/src/server.js",
     "install:services": "for dir in api-gateway services/*; do if [ -f \"$dir/package.json\" ]; then (cd \"$dir\" && npm install); fi; done",
     "install:all": "npm install && npm run install:services"
   },

@@ -5,6 +5,7 @@ import { resolveUploadsPath } from '../../../utils/assets/assetUtils';
 import { getAvatarColor } from '../SettingsLayout';
 import { getClientDeviceInfo, getPublicClientIpAndLocation, isIPv4 } from '../../../utils/auth/deviceUtils';
 import { useConfirm } from '../../../context/ConfirmationContext';
+import { useAuth } from '../../../context/AuthContext';
 
 const AccountOverview = ({
   contextUser,
@@ -18,6 +19,7 @@ const AccountOverview = ({
   showToast,
 }) => {
   const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+  const { logout } = useAuth();
 
   // Active Sessions & Recent Activity States
   const [sessions, setSessions] = useState([]);
@@ -411,9 +413,15 @@ const AccountOverview = ({
                 strokeWidth="2"
               />
               <span className="text-[0.82vw] font-semibold text-gray-800">
-                {sessions[0]?.loginTime
-                  ? formatDateTime(sessions[0].loginTime)
-                  : formatDateTime(new Date())}
+                {(() => {
+                  const rawLogin = sessions[0]?.loginTime || contextUser?.lastLogin || new Date();
+                  const loginDate = new Date(rawLogin);
+                  const createdDate = contextUser?.createdAt ? new Date(contextUser.createdAt) : null;
+                  const effectiveLogin = (createdDate && !Number.isNaN(createdDate.getTime()) && loginDate < createdDate)
+                    ? createdDate
+                    : loginDate;
+                  return formatDateTime(effectiveLogin);
+                })()}
               </span>
             </div>
           </div>
@@ -831,7 +839,12 @@ const AccountOverview = ({
             {/* Logout Current Account Button */}
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
+                try {
+                  if (logout) {
+                    await logout();
+                  }
+                } catch {}
                 localStorage.removeItem('user');
                 localStorage.removeItem('last_active_folder');
                 localStorage.removeItem('hide_upgrade_card');

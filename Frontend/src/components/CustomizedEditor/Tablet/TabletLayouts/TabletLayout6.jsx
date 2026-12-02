@@ -624,6 +624,7 @@ const TabletLayout6 = ({
                         <span className="text-[1.1cqw] font-bold" style={{ color: getLayoutColor('bottom-toolbar-bg', '#555555') }}>Page </span>
                         <input
                             type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
+                            aria-label="Current page number"
                             value={pageInputValue}
                             onChange={(e) => {
                                 const val = e.target.value;

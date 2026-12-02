@@ -12,6 +12,7 @@ const textureRoutes = require('./routes/textureRoutes');
 const presetsRoutes = require('./routes/presetsRoutes');
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', true);
 const PORT = process.env.THREED_EDITOR_PORT || process.env.PORT || 5006;
 

@@ -259,24 +259,24 @@ const updateSettings = async (req, res) => {
 
     // 1. Locate existing flipbook to verify ownership and metadata
     const effectiveBookName = flipbookName || bookName;
+    if (!userQuery) {
+      return res.status(401).json({ success: false, message: 'Authentication required to update flipbook settings' });
+    }
     const fbQuery = {};
     if (v_id) fbQuery.v_id = v_id;
     else if (effectiveBookName) fbQuery.flipbookName = effectiveBookName;
-    if (userQuery) Object.assign(fbQuery, userQuery);
+    Object.assign(fbQuery, userQuery);
 
-    let flipbook = await Flipbook.findOne(fbQuery);
-    if (!flipbook && v_id) {
-      flipbook = await Flipbook.findOne({ v_id });
+    const flipbook = await Flipbook.findOne(fbQuery);
+    if (!flipbook) {
+      return res.status(403).json({ success: false, message: 'Flipbook not found or you do not have permission to modify it' });
     }
 
-    const resolvedVId = v_id || flipbook?.v_id;
-    if (!resolvedVId) {
-      return res.status(404).json({ success: false, message: 'Flipbook not found' });
-    }
+    const resolvedVId = v_id || flipbook.v_id;
 
-    // Determine target user identification: strictly userID string, never userId ObjectId
-    const targetUserID = authUser.customUserId || req.body.userID || req.body.customUserId || flipbook?.userID || 'default_user';
-    const targetEmail = authUser.emailId || req.body.emailId || flipbook?.userEmail || '';
+    // Preserve verified owner identification from existing flipbook / authenticated user
+    const targetUserID = flipbook.userID || authUser.customUserId || 'default_user';
+    const targetEmail = flipbook.userEmail || authUser.emailId || '';
 
     // 2. Extract and canonicalize incoming settings into the 9 sidebar sections
     const rawCustomized = Customized_Settings || {};

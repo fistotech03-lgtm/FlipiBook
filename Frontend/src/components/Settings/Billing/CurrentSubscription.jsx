@@ -2,14 +2,17 @@ import React from 'react';
 import { Icon } from '@iconify/react';
 
 const CurrentSubscription = ({
-  planName = 'Pro Plan',
+  planName = 'Bronze',
+  status = 'active',
   isActive = true,
-  description = 'All premium features, unlimited flipibooks and more',
-  nextBillingDate = '14 Oct 2027',
-  paymentStatus = 'Paid',
+  isExpired = false,
+  expiredMessage = null,
+  description = 'Everything you need to explore and design your interactive digital flipbooks.',
+  nextBillingDate = 'Lifetime / Free',
+  paymentStatus = 'Free Tier',
   currency = '₹',
-  price = '4,999',
-  interval = '/ year',
+  price = '0',
+  interval = '/ forever',
   onManagePlan,
   onViewAllPlans,
 }) => {
@@ -45,12 +48,26 @@ const CurrentSubscription = ({
               <h3 className="text-[1.15vw] font-bold text-white tracking-tight leading-none">
                 {planName}
               </h3>
-              {isActive && (
+              {isExpired || status === 'expired' ? (
+                <span className="bg-red-500/20 text-red-300 border border-red-500/40 text-[0.68vw] font-medium px-[0.65vw] py-[0.15vw] rounded-full inline-flex items-center justify-center leading-normal">
+                  Expired
+                </span>
+              ) : status === 'canceled' ? (
+                <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[0.68vw] font-medium px-[0.65vw] py-[0.15vw] rounded-full inline-flex items-center justify-center leading-normal">
+                  Canceled
+                </span>
+              ) : isActive ? (
                 <span className="bg-[#DCFCE7]/20 text-[#4ade80] border border-[#22C55E]/30 text-[0.68vw] font-medium px-[0.65vw] py-[0.15vw] rounded-full inline-flex items-center justify-center leading-normal">
                   Active
                 </span>
-              )}
+              ) : null}
             </div>
+
+            {expiredMessage && (isExpired || status === 'expired' || status === 'canceled') && (
+              <p className="text-[0.72vw] text-red-300 bg-red-500/15 border border-red-500/30 rounded-[0.45vw] px-[0.7vw] py-[0.35vw] mt-[0.45vw]">
+                {expiredMessage}
+              </p>
+            )}
 
             {/* Plan Features Subtitle */}
             <p className="text-[0.74vw] text-gray-400 mt-[0.35vw] mb-[0.85vw] font-normal">
@@ -65,7 +82,7 @@ const CurrentSubscription = ({
                 onClick={onManagePlan}
                 className="h-[2.15vw] flex items-center gap-[0.35vw] bg-[#EC5137] hover:bg-[#d9442b] active:scale-[0.98] text-white text-[0.78vw] font-semibold px-[1.05vw] rounded-[0.55vw] shadow-xs transition-all cursor-pointer whitespace-nowrap"
               >
-                <span>Manage Plan</span>
+                <span>{isExpired || status === 'expired' ? 'Renew Plan' : 'Manage Plan'}</span>
                 <Icon icon="lucide:arrow-right" className="w-[0.85vw] h-[0.85vw]" strokeWidth="2.2" />
               </button>
 
@@ -97,8 +114,16 @@ const CurrentSubscription = ({
         <div className="flex flex-col justify-center px-[2vw] border-r border-white/10 min-w-0">
           <span className="text-[0.70vw] text-gray-400 font-normal">Payment Status</span>
           <div className="flex items-center gap-[0.4vw] mt-[0.35vw]">
-            <div className="w-[0.9vw] h-[0.9vw] rounded-full bg-[#22C55E] flex items-center justify-center shrink-0">
-              <Icon icon="lucide:check" className="w-[0.6vw] h-[0.6vw] text-white" strokeWidth="3.2" />
+            <div
+              className={`w-[0.9vw] h-[0.9vw] rounded-full flex items-center justify-center shrink-0 ${
+                isExpired || status === 'expired' ? 'bg-red-500' : 'bg-[#22C55E]'
+              }`}
+            >
+              <Icon
+                icon={isExpired || status === 'expired' ? 'lucide:alert-circle' : 'lucide:check'}
+                className="w-[0.6vw] h-[0.6vw] text-white"
+                strokeWidth="3.2"
+              />
             </div>
             <span className="text-[0.80vw] font-semibold text-white whitespace-nowrap">
               {paymentStatus}

@@ -12,8 +12,8 @@
  *   - window.__STRESS_TEST_HANG__(mb)       -> artificially loads browser RAM to test GC & hang limits
  */
 
-// Global stress test hooks exposed for browser console testing
-if (typeof window !== 'undefined') {
+// Global stress test hooks exposed for browser console testing (dev only)
+if (typeof window !== 'undefined' && import.meta.env?.DEV) {
   window.__SIMULATE_LOW_MEMORY__ = window.__SIMULATE_LOW_MEMORY__ || false;
   window.__FORCE_VPS__ = window.__FORCE_VPS__ || false;
 

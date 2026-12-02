@@ -184,7 +184,7 @@ export default function Help() {
     {
       category: 'billing',
       question: 'Can I use FlipiBook for free?',
-      answer: 'Yes! Our Free plan provides full access to core visual editing, realistic 3D flip effects, and up to 5 flipbooks with no credit card required.'
+      answer: 'Yes! Our Free plan provides full access to core visual editing, realistic 3D flip effects, 1 flipbook (up to 12 pages), and 100 MB storage with no credit card required.'
     },
     {
       category: 'billing',

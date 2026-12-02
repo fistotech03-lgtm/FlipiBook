@@ -1,5 +1,5 @@
-// Backend/services/user-service/src/models/SupportTicket.js
-const mongoose = require('mongoose');
+// Backend/shared/models/SupportTicket.js
+const mongoose = global.mongoose || require('mongoose');
 const crypto = require('crypto');
 
 const generateRandomId = (len = 8) => crypto.randomBytes(Math.ceil(len / 2)).toString('hex').slice(0, len);

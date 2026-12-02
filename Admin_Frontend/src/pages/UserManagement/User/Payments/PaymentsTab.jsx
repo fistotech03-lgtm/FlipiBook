@@ -8,7 +8,25 @@ import {
 } from 'lucide-react';
 import PaymentDetailsModal from './PaymentDetailsModal';
 
-export default function PaymentsTab({ user }) {
+const formatDate = (val) => {
+  if (!val) return '-';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return '-';
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+const formatInr = (val) => `₹${Number(val || 0).toLocaleString('en-IN')}`;
+
+const normalizeStatusLabel = (status) => {
+  const s = String(status || '').toLowerCase();
+  if (s === 'success') return 'Success';
+  if (s === 'pending') return 'Pending';
+  if (s === 'refunded') return 'Refunded';
+  if (s === 'failed') return 'Failed';
+  return status || 'Pending';
+};
+
+export default function PaymentsTab({ user, transactions: rawTransactions = [] }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [sortOrder, setSortOrder] = useState('Newest First');
@@ -16,94 +34,39 @@ export default function PaymentsTab({ user }) {
   const [sortOpen, setSortOpen] = useState(false);
   const [selectedTxn, setSelectedTxn] = useState(null);
 
-  // Transactions list matching Image 1
-  const transactions = [
-    {
-      id: 'TXN-001',
-      paymentFor: 'Premium Plan',
-      date: '14 Oct 2026',
-      method: 'UPI',
-      status: 'Success',
-      invoiceNo: 'INV-2026-001',
-      amount: '₹4,999',
-      paymentDate: '14 Oct 2026',
-      refundStatus: 'None',
-      refundAmount: '₹0',
-      refundId: '-',
-      refundDate: '-',
-      refundMethod: '-',
-      refundType: '-',
-      refundReason: '-'
-    },
-    {
-      id: 'TXN-002',
-      paymentFor: '3D Project',
-      date: '14 Oct 2025',
-      method: 'Bank',
-      status: 'Pending',
-      invoiceNo: 'INV-2026-002',
-      amount: '₹8,000',
-      paymentDate: '14 Oct 2025',
-      refundStatus: 'Pending',
-      refundAmount: '₹8,000',
-      refundId: 'REF002',
-      refundDate: '15 Oct 2025',
-      refundMethod: 'Bank Transfer',
-      refundType: 'Full Refund',
-      refundReason: 'Processing Verification'
-    },
-    {
-      id: 'TXN-003',
-      paymentFor: 'Premium Plan',
-      date: '14 Sep 2025',
-      method: 'UPI',
-      status: 'Success',
-      invoiceNo: 'INV-2026-003',
-      amount: '₹4,999',
-      paymentDate: '14 Sep 2025',
-      refundStatus: 'None',
-      refundAmount: '₹0',
-      refundId: '-',
-      refundDate: '-',
-      refundMethod: '-',
-      refundType: '-',
-      refundReason: '-'
-    },
-    {
-      id: 'TXN-004',
-      paymentFor: '3D Project',
-      date: '16 Sep 2025',
-      method: 'UPI',
-      status: 'Refunded',
-      invoiceNo: 'INV-2026-003',
-      amount: '₹8,000',
-      paymentDate: '11 Nov 2026',
-      refundStatus: 'Completed',
-      refundAmount: '₹8,000',
-      refundId: 'REF001',
-      refundDate: '12 Nov 2026',
-      refundMethod: 'Original UPI',
-      refundType: 'Full Refund',
-      refundReason: 'Project Cancelled'
-    },
-    {
-      id: 'TXN-005',
-      paymentFor: 'Pro Plan',
-      date: '10 Aug 2025',
-      method: 'UPI',
-      status: 'Success',
-      invoiceNo: 'INV-2026-004',
-      amount: '₹2,499',
-      paymentDate: '10 Aug 2025',
-      refundStatus: 'None',
-      refundAmount: '₹0',
-      refundId: '-',
-      refundDate: '-',
-      refundMethod: '-',
-      refundType: '-',
-      refundReason: '-'
-    }
-  ];
+  const transactions = useMemo(
+    () =>
+      (rawTransactions || []).map((tx) => ({
+        _id: tx._id,
+        id: tx.gatewayTransactionId || tx.gatewayOrderId || String(tx._id).slice(-8).toUpperCase(),
+        paymentFor: `${tx.planName || tx.planId || 'Plan'} (${tx.billingCycle === 'yearly' ? 'Yearly' : 'Monthly'})`,
+        date: formatDate(tx.createdAt),
+        method: tx.paymentMethod || tx.paymentGateway || 'Razorpay',
+        status: normalizeStatusLabel(tx.status),
+        invoiceNo: tx.invoiceNumber || '-',
+        amount: formatInr(tx.amount),
+        rawAmount: Number(tx.amount || 0),
+        paymentDate: formatDate(tx.createdAt),
+        refundStatus: tx.refundInfo?.status === 'completed' ? 'Completed' : 'None',
+        refundAmount: formatInr(tx.refundInfo?.refundAmount || 0),
+        rawRefundAmount: Number(tx.refundInfo?.refundAmount || 0),
+        refundId: tx.refundInfo?.refundId || '-',
+        refundDate: formatDate(tx.refundInfo?.refundedAt),
+        refundMethod: tx.refundInfo?.refundMethod || '-',
+        refundType: tx.refundInfo?.status === 'completed' ? 'Full Refund' : '-',
+        refundReason: tx.refundInfo?.refundReason || '-'
+      })),
+    [rawTransactions]
+  );
+
+  const totalPaidAmt = useMemo(
+    () => transactions.filter((t) => t.status === 'Success').reduce((acc, t) => acc + t.rawAmount, 0),
+    [transactions]
+  );
+  const totalRefundedAmt = useMemo(
+    () => transactions.filter((t) => t.status === 'Refunded').reduce((acc, t) => acc + (t.rawRefundAmount || t.rawAmount), 0),
+    [transactions]
+  );
 
   const renderStatusBadge = (status) => {
     switch (status) {
@@ -165,7 +128,7 @@ export default function PaymentsTab({ user }) {
 
           <div className="flex items-center gap-[0.55vw] flex-wrap">
             <span className="inline-flex items-center text-[0.74vw] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-[0.8vw] py-[0.28vw] rounded-[0.45vw]">
-              Total Amt Paid : ₹24,999
+              Total Amt Paid : {formatInr(totalPaidAmt)}
             </span>
             <span className="inline-flex items-center text-[0.74vw] font-medium text-indigo-700 bg-indigo-50 border border-indigo-200/70 px-[0.8vw] py-[0.28vw] rounded-[0.45vw]">
               Transactions : {String(transactions.length).padStart(2, '0')}
@@ -174,7 +137,7 @@ export default function PaymentsTab({ user }) {
               Pending : {String(transactions.filter((t) => t.status === 'Pending').length).padStart(2, '0')}
             </span>
             <span className="inline-flex items-center text-[0.74vw] font-medium text-[#F05338] bg-orange-50 border border-orange-200/70 px-[0.8vw] py-[0.28vw] rounded-[0.45vw]">
-              Refunded : ₹1,999
+              Refunded : {formatInr(totalRefundedAmt)}
             </span>
           </div>
         </div>

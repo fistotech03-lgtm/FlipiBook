@@ -9,10 +9,21 @@ require('dotenv').config({ path: path.resolve(process.cwd(), '.env') });
 const express = require('express');
 const cors = require('cors');
 const { createProxyMiddleware } = require('http-proxy-middleware');
+const { gatewayAuthMiddleware, injectGatewayAuthHeaders } = require('./middlewares/gatewayAuthMiddleware');
 
 // Express app initialization and reverse-proxy trust setting
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', true);
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  res.removeHeader('X-Powered-By');
+  next();
+});
 
 // Gateway port and downstream microservice base URLs
 const PORT = process.env.GATEWAY_PORT || process.env.PORT || 8000;
@@ -26,6 +37,7 @@ const PAYMENT_SERVICE_URL = process.env.PAYMENT_SERVICE_URL || 'http://127.0.0.1
 const APP_SERVICE_URL = process.env.APP_SERVICE_URL || 'http://127.0.0.1:5008';
 const ADMIN_USER_SERVICE_URL = process.env.ADMIN_USER_SERVICE_URL || 'http://127.0.0.1:5009';
 const NOTIFICATION_SERVICE_URL = process.env.NOTIFICATION_SERVICE_URL || 'http://127.0.0.1:5010';
+const COMMUNICATION_SERVICE_URL = process.env.COMMUNICATION_SERVICE_URL || 'http://127.0.0.1:5011';
 
 // ============================================================================
 // 1. CORS & ORIGIN VALIDATION
@@ -292,8 +304,8 @@ app.get('/health/instance', (req, res) => {
 // 4. PROXY HELPER & SHARED MIDDLEWARE FACTORY
 // ============================================================================
 
-// Forward original client IP headers to downstream microservices
-const forwardClientIp = (proxyReq, req) => {
+// Forward original client IP headers and verified gateway identity headers downstream
+const forwardClientContext = (proxyReq, req) => {
   const clientIp =
     req.headers['cf-connecting-ip'] ||
     req.headers['x-real-ip'] ||
@@ -305,9 +317,11 @@ const forwardClientIp = (proxyReq, req) => {
     proxyReq.setHeader('x-client-ip', clientIp);
     proxyReq.setHeader('x-real-ip', clientIp);
   }
+
+  injectGatewayAuthHeaders(proxyReq, req);
 };
 
-// Build a standardized http-proxy-middleware instance with IP forwarding and 502 error handling
+// Build a standardized http-proxy-middleware instance with IP/auth forwarding and 502 error handling
 const createServiceProxy = ({ target, serviceName, unavailableMessage, timeout, pathRewrite, ignoreAbortErrors = false }) => {
   const config = {
     target,
@@ -316,7 +330,7 @@ const createServiceProxy = ({ target, serviceName, unavailableMessage, timeout, 
     cookieDomainRewrite: '',
     cookiePathRewrite: '/',
     on: {
-      proxyReq: forwardClientIp,
+      proxyReq: forwardClientContext,
       error: (err, req, res) => {
         if (ignoreAbortErrors && (req.aborted || err.code === 'ECONNRESET' || err.message === 'socket hang up')) {
           return;
@@ -382,6 +396,9 @@ const customizedEditorProxy = createServiceProxy({
   timeout: 300000,
   pathRewrite: (p) => p.replace(/^\/api\/flipbook/, '/api/customized-editor')
 });
+
+// Enforce centralized JWT / Admin-session authentication before protected API proxies
+app.use(gatewayAuthMiddleware);
 
 // Route crawler /share/* previews and /api/flipbook editor sub-routes to their owning services
 app.use((req, res, next) => {
@@ -507,7 +524,7 @@ app.use('/api/templates', createServiceProxy({
   target: `${PAGE_EDITOR_SERVICE_URL}/api/templates`,
   serviceName: 'page-editor-service',
   unavailableMessage: 'Template Service unavailable. Please ensure page-editor-service is running.',
-  timeout: 60000
+  timeout: 300000
 }));
 
 app.use('/hdri', createProxyMiddleware({
@@ -553,16 +570,17 @@ app.use('/api/users', createServiceProxy({
   unavailableMessage: 'User Service unavailable. Please ensure app-service is running.'
 }));
 
+// Communication Service (port 5011) - community forum and support tickets
 app.use('/api/forum', createServiceProxy({
-  target: `${APP_SERVICE_URL}/api/forum`,
-  serviceName: 'app-service',
-  unavailableMessage: 'Forum Service unavailable. Please ensure app-service is running.'
+  target: `${COMMUNICATION_SERVICE_URL}/api/forum`,
+  serviceName: 'communication-services',
+  unavailableMessage: 'Forum Service unavailable. Please ensure communication-services is running.'
 }));
 
 app.use('/api/tickets', createServiceProxy({
-  target: `${APP_SERVICE_URL}/api/tickets`,
-  serviceName: 'app-service',
-  unavailableMessage: 'Support Ticket Service unavailable. Please ensure app-service is running.'
+  target: `${COMMUNICATION_SERVICE_URL}/api/tickets`,
+  serviceName: 'communication-services',
+  unavailableMessage: 'Support Ticket Service unavailable. Please ensure communication-services is running.'
 }));
 
 // Admin User Service (port 5009) - admin dashboard, moderation, and analytics
@@ -611,7 +629,8 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`[API Gateway] Routing /textures -> ${THREED_EDITOR_SERVICE_URL}`);
   console.log(`[API Gateway] Routing /api/payment -> ${PAYMENT_SERVICE_URL}`);
   console.log(`[API Gateway] Routing /api/user -> ${APP_SERVICE_URL}`);
-  console.log(`[API Gateway] Routing /api/forum -> ${APP_SERVICE_URL}`);
+  console.log(`[API Gateway] Routing /api/forum -> ${COMMUNICATION_SERVICE_URL}`);
+  console.log(`[API Gateway] Routing /api/tickets -> ${COMMUNICATION_SERVICE_URL}`);
   console.log(`[API Gateway] Routing /api/admin -> ${ADMIN_USER_SERVICE_URL}`);
   console.log(`[API Gateway] Routing /api/notifications -> ${NOTIFICATION_SERVICE_URL}`);
 });

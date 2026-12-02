@@ -10,6 +10,7 @@ const connectDB = require('./config/db');
 const adminRoutes = require('./routes/adminRoutes');
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', true);
 const PORT = process.env.ADMIN_USER_SERVICE_PORT || process.env.ADMIN_USER_PORT || process.env.PORT || 5009;
 

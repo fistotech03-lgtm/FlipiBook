@@ -9,6 +9,7 @@ require('dotenv').config({ path: path.resolve(process.cwd(), '.env') });
 const express = require('express');
 const cors = require('cors');
 const { createProxyMiddleware } = require('http-proxy-middleware');
+const { gatewayAuthMiddleware, injectGatewayAuthHeaders } = require('./middlewares/gatewayAuthMiddleware');
 
 // Express app initialization and reverse-proxy trust setting
 const app = express();
@@ -303,8 +304,8 @@ app.get('/health/instance', (req, res) => {
 // 4. PROXY HELPER & SHARED MIDDLEWARE FACTORY
 // ============================================================================
 
-// Forward original client IP headers to downstream microservices
-const forwardClientIp = (proxyReq, req) => {
+// Forward original client IP headers and verified gateway identity headers downstream
+const forwardClientContext = (proxyReq, req) => {
   const clientIp =
     req.headers['cf-connecting-ip'] ||
     req.headers['x-real-ip'] ||
@@ -316,9 +317,11 @@ const forwardClientIp = (proxyReq, req) => {
     proxyReq.setHeader('x-client-ip', clientIp);
     proxyReq.setHeader('x-real-ip', clientIp);
   }
+
+  injectGatewayAuthHeaders(proxyReq, req);
 };
 
-// Build a standardized http-proxy-middleware instance with IP forwarding and 502 error handling
+// Build a standardized http-proxy-middleware instance with IP/auth forwarding and 502 error handling
 const createServiceProxy = ({ target, serviceName, unavailableMessage, timeout, pathRewrite, ignoreAbortErrors = false }) => {
   const config = {
     target,
@@ -327,7 +330,7 @@ const createServiceProxy = ({ target, serviceName, unavailableMessage, timeout, 
     cookieDomainRewrite: '',
     cookiePathRewrite: '/',
     on: {
-      proxyReq: forwardClientIp,
+      proxyReq: forwardClientContext,
       error: (err, req, res) => {
         if (ignoreAbortErrors && (req.aborted || err.code === 'ECONNRESET' || err.message === 'socket hang up')) {
           return;
@@ -393,6 +396,9 @@ const customizedEditorProxy = createServiceProxy({
   timeout: 300000,
   pathRewrite: (p) => p.replace(/^\/api\/flipbook/, '/api/customized-editor')
 });
+
+// Enforce centralized JWT / Admin-session authentication before protected API proxies
+app.use(gatewayAuthMiddleware);
 
 // Route crawler /share/* previews and /api/flipbook editor sub-routes to their owning services
 app.use((req, res, next) => {
@@ -518,7 +524,7 @@ app.use('/api/templates', createServiceProxy({
   target: `${PAGE_EDITOR_SERVICE_URL}/api/templates`,
   serviceName: 'page-editor-service',
   unavailableMessage: 'Template Service unavailable. Please ensure page-editor-service is running.',
-  timeout: 60000
+  timeout: 300000
 }));
 
 app.use('/hdri', createProxyMiddleware({

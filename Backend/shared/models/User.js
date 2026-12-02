@@ -52,6 +52,26 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: ''
     },
+    planId: {
+      type: String,
+      default: null,
+      trim: true,
+      index: true
+    },
+    plan: {
+      type: String,
+      default: 'Bronze',
+      trim: true
+    },
+    subscriptionStatus: {
+      type: String,
+      default: 'active',
+      index: true
+    },
+    storageLimit: {
+      type: Number,
+      default: 100 * 1024 * 1024
+    },
     otp: {
       code: {
         type: String,

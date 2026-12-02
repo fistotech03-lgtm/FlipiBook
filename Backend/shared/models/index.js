@@ -18,6 +18,10 @@ module.exports = {
   AccountDeletionLog: require('./AccountDeletionLog'),
   Notification: require('./Notification'),
   FavoriteBook: require('./FavoriteBook'),
-  Template: require('./Template')
+  Template: require('./Template'),
+  Plan: require('./Plan'),
+  UserSubscription: require('./UserSubscription'),
+  PaymentTransaction: require('./PaymentTransaction'),
+  SubscriptionEvent: require('./SubscriptionEvent')
 };
 

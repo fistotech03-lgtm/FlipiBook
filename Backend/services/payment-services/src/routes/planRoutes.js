@@ -1,11 +1,16 @@
 const express = require('express');
 const router = express.Router();
 const planController = require('../controllers/planController');
+const { requireAdmin } = require('../middlewares/authMiddleware');
 
-// Public routes for viewing plans
+// Public routes for viewing plans on Pricing page
 router.get('/', planController.getPlans);
-router.get('/seed', planController.seedPlans);
-router.post('/seed', planController.seedPlans);
+
+// Privileged admin-only plan seed/reset routes
+router.get('/seed', requireAdmin, planController.seedPlans);
+router.post('/seed', requireAdmin, planController.seedPlans);
+
+// Single plan detail lookup
 router.get('/:planId', planController.getPlanById);
 
 module.exports = router;

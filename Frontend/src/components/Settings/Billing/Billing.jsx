@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { Icon, addIcon } from '@iconify/react';
+import { paymentApi } from '../../../api/paymentApi';
 
 import CurrentSubscription from './CurrentSubscription';
 import PaymentMethod from './PaymentMethod';
@@ -29,23 +30,77 @@ const Billing = () => {
   const context = useOutletContext();
   const user = context?.user || {};
 
-  const userEmail = user?.emailId || user?.email || '';
-  const userName = user?.displayName || user?.name || (userEmail ? userEmail.split('@')[0] : '');
-  const companyName = user?.companyName || '';
-  const activePlan = user?.plan || 'Free Plan';
-  const isPaidPlan = activePlan.toLowerCase() !== 'free' && activePlan.toLowerCase() !== 'free plan';
+  const userEmail = user?.emailId || user?.email || 'luffyonepiece@gmail.com';
+  const userName = user?.displayName || user?.name || (userEmail ? userEmail.split('@')[0] : 'Luffy');
+  const companyName = user?.companyName || 'EduVision Creatives';
 
   const fullAddress = [
-    user?.address1,
-    user?.address2,
-    [user?.city, user?.state].filter(Boolean).join(', ') + (user?.pincode ? ` - ${user.pincode}` : ''),
-    user?.country,
-  ].filter((part) => part && part.trim() !== '');
+    user?.address1 || '1/58 Sundram layout',
+    user?.address2 || 'Ramanathapuram',
+    `${user?.city || 'Coimbatore'}, ${user?.state || 'Tamil Nadu'} - ${user?.pincode || '645387'}`,
+    user?.country || 'India.',
+  ].filter(Boolean);
 
-  const [defaultMethod, setDefaultMethod] = useState(null);
-  const [paymentMethods, setPaymentMethods] = useState([]);
-  const [invoices] = useState([]);
-  const [autoRenew, setAutoRenew] = useState(false);
+  const [defaultMethod, setDefaultMethod] = useState('visa');
+  const [autoRenew, setAutoRenew] = useState(true);
+  const [subscription, setSubscription] = useState(null);
+  const [activePlanDoc, setActivePlanDoc] = useState(null);
+  const [invoices, setInvoices] = useState([]);
+  const [isLoadingBilling, setIsLoadingBilling] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadBillingData = async () => {
+      setIsLoadingBilling(true);
+      try {
+        const [subRes, plansRes, txRes] = await Promise.allSettled([
+          paymentApi.getMySubscription(),
+          paymentApi.getPlans(),
+          paymentApi.getMyTransactions()
+        ]);
+
+        if (cancelled) return;
+
+        const sub = subRes.status === 'fulfilled' ? subRes.value?.data?.subscription : null;
+        const dbPlans = plansRes.status === 'fulfilled' ? (plansRes.value?.data?.plans || []) : [];
+        const txs = txRes.status === 'fulfilled' ? (txRes.value?.data?.transactions || []) : [];
+
+        if (sub) {
+          setSubscription(sub);
+          setAutoRenew(Boolean(sub.autoRenew));
+          const matchedPlan = dbPlans.find((p) => p.planId === sub.planId);
+          setActivePlanDoc(matchedPlan || null);
+        }
+
+        if (Array.isArray(txs)) {
+          setInvoices(
+            txs.map((tx) => {
+              const dt = tx.createdAt ? new Date(tx.createdAt) : null;
+              const cycleLabel = tx.billingCycle === 'yearly' ? 'Yearly' : tx.billingCycle === 'free' ? 'Free' : 'Monthly';
+              return {
+                id: tx.invoiceNumber || tx.gatewayTransactionId || tx.gatewayOrderId || String(tx._id),
+                date: dt ? dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—',
+                plan: `${tx.planName || tx.planId} (${cycleLabel})`,
+                amount: `₹ ${Number(tx.amount || 0).toLocaleString('en-IN')}`,
+                status: tx.status || 'pending',
+                raw: tx
+              };
+            })
+          );
+        }
+      } catch (err) {
+        console.warn('[Billing] Failed to load live subscription/invoices:', err);
+      } finally {
+        if (!cancelled) setIsLoadingBilling(false);
+      }
+    };
+
+    loadBillingData();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Toast notification state
   const [notification, setNotification] = useState({ show: false, message: '', type: 'success' });
@@ -62,28 +117,21 @@ const Billing = () => {
 
   // Billing information state
   const [billingInfo, setBillingInfo] = useState({
-    billingName: userName,
-    billingCompany: companyName,
-    billingEmail: userEmail,
-    billingAddress: user?.address1 || '',
-    selectedCountryCode: user?.countryCode || 'IN',
-    billingState: user?.state || '',
-    billingCity: user?.city || '',
-    billingPostalCode: user?.pincode || '',
-    billingGstin: user?.gstin || '',
-    selectedCountryName: user?.country || '',
+    billingName: userName || 'Luffy',
+    billingCompany: companyName || 'EduVision Creatives',
+    billingEmail: userEmail || 'luffyonepiece@gmail.com',
+    billingAddress: '123, Anna Nagar',
+    selectedCountryCode: 'IN',
+    billingState: 'Tamil Nadu',
+    billingCity: 'Madurai',
+    billingPostalCode: '625020',
+    billingGstin: 'luffy@okaxis',
+    selectedCountryName: 'India',
   });
 
   const handleSavePaymentMethod = (paymentData) => {
-    const newMethod = {
-      id: paymentData.paymentType === 'upi' ? 'upi' : `card-${Date.now()}`,
-      brand: paymentData.paymentType === 'upi' ? 'upi' : 'visa',
-      label: paymentData.paymentType === 'upi' ? `UPI (${paymentData.upiId})` : `Card ending in ${(paymentData.cardNumber || '').slice(-4) || '0000'}`,
-      subtitle: paymentData.expiryDate ? `Expires ${paymentData.expiryDate}` : 'Saved payment method',
-    };
-    setPaymentMethods((prev) => [...prev, newMethod]);
-    if (paymentData.setAsDefaultPayment || paymentMethods.length === 0) {
-      setDefaultMethod(newMethod.id);
+    if (paymentData.setAsDefaultPayment) {
+      setDefaultMethod(paymentData.paymentType === 'upi' ? 'upi' : 'visa');
     }
     setIsAddPaymentModalOpen(false);
     showToast('Payment method added successfully!');
@@ -103,10 +151,16 @@ const Billing = () => {
     showToast('Default payment method updated!');
   };
 
-  const handleToggleAutoRenew = () => {
+  const handleToggleAutoRenew = async () => {
     const nextVal = !autoRenew;
-    setAutoRenew(nextVal);
-    showToast(nextVal ? 'Auto-renewal enabled' : 'Auto-renewal disabled');
+    try {
+      const res = await paymentApi.toggleAutoRenew(nextVal);
+      const persisted = typeof res?.data?.autoRenew === 'boolean' ? res.data.autoRenew : nextVal;
+      setAutoRenew(persisted);
+      showToast(persisted ? 'Auto-renewal enabled' : 'Auto-renewal disabled');
+    } catch (err) {
+      showToast(err?.response?.data?.message || 'Unable to update auto-renewal preference', 'error');
+    }
   };
 
   return (
@@ -167,14 +221,47 @@ const Billing = () => {
 
       {/* 1. Current Subscription Card */}
       <CurrentSubscription
-        planName={isPaidPlan ? activePlan : 'Free Plan'}
-        isActive={true}
-        description={isPaidPlan ? 'All premium features, unlimited flipbooks and more' : 'Core 3D flipbook creation and sharing features'}
-        nextBillingDate={isPaidPlan ? (user?.nextBillingDate || '—') : 'No renewal'}
-        paymentStatus={isPaidPlan ? 'Paid' : 'Free'}
+        planName={activePlanDoc?.name || subscription?.planName || 'Bronze'}
+        status={subscription?.status || 'active'}
+        isActive={(subscription?.status || 'active') === 'active' && !subscription?.isExpired}
+        isExpired={Boolean(subscription?.isExpired || subscription?.status === 'expired')}
+        expiredMessage={subscription?.expiredMessage || null}
+        description={
+          activePlanDoc?.description ||
+          'Everything you need to explore and design your interactive digital flipbooks.'
+        }
+        nextBillingDate={
+          subscription?.endDate
+            ? new Date(subscription.endDate).toLocaleDateString('en-IN', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric'
+              })
+            : 'Lifetime / Free'
+        }
+        paymentStatus={
+          subscription?.isExpired || subscription?.status === 'expired'
+            ? 'Expired'
+            : !subscription?.planId || subscription?.billingCycle === 'free' || Number(activePlanDoc?.price || 0) === 0
+            ? 'Free Tier'
+            : 'Paid'
+        }
         currency="₹"
-        price={isPaidPlan ? (user?.planPrice || '4,999') : '0'}
-        interval={isPaidPlan ? '/ year' : '/ month'}
+        price={(() => {
+          if (!activePlanDoc || subscription?.billingCycle === 'free' || Number(activePlanDoc?.price || 0) === 0) return '0';
+          const amt =
+            subscription?.billingCycle === 'yearly'
+              ? activePlanDoc?.pricing?.annualTotalPrice
+              : activePlanDoc?.pricing?.monthlyPrice ?? activePlanDoc?.price;
+          return Number(amt || 0).toLocaleString('en-IN');
+        })()}
+        interval={
+          !subscription?.planId || subscription?.billingCycle === 'free' || Number(activePlanDoc?.price || 0) === 0
+            ? '/ forever'
+            : subscription?.billingCycle === 'yearly'
+            ? '/ year'
+            : '/ month'
+        }
         onManagePlan={() => navigate('/pricing')}
         onViewAllPlans={() => navigate('/pricing')}
       />
@@ -182,7 +269,6 @@ const Billing = () => {
       {/* 2. Two Column Grid: Payment Method & Billing Information */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-[1.2vw] mb-[1.5vw] items-stretch">
         <PaymentMethod
-          methods={paymentMethods}
           defaultMethod={defaultMethod}
           onSetDefault={handleSetDefaultMethod}
           onAddNew={() => setIsAddPaymentModalOpen(true)}
@@ -206,16 +292,31 @@ const Billing = () => {
       {/* 3. Invoice History Section */}
       <InvoiceHistory
         invoices={invoices}
-        onDownload={(invoice) => showToast(`Downloading ${invoice.id}...`)}
-        onViewAll={() => showToast('Showing all invoices')}
+        isLoading={isLoadingBilling}
+        onDownload={(invoice) => showToast(`Preparing receipt ${invoice.id}...`)}
+        onViewAll={() => showToast(`Showing ${invoices.length} invoice(s)`)}
       />
 
       {/* 4. Renewal Settings Section */}
       <RenewalSettings
         autoRenew={autoRenew}
         onToggleAutoRenew={handleToggleAutoRenew}
-        nextRenewalDate={isPaidPlan ? (user?.nextBillingDate || '—') : 'N/A'}
-        currentPlan={isPaidPlan ? activePlan : 'Free Plan'}
+        nextRenewalDate={
+          subscription?.endDate
+            ? new Date(subscription.endDate).toLocaleDateString('en-US', {
+                month: 'short',
+                day: '2-digit',
+                year: 'numeric'
+              })
+            : 'No upcoming renewal (Free plan)'
+        }
+        currentPlan={`${activePlanDoc?.name || subscription?.planName || 'Bronze'} Plan (${
+          subscription?.billingCycle === 'yearly'
+            ? 'Yearly'
+            : subscription?.billingCycle === 'monthly'
+            ? 'Monthly'
+            : 'Free'
+        })`}
       />
 
       {/* 5. Add Payment Method Modal */}

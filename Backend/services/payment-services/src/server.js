@@ -7,6 +7,7 @@ const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const connectDB = require('./config/db');
 const paymentRoutes = require('./routes/paymentRoutes');
+const { expireOverdueSubscriptions } = require('../../../shared/utils/subscriptionState');
 
 const app = express();
 app.disable('x-powered-by');
@@ -47,7 +48,16 @@ app.use(
 );
 
 app.use(cookieParser());
-app.use(express.json({ limit: '10mb' }));
+app.use(
+  express.json({
+    limit: '10mb',
+    verify: (req, res, buf) => {
+      if (req.originalUrl && req.originalUrl.includes('/webhook')) {
+        req.rawBody = buf.toString('utf8');
+      }
+    }
+  })
+);
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Health check endpoint
@@ -70,6 +80,19 @@ app.use((err, req, res, next) => {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`[Payment Service] Running on port ${PORT}`);
+
+  // Run initial expiration sweep 10s after boot and every 15 minutes thereafter
+  setTimeout(() => {
+    expireOverdueSubscriptions().catch((err) =>
+      console.warn('[Payment Service] Startup expiry sweep error:', err.message)
+    );
+  }, 10000);
+
+  setInterval(() => {
+    expireOverdueSubscriptions().catch((err) =>
+      console.warn('[Payment Service] Scheduled expiry sweep error:', err.message)
+    );
+  }, 15 * 60 * 1000);
 });
 
 module.exports = app;

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from '@iconify/react';
 import { ChevronsLeft } from 'lucide-react';
 import LayoutColorCustomizer from '../../LayoutColorCustomizer';
@@ -480,9 +481,25 @@ const Layout = ({ onBack, activeLayout, onUpdateLayout, layoutColors, onUpdateLa
                             <span className="text-[0.85vw] font-semiboldtext-gray-500 w-[3.5vw] flex-shrink-0">{label}</span>
                             {/* Clickable swatch → opens Colors Pallet */}
                             <button
+                                data-color-picker-trigger="true"
                                 className="w-[2vw] h-[2vw]  flex-shrink-0 rounded-[0.5vw] border border-gray-400 shadow-sm overflow-hidden cursor-pointer"
                                 style={{ backgroundColor: colorObj.hex, opacity: colorObj.opacity / 100 }}
-                                onClick={() => setInlinePickerOpen(isPickerOpen ? null : { colorId })}
+                                onClick={(e) => {
+                                    if (isPickerOpen) {
+                                        setInlinePickerOpen(null);
+                                        return;
+                                    }
+                                    const el = e.currentTarget;
+                                    el.scrollIntoView({ behavior: 'auto', block: 'center' });
+                                    const rect = el.getBoundingClientRect();
+                                    const verticalOffset = label.includes('2') ? 155 : 115;
+                                    const maxTop = typeof window !== 'undefined' ? window.innerHeight - 360 : rect.top;
+                                    setInlinePickerOpen({
+                                        colorId,
+                                        top: Math.max(12, Math.min(rect.top - verticalOffset, maxTop)),
+                                        left: rect.right + 6
+                                    });
+                                }}
                             />
                             {/* Hex + opacity field */}
                             <div className="flex-1 flex items-center justify-between px-[0.5vw] py-[0.5vw] border border-gray-300 rounded-[0.5vw] bg-white">
@@ -506,10 +523,22 @@ const Layout = ({ onBack, activeLayout, onUpdateLayout, layoutColors, onUpdateLa
                                 <span className="text-[0.7vw] text-gray-400 flex-shrink-0">{colorObj.opacity}%</span>
                             </div>
                             {/* Colors Pallet popup */}
-                            {isPickerOpen && (
-                                <div className="fixed inset-0 z-[500] flex items-center justify-center pointer-events-none">
-                                    <div className="pointer-events-auto">
+                            {isPickerOpen && createPortal(
+                                <>
+                                    <div
+                                        className="fixed inset-0 z-[10004]"
+                                        onClick={() => setInlinePickerOpen(null)}
+                                    />
+                                    <div
+                                        className="fixed z-[10005] w-[15vw] pointer-events-auto"
+                                        style={{
+                                            top: `${inlinePickerOpen.top ?? 120}px`,
+                                            left: `${inlinePickerOpen.left ?? 240}px`
+                                        }}
+                                        onClick={(e) => e.stopPropagation()}
+                                    >
                                         <ColorPicker
+                                            inline
                                             color={colorObj.hex}
                                             opacity={colorObj.opacity}
                                             referenceMin={0}
@@ -519,7 +548,8 @@ const Layout = ({ onBack, activeLayout, onUpdateLayout, layoutColors, onUpdateLa
                                             onClose={() => setInlinePickerOpen(null)}
                                         />
                                     </div>
-                                </div>
+                                </>,
+                                document.body
                             )}
                         </div>
                     );

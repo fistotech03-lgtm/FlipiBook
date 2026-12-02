@@ -176,6 +176,24 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
     const isLayout7 = variant === 'layout7';
     const isLayout8 = variant === 'layout8';
     const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons;
+    const layout8CardRef = React.useRef(null);
+    const [layout8VbHeight, setLayout8VbHeight] = React.useState(240);
+
+    React.useEffect(() => {
+        if (!isLayout8 || !layout8CardRef.current) return;
+        const el = layout8CardRef.current;
+        const updateHeight = () => {
+            const w = el.offsetWidth;
+            const h = el.offsetHeight;
+            if (w > 0 && h > 0) {
+                setLayout8VbHeight(Math.max(150, Math.round((h / w) * 213)));
+            }
+        };
+        updateHeight();
+        const ro = new ResizeObserver(updateHeight);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [isLayout8, filteredContent.length, addSearch]);
 
     if (isLayout8) {
         const getLayout8Color = (id, defaultColor) => {
@@ -210,27 +228,27 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                     initial={{ opacity: 0, y: -10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -10 }}
-                    className="absolute w-[20cqw] h-[32cqw] max-h-[60cqh] z-[150] pointer-events-auto origin-top-right"
+                    className="absolute w-[20cqw] z-[150] pointer-events-auto origin-top-right drop-shadow-2xl"
                     style={{
-                        top: '2.7cqh',
-                        left: '11.8%',
-                        transform: 'translateX(-85%)'
+                        top: '0.8cqh',
+                        left: '5.5%'
                     }}
                     onClick={(e) => e.stopPropagation()}
                 >
-                    <div className="relative w-full h-full flex flex-col group">
-                        {/* Top Shape Background */}
-                        <div className="absolute inset-0 z-0 pointer-events-none drop-shadow-2xl">
-                            <svg width="100%" height="100%" viewBox="0 0 213 350" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
-                                <rect x="122" y="66" width="91" height="2" fill={bgColor} />
-                                <path d="M0 87C0 75.9543 8.95431 67 20 67H213V330C213 341.046 204.046 350 193 350H20C8.9543 350 0 341.046 0 330V87Z" fill={bgColor} />
-                                <path d="M146.818 33.0909C146.818 14.8153 161.633 0 179.909 0C198.185 0 213 14.8153 213 33.0909V67H122C140.752 67 146.818 52.7213 146.818 41.7377V33.0909Z" fill={bgColor} />
+                    <div ref={layout8CardRef} className="relative w-full flex flex-col group">
+                        {/* Unified Single-Path SVG Background (zero seam + dynamic height) */}
+                        <div className="absolute inset-0 z-0 pointer-events-none">
+                            <svg width="100%" height="100%" viewBox={`0 0 213 ${layout8VbHeight}`} fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+                                <path
+                                    d={`M0 87 C0 75.9543 8.95431 67 20 67 H136 C152 67 158 53 158 44 V40 C158 24.536 170.31 12 185.5 12 C200.69 12 213 24.536 213 40 V${layout8VbHeight - 20} C213 ${layout8VbHeight - 8.9543} 204.046 ${layout8VbHeight} 193 ${layout8VbHeight} H20 C8.9543 ${layout8VbHeight} 0 ${layout8VbHeight - 8.9543} 0 ${layout8VbHeight - 20} Z`}
+                                    fill={bgColor}
+                                />
                             </svg>
                         </div>
 
                         {/* Content Layer */}
                         <div
-                            className="relative z-10 flex flex-col flex-1 min-h-0 pt-[6.8cqw] px-[1.2cqw] pb-[1.5cqw]"
+                            className="relative z-10 flex flex-col pt-[7.5cqw] px-[1.2cqw] pb-[1.4cqw]"
                         >
                             {/* Search Bar - Matching Desktop Layout8 Style */}
                             {addSearch && (
@@ -252,7 +270,7 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                             )}
 
                             {/* TOC List with White Rounded Pills like Desktop Layout8 */}
-                            <div className="flex-1 min-h-0 flex flex-col gap-[0.5cqw] overflow-y-auto custom-scrollbar pr-[0.2cqw]" style={{ scrollbarWidth: 'none' }}>
+                            <div className="flex flex-col gap-[0.5cqw] max-h-[16cqw] overflow-y-auto custom-scrollbar pr-[0.2cqw]" style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(255,255,255,0.3) transparent' }}>
                                 {filteredContent.length > 0 ? (
                                     filteredContent.map((heading, hIdx) => {
                                         const hasSubItems = heading.subheadings && heading.subheadings.length > 0;
@@ -328,7 +346,7 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 10 }}
-                    className="relative pointer-events-auto w-[24cqw] max-h-[60cqh] bg-white rounded-[0.8cqw] shadow-[0_4px_24px_rgba(0,0,0,0.15)] flex flex-col overflow-hidden"
+                    className="relative pointer-events-auto w-[24cqw] max-h-[42cqh] bg-white rounded-[0.8cqw] shadow-[0_4px_24px_rgba(0,0,0,0.15)] flex flex-col overflow-hidden"
                     onClick={(e) => e.stopPropagation()}
                 >
                     {/* Header */}
@@ -339,7 +357,7 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                     </div>
 
                     {/* Body */}
-                    <div className="flex flex-col w-full px-[1.5cqw] pt-[1.5cqw] pb-[1cqw] h-full overflow-hidden">
+                    <div className="flex flex-col w-full px-[1.5cqw] pt-[1.5cqw] pb-[1cqw] min-h-0 overflow-hidden">
                         {addSearch && (
                             <div className="relative mb-[1.5cqw] w-full flex-none">
                                 <Icon icon="lucide:search" className="absolute left-[1cqw] top-1/2 -translate-y-1/2 w-[1.1cqw] h-[1.1cqw]" style={{ color: textColor, opacity: 0.6 }} />
@@ -353,7 +371,7 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                                 />
                             </div>
                         )}
-                        <div className="flex-1 overflow-y-auto w-full" style={{ scrollbarWidth: 'none' }}>
+                        <div className="flex-1 max-h-[20cqh] overflow-y-auto w-full" style={{ scrollbarWidth: 'thin' }}>
                             {filteredContent.length > 0 ? (
                                 filteredContent.map((heading, hIdx) => (
                                     <React.Fragment key={heading.id || hIdx}>
@@ -408,18 +426,18 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
 
             <div
                 className={isLayout6
-                    ? "absolute left-[5.5cqw] top-1/2 -translate-y-1/2 w-[26cqw] rounded-[1.5cqw] shadow-[0_8px_30px_rgba(0,0,0,0.2)] flex flex-col pointer-events-auto z-10 backdrop-blur-md border border-white/20"
+                    ? "absolute left-[5.5cqw] top-1/2 -translate-y-1/2 w-[26cqw] max-h-[36cqw] rounded-[1.5cqw] shadow-[0_8px_30px_rgba(0,0,0,0.2)] flex flex-col overflow-hidden pointer-events-auto z-10 backdrop-blur-md border border-white/20"
                     : isLayout5
-                        ? "absolute bottom-[11cqh] left-[41cqw] w-[26cqw] min-h-[16cqw] max-h-[60cqw] bg-white rounded-[1.2cqw] shadow-[0_1cqw_3cqw_rgba(0,0,0,0.1)] flex flex-col pointer-events-auto p-[2cqw] z-10"
-                        : isLayout6 ? "absolute right-0 top-0 bottom-0 w-[25cqw] bg-white shadow-[-4px_0_24px_rgba(0,0,0,0.15)] flex flex-col pointer-events-auto z-10" : isLayout6 ? "absolute right-0 top-0 bottom-0 w-[26cqw] bg-white shadow-[-4px_0_24px_rgba(0,0,0,0.15)] flex flex-col pointer-events-auto z-10" : isLayout4 ? "absolute left-0 top-0 bottom-0 w-[25cqw] bg-white shadow-[4px_0_24px_rgba(0,0,0,0.15)] flex flex-col pointer-events-auto z-10"
+                        ? "absolute bottom-[11cqh] left-[45cqw] w-[26cqw] max-h-[34cqw] bg-white rounded-[1.2cqw] shadow-[0_1cqw_3cqw_rgba(0,0,0,0.1)] flex flex-col pointer-events-auto p-[2cqw] z-10"
+                        : isLayout4 ? "absolute left-0 top-0 bottom-0 w-[25cqw] bg-white shadow-[4px_0_24px_rgba(0,0,0,0.15)] flex flex-col pointer-events-auto z-10"
                             : isLayout3
-                                ? "absolute top-[10%] left-[30cqw] w-[22cqw] min-h-[12cqw] max-h-[60cqw] rounded-[1cqw] shadow-[0_1cqw_3cqw_rgba(0,0,0,0.15)] overflow-hidden flex flex-col pointer-events-auto p-[1.5cqw]"
+                                ? "absolute top-[10%] left-[30cqw] w-[22cqw] max-h-[32cqw] rounded-[1cqw] shadow-[0_1cqw_3cqw_rgba(0,0,0,0.15)] overflow-hidden flex flex-col pointer-events-auto p-[1.5cqw]"
                                 : isLayout2
-                                    ? "absolute top-[9%] left-[30cqw] w-[25cqw] max-h-[60cqw] rounded-[1cqw] shadow-[0_2cqw_5cqw_rgba(0,0,0,0.3)] overflow-hidden flex flex-col pointer-events-auto p-[1.5cqw] border-[4px] border-white/80"
-                                    : "relative w-[26cqw] max-h-[70cqw] rounded-[1.5cqw] shadow-[0_1cqw_4cqw_rgba(0,0,0,0.2)] overflow-hidden flex flex-col z-10"
+                                    ? "absolute top-[9%] left-[30cqw] w-[25cqw] max-h-[34cqw] rounded-[1cqw] shadow-[0_2cqw_5cqw_rgba(0,0,0,0.3)] overflow-hidden flex flex-col pointer-events-auto p-[1.5cqw] border-[4px] border-white/80"
+                                    : "relative w-[26cqw] max-h-[34cqw] rounded-[1.5cqw] shadow-[0_1cqw_4cqw_rgba(0,0,0,0.2)] overflow-hidden flex flex-col z-10"
                 }
                 style={(isLayout3 || isLayout4 || isLayout5 || isLayout6)
-                    ? { backgroundColor: isLayout6 ? getLayoutColorAlpha('toc-bg', '85, 85, 85', 0.6) : getLayoutColor('toolbar-bg', '#555555') }
+                    ? { backgroundColor: isLayout6 ? getLayoutColorAlpha('toc-bg', '85, 85, 85', 0.6) : isLayout5 ? getLayoutColor('toc-bg', '#FFFFFF') : getLayoutColor('toolbar-bg', '#555555') }
                     : isLayout2
                         ? { backgroundColor: 'rgba(var(--toc-bg-rgb, 98, 95, 162), 0.95)', backdropFilter: 'blur(12px)' }
                         : { backgroundColor: getLayoutColorRgba('toc-bg', '87, 92, 156', 0.8), backdropFilter: 'blur(10px)', border: '1px solid rgba(255, 255, 255, 0.15)' }
@@ -427,7 +445,14 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                 onClick={(e) => e.stopPropagation()}
             >
                 {isLayout5 && (
-                    <div className="absolute -bottom-[1.8cqw] left-[3.5cqw] w-[2.5cqw] h-[2cqw]" style={{ backgroundColor: getLayoutColor('toc-bg', '#FFFFFF'), clipPath: 'polygon(0 0, 100% 0, 50% 100%)' }}></div>
+                    <div
+                        className="absolute -bottom-[2.1cqw] left-[15%] -translate-x-1/2 z-10 pointer-events-none"
+                        style={{ width: '1.5cqw', height: '2.2cqw' }}
+                    >
+                        <svg width="100%" height="100%" viewBox="0 0 10 20" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M0 0L5 20L10 0" fill={getLayoutColor('toc-bg', '#FFFFFF')} />
+                        </svg>
+                    </div>
                 )}
                 <div className={isLayout5 ? "flex items-center justify-between mb-[1.5cqw]" : (isLayout4 || isLayout6 || isLayout6) ? "flex items-center justify-between p-[2cqw] pb-[1cqw]" : isLayout3 ? "mb-[1.5cqw]" : isLayout2 ? "flex items-center mb-[1.5cqw]" : "flex-none text-center mb-[1cqw] pt-[2cqw]"}>
                     <h2
@@ -492,7 +517,7 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                 )}
 
 
-                <div className={isLayout5 ? "flex-1 overflow-y-auto pb-[1cqw]" : (isLayout4 || isLayout6 || isLayout6) ? "flex-1 overflow-y-auto px-[1.5cqw] pb-[2cqw]" : isLayout3 ? "flex-1 overflow-y-auto pb-[1cqw]" : isLayout2 ? "flex-1 overflow-y-auto pb-[1cqw]" : "flex-1 overflow-y-auto px-[1.5cqw] pb-[2cqw]"} style={{ scrollbarWidth: 'none' }}>
+                <div className={isLayout5 ? "flex-1 max-h-[16cqw] overflow-y-auto pb-[1cqw]" : isLayout6 ? "flex-1 max-h-[18cqw] overflow-y-auto px-[1.5cqw] pb-[2cqw]" : isLayout4 ? "flex-1 overflow-y-auto px-[1.5cqw] pb-[2cqw]" : isLayout3 ? "flex-1 max-h-[15cqw] overflow-y-auto pb-[1cqw]" : isLayout2 ? "flex-1 max-h-[16cqw] overflow-y-auto pb-[1cqw]" : "flex-1 max-h-[16cqw] overflow-y-auto px-[1.5cqw] pb-[2cqw]"} style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(255,255,255,0.3) transparent' }}>
                     {filteredContent.length > 0 ? (
                         filteredContent.map((heading, hIdx) => (
                             <React.Fragment key={heading.id || hIdx}>

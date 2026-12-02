@@ -919,12 +919,6 @@ const PreviewArea = React.memo(({
         }
     }, [settings?.navigation?.bookmark]);
 
-    // Open TOC popup when triggered from MenuBar settings icon click
-    useEffect(() => {
-        if (externalShowTOC) {
-            setShowTOC(true);
-        }
-    }, [externalShowTOC]);
     const [showExportPopup, setShowExportPopup] = useState(false);
     const [isAutoDownloadPDF, setIsAutoDownloadPDF] = useState(false);
     const [showSharePopup, setShowSharePopup] = useState(false);
@@ -934,6 +928,17 @@ const PreviewArea = React.memo(({
         if (showSharePopup) {
             setShowProfilePopup(false);
             setShowExportPopup(false);
+            setShowTOC(false);
+            setShowThumbnailBar(false);
+            setShowSoundPopup(false);
+            setShowGalleryPopup(false);
+            setShowAddBookmarkPopup(false);
+            setShowAddNotesPopup(false);
+            setShowNotesViewer(false);
+            setShowViewBookmarkPopup(false);
+            setShowBookmarkMenu(false);
+            setShowNotesMenu(false);
+            setShowMoreMenu(false);
         }
     }, [showSharePopup]);
 
@@ -941,6 +946,17 @@ const PreviewArea = React.memo(({
         if (showProfilePopup) {
             setShowSharePopup(false);
             setShowExportPopup(false);
+            setShowTOC(false);
+            setShowThumbnailBar(false);
+            setShowSoundPopup(false);
+            setShowGalleryPopup(false);
+            setShowAddBookmarkPopup(false);
+            setShowAddNotesPopup(false);
+            setShowNotesViewer(false);
+            setShowViewBookmarkPopup(false);
+            setShowBookmarkMenu(false);
+            setShowNotesMenu(false);
+            setShowMoreMenu(false);
         }
     }, [showProfilePopup]);
 
@@ -948,6 +964,17 @@ const PreviewArea = React.memo(({
         if (showExportPopup) {
             setShowSharePopup(false);
             setShowProfilePopup(false);
+            setShowTOC(false);
+            setShowThumbnailBar(false);
+            setShowSoundPopup(false);
+            setShowGalleryPopup(false);
+            setShowAddBookmarkPopup(false);
+            setShowAddNotesPopup(false);
+            setShowNotesViewer(false);
+            setShowViewBookmarkPopup(false);
+            setShowBookmarkMenu(false);
+            setShowNotesMenu(false);
+            setShowMoreMenu(false);
         }
     }, [showExportPopup]);
 
@@ -1081,75 +1108,87 @@ const PreviewArea = React.memo(({
         }
     }, [otherSetupSettings?.toolbar?.autoFlipEnabled]);
 
-    const setShowTOCMemo = useCallback((val) => {
-        if (val) {
-            setShowThumbnailBar(false);
-            setShowAddBookmarkPopup(false);
-            setShowAddNotesPopup(false);
-            setShowNotesViewer(false);
+    const closeToolbarPopups = useCallback((except) => {
+        if (except !== 'toc') setShowTOC(false);
+        if (except !== 'thumbnail') setShowThumbnailBar(false);
+        if (except !== 'addBookmark') setShowAddBookmarkPopup(false);
+        if (except !== 'addNotes') setShowAddNotesPopup(false);
+        if (except !== 'notesViewer') setShowNotesViewer(false);
+        if (except !== 'viewBookmark') setShowViewBookmarkPopup(false);
+        if (except !== 'bookmarkMenu') setShowBookmarkMenu(false);
+        if (except !== 'notesMenu') setShowNotesMenu(false);
+        if (except !== 'gallery') setShowGalleryPopup(false);
+        if (except !== 'sound') setShowSoundPopup(false);
+        if (except !== 'more' && !(Number(activeLayout) === 4 && except === 'sound')) {
+            setShowMoreMenu(false);
         }
+        if (except !== 'export') setShowExportPopup(false);
+        if (except !== 'share') setShowSharePopup(false);
+        if (except !== 'profile') setShowProfilePopup(false);
+    }, [activeLayout]);
+
+    // Open TOC popup when triggered from MenuBar settings icon click
+    useEffect(() => {
+        if (externalShowTOC) {
+            closeToolbarPopups('toc');
+            setShowTOC(true);
+        }
+    }, [externalShowTOC, closeToolbarPopups]);
+
+    const setShowTOCMemo = useCallback((val) => {
+        if (val) closeToolbarPopups('toc');
         setShowTOC(val);
-    }, []);
+    }, [closeToolbarPopups]);
 
     const setShowThumbnailBarMemo = useCallback((val) => {
-        if (val) {
-            setShowTOC(false);
-            setShowAddBookmarkPopup(false);
-            setShowAddNotesPopup(false);
-            setShowNotesViewer(false);
-        }
+        if (val) closeToolbarPopups('thumbnail');
         setShowThumbnailBar(val);
-    }, []);
+    }, [closeToolbarPopups]);
 
     const setShowAddBookmarkPopupMemo = useCallback((val) => {
-        if (val) {
-            setShowTOC(false);
-            setShowThumbnailBar(false);
-            setShowAddNotesPopup(false);
-            setShowNotesViewer(false);
-        }
+        if (val) closeToolbarPopups('addBookmark');
         setShowAddBookmarkPopup(val);
-    }, []);
+    }, [closeToolbarPopups]);
 
     const setShowAddNotesPopupMemo = useCallback((val) => {
-        if (val) {
-            setShowTOC(false);
-            setShowThumbnailBar(false);
-            setShowAddBookmarkPopup(false);
-            setShowNotesViewer(false);
-        }
+        if (val) closeToolbarPopups('addNotes');
         setShowAddNotesPopup(val);
-    }, []);
+    }, [closeToolbarPopups]);
 
     const setShowNotesViewerMemo = useCallback((val) => {
-        if (val) {
-            setShowTOC(false);
-            setShowThumbnailBar(false);
-            setShowAddBookmarkPopup(false);
-            setShowAddNotesPopup(false);
-        }
+        if (val) closeToolbarPopups('notesViewer');
         setShowNotesViewer(val);
-    }, []);
+    }, [closeToolbarPopups]);
 
-    const setShowBookmarkMenuMemo = useCallback((val) => setShowBookmarkMenu(val), []);
-    const setShowMoreMenuMemo = useCallback((val) => setShowMoreMenu(val), []);
-    const setShowNotesMenuMemo = useCallback((val) => setShowNotesMenu(val), []);
+    const setShowViewBookmarkPopupMemo = useCallback((val) => {
+        if (val) closeToolbarPopups('viewBookmark');
+        setShowViewBookmarkPopup(val);
+    }, [closeToolbarPopups]);
 
+    const setShowBookmarkMenuMemo = useCallback((val) => {
+        if (val) closeToolbarPopups('bookmarkMenu');
+        setShowBookmarkMenu(val);
+    }, [closeToolbarPopups]);
 
-    const setShowGalleryPopupMemo = useCallback((val) => setShowGalleryPopup(val), []);
+    const setShowMoreMenuMemo = useCallback((val) => {
+        if (val) closeToolbarPopups('more');
+        setShowMoreMenu(val);
+    }, [closeToolbarPopups]);
+
+    const setShowNotesMenuMemo = useCallback((val) => {
+        if (val) closeToolbarPopups('notesMenu');
+        setShowNotesMenu(val);
+    }, [closeToolbarPopups]);
+
+    const setShowGalleryPopupMemo = useCallback((val) => {
+        if (val) closeToolbarPopups('gallery');
+        setShowGalleryPopup(val);
+    }, [closeToolbarPopups]);
+
     const setShowSoundPopupMemo = useCallback((val) => {
-        if (val) {
-            setShowTOC(false);
-            setShowThumbnailBar(false);
-            setShowAddBookmarkPopup(false);
-            setShowAddNotesPopup(false);
-            setShowNotesViewer(false);
-            if (Number(activeLayout) !== 4) {
-                setShowMoreMenu(false);
-            }
-        }
+        if (val) closeToolbarPopups('sound');
         setShowSoundPopup(val);
-    }, [activeLayout]);
+    }, [closeToolbarPopups]);
 
     const onAddNote = useCallback((note) => {
         if (setNotes) {
@@ -1347,19 +1386,17 @@ const PreviewArea = React.memo(({
     }, [useNativeFullscreen]);
 
     const handleShare = useCallback(() => {
-        // Close export/download popup first
-        setShowExportPopup(false);
+        closeToolbarPopups('share');
         // Open share popup after the call stack to avoid immediate closure by outside click handlers
         setTimeout(() => setShowSharePopup(true), 0);
-    }, []);
+    }, [closeToolbarPopups]);
 
     const handleDownload = useCallback(() => {
-        // Close share popup first
-        setShowSharePopup(false);
+        closeToolbarPopups('export');
         // Automatically download PDF directly without opening the export modal
         setIsAutoDownloadPDF(true);
         setTimeout(() => setShowExportPopup(true), 0);
-    }, []);
+    }, [closeToolbarPopups]);
 
     const handleQuickSearch = useCallback((query) => {
         if (!query.trim()) return;
@@ -2476,7 +2513,7 @@ const PreviewArea = React.memo(({
             showBookmarkMenu={showBookmarkMenu}
             setShowBookmarkMenu={setShowBookmarkMenu}
             setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-            setShowViewBookmarkPopup={setShowViewBookmarkPopup}
+            setShowViewBookmarkPopup={setShowViewBookmarkPopupMemo}
             showNotesMenu={showNotesMenu}
             setShowNotesMenu={setShowNotesMenu}
             setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
@@ -2598,7 +2635,7 @@ const PreviewArea = React.memo(({
         setShowNotesViewerMemo,
         setShowAddBookmarkPopup: setShowAddBookmarkPopupMemo,
         setShowAddBookmarkPopupMemo,
-        setShowViewBookmarkPopup,
+        setShowViewBookmarkPopup: setShowViewBookmarkPopupMemo,
         showViewBookmarkPopup,
         setShowGalleryPopup: setShowGalleryPopupMemo,
         setShowGalleryPopupMemo,
@@ -2735,7 +2772,7 @@ const PreviewArea = React.memo(({
                 layout8Bookmarks={layout8Bookmarks} layout8Notes={layout8Notes}
                 setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
                 setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-                setShowViewBookmarkPopup={setShowViewBookmarkPopup}
+                setShowViewBookmarkPopup={setShowViewBookmarkPopupMemo}
                 setShowProfilePopup={setShowProfilePopup}
                 showProfilePopup={showProfilePopup}
                 setShowGalleryPopupMemo={setShowGalleryPopupMemo}

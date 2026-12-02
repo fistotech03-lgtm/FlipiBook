@@ -12,37 +12,36 @@ import PullRopeSwitch from './PullRopeSwitch';
 
 // ============================================================================
 // MANUAL PERCENTAGE ADJUSTMENT CONFIGURATION FOR GOLDEN SHELF
+// Coupled directly to the shelf plank wrapper (1848 / 855 aspect ratio)
 // Adjust percentages directly here for both Non-Full View (normal) and Full View (fullView)
 // ============================================================================
 export const GOLDEN_SHELF_CONFIG = {
   // Non-Full View (Default Inline Shelf Screen)
   normal: {
-    top: '32.3%',         // Height from top (lands flush at 57.8% on shelf plank)
-    height: '26.5%',      // Container height
-    portraitWidth: '10.5%',
-    landscapeWidth: '14.0%',
-    squareWidth: '12.0%',
-    // Individual book centers under each spotlight
+    bottom: '71.8%',      // Resting baseline flush on the wooden shelf plank
+    portraitWidth: '11.17%',
+    landscapeWidth: '14.89%',
+    squareWidth: '12.77%',
+    // Individual book centers under each spotlight (relative to plank wrapper)
     slots: {
-      0: { center: '25.4%' }, // Book 1 (Spotlight 1)
-      1: { center: '40.3%' }, // Book 2 (Spotlight 2)
-      2: { center: '53.6%' }, // Book 3 (Spotlight 3)
-      3: { center: '67.5%' }, // Book 4 (Spotlight 4)
+      0: { center: '13.72%' }, // Book 1 (Spotlight 1)
+      1: { center: '29.57%' }, // Book 2 (Spotlight 2)
+      2: { center: '43.72%' }, // Book 3 (Spotlight 3)
+      3: { center: '58.51%' }, // Book 4 (Spotlight 4)
     }
   },
 
   // Full View (Fullscreen Mode) - Coupled to shelf plank baseline
   fullView: {
-    top: '32.3%',
-    height: '26.5%',
-    portraitWidth: '10.5%',
-    landscapeWidth: '14.0%',
-    squareWidth: '12.0%',
+    bottom: '71.8%',
+    portraitWidth: '11.17%',
+    landscapeWidth: '14.89%',
+    squareWidth: '12.77%',
     slots: {
-      0: { center: '25.4%' },
-      1: { center: '40.3%' },
-      2: { center: '53.6%' },
-      3: { center: '67.5%' },
+      0: { center: '13.72%' },
+      1: { center: '29.57%' },
+      2: { center: '43.72%' },
+      3: { center: '58.51%' },
     }
   }
 };
@@ -130,81 +129,220 @@ const GoldenShelf = ({
           }}
         />
 
-        {/* Realistic Studio Spotlight Wall-Wash Beams: vertical downward spread from each bulb down over the books */}
-        {decors.lights !== false && (
+        {/* Realistic Studio Spotlight Wall-Wash Beams: true V-shaped conical downlight from each recessed puck */}
+        {decors.lights !== false && (() => {
+          const lightPalette = {
+            light1: {
+              outerEdge: 'rgba(252, 211, 110, 0.22)',
+              outerMid: 'rgba(253, 224, 130, 0.42)',
+              coneEdge: 'rgba(252, 211, 110, 0.34)',
+              coneCore: 'rgba(255, 248, 220, 0.68)',
+              hotspot: 'rgba(255, 252, 235, 0.85)',
+              hotspotMid: 'rgba(253, 224, 138, 0.38)',
+            },
+            light2: {
+              outerEdge: 'rgba(226, 232, 240, 0.20)',
+              outerMid: 'rgba(255, 255, 255, 0.40)',
+              coneEdge: 'rgba(241, 245, 249, 0.32)',
+              coneCore: 'rgba(255, 255, 255, 0.70)',
+              hotspot: 'rgba(255, 255, 255, 0.90)',
+              hotspotMid: 'rgba(248, 250, 252, 0.40)',
+            },
+            light3: {
+              outerEdge: 'rgba(147, 197, 253, 0.20)',
+              outerMid: 'rgba(186, 230, 253, 0.40)',
+              coneEdge: 'rgba(186, 230, 253, 0.32)',
+              coneCore: 'rgba(240, 249, 255, 0.68)',
+              hotspot: 'rgba(248, 252, 255, 0.88)',
+              hotspotMid: 'rgba(191, 219, 254, 0.38)',
+            },
+          }[selectedLightTheme] || {
+            outerEdge: 'rgba(147, 197, 253, 0.20)',
+            outerMid: 'rgba(186, 230, 253, 0.40)',
+            coneEdge: 'rgba(186, 230, 253, 0.32)',
+            coneCore: 'rgba(240, 249, 255, 0.68)',
+            hotspot: 'rgba(248, 252, 255, 0.88)',
+            hotspotMid: 'rgba(191, 219, 254, 0.38)',
+          };
+
+          const verticalFadeMask =
+            'linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.88) 22%, rgba(0, 0, 0, 0.50) 58%, rgba(0, 0, 0, 0.14) 84%, transparent 100%)';
+
+          return (
+            <div
+              className="absolute inset-0 pointer-events-none z-[21] transition-opacity duration-150"
+              style={{
+                opacity: (Number(lightOpacity ?? 100) / 100)
+              }}
+            >
+              {[
+                { center: '9.17%' },
+                { center: '27.75%' },
+                { center: '44.50%' },
+                { center: '62.85%' }
+              ].map(({ center }, beamIdx) => (
+                <React.Fragment key={`golden-beam-${beamIdx}`}>
+                  {/* 1. Outer Soft V-Cone (±21° flare, unclipped inside 34%-wide box) */}
+                  <div
+                    className="absolute pointer-events-none -translate-x-1/2 transition-all duration-300"
+                    style={{
+                      left: center,
+                      top: '12.1%',
+                      width: '34%',
+                      height: '95%',
+                      background: `conic-gradient(from 159deg at 50% -6%, transparent 0deg, ${lightPalette.outerEdge} 9deg, ${lightPalette.outerMid} 21deg, ${lightPalette.outerEdge} 33deg, transparent 42deg)`,
+                      maskImage: verticalFadeMask,
+                      WebkitMaskImage: verticalFadeMask,
+                      filter: 'blur(0.55vw)',
+                      mixBlendMode: 'screen'
+                    }}
+                  />
+
+                  {/* 2. Defined Inner V-Shape Spotlight Beam (±14° crisp cone widening downward) */}
+                  <div
+                    className="absolute pointer-events-none -translate-x-1/2 transition-all duration-300"
+                    style={{
+                      left: center,
+                      top: '12.1%',
+                      width: '26%',
+                      height: '90%',
+                      background: `conic-gradient(from 166deg at 50% -7%, transparent 0deg, ${lightPalette.coneEdge} 6deg, ${lightPalette.coneCore} 14deg, ${lightPalette.coneEdge} 22deg, transparent 28deg)`,
+                      maskImage: verticalFadeMask,
+                      WebkitMaskImage: verticalFadeMask,
+                      filter: 'blur(0.28vw)',
+                      mixBlendMode: 'screen'
+                    }}
+                  />
+
+                  {/* 3. Narrow V-Apex Hotspot right beneath the recessed puck */}
+                  <div
+                    className="absolute pointer-events-none -translate-x-1/2 transition-all duration-300"
+                    style={{
+                      left: center,
+                      top: '12.0%',
+                      width: '12%',
+                      height: '32%',
+                      background: `conic-gradient(from 165deg at 50% -14%, transparent 0deg, ${lightPalette.hotspotMid} 7deg, ${lightPalette.hotspot} 15deg, ${lightPalette.hotspotMid} 23deg, transparent 30deg)`,
+                      maskImage: verticalFadeMask,
+                      WebkitMaskImage: verticalFadeMask,
+                      filter: 'blur(0.22vw)',
+                      mixBlendMode: 'screen'
+                    }}
+                  />
+                </React.Fragment>
+              ))}
+            </div>
+          );
+        })()}
+      </div>
+
+      {/* 3 & 6. Main Center Shelf Plank with Coupled Books (1848 / 855 aspect ratio) */}
+      {(() => {
+        const modeKey = isFs ? 'fullView' : 'normal';
+        const cfg = GOLDEN_SHELF_CONFIG[modeKey];
+        const isAnySlotActive = [0, 1, 2, 3].some((slotIdx) => (
+          (hoveredInfoId && (hoveredInfoId.includes(`golden-${slotIdx}`) || hoveredInfoId.includes(`fs-golden-${slotIdx}`))) ||
+          (openMenuId && (openMenuId.includes(`golden-${slotIdx}`) || openMenuId.includes(`fs-golden-${slotIdx}`)))
+        ));
+
+        return (
           <div
-            className="absolute inset-0 pointer-events-none z-15 transition-opacity duration-150"
+            className={`absolute pointer-events-none ${isAnySlotActive ? 'z-[100]' : 'z-20'}`}
             style={{
-              opacity: (Number(lightOpacity ?? 100) / 100)
+              left: '12.5%',
+              top: '40.1%',
+              width: '94.0%',
+              aspectRatio: '1848 / 855'
             }}
           >
-            {[
-              { center: '9.24%' },
-              { center: '27.85%' },
-              { center: '44.50%' },
-              { center: '62.78%' }
-            ].map(({ center }, beamIdx) => (
-              <React.Fragment key={`golden-beam-${beamIdx}`}>
-                {/* 1. Vertical Soft Diffuse Wall-Wash - strictly within book width, no left/right spill */}
-                <div
-                  className="absolute pointer-events-none -translate-x-1/2 transition-all duration-300"
-                  style={{
-                    left: center,
-                    top: '16%',
-                    width: '9.2%',
-                    height: '75%',
-                    background:
-                      selectedLightTheme === 'light1'
-                        ? 'linear-gradient(to bottom, rgba(255, 250, 220, 0.95) 0%, rgba(254, 240, 138, 0.52) 32%, rgba(251, 191, 36, 0.16) 75%, transparent 95%)'
-                        : selectedLightTheme === 'light2'
-                          ? 'linear-gradient(to bottom, rgba(255, 255, 255, 0.98) 0%, rgba(248, 250, 252, 0.58) 32%, rgba(203, 213, 225, 0.16) 75%, transparent 95%)'
-                          : 'linear-gradient(to bottom, rgba(240, 249, 255, 0.95) 0%, rgba(186, 230, 253, 0.42) 30%, rgba(147, 197, 253, 0.10) 75%, transparent 95%)',
-                    borderRadius: '50% 50% 45% 45% / 25% 25% 75% 75%',
-                    filter: 'blur(5px)',
-                    mixBlendMode: 'screen'
-                  }}
-                />
+            <img
+              src={goldenShelfPlank}
+              alt="Golden Shelf Plank"
+              className="w-full h-full block drop-shadow-md pointer-events-none"
+            />
 
-                {/* 2. Narrow Focused Core Shaft - vertical down center of book */}
+            {/* 4 Books Placed Side-by-Side resting flush on the plank baseline */}
+            {[0, 1, 2, 3].map((slotIdx) => {
+              const slotCfg = cfg.slots[slotIdx] || { center: '13.72%' };
+              const book = filteredBooks && filteredBooks[slotIdx];
+              const isSlotActive = (hoveredInfoId && (hoveredInfoId.includes(`golden-${slotIdx}`) || hoveredInfoId.includes(`fs-golden-${slotIdx}`))) ||
+                (openMenuId && (openMenuId.includes(`golden-${slotIdx}`) || openMenuId.includes(`fs-golden-${slotIdx}`)));
+
+              if (!book) {
+                return (
+                  <div
+                    key={`golden-empty-${slotIdx}`}
+                    onDragOver={handleDragOver}
+                    onDrop={(e) => handleDrop(e, slotIdx)}
+                    className="absolute pointer-events-auto -translate-x-1/2 flex flex-col justify-end items-center z-10"
+                    style={{
+                      left: slotCfg.center,
+                      bottom: cfg.bottom,
+                      width: cfg.portraitWidth
+                    }}
+                  >
+                    <div
+                      onClick={() => {
+                        setSelectedBookIdsToAdd([]);
+                        setAddBookSearch('');
+                        setShowAddBookModal(true);
+                      }}
+                      className="w-full aspect-[1/1.42] rounded-[0.35vw] border border-dashed border-white/60 hover:border-white transition-all flex flex-col items-center justify-center gap-1.5 cursor-pointer group bg-white/10 hover:bg-white/15 backdrop-blur-[1px] shadow-sm"
+                      title="Add Book"
+                    >
+                      <div className="relative flex items-center justify-center text-white transition-transform group-hover:scale-110">
+                        <Icon icon="mdi:book-open-outline" className="w-5 h-5 text-white/90" />
+                        <span className="absolute -bottom-1 -right-1 text-[10px] font-black text-white leading-none">+</span>
+                      </div>
+                      <span className="text-[9px] font-medium text-white/90 group-hover:text-white tracking-wide">
+                        Add Book
+                      </span>
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
                 <div
-                  className="absolute pointer-events-none -translate-x-1/2 transition-all duration-300"
+                  key={book.v_id || `golden-book-${slotIdx}`}
+                  className={`absolute pointer-events-auto -translate-x-1/2 flex flex-col justify-end items-center ${
+                    isSlotActive ? 'z-[100]' : 'z-20'
+                  }`}
                   style={{
-                    left: center,
-                    top: '15%',
-                    width: '4.2%',
-                    height: '58%',
-                    background:
-                      selectedLightTheme === 'light1'
-                        ? 'linear-gradient(to bottom, rgba(255, 255, 240, 0.95) 0%, rgba(254, 240, 138, 0.60) 25%, rgba(251, 191, 36, 0.15) 70%, transparent 92%)'
-                        : selectedLightTheme === 'light2'
-                          ? 'linear-gradient(to bottom, rgba(255, 255, 255, 1.0) 0%, rgba(248, 250, 252, 0.65) 25%, rgba(203, 213, 225, 0.15) 70%, transparent 92%)'
-                          : 'linear-gradient(to bottom, rgba(255, 255, 255, 1.0) 0%, rgba(224, 242, 254, 0.60) 25%, rgba(186, 230, 253, 0.12) 70%, transparent 92%)',
-                    borderRadius: '50% 50% 45% 45% / 20% 20% 80% 80%',
-                    filter: 'blur(3.5px)',
-                    mixBlendMode: 'screen'
+                    left: slotCfg.center,
+                    bottom: cfg.bottom,
+                    width: cfg.landscapeWidth
                   }}
-                />
-              </React.Fragment>
-            ))}
+                >
+                  <ShelfBookSlot
+                    book={book}
+                    bookIndex={slotIdx}
+                    bIdx={slotIdx}
+                    tooltipPlacement={slotIdx >= 2 ? 'left' : 'right'}
+                    shelfKey={isFs ? `fs-golden-${slotIdx}` : `golden-${slotIdx}`}
+                    openMenuId={openMenuId}
+                    setOpenMenuId={setOpenMenuId}
+                    hoveredInfoId={hoveredInfoId}
+                    setHoveredInfoId={setHoveredInfoId}
+                    handleDragStart={handleDragStart}
+                    handleDragOver={handleDragOver}
+                    handleDrop={handleDrop}
+                    handleDragEnd={handleDragEnd}
+                    draggedBookIndex={draggedBookIndex}
+                    handleRemoveBook={handleRemoveBook}
+                    backendUrl={backendUrl}
+                    currentUserEmail={currentUserEmail}
+                    LazyPreviewComponent={LazyPreview}
+                    landscapeWidth="100%"
+                    portraitWidth="75%"
+                    squareWidth="85%"
+                  />
+                </div>
+              );
+            })}
           </div>
-        )}
-      </div>
-
-      {/* 3. Main Center Shelf Plank */}
-      <div
-        className="absolute pointer-events-none z-10"
-        style={{
-          left: '12.5%',
-          top: '40.1%',
-          width: '94.0%'
-        }}
-      >
-        <img
-          src={goldenShelfPlank}
-          alt="Golden Shelf Plank"
-          className="w-full h-auto block drop-shadow-md"
-        />
-      </div>
+        );
+      })()}
 
       {/* 4. Plant sitting on the shelf plank */}
       {decors.plant !== false && (
@@ -241,96 +379,6 @@ const GoldenShelf = ({
           />
         </div>
       )}
-
-      {/* 6. Exactly 4 Books Placed Side-by-Side on the Shelf (Adjustable via GOLDEN_SHELF_CONFIG above) */}
-      <div
-        className="absolute inset-0 z-20 pointer-events-none"
-      >
-        {(() => {
-          const modeKey = isFs ? 'fullView' : 'normal';
-          const cfg = GOLDEN_SHELF_CONFIG[modeKey];
-          return [0, 1, 2, 3].map((slotIdx) => {
-            const slotCfg = cfg.slots[slotIdx] || { center: '25.4%' };
-            const book = filteredBooks && filteredBooks[slotIdx];
-            const isSlotActive = (hoveredInfoId && (hoveredInfoId.includes(`golden-${slotIdx}`) || hoveredInfoId.includes(`fs-golden-${slotIdx}`))) ||
-              (openMenuId && (openMenuId.includes(`golden-${slotIdx}`) || openMenuId.includes(`fs-golden-${slotIdx}`)));
-
-            if (!book) {
-              return (
-                <div
-                  key={`golden-empty-${slotIdx}`}
-                  onDragOver={handleDragOver}
-                  onDrop={(e) => handleDrop(e, slotIdx)}
-                  className="absolute pointer-events-auto -translate-x-1/2 flex flex-col justify-end items-center z-10"
-                  style={{
-                    left: slotCfg.center,
-                    top: cfg.top,
-                    width: cfg.portraitWidth,
-                    height: cfg.height
-                  }}
-                >
-                  <div
-                    onClick={() => {
-                      setSelectedBookIdsToAdd([]);
-                      setAddBookSearch('');
-                      setShowAddBookModal(true);
-                    }}
-                    className="w-full aspect-[1/1.42] rounded-[0.35vw] border border-dashed border-white/60 hover:border-white transition-all flex flex-col items-center justify-center gap-1.5 cursor-pointer group bg-white/10 hover:bg-white/15 backdrop-blur-[1px] shadow-sm"
-                    title="Add Book"
-                  >
-                    <div className="relative flex items-center justify-center text-white transition-transform group-hover:scale-110">
-                      <Icon icon="mdi:book-open-outline" className="w-5 h-5 text-white/90" />
-                      <span className="absolute -bottom-1 -right-1 text-[10px] font-black text-white leading-none">+</span>
-                    </div>
-                    <span className="text-[9px] font-medium text-white/90 group-hover:text-white tracking-wide">
-                      Add Book
-                    </span>
-                  </div>
-                </div>
-              );
-            }
-
-            return (
-              <div
-                key={book.v_id || `golden-book-${slotIdx}`}
-                className={`absolute pointer-events-auto -translate-x-1/2 flex flex-col justify-end items-center ${
-                  isSlotActive ? 'z-[100]' : 'z-20'
-                }`}
-                style={{
-                  left: slotCfg.center,
-                  top: cfg.top,
-                  width: cfg.landscapeWidth,
-                  height: cfg.height
-                }}
-              >
-                <ShelfBookSlot
-                  book={book}
-                  bookIndex={slotIdx}
-                  bIdx={slotIdx}
-                  tooltipPlacement={slotIdx >= 2 ? 'left' : 'right'}
-                  shelfKey={isFs ? `fs-golden-${slotIdx}` : `golden-${slotIdx}`}
-                  openMenuId={openMenuId}
-                  setOpenMenuId={setOpenMenuId}
-                  hoveredInfoId={hoveredInfoId}
-                  setHoveredInfoId={setHoveredInfoId}
-                  handleDragStart={handleDragStart}
-                  handleDragOver={handleDragOver}
-                  handleDrop={handleDrop}
-                  handleDragEnd={handleDragEnd}
-                  draggedBookIndex={draggedBookIndex}
-                  handleRemoveBook={handleRemoveBook}
-                  backendUrl={backendUrl}
-                  currentUserEmail={currentUserEmail}
-                  LazyPreviewComponent={LazyPreview}
-                  landscapeWidth="100%"
-                  portraitWidth="75%"
-                  squareWidth="85%"
-                />
-              </div>
-            );
-          });
-        })()}
-      </div>
     </>
   );
 };

@@ -124,6 +124,10 @@ const forumPostSchema = new mongoose.Schema({
     type: [String],
     default: []
   },
+  savedBy: {
+    type: [String],
+    default: []
+  },
   viewsCount: {
     type: Number,
     default: 0

@@ -42,6 +42,11 @@ const getForumPosts = async (req, res) => {
       userEmail = ''
     } = req.query;
 
+    const resolvedUserEmail = (userEmail || req.headers['x-user-email'] || '').trim();
+    const cleanEmail = resolvedUserEmail.toLowerCase();
+    const escapeRegex = (val) => val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const emailRegex = cleanEmail ? new RegExp(`^${escapeRegex(cleanEmail)}$`, 'i') : null;
+
     const filter = {};
 
     // Filter by module if area === 'modules' or moduleId specified
@@ -51,8 +56,19 @@ const getForumPosts = async (req, res) => {
 
     // Filter by user's own posts if area === 'my_posts' or status === 'my_posts'
     if (area === 'my_posts' || status === 'my_posts') {
-      if (userEmail) {
-        filter['author.email'] = userEmail;
+      if (emailRegex) {
+        filter['author.email'] = emailRegex;
+      } else {
+        filter._id = null;
+      }
+    }
+
+    // Filter by saved/bookmarked posts if area === 'favourites' or area === 'saved'
+    if (area === 'favourites' || area === 'saved') {
+      if (emailRegex) {
+        filter.savedBy = emailRegex;
+      } else {
+        filter._id = null;
       }
     }
 
@@ -100,10 +116,28 @@ const getForumPosts = async (req, res) => {
       .sort(sortOptions)
       .lean();
 
-    // Module stats for summary cards & badges
-    const totalCount = await ForumPost.countDocuments({});
-    const unansweredCount = await ForumPost.countDocuments({
-      status: { $in: ['awaiting_admin', 'under_review'] }
+    // Module stats for summary cards & sidebar badges
+    const allMeta = await ForumPost.find({}, 'moduleId status author.email savedBy').lean();
+    const totalCount = allMeta.length;
+    const unansweredCount = allMeta.filter(
+      (p) => p.status === 'awaiting_admin' || p.status === 'under_review'
+    ).length;
+
+    const counts = {
+      all: totalCount,
+      myPostsCount: cleanEmail
+        ? allMeta.filter((p) => (p.author?.email || '').trim().toLowerCase() === cleanEmail).length
+        : 0,
+      savedCount: cleanEmail
+        ? allMeta.filter(
+            (p) =>
+              Array.isArray(p.savedBy) &&
+              p.savedBy.some((e) => (e || '').trim().toLowerCase() === cleanEmail)
+          ).length
+        : 0
+    };
+    FORUM_MODULES.forEach((m) => {
+      counts[m.id] = allMeta.filter((p) => p.moduleId === m.id).length;
     });
 
     res.json({
@@ -113,6 +147,7 @@ const getForumPosts = async (req, res) => {
         total: totalCount,
         unanswered: unansweredCount
       },
+      counts,
       posts
     });
   } catch (error) {
@@ -255,6 +290,55 @@ const toggleSameQuestion = async (req, res) => {
   } catch (error) {
     console.error('[ForumController - toggleSameQuestion] Error:', error);
     res.status(500).json({ success: false, message: 'Failed to toggle vote', error: error.message });
+  }
+};
+
+/**
+ * 4b. Toggle Save / Bookmark Discussion
+ */
+const toggleSavePost = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const rawUserEmail = (
+      req.body.userEmail ||
+      req.body.user?.email ||
+      req.body.user?.emailId ||
+      req.body.email ||
+      (typeof req.body.user === 'string' ? req.body.user : null) ||
+      req.headers['x-user-email']
+    );
+
+    const cleanEmail = (rawUserEmail || '').trim().toLowerCase();
+    if (!cleanEmail) {
+      return res.status(400).json({ success: false, message: 'User email is required to save discussion' });
+    }
+
+    const post = await ForumPost.findOne({ id });
+    if (!post) {
+      return res.status(404).json({ success: false, message: 'Post not found' });
+    }
+
+    const existingSaved = Array.isArray(post.savedBy) ? post.savedBy : [];
+    const hasSaved = existingSaved.some((e) => (e || '').trim().toLowerCase() === cleanEmail);
+
+    if (hasSaved) {
+      post.savedBy = existingSaved.filter((e) => (e || '').trim().toLowerCase() !== cleanEmail);
+    } else {
+      post.savedBy = [...existingSaved, cleanEmail];
+    }
+
+    await post.save();
+
+    res.json({
+      success: true,
+      saved: !hasSaved,
+      savedBy: post.savedBy,
+      post,
+      message: !hasSaved ? 'Discussion saved!' : 'Removed from saved discussions'
+    });
+  } catch (error) {
+    console.error('[ForumController - toggleSavePost] Error:', error);
+    res.status(500).json({ success: false, message: 'Failed to toggle save', error: error.message });
   }
 };
 
@@ -655,6 +739,7 @@ module.exports = {
   getPostById,
   createForumPost,
   toggleSameQuestion,
+  toggleSavePost,
   addUserComment,
   addAuthorFollowUp,
   addAdminReply,

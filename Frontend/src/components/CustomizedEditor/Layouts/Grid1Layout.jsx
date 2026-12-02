@@ -1461,21 +1461,27 @@ const Grid1Layout = React.memo((props) => {
 
             {/* Isolated Thumbnails Bar Rendering (to prevent layout shifts) */}
             {showThumbnailBar && (() => {
+                let pageWidth = initialWidth || 400;
+                let pageHeight = initialHeight || 566;
+                let pageAspectRatio = pageWidth / pageHeight;
                 let baseBoxHeight = isMobileLandscape ? 27 : isTablet ? 36 : 54;
+                let maxSpreadWidth = isMobileLandscape ? 78 : isTablet ? 105 : 165;
+                let innerHeight = Math.min(baseBoxHeight - 4, maxSpreadWidth / (pageAspectRatio * 2));
+                let boxHeight = innerHeight + 4;
                 let paddingW = isMobileLandscape ? 8 : isTablet ? 10 : 20;
                 let gapW = isMobileLandscape ? 8 : isTablet ? 12 : 16;
                 let outerMargin = isMobileLandscape ? 70 : isTablet ? 80 : 120;
                 
                 let exactSixWidth = 0;
-                let isLandscapeBook = dimWidth > dimHeight;
+                let isLandscapeBook = pageWidth > pageHeight;
                 let maxBoxes = isLandscapeBook ? 4 : 6;
                 let maxItems = Math.min(maxBoxes, spreads.length);
+                let hasDoubleSpread = spreads.some(s => s.pages.length > 1);
+                let uniformSpreadCount = hasDoubleSpread ? 2 : 1;
                 for (let i = 0; i < maxItems; i++) {
-                    let pageAspectRatio = dimWidth / dimHeight;
-                    let innerHeight = baseBoxHeight - 4;
                     let innerPageWidth = innerHeight * pageAspectRatio;
-                    let doubleBoxWidth = innerPageWidth * 2 + 4;
-                    exactSixWidth += doubleBoxWidth + paddingW;
+                    let cardSpreadWidth = innerPageWidth * uniformSpreadCount + 4;
+                    exactSixWidth += cardSpreadWidth + paddingW;
                 }
                 
                 let totalGaps = maxItems > 1 ? gapW * (maxItems - 1) : 0;
@@ -1488,7 +1494,7 @@ const Grid1Layout = React.memo((props) => {
                         style={{
                             width: 'fit-content',
                             minWidth: isMobileLandscape ? '150px' : '200px',
-                            maxWidth: `${dynamicMaxWidth}px`,
+                            maxWidth: `min(92%, ${dynamicMaxWidth}px)`,
                             height: isMobileLandscape ? '65px' : isTablet ? '75px' : '6.5vw',
                             bottom: isMobileLandscape ? '50px' : isTablet ? '50px' : '8vh',
                             left: '50%',
@@ -1528,13 +1534,9 @@ const Grid1Layout = React.memo((props) => {
                             {spreads.map((spread, idx) => {
                                 const isSelected = spread.indices.includes(currentPage);
 
-                                let boxHeight = isMobileLandscape ? 27 : isTablet ? 36 : 54;
-                                let innerHeight = boxHeight - 4;
-                                let pageAspectRatio = dimWidth / dimHeight;
                                 let innerPageWidth = innerHeight * pageAspectRatio;
                                 let boxWidth = innerPageWidth * spread.pages.length + 4;
-                                let doubleBoxWidth = innerPageWidth * 2 + 4;
-                                let paddingW = isMobileLandscape ? 8 : isTablet ? 10 : 20;
+                                let outerBoxWidth = innerPageWidth * uniformSpreadCount + 4;
 
                                 return (
                                     <div
@@ -1543,7 +1545,7 @@ const Grid1Layout = React.memo((props) => {
                                         className={`thumbnail-item flex flex-col items-center shrink-0 cursor-pointer ${isMobileLandscape ? 'rounded-[8px]' : isTablet ? 'rounded-[0.2vw] ' : 'rounded-[12px]'}  ${isSelected ? 'active-thumbnail' : ''}`}
                                         style={{
                                             position: 'relative',
-                                            width: `${doubleBoxWidth + paddingW}px`,
+                                            width: `${outerBoxWidth + paddingW}px`,
                                             boxSizing: 'border-box',
                                             padding: isMobileLandscape ? '3px 0' : isTablet ? '3px 0' : '6px 0',
                                             gap: isMobileLandscape ? '2px' : isTablet ? '0.1vw' : '4px',
@@ -1567,18 +1569,18 @@ const Grid1Layout = React.memo((props) => {
                                                 height: `${boxHeight}px`
                                             }}
                                         >
-                                            <div className="flex w-full h-full gap-0 bg-gray-200 justify-center">
+                                            <div className="flex w-full h-full gap-0 bg-white justify-center">
                                                 {spread.pages.map((page, pIdx) => {
-                                                    const thumbScale = innerHeight / dimHeight;
+                                                    const thumbScale = innerHeight / pageHeight;
 
                                                     return (
-                                                        <div key={`${idx}-${pIdx}`} className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%]' : 'max-w-full'} bg-white overflow-hidden relative flex items-center justify-center`}>
+                                                        <div key={`${idx}-${pIdx}`} className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%] border-r border-gray-200/80 last:border-r-0' : 'max-w-full'} bg-white overflow-hidden relative flex items-center justify-center`}>
                                                             <PageThumbnail
                                                                 html={page.html || page.content}
                                                                 index={spread.indices[pIdx]}
                                                                 scale={thumbScale}
-                                                                baseWidth={dimWidth}
-                                                                baseHeight={dimHeight}
+                                                                baseWidth={pageWidth}
+                                                                baseHeight={pageHeight}
                                                             />
                                                         </div>
                                                     );

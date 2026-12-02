@@ -87,6 +87,22 @@ export const toggleVoteApi = async (postId, user) => {
 };
 
 /**
+ * Toggle Save / Bookmark on a discussion post
+ */
+export const toggleSaveApi = async (postId, user) => {
+  const userEmail = typeof user === 'string' ? user : (user?.email || user?.emailId || '');
+  const res = await fetch(`${getBackendUrl()}/api/forum/${postId}/save`, {
+    method: 'POST',
+    headers: getAuthHeaders(userEmail),
+    credentials: 'include',
+    body: JSON.stringify({ user, userEmail })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to save discussion');
+  return data;
+};
+
+/**
  * Add community user comment
  */
 export const addCommentApi = async (postId, { content, author }) => {
@@ -184,6 +200,7 @@ export const forumApi = {
   fetchPostById,
   createPost: createPostApi,
   toggleVote: toggleVoteApi,
+  toggleSave: toggleSaveApi,
   addComment: addCommentApi,
   addFollowUp: addFollowUpApi,
   addAdminReply: addAdminReplyApi,

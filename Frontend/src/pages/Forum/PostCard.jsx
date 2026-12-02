@@ -14,15 +14,21 @@ import forumAdminLogo from '../../assets/forum/forum_admin_logo.webp';
 export default function PostCard({ 
   group, 
   post: singlePost,
-  onSelectPost
+  onSelectPost,
+  onToggleSave,
+  currentUserId
 }) {
-  const [isBookmarked, setIsBookmarked] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
 
   // Normalize whether passed as group or single post
   const postsList = group ? group.posts : [singlePost];
   const primaryPost = postsList[0];
   if (!primaryPost) return null;
+
+  const normalizedUserId = (currentUserId || '').trim().toLowerCase();
+  const isBookmarked = Array.isArray(primaryPost.savedBy)
+    ? primaryPost.savedBy.some((e) => (e || '').trim().toLowerCase() === normalizedUserId)
+    : false;
 
   const author = group ? group.author : primaryPost.author;
   const authorName = author?.name || 'Pradeepa S';
@@ -155,7 +161,9 @@ export default function PostCard({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              setIsBookmarked(!isBookmarked);
+              if (onToggleSave) {
+                onToggleSave(primaryPost.id);
+              }
             }}
             className="text-stone-300 hover:text-[#ec5137] transition-colors p-0.5 md:p-[0.15vw] cursor-pointer"
             title={isBookmarked ? "Remove bookmark" : "Save Discussion"}

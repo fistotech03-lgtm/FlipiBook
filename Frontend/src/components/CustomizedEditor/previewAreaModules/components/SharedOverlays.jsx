@@ -360,9 +360,31 @@ const SharedOverlays = ({
         if (!platformWm?.src) return null;
 
         const opacity = (platformWm?.opacity ?? 100) / 100;
+        const layoutNum = Number(activeLayout);
+        const hasPageQuickAccess = settings?.navigation?.pageQuickAccess ?? true;
+        const isBottomRightPageBoxLayout = (layoutNum === 2 || layoutNum === 6) && hasPageQuickAccess;
 
-        // In layouts with bottom bars or page quick access, position safely above bottom bar
-        const bottomClass = isTablet ? 'bottom-[4.5vw]' : (isMobile ? 'bottom-16' : 'bottom-[4.5vw]');
+        // In layouts with bottom bars or bottom-right page quick access, position safely above them
+        let bottomClass = isTablet ? 'bottom-[4.5vw]' : (isMobile ? (layoutNum === 6 ? 'bottom-24' : 'bottom-16') : 'bottom-[4.5vw]');
+        let bottomStyle;
+        if (isBottomRightPageBoxLayout) {
+          if (isTablet) {
+            bottomClass = '';
+            bottomStyle = '17%';
+          } else if (isMobile) {
+            if (layoutNum === 2 && isMobileLandscape) {
+              bottomClass = '';
+              bottomStyle = 'calc(7vh + 2vw)';
+            } else if (layoutNum === 6) {
+              bottomClass = 'bottom-24';
+            }
+          } else {
+            bottomClass = '';
+            bottomStyle = layoutNum === 6
+              ? 'calc(9.5vh + 2.8vw)'
+              : (isFullscreen ? 'calc(10.5vh + 2.6vw)' : 'calc(8.5vh + 2.6vw)');
+          }
+        }
         const rightClass = isTablet ? 'right-[2vw]' : (isMobile ? 'right-4' : 'right-[2vw]');
 
         const imgElement = (
@@ -370,6 +392,7 @@ const SharedOverlays = ({
             className={`absolute z-[90] pointer-events-auto ${bottomClass} ${rightClass} select-none flex flex-col items-end`}
             style={{
               opacity,
+              ...(bottomStyle ? { bottom: bottomStyle } : {}),
             }}
           >
             <span className="text-[0.62vw] text-gray-400 font-medium tracking-wide mb-[0.2vw] select-none">
@@ -408,14 +431,33 @@ const SharedOverlays = ({
         if (!isLeadFormEnabled || !isEnquiryBtnEnabled) return null;
 
         const pos = enquiryBtn?.position || 'bottom-right';
-        const isLayout6Or2BottomRight = (Number(activeLayout) === 6 || Number(activeLayout) === 2) && pos === 'bottom-right';
+        const layoutNum = Number(activeLayout);
+        const isLayout6Or2BottomRight = (layoutNum === 6 || layoutNum === 2) && pos === 'bottom-right';
+        const hasWatermarkAbovePageBox =
+          isLayout6Or2BottomRight &&
+          Boolean(watermarkSettings?.platformWatermark?.src) &&
+          (settings?.navigation?.pageQuickAccess ?? true);
+        let enquiryBottomStyle;
+        if (hasWatermarkAbovePageBox) {
+          if (isTablet) {
+            enquiryBottomStyle = '30%';
+          } else if (isMobile) {
+            enquiryBottomStyle = layoutNum === 2 && isMobileLandscape ? 'calc(7vh + 7vw)' : undefined;
+          } else {
+            enquiryBottomStyle = layoutNum === 6
+              ? 'calc(9.5vh + 8vw)'
+              : (isFullscreen ? 'calc(10.5vh + 7.8vw)' : 'calc(8.5vh + 7.8vw)');
+          }
+        }
         const positionClasses = {
           'top-left': isTablet ? 'top-[4vw] left-[1.5vw]' : (isMobile ? 'top-14 left-4' : 'top-[4.5vw] left-[2vw]'),
           'top-right': isTablet ? 'top-[4vw] right-[1.5vw]' : (isMobile ? 'top-14 right-4' : 'top-[4.5vw] right-[2vw]'),
           'bottom-left': isTablet ? 'bottom-[4vw] left-[1.5vw]' : (isMobile ? 'bottom-16 left-4' : 'bottom-[4.5vw] left-[2vw]'),
-          'bottom-right': isLayout6Or2BottomRight
-            ? (isTablet ? 'bottom-[8vw] right-[1.5vw]' : (isMobile ? 'bottom-24 right-4' : 'bottom-[8vw] right-[2vw]'))
-            : (isTablet ? 'bottom-[4vw] right-[1.5vw]' : (isMobile ? 'bottom-16 right-4' : 'bottom-[4.5vw] right-[2vw]'))
+          'bottom-right': hasWatermarkAbovePageBox
+            ? (isTablet ? 'right-[1.5vw]' : (isMobile ? (layoutNum === 2 && isMobileLandscape ? 'right-4' : (layoutNum === 6 ? 'bottom-44 right-4' : 'bottom-36 right-4')) : 'right-[2vw]'))
+            : isLayout6Or2BottomRight
+              ? (isTablet ? 'bottom-[8vw] right-[1.5vw]' : (isMobile ? 'bottom-24 right-4' : 'bottom-[8vw] right-[2vw]'))
+              : (isTablet ? 'bottom-[4vw] right-[1.5vw]' : (isMobile ? 'bottom-16 right-4' : 'bottom-[4.5vw] right-[2vw]'))
         }[pos] || (isTablet ? 'bottom-[4vw] right-[1.5vw]' : (isMobile ? 'bottom-16 right-4' : 'bottom-[4.5vw] right-[2vw]'));
 
         const bgFill = enquiryBtn?.bgFill && enquiryBtn.bgFill !== '#' ? enquiryBtn.bgFill : '#E05638';
@@ -441,7 +483,10 @@ const SharedOverlays = ({
         const resolvedIcon = hexToRgba(iconColor, iconOpacity);
 
         return (
-          <div className={`absolute z-[999] pointer-events-auto transition-all ${positionClasses}`}>
+          <div
+            className={`absolute z-[999] pointer-events-auto transition-all ${positionClasses}`}
+            style={enquiryBottomStyle ? { bottom: enquiryBottomStyle } : undefined}
+          >
             <button
               type="button"
               onClick={(e) => {

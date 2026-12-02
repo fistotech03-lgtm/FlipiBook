@@ -12,17 +12,17 @@ import PullRopeSwitch from './PullRopeSwitch';
 
 // ============================================================================
 // MANUAL PERCENTAGE ADJUSTMENT CONFIGURATION FOR WINDOW SHELF
+// Coupled directly to the white floating shelf wrapper (1297 / 725 aspect ratio)
 // Adjust percentages directly here for both Non-Full View (normal) and Full View (fullView)
 // ============================================================================
 export const WINDOW_SHELF_CONFIG = {
   // Non-Full View (Default Inline Shelf Screen)
   normal: {
     container: {
-      left: '44.5%',      // Shift books left / right on the shelf
-      top: '29.8%',       // Vertical position (lands flush on white floating shelf)
-      width: '25.0%',     // Total container width
-      height: '26.0%',    // Container height
-      gap: '12%',         // Gap between Book 1 and Book 2 (adjust percentage here!)
+      left: '16.06%',     // Centered cleanly between left & right bookends inside plank wrapper
+      bottom: '75.8%',    // Resting baseline flush on top surface of white floating shelf
+      width: '37.01%',    // Container width relative to plank wrapper
+      gap: '12%',         // Gap between Book 1 and Book 2
       portraitWidth: '40%',
       landscapeWidth: '48%',
       squareWidth: '44%'
@@ -32,10 +32,9 @@ export const WINDOW_SHELF_CONFIG = {
   // Full View (Fullscreen Mode) - Coupled to shelf baseline
   fullView: {
     container: {
-      left: '44.5%',
-      top: '29.8%',
-      width: '25.0%',
-      height: '26.0%',
+      left: '16.06%',
+      bottom: '75.8%',
+      width: '37.01%',
       gap: '10%',
       portraitWidth: '40%',
       landscapeWidth: '50%',
@@ -231,21 +230,108 @@ const WindowShelf = ({
         />
       )}
 
-      {/* 4. White Wall Floating Shelf */}
-      <div
-        className="absolute pointer-events-none z-10"
-        style={{
-          left: '33.65%',
-          top: '42.22%',
-          width: '67.55%'
-        }}
-      >
-        <img
-          src={windowShelfPlank}
-          alt="Shelf"
-          className="w-full h-auto block drop-shadow-lg"
-        />
-      </div>
+      {/* 4 & 6. White Wall Floating Shelf with Coupled Books (1297 / 725 aspect ratio) */}
+      {(() => {
+        const modeKey = isFs ? 'fullView' : 'normal';
+        const cfg = WINDOW_SHELF_CONFIG[modeKey].container;
+        const isAnySlotActive = [0, 1].some(slotIdx => (
+          (hoveredInfoId && (hoveredInfoId.includes(`window-shelf-${slotIdx}`) || hoveredInfoId.includes(`fs-window-shelf-${slotIdx}`))) ||
+          (openMenuId && (openMenuId.includes(`window-shelf-${slotIdx}`) || openMenuId.includes(`fs-window-shelf-${slotIdx}`)))
+        ));
+
+        return (
+          <div
+            className={`absolute pointer-events-none ${isAnySlotActive ? 'z-[100]' : 'z-15'}`}
+            style={{
+              left: '33.65%',
+              top: '42.22%',
+              width: '67.55%',
+              aspectRatio: '1297 / 725'
+            }}
+          >
+            <img
+              src={windowShelfPlank}
+              alt="Shelf"
+              className="w-full h-full block drop-shadow-lg pointer-events-none"
+            />
+
+            {/* Interactive Books pinned directly to the white floating shelf baseline */}
+            <div
+              className={`absolute flex items-end justify-center pointer-events-auto ${
+                isAnySlotActive ? 'z-[100]' : 'z-20'
+              }`}
+              style={{
+                left: cfg.left,
+                bottom: cfg.bottom,
+                width: cfg.width,
+                gap: cfg.gap
+              }}
+            >
+              {[0, 1].map((slotIdx) => {
+                const book = filteredBooks && filteredBooks[slotIdx];
+                if (!book) {
+                  return (
+                    <div
+                      key={`window-shelf-empty-${slotIdx}`}
+                      onDragOver={handleDragOver}
+                      onDrop={(e) => handleDrop(e, slotIdx)}
+                      className="relative flex flex-col justify-end items-center z-10"
+                      style={{ width: cfg.portraitWidth || '40%' }}
+                    >
+                      <div
+                        onClick={() => {
+                          setSelectedBookIdsToAdd([]);
+                          setAddBookSearch('');
+                          setShowAddBookModal(true);
+                        }}
+                        className="w-full aspect-[1/1.42] rounded-[0.35vw] border border-dashed border-white/60 hover:border-white transition-all flex flex-col items-center justify-center gap-1.5 cursor-pointer group bg-white/10 hover:bg-white/20 backdrop-blur-[1px] shadow-sm"
+                        title="Add Book"
+                      >
+                        <div className="relative flex items-center justify-center text-white transition-transform group-hover:scale-110">
+                          <Icon icon="mdi:book-open-outline" className="w-5 h-5 text-white/90" />
+                          <span className="absolute -bottom-1 -right-1 text-[10px] font-black text-white leading-none">
+                            +
+                          </span>
+                        </div>
+                        <span className="text-[9px] font-medium text-white/90 group-hover:text-white tracking-wide">
+                          Add Book
+                        </span>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <ShelfBookSlot
+                    key={book.v_id || `window-shelf-${slotIdx}`}
+                    book={book}
+                    bookIndex={slotIdx}
+                    bIdx={slotIdx}
+                    tooltipPlacement={slotIdx === 1 ? 'left' : 'right'}
+                    shelfKey={isFs ? `fs-window-shelf-${slotIdx}` : `window-shelf-${slotIdx}`}
+                    openMenuId={openMenuId}
+                    setOpenMenuId={setOpenMenuId}
+                    hoveredInfoId={hoveredInfoId}
+                    setHoveredInfoId={setHoveredInfoId}
+                    handleDragStart={handleDragStart}
+                    handleDragOver={handleDragOver}
+                    handleDrop={handleDrop}
+                    handleDragEnd={handleDragEnd}
+                    draggedBookIndex={draggedBookIndex}
+                    handleRemoveBook={handleRemoveBook}
+                    backendUrl={backendUrl}
+                    currentUserEmail={currentUserEmail}
+                    LazyPreviewComponent={LazyPreview}
+                    landscapeWidth={cfg.landscapeWidth || '48%'}
+                    portraitWidth={cfg.portraitWidth || '40%'}
+                    squareWidth={cfg.squareWidth || '44%'}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 5. Hanging Vine Plant on the Left Edge of Shelf */}
       {decors?.plant !== false && (
@@ -264,88 +350,6 @@ const WindowShelf = ({
           />
         </div>
       )}
-
-      {/* 6. Interactive Books on the Floating Shelf (Adjustable via WINDOW_SHELF_CONFIG above) */}
-      {(() => {
-        const modeKey = isFs ? 'fullView' : 'normal';
-        const cfg = WINDOW_SHELF_CONFIG[modeKey].container;
-        return (
-          <div
-            className={`absolute flex items-end justify-center pointer-events-auto ${
-              [0, 1].some(slotIdx => (hoveredInfoId && (hoveredInfoId.includes(`window-shelf-${slotIdx}`) || hoveredInfoId.includes(`fs-window-shelf-${slotIdx}`))) || (openMenuId && (openMenuId.includes(`window-shelf-${slotIdx}`) || openMenuId.includes(`fs-window-shelf-${slotIdx}`)))) ? 'z-[90]' : 'z-20'
-            }`}
-            style={{
-              left: cfg.left,
-              top: cfg.top,
-              width: cfg.width,
-              height: cfg.height,
-              gap: cfg.gap
-            }}
-          >
-            {[0, 1].map((slotIdx) => {
-              const book = filteredBooks && filteredBooks[slotIdx];
-              if (!book) {
-                return (
-                  <div
-                    key={`window-shelf-empty-${slotIdx}`}
-                    onDragOver={handleDragOver}
-                    onDrop={(e) => handleDrop(e, slotIdx)}
-                    className="relative flex flex-col justify-end items-center z-10"
-                    style={{ width: cfg.portraitWidth || '40%' }}
-                  >
-                    <div
-                      onClick={() => {
-                        setSelectedBookIdsToAdd([]);
-                        setAddBookSearch('');
-                        setShowAddBookModal(true);
-                      }}
-                      className="w-full aspect-[1/1.42] rounded-[0.35vw] border border-dashed border-white/60 hover:border-white transition-all flex flex-col items-center justify-center gap-1.5 cursor-pointer group bg-white/10 hover:bg-white/20 backdrop-blur-[1px] shadow-sm"
-                      title="Add Book"
-                    >
-                      <div className="relative flex items-center justify-center text-white transition-transform group-hover:scale-110">
-                        <Icon icon="mdi:book-open-outline" className="w-5 h-5 text-white/90" />
-                        <span className="absolute -bottom-1 -right-1 text-[10px] font-black text-white leading-none">
-                          +
-                        </span>
-                      </div>
-                      <span className="text-[9px] font-medium text-white/90 group-hover:text-white tracking-wide">
-                        Add Book
-                      </span>
-                    </div>
-                  </div>
-                );
-              }
-
-              return (
-                <ShelfBookSlot
-                  key={book.v_id || `window-shelf-${slotIdx}`}
-                  book={book}
-                  bookIndex={slotIdx}
-                  bIdx={slotIdx}
-                  tooltipPlacement={slotIdx === 1 ? 'left' : 'right'}
-                  shelfKey={isFs ? `fs-window-shelf-${slotIdx}` : `window-shelf-${slotIdx}`}
-                  openMenuId={openMenuId}
-                  setOpenMenuId={setOpenMenuId}
-                  hoveredInfoId={hoveredInfoId}
-                  setHoveredInfoId={setHoveredInfoId}
-                  handleDragStart={handleDragStart}
-                  handleDragOver={handleDragOver}
-                  handleDrop={handleDrop}
-                  handleDragEnd={handleDragEnd}
-                  draggedBookIndex={draggedBookIndex}
-                  handleRemoveBook={handleRemoveBook}
-                  backendUrl={backendUrl}
-                  currentUserEmail={currentUserEmail}
-                  LazyPreviewComponent={LazyPreview}
-                  landscapeWidth={cfg.landscapeWidth || '48%'}
-                  portraitWidth={cfg.portraitWidth || '40%'}
-                  squareWidth={cfg.squareWidth || '44%'}
-                />
-              );
-            })}
-          </div>
-        );
-      })()}
     </>
   );
 };

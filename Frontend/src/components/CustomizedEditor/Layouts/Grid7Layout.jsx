@@ -152,6 +152,12 @@ const Grid7Layout = ({
 
     const aspectRatio = initialHeight / initialWidth;
     const containerRef = React.useRef(null);
+    const [viewportWidth, setViewportWidth] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : 1920));
+    useEffect(() => {
+        const handleResize = () => setViewportWidth(window.innerWidth);
+        window.addEventListener('resize', handleResize);
+        return () => window.removeEventListener('resize', handleResize);
+    }, []);
 
     // Reset dimensions to default when tablet mode changes or initial props change
     React.useEffect(() => {
@@ -1080,18 +1086,20 @@ const Grid7Layout = ({
             {/* â”€â”€ Thumbnail Panel â€” moved to end of DOM to prevent flex flow interference â”€â”€ */}
             <AnimatePresence>
                 {(settings?.navigation?.pageThumbnails ?? true) && showThumbnails && (() => {
-                    // Capacity: 1 row capacity = 6 boxes max, minimum = 4 boxes
-                    // If spreads <= 4, container fits 4 boxes.
-                    // If 5 boxes, container fits 5 boxes.
-                    // If 6 or more, container fits 6 boxes (max 1 row) and wraps into next rows.
-                    const pageRatio = (dimWidth || 400) / (dimHeight || 566);
-                    const availableHeightVw = 4.5;
+                    // Portrait: up to 6 spreads per row; Landscape: up to 4 spreads per row so the drawer stays compact and centered
+                    const pageWidth = initialWidth || 400;
+                    const pageHeight = initialHeight || 566;
+                    const pageRatio = pageWidth / pageHeight;
+                    const isLandscapeBook = pageWidth > pageHeight;
+                    const availableHeightVw = isLandscapeBook ? Math.min(3.8, 12 / (pageRatio * 2)) : 4.5;
                     const singleWidthVw = availableHeightVw * pageRatio;
                     const itemWidthVw = (singleWidthVw * 2) + 0.3; // card outer width
                     const gapVw = 1.0;
                     const paddingVw = 2.4; // px-[1.2vw] left and right
 
-                    const activeBoxes = Math.min(6, Math.max(4, spreads.length));
+                    const maxBoxes = isLandscapeBook ? 4 : 6;
+                    const minBoxes = isLandscapeBook ? 3 : 4;
+                    const activeBoxes = Math.min(maxBoxes, Math.max(minBoxes, spreads.length));
                     const dynamicWidthVw = (activeBoxes * itemWidthVw) + ((activeBoxes - 1) * gapVw) + paddingVw;
 
                     return (
@@ -1104,7 +1112,7 @@ const Grid7Layout = ({
                             className="absolute z-[101] left-1/2 rounded-t-[0.8vw] overflow-hidden"
                             onClick={(e) => e.stopPropagation()}
                             style={{
-                                width: `min(90vw, ${dynamicWidthVw}vw)`,
+                                width: `min(${isLandscapeBook ? '82%' : '88%'}, ${dynamicWidthVw}vw)`,
                                 bottom: isTablet ? '5.5vh' : '7vh',
                                 backgroundColor: '#FFFFFF',
                                 maxHeight: '45vh',
@@ -1135,21 +1143,20 @@ const Grid7Layout = ({
                                 </button>
                             </div>
 
-                            {/* Scrollable thumbnail row */}
+                            {/* Scrollable thumbnail grid */}
                             <div
                                 ref={thumbScrollRef}
-                                className="flex flex-wrap gap-[1vw] px-[1.2vw] py-[1.5vh] pb-[2vh] overflow-y-auto max-h-[35vh] justify-start"
+                                className={`flex flex-wrap gap-[1vw] px-[1.2vw] py-[1.5vh] pb-[2vh] overflow-y-auto max-h-[35vh] ${isLandscapeBook ? 'justify-center' : 'justify-start'}`}
                                 style={{ scrollbarWidth: 'none', msOverflowStyle: 'none', backgroundColor: getLayoutColor('dropdown-text', '#FFFFFF') }}
                             >
                                 {spreads.map((spread, idx) => {
                                     const isSelected = spread.indices.includes(currentPage);
-                                    const vw = typeof window !== 'undefined' ? window.innerWidth / 100 : 19.2;
-                                    const pageWidth = dimWidth || 400;
-                                    const pageHeight = dimHeight || 566;
+                                    const vw = viewportWidth / 100;
                                     const availableHeightPx = availableHeightVw * vw;
                                     const thumbScale = availableHeightPx / pageHeight;
                                     const scaledWidthPx = pageWidth * thumbScale;
-                                    const totalWidthPx = scaledWidthPx * 2;
+                                    const pagesInCard = spread.pages.length;
+                                    const totalWidthPx = scaledWidthPx * pagesInCard;
                                     
                                     return (
                                         <div
@@ -1159,28 +1166,38 @@ const Grid7Layout = ({
                                             className="flex-shrink-0 flex flex-col items-center gap-[0.5vh] cursor-pointer group"
                                         >
                                             <div
-                                                className="rounded-[0.3vw] overflow-hidden transition-all duration-200 flex justify-center"
+                                                className="rounded-[0.3vw] overflow-hidden transition-all duration-200 flex justify-center group-hover:scale-[1.03]"
                                                 style={{
                                                     width: `${totalWidthPx + (0.3 * vw)}px`, // padding included
                                                     height: `${availableHeightVw + 0.3}vw`, // padding included
-                                                    border: isSelected ? `0.15vw solid ${getLayoutColor('dropdown-bg', '#555555')}` : '0.15vw solid transparent',
-                                                    boxShadow: isSelected ? `0 0 0 0.15vw ${getLayoutColor('dropdown-bg', '#555555')}` : '0 0.2vw 0.5vw rgba(0,0,0,0.15)',
+                                                    border: isSelected ? `0.15vw solid ${getLayoutColor('dropdown-bg', '#555555')}` : '0.1vw solid rgba(0, 0, 0, 0.08)',
+                                                    boxShadow: isSelected ? `0 0 0 0.12vw ${getLayoutColor('dropdown-bg', '#555555')}` : '0 0.2vw 0.5vw rgba(0,0,0,0.12)',
                                                     padding: '0.15vw',
                                                     backgroundColor: 'white'
                                                 }}
                                             >
-                                                <div className="w-full h-full overflow-hidden bg-gray-100 rounded-[0.15vw] relative flex items-center justify-center gap-0">
-                                                    {spread.pages.map((page, pIdx) => (
-                                                        <div key={`${idx}-${pIdx}`} className="bg-white overflow-hidden relative flex items-center justify-center border-0" style={{ width: `${scaledWidthPx}px`, height: '100%' }}>
-                                                            <PageThumbnail
-                                                                html={page.html || page.content || ''}
-                                                                index={spread.indices[pIdx]}
-                                                                scale={thumbScale}
-                                                                baseWidth={pageWidth}
-                                                                baseHeight={pageHeight}
-                                                            />
-                                                        </div>
-                                                    ))}
+                                                <div className={`w-full h-full overflow-hidden rounded-[0.15vw] relative flex items-center justify-center gap-0 ${isLandscapeBook ? 'bg-white' : 'bg-gray-100'}`}>
+                                                    {spread.pages.map((page, pIdx) => {
+                                                        const isLeftOfSpread = pIdx === 0 && spread.pages.length > 1;
+                                                        return (
+                                                            <div
+                                                                key={`${idx}-${pIdx}`}
+                                                                className={`bg-white overflow-hidden relative flex items-center justify-center ${spread.pages.length > 1 ? 'border-r border-gray-200/80 last:border-r-0' : ''}`}
+                                                                style={{ width: `${scaledWidthPx}px`, height: '100%' }}
+                                                            >
+                                                                <PageThumbnail
+                                                                    html={page.html || page.content || ''}
+                                                                    index={spread.indices[pIdx]}
+                                                                    scale={thumbScale}
+                                                                    baseWidth={pageWidth}
+                                                                    baseHeight={pageHeight}
+                                                                />
+                                                                {isLeftOfSpread && (
+                                                                    <div className="pointer-events-none absolute inset-y-0 right-0 w-[0.5vw] bg-gradient-to-l from-black/[0.06] to-transparent" />
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })}
                                                 </div>
                                             </div>
                                             <span className="text-[0.65vw] font-medium transition-colors" style={{ color: getLayoutColor('dropdown-bg', '#555555'), opacity: isSelected ? 1 : 0.6 }}>

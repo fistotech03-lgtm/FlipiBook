@@ -1072,27 +1072,47 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
 
                                     {/* Hover Tooltip - Screenshot Style */}
                                     <AnimatePresence>
-                                        {hoveredDotIdx === sIdx && (
+                                        {hoveredDotIdx === sIdx && (() => {
+                                            const vw = typeof window !== 'undefined' ? window.innerWidth / 100 : 19.2;
+                                            const pageW = initialWidth || 400;
+                                            const pageH = initialHeight || 566;
+                                            const pageRatio = pageW / pageH;
+                                            const spreadRatio = pageRatio * spread.pages.length;
+                                            const maxBoxWidthVw = isTablet ? 7.2 : isMobileLandscape ? 4.8 : 9.2;
+                                            const baseBoxHeightVw = isTablet ? 4.2 : isMobileLandscape ? 2.8 : 5.0;
+                                            const boxHeightVw = Math.min(baseBoxHeightVw, maxBoxWidthVw / spreadRatio);
+                                            const boxWidthVw = boxHeightVw * spreadRatio;
+                                            const thumbScale = (boxHeightVw * vw) / pageH;
+
+                                            return (
                                             <motion.div
                                                 initial={{ opacity: 0, scale: 0.9, y: 10, x: '-50%' }}
                                                 animate={{ opacity: 1, scale: 1, y: 0, x: '-50%' }}
                                                 exit={{ opacity: 0, scale: 0.9, y: 10, x: '-50%' }}
                                                 transition={{ duration: 0.2 }}
-                                                className={`absolute ${isMobileLandscape ? 'bottom-[calc(100%+0.5vw)]' : 'bottom-[calc(100%+2.2vw)]'} left-1/2 ${isTablet ? 'w-[7.5vw] rounded-[0.8vw] p-[0.35vw] pb-[0.25vw]' : isMobileLandscape ? 'w-[5vw] rounded-[0.6vw] p-[0.2vw] pb-[0.1vw]' : 'w-[9vw] rounded-[1vw] p-[0.4vw] pb-[0.3vw]'} z-[100] pointer-events-none border-[1.5px]`}
+                                                className={`absolute ${isMobileLandscape ? 'bottom-[calc(100%+0.5vw)]' : 'bottom-[calc(100%+2.2vw)]'} left-1/2 w-max ${isTablet ? 'rounded-[0.8vw] p-[0.35vw] pb-[0.25vw]' : isMobileLandscape ? 'rounded-[0.6vw] p-[0.2vw] pb-[0.1vw]' : 'rounded-[1vw] p-[0.4vw] pb-[0.3vw]'} z-[100] pointer-events-none border-[1.5px]`}
                                                 style={{
                                                     backgroundColor: getLayoutColor('dropdown-bg', '#555555'),
                                                     borderColor: getLayoutColorRgba('dropdown-text', '255, 255, 255', '0.4')
                                                 }}
                                             >
                                                 <div
-                                                    className={`flex ${isTablet ? 'rounded-[0.6vw] h-[4.5vw] mb-[0.25vw]' : isMobileLandscape ? 'rounded-[0.4vw] h-[3vw] mb-[0.15vw]' : 'rounded-[0.8vw] h-[5.5vw] mb-[0.35vw]'} overflow-hidden border border-gray-100 items-center justify-center p-[0.2vw] gap-[0.25vw]`}
+                                                    className={`flex ${isTablet ? 'rounded-[0.5vw] mb-[0.25vw]' : isMobileLandscape ? 'rounded-[0.35vw] mb-[0.15vw]' : 'rounded-[0.65vw] mb-[0.35vw]'} overflow-hidden border border-gray-100 items-center justify-center p-[0.2vw]`}
                                                     style={{ backgroundColor: 'rgba(255, 255, 255, 0.1)' }}
                                                 >
-                                                    {spread.pages.map((p, pIdx) => (
-                                                        <div key={pIdx} className="flex-1 max-w-[50%] h-full bg-white rounded-[0.4vw] overflow-hidden relative border border-gray-200">
-                                                            <PageThumbnail html={p?.html || p?.content || ''} index={spread.indices[pIdx]} scale={isMobileLandscape ? 0.12 : 0.22} />
-                                                        </div>
-                                                    ))}
+                                                    <div className="flex overflow-hidden rounded-[0.3vw] bg-white" style={{ width: `${boxWidthVw}vw`, height: `${boxHeightVw}vw` }}>
+                                                        {spread.pages.map((p, pIdx) => (
+                                                            <div key={pIdx} className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%] border-r border-gray-200/80 last:border-r-0' : 'max-w-full'} h-full bg-white overflow-hidden relative`}>
+                                                                <PageThumbnail
+                                                                    html={p?.html || p?.content || ''}
+                                                                    index={spread.indices[pIdx]}
+                                                                    scale={thumbScale}
+                                                                    baseWidth={pageW}
+                                                                    baseHeight={pageH}
+                                                                />
+                                                            </div>
+                                                        ))}
+                                                    </div>
                                                 </div>
                                                 <div
                                                     className={`text-center ${isTablet ? 'text-[0.55vw]' : isMobileLandscape ? 'text-[0.5vw]' : 'text-[0.9vw]'} font-medium pb-[0.1vw] whitespace-nowrap`}
@@ -1116,7 +1136,8 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                                     </svg>
                                                 </div>
                                             </motion.div>
-                                        )}
+                                            );
+                                        })()}
                                     </AnimatePresence>
                                 </div>
                             );
@@ -1350,36 +1371,32 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                             const activeIdx = ((rawFocusIdx % displaySpreads.length) + displaySpreads.length) % displaySpreads.length;
                                             const spread = hoveredIdx !== null ? displaySpreads[hoveredIdx] : displaySpreads[activeIdx];
                                             
-                                            // Dynamic size calculation
-                                            const baseHeightVW = 4.5; 
-                                            let spreadRatio = (dimWidth * spread.pages.length) / dimHeight;
-                                            if (spread.pages.length > 1) spreadRatio = spreadRatio * 0.75;
-                                            if (spreadRatio > 2.5) spreadRatio = 2.5;
-                                            let boxWidthVW = baseHeightVW * spreadRatio;
-                                            
+                                            // Dynamic size calculation preserving exact page aspect ratio
+                                            const pageW = initialWidth || 400;
+                                            const pageH = initialHeight || 566;
+                                            const spreadRatio = (pageW * spread.pages.length) / pageH;
+                                            const boxHeightVW = Math.min(4.5, 9.5 / spreadRatio);
+                                            const boxWidthVW = boxHeightVW * spreadRatio;
+                                            const vw = typeof window !== 'undefined' ? window.innerWidth / 100 : 19.2;
+                                            const thumbScale = (boxHeightVW * vw) / pageH;
+
                                             return (
-                                                <div 
+                                                <div
                                                     className="bg-white rounded-[0.4vw] p-[0.3vw] flex items-center justify-center border border-gray-100/80 shadow-lg"
-                                                    style={{ width: `${boxWidthVW}vw`, height: `${baseHeightVW}vw` }}
+                                                    style={{ width: `${boxWidthVW + 0.6}vw`, height: `${boxHeightVW + 0.6}vw` }}
                                                 >
-                                                    <div className="w-full h-full bg-gray-200 flex items-center justify-center relative overflow-hidden rounded-[0.25vw] gap-[1px]">
-                                                        {spread.pages.map((p, pIdx) => {
-                                                            const availableWidthPx = (boxWidthVW * window.innerWidth / 100) / spread.pages.length;
-                                                            const availableHeightPx = (baseHeightVW * window.innerWidth / 100);
-                                                            const thumbScale = Math.min(availableWidthPx / dimWidth, availableHeightPx / dimHeight);
-                                                            
-                                                            return (
-                                                                <div key={pIdx} className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%]' : 'max-w-full'} h-full bg-white overflow-hidden relative flex items-center justify-center`}>
-                                                                    <PageThumbnail 
-                                                                        html={p?.html || p?.content || ''} 
-                                                                        index={spread.indices[pIdx]} 
-                                                                        scale={thumbScale} 
-                                                                        baseWidth={dimWidth} 
-                                                                        baseHeight={dimHeight} 
-                                                                    />
-                                                                </div>
-                                                            );
-                                                        })}
+                                                    <div className="w-full h-full bg-white flex items-center justify-center relative overflow-hidden rounded-[0.25vw] gap-0">
+                                                        {spread.pages.map((p, pIdx) => (
+                                                            <div key={pIdx} className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%] border-r border-gray-200/80 last:border-r-0' : 'max-w-full'} h-full bg-white overflow-hidden relative flex items-center justify-center`}>
+                                                                <PageThumbnail
+                                                                    html={p?.html || p?.content || ''}
+                                                                    index={spread.indices[pIdx]}
+                                                                    scale={thumbScale}
+                                                                    baseWidth={pageW}
+                                                                    baseHeight={pageH}
+                                                                />
+                                                            </div>
+                                                        ))}
                                                     </div>
                                                 </div>
                                             );

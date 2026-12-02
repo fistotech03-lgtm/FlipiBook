@@ -126,7 +126,7 @@ const listUsers = async (req, res) => {
 
                 const resolvedAccountType = profile?.accountType || profile?.profileType || u.accountType || u.profileType || 'Individual';
                 const resolvedPlanName = subscription?.planName || u.plan || 'Bronze';
-                const resolvedPlanId = subscription?.planId || u.planId || 'free';
+                const resolvedPlanId = subscription?.planId || u.planId || null;
 
                 return {
                     ...u,
@@ -258,7 +258,7 @@ const getUserDetails = async (req, res) => {
         const latestLogin = loginLogs[0] || null;
         const resolvedAccountType = profile?.accountType || profile?.profileType || user.accountType || user.profileType || 'Individual';
         const resolvedPlanName = subscription?.planName || user.plan || 'Bronze';
-        const resolvedPlanId = subscription?.planId || user.planId || 'free';
+        const resolvedPlanId = subscription?.planId || user.planId || null;
 
         res.json({
             success: true,
@@ -468,13 +468,16 @@ const updateUserSubscription = async (req, res) => {
         };
 
         const previousSub = await UserSubscription.findOne(subQuery).lean();
-        const resolvedPlanId = (planId || previousSub?.planId || 'free').toLowerCase().trim();
-        const plan = await Plan.findOne({ planId: resolvedPlanId });
+        const resolvedPlanId = String(planId || previousSub?.planId || '').trim();
+        const plan = resolvedPlanId
+            ? await Plan.findOne({ planId: resolvedPlanId })
+            : await Plan.findOne({ price: 0, billingCycle: 'free', isActive: true });
         if (!plan) {
-            return res.status(404).json({ success: false, message: `Plan '${resolvedPlanId}' not found` });
+            return res.status(404).json({ success: false, message: 'Plan not found' });
         }
 
-        const normalizedCycle = resolvedPlanId === 'free'
+        const isFreeTarget = Number(plan.price) === 0 || plan.billingCycle === 'free';
+        const normalizedCycle = isFreeTarget
             ? 'free'
             : billingCycle === 'annual' || billingCycle === 'yearly'
             ? 'yearly'

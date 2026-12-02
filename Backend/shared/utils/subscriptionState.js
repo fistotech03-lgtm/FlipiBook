@@ -10,9 +10,9 @@ const syncSubscriptionExpiry = async (subDoc) => {
   if (!subDoc) return null;
 
   const isPaidCycle =
-    subDoc.planId !== 'free' &&
     subDoc.billingCycle !== 'free' &&
-    subDoc.billingCycle !== 'lifetime';
+    subDoc.billingCycle !== 'lifetime' &&
+    Number(subDoc.tier || 1) > 1;
 
   if (
     isPaidCycle &&
@@ -69,8 +69,8 @@ const syncSubscriptionExpiry = async (subDoc) => {
  */
 const expireOverdueSubscriptions = async () => {
   const overdueList = await UserSubscription.find({
-    planId: { $ne: 'free' },
     billingCycle: { $nin: ['free', 'lifetime'] },
+    tier: { $gt: 1 },
     status: { $in: ['active', 'trialing'] },
     endDate: { $lte: new Date() }
   }).limit(200);
@@ -95,11 +95,13 @@ const computeSubscriptionFlags = (subDoc, userDoc = null) => {
   const endDate = subDoc?.endDate ? new Date(subDoc.endDate) : null;
   const nowMs = Date.now();
 
+  const isFreeSub = subDoc?.billingCycle === 'free' || Number(subDoc?.tier || 1) <= 1;
+
   const isExpired =
     status === 'expired' ||
     (Boolean(endDate) &&
-      subDoc?.planId !== 'free' &&
-      !['free', 'lifetime'].includes(subDoc?.billingCycle) &&
+      !isFreeSub &&
+      subDoc?.billingCycle !== 'lifetime' &&
       endDate.getTime() <= nowMs);
 
   const isBlocked = isAccountBlocked || isExpired || ['canceled', 'past_due'].includes(status);
@@ -109,7 +111,7 @@ const computeSubscriptionFlags = (subDoc, userDoc = null) => {
   const isExpiringSoon =
     Boolean(endDate) &&
     !isExpired &&
-    subDoc?.planId !== 'free' &&
+    !isFreeSub &&
     daysRemaining !== null &&
     daysRemaining >= 0 &&
     daysRemaining <= 7;

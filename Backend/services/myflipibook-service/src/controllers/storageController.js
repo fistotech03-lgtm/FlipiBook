@@ -113,7 +113,7 @@ exports.getStorageSettings = async (req, res) => {
       isAutoSaveEnabled: settings?.editorSettings?.isAutoSaveEnabled ?? false,
       usedStorage,
       maxStorage,
-      planId: activeSub?.planId || 'free',
+      planId: activeSub?.planId || null,
       planName: activeSub?.planName || 'Bronze',
       subscriptionStatus: activeSub?.status || 'active',
       isExpired: flags.isExpired,

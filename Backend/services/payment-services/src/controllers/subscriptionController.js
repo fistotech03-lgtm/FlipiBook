@@ -10,7 +10,18 @@ const {
   computeSubscriptionFlags
 } = require('../../../../shared/utils/subscriptionState');
 const { getRedis, isAvailable } = require('../../../../shared/redisClient');
+const { syncDefaultPlans } = require('./planController');
 const { DEFAULT_PLANS } = require('../config/defaultPlans');
+
+const isPlanFree = (planOrSub) =>
+  Number(planOrSub?.price) === 0 ||
+  planOrSub?.billingCycle === 'free' ||
+  Number(planOrSub?.tier) === 1;
+
+const findDefaultFreePlan = async () => {
+  await syncDefaultPlans(false);
+  return Plan.findOne({ price: 0, billingCycle: 'free', isActive: true }).lean();
+};
 
 const clearSubscriptionGuardCache = async ({ userObjectID, userID, emailId }) => {
   const redis = getRedis();
@@ -116,14 +127,14 @@ const syncUserPlanSummary = async ({ userObjectID, userID, emailId, plan, subscr
 const resolveTransitionEventType = ({ previousSub, newPlan, explicitEventType }) => {
   if (explicitEventType) return explicitEventType;
   if (!previousSub) {
-    return newPlan.planId === 'free' ? 'FREE_ACTIVATED' : 'PURCHASED';
+    return isPlanFree(newPlan) ? 'FREE_ACTIVATED' : 'PURCHASED';
   }
   const prevTier = Number(previousSub.tier || 1);
   const nextTier = Number(newPlan.tier || 1);
   if (nextTier > prevTier) return 'UPGRADED';
   if (nextTier < prevTier) return 'DOWNGRADED';
   if (previousSub.planId === newPlan.planId) {
-    return newPlan.planId === 'free' ? 'FREE_ACTIVATED' : 'RENEWED';
+    return isPlanFree(newPlan) ? 'FREE_ACTIVATED' : 'RENEWED';
   }
   return 'PURCHASED';
 };
@@ -175,7 +186,8 @@ const activateSubscriptionForUser = async ({
   }
 
   const previousSub = await UserSubscription.findOne(query).lean();
-  const cycle = plan.planId === 'free'
+  const freeTarget = isPlanFree(plan);
+  const cycle = freeTarget
     ? 'free'
     : normalizeBillingCycle(billingCycle, plan.billingCycle || 'monthly');
   const endDate = calculateEndDate(cycle);
@@ -200,7 +212,7 @@ const activateSubscriptionForUser = async ({
     cancelAtPeriodEnd: false,
     canceledAt: null,
     cancelReason: '',
-    autoRenew: autoRenew !== null ? Boolean(autoRenew) : plan.planId !== 'free'
+    autoRenew: autoRenew !== null ? Boolean(autoRenew) : !freeTarget
   };
 
   if (typeof bonusStorage === 'number' && bonusStorage >= 0) {
@@ -283,9 +295,10 @@ const getMySubscription = async (req, res) => {
     let subscription = await UserSubscription.findOne(query);
 
     if (!subscription) {
-      const freePlan =
-        (await Plan.findOne({ planId: 'free' }).lean()) ||
-        DEFAULT_PLANS.find((p) => p.planId === 'free');
+      const freePlan = await findDefaultFreePlan();
+      if (!freePlan) {
+        return res.status(500).json({ success: false, message: 'Default plan catalog unavailable' });
+      }
 
       subscription = await activateSubscriptionForUser({
         userObjectID,
@@ -317,7 +330,7 @@ const getMySubscription = async (req, res) => {
 
     const planDoc =
       (await Plan.findOne({ planId: subscription.planId }).lean()) ||
-      DEFAULT_PLANS.find((p) => p.planId === subscription.planId) ||
+      DEFAULT_PLANS.find((p) => p.tier === subscription.tier) ||
       null;
 
     const formattedEndDate = subscription.endDate
@@ -397,9 +410,9 @@ const getMyEntitlements = async (req, res) => {
       subscription = await syncSubscriptionExpiry(subscription);
     }
     const subPlain = subscription?.toObject ? subscription.toObject() : subscription;
-    const planDoc =
-      (await Plan.findOne({ planId: subPlain?.planId || 'free' }).lean()) ||
-      DEFAULT_PLANS.find((p) => p.planId === (subPlain?.planId || 'free'));
+    const planDoc = subPlain?.planId
+      ? await Plan.findOne({ planId: subPlain.planId }).lean()
+      : await findDefaultFreePlan();
 
     const flags = computeSubscriptionFlags(subPlain, null);
     const isBlockedAccess = flags.isExpired || ['canceled', 'past_due'].includes(subPlain?.status);
@@ -434,7 +447,7 @@ const getMyEntitlements = async (req, res) => {
     res.status(200).json({
       success: true,
       entitlements: {
-        planId: subPlain?.planId || 'free',
+        planId: subPlain?.planId || planDoc?.planId || null,
         planName: subPlain?.planName || planDoc?.name || 'Bronze',
         tier: subPlain?.tier || planDoc?.tier || 1,
         status: subPlain?.status || 'active',
@@ -473,19 +486,18 @@ const getMyEntitlements = async (req, res) => {
 const subscribePlan = async (req, res) => {
   try {
     const { userObjectID, userID, emailId } = getAuthUser(req);
-    const { planId, billingCycle } = req.body;
+    const { planId, billingCycle } = req.body || {};
 
     if (!userObjectID && !userID && !emailId) {
       return res.status(401).json({ success: false, message: 'Authentication required' });
     }
 
-    if (!planId) {
-      return res.status(400).json({ success: false, message: 'planId is required' });
-    }
+    const plan = planId
+      ? await Plan.findOne({ planId: String(planId).trim(), isActive: true })
+      : await findDefaultFreePlan();
 
-    const plan = await Plan.findOne({ planId: planId.toLowerCase(), isActive: true });
     if (!plan) {
-      return res.status(404).json({ success: false, message: `Plan '${planId}' not found` });
+      return res.status(404).json({ success: false, message: 'Plan not found' });
     }
 
     if (Number(plan.price) > 0) {
@@ -601,9 +613,7 @@ const cancelSubscription = async (req, res) => {
     const { immediateDowngrade = false, reason = 'User requested cancellation' } = req.body || {};
 
     if (immediateDowngrade) {
-      const freePlan =
-        (await Plan.findOne({ planId: 'free' })) ||
-        DEFAULT_PLANS.find((p) => p.planId === 'free');
+      const freePlan = await findDefaultFreePlan();
 
       const downgraded = await activateSubscriptionForUser({
         userObjectID,
@@ -700,7 +710,7 @@ const getGuardStatus = async (req, res) => {
       isAccountBlocked: flags.isAccountBlocked,
       isExpired: flags.isExpired,
       isBlocked: flags.isBlocked,
-      planId: subscription?.planId || dbUser?.planId || 'free',
+      planId: subscription?.planId || dbUser?.planId || null,
       planName: subscription?.planName || dbUser?.plan || 'Bronze',
       status: subscription?.status || dbUser?.subscriptionStatus || 'active',
       endDate: subscription?.endDate || null,

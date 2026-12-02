@@ -22,9 +22,7 @@ const userSubscriptionSchema = new mongoose.Schema(
     planId: {
       type: String,
       required: true,
-      default: 'free',
       trim: true,
-      lowercase: true,
       index: true
     },
     planRef: {

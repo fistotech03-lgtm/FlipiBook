@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   Filter,
@@ -9,6 +9,7 @@ import {
   Loader2
 } from 'lucide-react';
 import SubscriptionDetailsModal from './SubscriptionDetailsModal';
+import apiClient from '../../../../services/apiClient';
 import { updateUserSubscription } from '../../../../services/api/usersApi';
 import { useAdmin } from '../../../../context/AdminContext';
 
@@ -21,13 +22,6 @@ const formatDate = (val) => {
 
 const formatInr = (val) => `₹${Number(val || 0).toLocaleString('en-IN')}`;
 
-const PLAN_OPTIONS = [
-  { id: 'free', label: 'Bronze (Free) — 100 MB' },
-  { id: 'basic', label: 'Silver (₹1,999/mo) — 5 GB' },
-  { id: 'premium', label: 'Gold (₹3,999/mo) — 25 GB' },
-  { id: 'pro', label: 'Diamond (₹9,999/mo) — Unlimited' }
-];
-
 export default function SubscriptionsTab({
   user,
   subscription = null,
@@ -37,6 +31,7 @@ export default function SubscriptionsTab({
 }) {
   const { showToast } = useAdmin();
 
+  const [dbPlans, setDbPlans] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [sortOrder, setSortOrder] = useState('Newest First');
@@ -44,11 +39,26 @@ export default function SubscriptionsTab({
   const [sortOpen, setSortOpen] = useState(false);
   const [selectedSub, setSelectedSub] = useState(null);
 
+  useEffect(() => {
+    let cancelled = false;
+    apiClient
+      .get('/api/payment/plans')
+      .then((res) => {
+        if (!cancelled && Array.isArray(res?.data?.plans)) {
+          setDbPlans(res.data.plans);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Admin "Manage Plan & Quota" modal state
   const [manageOpen, setManageOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formState, setFormState] = useState({
-    planId: subscription?.planId || user?.planId || 'free',
+    planId: subscription?.planId || user?.planId || '',
     billingCycle: subscription?.billingCycle || 'monthly',
     status: subscription?.status || 'active',
     bonusStorageMB: Math.round((subscription?.storageQuota?.bonusStorage || 0) / (1024 * 1024)),
@@ -57,8 +67,9 @@ export default function SubscriptionsTab({
   });
 
   const openManageModal = () => {
+    const defaultPlanId = subscription?.planId || user?.planId || dbPlans[0]?.planId || '';
     setFormState({
-      planId: subscription?.planId || user?.planId || 'free',
+      planId: defaultPlanId,
       billingCycle: subscription?.billingCycle || 'monthly',
       status: subscription?.status || 'active',
       bonusStorageMB: Math.round((subscription?.storageQuota?.bonusStorage || 0) / (1024 * 1024)),
@@ -401,51 +412,66 @@ export default function SubscriptionsTab({
             </div>
 
             <form onSubmit={handleSaveSubscription} className="p-5 space-y-4 text-sm">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Subscription Plan</label>
-                <select
-                  value={formState.planId}
-                  onChange={(e) => setFormState((s) => ({ ...s, planId: e.target.value }))}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-[#F05338]"
-                >
-                  {PLAN_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {(() => {
+                const selectedPlanDoc = dbPlans.find((p) => p.planId === formState.planId);
+                const isSelectedFree =
+                  selectedPlanDoc
+                    ? Number(selectedPlanDoc.price) === 0 || selectedPlanDoc.billingCycle === 'free'
+                    : false;
+                return (
+                  <>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Subscription Plan</label>
+                      <select
+                        value={formState.planId}
+                        onChange={(e) => setFormState((s) => ({ ...s, planId: e.target.value }))}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-[#F05338]"
+                      >
+                        {dbPlans.map((plan) => (
+                          <option key={plan.planId} value={plan.planId}>
+                            {plan.name} (
+                            {Number(plan.price) === 0
+                              ? 'Free'
+                              : `₹${Number(plan.price || 0).toLocaleString('en-IN')}/mo`}
+                            ) — {plan.storage?.formattedStorage || '100 MB'}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Billing Cycle</label>
-                  <select
-                    value={formState.planId === 'free' ? 'free' : formState.billingCycle}
-                    disabled={formState.planId === 'free'}
-                    onChange={(e) => setFormState((s) => ({ ...s, billingCycle: e.target.value }))}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-[#F05338] disabled:bg-slate-100"
-                  >
-                    <option value="monthly">Monthly</option>
-                    <option value="yearly">Yearly</option>
-                    <option value="lifetime">Lifetime</option>
-                    <option value="free">Free</option>
-                  </select>
-                </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Billing Cycle</label>
+                        <select
+                          value={isSelectedFree ? 'free' : formState.billingCycle}
+                          disabled={isSelectedFree}
+                          onChange={(e) => setFormState((s) => ({ ...s, billingCycle: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-[#F05338] disabled:bg-slate-100"
+                        >
+                          <option value="monthly">Monthly</option>
+                          <option value="yearly">Yearly</option>
+                          <option value="lifetime">Lifetime</option>
+                          <option value="free">Free</option>
+                        </select>
+                      </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Status</label>
-                  <select
-                    value={formState.status}
-                    onChange={(e) => setFormState((s) => ({ ...s, status: e.target.value }))}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-[#F05338]"
-                  >
-                    <option value="active">Active</option>
-                    <option value="trialing">Trialing</option>
-                    <option value="canceled">Canceled</option>
-                    <option value="expired">Expired</option>
-                  </select>
-                </div>
-              </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Status</label>
+                        <select
+                          value={formState.status}
+                          onChange={(e) => setFormState((s) => ({ ...s, status: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-[#F05338]"
+                        >
+                          <option value="active">Active</option>
+                          <option value="trialing">Trialing</option>
+                          <option value="expired">Expired</option>
+                          <option value="canceled">Canceled</option>
+                        </select>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Bonus Storage (MB)</label>

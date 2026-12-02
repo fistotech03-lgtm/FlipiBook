@@ -1,4 +1,8 @@
 const Plan = require('../models/plan');
+const UserSubscription = require('../models/userSubscription');
+const PaymentTransaction = require('../models/paymentTransaction');
+const SubscriptionEvent = require('../models/subscriptionEvent');
+const User = require('../../../../shared/models/User');
 const {
   CURRENT_PLAN_SCHEMA_VERSION,
   DEFAULT_PLANS,
@@ -6,32 +10,66 @@ const {
 } = require('../config/defaultPlans');
 
 const LEGACY_PLAN_IDS = ['starter', 'enterprise'];
+const isOpaquePlanId = (id) => typeof id === 'string' && /^pln_[a-f0-9]{16,}$/.test(id);
 
 /**
- * Ensures MongoDB has up-to-date v2 INR plans seeded (Bronze, Silver, Gold, Diamond)
- * and cleans up deprecated placeholder plans ('starter', 'enterprise').
+ * Ensures MongoDB has v3 INR plans seeded with cryptographically non-guessable
+ * opaque planIds ('pln_...'), migrating any legacy ('free'|'basic'|'premium'|'pro') IDs cleanly.
  */
 const syncDefaultPlans = async (force = false) => {
-  const existingPlans = await Plan.find({}).sort({ sortOrder: 1, tier: 1 });
-  const expectedIds = DEFAULT_PLANS.map((p) => p.planId);
+  const existingPlans = await Plan.find({}).select('+tierKey').sort({ sortOrder: 1, tier: 1 });
+  const expectedTierKeys = DEFAULT_PLANS.map((p) => p.tierKey);
 
   const needsSync =
     force ||
     existingPlans.length === 0 ||
     existingPlans.some((p) => LEGACY_PLAN_IDS.includes(p.planId)) ||
-    expectedIds.some((id) => {
-      const match = existingPlans.find((p) => p.planId === id);
-      return !match || (match.schemaVersion || 1) < CURRENT_PLAN_SCHEMA_VERSION;
+    expectedTierKeys.some((key) => {
+      const match = existingPlans.find((p) => p.tierKey === key || p.planId === key);
+      return (
+        !match ||
+        (match.schemaVersion || 1) < CURRENT_PLAN_SCHEMA_VERSION ||
+        !isOpaquePlanId(match.planId) ||
+        match.tierKey !== key
+      );
     });
 
   if (needsSync) {
     await Plan.deleteMany({ planId: { $in: LEGACY_PLAN_IDS } });
+
     for (const planData of DEFAULT_PLANS) {
-      await Plan.findOneAndUpdate(
-        { planId: planData.planId },
-        { $set: planData },
-        { upsert: true, returnDocument: 'after' }
-      );
+      const existing = await Plan.findOne({
+        $or: [{ tierKey: planData.tierKey }, { planId: planData.tierKey }]
+      }).select('+tierKey');
+
+      const oldPlanId = existing?.planId;
+      const resolvedOpaqueId =
+        existing && isOpaquePlanId(existing.planId)
+          ? existing.planId
+          : Plan.generateOpaquePlanId();
+
+      if (existing) {
+        await Plan.findOneAndUpdate(
+          { _id: existing._id },
+          { $set: { ...planData, planId: resolvedOpaqueId } },
+          { returnDocument: 'after' }
+        );
+      } else {
+        await Plan.create({ ...planData, planId: resolvedOpaqueId });
+      }
+
+      // Migrate legacy predictable planIds on existing subscriptions/users/transactions
+      if (oldPlanId && oldPlanId !== resolvedOpaqueId) {
+        await Promise.all([
+          UserSubscription.updateMany({ planId: oldPlanId }, { $set: { planId: resolvedOpaqueId } }),
+          PaymentTransaction.updateMany({ planId: oldPlanId }, { $set: { planId: resolvedOpaqueId } }),
+          SubscriptionEvent.updateMany({ fromPlanId: oldPlanId }, { $set: { fromPlanId: resolvedOpaqueId } }),
+          SubscriptionEvent.updateMany({ toPlanId: oldPlanId }, { $set: { toPlanId: resolvedOpaqueId } }),
+          User.updateMany({ planId: oldPlanId }, { $set: { planId: resolvedOpaqueId } })
+        ]).catch((err) => {
+          console.warn('[Plan Controller] Legacy planId migration warning:', err.message);
+        });
+      }
     }
   }
 
@@ -40,7 +78,6 @@ const syncDefaultPlans = async (force = false) => {
 
 /**
  * GET /api/payment/plans
- * List all available plans + structured comparison matrix from database
  */
 exports.getPlans = async (req, res) => {
   try {
@@ -71,18 +108,18 @@ exports.getPlans = async (req, res) => {
 
 /**
  * GET /api/payment/plans/:planId
- * Get details for a specific plan
+ * Strict opaque planId lookup (predictable slugs rejected with 404)
  */
 exports.getPlanById = async (req, res) => {
   try {
     await syncDefaultPlans(false);
-    const { planId } = req.params;
-    const plan = await Plan.findOne({ planId: planId.toLowerCase(), isActive: true });
+    const planId = String(req.params.planId || '').trim();
+    const plan = await Plan.findOne({ planId, isActive: true });
 
     if (!plan) {
       return res.status(404).json({
         success: false,
-        message: `Plan '${planId}' not found`
+        message: 'Plan not found'
       });
     }
 
@@ -101,7 +138,6 @@ exports.getPlanById = async (req, res) => {
 
 /**
  * POST /api/payment/plans/seed
- * Force seed / reset default INR plans & comparison matrix
  */
 exports.seedPlans = async (req, res) => {
   try {
@@ -110,7 +146,7 @@ exports.seedPlans = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      message: 'Default INR plans seeded successfully',
+      message: 'Plans synced cleanly with opaque non-guessable IDs',
       count: plans.length,
       plans,
       comparisonSections
@@ -123,3 +159,5 @@ exports.seedPlans = async (req, res) => {
     });
   }
 };
+
+exports.syncDefaultPlans = syncDefaultPlans;

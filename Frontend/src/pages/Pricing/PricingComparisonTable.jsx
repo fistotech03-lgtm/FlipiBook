@@ -76,7 +76,7 @@ const PricingComparisonTable = ({
               </th>
               {plans.map((plan) => {
                 const isSelected = selectedCol === plan.planId;
-                const isFree = plan.planId === 'free' || Number(plan.price) === 0;
+                const isFree = Number(plan.price) === 0 || plan.billingCycle === 'free';
                 const pricing = plan.pricing || {};
                 const symbol = pricing.currencySymbol || '₹';
                 const monthlyPrice = Number(pricing.monthlyPrice ?? plan.price ?? 0);

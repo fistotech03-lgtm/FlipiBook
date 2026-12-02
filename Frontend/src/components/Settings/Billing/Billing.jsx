@@ -242,13 +242,13 @@ const Billing = () => {
         paymentStatus={
           subscription?.isExpired || subscription?.status === 'expired'
             ? 'Expired'
-            : subscription?.planId === 'free' || !subscription?.planId
+            : !subscription?.planId || subscription?.billingCycle === 'free' || Number(activePlanDoc?.price || 0) === 0
             ? 'Free Tier'
             : 'Paid'
         }
         currency="₹"
         price={(() => {
-          if (!activePlanDoc || subscription?.planId === 'free') return '0';
+          if (!activePlanDoc || subscription?.billingCycle === 'free' || Number(activePlanDoc?.price || 0) === 0) return '0';
           const amt =
             subscription?.billingCycle === 'yearly'
               ? activePlanDoc?.pricing?.annualTotalPrice
@@ -256,7 +256,7 @@ const Billing = () => {
           return Number(amt || 0).toLocaleString('en-IN');
         })()}
         interval={
-          subscription?.planId === 'free' || !subscription?.planId
+          !subscription?.planId || subscription?.billingCycle === 'free' || Number(activePlanDoc?.price || 0) === 0
             ? '/ forever'
             : subscription?.billingCycle === 'yearly'
             ? '/ year'

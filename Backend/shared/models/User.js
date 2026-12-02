@@ -54,9 +54,8 @@ const userSchema = new mongoose.Schema(
     },
     planId: {
       type: String,
-      default: 'free',
+      default: null,
       trim: true,
-      lowercase: true,
       index: true
     },
     plan: {

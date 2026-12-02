@@ -38,8 +38,11 @@ export const paymentApi = {
   // Subscription & Entitlement management
   getMySubscription: () => api.get('/api/payment/subscription/my-subscription'),
   getEntitlements: () => api.get('/api/payment/subscription/entitlements'),
-  subscribeFreePlan: (planId = 'free') =>
-    api.post('/api/payment/subscription/subscribe', { planId, billingCycle: 'free' }),
+  subscribeFreePlan: (planId = null) =>
+    api.post('/api/payment/subscription/subscribe', {
+      ...(planId ? { planId } : {}),
+      billingCycle: 'free'
+    }),
   toggleAutoRenew: (autoRenew) =>
     api.post('/api/payment/subscription/toggle-auto-renew', { autoRenew }),
   cancelSubscription: (payload = {}) =>

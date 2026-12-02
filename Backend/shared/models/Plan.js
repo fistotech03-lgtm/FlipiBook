@@ -1,4 +1,7 @@
+const crypto = require('crypto');
 const mongoose = global.mongoose || require('mongoose');
+
+const generateOpaquePlanId = () => `pln_${crypto.randomBytes(10).toString('hex')}`;
 
 const planSchema = new mongoose.Schema(
   {
@@ -11,8 +14,16 @@ const planSchema = new mongoose.Schema(
       required: true,
       unique: true,
       trim: true,
-      lowercase: true,
-      index: true // 'free' (Bronze), 'basic' (Silver), 'premium' (Gold), 'pro' (Diamond)
+      index: true,
+      default: generateOpaquePlanId
+    },
+    // Internal canonical key used only for seed idempotency/migration (never returned by default queries)
+    tierKey: {
+      type: String,
+      enum: ['free', 'basic', 'premium', 'pro'],
+      unique: true,
+      sparse: true,
+      select: false
     },
     name: {
       type: String,
@@ -149,4 +160,6 @@ const planSchema = new mongoose.Schema(
   }
 );
 
-module.exports = (mongoose.models.plan || mongoose.models.Plan) || mongoose.model('plan', planSchema, 'plans');
+const PlanModel = (mongoose.models.plan || mongoose.models.Plan) || mongoose.model('plan', planSchema, 'plans');
+PlanModel.generateOpaquePlanId = generateOpaquePlanId;
+module.exports = PlanModel;

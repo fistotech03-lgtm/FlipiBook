@@ -47,7 +47,7 @@ const PricingCards = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[1.2vw] items-stretch">
         {plans.map((plan) => {
           const isSelected = selectedCol === plan.planId;
-          const isFree = plan.planId === 'free' || Number(plan.price) === 0;
+          const isFree = Number(plan.price) === 0 || plan.billingCycle === 'free';
           const isCurrentPlan = currentPlanId && currentPlanId === plan.planId;
           const isProcessing = isProcessingPlanId === plan.planId;
 

@@ -5,7 +5,7 @@ const TB = 1024 * GB;
 const CHECK = { type: 'check' };
 const DASH = { type: 'dash' };
 
-const CURRENT_PLAN_SCHEMA_VERSION = 2;
+const CURRENT_PLAN_SCHEMA_VERSION = 3;
 
 const COMPARISON_SECTIONS_SCHEMA = [
   {
@@ -137,7 +137,7 @@ const COMPARISON_SECTIONS_SCHEMA = [
 const DEFAULT_PLANS = [
   {
     schemaVersion: CURRENT_PLAN_SCHEMA_VERSION,
-    planId: 'free',
+    tierKey: 'free',
     name: 'Bronze',
     subtitleName: '(Free)',
     description: 'Everything you need to explore and design your first interactive digital flipbook.',
@@ -278,7 +278,7 @@ const DEFAULT_PLANS = [
   },
   {
     schemaVersion: CURRENT_PLAN_SCHEMA_VERSION,
-    planId: 'basic',
+    tierKey: 'basic',
     name: 'Silver',
     subtitleName: '',
     description: 'Ideal for growing creators with custom branding, website embedding, and 3D previews.',
@@ -419,7 +419,7 @@ const DEFAULT_PLANS = [
   },
   {
     schemaVersion: CURRENT_PLAN_SCHEMA_VERSION,
-    planId: 'premium',
+    tierKey: 'premium',
     name: 'Gold',
     subtitleName: '',
     description: 'Engage customers and capture leads with batch publishing, white-label branding, and AR.',
@@ -560,7 +560,7 @@ const DEFAULT_PLANS = [
   },
   {
     schemaVersion: CURRENT_PLAN_SCHEMA_VERSION,
-    planId: 'pro',
+    tierKey: 'pro',
     name: 'Diamond',
     subtitleName: '',
     description: 'Scale your team with unlimited flipbooks, 2K–4K exports, and full 3D & AR capabilities.',

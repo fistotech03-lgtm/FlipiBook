@@ -109,7 +109,7 @@ export default function SubscriptionStatusGate() {
   const handleSwitchToFree = async () => {
     setIsSwitchingFree(true);
     try {
-      const res = await paymentApi.subscribeFreePlan('free');
+      const res = await paymentApi.subscribeFreePlan();
       await syncLocalStorageQuota(res?.data?.subscription);
       setBlockingModal(null);
       setBannerDismissed(true);

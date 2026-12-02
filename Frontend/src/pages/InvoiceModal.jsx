@@ -100,13 +100,17 @@ const DEFAULT_PLAN_DETAILS = {
 
 const formatInr = (value) => Number(value || 0).toLocaleString('en-IN');
 
-export default function InvoiceModal({ isOpen, onClose, defaultPlan = 'basic', isAnnual = false, plans = [] }) {
-  const [selectedPlan, setSelectedPlan] = useState(defaultPlan === 'standard' ? 'basic' : defaultPlan);
+export default function InvoiceModal({ isOpen, onClose, defaultPlan = null, isAnnual = false, plans = [] }) {
+  const [selectedPlan, setSelectedPlan] = useState(defaultPlan);
   const [billingPeriod, setBillingPeriod] = useState(isAnnual ? 'annual' : 'monthly');
 
   useEffect(() => {
-    if (defaultPlan) setSelectedPlan(defaultPlan === 'standard' ? 'basic' : defaultPlan);
-  }, [defaultPlan]);
+    if (defaultPlan) {
+      setSelectedPlan(defaultPlan);
+    } else if (plans.length > 0) {
+      setSelectedPlan((plans.find((p) => p.isPopular) || plans[0])?.planId);
+    }
+  }, [defaultPlan, plans]);
 
   useEffect(() => {
     setBillingPeriod(isAnnual ? 'annual' : 'monthly');
@@ -114,25 +118,31 @@ export default function InvoiceModal({ isOpen, onClose, defaultPlan = 'basic', i
 
   if (!isOpen) return null;
 
-  const planLookup = { ...DEFAULT_PLAN_DETAILS };
-  plans.forEach((p) => {
-    planLookup[p.planId] = {
-      name: `${p.name}${p.subtitleName ? ` ${p.subtitleName}` : ''} Plan`,
-      code: String(p.planId).slice(0, 3).toUpperCase(),
-      badge: p.name,
-      monthlyPrice: Number(p.pricing?.monthlyPrice ?? p.price ?? 0),
-      annualTotalPrice: Number(p.pricing?.annualTotalPrice ?? Number(p.price || 0) * 12),
-      annualSavings: Number(p.pricing?.annualSavings ?? 0),
-      discountPercent: Number(p.pricing?.discountPercent ?? 0),
-      description: p.description || '',
-      buttonText: p.buttonText || `Choose ${p.name}`,
-      features: p.highlights || []
-    };
-  });
+  const planLookup = {};
+  if (plans.length > 0) {
+    plans.forEach((p) => {
+      planLookup[p.planId] = {
+        name: `${p.name}${p.subtitleName ? ` ${p.subtitleName}` : ''} Plan`,
+        code: String(p.name || p.planId).slice(0, 3).toUpperCase(),
+        badge: p.name,
+        monthlyPrice: Number(p.pricing?.monthlyPrice ?? p.price ?? 0),
+        annualTotalPrice: Number(p.pricing?.annualTotalPrice ?? Number(p.price || 0) * 12),
+        annualSavings: Number(p.pricing?.annualSavings ?? 0),
+        discountPercent: Number(p.pricing?.discountPercent ?? 0),
+        description: p.description || '',
+        buttonText: p.buttonText || `Choose ${p.name}`,
+        features: p.highlights || []
+      };
+    });
+  } else {
+    Object.assign(planLookup, DEFAULT_PLAN_DETAILS);
+  }
 
-  const currentPlan = planLookup[selectedPlan] || planLookup.basic;
+  const fallbackKey = Object.keys(planLookup)[1] || Object.keys(planLookup)[0];
+  const activePlanKey = planLookup[selectedPlan] ? selectedPlan : fallbackKey;
+  const currentPlan = planLookup[activePlanKey] || DEFAULT_PLAN_DETAILS.basic;
   const isAnnualSelected = billingPeriod === 'annual';
-  const isFreePlan = selectedPlan === 'free' || currentPlan.monthlyPrice === 0;
+  const isFreePlan = currentPlan.monthlyPrice === 0;
 
   const unitMonthlyPrice = isFreePlan ? 0 : currentPlan.monthlyPrice;
   const baseSubtotal = isFreePlan ? 0 : (isAnnualSelected ? currentPlan.monthlyPrice * 12 : currentPlan.monthlyPrice);
@@ -208,13 +218,16 @@ export default function InvoiceModal({ isOpen, onClose, defaultPlan = 'basic', i
           <div className="flex items-center gap-2.5">
             {/* Plan Selector */}
             <div className="bg-slate-800/90 p-1 rounded-lg border border-slate-700 flex items-center gap-1">
-              {[
-                { key: 'free', label: 'Bronze' },
-                { key: 'basic', label: 'Silver' },
-                { key: 'premium', label: 'Gold' },
-                { key: 'pro', label: 'Diamond' }
-              ].map(({ key, label }) => {
-                const isSelected = selectedPlan === key;
+              {(plans.length > 0
+                ? plans.map((p) => ({ key: p.planId, label: p.name }))
+                : [
+                    { key: 'free', label: 'Bronze' },
+                    { key: 'basic', label: 'Silver' },
+                    { key: 'premium', label: 'Gold' },
+                    { key: 'pro', label: 'Diamond' }
+                  ]
+              ).map(({ key, label }) => {
+                const isSelected = activePlanKey === key;
                 return (
                   <button
                     key={key}

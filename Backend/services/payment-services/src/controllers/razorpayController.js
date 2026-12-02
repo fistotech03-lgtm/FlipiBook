@@ -62,7 +62,7 @@ const verifyHmacSha256 = (payload, expectedSignature, secret) => {
  */
 const computePlanOrderAmount = (plan, billingCycle, { includeGst = true } = {}) => {
   const cycle = normalizeBillingCycle(billingCycle, 'monthly');
-  if (plan.planId === 'free' || Number(plan.price) === 0) {
+  if (Number(plan.price) === 0 || plan.billingCycle === 'free') {
     return {
       cycle: 'free',
       subtotalAmount: 0,
@@ -98,9 +98,9 @@ const computePlanOrderAmount = (plan, billingCycle, { includeGst = true } = {}) 
   };
 };
 
-const generateInvoiceNumber = (planId) => {
+const generateInvoiceNumber = (planNameOrId) => {
   const year = new Date().getFullYear();
-  const code = String(planId || 'PLN').slice(0, 3).toUpperCase();
+  const code = String(planNameOrId || 'PLN').replace(/[^a-zA-Z0-9]/g, '').slice(0, 3).toUpperCase() || 'PLN';
   const suffix = crypto.randomBytes(3).toString('hex').toUpperCase();
   return `INV-${year}-${code}-${suffix}`;
 };
@@ -177,9 +177,9 @@ exports.createRazorpayOrder = async (req, res) => {
       return res.status(400).json({ success: false, message: 'planId is required' });
     }
 
-    const plan = await Plan.findOne({ planId: String(planId).trim().toLowerCase(), isActive: true });
+    const plan = await Plan.findOne({ planId: String(planId).trim(), isActive: true });
     if (!plan) {
-      return res.status(404).json({ success: false, message: `Plan '${planId}' not found` });
+      return res.status(404).json({ success: false, message: 'Plan not found' });
     }
 
     const {
@@ -505,7 +505,7 @@ exports.verifySandboxPayment = async (req, res) => {
       existingTx.paymentMethod = String(paymentMethod || 'UPI (Sandbox)');
       existingTx.gatewayTransactionId =
         existingTx.gatewayTransactionId || `pay_sbx_${crypto.randomBytes(6).toString('hex')}`;
-      existingTx.invoiceNumber = existingTx.invoiceNumber || generateInvoiceNumber(plan.planId);
+      existingTx.invoiceNumber = existingTx.invoiceNumber || generateInvoiceNumber(plan.name);
       existingTx.metadata = {
         ...(existingTx.metadata || {}),
         sandboxVerifiedAt: new Date().toISOString()
@@ -621,12 +621,12 @@ exports.verifyRazorpayPayment = async (req, res) => {
       });
     }
 
-    const resolvedPlanId = (existingTx?.planId || planId || '').toLowerCase();
+    const resolvedPlanId = String(existingTx?.planId || planId || '').trim();
     const plan = await Plan.findOne({ planId: resolvedPlanId });
     if (!plan) {
       return res.status(404).json({
         success: false,
-        message: `Plan '${resolvedPlanId}' not found for verified order`
+        message: 'Plan not found for verified order'
       });
     }
 
@@ -635,7 +635,7 @@ exports.verifyRazorpayPayment = async (req, res) => {
       'monthly'
     );
     const breakdown = computePlanOrderAmount(plan, resolvedCycle);
-    const invoiceNumber = existingTx?.invoiceNumber || generateInvoiceNumber(plan.planId);
+    const invoiceNumber = existingTx?.invoiceNumber || generateInvoiceNumber(plan.name);
 
     const transaction = existingTx
       ? await PaymentTransaction.findOneAndUpdate(

@@ -23,7 +23,7 @@ const paymentTransactionSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
-      lowercase: true
+      index: true
     },
     planName: {
       type: String,

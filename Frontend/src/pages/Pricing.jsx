@@ -42,12 +42,12 @@ const Pricing = () => {
   const [sandboxMethod, setSandboxMethod] = useState('UPI (Sandbox)');
   const [isCompletingSandbox, setIsCompletingSandbox] = useState(false);
 
-  // Active highlighted column ('free' | 'basic' | 'premium' | 'pro')
-  const [selectedCol, setSelectedCol] = useState('premium');
+  // Active highlighted column (opaque planId loaded dynamically from MongoDB)
+  const [selectedCol, setSelectedCol] = useState(null);
 
   // Invoice modal state
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
-  const [invoicePlan, setInvoicePlan] = useState('basic');
+  const [invoicePlan, setInvoicePlan] = useState(null);
 
   const fetchPlansData = useCallback(async () => {
     setIsLoadingPlans(true);

@@ -130,7 +130,7 @@ export default function Forum() {
         <div className="max-w-[85vw] mx-auto flex flex-col md:flex-row items-center justify-between gap-6 md:gap-[3vw]">
           {/* Left Text */}
           <div className="w-full md:max-w-[44vw] space-y-3 md:space-y-[1.3vh] py-4 md:py-[2.5vh] text-center md:text-left">
-            <h1 className="text-3xl sm:text-4xl md:text-[2.9vw] font-bold text-stone-900 tracking-tight leading-tight">
+            <h1 className="text-3xl sm:text-4xl md:text-[2.9vw] font-semibold md:font-normal text-stone-900 tracking-tight leading-tight">
               Forum Highlights
             </h1>
             <p className="text-xs sm:text-sm md:text-[0.85vw] text-stone-500 leading-relaxed max-w-lg md:max-w-[36vw]">

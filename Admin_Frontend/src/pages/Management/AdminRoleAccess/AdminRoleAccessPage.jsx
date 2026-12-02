@@ -203,9 +203,7 @@ export default function AdminRoleAccessPage() {
     const desigClean = designation.trim().toLowerCase();
     const isSuperAdminDesig =
       desigClean === 'super_admin' ||
-      desigClean === 'admin' ||
-      desigClean === 'super admin' ||
-      desigClean === 'super administrator';
+      desigClean === 'admin';
 
     // 1. If super_admin is selected, Apply To should show super_admin
     if (isSuperAdminDesig) {
@@ -221,7 +219,6 @@ export default function AdminRoleAccessPage() {
       const isUserAdmin =
         String(u.userId || '').toLowerCase() === 'admin' ||
         String(u.role || '').toLowerCase() === 'super_admin' ||
-        userName.includes('super administrator') ||
         userName.includes('super_admin');
 
       // If viewing any other designation: NEVER include the super_admin user

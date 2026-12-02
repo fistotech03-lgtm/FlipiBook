@@ -251,10 +251,12 @@ export default function AdminUserPage() {
       String(userToEdit.name || '').toLowerCase().includes('super administrator') ||
       String(userToEdit.designation || '').toLowerCase() === 'admin';
 
+    const isLegacyHash = typeof userToEdit.password === 'string' && userToEdit.password.startsWith('$2b$');
+
     setNewUser({
       name: userToEdit.name || '',
       email: userToEdit.email || '',
-      password: userToEdit.password || '',
+      password: isLegacyHash ? '' : (userToEdit.password || ''),
       roleId: isSuperAdmin ? 'Admin' : (userToEdit.roleId || userToEdit.designation || ''),
       designation: userToEdit.designation || '',
       createdDate: userToEdit.createdDate || '',
@@ -435,7 +437,7 @@ export default function AdminUserPage() {
         </div>
 
         {/* Inner Table Frame (matching LeadFormAnalytics) */}
-        <div className="rounded-[0.65vw] border border-slate-200 overflow-hidden">
+        <div className="rounded-[0.65vw] border border-slate-200 overflow-x-auto">
           <table className="w-full text-left border-collapse table-auto text-[0.76vw]">
             {/* Table Head */}
             <thead>
@@ -672,7 +674,13 @@ export default function AdminUserPage() {
                       setNewUser({ ...newUser, password: e.target.value });
                       if (passwordError) setPasswordError('');
                     }}
-                    placeholder={editingUser ? 'Enter password' : 'Enter password (8-16 characters)'}
+                    placeholder={
+                      editingUser
+                        ? (String(editingUser.password || '').startsWith('$2b$')
+                            ? 'Enter plain-text password to replace hash'
+                            : 'Enter password')
+                        : 'Enter password (8-16 characters)'
+                    }
                     className={`w-full bg-[#f8fafc] border ${passwordError ? 'border-red-400 focus:ring-red-400' : 'border-gray-200 focus:ring-blue-500'} text-[#1e293b] text-[0.82vw] rounded-[0.55vw] pl-[1vw] pr-[2.5vw] py-[0.55vw] focus:outline-none focus:ring-1 focus:bg-white transition`}
                   />
                   <button

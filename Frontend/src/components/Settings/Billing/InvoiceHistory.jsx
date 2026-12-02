@@ -1,13 +1,7 @@
 import React from 'react';
 import { Icon } from '@iconify/react';
 
-const InvoiceHistory = ({ onDownload, onViewAll }) => {
-  const invoices = [
-    { id: 'INV-2026-004', date: '14 Oct 2026', plan: 'Pro plan (Yearly)', amount: '₹ 4,999' },
-    { id: 'INV-2025-003', date: '14 Oct 2025', plan: 'Pro plan (Yearly)', amount: '₹ 4,999' },
-    { id: 'INV-2024-002', date: '14 Oct 2024', plan: 'Pro plan (Yearly)', amount: '₹ 4,999' },
-    { id: 'INV-2023-001', date: '14 Oct 2023', plan: 'Pro plan (Yearly)', amount: '₹ 3,999' },
-  ];
+const InvoiceHistory = ({ invoices = [], onDownload, onViewAll }) => {
 
   return (
     <div className="w-full bg-white border border-gray-100 rounded-[0.9vw] p-[1.3vw] shadow-xs mb-[1.3vw]">
@@ -60,7 +54,12 @@ const InvoiceHistory = ({ onDownload, onViewAll }) => {
 
         {/* Table Body Rows */}
         <div className="divide-y divide-gray-100 text-[0.76vw]">
-          {invoices.map((invoice, index) => (
+          {invoices.length === 0 ? (
+            <div className="w-full py-[2.2vw] text-center text-gray-400 text-[0.78vw]">
+              No invoices available yet.
+            </div>
+          ) : (
+          invoices.map((invoice, index) => (
             <div
               key={index}
               className="w-full grid grid-cols-12 items-center px-[1.2vw] py-[0.85vw] hover:bg-gray-50/50 transition-colors"
@@ -102,20 +101,23 @@ const InvoiceHistory = ({ onDownload, onViewAll }) => {
                 </button>
               </div>
             </div>
-          ))}
+          ))
+          )}
         </div>
       </div>
 
-      {/* View More Expander at the bottom */}
-      <div className="w-full flex items-center justify-center pt-[1vw]">
-        <button
-          type="button"
-          className="flex items-center gap-[0.3vw] text-gray-600 hover:text-gray-900 text-[0.78vw] font-medium transition-colors cursor-pointer"
-        >
-          <span>View More</span>
-          <Icon icon="lucide:chevron-down" className="w-[0.9vw] h-[0.9vw]" strokeWidth="2" />
-        </button>
-      </div>
+      {invoices.length > 0 && (
+        <div className="w-full flex items-center justify-center pt-[1vw]">
+          <button
+            type="button"
+            onClick={onViewAll}
+            className="flex items-center gap-[0.3vw] text-gray-600 hover:text-gray-900 text-[0.78vw] font-medium transition-colors cursor-pointer"
+          >
+            <span>View More</span>
+            <Icon icon="lucide:chevron-down" className="w-[0.9vw] h-[0.9vw]" strokeWidth="2" />
+          </button>
+        </div>
+      )}
     </div>
   );
 };

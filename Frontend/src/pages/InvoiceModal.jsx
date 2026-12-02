@@ -25,9 +25,9 @@ const PLAN_DETAILS = {
     description: 'Everything you need to get started with digital publications.',
     buttonText: 'Get Started Free',
     features: [
-      '3 hosted flipbooks',
-      '500 MB shared storage',
-      '30 pages per flipbook',
+      '1 hosted flipbook',
+      '100 MB storage',
+      '12 pages per flipbook',
       'Starter templates & page editing',
       'Clickable links & QR sharing',
       'Branded website embedding',

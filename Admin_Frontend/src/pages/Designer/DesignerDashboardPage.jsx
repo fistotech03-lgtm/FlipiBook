@@ -86,26 +86,26 @@ export default function DesignerDashboardPage() {
   const recentTemplates = templates.slice(0, 5);
 
   return (
-    <div className="w-full space-y-[1.6vw] font-sans pb-[2vw] text-[#1f2937]">
+    <div className="w-full space-y-[1.1vw] font-sans pb-[2vw] text-slate-800 antialiased">
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-[1.8vw] font-bold text-[#111827] tracking-tight leading-tight">
+          <h1 className="text-[1.45vw] font-semibold text-slate-900 tracking-tight leading-tight">
             Dashboard
           </h1>
-          <p className="text-[0.78vw] text-[#9ca3af] font-medium mt-[0.2vw]">
+          <p className="text-[0.76vw] text-slate-600 font-normal mt-[0.1vw]">
             Track your template submissions, review statuses, and approved templates.
           </p>
         </div>
 
-        <div className="flex items-center gap-[1vw]">
+        <div className="flex items-center gap-[0.8vw]">
           <button
             type="button"
             onClick={() => setModalOpen(true)}
-            className="flex items-center gap-[0.45vw] bg-[#161c28] hover:bg-[#1e2636] text-white rounded-full px-[1.2vw] py-[0.55vw] text-[0.8vw] font-medium shadow-xs transition cursor-pointer"
+            className="inline-flex items-center gap-[0.4vw] bg-[#F05338] hover:bg-[#d94127] text-white rounded-[0.55vw] px-[1vw] py-[0.45vw] text-[0.76vw] font-medium shadow-xs transition active:scale-[0.99] cursor-pointer"
           >
             <svg
-              className="w-[0.9vw] h-[0.9vw]"
+              className="w-[0.85vw] h-[0.85vw]"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -118,27 +118,27 @@ export default function DesignerDashboardPage() {
             </svg>
             <span>Create New Template</span>
           </button>
-          <AdminHeaderActions showNotificationBell showChevron />
+          <AdminHeaderActions />
         </div>
       </div>
 
       {/* Stat Cards */}
-      <div className="grid grid-cols-4 gap-[1.3vw]">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-[0.8vw]">
         {statCards.map((st) => (
           <div
             key={st.label}
-            className="bg-white rounded-[16px] px-[1.3vw] py-[0.95vw] shadow-[1px_2px_6px_rgba(0,0,0,0.08)] border border-gray-100 flex items-center justify-between"
+            className="bg-white rounded-[0.75vw] p-[0.95vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex items-center justify-between hover:shadow-md transition-shadow"
           >
             <div>
-              <h2 className="text-[2.1vw] font-semibold text-[#111827] leading-none tracking-tight">
+              <h2 className="text-[1.45vw] font-semibold text-slate-950 leading-tight tracking-tight">
                 {st.count}
               </h2>
-              <p className={`text-[0.84vw] font-semibold mt-[0.4vw] ${st.color}`}>
+              <p className={`text-[0.74vw] font-medium mt-[0.15vw] ${st.color}`}>
                 {st.label}
               </p>
             </div>
             <div
-              className={`w-[2.5vw] h-[2.5vw] rounded-full ${st.bgCircle} flex items-center justify-center ${st.iconColor} shrink-0`}
+              className={`w-[2.4vw] h-[2.4vw] rounded-full ${st.bgCircle} flex items-center justify-center ${st.iconColor} shrink-0`}
             >
               {st.icon}
             </div>
@@ -147,78 +147,115 @@ export default function DesignerDashboardPage() {
       </div>
 
       {/* Recent Templates Section */}
-      <div className="bg-white rounded-[1vw] border border-gray-200/80 p-[1.4vw] shadow-[0_1px_4px_rgba(0,0,0,0.03)] space-y-[1vw]">
+      <div className="bg-white rounded-[0.75vw] border border-slate-200/90 p-[1.2vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] space-y-[0.9vw]">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-[1.05vw] font-bold text-[#111827]">Recent Templates</h2>
-            <p className="text-[0.75vw] text-gray-400">
+            <h2 className="text-[0.98vw] font-semibold text-slate-900">Recent Templates</h2>
+            <p className="text-[0.74vw] text-slate-500 mt-[0.1vw]">
               Latest drafts, review submissions, and approved items
             </p>
           </div>
-          <div className="flex items-center gap-[0.6vw]">
+          <div className="flex items-center gap-[0.55vw]">
             <button
               type="button"
               onClick={() => navigate('/designer/my-templates')}
-              className="px-[0.9vw] py-[0.4vw] rounded-full text-[0.76vw] font-medium border border-gray-200 text-gray-700 hover:bg-gray-50 transition cursor-pointer"
+              className="px-[0.9vw] py-[0.4vw] rounded-[0.5vw] text-[0.74vw] font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 transition cursor-pointer shadow-xs"
             >
               View My Templates
             </button>
             <button
               type="button"
               onClick={() => navigate('/designer/approved-templates')}
-              className="px-[0.9vw] py-[0.4vw] rounded-full text-[0.76vw] font-medium bg-[#f0fdf4] text-[#16a34a] border border-[#bbf7d0]/70 hover:bg-[#dcfce7] transition cursor-pointer"
+              className="px-[0.9vw] py-[0.4vw] rounded-[0.5vw] text-[0.74vw] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/70 hover:bg-emerald-100/70 transition cursor-pointer"
             >
               Approved Templates
             </button>
           </div>
         </div>
 
-        <div className="divide-y divide-gray-100">
-          {recentTemplates.map((item) => (
-            <div
-              key={item.id}
-              className="py-[0.75vw] flex items-center justify-between gap-[1vw]"
-            >
-              <div className="flex items-center gap-[0.9vw]">
-                <DesignerTemplateThumbnail
-                  title={item.title}
-                  accentColor={item.accentColor}
-                  thumbnailUrl={item.thumbnailUrl}
-                  className="w-[4.5vw] h-[3.1vw]"
-                />
-                <div>
-                  <div className="flex items-center gap-[0.5vw]">
-                    <span className="text-[0.88vw] font-semibold text-[#111827]">
+        <div className="border border-slate-200 rounded-[0.65vw] overflow-hidden">
+          <table className="w-full table-fixed text-left border-collapse text-[0.76vw]">
+            <colgroup>
+              <col className="w-[9%]" />
+              <col className="w-[24%]" />
+              <col className="w-[14%]" />
+              <col className="w-[14%]" />
+              <col className="w-[10%]" />
+              <col className="w-[14%]" />
+              <col className="w-[15%]" />
+            </colgroup>
+            <thead className="bg-slate-50">
+              <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
+                <th className="py-[0.7vw] px-[1.5vw]">Template</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Template Name</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Template ID</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Category</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Pages</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Updated</th>
+                <th className="py-[0.7vw] px-[1.2vw] text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
+              {recentTemplates.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-[3vw] text-center text-slate-500">
+                    No templates created yet.
+                  </td>
+                </tr>
+              ) : (
+                recentTemplates.map((item) => (
+                  <tr
+                    key={item.id}
+                    onClick={() => navigate(item.status === 'Approved' ? '/designer/approved-templates' : '/designer/my-templates')}
+                    className="group hover:bg-[#fafafa] transition-colors duration-150 cursor-pointer"
+                  >
+                    <td className="py-[1.05vw] px-[1.5vw]">
+                      <DesignerTemplateThumbnail
+                        title={item.title}
+                        accentColor={item.accentColor}
+                        thumbnailUrl={item.thumbnailUrl}
+                        className="w-[3.2vw] h-[2.3vw]"
+                      />
+                    </td>
+                    <td className="py-[1.05vw] px-[1.2vw] font-medium text-[#111827] truncate">
                       {item.title}
-                    </span>
-                    <span
-                      className={`px-[0.55vw] py-[0.12vw] rounded-full text-[0.66vw] font-medium ${
-                        item.status === 'Approved'
-                          ? 'bg-[#dcfce7] text-[#16a34a]'
-                          : item.status === 'Under Review'
-                          ? 'bg-[#e0f2fe] text-[#0284c7]'
-                          : 'bg-[#f3f4f6] text-[#6b7280]'
-                      }`}
-                    >
-                      {item.status}
-                    </span>
-                    {item.hasCorrections && (
-                      <span className="px-[0.55vw] py-[0.12vw] rounded-full text-[0.66vw] font-medium bg-[#fee2e2] text-[#ef4444]">
-                        Corrections
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[0.74vw] text-gray-500 mt-[0.1vw]">
-                    {item.templateCode} • {item.category} • {item.pages} Pages
-                  </p>
-                </div>
-              </div>
-
-              <span className="text-[0.74vw] text-gray-400">
-                Updated: {item.updatedLabel}
-              </span>
-            </div>
-          ))}
+                    </td>
+                    <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
+                      {item.templateCode}
+                    </td>
+                    <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
+                      {item.category}
+                    </td>
+                    <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
+                      {item.pages} Pages
+                    </td>
+                    <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
+                      {item.updatedLabel}
+                    </td>
+                    <td className="py-[1.05vw] px-[1.2vw] text-center">
+                      {item.hasCorrections ? (
+                        <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#fee2e2] text-[#ef4444]">
+                          Corrections
+                        </span>
+                      ) : item.status === 'Approved' ? (
+                        <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#ecfdf5] text-[#10b981]">
+                          Approved
+                        </span>
+                      ) : item.status === 'Under Review' ? (
+                        <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#fef3e6] text-[#f58e1e]">
+                          Under Review
+                        </span>
+                      ) : (
+                        <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#f3f4f6] text-[#6b7280]">
+                          {item.status || 'Draft'}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 

@@ -303,6 +303,19 @@ const CreateFlipbookModal = ({
         const docType = getOfficeDocType(file.name);
         const docLabel = docType === 'word' ? 'Word document' : docType === 'powerpoint' ? 'PowerPoint presentation' : 'PDF';
 
+        if (file.size === 0) {
+          setAlertState({
+            isOpen: true,
+            title: `Empty ${docLabel}`,
+            message: `The ${docLabel} "${file.name}" is empty (0 bytes) and cannot be processed.`,
+            type: 'error',
+            showCancel: false,
+            confirmText: 'Okay',
+            onConfirm: () => setAlertState(prev => ({ ...prev, isOpen: false }))
+          });
+          return;
+        }
+
         const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
         let details;
         try {

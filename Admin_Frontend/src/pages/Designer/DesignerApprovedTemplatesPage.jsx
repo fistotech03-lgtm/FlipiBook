@@ -1,6 +1,8 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
+import CustomScrollbar from '../../components/CustomScrollbar';
 import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnail';
 import { useDesignerTemplates } from '../../context/DesignerTemplatesContext';
 import { useAdmin } from '../../context/AdminContext';
@@ -23,6 +25,8 @@ export default function DesignerApprovedTemplatesPage() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const [previewItem, setPreviewItem] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 7;
 
   const controlsRef = useRef(null);
 
@@ -60,257 +64,382 @@ export default function DesignerApprovedTemplatesPage() {
     });
   }, [templates, filterBy, sortBy, search]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, filterBy, sortBy]);
+
+  const totalPages = Math.ceil(approvedTemplates.length / pageSize) || 1;
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
+  const startIndex = (safeCurrentPage - 1) * pageSize;
+  const paginatedTemplates = useMemo(
+    () => approvedTemplates.slice(startIndex, startIndex + pageSize),
+    [approvedTemplates, startIndex, pageSize]
+  );
+
+  const pageItems = useMemo(() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages = [1];
+    if (safeCurrentPage > 3) pages.push('...');
+    for (
+      let i = Math.max(2, safeCurrentPage - 1);
+      i <= Math.min(totalPages - 1, safeCurrentPage + 1);
+      i++
+    ) {
+      pages.push(i);
+    }
+    if (safeCurrentPage < totalPages - 2) pages.push('...');
+    pages.push(totalPages);
+    return pages;
+  }, [safeCurrentPage, totalPages]);
+
   return (
-    <div className="w-full space-y-[1.4vw] font-sans pb-[2vw] text-[#1f2937]">
+    <div className="w-full h-[calc(100vh-4vw)] flex flex-col gap-[1vw] font-sans text-slate-800 antialiased overflow-hidden">
       {/* Top Header */}
-      <div className="flex items-start justify-between">
+      <div className="flex items-start justify-between shrink-0">
         <div>
-          <h1 className="text-[1.8vw] font-bold text-[#111827] tracking-tight leading-tight">
+          <h1 className="text-[1.45vw] font-semibold text-slate-900 tracking-tight leading-tight">
             Approved Templates
           </h1>
-          <p className="text-[0.78vw] text-[#9ca3af] font-medium mt-[0.2vw]">
-            Templates approved and published to FlipiBook
+          <p className="text-[0.76vw] text-slate-600 font-normal mt-[0.1vw]">
+            Templates approved and published to FlipiBook.
           </p>
         </div>
 
-        <AdminHeaderActions showNotificationBell showChevron />
+        <AdminHeaderActions />
       </div>
 
-      {/* Controls Bar */}
-      <div
-        ref={controlsRef}
-        className="flex flex-wrap items-center justify-between gap-[0.8vw] pt-[0.2vw]"
-      >
-        {/* Search Input */}
-        <div className="relative flex-1 min-w-[20vw] max-w-[44vw]">
-          <svg
-            className="absolute left-[1.05vw] top-1/2 -translate-y-1/2 w-[1vw] h-[1vw] text-[#EC5137]"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search approved templates by Id, Name.."
-            className="w-full pl-[2.8vw] pr-[1.2vw] py-[0.6vw] bg-white border border-gray-200/90 rounded-full text-[0.82vw] text-gray-800 placeholder-[#9ca3af] focus:outline-none focus:border-[#EC5137] shadow-2xs transition"
-          />
-        </div>
-
-        {/* Filter & Sort */}
-        <div className="flex items-center gap-[0.75vw]">
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                setFilterOpen((prev) => !prev);
-                setSortOpen(false);
-              }}
-              className="flex items-center gap-[0.45vw] bg-white border border-gray-200/90 rounded-full px-[1.05vw] py-[0.58vw] text-[0.8vw] text-gray-700 hover:border-gray-300 shadow-2xs transition cursor-pointer select-none"
+      {/* Main Card Container (matching TemplateManagementPage) */}
+      <div className="flex-1 min-h-0 flex flex-col bg-white rounded-[0.75vw] border border-slate-200/90 p-[1.1vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] gap-[0.85vw]">
+        {/* Controls Bar */}
+        <div
+          ref={controlsRef}
+          className="flex flex-col md:flex-row md:items-center justify-between gap-[0.8vw] shrink-0"
+        >
+          {/* Search Input */}
+          <div className="relative w-full md:w-[24vw]">
+            <svg
+              className="absolute left-[0.85vw] top-1/2 -translate-y-1/2 w-[0.95vw] h-[0.95vw] text-[#F05338] pointer-events-none"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
             >
-              <svg
-                className="w-[0.9vw] h-[0.9vw] text-[#EC5137] shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by Id, Name..."
+              className="w-full pl-[2.4vw] pr-[1vw] py-[0.45vw] bg-white border-[1.5px] border-slate-300 hover:border-slate-400 rounded-[0.55vw] text-[0.78vw] text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#F05338] focus:ring-2 focus:ring-[#F05338]/10 transition-all font-normal shadow-xs"
+            />
+          </div>
+
+          {/* Filter & Sort */}
+          <div className="flex items-center gap-[0.7vw] flex-wrap">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterOpen((prev) => !prev);
+                  setSortOpen(false);
+                }}
+                className={`inline-flex items-center gap-[0.45vw] px-[0.9vw] py-[0.42vw] text-[0.76vw] font-medium bg-white border-[1.5px] rounded-[0.55vw] transition-all cursor-pointer shadow-xs select-none ${
+                  filterOpen
+                    ? 'border-[#F05338] ring-2 ring-[#F05338]/20 text-slate-800'
+                    : 'border-slate-300 hover:border-slate-400 text-slate-700 hover:bg-slate-50'
+                }`}
               >
-                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-              </svg>
-              <span className="text-gray-500 font-normal">Filter by -</span>
-              <span className="font-medium text-gray-800">{filterBy}</span>
-              <svg className="w-[0.8vw] h-[0.8vw] text-gray-400 ml-[0.1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </button>
+                <svg
+                  className="w-[0.9vw] h-[0.9vw] text-[#F05338] shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                </svg>
+                <span className="text-slate-500 font-normal">Filter:</span>
+                <span className="font-medium text-slate-800">{filterBy}</span>
+                <svg className="w-[0.75vw] h-[0.75vw] text-slate-400 ml-[0.1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
 
-            {filterOpen && (
-              <div className="absolute right-0 mt-[0.4vw] w-[12.5vw] bg-white border border-gray-200 rounded-[0.7vw] shadow-lg py-[0.3vw] z-30 text-[0.8vw]">
-                {CATEGORY_FILTERS.map((opt) => (
-                  <button
-                    key={opt}
-                    type="button"
-                    onClick={() => {
-                      setFilterBy(opt);
-                      setFilterOpen(false);
-                    }}
-                    className={`w-full text-left px-[1vw] py-[0.45vw] transition hover:bg-gray-50 cursor-pointer ${
-                      filterBy === opt
-                        ? 'text-[#EC5137] font-semibold bg-[#fff5f5]'
-                        : 'text-gray-700'
-                    }`}
-                  >
-                    {opt}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                setSortOpen((prev) => !prev);
-                setFilterOpen(false);
-              }}
-              className="flex items-center gap-[0.45vw] bg-white border border-gray-200/90 rounded-full px-[1.05vw] py-[0.58vw] text-[0.8vw] text-gray-700 hover:border-gray-300 shadow-2xs transition cursor-pointer select-none"
-            >
-              <svg
-                className="w-[0.95vw] h-[0.95vw] text-[#EC5137] shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <line x1="4" y1="6" x2="11" y2="6" />
-                <line x1="4" y1="12" x2="9" y2="12" />
-                <line x1="4" y1="18" x2="7" y2="18" />
-                <polyline points="15 15 18 18 21 15" />
-                <line x1="18" y1="6" x2="18" y2="18" />
-              </svg>
-              <span className="text-gray-500 font-normal">Sort by -</span>
-              <span className="font-medium text-gray-800">{sortBy}</span>
-              <svg className="w-[0.8vw] h-[0.8vw] text-gray-400 ml-[0.1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </button>
-
-            {sortOpen && (
-              <div className="absolute right-0 mt-[0.4vw] w-[11vw] bg-white border border-gray-200 rounded-[0.7vw] shadow-lg py-[0.3vw] z-30 text-[0.8vw]">
-                {SORT_OPTIONS.map((opt) => (
-                  <button
-                    key={opt}
-                    type="button"
-                    onClick={() => {
-                      setSortBy(opt);
-                      setSortOpen(false);
-                    }}
-                    className={`w-full text-left px-[1vw] py-[0.45vw] transition hover:bg-gray-50 cursor-pointer ${
-                      sortBy === opt
-                        ? 'text-[#EC5137] font-semibold bg-[#fff5f5]'
-                        : 'text-gray-700'
-                    }`}
-                  >
-                    {opt}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Approved Templates List */}
-      <div className="space-y-[0.9vw]">
-        {approvedTemplates.length === 0 ? (
-          <div className="bg-white rounded-[0.9vw] border border-dashed border-gray-200 py-[4vw] text-center">
-            <p className="text-[0.95vw] font-semibold text-gray-700">
-              No approved templates yet
-            </p>
-            <p className="text-[0.78vw] text-gray-400 mt-[0.3vw]">
-              Templates approved by Super Admin will appear here.
-            </p>
-          </div>
-        ) : (
-          approvedTemplates.map((item) => (
-            <div
-              key={item.id}
-              className="bg-white rounded-[0.9vw] border border-gray-200/80 px-[1.1vw] py-[0.85vw] shadow-[0_1px_4px_rgba(0,0,0,0.03)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.05)] transition flex items-center justify-between gap-[1.2vw]"
-            >
-              <div className="flex items-center gap-[1.1vw] min-w-0">
-                <DesignerTemplateThumbnail
-                  title={item.title}
-                  accentColor={item.accentColor}
-                  thumbnailUrl={item.thumbnailUrl}
-                />
-
-                <div className="min-w-0 space-y-[0.22vw]">
-                  <div className="flex items-center gap-[0.55vw]">
-                    <h2 className="text-[0.98vw] font-bold text-[#111827] truncate">
-                      {item.title}
-                    </h2>
-                    <span className="px-[0.65vw] py-[0.15vw] rounded-full text-[0.68vw] font-medium bg-[#dcfce7] text-[#16a34a]">
-                      Approved
-                    </span>
-                  </div>
-
-                  <p className="text-[0.76vw] text-gray-500">
-                    {item.templateCode} <span className="mx-[0.25vw]">•</span> {item.category}
-                  </p>
-
-                  <div className="flex items-center gap-[0.35vw] text-[0.73vw] text-gray-500">
-                    <svg
-                      className="w-[0.82vw] h-[0.82vw] text-[#EC5137] shrink-0"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
+              {filterOpen && (
+                <div className="absolute right-0 mt-[0.4vw] w-[12vw] bg-white border border-slate-200 rounded-[0.55vw] shadow-[0_6px_24px_rgba(0,0,0,0.08)] py-[0.35vw] px-[0.3vw] z-30 text-[0.76vw]">
+                  {CATEGORY_FILTERS.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => {
+                        setFilterBy(opt);
+                        setFilterOpen(false);
+                      }}
+                      className={`w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] transition-colors cursor-pointer ${
+                        filterBy === opt
+                          ? 'text-[#F05338] font-medium bg-orange-50/60'
+                          : 'text-slate-700 hover:bg-slate-50 font-normal'
+                      }`}
                     >
-                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                      <polyline points="14 2 14 8 20 8" />
-                    </svg>
-                    <span>
-                      {item.pages} Pages <span className="mx-[0.25vw] text-gray-300">|</span> Approved:{' '}
-                      {item.approvedLabel || item.updatedLabel}
-                    </span>
-                  </div>
+                      {opt}
+                    </button>
+                  ))}
                 </div>
-              </div>
-
-              <div className="flex items-center gap-[0.75vw] shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setPreviewItem(item)}
-                  className="px-[0.95vw] py-[0.42vw] rounded-full text-[0.76vw] font-medium border border-gray-200 text-gray-700 hover:bg-gray-50 transition cursor-pointer"
-                >
-                  Preview
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    duplicateTemplate(item.id);
-                    showToast('Cloned template to My Templates as Draft.', 'success');
-                    navigate('/designer/my-templates');
-                  }}
-                  className="px-[0.95vw] py-[0.42vw] rounded-full text-[0.76vw] font-medium bg-[#161c28] text-white hover:bg-[#1e2636] transition cursor-pointer"
-                >
-                  Clone to Draft
-                </button>
-              </div>
+              )}
             </div>
-          ))
-        )}
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setSortOpen((prev) => !prev);
+                  setFilterOpen(false);
+                }}
+                className={`inline-flex items-center gap-[0.45vw] px-[0.9vw] py-[0.42vw] text-[0.76vw] font-medium bg-white border-[1.5px] rounded-[0.55vw] transition-all cursor-pointer shadow-xs select-none ${
+                  sortOpen
+                    ? 'border-[#F05338] ring-2 ring-[#F05338]/20 text-slate-800'
+                    : 'border-slate-300 hover:border-slate-400 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <svg
+                  className="w-[0.9vw] h-[0.9vw] text-[#F05338] shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <line x1="4" y1="6" x2="11" y2="6" />
+                  <line x1="4" y1="12" x2="9" y2="12" />
+                  <line x1="4" y1="18" x2="7" y2="18" />
+                  <polyline points="15 15 18 18 21 15" />
+                  <line x1="18" y1="6" x2="18" y2="18" />
+                </svg>
+                <span className="text-slate-500 font-normal">Sort:</span>
+                <span className="font-medium text-slate-800">{sortBy}</span>
+                <svg className="w-[0.75vw] h-[0.75vw] text-slate-400 ml-[0.1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+
+              {sortOpen && (
+                <div className="absolute right-0 mt-[0.4vw] w-[11vw] bg-white border border-slate-200 rounded-[0.55vw] shadow-[0_6px_24px_rgba(0,0,0,0.08)] py-[0.35vw] px-[0.3vw] z-30 text-[0.76vw]">
+                  {SORT_OPTIONS.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => {
+                        setSortBy(opt);
+                        setSortOpen(false);
+                      }}
+                      className={`w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] transition-colors cursor-pointer ${
+                        sortBy === opt
+                          ? 'text-[#F05338] font-medium bg-orange-50/60'
+                          : 'text-slate-700 hover:bg-slate-50 font-normal'
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Inner Table Frame (matching TemplateManagementPage) */}
+        <div className="flex-1 min-h-0 border border-slate-200 rounded-[0.65vw] overflow-hidden flex flex-col">
+          <table className="w-full table-fixed text-left border-collapse text-[0.76vw] shrink-0">
+            <colgroup>
+              <col className="w-[9%]" />
+              <col className="w-[20%]" />
+              <col className="w-[12%]" />
+              <col className="w-[13%]" />
+              <col className="w-[9%]" />
+              <col className="w-[12%]" />
+              <col className="w-[11%]" />
+              <col className="w-[14%]" />
+            </colgroup>
+            <thead className="bg-slate-50">
+              <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
+                <th className="py-[0.7vw] px-[1.5vw]">Template</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Template Name</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Template ID</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Category</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Pages</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Approved</th>
+                <th className="py-[0.7vw] px-[1.2vw] text-center">Status</th>
+                <th className="py-[0.7vw] px-[1vw] text-center">Action</th>
+              </tr>
+            </thead>
+          </table>
+          <CustomScrollbar direction="vertical" className="flex-1 min-h-0">
+            <table className="w-full table-fixed text-left border-collapse text-[0.76vw]">
+              <colgroup>
+                <col className="w-[9%]" />
+                <col className="w-[20%]" />
+                <col className="w-[12%]" />
+                <col className="w-[13%]" />
+                <col className="w-[9%]" />
+                <col className="w-[12%]" />
+                <col className="w-[11%]" />
+                <col className="w-[14%]" />
+              </colgroup>
+              <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
+                {paginatedTemplates.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-[3vw] text-center text-slate-500">
+                      No approved templates yet.
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedTemplates.map((item) => (
+                    <tr
+                      key={item.id}
+                      onClick={() => setPreviewItem(item)}
+                      className="group hover:bg-[#fafafa] transition-colors duration-150 cursor-pointer"
+                    >
+                      <td className="py-[1.05vw] px-[1.5vw]">
+                        <DesignerTemplateThumbnail
+                          title={item.title}
+                          accentColor={item.accentColor}
+                          thumbnailUrl={item.thumbnailUrl}
+                          className="w-[3.2vw] h-[2.3vw]"
+                        />
+                      </td>
+                      <td className="py-[1.05vw] px-[1.2vw] font-medium text-[#111827] truncate">
+                        {item.title}
+                      </td>
+                      <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
+                        {item.templateCode}
+                      </td>
+                      <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
+                        {item.category}
+                      </td>
+                      <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
+                        {item.pages} Pages
+                      </td>
+                      <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
+                        {item.approvedLabel || item.updatedLabel}
+                      </td>
+                      <td className="py-[1.05vw] px-[1.2vw] text-center">
+                        <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#ecfdf5] text-[#10b981]">
+                          Approved
+                        </span>
+                      </td>
+                      <td className="py-[1.05vw] px-[1vw] text-center" onClick={(e) => e.stopPropagation()}>
+                        <div className="inline-flex items-center justify-center gap-[0.4vw]">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewItem(item)}
+                            className="inline-flex items-center gap-[0.3vw] px-[0.85vw] py-[0.42vw] rounded-[0.55vw] bg-[#fef2f2] text-[#ef4444] hover:bg-[#fee2e2] transition text-[0.72vw] font-medium whitespace-nowrap cursor-pointer"
+                          >
+                            <span>Preview</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              duplicateTemplate(item.id);
+                              showToast('Cloned template to My Templates as Draft.', 'success');
+                              navigate('/designer/my-templates');
+                            }}
+                            className="inline-flex items-center px-[0.75vw] py-[0.42vw] rounded-[0.55vw] bg-slate-100 text-slate-700 hover:bg-slate-200 transition text-[0.72vw] font-medium whitespace-nowrap cursor-pointer"
+                          >
+                            Clone
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </CustomScrollbar>
+        </div>
+
+        {/* Pagination Controls (matching TemplateManagementPage) */}
+        <div className="flex items-center justify-between text-[0.74vw] text-slate-600 pt-[0.2vw] shrink-0">
+          <span>
+            Showing {approvedTemplates.length > 0 ? startIndex + 1 : 0}–
+            {Math.min(startIndex + pageSize, approvedTemplates.length)} of {approvedTemplates.length} Templates
+          </span>
+
+          <div className="flex items-center gap-[0.3vw]">
+            <button
+              type="button"
+              disabled={safeCurrentPage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
+                safeCurrentPage <= 1
+                  ? 'text-slate-300 cursor-not-allowed bg-slate-50'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+              }`}
+              aria-label="Previous page"
+            >
+              <ChevronLeft className="w-[0.9vw] h-[0.9vw]" />
+            </button>
+
+            {pageItems.map((page, i) => (
+              <button
+                key={i}
+                type="button"
+                disabled={page === '...'}
+                onClick={() => typeof page === 'number' && setCurrentPage(page)}
+                className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.76vw] font-medium transition-colors ${
+                  page === '...'
+                    ? 'cursor-default text-slate-400'
+                    : safeCurrentPage === page
+                    ? 'bg-[#F05338] text-white shadow-xs cursor-pointer'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+                }`}
+              >
+                {page}
+              </button>
+            ))}
+
+            <button
+              type="button"
+              disabled={safeCurrentPage >= totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
+                safeCurrentPage >= totalPages
+                  ? 'text-slate-300 cursor-not-allowed bg-slate-50'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+              }`}
+              aria-label="Next page"
+            >
+              <ChevronRight className="w-[0.9vw] h-[0.9vw]" />
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Preview Modal */}
       {previewItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4">
-          <div className="w-full max-w-[460px] bg-white rounded-2xl shadow-xl border border-gray-200 p-6 space-y-4">
+          <div className="w-full max-w-[460px] bg-white rounded-[0.85vw] shadow-xl border border-slate-200 p-6 space-y-4">
             <div className="flex items-start justify-between">
               <div>
-                <h3 className="text-lg font-bold text-gray-900">{previewItem.title}</h3>
-                <p className="text-xs text-gray-500 mt-0.5">
+                <h3 className="text-lg font-semibold text-slate-900">{previewItem.title}</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
                   {previewItem.templateCode} • {previewItem.category} • {previewItem.pages} Pages
                 </p>
               </div>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700">
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/60">
                 Approved
               </span>
             </div>
 
-            <div className="flex justify-center py-3 bg-gray-50 rounded-xl border border-gray-100">
+            <div className="flex justify-center py-3 bg-slate-50 rounded-xl border border-slate-100">
               <DesignerTemplateThumbnail
                 title={previewItem.title}
                 accentColor={previewItem.accentColor}
@@ -319,7 +448,7 @@ export default function DesignerApprovedTemplatesPage() {
               />
             </div>
 
-            <p className="text-xs text-gray-600 leading-relaxed">
+            <p className="text-xs text-slate-600 leading-relaxed">
               {previewItem.description || 'Approved FlipiBook designer template.'}
             </p>
 
@@ -327,7 +456,7 @@ export default function DesignerApprovedTemplatesPage() {
               <button
                 type="button"
                 onClick={() => setPreviewItem(null)}
-                className="px-4 py-2 rounded-full text-xs font-semibold bg-[#161c28] text-white hover:bg-[#1e2636] cursor-pointer"
+                className="px-4 py-2 rounded-[0.5vw] text-xs font-medium bg-[#F05338] text-white hover:bg-[#d94127] cursor-pointer"
               >
                 Close
               </button>

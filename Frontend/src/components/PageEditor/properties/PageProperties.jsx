@@ -343,7 +343,7 @@ const PageProperties = ({
         />
 
         <ColorPropertyRow
-          label="Canva Color"
+          label="Canvas Color"
           swatchBackground={getCanvaSwatchBackground(canvaColor, canvaOpacity)}
           hexValue={canvaColorHex}
           isGradient={canvaColor.includes('gradient')}

@@ -12,7 +12,17 @@ const { createProxyMiddleware } = require('http-proxy-middleware');
 
 // Express app initialization and reverse-proxy trust setting
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', true);
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  res.removeHeader('X-Powered-By');
+  next();
+});
 
 // Gateway port and downstream microservice base URLs
 const PORT = process.env.GATEWAY_PORT || process.env.PORT || 8000;
@@ -26,6 +36,7 @@ const PAYMENT_SERVICE_URL = process.env.PAYMENT_SERVICE_URL || 'http://127.0.0.1
 const APP_SERVICE_URL = process.env.APP_SERVICE_URL || 'http://127.0.0.1:5008';
 const ADMIN_USER_SERVICE_URL = process.env.ADMIN_USER_SERVICE_URL || 'http://127.0.0.1:5009';
 const NOTIFICATION_SERVICE_URL = process.env.NOTIFICATION_SERVICE_URL || 'http://127.0.0.1:5010';
+const COMMUNICATION_SERVICE_URL = process.env.COMMUNICATION_SERVICE_URL || 'http://127.0.0.1:5011';
 
 // ============================================================================
 // 1. CORS & ORIGIN VALIDATION
@@ -553,16 +564,17 @@ app.use('/api/users', createServiceProxy({
   unavailableMessage: 'User Service unavailable. Please ensure app-service is running.'
 }));
 
+// Communication Service (port 5011) - community forum and support tickets
 app.use('/api/forum', createServiceProxy({
-  target: `${APP_SERVICE_URL}/api/forum`,
-  serviceName: 'app-service',
-  unavailableMessage: 'Forum Service unavailable. Please ensure app-service is running.'
+  target: `${COMMUNICATION_SERVICE_URL}/api/forum`,
+  serviceName: 'communication-services',
+  unavailableMessage: 'Forum Service unavailable. Please ensure communication-services is running.'
 }));
 
 app.use('/api/tickets', createServiceProxy({
-  target: `${APP_SERVICE_URL}/api/tickets`,
-  serviceName: 'app-service',
-  unavailableMessage: 'Support Ticket Service unavailable. Please ensure app-service is running.'
+  target: `${COMMUNICATION_SERVICE_URL}/api/tickets`,
+  serviceName: 'communication-services',
+  unavailableMessage: 'Support Ticket Service unavailable. Please ensure communication-services is running.'
 }));
 
 // Admin User Service (port 5009) - admin dashboard, moderation, and analytics
@@ -611,7 +623,8 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`[API Gateway] Routing /textures -> ${THREED_EDITOR_SERVICE_URL}`);
   console.log(`[API Gateway] Routing /api/payment -> ${PAYMENT_SERVICE_URL}`);
   console.log(`[API Gateway] Routing /api/user -> ${APP_SERVICE_URL}`);
-  console.log(`[API Gateway] Routing /api/forum -> ${APP_SERVICE_URL}`);
+  console.log(`[API Gateway] Routing /api/forum -> ${COMMUNICATION_SERVICE_URL}`);
+  console.log(`[API Gateway] Routing /api/tickets -> ${COMMUNICATION_SERVICE_URL}`);
   console.log(`[API Gateway] Routing /api/admin -> ${ADMIN_USER_SERVICE_URL}`);
   console.log(`[API Gateway] Routing /api/notifications -> ${NOTIFICATION_SERVICE_URL}`);
 });

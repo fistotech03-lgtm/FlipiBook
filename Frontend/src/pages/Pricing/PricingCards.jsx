@@ -1,8 +1,26 @@
 import React from 'react';
 import { Icon } from '@iconify/react';
 import { ArrowRight } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 
 const PricingCards = ({ selectedCol, setSelectedCol, isAnnual }) => {
+  const navigate = useNavigate();
+  const { user, isAuthenticated } = useAuth();
+
+  const handlePlanCTA = (e, colKey) => {
+    e.stopPropagation();
+    setSelectedCol(colKey);
+    if (colKey === 'free') {
+      navigate('/my-flipbooks');
+      return;
+    }
+    if (isAuthenticated || user) {
+      navigate(`/settings/billing?plan=${colKey}&billing=${isAnnual ? 'annual' : 'monthly'}`);
+    } else {
+      navigate('/my-flipbooks');
+    }
+  };
   return (
     <section className="py-[1.5vw] px-[3vw] max-w-[90vw] mx-auto">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[1.2vw] items-stretch">
@@ -44,8 +62,8 @@ const PricingCards = ({ selectedCol, setSelectedCol, isAnnual }) => {
             <div className="space-y-[0.35vw] mb-[1.3vw]">
               <button
                 type="button"
-                onClick={() => setSelectedCol('free')}
-                className={`w-full py-[0.5vw] px-[0.8vw] rounded-[0.5vw] font-medium text-[0.8vw] text-center block shadow-xs transition-all ${
+                onClick={(e) => handlePlanCTA(e, 'free')}
+                className={`w-full py-[0.5vw] px-[0.8vw] rounded-[0.5vw] font-medium text-[0.8vw] text-center block shadow-xs transition-all cursor-pointer ${
                   selectedCol === 'free' ? 'bg-[#ec5137] hover:bg-[#d94229] text-white' : 'border border-gray-300 hover:bg-gray-50 text-gray-700'
                 }`}
               >
@@ -132,8 +150,8 @@ const PricingCards = ({ selectedCol, setSelectedCol, isAnnual }) => {
             <div className="space-y-[0.35vw] mb-[1.3vw]">
               <button
                 type="button"
-                onClick={() => setSelectedCol('basic')}
-                className={`w-full py-[0.5vw] px-[0.8vw] rounded-[0.5vw] font-medium text-[0.8vw] text-center block shadow-xs transition-all ${
+                onClick={(e) => handlePlanCTA(e, 'basic')}
+                className={`w-full py-[0.5vw] px-[0.8vw] rounded-[0.5vw] font-medium text-[0.8vw] text-center block shadow-xs transition-all cursor-pointer ${
                   selectedCol === 'basic' ? 'bg-[#ec5137] hover:bg-[#d94229] text-white' : 'border border-gray-300 hover:bg-gray-50 text-gray-700'
                 }`}
               >
@@ -228,8 +246,8 @@ const PricingCards = ({ selectedCol, setSelectedCol, isAnnual }) => {
             <div className="space-y-[0.35vw] mb-[1.3vw]">
               <button
                 type="button"
-                onClick={() => setSelectedCol('premium')}
-                className={`w-full py-[0.5vw] px-[0.8vw] rounded-[0.5vw] font-medium text-[0.8vw] text-center block shadow-xs transition-all flex items-center justify-center gap-[0.3vw] ${
+                onClick={(e) => handlePlanCTA(e, 'premium')}
+                className={`w-full py-[0.5vw] px-[0.8vw] rounded-[0.5vw] font-medium text-[0.8vw] text-center block shadow-xs transition-all flex items-center justify-center gap-[0.3vw] cursor-pointer ${
                   selectedCol === 'premium' ? 'bg-[#ec5137] hover:bg-[#d94229] text-white' : 'border border-gray-300 hover:bg-gray-50 text-gray-700'
                 }`}
               >
@@ -317,8 +335,8 @@ const PricingCards = ({ selectedCol, setSelectedCol, isAnnual }) => {
             <div className="space-y-[0.35vw] mb-[1.3vw]">
               <button
                 type="button"
-                onClick={() => setSelectedCol('pro')}
-                className={`w-full py-[0.5vw] px-[0.8vw] rounded-[0.5vw] font-medium text-[0.8vw] text-center block shadow-xs transition-all flex items-center justify-center gap-[0.3vw] ${
+                onClick={(e) => handlePlanCTA(e, 'pro')}
+                className={`w-full py-[0.5vw] px-[0.8vw] rounded-[0.5vw] font-medium text-[0.8vw] text-center block shadow-xs transition-all flex items-center justify-center gap-[0.3vw] cursor-pointer ${
                   selectedCol === 'pro' ? 'bg-[#ec5137] hover:bg-[#d94229] text-white' : 'border border-gray-300 hover:bg-gray-50 text-gray-700'
                 }`}
               >

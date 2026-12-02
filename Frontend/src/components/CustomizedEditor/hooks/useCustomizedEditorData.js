@@ -542,7 +542,13 @@ export const useCustomizedEditorData = ({
               res.data.settings?.Visibility?.shareId ||
               res.data.meta?.Customized_Settings?.Visibility?.shareId;
 
-            if (!candidateShare || candidateShare === v_id) {
+            const metaOwnerEmail = (res.data.meta?.userEmail || res.data.meta?.emailId || '').toLowerCase().trim();
+            const currentUserEmail = (user?.emailId || user?.email || '').toLowerCase().trim();
+            const isBookOwner =
+              Boolean(currentUserEmail) &&
+              (!metaOwnerEmail || metaOwnerEmail === currentUserEmail);
+
+            if ((!candidateShare || candidateShare === v_id) && isBookOwner) {
               candidateShare = Array.from(crypto.getRandomValues(new Uint8Array(8))).map(b => b.toString(16).padStart(2, '0')).join('');
               shareData = { ...(shareData || {}), shareId: candidateShare, access: shareData?.access || 'public' };
               axios.post(`${backendUrl}/api/flipbook/update-settings`, {
@@ -611,6 +617,11 @@ export const useCustomizedEditorData = ({
           }
         } catch (err) {
           console.error("CustomizedEditor: Failed to fetch flipbook", err);
+          const status = err?.response?.status;
+          if (status === 401 || status === 403 || status === 404) {
+            window.location.replace('/my-flipbooks');
+            return;
+          }
           if (!currentBook?.flipbookName || currentBook?.flipbookName === 'Name of the Book') {
             setBookName(location.state?.flipbookName || decodeURIComponent(v_id) || 'Name of the Book');
           }

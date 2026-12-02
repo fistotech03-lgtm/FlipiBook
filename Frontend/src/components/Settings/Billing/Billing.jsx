@@ -29,19 +29,23 @@ const Billing = () => {
   const context = useOutletContext();
   const user = context?.user || {};
 
-  const userEmail = user?.emailId || user?.email || 'luffyonepiece@gmail.com';
-  const userName = user?.displayName || user?.name || (userEmail ? userEmail.split('@')[0] : 'Luffy');
-  const companyName = user?.companyName || 'EduVision Creatives';
+  const userEmail = user?.emailId || user?.email || '';
+  const userName = user?.displayName || user?.name || (userEmail ? userEmail.split('@')[0] : '');
+  const companyName = user?.companyName || '';
+  const activePlan = user?.plan || 'Free Plan';
+  const isPaidPlan = activePlan.toLowerCase() !== 'free' && activePlan.toLowerCase() !== 'free plan';
 
   const fullAddress = [
-    user?.address1 || '1/58 Sundram layout',
-    user?.address2 || 'Ramanathapuram',
-    `${user?.city || 'Coimbatore'}, ${user?.state || 'Tamil Nadu'} - ${user?.pincode || '645387'}`,
-    user?.country || 'India.',
-  ].filter(Boolean);
+    user?.address1,
+    user?.address2,
+    [user?.city, user?.state].filter(Boolean).join(', ') + (user?.pincode ? ` - ${user.pincode}` : ''),
+    user?.country,
+  ].filter((part) => part && part.trim() !== '');
 
-  const [defaultMethod, setDefaultMethod] = useState('visa');
-  const [autoRenew, setAutoRenew] = useState(true);
+  const [defaultMethod, setDefaultMethod] = useState(null);
+  const [paymentMethods, setPaymentMethods] = useState([]);
+  const [invoices] = useState([]);
+  const [autoRenew, setAutoRenew] = useState(false);
 
   // Toast notification state
   const [notification, setNotification] = useState({ show: false, message: '', type: 'success' });
@@ -58,21 +62,28 @@ const Billing = () => {
 
   // Billing information state
   const [billingInfo, setBillingInfo] = useState({
-    billingName: userName || 'Luffy',
-    billingCompany: companyName || 'EduVision Creatives',
-    billingEmail: userEmail || 'luffyonepiece@gmail.com',
-    billingAddress: '123, Anna Nagar',
-    selectedCountryCode: 'IN',
-    billingState: 'Tamil Nadu',
-    billingCity: 'Madurai',
-    billingPostalCode: '625020',
-    billingGstin: 'luffy@okaxis',
-    selectedCountryName: 'India',
+    billingName: userName,
+    billingCompany: companyName,
+    billingEmail: userEmail,
+    billingAddress: user?.address1 || '',
+    selectedCountryCode: user?.countryCode || 'IN',
+    billingState: user?.state || '',
+    billingCity: user?.city || '',
+    billingPostalCode: user?.pincode || '',
+    billingGstin: user?.gstin || '',
+    selectedCountryName: user?.country || '',
   });
 
   const handleSavePaymentMethod = (paymentData) => {
-    if (paymentData.setAsDefaultPayment) {
-      setDefaultMethod(paymentData.paymentType === 'upi' ? 'upi' : 'visa');
+    const newMethod = {
+      id: paymentData.paymentType === 'upi' ? 'upi' : `card-${Date.now()}`,
+      brand: paymentData.paymentType === 'upi' ? 'upi' : 'visa',
+      label: paymentData.paymentType === 'upi' ? `UPI (${paymentData.upiId})` : `Card ending in ${(paymentData.cardNumber || '').slice(-4) || '0000'}`,
+      subtitle: paymentData.expiryDate ? `Expires ${paymentData.expiryDate}` : 'Saved payment method',
+    };
+    setPaymentMethods((prev) => [...prev, newMethod]);
+    if (paymentData.setAsDefaultPayment || paymentMethods.length === 0) {
+      setDefaultMethod(newMethod.id);
     }
     setIsAddPaymentModalOpen(false);
     showToast('Payment method added successfully!');
@@ -156,21 +167,22 @@ const Billing = () => {
 
       {/* 1. Current Subscription Card */}
       <CurrentSubscription
-        planName="Pro Plan"
+        planName={isPaidPlan ? activePlan : 'Free Plan'}
         isActive={true}
-        description="All premium features, unlimited flipibooks and more"
-        nextBillingDate="14 Oct 2027"
-        paymentStatus="Paid"
+        description={isPaidPlan ? 'All premium features, unlimited flipbooks and more' : 'Core 3D flipbook creation and sharing features'}
+        nextBillingDate={isPaidPlan ? (user?.nextBillingDate || '—') : 'No renewal'}
+        paymentStatus={isPaidPlan ? 'Paid' : 'Free'}
         currency="₹"
-        price="4,999"
-        interval="/ year"
-        onManagePlan={() => navigate('/settings/billing')}
-        onViewAllPlans={() => navigate('/home')}
+        price={isPaidPlan ? (user?.planPrice || '4,999') : '0'}
+        interval={isPaidPlan ? '/ year' : '/ month'}
+        onManagePlan={() => navigate('/pricing')}
+        onViewAllPlans={() => navigate('/pricing')}
       />
 
       {/* 2. Two Column Grid: Payment Method & Billing Information */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-[1.2vw] mb-[1.5vw] items-stretch">
         <PaymentMethod
+          methods={paymentMethods}
           defaultMethod={defaultMethod}
           onSetDefault={handleSetDefaultMethod}
           onAddNew={() => setIsAddPaymentModalOpen(true)}
@@ -193,6 +205,7 @@ const Billing = () => {
 
       {/* 3. Invoice History Section */}
       <InvoiceHistory
+        invoices={invoices}
         onDownload={(invoice) => showToast(`Downloading ${invoice.id}...`)}
         onViewAll={() => showToast('Showing all invoices')}
       />
@@ -201,8 +214,8 @@ const Billing = () => {
       <RenewalSettings
         autoRenew={autoRenew}
         onToggleAutoRenew={handleToggleAutoRenew}
-        nextRenewalDate="Apr 29, 2027"
-        currentPlan="Pro Plan (Yearly)"
+        nextRenewalDate={isPaidPlan ? (user?.nextBillingDate || '—') : 'N/A'}
+        currentPlan={isPaidPlan ? activePlan : 'Free Plan'}
       />
 
       {/* 5. Add Payment Method Modal */}

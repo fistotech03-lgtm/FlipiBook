@@ -396,7 +396,6 @@ export const inspectDocumentViaBackend = async (file, backendUrl = null) => {
     }
     throw new Error("Backend returned invalid inspection result");
   } catch (err) {
-    clearTimeout(timeoutId);
     throw err;
   }
 };

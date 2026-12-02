@@ -197,11 +197,19 @@ export const isIPv4 = (ip) => {
  * Fetch client's real public routable IPv4 address and approximate location.
  * Strictly in-memory: never stored in browser storage (no cookies, no sessionStorage, no localStorage).
  */
+let inFlightNetworkInfoPromise = null;
+
 export const getPublicClientIpAndLocation = async () => {
   // Check in-memory cache only
   if (cachedNetworkInfo && cachedNetworkInfo.ip && isIPv4(cachedNetworkInfo.ip)) {
     return cachedNetworkInfo;
   }
+
+  if (inFlightNetworkInfoPromise) {
+    return inFlightNetworkInfoPromise;
+  }
+
+  inFlightNetworkInfoPromise = (async () => {
 
   let detectedIpv4 = null;
   let detectedLocation = '';
@@ -289,4 +297,9 @@ export const getPublicClientIpAndLocation = async () => {
   }
 
   return null;
+  })().finally(() => {
+    inFlightNetworkInfoPromise = null;
+  });
+
+  return inFlightNetworkInfoPromise;
 };

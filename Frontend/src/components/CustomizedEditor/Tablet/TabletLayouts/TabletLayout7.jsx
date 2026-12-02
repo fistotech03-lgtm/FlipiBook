@@ -268,6 +268,7 @@ const TabletLayout7 = ({
                         <span className="font-medium text-[1cqw]" style={{ color: getLayoutColor('page-number-text', getLayoutColor('toolbar-text-main', '#FFFFFF')) }}>Page </span>
                         <input
                             type="text"
+                            aria-label="Current page number"
                             value={pageInputValue}
                             onChange={(e) => {
                                 const val = e.target.value;

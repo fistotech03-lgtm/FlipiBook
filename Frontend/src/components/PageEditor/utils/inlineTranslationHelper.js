@@ -1,33 +1,37 @@
 import { loadGoogleFont } from '../properties/TextProperties';
 import editCacheManager from './EditCacheManager';
+import { SUPPORTED_LANGUAGES } from '../../../constants/languages';
 
-export const TRANSLATE_LANGUAGES = [
-  { code: 'tam_Taml', name: 'Tamil', native: 'தமிழ்' },
-  { code: 'hin_Deva', name: 'Hindi', native: 'हिन्दी' },
-  { code: 'tel_Telu', name: 'Telugu', native: 'తెలుగు' },
-  { code: 'mal_Mlym', name: 'Malayalam', native: 'മലയാളം' },
-  { code: 'kan_Knda', name: 'Kannada', native: 'ಕನ್ನಡ' },
-  { code: 'ben_Beng', name: 'Bengali', native: 'বাংলা' },
-  { code: 'mar_Deva', name: 'Marathi', native: 'मराठी' },
-  { code: 'guj_Gujr', name: 'Gujarati', native: 'ગુજરાતી' },
-  { code: 'pan_Guru', name: 'Punjabi', native: 'ਪੰਜਾਬੀ' },
-  { code: 'ory_Orya', name: 'Odia', native: 'ଓଡ଼ିଆ' },
-  { code: 'urd_Arab', name: 'Urdu', native: 'اردو' }
-];
+export const TRANSLATE_LANGUAGES = SUPPORTED_LANGUAGES;
 
 export const FONT_FOR_LANGUAGE = {
+  'eng_Latn': 'Outfit',
   'tam_Taml': 'Noto Sans Tamil',
   'hin_Deva': 'Noto Sans Devanagari',
   'mar_Deva': 'Noto Sans Devanagari',
   'san_Deva': 'Noto Sans Devanagari',
+  'mai_Deva': 'Noto Sans Devanagari',
+  'npi_Deva': 'Noto Sans Devanagari',
+  'kok_Deva': 'Noto Sans Devanagari',
+  'doi_Deva': 'Noto Sans Devanagari',
+  'brx_Deva': 'Noto Sans Devanagari',
+  'gom_Deva': 'Noto Sans Devanagari',
+  'kas_Deva': 'Noto Sans Devanagari',
+  'snd_Deva': 'Noto Sans Devanagari',
   'tel_Telu': 'Noto Sans Telugu',
   'kan_Knda': 'Noto Sans Kannada',
   'mal_Mlym': 'Noto Sans Malayalam',
   'ben_Beng': 'Noto Sans Bengali',
+  'asm_Beng': 'Noto Sans Bengali',
+  'mni_Beng': 'Noto Sans Bengali',
   'guj_Gujr': 'Noto Sans Gujarati',
   'pan_Guru': 'Noto Sans Gurmukhi',
   'ory_Orya': 'Noto Sans Oriya',
-  'urd_Arab': 'Noto Naskh Arabic'
+  'urd_Arab': 'Noto Naskh Arabic',
+  'snd_Arab': 'Noto Naskh Arabic',
+  'kas_Arab': 'Noto Naskh Arabic',
+  'sat_Olck': 'Noto Sans Ol Chiki',
+  'mni_Mtei': 'Noto Sans Meetei Mayek'
 };
 
 function ensureStyles() {

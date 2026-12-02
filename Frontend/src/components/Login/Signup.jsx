@@ -410,7 +410,14 @@ export default function Signup({ onSwitchToSignin }) {
           <div>
             <button
               type="submit"
-              disabled={isLoading || isGoogleLoading || !formData.email || !formData.password || !formData.confirmPassword}
+              disabled={
+                isLoading ||
+                isGoogleLoading ||
+                !formData.email?.trim() ||
+                !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim()) ||
+                !formData.password?.trim() ||
+                formData.password !== formData.confirmPassword
+              }
               className="w-full py-[0.65vw] px-[0.8vw] bg-gradient-to-r from-[#FF725B] to-[#EC5137] hover:from-[#ff644c] hover:to-[#e14328] active:opacity-95 text-white font-poppins font-semibold text-[0.85vw] rounded-[0.65vw] shadow-[0_0.2vw_0.8vw_rgba(236,81,55,0.35)] transition-all flex items-center justify-center gap-[0.4vw] disabled:opacity-75 disabled:cursor-not-allowed cursor-pointer"
             >
               {isLoading ? (

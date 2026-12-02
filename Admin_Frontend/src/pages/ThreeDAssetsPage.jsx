@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Box,
   Sun,
@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import CustomColorPicker from '../components/CustomColorPicker';
 import Model3DThumbnail from '../components/Model3DThumbnail';
+import AdminHeaderActions from '../components/AdminHeaderActions';
 import {
   get3DModels,
   upload3DModel,
@@ -400,37 +401,39 @@ export default function ThreeDAssetsPage() {
   const categories = ['All', ...new Set(currentList.map((i) => i.category || 'General'))];
 
   return (
-    <div className="flex flex-col gap-[1.2vw]">
+    <div className="flex flex-col gap-[1.1vw] font-sans text-slate-800 antialiased">
       {/* ── TOP HEADER ── */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-[1.3vw] font-semibold text-gray-900 tracking-tight">3D Editor Asset Hub</h1>
-          <p className="text-[0.78vw] text-gray-500 mt-[0.1vw]">
+          <h1 className="text-[1.45vw] font-semibold text-slate-900 tracking-tight leading-tight">3D Editor Asset Hub</h1>
+          <p className="text-[0.76vw] text-slate-600 font-normal mt-[0.1vw]">
             Manage predefined 3D models, HDRI environments, and PBR materials synced live with the 3D Editor.
           </p>
         </div>
 
-        <div className="flex items-center gap-[0.6vw]">
+        <div className="flex items-center gap-[0.65vw]">
           <button
             type="button"
             onClick={loadData}
             disabled={loading}
-            className="flex items-center gap-[0.35vw] px-[0.75vw] py-[0.4vw] bg-white border border-gray-200 rounded-[0.45vw] text-[0.74vw] font-medium text-gray-700 hover:bg-gray-50 shadow-2xs transition-all cursor-pointer"
+            className="inline-flex items-center gap-[0.35vw] px-[0.85vw] py-[0.42vw] bg-white border border-slate-300 rounded-[0.45vw] text-[0.74vw] font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-950 shadow-xs transition-all cursor-pointer"
           >
-            <RefreshCw className={`w-[0.85vw] h-[0.85vw] ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-[0.85vw] h-[0.85vw] ${loading ? 'animate-spin text-[#F05338]' : ''}`} />
             <span>Refresh</span>
           </button>
 
           <button
             type="button"
             onClick={handleOpenModal}
-            className="flex items-center gap-[0.35vw] px-[0.95vw] py-[0.42vw] bg-[#ea543a] hover:bg-[#d43d24] text-white rounded-[0.45vw] text-[0.76vw] font-medium shadow-2xs transition-all cursor-pointer active:scale-95"
+            className="inline-flex items-center gap-[0.35vw] px-[0.95vw] py-[0.42vw] bg-[#F05338] hover:bg-[#d94127] text-white rounded-[0.45vw] text-[0.74vw] font-medium shadow-xs transition-all cursor-pointer active:scale-95"
           >
             <Plus className="w-[0.9vw] h-[0.9vw]" />
             <span>
               Upload {activeTab === 'models' ? '3D Model' : activeTab === 'hdris' ? 'HDRI' : 'Material'}
             </span>
           </button>
+
+          <AdminHeaderActions />
         </div>
       </div>
 

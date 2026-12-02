@@ -4,3 +4,4 @@ export { pageEditorApi, default as pageEditorApiDefault } from './pageEditorApi'
 export { customizedEditorApi, default as customizedEditorApiDefault } from './customizedEditorApi';
 export { ticketApi, default as ticketApiDefault, fetchTickets, fetchTicketById, createTicketApi, updateTicketStatusApi, addTicketMessageApi, cancelTicketApi } from './ticketApi';
 export { forumApi, default as forumApiDefault, fetchForumPosts, fetchPostById, createPostApi, toggleVoteApi, addCommentApi, addFollowUpApi, addAdminReplyApi, replyToFollowUpApi, updateStatusApi, deletePostApi } from './forumApi';
+export { paymentApi, default as paymentApiDefault } from './paymentApi';

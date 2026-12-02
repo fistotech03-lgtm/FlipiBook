@@ -5,12 +5,12 @@ import {
   Loader2,
   MoreVertical,
   ChevronRight,
-  Trash2,
-  AlertTriangle
+  Trash2
 } from 'lucide-react';
 import { getUserDetails, getUsers, deleteUser } from '../../../services/adminApi';
 import { useAdmin } from '../../../context/AdminContext';
 import AdminHeaderActions from '../../../components/AdminHeaderActions';
+import AlertModal from '../../../components/AlertModal';
 
 // Import Tab Components
 import OverviewTab from './Overview/OverviewTab';
@@ -31,6 +31,10 @@ export default function UserDetailPage() {
   const [userData, setUserData] = useState(null);
   const [profileData, setProfileData] = useState(null);
   const [flipbooks, setFlipbooks] = useState([]);
+  const [loginLogs, setLoginLogs] = useState([]);
+  const [subscriptionData, setSubscriptionData] = useState(null);
+  const [transactionsData, setTransactionsData] = useState([]);
+  const [subscriptionEvents, setSubscriptionEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -51,44 +55,48 @@ export default function UserDetailPage() {
     }
   };
 
-  useEffect(() => {
-    const fetchUser = async () => {
-      try {
-        setLoading(true);
-        // Try fetching user details by ID
-        const res = await getUserDetails(id);
-        if (res?.user) {
-          setUserData(res.user);
-          setProfileData(res.profile || null);
-          setFlipbooks(res.flipbooks || []);
-        } else {
-          // If not found by mongo ID, query user list by string ID
-          const listRes = await getUsers({ search: id });
-          if (listRes?.users?.length > 0) {
-            const found = listRes.users[0];
-            setUserData(found);
-            setProfileData(found.profile || null);
-          }
+  const fetchUser = async () => {
+    try {
+      setLoading(true);
+      // Try fetching user details by ID
+      const res = await getUserDetails(id);
+      if (res?.user) {
+        setUserData(res.user);
+        setProfileData(res.profile || null);
+        setFlipbooks(res.flipbooks || []);
+        setLoginLogs(res.loginLogs || []);
+        setSubscriptionData(res.subscription || null);
+        setTransactionsData(res.transactions || []);
+        setSubscriptionEvents(res.subscriptionEvents || []);
+      } else {
+        // If not found by mongo ID, query user list by string ID
+        const listRes = await getUsers({ search: id });
+        if (listRes?.users?.length > 0) {
+          const found = listRes.users[0];
+          setUserData(found);
+          setProfileData(found.profile || null);
         }
-      } catch (err) {
-        // Fallback: search by query
-        try {
-          const listRes = await getUsers({ search: id });
-          if (listRes?.users?.length > 0) {
-            const found = listRes.users[0];
-            setUserData(found);
-            setProfileData(found.profile || null);
-          } else {
-            showToast(err.message || 'Failed to load user', 'error');
-          }
-        } catch (_) {
-          showToast('Failed to load user details', 'error');
-        }
-      } finally {
-        setLoading(false);
       }
-    };
+    } catch (err) {
+      // Fallback: search by query
+      try {
+        const listRes = await getUsers({ search: id });
+        if (listRes?.users?.length > 0) {
+          const found = listRes.users[0];
+          setUserData(found);
+          setProfileData(found.profile || null);
+        } else {
+          showToast(err.message || 'Failed to load user', 'error');
+        }
+      } catch (_) {
+        showToast('Failed to load user details', 'error');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
 
+  useEffect(() => {
     fetchUser();
   }, [id]);
 
@@ -102,15 +110,15 @@ export default function UserDetailPage() {
     { name: 'Activity', label: 'Activity' }
   ];
 
-  const displayName = userData?.displayName || userData?.username || 'Tech Builders';
-  const name = userData?.name || 'Arjun Kumar';
-  const email = userData?.emailId || userData?.email || 'example@gmail.com';
-  const userIdDisplay = userData?.userID || id || 'FB001';
+  const displayName = userData?.displayName || userData?.username || userData?.name || '—';
+  const name = userData?.name || '—';
+  const email = userData?.emailId || userData?.email || '—';
+  const userIdDisplay = userData?.userID || id || '—';
   const accType = userData?.accountType || 'Individual';
   const joinDate = userData?.createdAt
     ? new Date(userData.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()
-    : '28 SEP 2026';
-  const plan = userData?.plan || 'Pro Plan';
+    : '—';
+  const plan = userData?.plan || 'Free';
   const status = userData?.status || 'Active';
 
   // Resolve user picture URL
@@ -140,21 +148,21 @@ export default function UserDetailPage() {
   const avatarBgColor = getAvatarColor(name || email || userIdDisplay, userData?.avatarBgColor || profileData?.avatarBgColor);
 
   return (
-    <div className="space-y-[1.2vw] max-w-[98%] mx-auto pb-[2.5vw] font-sans">
+    <div className="space-y-[1.1vw] max-w-[98%] mx-auto pb-[2.5vw] font-sans text-slate-800 antialiased">
       {/* Top Back Navigation Bar & Right Profile Actions */}
       <div className="flex items-center justify-between pt-[0.2vw]">
-        <div className="flex items-center gap-[0.7vw]">
+        <div className="flex items-center gap-[0.65vw]">
           <button
             onClick={() => navigate('/users')}
-            className="inline-flex items-center gap-[0.45vw] text-[0.8vw] font-semibold text-gray-700 hover:text-gray-900 bg-white border border-gray-200/90 px-[0.7vw] py-[0.35vw] rounded-[0.4vw] shadow-xs transition cursor-pointer"
+            className="inline-flex items-center gap-[0.4vw] text-[0.76vw] font-medium text-slate-700 hover:text-slate-950 bg-white border border-slate-300 px-[0.75vw] py-[0.38vw] rounded-[0.45vw] shadow-xs transition cursor-pointer"
           >
-            <ArrowLeft size="0.9vw" className="text-gray-600" />
+            <ArrowLeft size="0.85vw" className="text-slate-600" />
             <span>Back to User Management</span>
           </button>
 
-          <span className="text-gray-300 text-[0.8vw]">|</span>
+          <span className="text-slate-300 text-[0.76vw]">|</span>
 
-          <span className="text-[0.8vw] font-semibold text-gray-600">
+          <span className="text-[0.76vw] font-medium text-slate-600">
             {userIdDisplay} - {name}
           </span>
         </div>
@@ -163,20 +171,20 @@ export default function UserDetailPage() {
       </div>
 
       {loading ? (
-        <div className="py-[6vw] text-center bg-white rounded-[0.85vw] border border-gray-100 shadow-xs">
-          <Loader2 className="animate-spin text-[#ec5137] mx-auto mb-[0.6vw]" size="2vw" />
-          <p className="text-[0.8vw] font-semibold text-gray-600">Loading user profile details...</p>
+        <div className="py-[6vw] text-center bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
+          <Loader2 className="animate-spin text-[#F05338] mx-auto mb-[0.6vw]" size="2vw" />
+          <p className="text-[0.76vw] font-medium text-slate-600">Loading user profile details...</p>
         </div>
       ) : (
         <>
-          {/* Sticky Header Wrapper: Profile Card + Navigation Tabs */}
-          <div className="sticky top-[-2vw] z-30 bg-white pt-[0.4vw] pb-[0.6vw] space-y-[1vw] shadow-[0_4px_12px_-4px_rgba(0,0,0,0.05)]">
+          {/* Header Wrapper: Profile Card + Navigation Tabs */}
+          <div className="space-y-[0.9vw]">
             {/* User Header Profile Card */}
-            <div className="bg-[#f8f8f8] rounded-[0.85vw] border border-gray-100/90 px-[1.2vw] py-[0.7vw] shadow-xs flex items-center justify-between">
-              <div className="flex items-start gap-[1.2vw]">
+            <div className="bg-white rounded-[0.75vw] border border-slate-200/90 px-[1.3vw] py-[1vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex items-center justify-between">
+              <div className="flex items-center gap-[1.2vw]">
                 {/* Profile Avatar */}
                 <div
-                  className="w-[3.6vw] h-[3.6vw] rounded-full flex items-center justify-center shrink-0 overflow-hidden shadow-xs mt-[0.1vw]"
+                  className="w-[3.6vw] h-[3.6vw] rounded-full flex items-center justify-center shrink-0 overflow-hidden shadow-xs"
                   style={{ backgroundColor: avatarSrc ? 'transparent' : avatarBgColor }}
                 >
                   {avatarSrc ? (
@@ -196,68 +204,76 @@ export default function UserDetailPage() {
                     className={`w-full h-full flex items-center justify-center text-white ${avatarSrc ? 'hidden' : 'flex'}`}
                     style={{ backgroundColor: avatarBgColor }}
                   >
-                    <span className="text-white text-[1.5vw] font-semibold select-none">
+                    <span className="text-white text-[1.45vw] font-semibold select-none">
                       {initialLetter}
                     </span>
                   </div>
                 </div>
 
                 {/* User Identity Details */}
-                <div className="space-y-[0.25vw] text-[0.8vw]">
+                <div className="space-y-[0.2vw] text-[0.78vw]">
                   <div className="flex items-center gap-[0.4vw]">
-                    <span className="text-gray-400 font-semibold">User ID :</span>
-                    <span className="font-semibold text-[#ec5137]">{userIdDisplay}</span>
+                    <span className="text-slate-400 font-medium">User ID :</span>
+                    <span className="font-semibold text-[#F05338]">{userIdDisplay}</span>
                   </div>
                   <div className="flex items-center gap-[0.4vw]">
-                    <span className="text-gray-400 font-semibold">User Name :</span>
-                    <span className="font-semibold text-gray-900">{displayName}</span>
+                    <span className="text-slate-400 font-medium">User Name :</span>
+                    <span className="font-semibold text-slate-900">{displayName}</span>
                   </div>
                   <div className="flex items-center gap-[0.4vw]">
-                    <span className="text-gray-400 font-semibold">Disp Name :</span>
-                    <span className="font-semibold text-gray-900">{name}</span>
+                    <span className="text-slate-400 font-medium">Display Name :</span>
+                    <span className="font-semibold text-slate-900">{name}</span>
                   </div>
                   <div className="flex items-center gap-[0.4vw]">
-                    <span className="text-gray-400 font-semibold">Email Address :</span>
-                    <span className="font-semibold text-gray-900">{email}</span>
+                    <span className="text-slate-400 font-medium">Email Address :</span>
+                    <span className="font-medium text-slate-700">{email}</span>
                   </div>
                 </div>
               </div>
 
               {/* Quick Meta Stats / Status on Right */}
-              <div className="flex items-start gap-[2.4vw] pt-[0.2vw]">
+              <div className="flex items-center gap-[2vw]">
                 <div className="text-left">
-                  <span className="text-[0.7vw] text-gray-400 block font-semibold">Acc Type</span>
-                  <span className="text-[0.8vw] font-semibold text-gray-900">{accType}</span>
+                  <span className="text-[0.7vw] text-slate-400 block font-medium">Acc Type</span>
+                  <span className="text-[0.8vw] font-semibold text-slate-900">{accType}</span>
                 </div>
 
-                <div className="h-[2vw] w-[1px] bg-gray-200" />
+                <div className="h-[2vw] w-[1px] bg-slate-200" />
 
                 <div className="text-left">
-                  <span className="text-[0.7vw] text-gray-400 block font-semibold">Join Date</span>
-                  <span className="text-[0.8vw] font-semibold text-gray-900">{joinDate}</span>
+                  <span className="text-[0.7vw] text-slate-400 block font-medium">Join Date</span>
+                  <span className="text-[0.8vw] font-semibold text-slate-900">{joinDate}</span>
                 </div>
 
-                <div className="h-[2vw] w-[1px] bg-gray-200" />
+                <div className="h-[2vw] w-[1px] bg-slate-200" />
 
                 <div className="text-left">
-                  <span className="text-[0.7vw] text-gray-400 block font-semibold">Plan</span>
-                  <span className="text-[0.8vw] font-semibold text-gray-900">{plan}</span>
+                  <span className="text-[0.7vw] text-slate-400 block font-medium">Plan</span>
+                  <span className="text-[0.8vw] font-semibold text-slate-900">{plan}</span>
                 </div>
 
-                <div className="h-[2vw] w-[1px] bg-gray-200" />
+                <div className="h-[2vw] w-[1px] bg-slate-200" />
 
                 <div className="text-left">
-                  <span className="text-[0.7vw] text-gray-400 block font-semibold">Status</span>
-                  <span className="text-[0.8vw] font-semibold text-gray-900">{status}</span>
+                  <span className="text-[0.7vw] text-slate-400 block font-medium">Status</span>
+                  <span
+                    className={`inline-block mt-[0.1vw] px-[0.65vw] py-[0.12vw] rounded-full text-[0.72vw] font-medium ${
+                      status.toLowerCase() === 'active'
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                        : 'bg-amber-50 text-amber-700 border border-amber-200/70'
+                    }`}
+                  >
+                    {status}
+                  </span>
                 </div>
 
                 {/* Three dots action dropdown */}
-                <div className="relative ml-[0.5vw]">
+                <div className="relative ml-[0.3vw]">
                   <button
                     onClick={() => setMenuOpen(!menuOpen)}
-                    className="text-gray-400 hover:text-gray-600 p-[0.3vw] rounded-full hover:bg-gray-100 transition cursor-pointer"
+                    className="text-slate-400 hover:text-slate-700 p-[0.35vw] rounded-[0.45vw] hover:bg-slate-100 transition cursor-pointer"
                   >
-                    <MoreVertical size="1.1vw" />
+                    <MoreVertical size="1.05vw" />
                   </button>
 
                   {menuOpen && (
@@ -266,15 +282,15 @@ export default function UserDetailPage() {
                         className="fixed inset-0 z-40"
                         onClick={() => setMenuOpen(false)}
                       />
-                      <div className="absolute right-0 mt-[0.3vw] w-[10vw] bg-white border border-gray-200 rounded-[0.6vw] shadow-lg py-[0.3vw] z-50 text-[0.78vw]">
+                      <div className="absolute right-0 mt-[0.3vw] w-[10vw] bg-white border border-slate-200 rounded-[0.55vw] shadow-[0_6px_24px_rgba(0,0,0,0.08)] py-[0.3vw] px-[0.25vw] z-50 text-[0.76vw]">
                         <button
                           onClick={() => {
                             setMenuOpen(false);
                             setShowDeleteModal(true);
                           }}
-                          className="w-full text-left px-[0.8vw] py-[0.45vw] text-red-600 hover:bg-red-50 flex items-center gap-[0.4vw] transition font-medium cursor-pointer"
+                          className="w-full text-left px-[0.75vw] py-[0.42vw] text-red-600 hover:bg-red-50 rounded-[0.4vw] flex items-center gap-[0.4vw] transition font-medium cursor-pointer"
                         >
-                          <Trash2 size="0.9vw" />
+                          <Trash2 size="0.85vw" />
                           <span>Delete User</span>
                         </button>
                       </div>
@@ -284,27 +300,26 @@ export default function UserDetailPage() {
               </div>
             </div>
 
-            {/* Navigation Pill Capsule (matching UserManagement filter style) */}
+            {/* Navigation Tabs (matching UserManagementPage filter bar style) */}
             <div className="flex items-center">
-              <div className="inline-flex items-center bg-[#FAFAFA] rounded-full p-[0.25vw] border border-gray-200/60">
+              <div className="inline-flex items-center bg-slate-100 rounded-[0.55vw] p-[0.22vw] border border-slate-200/70">
                 {tabs.map((tab) => {
                   const isSelected = activeTab === tab.name;
 
-                  // If this is Flipbooks and a specific book is selected, render nested breadcrumb pill: Flipbooks > FB-BK-001
                   if (tab.name === 'Flipbooks' && isSelected && selectedFlipbookId) {
                     return (
                       <div
                         key={tab.name}
-                        className="inline-flex items-center gap-[0.35vw] px-[0.7vw] py-[0.2vw] text-[0.8vw] font-semibold text-gray-500"
+                        className="inline-flex items-center gap-[0.35vw] px-[0.7vw] py-[0.2vw] text-[0.76vw] font-medium text-slate-600"
                       >
                         <button
                           onClick={() => setSelectedFlipbookId(null)}
-                          className="hover:text-gray-800 transition cursor-pointer"
+                          className="hover:text-slate-900 transition cursor-pointer"
                         >
                           Flipbooks
                         </button>
-                        <ChevronRight size="0.75vw" className="text-[#ec5137] stroke-[2.5]" />
-                        <span className="bg-[#ec5137] text-white px-[0.6vw] py-[0.2vw] rounded-full text-[0.7vw] font-semibold">
+                        <ChevronRight size="0.75vw" className="text-[#F05338] stroke-[2.5]" />
+                        <span className="bg-[#F05338] text-white px-[0.65vw] py-[0.18vw] rounded-[0.4vw] text-[0.72vw] font-medium shadow-xs">
                           {selectedFlipbookId}
                         </span>
                       </div>
@@ -320,10 +335,11 @@ export default function UserDetailPage() {
                           setSelectedFlipbookId(null);
                         }
                       }}
-                      className={`px-[1.2vw] py-[0.4vw] rounded-full text-[0.8vw] font-semibold transition duration-150 cursor-pointer ${isSelected
-                        ? 'bg-[#ec5137] text-white font-semibold'
-                        : 'text-[#8c95a0] hover:text-[#374151]'
-                        }`}
+                      className={`px-[1.05vw] py-[0.38vw] rounded-[0.45vw] text-[0.76vw] font-medium transition duration-150 cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#F05338] text-white shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
                     >
                       {tab.label}
                     </button>
@@ -334,9 +350,15 @@ export default function UserDetailPage() {
           </div>
 
           {/* Tab Content Display */}
-          <div className="mt-[0.6vw]">
+          <div className="mt-[0.4vw]">
             {activeTab === 'Overview' && (
-              <OverviewTab user={userData} profile={profileData} flipbooks={flipbooks} />
+              <OverviewTab
+                user={userData}
+                profile={profileData}
+                flipbooks={flipbooks}
+                loginLogs={loginLogs}
+                onSelectTab={setActiveTab}
+              />
             )}
             {activeTab === 'ProfileDetails' && (
               <ProfileDetailsTab user={userData} profile={profileData} />
@@ -353,58 +375,39 @@ export default function UserDetailPage() {
               <ThreeDRequestsTab user={userData} />
             )}
             {activeTab === 'Subscriptions' && (
-              <SubscriptionsTab user={userData} />
+              <SubscriptionsTab
+                user={userData}
+                subscription={subscriptionData}
+                transactions={transactionsData}
+                subscriptionEvents={subscriptionEvents}
+                onSubscriptionUpdated={fetchUser}
+              />
             )}
             {activeTab === 'Payments' && (
-              <PaymentsTab user={userData} />
+              <PaymentsTab
+                user={userData}
+                transactions={transactionsData}
+                onTransactionUpdated={fetchUser}
+              />
             )}
             {activeTab === 'Activity' && (
-              <ActivityTab user={userData} />
+              <ActivityTab user={userData} loginLogs={loginLogs} />
             )}
           </div>
 
           {/* Delete User Confirmation Modal */}
-          {showDeleteModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-[1vw]">
-              <div className="bg-white rounded-[1vw] shadow-2xl max-w-[24vw] w-full p-[1.4vw] border border-gray-100 animate-in fade-in zoom-in duration-150">
-                <div className="w-[2.8vw] h-[2.8vw] rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-[0.8vw]">
-                  <AlertTriangle size="1.4vw" />
-                </div>
-                <h3 className="text-[1.1vw] font-bold text-gray-900 text-center">
-                  Delete User Account?
-                </h3>
-                <p className="text-[0.78vw] text-gray-500 text-center mt-[0.4vw] leading-relaxed">
-                  Are you sure you want to delete <span className="font-semibold text-gray-800">{name} ({userIdDisplay})</span>? This action will permanently remove their account, profile data, and associated records.
-                </p>
-                <div className="flex items-center gap-[0.7vw] mt-[1.2vw]">
-                  <button
-                    disabled={deleting}
-                    onClick={() => setShowDeleteModal(false)}
-                    className="flex-1 py-[0.55vw] rounded-[0.5vw] border border-gray-200 text-gray-700 hover:bg-gray-50 text-[0.8vw] font-medium transition cursor-pointer disabled:opacity-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    disabled={deleting}
-                    onClick={handleDeleteUser}
-                    className="flex-1 py-[0.55vw] rounded-[0.5vw] bg-red-600 text-white hover:bg-red-700 text-[0.8vw] font-medium transition flex items-center justify-center gap-[0.4vw] cursor-pointer shadow-xs disabled:opacity-50"
-                  >
-                    {deleting ? (
-                      <>
-                        <Loader2 size="0.9vw" className="animate-spin" />
-                        <span>Deleting...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Trash2 size="0.9vw" />
-                        <span>Yes, Delete</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
+          <AlertModal
+            isOpen={showDeleteModal}
+            onClose={() => !deleting && setShowDeleteModal(false)}
+            onConfirm={handleDeleteUser}
+            type="danger"
+            title="Delete User Account?"
+            message={`Are you sure you want to delete ${name} (${userIdDisplay})? This action will permanently remove their account, profile data, and associated records.`}
+            showCancel
+            confirmText="Delete"
+            cancelText="Cancel"
+            isLoading={deleting}
+          />
         </>
       )}
     </div>

@@ -157,6 +157,36 @@ const ALLOWED_EXTENSIONS = {
       return;
     }
 
+    // Validate magic bytes on selection for common binary formats (rejects fake renamed files)
+    if (file.size === 0) {
+      setSizeWarning(`"${file.name}" is empty (0 bytes) and cannot be converted.`);
+      setTimeout(() => setSizeWarning(null), 5000);
+      return;
+    }
+    try {
+      const headerBuf = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+      const matchesPng = headerBuf[0] === 0x89 && headerBuf[1] === 0x50 && headerBuf[2] === 0x4E && headerBuf[3] === 0x47;
+      const matchesJpg = headerBuf[0] === 0xFF && headerBuf[1] === 0xD8 && headerBuf[2] === 0xFF;
+      const matchesGif = headerBuf[0] === 0x47 && headerBuf[1] === 0x49 && headerBuf[2] === 0x46;
+      const matchesWebp = headerBuf[0] === 0x52 && headerBuf[1] === 0x49 && headerBuf[2] === 0x46 && headerBuf[3] === 0x46 &&
+                          headerBuf[8] === 0x57 && headerBuf[9] === 0x45 && headerBuf[10] === 0x42 && headerBuf[11] === 0x50;
+      const matchesPdf = headerBuf[0] === 0x25 && headerBuf[1] === 0x50 && headerBuf[2] === 0x44 && headerBuf[3] === 0x46;
+
+      if (
+        (ext === 'png' && !matchesPng) ||
+        ((ext === 'jpg' || ext === 'jpeg') && !matchesJpg) ||
+        (ext === 'gif' && !matchesGif) ||
+        (ext === 'webp' && !matchesWebp) ||
+        (ext === 'pdf' && !matchesPdf)
+      ) {
+        setSizeWarning(`"${file.name}" is not a valid ${ext.toUpperCase()} file (invalid file header).`);
+        setTimeout(() => setSizeWarning(null), 5000);
+        return;
+      }
+    } catch {
+      // Ignore read errors and fall through
+    }
+
     const formatted = {
       file,
       name: file.name,

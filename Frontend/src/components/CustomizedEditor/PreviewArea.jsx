@@ -1360,15 +1360,20 @@ const PreviewArea = React.memo(({
     const handleZoomOut = useCallback(() => setManualZoom(prev => Math.max(prev - 0.05, 0.5)), []);
     const handleFullScreen = useCallback(() => {
         if (!isFullscreen) {
-            if (useNativeFullscreen && containerRef.current) {
-                containerRef.current.requestFullscreen().catch(err => {
-                    console.error(`Error attempting to enable full-screen mode: ${err.message}`);
+            if (
+                useNativeFullscreen &&
+                document.fullscreenEnabled &&
+                containerRef.current &&
+                typeof containerRef.current.requestFullscreen === 'function'
+            ) {
+                containerRef.current.requestFullscreen().catch(() => {
+                    // Fallback to CSS fullscreen mode when native fullscreen is not granted
                 });
             }
             setIsFullscreen(true);
         } else {
-            if (document.fullscreenElement) {
-                document.exitFullscreen();
+            if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+                document.exitFullscreen().catch(() => {});
             }
             setIsFullscreen(false);
         }

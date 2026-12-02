@@ -785,18 +785,20 @@ export const useInteractEngine = ({
 
               // Prevent jumping by resetting start points to current mouse pos
               dragState.startPointLocal = getLocalPoint(dragState.svgElement, dragState.element.parentNode, event.clientX, event.clientY);
+              const currentRootPt = getLocalPoint(dragState.svgElement, dragState.svgElement, event.clientX, event.clientY);
+              if (currentRootPt) {
+                dragState.rootStartFixed = currentRootPt;
+              }
               if (dragState.multiDragItems) {
                 for (const item of dragState.multiDragItems) {
                   item.startPointLocal = getLocalPoint(dragState.svgElement, item.element.parentNode, event.clientX, event.clientY);
                   item.element.setAttribute('data-dragging', 'true');
-                  item.element.style.willChange = 'transform';
                   if (!item.element._dragLocalBBox) {
                     item.element._dragLocalBBox = getVisualBBox(item.element);
                   }
                 }
               } else {
                 dragState.element.setAttribute('data-dragging', 'true');
-                dragState.element.style.willChange = 'transform';
                 if (!dragState.element._dragLocalBBox) {
                   dragState.element._dragLocalBBox = getVisualBBox(dragState.element);
                 }
@@ -1699,12 +1701,16 @@ export const useInteractEngine = ({
 
                 attrsToSync.forEach(attr => {
                   const val = targetEl.getAttribute(attr);
+                  // The clip / mask shape lives in the overlay's user space, which already includes
+                  // the overlay's transform: giving it the transform too applied it twice, so the
+                  // clip landed off the shape and the stroke vanished while/after scaling.
+                  const toRef = refShape && attr !== 'transform';
                   if (val !== null) {
                     overlay.setAttribute(attr, val);
-                    if (refShape) refShape.setAttribute(attr, val);
+                    if (toRef) refShape.setAttribute(attr, val);
                   } else {
                     overlay.removeAttribute(attr);
-                    if (refShape) refShape.removeAttribute(attr);
+                    if (toRef) refShape.removeAttribute(attr);
                   }
                 });
                 overlay.style.transform = targetEl.style.transform;
@@ -1712,10 +1718,11 @@ export const useInteractEngine = ({
                 overlay.style.scale = targetEl.style.scale;
                 overlay.style.rotate = targetEl.style.rotate;
                 if (refShape) {
-                  refShape.style.transform = targetEl.style.transform;
-                  refShape.style.translate = targetEl.style.translate;
-                  refShape.style.scale = targetEl.style.scale;
-                  refShape.style.rotate = targetEl.style.rotate;
+                  refShape.removeAttribute('transform');
+                  refShape.style.transform = '';
+                  refShape.style.translate = '';
+                  refShape.style.scale = '';
+                  refShape.style.rotate = '';
                 }
               }
             };

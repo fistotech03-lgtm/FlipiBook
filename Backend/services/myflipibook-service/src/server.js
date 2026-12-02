@@ -14,6 +14,7 @@ const profileRoutes = require('./routes/profileRoutes');
 const analyticsRoutes = require('./analytics_tracking/analyticsRoutes');
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', true);
 const PORT = process.env.MYFLIPIBOOK_PORT || process.env.PORT || 5002;
 

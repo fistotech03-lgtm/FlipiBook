@@ -1,66 +1,77 @@
 import React, { useState } from 'react';
+import { Bell } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
 import ProfileModal from './ProfileModal';
+import AdminNotificationDrawer from './AdminNotificationDrawer';
 
 export default function AdminHeaderActions({ showNotificationBell = false, showChevron = false }) {
   const { adminUser } = useAdmin();
   const [modalOpen, setModalOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [imgError, setImgError] = useState(false);
 
   const avatarUrl =
     adminUser?.avatar ||
     'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80';
 
   const userName = adminUser?.name || 'Super Administrator';
+  const initials = adminUser?.initials || userName.slice(0, 2).toUpperCase();
 
   return (
-    <div className="flex items-center gap-[0.75vw] relative select-none">
-      {showNotificationBell && (
-        <button
-          type="button"
-          className="w-[2.2vw] h-[2.2vw] rounded-full bg-[#f8fafc] border border-gray-200/80 flex items-center justify-center text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition cursor-pointer"
-          title="Notifications"
-        >
-          <svg
-            className="w-[1.05vw] h-[1.05vw]"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.9"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-          </svg>
-        </button>
-      )}
+    <div className="flex items-center gap-[0.65vw] relative select-none flex-shrink-0">
+      {/* Notification Bell Button (matching Frontend HomeNav) */}
+      <button
+        type="button"
+        onClick={() => setNotifOpen((prev) => !prev)}
+        aria-label="Notifications"
+        aria-expanded={notifOpen}
+        title="Notifications"
+        className={`w-9 h-9 lg:w-[2.4vw] lg:h-[2.4vw] min-w-[34px] min-h-[34px] cursor-pointer flex items-center justify-center rounded-full border transition-all duration-200 group flex-shrink-0 relative ${
+          notifOpen
+            ? 'bg-[#ec5137] border-[#ec5137] text-white shadow-sm ring-2 ring-[#ec5137]/20'
+            : 'bg-gray-50 hover:bg-gray-100 border-gray-200 text-gray-600 hover:text-gray-900'
+        }`}
+      >
+        <Bell
+          className={`w-4 h-4 lg:w-[1.1vw] lg:h-[1.1vw] transition-colors ${
+            notifOpen ? 'text-white' : 'text-gray-600 group-hover:text-gray-900'
+          }`}
+        />
+        {unreadCount > 0 && !notifOpen && (
+          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#ec5137] ring-2 ring-white" />
+        )}
+      </button>
 
-      {/* Profile Avatar trigger */}
+      {/* Profile Avatar Trigger (matching Frontend HomeNav) */}
       <button
         type="button"
         onClick={() => setModalOpen(true)}
-        className="flex items-center gap-[0.35vw] cursor-pointer focus:outline-none transition transform active:scale-95"
+        aria-label="Admin profile details"
+        aria-expanded={modalOpen}
         title="View Profile Details"
+        className="w-9 h-9 lg:w-[2.4vw] lg:h-[2.4vw] min-w-[34px] min-h-[34px] rounded-full border border-gray-200 hover:border-gray-300 p-0.5 bg-white shadow-xs hover:ring-2 hover:ring-[#ec5137]/20 transition-all duration-200 cursor-pointer flex items-center justify-center overflow-hidden flex-shrink-0 active:scale-95"
       >
-        <img
-          src={avatarUrl}
-          alt={userName}
-          className="w-[2.2vw] h-[2.2vw] rounded-full object-cover border border-gray-200 shadow-2xs hover:ring-2 hover:ring-blue-300 transition"
-        />
-        {showChevron && (
-          <svg
-            className="w-[0.85vw] h-[0.85vw] text-gray-400"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <polyline points="6 9 12 15 18 9" />
-          </svg>
+        {!imgError && avatarUrl ? (
+          <img
+            src={avatarUrl}
+            alt={userName}
+            onError={() => setImgError(true)}
+            className="w-full h-full rounded-full object-cover"
+          />
+        ) : (
+          <span className="w-full h-full rounded-full bg-gradient-to-tr from-[#ec5137] to-orange-400 text-white font-semibold text-xs flex items-center justify-center">
+            {initials}
+          </span>
         )}
       </button>
+
+      {/* Notification Drawer */}
+      <AdminNotificationDrawer
+        isOpen={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        onUnreadCountChange={setUnreadCount}
+      />
 
       {/* Profile Modal */}
       <ProfileModal

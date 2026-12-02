@@ -56,7 +56,7 @@ const PixabayImagesPanel = ({ query = '', orientation = 'all', pageIndex }) => {
           setHits((prev) => (append ? [...prev, ...j.hits.filter((h) => !prev.some((x) => x.id === h.id))] : j.hits));
           setPage(p);
         } else if (!append && hitsRef.current.length === 0) {
-          setError('Pixabay is busy right now (rate limit reached). Please wait a moment and try again.');
+          setError('Image search is busy right now. Please wait a moment and try again.');
         }
         return;
       }
@@ -74,8 +74,21 @@ const PixabayImagesPanel = ({ query = '', orientation = 'all', pageIndex }) => {
   }, []);
 
   // New search or orientation change (debounced for query)
+  // Old results must not stay on screen under a new search: clear them and show the loading
+  // skeleton right away, then fetch after a short pause in typing.
+  const lastSearchRef = useRef(null);
   useEffect(() => {
-    const t = setTimeout(() => load(query.trim(), 1, orientation, false), 500);
+    const key = `${query.trim().toLowerCase()}|${orientation}`;
+    if (lastSearchRef.current !== null && lastSearchRef.current !== key) {
+      reqSeq.current += 1; // drop any in-flight response for the previous search
+      setHits([]);
+      setTotal(0);
+      setPage(1);
+      setError('');
+      setLoading(true);
+    }
+    lastSearchRef.current = key;
+    const t = setTimeout(() => load(query.trim(), 1, orientation, false), 400);
     return () => clearTimeout(t);
   }, [query, orientation, load]);
 
@@ -187,7 +200,7 @@ const PixabayImagesPanel = ({ query = '', orientation = 'all', pageIndex }) => {
       {isRateLimited && (
         <div className="mb-[0.8vh] flex items-center gap-[0.35vw] text-[0.65vw] text-amber-700 bg-amber-50 border border-amber-200 rounded-[0.4vw] px-[0.6vw] py-[0.5vh]">
           <Icon icon="lucide:clock" className="w-[0.85vw] h-[0.85vw] text-amber-600 shrink-0" />
-          <span>Pixabay rate limit reached. Showing cached images; please wait a moment.</span>
+          <span>Image search is busy. Showing saved results; please wait a moment.</span>
         </div>
       )}
 
@@ -216,14 +229,6 @@ const PixabayImagesPanel = ({ query = '', orientation = 'all', pageIndex }) => {
       )}
       <div ref={sentinelRef} className="h-[1px]" />
 
-      <a
-        href="https://pixabay.com/"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="mt-[1vh] mb-[0.5vh] self-center text-[0.6vw] text-gray-400 hover:text-gray-600 flex items-center gap-[0.25vw]"
-      >
-        Images by <span className="font-semibold">Pixabay</span>
-      </a>
     </div>
   );
 };

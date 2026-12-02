@@ -10,6 +10,7 @@ const customizedEditorRoutes = require('./routes/customizedEditorRoutes');
 require('./services/documentExtractor'); // Register worker:start listener
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', true);
 const PORT = process.env.CUSTOMIZED_EDITOR_PORT || process.env.PORT || 5005;
 

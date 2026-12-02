@@ -11,7 +11,7 @@ const EditBillingModal = ({ isOpen, onClose, onSave, initialData = {} }) => {
   const [billingState, setBillingState] = useState(initialData.billingState || 'Tamil Nadu');
   const [billingCity, setBillingCity] = useState(initialData.billingCity || 'Madurai');
   const [billingPostalCode, setBillingPostalCode] = useState(initialData.billingPostalCode || '625020');
-  const [billingGstin, setBillingGstin] = useState(initialData.billingGstin || 'luffy@okaxis');
+  const [billingGstin, setBillingGstin] = useState(initialData.billingGstin || '');
 
   // Dropdown states
   const [isCountryOpen, setIsCountryOpen] = useState(false);
@@ -32,7 +32,7 @@ const EditBillingModal = ({ isOpen, onClose, onSave, initialData = {} }) => {
       setBillingState(initialData.billingState || 'Tamil Nadu');
       setBillingCity(initialData.billingCity || 'Madurai');
       setBillingPostalCode(initialData.billingPostalCode || '625020');
-      setBillingGstin(initialData.billingGstin || 'luffy@okaxis');
+      setBillingGstin(initialData.billingGstin || '');
       setIsCountryOpen(false);
       setIsStateOpen(false);
     }

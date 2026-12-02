@@ -5,15 +5,18 @@ import { Provider } from 'react-redux';
 import { store } from './store';
 import App from './App';
 import { AdminProvider } from './context/AdminContext';
+import { ToastProvider } from './components/CustomToast';
 import './index.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <Provider store={store}>
       <BrowserRouter>
-        <AdminProvider>
-          <App />
-        </AdminProvider>
+        <ToastProvider>
+          <AdminProvider>
+            <App />
+          </AdminProvider>
+        </ToastProvider>
       </BrowserRouter>
     </Provider>
   </React.StrictMode>

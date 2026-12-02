@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams, useOutletContext } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import {
@@ -1003,6 +1003,26 @@ const Layer = ({
     return () => window.removeEventListener('sync-layers-panel', onSyncLayers);
   }, []);
   const layerMenuRef = useRef(null);
+  const [layerMenuPos, setLayerMenuPos] = useState(null);
+
+  useLayoutEffect(() => {
+    if (!activeLayerMenu) {
+      setLayerMenuPos(null);
+      return;
+    }
+    const el = layerMenuRef.current;
+    if (!el) return;
+    const width = el.offsetWidth || el.getBoundingClientRect().width;
+    const height = el.offsetHeight || el.getBoundingClientRect().height;
+    const margin = 8;
+    const bottomMargin = Math.max(margin, Math.round(window.innerHeight * 0.13));
+    const maxLeft = Math.max(margin, window.innerWidth - width - margin);
+    const maxTop = Math.max(margin, window.innerHeight - height - bottomMargin);
+    setLayerMenuPos({
+      left: Math.min(Math.max(activeLayerMenu.x, margin), maxLeft),
+      top: Math.min(Math.max(activeLayerMenu.y, margin), maxTop)
+    });
+  }, [activeLayerMenu]);
   const [isVisible, setIsVisible] = useState(true);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -1323,17 +1343,13 @@ const Layer = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: -5 }}
             transition={{ duration: 0.15, ease: "easeOut" }}
-            style={(() => {
-              // Safely clamp the menu within the viewport
-              // Menu width is roughly 10vw, height is estimated higher to accommodate new options
-              const menuWidth = window.innerWidth * 0.11;
-              const menuHeight = 450;
-              return {
-                position: 'fixed',
-                left: `${Math.min(activeLayerMenu.x, window.innerWidth - menuWidth)}px`,
-                top: `${Math.min(activeLayerMenu.y, window.innerHeight - menuHeight)}px`
-              };
-            })()}
+            style={{
+              position: 'fixed',
+              left: `${layerMenuPos ? layerMenuPos.left : Math.min(activeLayerMenu.x, window.innerWidth - 180)}px`,
+              top: `${layerMenuPos ? layerMenuPos.top : Math.min(activeLayerMenu.y, Math.round(window.innerHeight * 0.87) - 100)}px`,
+              maxHeight: 'calc(87vh - 16px)',
+              overflowY: 'auto'
+            }}
             className="w-[10.5vw] bg-white rounded-[0.6vw] shadow-[0_10px_35px_rgba(0,0,0,0.12)] border border-gray-100 p-[0.35vw] z-[9999] flex flex-col gap-[0.15vw]"
             onClick={(e) => e.stopPropagation()}
           >
@@ -2082,8 +2098,22 @@ const Layer = ({
                                     );
                                   }
                                   const isSingleRoot = realLayers.length === 1;
-                                  return [...realLayers].reverse().map((layer, idx) => {
-                                    const isBaseLayer = isSingleRoot && (layer.name === page.name || layer.name?.startsWith('Page '));
+                                  const rootLayer = realLayers[0];
+                                  // The page's root folder ("Page N") is structural only: the card header already
+                                  // represents it, so list its contents directly. The root stays in the page /
+                                  // DOM untouched — only its row is hidden here.
+                                  const hideRootRow = isSingleRoot && rootLayer &&
+                                    (rootLayer.name === page.name || rootLayer.name?.startsWith('Page ') || rootLayer.displayName === page.name);
+                                  if (hideRootRow && !(rootLayer.children && rootLayer.children.length > 0)) {
+                                    return (
+                                      <div className="text-[0.7vw] text-gray-400 italic px-[0.8vw] py-[0.5vh]">
+                                        No layers yet
+                                      </div>
+                                    );
+                                  }
+                                  const rowsToRender = hideRootRow ? rootLayer.children : realLayers;
+                                  return [...rowsToRender].reverse().map((layer, idx) => {
+                                    const isBaseLayer = !hideRootRow && isSingleRoot && (layer.name === page.name || layer.name?.startsWith('Page '));
                                     return (
                                       <LayerItem
                                         key={layer.id || idx}

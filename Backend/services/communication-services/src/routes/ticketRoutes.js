@@ -1,5 +1,6 @@
 // Backend/services/user-service/src/routes/ticketRoutes.js
 const express = require('express');
+const { authenticateUser } = require('../middlewares/authMiddleware');
 const {
   getTickets,
   getTicketById,
@@ -10,6 +11,9 @@ const {
 } = require('../controllers/ticketController');
 
 const router = express.Router();
+
+// Require authentication for all support ticket routes
+router.use(authenticateUser);
 
 // GET all tickets with filtering / pagination
 router.get('/', getTickets);

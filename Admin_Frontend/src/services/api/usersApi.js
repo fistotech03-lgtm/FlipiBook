@@ -24,3 +24,13 @@ export const deleteUser = async (id) => {
   const res = await api.delete(`/api/admin/users/${id}`);
   return res.data;
 };
+
+export const updateUserSubscription = async (id, payload) => {
+  const res = await api.patch(`/api/admin/users/${id}/subscription`, payload);
+  return res.data;
+};
+
+export const refundUserTransaction = async (id, txId, payload = {}) => {
+  const res = await api.post(`/api/admin/users/${id}/transactions/${txId}/refund`, payload);
+  return res.data;
+};

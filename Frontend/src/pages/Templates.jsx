@@ -17,14 +17,16 @@ import { useAuth } from '../context/AuthContext';
 
 // Interactive Flipbook Single Page component with forwardRef for HTMLFlipBook
 const FlipBookPage = React.forwardRef(({ src, pageNum }, ref) => {
+  const [imgError, setImgError] = React.useState(false);
   return (
     <div ref={ref} className="w-full h-full bg-white overflow-hidden flex items-center justify-center relative shadow-sm select-none">
-      {src ? (
+      {src && !imgError ? (
         <img
           src={src}
           alt={`Page ${pageNum || ''}`}
           className="w-full h-full object-contain pointer-events-none"
           loading="lazy"
+          onError={() => setImgError(true)}
         />
       ) : (
         <div className="w-full h-full bg-[#fcfcfc] flex items-center justify-center text-gray-300 text-[0.8vw]">
@@ -235,13 +237,14 @@ export default function Templates() {
   const [modalTargetPageIndex, setModalTargetPageIndex] = useState(3);
 
   // User Email & Backend URL
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const emailId = user?.email || user?.emailId || 'user@flipibook.com';
   const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
 
   // Fetch dynamic books and existing flipbooks
   useEffect(() => {
     const fetchExistingFlipbooks = async () => {
+      if (!isAuthenticated && !user) return;
       try {
         const res = await axios.get(`${backendUrl}/api/flipbook/list`, {
           withCredentials: true
@@ -256,6 +259,7 @@ export default function Templates() {
 
     const fetchTemplateBooks = async () => {
       try {
+        setIsLoadingTemplates(true);
         const res = await axios.get(`${backendUrl}/api/templates/books`);
         if (res.data?.books && Array.isArray(res.data.books)) {
           setDynamicBooks(res.data.books);

@@ -849,6 +849,8 @@ const Grid1Layout = React.memo((props) => {
                         <>
                             {(settings?.navigation?.nextPrevButtons ?? true) && (
                                 <button
+                                    type="button"
+                                    aria-label="Previous page"
                                     className={`absolute top-1/2 -translate-y-1/2 ${isTablet ? 'w-[1.7vw] h-[1.7vw]' : 'w-[2.2vw] h-[2.2vw]'} backdrop-blur-md rounded-[0.25vw] flex items-center justify-center shadow-lg group z-[200] ${!hasPrev ? 'pointer-events-none' : 'hover:brightness-110 cursor-pointer'}`}
                                     style={{
                                         left: leftPos,
@@ -872,6 +874,8 @@ const Grid1Layout = React.memo((props) => {
 
                             {(settings?.navigation?.nextPrevButtons ?? true) && (
                                 <button
+                                    type="button"
+                                    aria-label="Next page"
                                     className={`absolute top-1/2 -translate-y-1/2 ${isTablet ? 'w-[1.7vw] h-[1.7vw]' : 'w-[2.2vw] h-[2.2vw]'} backdrop-blur-md rounded-[0.25vw] flex items-center justify-center shadow-lg group z-[200] ${!hasNext ? 'pointer-events-none' : 'hover:brightness-110 cursor-pointer'}`}
                                     style={{
                                         right: rightPos,
@@ -917,6 +921,7 @@ const Grid1Layout = React.memo((props) => {
                         >Page </span>
                         <input
                             type="text"
+                            aria-label="Current page number"
                             value={pageInputValue}
                             onChange={(e) => {
                                 const val = e.target.value;

@@ -1,0 +1,340 @@
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { X, MessageSquare, LifeBuoy, CheckCheck, BellOff } from 'lucide-react';
+import { getForumDiscussions, getAdminTickets } from '../services/adminApi';
+import { useAdmin } from '../context/AdminContext';
+
+const formatRelativeTime = (dateValue) => {
+  if (!dateValue) return '';
+  const ts = new Date(dateValue).getTime();
+  if (Number.isNaN(ts)) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return 'Just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 7) return `${diffDay}d ago`;
+  return new Date(ts).toLocaleDateString();
+};
+
+const isTodayDate = (dateValue) => {
+  if (!dateValue) return true;
+  const d = new Date(dateValue);
+  const now = new Date();
+  return (
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate()
+  );
+};
+
+export default function AdminNotificationDrawer({
+  isOpen,
+  onClose,
+  onUnreadCountChange,
+}) {
+  const navigate = useNavigate();
+  const { adminUser } = useAdmin();
+  const [items, setItems] = useState([]);
+  const [activeTab, setActiveTab] = useState('all'); // 'all' | 'unread'
+  const [readIds, setReadIds] = useState(() => {
+    try {
+      const key = `admin_read_notifs_${adminUser?.userId || 'admin'}`;
+      const saved = localStorage.getItem(key);
+      return new Set(saved ? JSON.parse(saved) : []);
+    } catch {
+      return new Set();
+    }
+  });
+
+  const persistReadIds = useCallback(
+    (nextSet) => {
+      try {
+        const key = `admin_read_notifs_${adminUser?.userId || 'admin'}`;
+        localStorage.setItem(key, JSON.stringify(Array.from(nextSet)));
+      } catch {
+        // Ignore storage errors
+      }
+    },
+    [adminUser?.userId]
+  );
+
+  const fetchAdminNotifications = useCallback(async () => {
+    if (!adminUser) return;
+    try {
+      const [forumRes, ticketRes] = await Promise.allSettled([
+        getForumDiscussions({ status: 'awaiting_admin', limit: 15 }),
+        getAdminTickets({ status: 'open', limit: 15 }),
+      ]);
+
+      const combined = [];
+
+      if (forumRes.status === 'fulfilled' && Array.isArray(forumRes.value?.data)) {
+        forumRes.value.data.forEach((post) => {
+          const ts = post.createdAt || post.updatedAt || new Date().toISOString();
+          combined.push({
+            id: `forum-${post.id || post._id}`,
+            type: 'forum',
+            title: post.title || 'New forum discussion awaiting reply',
+            detail: `${post.author || 'User'} • ${post.moduleName || post.moduleId || 'Forum'}`,
+            time: formatRelativeTime(ts),
+            timestamp: new Date(ts).getTime() || Date.now(),
+            group: isTodayDate(ts) ? 'Today' : 'Earlier',
+            route: '/forum',
+          });
+        });
+      }
+
+      if (ticketRes.status === 'fulfilled' && Array.isArray(ticketRes.value?.data)) {
+        ticketRes.value.data.forEach((ticket) => {
+          const ts = ticket.createdAt || ticket.updatedAt || new Date().toISOString();
+          combined.push({
+            id: `ticket-${ticket.id || ticket._id}`,
+            type: 'ticket',
+            title: ticket.subject || `Support Ticket #${ticket.id}`,
+            detail: `${ticket.requester?.name || ticket.requester?.email || 'User'} • ${ticket.module || 'Support'}`,
+            time: formatRelativeTime(ts),
+            timestamp: new Date(ts).getTime() || Date.now(),
+            group: isTodayDate(ts) ? 'Today' : 'Earlier',
+            route: '/tickets',
+          });
+        });
+      }
+
+      combined.sort((a, b) => b.timestamp - a.timestamp);
+      setItems(combined);
+    } catch {
+      // Ignore background fetch errors
+    }
+  }, [adminUser]);
+
+  useEffect(() => {
+    fetchAdminNotifications();
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchAdminNotifications();
+      }
+    }, 30000);
+    return () => clearInterval(intervalId);
+  }, [fetchAdminNotifications]);
+
+  useEffect(() => {
+    if (isOpen) {
+      fetchAdminNotifications();
+    }
+  }, [isOpen, fetchAdminNotifications]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && onClose) onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
+  const notifications = useMemo(
+    () =>
+      items.map((item) => ({
+        ...item,
+        unread: !readIds.has(item.id),
+      })),
+    [items, readIds]
+  );
+
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => n.unread).length,
+    [notifications]
+  );
+
+  useEffect(() => {
+    if (typeof onUnreadCountChange === 'function') {
+      onUnreadCountChange(unreadCount);
+    }
+  }, [unreadCount, onUnreadCountChange]);
+
+  const filteredNotifications = useMemo(() => {
+    if (activeTab === 'unread') {
+      return notifications.filter((n) => n.unread);
+    }
+    return notifications;
+  }, [notifications, activeTab]);
+
+  const grouped = useMemo(() => {
+    const today = filteredNotifications.filter((n) => n.group === 'Today');
+    const earlier = filteredNotifications.filter((n) => n.group !== 'Today');
+    return { today, earlier };
+  }, [filteredNotifications]);
+
+  const handleMarkAllAsRead = () => {
+    const next = new Set(readIds);
+    items.forEach((item) => next.add(item.id));
+    setReadIds(next);
+    persistReadIds(next);
+  };
+
+  const handleItemClick = (item) => {
+    if (item.unread) {
+      const next = new Set(readIds);
+      next.add(item.id);
+      setReadIds(next);
+      persistReadIds(next);
+    }
+    if (onClose) onClose();
+    if (item.route) navigate(item.route);
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <>
+      {/* Backdrop */}
+      <div
+        className="fixed inset-0 z-40 bg-black/20 backdrop-blur-[1px] transition-opacity"
+        onClick={onClose}
+      />
+
+      {/* Slide-in Drawer */}
+      <aside
+        className="fixed top-0 right-0 z-50 h-screen w-[26vw] min-w-[320px] max-w-[420px] bg-white shadow-2xl border-l border-gray-200 flex flex-col select-none animate-in slide-in-from-right duration-200"
+        aria-label="Admin Notifications"
+      >
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-base font-semibold text-gray-900">Notifications</h2>
+            {unreadCount > 0 && (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#ec5137]/10 text-[#ec5137]">
+                {unreadCount} new
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition cursor-pointer"
+            aria-label="Close notifications"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Tabs & Mark All */}
+        <div className="px-5 py-2.5 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
+          <div className="flex items-center gap-1 bg-gray-100 p-0.5 rounded-lg">
+            <button
+              type="button"
+              onClick={() => setActiveTab('all')}
+              className={`px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+                activeTab === 'all'
+                  ? 'bg-white text-gray-900 shadow-2xs'
+                  : 'text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('unread')}
+              className={`px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+                activeTab === 'unread'
+                  ? 'bg-white text-gray-900 shadow-2xs'
+                  : 'text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              Unread
+            </button>
+          </div>
+
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              onClick={handleMarkAllAsRead}
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#ec5137] hover:text-[#d6452d] cursor-pointer transition"
+            >
+              <CheckCheck className="w-3.5 h-3.5" />
+              <span>Mark all as read</span>
+            </button>
+          )}
+        </div>
+
+        {/* List */}
+        <div className="flex-1 overflow-y-auto divide-y divide-gray-100">
+          {filteredNotifications.length === 0 ? (
+            <div className="h-full flex flex-col items-center justify-center text-center px-6 py-12">
+              <div className="w-11 h-11 rounded-full bg-gray-100 flex items-center justify-center text-gray-400 mb-3">
+                <BellOff className="w-5 h-5" />
+              </div>
+              <p className="text-sm font-medium text-gray-800">No notifications</p>
+              <p className="text-xs text-gray-400 mt-1">
+                {activeTab === 'unread'
+                  ? "You're all caught up on unread alerts."
+                  : 'Pending forum posts and open support tickets will appear here.'}
+              </p>
+            </div>
+          ) : (
+            <>
+              {[
+                { label: 'Today', list: grouped.today },
+                { label: 'Earlier', list: grouped.earlier },
+              ].map(
+                (section) =>
+                  section.list.length > 0 && (
+                    <div key={section.label} className="py-2">
+                      <div className="px-5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+                        {section.label}
+                      </div>
+                      {section.list.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleItemClick(item)}
+                          className={`w-full text-left px-5 py-3 flex items-start gap-3 hover:bg-gray-50 transition cursor-pointer ${
+                            item.unread ? 'bg-orange-50/35' : ''
+                          }`}
+                        >
+                          <div
+                            className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 border ${
+                              item.type === 'forum'
+                                ? 'bg-amber-50 border-amber-200 text-amber-600'
+                                : 'bg-[#fff1ee] border-[#fecaca] text-[#ec5137]'
+                            }`}
+                          >
+                            {item.type === 'forum' ? (
+                              <MessageSquare className="w-4 h-4" />
+                            ) : (
+                              <LifeBuoy className="w-4 h-4" />
+                            )}
+                          </div>
+
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-xs font-semibold text-gray-900 line-clamp-1">
+                                {item.title}
+                              </p>
+                              <span className="text-[10px] text-gray-400 shrink-0">
+                                {item.time}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-gray-500 mt-0.5 line-clamp-1">
+                              {item.detail}
+                            </p>
+                          </div>
+
+                          {item.unread && (
+                            <span className="w-2 h-2 rounded-full bg-[#ec5137] shrink-0 mt-1.5" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )
+              )}
+            </>
+          )}
+        </div>
+      </aside>
+    </>
+  );
+}

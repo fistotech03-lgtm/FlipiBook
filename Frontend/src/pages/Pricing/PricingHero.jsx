@@ -10,8 +10,10 @@ const PricingHero = ({
   setBillingCycle,
   isAnnual,
   openInvoiceForPlan,
-  showSampleInvoice = false
+  showSampleInvoice = false,
+  maxAnnualSavings = 1988
 }) => {
+  const formattedMaxSavings = Number(maxAnnualSavings || 1988).toLocaleString('en-IN');
   return (
     <section className="pt-[3vw] pb-[2vw] px-[4vw] text-center max-w-[85vw] mx-auto">
       <div className="max-w-[65vw] mx-auto space-y-[0.8vw]">
@@ -52,7 +54,7 @@ const PricingHero = ({
             >
               <span>Annual billing</span>
               <span className="bg-[#ec5137] text-white text-[0.62vw] font-semibold px-[0.45vw] py-[0.1vw] rounded-full uppercase tracking-wider">
-                Save up to ₹1,988
+                Save up to ₹{formattedMaxSavings}
               </span>
             </button>
           </div>

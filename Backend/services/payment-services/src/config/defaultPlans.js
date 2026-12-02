@@ -1,79 +1,470 @@
-/**
- * Default Plans and Storage Template for FlipiBook
- */
-const DEFAULT_PLANS = [
+const MB = 1024 * 1024;
+const GB = 1024 * 1024 * 1024;
+const TB = 1024 * GB;
+
+const CHECK = { type: 'check' };
+const DASH = { type: 'dash' };
+
+const CURRENT_PLAN_SCHEMA_VERSION = 2;
+
+const COMPARISON_SECTIONS_SCHEMA = [
   {
-    planId: 'free',
-    name: 'Free Plan',
-    description: 'Perfect for exploring and creating your first digital flipbooks.',
-    tier: 1,
-    price: 0,
-    currency: 'USD',
-    billingCycle: 'free',
-    storage: {
-      maxStorage: 300 * 1024 * 1024, // 300 MB
-      formattedStorage: '300 MB'
-    },
-    limits: {
-      maxFlipbooks: 5
-    },
-    features: {
-      customBranding: false,
-      passwordProtection: false,
-      leadForm: false,
-      customDomain: false,
-      analytics: false,
-      downloadPdf: true,
-      removeWatermark: false,
-      prioritySupport: false
-    },
-    isActive: true,
-    isPopular: false,
-    sortOrder: 1
+    title: '1. General & Storage',
+    rows: [
+      { key: 'storageCapacity', label: 'Storage Capacity' },
+      { key: 'numFlipbooks', label: 'Number of Flipbooks' },
+      { key: 'maxPagesPerBook', label: 'Maximum Pages per Flipbook' },
+      { key: 'maxMediaStorage', label: 'Maximum File Media Storage' },
+      { key: 'numDevices', label: 'Number of Devices' }
+    ]
   },
   {
-    planId: 'starter',
-    name: 'Starter Plan',
-    description: 'Essential tools and expanded storage for growing creators.',
-    tier: 2,
-    price: 9,
-    currency: 'USD',
-    billingCycle: 'monthly',
+    title: '2. File Creation & Publishing',
+    rows: [
+      { key: 'fileConversion', label: 'PDF, Word, and PowerPoint File Conversion' },
+      { key: 'batchConvertPdf', label: 'Batch Convert PDFs to Flipbooks' },
+      { key: 'autoLinkDetection', label: 'Automatic Link Detection in PDF Files' },
+      { key: 'flipbookPreviewPublishing', label: 'Flipbook Preview and Publishing' },
+      { key: 'createFromScratch', label: 'Create Flipbooks from Scratch' }
+    ]
+  },
+  {
+    title: '3. Templates & Design Library',
+    rows: [
+      { key: 'availableTemplates', label: 'Number of Available Templates' },
+      { key: 'templateCustomization', label: 'Template Customization' },
+      { key: 'highQualityPdfExport', label: 'High-Quality PDF Export' }
+    ]
+  },
+  {
+    title: '4. Branding & Sharing',
+    rows: [
+      { key: 'templateLogoProfile', label: 'Add Template Logo & Company Profile' },
+      { key: 'customWatermarkPages', label: 'Custom Branding Watermark Inside Pages' },
+      { key: 'removeLayoutWatermark', label: 'Remove Flipbook Watermark from Layout' },
+      { key: 'websiteEmbedding', label: 'Website Embedding' },
+      { key: 'sharingOptions', label: 'Sharing (Social Media, QR Code, Direct Link)' }
+    ]
+  },
+  {
+    title: '5. Layout & Design Customization',
+    rows: [
+      { key: 'themesLayouts', label: 'Themes and Layouts' },
+      { key: 'customLeadForms', label: 'Customizable Lead Capture Forms' },
+      { key: 'imageGalleryPopups', label: 'Image Gallery Pop-ups' },
+      { key: 'pageFlipEffects', label: 'Page Flip Effects (Hard Cover, Soft Cover)' }
+    ]
+  },
+  {
+    title: '6. Interactive Editor & Multimedia',
+    rows: [
+      { key: 'editorControls', label: 'Customizable Auto-Turn, Thumbnail, Navigation, and Zoom Settings' },
+      { key: 'languageOptions', label: 'Language Options' },
+      { key: 'multimediaElements', label: 'Interactive Multimedia Elements (Videos, Images, GIFs, Icons, Audio)' },
+      { key: 'urlMediaEmbed', label: 'Image, Video, and Audio URL Embedding' },
+      { key: 'customPopupTemplates', label: 'Customizable Pop-up Templates' },
+      { key: 'shapes', label: 'Shapes' },
+      { key: 'gridMasking', label: 'Grid Masking' },
+      { key: 'buttons', label: 'Buttons' },
+      { key: 'typographyTitles', label: 'Typography & Titles' },
+      { key: 'audioElements', label: 'Audio Elements' },
+      { key: 'tables', label: 'Tables' },
+      { key: 'slideshow', label: 'Slideshow' },
+      { key: 'map', label: 'Map' },
+      { key: 'qrCode', label: 'QR Code' }
+    ]
+  },
+  {
+    title: '7. Analytics, Marketing & Sales',
+    rows: [
+      { key: 'totalViews', label: 'Total Flipbook Views' },
+      { key: 'avgTimePerPage', label: 'Average Time Spent per Page' },
+      { key: 'leadCaptureForms', label: 'Lead Capture Forms' },
+      { key: 'leadDataExport', label: 'Lead Data Export and Email Sharing' },
+      { key: 'geolocationDeviceTracking', label: 'Geolocation and Device Tracking' }
+    ]
+  },
+  {
+    title: '8. Security, Privacy & Compliance',
+    rows: [
+      { key: 'passwordProtectedFlipbooks', label: 'Password-Protected Flipbooks' },
+      { key: 'publicPublishing', label: 'Public Publishing' }
+    ]
+  },
+  {
+    title: '9. Support & Professional Services',
+    rows: [
+      { key: 'privateEmailSharing', label: 'Private Sharing with Specific Email Addresses' },
+      { key: 'flipbookDeactivation', label: 'Flipbook Deactivation' },
+      { key: 'chatSupport', label: 'Chat Support' },
+      { key: 'priorityTicketSupport', label: 'Priority Ticket Support' },
+      { key: 'dedicatedTechSupport', label: 'Dedicated Technical Support' },
+      { key: 'notifications', label: 'Notifications' }
+    ]
+  },
+  {
+    title: '10. 3D Editor Studio',
+    rows: [
+      { key: 'num3dModelUploads', label: 'Number of 3D Model Uploads' },
+      { key: 'materialCustomization3d', label: '3D Material Customization' },
+      { key: 'customTextureUpload', label: 'Custom Texture Upload' },
+      { key: 'lightingEnvironment', label: 'Lighting and Environment Settings' },
+      { key: 'realisticShadowRendering', label: 'Realistic Shadow Rendering' },
+      { key: 'modelRenderExport', label: '3D Model and Render Export and Save (PNG, JPG, PDF, GLB, GIF)' }
+    ]
+  },
+  {
+    title: '11. Augmented Reality (AR)',
+    rows: [
+      { key: 'qrArAccess', label: 'QR Code-Based AR Access' },
+      { key: 'realWorldPlacement', label: 'Real-World 3D Model Placement' },
+      { key: 'rotationZoomAr', label: '3D Rotation and Zoom Customization' },
+      { key: 'interactiveArHotspots', label: 'Interactive AR Hotspots' },
+      { key: 'realTimeShadow', label: 'Real-Time Shadow' },
+      { key: 'arOcclusion', label: 'AR Occlusion (Compatible Mobile Devices Only)' }
+    ]
+  },
+  {
+    title: '12. My Shelf – Digital Bookshelf',
+    rows: [
+      { key: 'sharedFolders', label: 'Shared Folders' },
+      { key: 'customizedBookshelf', label: 'Customized Digital Bookshelf' },
+      { key: 'shelfBookCount', label: 'Shelf and Book Count' }
+    ]
+  }
+];
+
+const DEFAULT_PLANS = [
+  {
+    schemaVersion: CURRENT_PLAN_SCHEMA_VERSION,
+    planId: 'free',
+    name: 'Bronze',
+    subtitleName: '(Free)',
+    description: 'Everything you need to explore and design your first interactive digital flipbook.',
+    icon: 'fa6-solid:seedling',
+    iconColor: '#22a06b',
+    buttonText: 'Get Started Free',
+    highlightsTitle: 'Everything you need to get started',
+    highlights: [
+      '1 flipbook · 100 MB storage',
+      '12 pages per flipbook · 1 device',
+      '5 starter templates & PDF conversion',
+      'Template logo & company profile',
+      'Page flip effects & image pop-ups',
+      'Social media sharing & chat support',
+      'Default 3D models & real-time shadows'
+    ],
+    tier: 1,
+    price: 0,
+    currency: 'INR',
+    billingCycle: 'free',
+    pricing: {
+      currencySymbol: '₹',
+      monthlyPrice: 0,
+      annualMonthlyPrice: 0,
+      annualTotalPrice: 0,
+      annualSavings: 0,
+      discountPercent: 0,
+      billingIntervalLabel: '/ forever'
+    },
     storage: {
-      maxStorage: 2 * 1024 * 1024 * 1024, // 2 GB
-      formattedStorage: '2 GB'
+      maxStorage: 100 * MB,
+      formattedStorage: '100 MB',
+      isUnlimited: false
     },
     limits: {
-      maxFlipbooks: 25
+      maxFlipbooks: 1,
+      maxFlipbooksLabel: '1',
+      maxPagesPerBook: '12 pages',
+      maxMediaStorage: 100 * MB,
+      formattedMediaStorage: '100 MB',
+      maxDevices: 1,
+      maxTemplates: '5',
+      max3dModels: 'Default presets',
+      maxQrCodes: '0',
+      pdfExportQuality: 'None'
     },
     features: {
       customBranding: true,
       passwordProtection: false,
       leadForm: false,
       customDomain: false,
+      analytics: false,
+      downloadPdf: false,
+      removeWatermark: false,
+      prioritySupport: false,
+      batchConvert: false,
+      autoLinkDetection: false,
+      publishingSupport: false,
+      websiteEmbed: false,
+      languageOptions: false,
+      urlMediaEmbed: false,
+      privateEmailSharing: false,
+      arPlacement: false,
+      arRotationZoom: false,
+      qrArAccess: false,
+      arHotspots: false,
+      arOcclusion: false
+    },
+    comparisonValues: {
+      storageCapacity: '100 MB',
+      numFlipbooks: '1',
+      maxPagesPerBook: '12 pages',
+      maxMediaStorage: '100 MB',
+      numDevices: '1',
+      fileConversion: 'PDF only',
+      batchConvertPdf: DASH,
+      autoLinkDetection: DASH,
+      flipbookPreviewPublishing: 'Design only (no publishing)',
+      createFromScratch: 'Design only (no publishing)',
+      availableTemplates: '5',
+      templateCustomization: CHECK,
+      highQualityPdfExport: DASH,
+      templateLogoProfile: CHECK,
+      customWatermarkPages: DASH,
+      removeLayoutWatermark: DASH,
+      websiteEmbedding: DASH,
+      sharingOptions: 'Social media',
+      themesLayouts: 'Default',
+      customLeadForms: DASH,
+      imageGalleryPopups: CHECK,
+      pageFlipEffects: CHECK,
+      editorControls: CHECK,
+      languageOptions: DASH,
+      multimediaElements: 'Images only',
+      urlMediaEmbed: DASH,
+      customPopupTemplates: DASH,
+      shapes: CHECK,
+      gridMasking: 'Basic shapes only',
+      buttons: 'Default',
+      typographyTitles: 'Default typography',
+      audioElements: DASH,
+      tables: 'Default',
+      slideshow: DASH,
+      map: CHECK,
+      qrCode: DASH,
+      totalViews: DASH,
+      avgTimePerPage: DASH,
+      leadCaptureForms: DASH,
+      leadDataExport: DASH,
+      geolocationDeviceTracking: DASH,
+      passwordProtectedFlipbooks: DASH,
+      publicPublishing: CHECK,
+      privateEmailSharing: DASH,
+      flipbookDeactivation: CHECK,
+      chatSupport: CHECK,
+      priorityTicketSupport: DASH,
+      dedicatedTechSupport: DASH,
+      notifications: 'In-app',
+      num3dModelUploads: 'Default presets',
+      materialCustomization3d: DASH,
+      customTextureUpload: DASH,
+      lightingEnvironment: CHECK,
+      realisticShadowRendering: CHECK,
+      modelRenderExport: DASH,
+      qrArAccess: DASH,
+      realWorldPlacement: DASH,
+      rotationZoomAr: DASH,
+      interactiveArHotspots: DASH,
+      realTimeShadow: CHECK,
+      arOcclusion: DASH,
+      sharedFolders: DASH,
+      customizedBookshelf: DASH,
+      shelfBookCount: DASH
+    },
+    isActive: true,
+    isPopular: false,
+    sortOrder: 1
+  },
+  {
+    schemaVersion: CURRENT_PLAN_SCHEMA_VERSION,
+    planId: 'basic',
+    name: 'Silver',
+    subtitleName: '',
+    description: 'Ideal for growing creators with custom branding, website embedding, and 3D previews.',
+    icon: 'fa6-solid:medal',
+    iconColor: '#94a3b8',
+    buttonText: 'Choose Silver',
+    highlightsTitle: 'Everything in Bronze, plus',
+    highlights: [
+      '5 flipbooks · 5 GB storage · 2 devices',
+      '40–60 pages / book · 500 MB media',
+      '30+ templates & 720p PDF export',
+      'Website embedding & page watermarks',
+      'Audio, GIFs, slideshow & 6-field lead form',
+      'Password protection & view analytics',
+      '3 custom 3D models & AR placement'
+    ],
+    tier: 2,
+    price: 1999,
+    currency: 'INR',
+    billingCycle: 'monthly',
+    pricing: {
+      currencySymbol: '₹',
+      monthlyPrice: 1999,
+      annualMonthlyPrice: 1958,
+      annualTotalPrice: 23500,
+      annualSavings: 488,
+      discountPercent: 2,
+      billingIntervalLabel: '/ month'
+    },
+    storage: {
+      maxStorage: 5 * GB,
+      formattedStorage: '5 GB',
+      isUnlimited: false
+    },
+    limits: {
+      maxFlipbooks: 5,
+      maxFlipbooksLabel: '5',
+      maxPagesPerBook: '40–60 pages',
+      maxMediaStorage: 500 * MB,
+      formattedMediaStorage: '500 MB',
+      maxDevices: 2,
+      maxTemplates: '30+',
+      max3dModels: '3 models',
+      maxQrCodes: '0',
+      pdfExportQuality: '720p'
+    },
+    features: {
+      customBranding: true,
+      passwordProtection: true,
+      leadForm: true,
+      customDomain: false,
       analytics: true,
       downloadPdf: true,
-      removeWatermark: true,
-      prioritySupport: false
+      removeWatermark: false,
+      prioritySupport: true,
+      batchConvert: false,
+      autoLinkDetection: true,
+      publishingSupport: true,
+      websiteEmbed: true,
+      languageOptions: false,
+      urlMediaEmbed: false,
+      privateEmailSharing: false,
+      arPlacement: true,
+      arRotationZoom: false,
+      qrArAccess: false,
+      arHotspots: false,
+      arOcclusion: false
+    },
+    comparisonValues: {
+      storageCapacity: '5 GB',
+      numFlipbooks: '5',
+      maxPagesPerBook: '40–60 pages',
+      maxMediaStorage: '500 MB',
+      numDevices: '2',
+      fileConversion: 'PDF & Word',
+      batchConvertPdf: DASH,
+      autoLinkDetection: CHECK,
+      flipbookPreviewPublishing: CHECK,
+      createFromScratch: CHECK,
+      availableTemplates: '30+',
+      templateCustomization: CHECK,
+      highQualityPdfExport: '720p',
+      templateLogoProfile: CHECK,
+      customWatermarkPages: CHECK,
+      removeLayoutWatermark: DASH,
+      websiteEmbedding: CHECK,
+      sharingOptions: 'Social & direct link',
+      themesLayouts: CHECK,
+      customLeadForms: 'Up to 6 fields',
+      imageGalleryPopups: CHECK,
+      pageFlipEffects: CHECK,
+      editorControls: CHECK,
+      languageOptions: DASH,
+      multimediaElements: 'Images, GIFs & icons',
+      urlMediaEmbed: DASH,
+      customPopupTemplates: 'Default',
+      shapes: CHECK,
+      gridMasking: 'Plan-based',
+      buttons: CHECK,
+      typographyTitles: 'Custom typography',
+      audioElements: CHECK,
+      tables: CHECK,
+      slideshow: '1 slideshow',
+      map: CHECK,
+      qrCode: DASH,
+      totalViews: CHECK,
+      avgTimePerPage: CHECK,
+      leadCaptureForms: CHECK,
+      leadDataExport: 'View only',
+      geolocationDeviceTracking: DASH,
+      passwordProtectedFlipbooks: CHECK,
+      publicPublishing: CHECK,
+      privateEmailSharing: DASH,
+      flipbookDeactivation: CHECK,
+      chatSupport: CHECK,
+      priorityTicketSupport: CHECK,
+      dedicatedTechSupport: 'Email',
+      notifications: 'In-app',
+      num3dModelUploads: '3 models',
+      materialCustomization3d: 'Plan-based',
+      customTextureUpload: DASH,
+      lightingEnvironment: CHECK,
+      realisticShadowRendering: CHECK,
+      modelRenderExport: DASH,
+      qrArAccess: DASH,
+      realWorldPlacement: CHECK,
+      rotationZoomAr: DASH,
+      interactiveArHotspots: DASH,
+      realTimeShadow: CHECK,
+      arOcclusion: DASH,
+      sharedFolders: CHECK,
+      customizedBookshelf: 'Plan-based',
+      shelfBookCount: 'Plan-based'
     },
     isActive: true,
     isPopular: false,
     sortOrder: 2
   },
   {
-    planId: 'pro',
-    name: 'Pro Plan',
-    description: 'Advanced customizations, password security, and lead generation.',
+    schemaVersion: CURRENT_PLAN_SCHEMA_VERSION,
+    planId: 'premium',
+    name: 'Gold',
+    subtitleName: '',
+    description: 'Engage customers and capture leads with batch publishing, white-label branding, and AR.',
+    icon: 'fa6-solid:crown',
+    iconColor: '#d4a017',
+    buttonText: 'Choose Gold',
+    highlightsTitle: 'Everything in Silver, plus',
+    highlights: [
+      '25 flipbooks · 25 GB storage · 1 GB media',
+      '100–150 pages / book · 50+ templates',
+      'Batch PDF conversion & 1080p export',
+      'Remove FlipiBook layout watermark',
+      'URL media embeds, QR codes & languages',
+      'Lead export, geolocation & private sharing',
+      '10 3D models, render export & AR rotation'
+    ],
     tier: 3,
-    price: 29,
-    currency: 'USD',
+    price: 3999,
+    currency: 'INR',
     billingCycle: 'monthly',
+    pricing: {
+      currencySymbol: '₹',
+      monthlyPrice: 3999,
+      annualMonthlyPrice: 3917,
+      annualTotalPrice: 47000,
+      annualSavings: 988,
+      discountPercent: 2,
+      billingIntervalLabel: '/ month'
+    },
     storage: {
-      maxStorage: 10 * 1024 * 1024 * 1024, // 10 GB
-      formattedStorage: '10 GB'
+      maxStorage: 25 * GB,
+      formattedStorage: '25 GB',
+      isUnlimited: false
     },
     limits: {
-      maxFlipbooks: 100
+      maxFlipbooks: 25,
+      maxFlipbooksLabel: '25',
+      maxPagesPerBook: '100–150 pages',
+      maxMediaStorage: 1 * GB,
+      formattedMediaStorage: '1 GB',
+      maxDevices: 2,
+      maxTemplates: '50+',
+      max3dModels: '10 models',
+      maxQrCodes: 'Up to 2',
+      pdfExportQuality: '1080p'
     },
     features: {
       customBranding: true,
@@ -83,26 +474,138 @@ const DEFAULT_PLANS = [
       analytics: true,
       downloadPdf: true,
       removeWatermark: true,
-      prioritySupport: true
+      prioritySupport: true,
+      batchConvert: true,
+      autoLinkDetection: true,
+      publishingSupport: true,
+      websiteEmbed: true,
+      languageOptions: true,
+      urlMediaEmbed: true,
+      privateEmailSharing: true,
+      arPlacement: true,
+      arRotationZoom: true,
+      qrArAccess: false,
+      arHotspots: false,
+      arOcclusion: false
+    },
+    comparisonValues: {
+      storageCapacity: '25 GB',
+      numFlipbooks: '25',
+      maxPagesPerBook: '100–150 pages',
+      maxMediaStorage: '1 GB',
+      numDevices: '2',
+      fileConversion: 'All formats',
+      batchConvertPdf: CHECK,
+      autoLinkDetection: CHECK,
+      flipbookPreviewPublishing: CHECK,
+      createFromScratch: CHECK,
+      availableTemplates: '50+',
+      templateCustomization: CHECK,
+      highQualityPdfExport: '1080p',
+      templateLogoProfile: CHECK,
+      customWatermarkPages: CHECK,
+      removeLayoutWatermark: CHECK,
+      websiteEmbedding: CHECK,
+      sharingOptions: 'Social & direct link',
+      themesLayouts: CHECK,
+      customLeadForms: CHECK,
+      imageGalleryPopups: CHECK,
+      pageFlipEffects: CHECK,
+      editorControls: CHECK,
+      languageOptions: CHECK,
+      multimediaElements: CHECK,
+      urlMediaEmbed: CHECK,
+      customPopupTemplates: 'Plan-based templates',
+      shapes: CHECK,
+      gridMasking: 'Plan-based',
+      buttons: CHECK,
+      typographyTitles: 'Custom typography',
+      audioElements: CHECK,
+      tables: CHECK,
+      slideshow: CHECK,
+      map: CHECK,
+      qrCode: 'Up to 2',
+      totalViews: CHECK,
+      avgTimePerPage: CHECK,
+      leadCaptureForms: CHECK,
+      leadDataExport: 'View & export',
+      geolocationDeviceTracking: 'Geolocation only',
+      passwordProtectedFlipbooks: CHECK,
+      publicPublishing: CHECK,
+      privateEmailSharing: CHECK,
+      flipbookDeactivation: CHECK,
+      chatSupport: CHECK,
+      priorityTicketSupport: CHECK,
+      dedicatedTechSupport: 'Email & phone',
+      notifications: 'Email & in-app',
+      num3dModelUploads: '10 models',
+      materialCustomization3d: 'Plan-based',
+      customTextureUpload: DASH,
+      lightingEnvironment: CHECK,
+      realisticShadowRendering: CHECK,
+      modelRenderExport: 'Render export only',
+      qrArAccess: DASH,
+      realWorldPlacement: CHECK,
+      rotationZoomAr: CHECK,
+      interactiveArHotspots: DASH,
+      realTimeShadow: CHECK,
+      arOcclusion: DASH,
+      sharedFolders: CHECK,
+      customizedBookshelf: 'Plan-based',
+      shelfBookCount: 'Plan-based'
     },
     isActive: true,
     isPopular: true,
     sortOrder: 3
   },
   {
-    planId: 'enterprise',
-    name: 'Enterprise Plan',
-    description: 'High-capacity storage, custom domains, and dedicated priority support.',
+    schemaVersion: CURRENT_PLAN_SCHEMA_VERSION,
+    planId: 'pro',
+    name: 'Diamond',
+    subtitleName: '',
+    description: 'Scale your team with unlimited flipbooks, 2K–4K exports, and full 3D & AR capabilities.',
+    icon: 'fa6-solid:gem',
+    iconColor: '#38bdf8',
+    buttonText: 'Choose Diamond',
+    highlightsTitle: 'Everything in Gold, plus',
+    highlights: [
+      'Unlimited flipbooks & storage · 5 devices',
+      '200–250 pages / book · 5 GB media',
+      '100+ templates & 2K–4K PDF export',
+      'Full typography, grid masking & QR tools',
+      'Geolocation & device analytics tracking',
+      'Unlimited 3D models, textures & exports',
+      'QR AR access, hotspots, occlusion & bookshelf'
+    ],
     tier: 4,
-    price: 99,
-    currency: 'USD',
+    price: 9999,
+    currency: 'INR',
     billingCycle: 'monthly',
+    pricing: {
+      currencySymbol: '₹',
+      monthlyPrice: 9999,
+      annualMonthlyPrice: 9833,
+      annualTotalPrice: 118000,
+      annualSavings: 1988,
+      discountPercent: 2,
+      billingIntervalLabel: '/ month'
+    },
     storage: {
-      maxStorage: 50 * 1024 * 1024 * 1024, // 50 GB
-      formattedStorage: '50 GB'
+      maxStorage: 1 * TB,
+      formattedStorage: 'Unlimited',
+      isUnlimited: true
     },
     limits: {
-      maxFlipbooks: -1 // Unlimited
+      maxFlipbooks: -1,
+      maxFlipbooksLabel: 'Unlimited',
+      maxPagesPerBook: '200–250 pages',
+      maxMediaStorage: 5 * GB,
+      formattedMediaStorage: '5 GB',
+      maxDevices: 5,
+      maxTemplates: '100+',
+      max3dModels: 'Unlimited',
+      maxQrCodes: 'Unlimited',
+      pdfExportQuality: '2K–4K'
     },
     features: {
       customBranding: true,
@@ -112,7 +615,85 @@ const DEFAULT_PLANS = [
       analytics: true,
       downloadPdf: true,
       removeWatermark: true,
-      prioritySupport: true
+      prioritySupport: true,
+      batchConvert: true,
+      autoLinkDetection: true,
+      publishingSupport: true,
+      websiteEmbed: true,
+      languageOptions: true,
+      urlMediaEmbed: true,
+      privateEmailSharing: true,
+      arPlacement: true,
+      arRotationZoom: true,
+      qrArAccess: true,
+      arHotspots: true,
+      arOcclusion: true
+    },
+    comparisonValues: {
+      storageCapacity: 'Unlimited',
+      numFlipbooks: 'Unlimited',
+      maxPagesPerBook: '200–250 pages',
+      maxMediaStorage: '5 GB',
+      numDevices: '5',
+      fileConversion: 'All formats',
+      batchConvertPdf: CHECK,
+      autoLinkDetection: CHECK,
+      flipbookPreviewPublishing: CHECK,
+      createFromScratch: CHECK,
+      availableTemplates: '100+',
+      templateCustomization: CHECK,
+      highQualityPdfExport: '2K–4K',
+      templateLogoProfile: CHECK,
+      customWatermarkPages: CHECK,
+      removeLayoutWatermark: CHECK,
+      websiteEmbedding: CHECK,
+      sharingOptions: 'All options',
+      themesLayouts: CHECK,
+      customLeadForms: CHECK,
+      imageGalleryPopups: CHECK,
+      pageFlipEffects: CHECK,
+      editorControls: CHECK,
+      languageOptions: CHECK,
+      multimediaElements: CHECK,
+      urlMediaEmbed: CHECK,
+      customPopupTemplates: 'All templates',
+      shapes: CHECK,
+      gridMasking: CHECK,
+      buttons: CHECK,
+      typographyTitles: 'Full library',
+      audioElements: CHECK,
+      tables: CHECK,
+      slideshow: CHECK,
+      map: CHECK,
+      qrCode: CHECK,
+      totalViews: CHECK,
+      avgTimePerPage: CHECK,
+      leadCaptureForms: CHECK,
+      leadDataExport: CHECK,
+      geolocationDeviceTracking: CHECK,
+      passwordProtectedFlipbooks: CHECK,
+      publicPublishing: CHECK,
+      privateEmailSharing: CHECK,
+      flipbookDeactivation: CHECK,
+      chatSupport: CHECK,
+      priorityTicketSupport: CHECK,
+      dedicatedTechSupport: 'Email & phone',
+      notifications: 'Email, phone & in-app',
+      num3dModelUploads: 'Unlimited',
+      materialCustomization3d: CHECK,
+      customTextureUpload: CHECK,
+      lightingEnvironment: CHECK,
+      realisticShadowRendering: CHECK,
+      modelRenderExport: CHECK,
+      qrArAccess: CHECK,
+      realWorldPlacement: CHECK,
+      rotationZoomAr: CHECK,
+      interactiveArHotspots: CHECK,
+      realTimeShadow: CHECK,
+      arOcclusion: CHECK,
+      sharedFolders: CHECK,
+      customizedBookshelf: CHECK,
+      shelfBookCount: CHECK
     },
     isActive: true,
     isPopular: false,
@@ -120,6 +701,24 @@ const DEFAULT_PLANS = [
   }
 ];
 
+const buildComparisonSectionsFromPlans = (plans) => {
+  const orderedPlans = [...plans].sort((a, b) => (a.sortOrder || a.tier) - (b.sortOrder || b.tier));
+  return COMPARISON_SECTIONS_SCHEMA.map((section) => ({
+    title: section.title,
+    rows: section.rows.map((row) => ({
+      key: row.key,
+      label: row.label,
+      values: orderedPlans.map((plan) => {
+        const val = plan?.comparisonValues?.[row.key];
+        return val !== undefined ? val : DASH;
+      })
+    }))
+  }));
+};
+
 module.exports = {
-  DEFAULT_PLANS
+  CURRENT_PLAN_SCHEMA_VERSION,
+  COMPARISON_SECTIONS_SCHEMA,
+  DEFAULT_PLANS,
+  buildComparisonSectionsFromPlans
 };

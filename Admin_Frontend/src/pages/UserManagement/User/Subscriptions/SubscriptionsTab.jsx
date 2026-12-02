@@ -3,11 +3,40 @@ import {
   Search,
   Filter,
   ArrowUpDown,
-  ChevronDown
+  ChevronDown,
+  SlidersHorizontal,
+  X,
+  Loader2
 } from 'lucide-react';
 import SubscriptionDetailsModal from './SubscriptionDetailsModal';
+import { updateUserSubscription } from '../../../../services/api/usersApi';
+import { useAdmin } from '../../../../context/AdminContext';
 
-export default function SubscriptionsTab({ user }) {
+const formatDate = (val) => {
+  if (!val) return '-';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return '-';
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+const formatInr = (val) => `₹${Number(val || 0).toLocaleString('en-IN')}`;
+
+const PLAN_OPTIONS = [
+  { id: 'free', label: 'Bronze (Free) — 100 MB' },
+  { id: 'basic', label: 'Silver (₹1,999/mo) — 5 GB' },
+  { id: 'premium', label: 'Gold (₹3,999/mo) — 25 GB' },
+  { id: 'pro', label: 'Diamond (₹9,999/mo) — Unlimited' }
+];
+
+export default function SubscriptionsTab({
+  user,
+  subscription = null,
+  transactions = [],
+  subscriptionEvents = [],
+  onSubscriptionUpdated
+}) {
+  const { showToast } = useAdmin();
+
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [sortOrder, setSortOrder] = useState('Newest First');
@@ -15,81 +44,124 @@ export default function SubscriptionsTab({ user }) {
   const [sortOpen, setSortOpen] = useState(false);
   const [selectedSub, setSelectedSub] = useState(null);
 
-  // Default subscriptions matching Image 1
-  const subscriptions = [
-    {
-      id: 'SUB-001',
-      plan: 'Premium',
-      planDisplay: 'Premium Plan',
-      duration: 'Yearly',
-      startDate: '14 Oct 2026',
-      endDate: '14 Oct 2027',
-      amount: '₹4,999',
-      paymentAmount: 'Subscription Amount',
-      status: 'Active',
-      nextRenewalDate: '14 Oct 2027',
-      autoRenewal: 'Enabled',
-      transactionId: '14 Oct 2027', // Matching Image 2
-      paymentMethod: 'UPI',
-      paymentStatus: 'Successful',
-      invoiceAvailable: true
-    },
-    {
-      id: 'SUB-002',
-      plan: 'Premium',
-      planDisplay: 'Premium Plan',
-      duration: 'Yearly',
-      startDate: '14 Oct 2025',
-      endDate: '14 Oct 2026',
-      amount: '₹4,999',
-      paymentAmount: 'Subscription Amount',
-      status: 'Expired',
-      nextRenewalDate: '14 Oct 2026',
-      autoRenewal: 'Disabled',
-      transactionId: 'TXN-884210',
-      paymentMethod: 'UPI',
-      paymentStatus: 'Successful',
-      invoiceAvailable: true
-    },
-    {
-      id: 'SUB-003',
-      plan: 'Basic',
-      planDisplay: 'Basic Plan',
-      duration: 'Monthly',
-      startDate: '14 Sep 2025',
-      endDate: '14 Oct 2025',
-      amount: '₹499',
-      paymentAmount: 'Subscription Amount',
-      status: 'Expired',
-      nextRenewalDate: '14 Oct 2025',
-      autoRenewal: 'Disabled',
-      transactionId: 'TXN-761298',
-      paymentMethod: 'Card',
-      paymentStatus: 'Successful',
-      invoiceAvailable: true
-    },
-    {
-      id: 'SUB-004',
-      plan: 'FB004',
-      planDisplay: 'Lifetime Plan',
-      duration: 'Lifetime',
-      startDate: '10 Aug 2025',
-      endDate: '-',
-      amount: '₹0',
-      paymentAmount: 'Subscription Amount',
-      status: 'Expired',
-      nextRenewalDate: '-',
-      autoRenewal: 'Disabled',
-      transactionId: 'TXN-554190',
-      paymentMethod: 'Promotional',
-      paymentStatus: 'Successful',
-      invoiceAvailable: true
+  // Admin "Manage Plan & Quota" modal state
+  const [manageOpen, setManageOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [formState, setFormState] = useState({
+    planId: subscription?.planId || user?.planId || 'free',
+    billingCycle: subscription?.billingCycle || 'monthly',
+    status: subscription?.status || 'active',
+    bonusStorageMB: Math.round((subscription?.storageQuota?.bonusStorage || 0) / (1024 * 1024)),
+    expireImmediately: false,
+    reason: 'Updated by Admin from User Management'
+  });
+
+  const openManageModal = () => {
+    setFormState({
+      planId: subscription?.planId || user?.planId || 'free',
+      billingCycle: subscription?.billingCycle || 'monthly',
+      status: subscription?.status || 'active',
+      bonusStorageMB: Math.round((subscription?.storageQuota?.bonusStorage || 0) / (1024 * 1024)),
+      expireImmediately: false,
+      reason: 'Updated by Admin from User Management'
+    });
+    setManageOpen(true);
+  };
+
+  const handleSaveSubscription = async (e) => {
+    e.preventDefault();
+    const targetId = user?._id || user?.userID;
+    if (!targetId) return;
+
+    try {
+      setSaving(true);
+      const res = await updateUserSubscription(targetId, {
+        ...formState,
+        bonusStorageMB: Number(formState.bonusStorageMB || 0)
+      });
+      showToast(res?.message || 'Subscription updated successfully', 'success');
+      setManageOpen(false);
+      await onSubscriptionUpdated?.();
+    } catch (err) {
+      showToast(err?.response?.data?.message || err.message || 'Failed to update subscription', 'error');
+    } finally {
+      setSaving(false);
     }
-  ];
+  };
+
+  // Combine live subscription + immutable event ledger into displayable subscription history
+  const subscriptions = useMemo(() => {
+    const rows = [];
+    if (subscription) {
+      const cycleLabel =
+        subscription.billingCycle === 'yearly'
+          ? 'Yearly'
+          : subscription.billingCycle === 'free'
+          ? 'Forever'
+          : subscription.billingCycle === 'lifetime'
+          ? 'Lifetime'
+          : 'Monthly';
+      const latestPaidTx = transactions.find((t) => t.status === 'success');
+      rows.push({
+        id: String(subscription._id).slice(-8).toUpperCase(),
+        plan: subscription.planName || subscription.planId || 'Bronze',
+        planDisplay: `${subscription.planName || subscription.planId || 'Bronze'} Plan`,
+        duration: cycleLabel,
+        startDate: formatDate(subscription.startDate),
+        endDate: subscription.endDate ? formatDate(subscription.endDate) : '-',
+        amount: latestPaidTx ? formatInr(latestPaidTx.amount) : '₹0',
+        paymentAmount: 'Subscription Amount',
+        status: subscription.status ? subscription.status.charAt(0).toUpperCase() + subscription.status.slice(1) : 'Active',
+        nextRenewalDate: subscription.endDate ? formatDate(subscription.endDate) : '-',
+        autoRenewal: subscription.autoRenew ? 'Enabled' : 'Disabled',
+        transactionId: subscription.paymentGateway?.subscriptionId || '-',
+        paymentMethod: subscription.paymentGateway?.method || subscription.paymentGateway?.provider || 'Free',
+        paymentStatus: 'Active',
+        invoiceAvailable: Boolean(latestPaidTx)
+      });
+    }
+
+    subscriptionEvents.forEach((ev, idx) => {
+      if (idx === 0 && subscription && (ev.toPlanId === subscription.planId)) return;
+      const cycleLabel =
+        ev.billingCycle === 'yearly'
+          ? 'Yearly'
+          : ev.billingCycle === 'free'
+          ? 'Forever'
+          : 'Monthly';
+      rows.push({
+        id: String(ev._id || idx).slice(-8).toUpperCase(),
+        plan: ev.metadata?.newPlanName || ev.toPlanId || '-',
+        planDisplay: `${ev.metadata?.newPlanName || ev.toPlanId || 'Plan'} (${ev.eventType})`,
+        duration: cycleLabel,
+        startDate: formatDate(ev.createdAt),
+        endDate: '-',
+        amount: formatInr(ev.amount),
+        paymentAmount: ev.reason || ev.eventType,
+        status: ev.eventType === 'CANCELED' || ev.eventType === 'PAYMENT_FAILED' ? 'Expired' : 'Active',
+        nextRenewalDate: '-',
+        autoRenewal: 'Disabled',
+        transactionId: ev.transactionRef ? String(ev.transactionRef).slice(-8).toUpperCase() : '-',
+        paymentMethod: ev.metadata?.gatewayProvider || ev.actorRole || 'System',
+        paymentStatus: ev.eventType,
+        invoiceAvailable: Boolean(ev.transactionRef)
+      });
+    });
+
+    return rows;
+  }, [subscription, transactions, subscriptionEvents]);
+
+  const totalSpend = useMemo(
+    () =>
+      transactions
+        .filter((t) => t.status === 'success')
+        .reduce((acc, t) => acc + Number(t.amount || 0), 0),
+    [transactions]
+  );
 
   const filteredSubscriptions = useMemo(() => {
     const list = subscriptions.filter((s) => {
-      if (statusFilter !== 'All' && s.status !== statusFilter) return false;
+      if (statusFilter !== 'All' && s.status.toLowerCase() !== statusFilter.toLowerCase()) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         return (
@@ -109,23 +181,32 @@ export default function SubscriptionsTab({ user }) {
     <div className="space-y-[1vw] font-sans">
       {/* Top Header Card */}
       <div className="bg-white rounded-[0.75vw] border border-slate-200/90 p-[1.1vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] space-y-[0.9vw]">
-        {/* Title & Counters */}
-        <div className="flex items-start justify-between">
+        <div className="flex items-start justify-between gap-[1vw] flex-wrap">
           <div>
-            <h2 className="text-[1.1vw] font-semibold text-slate-900 tracking-tight leading-none">Subscription History</h2>
-            <p className="text-[0.76vw] text-slate-500 mt-[0.25vw] leading-tight">All subscription history by this user.</p>
+            <h2 className="text-[1.1vw] font-semibold text-slate-900 tracking-tight leading-none">Subscription &amp; Entitlements</h2>
+            <p className="text-[0.76vw] text-slate-500 mt-[0.25vw] leading-tight">
+              Live database subscription, storage quota ({subscription?.storageQuota?.formattedStorage || '100 MB'}), and audit events.
+            </p>
           </div>
 
-          <div className="flex items-center gap-[0.55vw]">
+          <div className="flex items-center gap-[0.55vw] flex-wrap">
             <span className="inline-flex items-center text-[0.74vw] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-[0.8vw] py-[0.28vw] rounded-[0.45vw]">
-              Total Spend : ₹14,997
+              Total Spend : {formatInr(totalSpend)}
             </span>
             <span className="inline-flex items-center text-[0.74vw] font-medium text-indigo-700 bg-indigo-50 border border-indigo-200/70 px-[0.8vw] py-[0.28vw] rounded-[0.45vw]">
-              Active Plans : {String(subscriptions.filter((s) => s.status === 'Active').length).padStart(2, '0')}
+              Current Plan : {subscription?.planName || user?.plan || 'Bronze'}
             </span>
             <span className="inline-flex items-center text-[0.74vw] font-medium text-[#F05338] bg-orange-50 border border-orange-200/70 px-[0.8vw] py-[0.28vw] rounded-[0.45vw]">
-              Total Subscriptions : {String(subscriptions.length).padStart(2, '0')}
+              Records : {String(subscriptions.length).padStart(2, '0')}
             </span>
+            <button
+              type="button"
+              onClick={openManageModal}
+              className="inline-flex items-center gap-[0.4vw] px-[0.95vw] py-[0.35vw] rounded-[0.45vw] bg-[#F05338] hover:bg-[#d94229] text-white text-[0.74vw] font-semibold shadow-xs transition-colors cursor-pointer"
+            >
+              <SlidersHorizontal size="0.82vw" />
+              <span>Manage Plan / Quota</span>
+            </button>
           </div>
         </div>
 
@@ -146,7 +227,6 @@ export default function SubscriptionsTab({ user }) {
           </div>
 
           <div className="flex items-center gap-[0.65vw]">
-            {/* Filter Dropdown */}
             <div className="relative">
               <button
                 type="button"
@@ -168,7 +248,7 @@ export default function SubscriptionsTab({ user }) {
 
               {filterOpen && (
                 <div className="absolute right-0 mt-[0.4vw] w-[10vw] bg-white border border-slate-200 rounded-[0.55vw] shadow-[0_6px_24px_rgba(0,0,0,0.08)] py-[0.35vw] px-[0.3vw] z-30 text-[0.76vw]">
-                  {['All', 'Active', 'Expired'].map((opt) => (
+                  {['All', 'Active', 'Expired', 'Canceled'].map((opt) => (
                     <button
                       key={opt}
                       onClick={() => {
@@ -186,7 +266,6 @@ export default function SubscriptionsTab({ user }) {
               )}
             </div>
 
-            {/* Sort Dropdown */}
             <div className="relative">
               <button
                 type="button"
@@ -247,7 +326,7 @@ export default function SubscriptionsTab({ user }) {
             {filteredSubscriptions.length === 0 ? (
               <tr>
                 <td colSpan={7} className="py-[3vw] text-center text-slate-500">
-                  No subscriptions found.
+                  No subscription records yet. Use &ldquo;Manage Plan / Quota&rdquo; above to assign a plan.
                 </td>
               </tr>
             ) : (
@@ -265,7 +344,7 @@ export default function SubscriptionsTab({ user }) {
                       </span>
                     ) : (
                       <span className="inline-block px-[0.9vw] py-[0.22vw] rounded-full text-[0.72vw] font-medium bg-amber-50 text-amber-700 border border-amber-200/60">
-                        Expired
+                        {sub.status}
                       </span>
                     )}
                   </td>
@@ -301,6 +380,130 @@ export default function SubscriptionsTab({ user }) {
           subscription={selectedSub}
           onClose={() => setSelectedSub(null)}
         />
+      )}
+
+      {/* Admin Manage Plan & Quota Modal */}
+      {manageOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Manage User Plan &amp; Quota</h3>
+                <p className="text-xs text-slate-500 mt-0.5">{user?.emailId || user?.name}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManageOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveSubscription} className="p-5 space-y-4 text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Subscription Plan</label>
+                <select
+                  value={formState.planId}
+                  onChange={(e) => setFormState((s) => ({ ...s, planId: e.target.value }))}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-[#F05338]"
+                >
+                  {PLAN_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Billing Cycle</label>
+                  <select
+                    value={formState.planId === 'free' ? 'free' : formState.billingCycle}
+                    disabled={formState.planId === 'free'}
+                    onChange={(e) => setFormState((s) => ({ ...s, billingCycle: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-[#F05338] disabled:bg-slate-100"
+                  >
+                    <option value="monthly">Monthly</option>
+                    <option value="yearly">Yearly</option>
+                    <option value="lifetime">Lifetime</option>
+                    <option value="free">Free</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Status</label>
+                  <select
+                    value={formState.status}
+                    onChange={(e) => setFormState((s) => ({ ...s, status: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-[#F05338]"
+                  >
+                    <option value="active">Active</option>
+                    <option value="trialing">Trialing</option>
+                    <option value="canceled">Canceled</option>
+                    <option value="expired">Expired</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Bonus Storage (MB)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={formState.bonusStorageMB}
+                  onChange={(e) => setFormState((s) => ({ ...s, bonusStorageMB: e.target.value }))}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-[#F05338]"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(formState.expireImmediately)}
+                  onChange={(e) =>
+                    setFormState((s) => ({
+                      ...s,
+                      expireImmediately: e.target.checked,
+                      status: e.target.checked ? 'expired' : 'active'
+                    }))
+                  }
+                  className="rounded border-red-300 text-[#F05338]"
+                />
+                <span>Expire subscription immediately (locks paid edits &amp; triggers user renewal notice)</span>
+              </label>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Audit Reason</label>
+                <input
+                  type="text"
+                  value={formState.reason}
+                  onChange={(e) => setFormState((s) => ({ ...s, reason: e.target.value }))}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-[#F05338]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setManageOpen(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 font-medium hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#F05338] hover:bg-[#d94229] text-white font-semibold cursor-pointer disabled:opacity-60"
+                >
+                  {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Save Changes</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

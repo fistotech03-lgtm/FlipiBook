@@ -1,10 +1,31 @@
 const mongoose = require('mongoose');
 const UserSubscription = require('../models/userSubscription');
 const Plan = require('../models/plan');
+const SubscriptionEvent = require('../models/subscriptionEvent');
+const User = require('../../../../shared/models/User');
+const Flipbook = require('../../../../shared/models/Flipbook');
+const {
+  syncSubscriptionExpiry,
+  expireOverdueSubscriptions,
+  computeSubscriptionFlags
+} = require('../../../../shared/utils/subscriptionState');
+const { getRedis, isAvailable } = require('../../../../shared/redisClient');
 const { DEFAULT_PLANS } = require('../config/defaultPlans');
 
+const clearSubscriptionGuardCache = async ({ userObjectID, userID, emailId }) => {
+  const redis = getRedis();
+  if (!isAvailable() || !redis) return;
+  try {
+    const keys = [];
+    if (userObjectID) keys.push(`sub:guard:${String(userObjectID)}`);
+    if (userID) keys.push(`sub:guard:${String(userID)}`);
+    if (emailId) keys.push(`sub:guard:${String(emailId).toLowerCase()}`);
+    if (keys.length > 0) await redis.del(...keys);
+  } catch (_) {}
+};
+
 /**
- * Extracts and normalizes user credentials from auth token or request
+ * Extracts and normalizes user credentials from auth token or gateway headers
  */
 const getAuthUser = (req) => {
   const user = req.user || {};
@@ -21,7 +42,7 @@ const getAuthUser = (req) => {
     }
   }
 
-  const userID = (user.userID || '').toString().trim();
+  const userID = (user.userID || (user.userId && !/^[0-9a-fA-F]{24}$/.test(String(user.userId)) ? user.userId : '') || '').toString().trim();
   const emailId = (
     user.emailId ||
     user.email ||
@@ -33,51 +54,289 @@ const getAuthUser = (req) => {
   return { userObjectID, userID: userID || null, emailId: emailId || null };
 };
 
+const normalizeBillingCycle = (cycle, fallback = 'monthly') => {
+  if (!cycle) return fallback;
+  const val = String(cycle).trim().toLowerCase();
+  if (val === 'annual' || val === 'yearly') return 'yearly';
+  if (val === 'monthly' || val === 'free' || val === 'lifetime') return val;
+  return fallback;
+};
+
+const calculateEndDate = (cycle) => {
+  if (cycle === 'free' || cycle === 'lifetime') return null;
+  const now = new Date();
+  if (cycle === 'yearly') {
+    now.setFullYear(now.getFullYear() + 1);
+    return now;
+  }
+  now.setMonth(now.getMonth() + 1);
+  return now;
+};
+
+const buildUserQuery = ({ userObjectID, userID, emailId }) => {
+  const conds = [];
+  if (userObjectID) conds.push({ userObjectID });
+  if (userID) conds.push({ userID });
+  if (emailId) conds.push({ emailId });
+  if (conds.length === 0) return null;
+  return conds.length === 1 ? conds[0] : { $or: conds };
+};
+
+/**
+ * Keeps denormalized User summary fields synchronized with active subscription
+ */
+const syncUserPlanSummary = async ({ userObjectID, userID, emailId, plan, subscriptionStatus = 'active' }) => {
+  const conds = [];
+  if (userObjectID) conds.push({ _id: userObjectID });
+  if (userID) conds.push({ userID });
+  if (emailId) conds.push({ emailId });
+  if (conds.length === 0) return null;
+
+  const query = conds.length === 1 ? conds[0] : { $or: conds };
+  return User.findOneAndUpdate(
+    query,
+    {
+      $set: {
+        planId: plan.planId,
+        plan: plan.name,
+        subscriptionStatus,
+        storageLimit: plan.storage?.maxStorage || 100 * 1024 * 1024
+      }
+    },
+    { returnDocument: 'after' }
+  ).catch((err) => {
+    console.warn('[SubscriptionController] User sync skipped:', err.message);
+    return null;
+  });
+};
+
+/**
+ * Determines semantic transition event type
+ */
+const resolveTransitionEventType = ({ previousSub, newPlan, explicitEventType }) => {
+  if (explicitEventType) return explicitEventType;
+  if (!previousSub) {
+    return newPlan.planId === 'free' ? 'FREE_ACTIVATED' : 'PURCHASED';
+  }
+  const prevTier = Number(previousSub.tier || 1);
+  const nextTier = Number(newPlan.tier || 1);
+  if (nextTier > prevTier) return 'UPGRADED';
+  if (nextTier < prevTier) return 'DOWNGRADED';
+  if (previousSub.planId === newPlan.planId) {
+    return newPlan.planId === 'free' ? 'FREE_ACTIVATED' : 'RENEWED';
+  }
+  return 'PURCHASED';
+};
+
+/**
+ * Enterprise helper: activates/upgrades a subscription, snapshots entitlements,
+ * syncs the User document, and appends an immutable SubscriptionEvent ledger record.
+ */
+const activateSubscriptionForUser = async ({
+  userObjectID,
+  userID,
+  emailId,
+  plan,
+  billingCycle,
+  gatewayInfo,
+  transactionRef = null,
+  amount = 0,
+  currency = 'INR',
+  actorRole = 'user',
+  actorEmail = null,
+  eventType = null,
+  reason = '',
+  ipAddress = null,
+  autoRenew = null,
+  bonusStorage = null
+}) => {
+  const query = buildUserQuery({ userObjectID, userID, emailId });
+  if (!query) {
+    throw new Error('Cannot activate subscription without user identity');
+  }
+
+  // Hydrate missing userObjectID/userID/emailId from Users collection for clean indexing
+  if (!userObjectID || !userID || !emailId) {
+    const userConds = [];
+    if (userObjectID) userConds.push({ _id: userObjectID });
+    if (userID) userConds.push({ userID });
+    if (emailId) userConds.push({ emailId });
+    if (userConds.length > 0) {
+      const dbUser = await User.findOne(userConds.length === 1 ? userConds[0] : { $or: userConds })
+        .select('_id userID emailId')
+        .lean()
+        .catch(() => null);
+      if (dbUser) {
+        userObjectID = userObjectID || dbUser._id;
+        userID = userID || dbUser.userID || null;
+        emailId = emailId || dbUser.emailId || null;
+      }
+    }
+  }
+
+  const previousSub = await UserSubscription.findOne(query).lean();
+  const cycle = plan.planId === 'free'
+    ? 'free'
+    : normalizeBillingCycle(billingCycle, plan.billingCycle || 'monthly');
+  const endDate = calculateEndDate(cycle);
+
+  const setFields = {
+    ...(userObjectID ? { userObjectID } : {}),
+    ...(userID ? { userID } : {}),
+    ...(emailId ? { emailId } : {}),
+    planId: plan.planId,
+    planRef: plan._id || null,
+    planName: plan.name,
+    tier: Number(plan.tier || 1),
+    'storageQuota.maxStorage': plan.storage?.maxStorage || 100 * 1024 * 1024,
+    'storageQuota.formattedStorage': plan.storage?.formattedStorage || '100 MB',
+    'storageQuota.isUnlimited': Boolean(plan.storage?.isUnlimited),
+    limitsSnapshot: plan.limits || {},
+    featuresSnapshot: plan.features || {},
+    status: 'active',
+    billingCycle: cycle,
+    startDate: new Date(),
+    endDate,
+    cancelAtPeriodEnd: false,
+    canceledAt: null,
+    cancelReason: '',
+    autoRenew: autoRenew !== null ? Boolean(autoRenew) : plan.planId !== 'free'
+  };
+
+  if (typeof bonusStorage === 'number' && bonusStorage >= 0) {
+    setFields['storageQuota.bonusStorage'] = bonusStorage;
+  }
+
+  if (transactionRef) {
+    setFields.lastTransactionRef = transactionRef;
+  }
+
+  if (gatewayInfo) {
+    setFields.paymentGateway = gatewayInfo;
+  }
+
+  const subscription = await UserSubscription.findOneAndUpdate(
+    buildUserQuery({ userObjectID, userID, emailId }),
+    { $set: setFields },
+    { returnDocument: 'after', upsert: true }
+  );
+
+  // Sync User collection summary
+  await syncUserPlanSummary({
+    userObjectID,
+    userID,
+    emailId,
+    plan,
+    subscriptionStatus: 'active'
+  });
+
+  await clearSubscriptionGuardCache({ userObjectID, userID, emailId });
+
+  // Append immutable subscription event audit log
+  const resolvedEventType = resolveTransitionEventType({
+    previousSub,
+    newPlan: plan,
+    explicitEventType: eventType
+  });
+
+  await SubscriptionEvent.create({
+    ...(userObjectID ? { userObjectID } : {}),
+    ...(userID ? { userID } : {}),
+    ...(emailId ? { emailId } : {}),
+    subscriptionRef: subscription._id,
+    transactionRef: transactionRef || null,
+    eventType: resolvedEventType,
+    actorRole,
+    actorEmail: actorEmail || emailId || null,
+    fromPlanId: previousSub?.planId || null,
+    toPlanId: plan.planId,
+    billingCycle: cycle,
+    amount,
+    currency,
+    reason,
+    ipAddress,
+    metadata: {
+      previousPlanName: previousSub?.planName || null,
+      newPlanName: plan.name,
+      gatewayProvider: gatewayInfo?.provider || 'free'
+    }
+  }).catch((err) => {
+    console.warn('[SubscriptionController] Event log failed:', err.message);
+  });
+
+  return subscription;
+};
+
 /**
  * GET /api/payment/subscription/my-subscription
- * Get current user plan, storage quota, and status
+ * Get current user plan, storage quota, entitlements, and status
  */
-exports.getMySubscription = async (req, res) => {
+const getMySubscription = async (req, res) => {
   try {
     const { userObjectID, userID, emailId } = getAuthUser(req);
+    const query = buildUserQuery({ userObjectID, userID, emailId });
 
-    if (!userObjectID && !userID && !emailId) {
+    if (!query) {
       return res.status(401).json({ success: false, message: 'Authentication required' });
     }
 
-    const conds = [];
-    if (userObjectID) conds.push({ userObjectID });
-    if (userID) conds.push({ userID });
-    if (emailId) conds.push({ emailId });
-
-    const query = conds.length === 1 ? conds[0] : { $or: conds };
-
     let subscription = await UserSubscription.findOne(query);
 
-    // If no subscription yet, create default Free plan
     if (!subscription) {
       const freePlan =
-        (await Plan.findOne({ planId: 'free' })) ||
+        (await Plan.findOne({ planId: 'free' }).lean()) ||
         DEFAULT_PLANS.find((p) => p.planId === 'free');
 
-      subscription = await UserSubscription.create({
-        ...(userObjectID ? { userObjectID } : {}),
-        ...(userID ? { userID } : {}),
-        ...(emailId ? { emailId } : {}),
-        planId: 'free',
-        planRef: freePlan?._id || null,
-        planName: freePlan?.name || 'Free Plan',
-        storageQuota: {
-          maxStorage: freePlan?.storage?.maxStorage || 300 * 1024 * 1024,
-          bonusStorage: 0,
-          formattedStorage: freePlan?.storage?.formattedStorage || '300 MB'
-        },
-        status: 'active',
+      subscription = await activateSubscriptionForUser({
+        userObjectID,
+        userID,
+        emailId,
+        plan: freePlan,
         billingCycle: 'free',
-        startDate: new Date(),
-        endDate: null
+        gatewayInfo: { provider: 'free', customerId: null, subscriptionId: null },
+        actorRole: 'system',
+        eventType: 'FREE_ACTIVATED',
+        reason: 'Default Bronze plan initialized'
       });
+    } else {
+      subscription = await syncSubscriptionExpiry(subscription);
     }
+
+    const userConds = [];
+    if (userObjectID) userConds.push({ _id: userObjectID });
+    if (userID) userConds.push({ userID });
+    if (emailId) userConds.push({ emailId });
+    const dbUser = userConds.length
+      ? await User.findOne(userConds.length === 1 ? userConds[0] : { $or: userConds })
+          .select('status isActive')
+          .lean()
+          .catch(() => null)
+      : null;
+
+    const flags = computeSubscriptionFlags(subscription, dbUser);
+
+    const planDoc =
+      (await Plan.findOne({ planId: subscription.planId }).lean()) ||
+      DEFAULT_PLANS.find((p) => p.planId === subscription.planId) ||
+      null;
+
+    const formattedEndDate = subscription.endDate
+      ? new Date(subscription.endDate).toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric'
+        })
+      : null;
+
+    const expiredMessage = flags.isAccountBlocked
+      ? 'Your account has been suspended or blocked. Please contact support for assistance.'
+      : flags.isExpired
+      ? `Your ${subscription.planName || 'paid'} plan expired on ${formattedEndDate || 'the end of your billing period'}. Please renew or switch to Bronze (Free) to continue editing and publishing.`
+      : subscription.status === 'canceled'
+      ? `Your ${subscription.planName || 'subscription'} was canceled. Reactivate or select a plan to restore full access.`
+      : flags.isExpiringSoon
+      ? `Your ${subscription.planName} plan expires in ${flags.daysRemaining} day${flags.daysRemaining === 1 ? '' : 's'} (${formattedEndDate}).`
+      : null;
 
     res.status(200).json({
       success: true,
@@ -88,11 +347,28 @@ exports.getMySubscription = async (req, res) => {
         emailId: subscription.emailId,
         planId: subscription.planId,
         planName: subscription.planName,
+        tier: subscription.tier || planDoc?.tier || 1,
         storageQuota: subscription.storageQuota,
+        limits: subscription.limitsSnapshot && Object.keys(subscription.limitsSnapshot).length > 0
+          ? subscription.limitsSnapshot
+          : planDoc?.limits || {},
+        features: subscription.featuresSnapshot && Object.keys(subscription.featuresSnapshot).length > 0
+          ? subscription.featuresSnapshot
+          : planDoc?.features || {},
         status: subscription.status,
         billingCycle: subscription.billingCycle,
+        autoRenew: Boolean(subscription.autoRenew),
+        cancelAtPeriodEnd: Boolean(subscription.cancelAtPeriodEnd),
+        canceledAt: subscription.canceledAt || null,
+        paymentGateway: subscription.paymentGateway,
         startDate: subscription.startDate,
-        endDate: subscription.endDate
+        endDate: subscription.endDate,
+        isExpired: flags.isExpired,
+        isBlocked: flags.isBlocked,
+        isAccountBlocked: flags.isAccountBlocked,
+        daysRemaining: flags.daysRemaining,
+        isExpiringSoon: flags.isExpiringSoon,
+        expiredMessage
       }
     });
   } catch (error) {
@@ -105,10 +381,96 @@ exports.getMySubscription = async (req, res) => {
 };
 
 /**
- * POST /api/payment/subscription/subscribe
- * Subscribe / upgrade to a specific plan
+ * GET /api/payment/subscription/entitlements
+ * Returns authoritative quotas, usage, and feature flags for the authenticated user
  */
-exports.subscribePlan = async (req, res) => {
+const getMyEntitlements = async (req, res) => {
+  try {
+    const { userObjectID, userID, emailId } = getAuthUser(req);
+    const query = buildUserQuery({ userObjectID, userID, emailId });
+    if (!query) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
+    }
+
+    let subscription = await UserSubscription.findOne(query);
+    if (subscription) {
+      subscription = await syncSubscriptionExpiry(subscription);
+    }
+    const subPlain = subscription?.toObject ? subscription.toObject() : subscription;
+    const planDoc =
+      (await Plan.findOne({ planId: subPlain?.planId || 'free' }).lean()) ||
+      DEFAULT_PLANS.find((p) => p.planId === (subPlain?.planId || 'free'));
+
+    const flags = computeSubscriptionFlags(subPlain, null);
+    const isBlockedAccess = flags.isExpired || ['canceled', 'past_due'].includes(subPlain?.status);
+
+    const bookConds = [];
+    if (userObjectID) bookConds.push({ userObjectID });
+    if (userID) bookConds.push({ userID });
+    if (emailId) bookConds.push({ userEmail: emailId });
+
+    const activeFlipbooksCount = bookConds.length
+      ? await Flipbook.countDocuments({
+          $or: bookConds,
+          isDeleted: { $ne: true }
+        }).catch(() => 0)
+      : 0;
+
+    const maxStorage = isBlockedAccess
+      ? 0
+      : Number(
+          (subPlain?.storageQuota?.maxStorage || planDoc?.storage?.maxStorage || 100 * 1024 * 1024) +
+            (subPlain?.storageQuota?.bonusStorage || 0)
+        );
+    const limits =
+      subPlain?.limitsSnapshot && Object.keys(subPlain.limitsSnapshot).length > 0
+        ? subPlain.limitsSnapshot
+        : planDoc?.limits || {};
+    const features =
+      subPlain?.featuresSnapshot && Object.keys(subPlain.featuresSnapshot).length > 0
+        ? subPlain.featuresSnapshot
+        : planDoc?.features || {};
+
+    res.status(200).json({
+      success: true,
+      entitlements: {
+        planId: subPlain?.planId || 'free',
+        planName: subPlain?.planName || planDoc?.name || 'Bronze',
+        tier: subPlain?.tier || planDoc?.tier || 1,
+        status: subPlain?.status || 'active',
+        billingCycle: subPlain?.billingCycle || 'free',
+        isExpired: flags.isExpired,
+        isBlocked: flags.isBlocked,
+        daysRemaining: flags.daysRemaining,
+        isExpiringSoon: flags.isExpiringSoon,
+        maxStorage,
+        bonusStorage: subPlain?.storageQuota?.bonusStorage || 0,
+        formattedStorage: isBlockedAccess
+          ? '0 MB (Expired)'
+          : subPlain?.storageQuota?.formattedStorage || planDoc?.storage?.formattedStorage || '100 MB',
+        isUnlimitedStorage: !isBlockedAccess && Boolean(subPlain?.storageQuota?.isUnlimited || planDoc?.storage?.isUnlimited),
+        usage: {
+          flipbooksCreated: activeFlipbooksCount,
+          maxFlipbooks: isBlockedAccess ? 0 : (limits.maxFlipbooks ?? 1),
+          canCreateFlipbook:
+            !isBlockedAccess &&
+            (Number(limits.maxFlipbooks) === -1 || activeFlipbooksCount < Number(limits.maxFlipbooks || 1))
+        },
+        limits,
+        features
+      }
+    });
+  } catch (error) {
+    console.error('[Subscription Controller] Error fetching entitlements:', error);
+    res.status(500).json({ success: false, message: 'Failed to load entitlements' });
+  }
+};
+
+/**
+ * POST /api/payment/subscription/subscribe
+ * Subscribe / downgrade to Free plan (paid upgrades use checkout/create-order -> verify)
+ */
+const subscribePlan = async (req, res) => {
   try {
     const { userObjectID, userID, emailId } = getAuthUser(req);
     const { planId, billingCycle } = req.body;
@@ -121,58 +483,40 @@ exports.subscribePlan = async (req, res) => {
       return res.status(400).json({ success: false, message: 'planId is required' });
     }
 
-    const plan = await Plan.findOne({ planId: planId.toLowerCase() });
+    const plan = await Plan.findOne({ planId: planId.toLowerCase(), isActive: true });
     if (!plan) {
       return res.status(404).json({ success: false, message: `Plan '${planId}' not found` });
     }
 
-    const conds = [];
-    if (userObjectID) conds.push({ userObjectID });
-    if (userID) conds.push({ userID });
-    if (emailId) conds.push({ emailId });
-    const query = conds.length === 1 ? conds[0] : { $or: conds };
-
-    // Calculate expiration based on billingCycle
-    const cycle = billingCycle || plan.billingCycle || 'monthly';
-    let endDate = null;
-    const now = new Date();
-    if (cycle === 'monthly') {
-      endDate = new Date(now.setMonth(now.getMonth() + 1));
-    } else if (cycle === 'yearly') {
-      endDate = new Date(now.setFullYear(now.getFullYear() + 1));
+    if (Number(plan.price) > 0) {
+      return res.status(400).json({
+        success: false,
+        code: 'PAYMENT_REQUIRED',
+        message: 'Paid plans must be purchased via /api/payment/checkout/create-order'
+      });
     }
 
-    const updateDoc = {
-      $set: {
-        planId: plan.planId,
-        planRef: plan._id,
-        planName: plan.name,
-        'storageQuota.maxStorage': plan.storage.maxStorage,
-        'storageQuota.formattedStorage': plan.storage.formattedStorage,
-        status: 'active',
-        billingCycle: cycle,
-        startDate: new Date(),
-        endDate
-      }
-    };
-
-    const insertDoc = {};
-    if (userObjectID) insertDoc.userObjectID = userObjectID;
-    if (userID) insertDoc.userID = userID;
-    if (emailId) insertDoc.emailId = emailId;
-    if (Object.keys(insertDoc).length > 0) {
-      updateDoc.$setOnInsert = insertDoc;
-    }
-
-    const subscription = await UserSubscription.findOneAndUpdate(
-      query,
-      updateDoc,
-      { returnDocument: 'after', upsert: true }
-    );
+    const subscription = await activateSubscriptionForUser({
+      userObjectID,
+      userID,
+      emailId,
+      plan,
+      billingCycle,
+      gatewayInfo: {
+        provider: 'free',
+        customerId: null,
+        subscriptionId: null
+      },
+      actorRole: 'user',
+      actorEmail: emailId,
+      eventType: 'FREE_ACTIVATED',
+      reason: 'Switched to Bronze Free plan',
+      ipAddress: req.headers['x-real-ip'] || req.ip
+    });
 
     res.status(200).json({
       success: true,
-      message: `Successfully subscribed to ${plan.name}`,
+      message: `Successfully activated ${plan.name} plan`,
       subscription
     });
   } catch (error) {
@@ -182,4 +526,238 @@ exports.subscribePlan = async (req, res) => {
       message: 'Failed to update subscription'
     });
   }
+};
+
+/**
+ * POST /api/payment/subscription/toggle-auto-renew
+ * Persists auto-renewal toggle in MongoDB + records audit event
+ */
+const toggleAutoRenew = async (req, res) => {
+  try {
+    const { userObjectID, userID, emailId } = getAuthUser(req);
+    const query = buildUserQuery({ userObjectID, userID, emailId });
+    if (!query) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
+    }
+
+    const currentSub = await UserSubscription.findOne(query);
+    if (!currentSub) {
+      return res.status(404).json({ success: false, message: 'Subscription not found' });
+    }
+
+    const nextValue =
+      typeof req.body?.autoRenew === 'boolean' ? req.body.autoRenew : !currentSub.autoRenew;
+
+    currentSub.autoRenew = nextValue;
+    if (nextValue) {
+      currentSub.cancelAtPeriodEnd = false;
+    }
+    await currentSub.save();
+
+    await SubscriptionEvent.create({
+      ...(currentSub.userObjectID ? { userObjectID: currentSub.userObjectID } : {}),
+      ...(currentSub.userID ? { userID: currentSub.userID } : {}),
+      ...(currentSub.emailId ? { emailId: currentSub.emailId } : {}),
+      subscriptionRef: currentSub._id,
+      eventType: 'AUTO_RENEW_TOGGLED',
+      actorRole: 'user',
+      actorEmail: emailId,
+      fromPlanId: currentSub.planId,
+      toPlanId: currentSub.planId,
+      billingCycle: currentSub.billingCycle,
+      reason: nextValue ? 'Auto-renewal enabled by user' : 'Auto-renewal disabled by user',
+      ipAddress: req.headers['x-real-ip'] || req.ip
+    }).catch(() => {});
+
+    return res.status(200).json({
+      success: true,
+      autoRenew: currentSub.autoRenew,
+      subscription: currentSub,
+      message: nextValue ? 'Auto-renewal enabled' : 'Auto-renewal disabled'
+    });
+  } catch (error) {
+    console.error('[Subscription Controller] toggleAutoRenew error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to toggle auto-renewal' });
+  }
+};
+
+/**
+ * POST /api/payment/subscription/cancel
+ * Cancels paid renewal at period end (or immediately if downgradeToFree=true)
+ */
+const cancelSubscription = async (req, res) => {
+  try {
+    const { userObjectID, userID, emailId } = getAuthUser(req);
+    const query = buildUserQuery({ userObjectID, userID, emailId });
+    if (!query) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
+    }
+
+    const currentSub = await UserSubscription.findOne(query);
+    if (!currentSub) {
+      return res.status(404).json({ success: false, message: 'No active subscription found' });
+    }
+
+    const { immediateDowngrade = false, reason = 'User requested cancellation' } = req.body || {};
+
+    if (immediateDowngrade) {
+      const freePlan =
+        (await Plan.findOne({ planId: 'free' })) ||
+        DEFAULT_PLANS.find((p) => p.planId === 'free');
+
+      const downgraded = await activateSubscriptionForUser({
+        userObjectID,
+        userID,
+        emailId,
+        plan: freePlan,
+        billingCycle: 'free',
+        gatewayInfo: { provider: 'free', customerId: null, subscriptionId: null },
+        actorRole: 'user',
+        actorEmail: emailId,
+        eventType: 'CANCELED',
+        reason,
+        ipAddress: req.headers['x-real-ip'] || req.ip
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: 'Subscription downgraded to Bronze (Free) immediately.',
+        subscription: downgraded
+      });
+    }
+
+    currentSub.autoRenew = false;
+    currentSub.cancelAtPeriodEnd = true;
+    currentSub.canceledAt = new Date();
+    currentSub.cancelReason = reason;
+    await currentSub.save();
+
+    await SubscriptionEvent.create({
+      ...(currentSub.userObjectID ? { userObjectID: currentSub.userObjectID } : {}),
+      ...(currentSub.userID ? { userID: currentSub.userID } : {}),
+      ...(currentSub.emailId ? { emailId: currentSub.emailId } : {}),
+      subscriptionRef: currentSub._id,
+      eventType: 'CANCELED',
+      actorRole: 'user',
+      actorEmail: emailId,
+      fromPlanId: currentSub.planId,
+      toPlanId: currentSub.planId,
+      billingCycle: currentSub.billingCycle,
+      reason,
+      ipAddress: req.headers['x-real-ip'] || req.ip
+    }).catch(() => {});
+
+    await clearSubscriptionGuardCache({
+      userObjectID: currentSub.userObjectID,
+      userID: currentSub.userID,
+      emailId: currentSub.emailId
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Subscription scheduled to cancel at the end of your current billing period.',
+      subscription: currentSub
+    });
+  } catch (error) {
+    console.error('[Subscription Controller] cancelSubscription error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to cancel subscription' });
+  }
+};
+
+/**
+ * GET /api/payment/subscription/guard-check
+ * Fast authorization + plan expiration + account block status check used by API Gateway
+ * before forwarding protected mutations/editor requests.
+ */
+const getGuardStatus = async (req, res) => {
+  try {
+    const { userObjectID, userID, emailId } = getAuthUser(req);
+    const query = buildUserQuery({ userObjectID, userID, emailId });
+
+    if (!query) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
+    }
+
+    const userConds = [];
+    if (userObjectID) userConds.push({ _id: userObjectID });
+    if (userID) userConds.push({ userID });
+    if (emailId) userConds.push({ emailId });
+
+    const [dbUser, rawSub] = await Promise.all([
+      userConds.length
+        ? User.findOne(userConds.length === 1 ? userConds[0] : { $or: userConds })
+            .select('_id status isActive planId plan subscriptionStatus')
+            .lean()
+        : null,
+      UserSubscription.findOne(query)
+    ]);
+
+    const subscription = rawSub ? await syncSubscriptionExpiry(rawSub) : null;
+    const flags = computeSubscriptionFlags(subscription, dbUser);
+
+    const guardPayload = {
+      allowed: !flags.isBlocked,
+      isAccountBlocked: flags.isAccountBlocked,
+      isExpired: flags.isExpired,
+      isBlocked: flags.isBlocked,
+      planId: subscription?.planId || dbUser?.planId || 'free',
+      planName: subscription?.planName || dbUser?.plan || 'Bronze',
+      status: subscription?.status || dbUser?.subscriptionStatus || 'active',
+      endDate: subscription?.endDate || null,
+      daysRemaining: flags.daysRemaining,
+      code: flags.isAccountBlocked
+        ? 'ACCOUNT_BLOCKED'
+        : flags.isExpired
+        ? 'PLAN_EXPIRED'
+        : flags.isBlocked
+        ? 'SUBSCRIPTION_BLOCKED'
+        : null,
+      message: flags.isAccountBlocked
+        ? 'Your account has been suspended or blocked. Please contact support.'
+        : flags.isExpired
+        ? `Your ${subscription?.planName || 'paid'} plan has expired. Please renew or switch to Bronze (Free) to continue editing and publishing.`
+        : flags.isBlocked
+        ? `Your ${subscription?.planName || 'subscription'} is currently inactive (${subscription?.status}). Please renew your plan.`
+        : null
+    };
+
+    return res.status(200).json({ success: true, guard: guardPayload });
+  } catch (error) {
+    console.error('[Subscription Controller] getGuardStatus error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to inspect subscription status' });
+  }
+};
+
+/**
+ * POST /api/payment/subscription/sweep-expired
+ * Admin endpoint to immediately transition all overdue subscriptions to 'expired'
+ */
+const sweepExpiredSubscriptions = async (req, res) => {
+  try {
+    const expiredCount = await expireOverdueSubscriptions();
+    return res.status(200).json({
+      success: true,
+      expiredCount,
+      message: `Processed expiration sweep (${expiredCount} overdue subscription(s) marked expired)`
+    });
+  } catch (error) {
+    console.error('[Subscription Controller] sweepExpiredSubscriptions error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to sweep expired subscriptions' });
+  }
+};
+
+module.exports = {
+  getAuthUser,
+  normalizeBillingCycle,
+  buildUserQuery,
+  syncUserPlanSummary,
+  clearSubscriptionGuardCache,
+  activateSubscriptionForUser,
+  getMySubscription,
+  getMyEntitlements,
+  getGuardStatus,
+  sweepExpiredSubscriptions,
+  subscribePlan,
+  toggleAutoRenew,
+  cancelSubscription
 };

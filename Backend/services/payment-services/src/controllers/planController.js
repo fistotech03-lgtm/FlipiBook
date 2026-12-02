@@ -1,24 +1,64 @@
 const Plan = require('../models/plan');
-const { DEFAULT_PLANS } = require('../config/defaultPlans');
+const {
+  CURRENT_PLAN_SCHEMA_VERSION,
+  DEFAULT_PLANS,
+  buildComparisonSectionsFromPlans
+} = require('../config/defaultPlans');
+
+const LEGACY_PLAN_IDS = ['starter', 'enterprise'];
+
+/**
+ * Ensures MongoDB has up-to-date v2 INR plans seeded (Bronze, Silver, Gold, Diamond)
+ * and cleans up deprecated placeholder plans ('starter', 'enterprise').
+ */
+const syncDefaultPlans = async (force = false) => {
+  const existingPlans = await Plan.find({}).sort({ sortOrder: 1, tier: 1 });
+  const expectedIds = DEFAULT_PLANS.map((p) => p.planId);
+
+  const needsSync =
+    force ||
+    existingPlans.length === 0 ||
+    existingPlans.some((p) => LEGACY_PLAN_IDS.includes(p.planId)) ||
+    expectedIds.some((id) => {
+      const match = existingPlans.find((p) => p.planId === id);
+      return !match || (match.schemaVersion || 1) < CURRENT_PLAN_SCHEMA_VERSION;
+    });
+
+  if (needsSync) {
+    await Plan.deleteMany({ planId: { $in: LEGACY_PLAN_IDS } });
+    for (const planData of DEFAULT_PLANS) {
+      await Plan.findOneAndUpdate(
+        { planId: planData.planId },
+        { $set: planData },
+        { upsert: true, returnDocument: 'after' }
+      );
+    }
+  }
+
+  return Plan.find({ isActive: true }).sort({ sortOrder: 1, tier: 1 });
+};
 
 /**
  * GET /api/payment/plans
- * List all available plans
+ * List all available plans + structured comparison matrix from database
  */
 exports.getPlans = async (req, res) => {
   try {
-    let plans = await Plan.find({ isActive: true }).sort({ sortOrder: 1, tier: 1 });
-
-    // Auto-seed if database has no plans yet
-    if (!plans || plans.length === 0) {
-      await Plan.insertMany(DEFAULT_PLANS);
-      plans = await Plan.find({ isActive: true }).sort({ sortOrder: 1, tier: 1 });
-    }
+    const plans = await syncDefaultPlans(false);
+    const comparisonSections = buildComparisonSectionsFromPlans(plans);
+    const maxAnnualSavings = plans.reduce(
+      (max, p) => Math.max(max, Number(p?.pricing?.annualSavings || 0)),
+      0
+    );
 
     res.status(200).json({
       success: true,
       count: plans.length,
-      plans
+      currency: 'INR',
+      currencySymbol: '₹',
+      maxAnnualSavings,
+      plans,
+      comparisonSections
     });
   } catch (error) {
     console.error('[Plan Controller] Error fetching plans:', error);
@@ -35,8 +75,9 @@ exports.getPlans = async (req, res) => {
  */
 exports.getPlanById = async (req, res) => {
   try {
+    await syncDefaultPlans(false);
     const { planId } = req.params;
-    const plan = await Plan.findOne({ planId: planId.toLowerCase() });
+    const plan = await Plan.findOne({ planId: planId.toLowerCase(), isActive: true });
 
     if (!plan) {
       return res.status(404).json({
@@ -60,23 +101,19 @@ exports.getPlanById = async (req, res) => {
 
 /**
  * POST /api/payment/plans/seed
- * Seed / reset default plans
+ * Force seed / reset default INR plans & comparison matrix
  */
 exports.seedPlans = async (req, res) => {
   try {
-    for (const planData of DEFAULT_PLANS) {
-      await Plan.findOneAndUpdate(
-        { planId: planData.planId },
-        { $set: planData },
-        { upsert: true, returnDocument: 'after' }
-      );
-    }
+    const plans = await syncDefaultPlans(true);
+    const comparisonSections = buildComparisonSectionsFromPlans(plans);
 
-    const plans = await Plan.find({}).sort({ sortOrder: 1 });
     res.status(200).json({
       success: true,
-      message: 'Default plans seeded successfully',
-      plans
+      message: 'Default INR plans seeded successfully',
+      count: plans.length,
+      plans,
+      comparisonSections
     });
   } catch (error) {
     console.error('[Plan Controller] Error seeding plans:', error);

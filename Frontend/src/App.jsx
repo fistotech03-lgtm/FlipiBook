@@ -15,6 +15,7 @@ import { AuthModal } from "./components/Login";
 import ProtectedRoute from "./components/ProtectedRoute";
 import MainLayout from "./Layouts/MainLayout";
 import LaunchLockGate from "./features/comingSoon/LaunchLockGate";
+import SubscriptionStatusGate from "./components/common/SubscriptionStatusGate";
 import ScrollToTop from "./components/ScrollToTop";
 import SEOManager from "./components/common/SEOManager";
 import { DocumentUploadProvider } from "./context/DocumentUploadContext";
@@ -111,6 +112,7 @@ export default function App() {
                 <SEOManager />
                 <ScrollToTop />
                 <AuthModal />
+                <SubscriptionStatusGate />
                 <LaunchLockGate>
                 <Routes>
               {/* Direct visits to auth URLs automatically open the Auth Modal over home */}

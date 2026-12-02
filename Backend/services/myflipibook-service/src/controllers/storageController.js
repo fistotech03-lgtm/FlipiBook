@@ -2,6 +2,9 @@ const mongoose = require('mongoose');
 const PageEditorSettings = require('../../../../shared/models/PageEditorSettings');
 const User = require('../../../../shared/models/User');
 const Flipbook = require('../../../../shared/models/Flipbook');
+const UserSubscription = require('../../../../shared/models/UserSubscription');
+const Plan = require('../../../../shared/models/Plan');
+const { syncSubscriptionExpiry, computeSubscriptionFlags } = require('../../../../shared/utils/subscriptionState');
 const { calculateUserStorage } = require('../utils/storageHelper');
 const { getAuthUser, resolveAuthUser, getFlipbookUserQuery } = require('../utils/userHelper');
 
@@ -69,6 +72,35 @@ exports.getStorageSettings = async (req, res) => {
       objectId
     );
 
+    // Resolve live storage quota from UserSubscription (Bronze 100MB / Silver 5GB / Gold 25GB / Diamond 1TB)
+    const subConds = [];
+    if (objectId) subConds.push({ userObjectID: objectId });
+    if (customUserId) subConds.push({ userID: customUserId });
+    if (emailId) subConds.push({ emailId });
+
+    let activeSub = subConds.length > 0
+      ? await UserSubscription.findOne(subConds.length === 1 ? subConds[0] : { $or: subConds }).catch(() => null)
+      : null;
+
+    if (activeSub) {
+      activeSub = await syncSubscriptionExpiry(activeSub);
+    }
+
+    const flags = computeSubscriptionFlags(activeSub, null);
+    const isBlockedPlan = flags.isExpired || ['canceled', 'past_due'].includes(activeSub?.status);
+
+    let maxStorage = 100 * 1024 * 1024;
+    if (isBlockedPlan) {
+      maxStorage = 0;
+    } else if (activeSub?.storageQuota?.maxStorage) {
+      maxStorage = Number(activeSub.storageQuota.maxStorage) + Number(activeSub.storageQuota.bonusStorage || 0);
+    } else if (activeSub?.planId) {
+      const planDoc = await Plan.findOne({ planId: activeSub.planId }).lean().catch(() => null);
+      if (planDoc?.storage?.maxStorage) {
+        maxStorage = Number(planDoc.storage.maxStorage);
+      }
+    }
+
     res.status(200).json({
       success: true,
       _id: settings?._id,
@@ -80,7 +112,16 @@ exports.getStorageSettings = async (req, res) => {
       },
       isAutoSaveEnabled: settings?.editorSettings?.isAutoSaveEnabled ?? false,
       usedStorage,
-      maxStorage: 300 * 1024 * 1024
+      maxStorage,
+      planId: activeSub?.planId || 'free',
+      planName: activeSub?.planName || 'Bronze',
+      subscriptionStatus: activeSub?.status || 'active',
+      isExpired: flags.isExpired,
+      isBlocked: flags.isBlocked,
+      endDate: activeSub?.endDate || null,
+      formattedMaxStorage: isBlockedPlan
+        ? '0 MB (Expired)'
+        : activeSub?.storageQuota?.formattedStorage || '100 MB'
     });
   } catch (err) {
     console.error('[Storage Controller] Error fetching settings:', err);

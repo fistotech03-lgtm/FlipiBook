@@ -16,12 +16,12 @@ const faqItems = [
     a: 'Absolutely. You can upgrade, downgrade, or switch billing cycles anytime from your account settings. Prorated adjustments are applied automatically.'
   },
   {
-    q: 'Do you support custom domains and white-labeling?',
-    a: 'Yes! Silver and Gold plans allow you to remove FlipiBook branding, add your own custom domain, and upload custom logos and viewer colors.'
+    q: 'Do you support branding customization and watermark removal?',
+    a: 'Yes! Silver, Gold, and Diamond plans let you upload custom logos and in-page branding watermarks, while Gold and Diamond allow removing the FlipiBook layout watermark for full white-label presentation.'
   },
   {
     q: 'What payment methods do you accept?',
-    a: 'We accept all major credit and debit cards (Visa, MasterCard, American Express), PayPal, and direct corporate wire invoices for Gold annual plans.'
+    a: 'We accept UPI, major credit and debit cards (Visa, MasterCard, RuPay, American Express), NetBanking, and wallets securely via Razorpay, along with annual billing invoices.'
   },
   {
     q: 'Is there a discount for annual billing?',

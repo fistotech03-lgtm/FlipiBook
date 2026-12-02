@@ -785,18 +785,20 @@ export const useInteractEngine = ({
 
               // Prevent jumping by resetting start points to current mouse pos
               dragState.startPointLocal = getLocalPoint(dragState.svgElement, dragState.element.parentNode, event.clientX, event.clientY);
+              const currentRootPt = getLocalPoint(dragState.svgElement, dragState.svgElement, event.clientX, event.clientY);
+              if (currentRootPt) {
+                dragState.rootStartFixed = currentRootPt;
+              }
               if (dragState.multiDragItems) {
                 for (const item of dragState.multiDragItems) {
                   item.startPointLocal = getLocalPoint(dragState.svgElement, item.element.parentNode, event.clientX, event.clientY);
                   item.element.setAttribute('data-dragging', 'true');
-                  item.element.style.willChange = 'transform';
                   if (!item.element._dragLocalBBox) {
                     item.element._dragLocalBBox = getVisualBBox(item.element);
                   }
                 }
               } else {
                 dragState.element.setAttribute('data-dragging', 'true');
-                dragState.element.style.willChange = 'transform';
                 if (!dragState.element._dragLocalBBox) {
                   dragState.element._dragLocalBBox = getVisualBBox(dragState.element);
                 }

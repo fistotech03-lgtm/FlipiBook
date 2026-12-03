@@ -642,6 +642,7 @@ const MobileLayout8 = (props) => {
                         props.currentBook?.meta?.isPublished
                     )}
                     currentBook={props.currentBook}
+                    activeLayout={activeLayout}
                     isMobile={true}
                     isLandscape={isLandscape}
                 />
@@ -1124,6 +1125,7 @@ const MobileLayout8 = (props) => {
                             props.currentBook?.meta?.isPublished
                         )}
                         currentBook={props.currentBook}
+                        activeLayout={activeLayout}
                         isMobile={true}
                         isLandscape={isLandscape}
                     />

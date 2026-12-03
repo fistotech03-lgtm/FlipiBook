@@ -21,7 +21,6 @@ import {
   getManagementStaffUsers,
   createManagementStaffUser,
   updateManagementStaffUser,
-  updateManagementStaffPassword,
   deleteManagementStaffUser
 } from '../../../services/adminApi';
 
@@ -57,8 +56,6 @@ export default function AdminUserPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingUser, setEditingUser] = useState(null); // null = Add mode, object = Edit mode
   const [sortAsc, setSortAsc] = useState(true);
-  const [editingUserId, setEditingUserId] = useState(null);
-  const [inlinePasswordVal, setInlinePasswordVal] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [isDesignationOpen, setIsDesignationOpen] = useState(false);
   const [visiblePasswords, setVisiblePasswords] = useState({});
@@ -68,33 +65,6 @@ export default function AdminUserPage() {
       ...prev,
       [userId]: !prev[userId]
     }));
-  };
-
-  const handleSaveInlinePassword = async (userId) => {
-    if (!inlinePasswordVal.trim()) {
-      setEditingUserId(null);
-      return;
-    }
-    const pass = inlinePasswordVal.trim();
-    const validationErr = validatePassword(pass);
-    if (validationErr) {
-      showToast(validationErr, 'error');
-      return;
-    }
-    const updated = users.map((u) =>
-      u.userId === userId ? { ...u, password: pass } : u
-    );
-    setUsers(updated);
-
-    try {
-      await updateManagementStaffPassword(userId, pass);
-      showToast('Password updated successfully', 'success');
-    } catch (err) {
-      console.error('Inline password update backend error:', err);
-      showToast('Failed to update password on server', 'error');
-    }
-    setEditingUserId(null);
-    setInlinePasswordVal('');
   };
 
   // Fetch from MongoDB backend on mount
@@ -137,7 +107,6 @@ export default function AdminUserPage() {
               password: pwd || '',
               designation: resolvedDesignation,
               roleId: u.roleId || '',
-              teamHead: Boolean(u.teamHead),
               createdDate: u.createddate
                 ? new Date(u.createddate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
                 : (u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Nov 23, 2026'),
@@ -522,7 +491,10 @@ export default function AdminUserPage() {
                   {/* Password Column */}
                   <td className="py-[0.55vw] px-[1vw] text-[#4b5563] whitespace-nowrap font-mono text-[0.75vw]">
                     <div className="flex items-center gap-[0.5vw]">
-                      <span>
+                      <span
+                        className="inline-block w-[16ch] truncate"
+                        title={visiblePasswords[u.userId] ? (u.password || '') : undefined}
+                      >
                         {visiblePasswords[u.userId]
                           ? (u.password || '')
                           : (u.password ? '•'.repeat(Math.min(Math.max(u.password.length, 8), 12)) : '')}
@@ -531,7 +503,7 @@ export default function AdminUserPage() {
                         <button
                           type="button"
                           onClick={() => togglePasswordVisibility(u.userId)}
-                          className="text-gray-400 hover:text-gray-600 transition cursor-pointer p-[0.15vw] rounded hover:bg-gray-100"
+                          className="shrink-0 text-gray-400 hover:text-gray-600 transition cursor-pointer p-[0.15vw] rounded hover:bg-gray-100"
                           title={visiblePasswords[u.userId] ? 'Hide password' : 'Show password'}
                         >
                           {visiblePasswords[u.userId] ? (

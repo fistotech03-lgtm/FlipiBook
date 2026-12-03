@@ -45,10 +45,6 @@ const adminUserSchema = new mongoose.Schema(
       ref: 'AdminRole',
       default: 'R_ID01'
     },
-    teamHead: {
-      type: Boolean,
-      default: false
-    },
     permissions: {
       type: Array,
       default: []

@@ -72,7 +72,7 @@ export default function CreatePostModal({ isOpen, onClose, onSubmit, targetModul
   return (
     <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-[2px] animate-in fade-in duration-150">
       <div 
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden border border-stone-200"
+        className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden border border-stone-200"
         role="dialog"
       >
         {/* Header */}
@@ -110,7 +110,7 @@ export default function CreatePostModal({ isOpen, onClose, onSubmit, targetModul
               <button
                 type="button"
                 onClick={() => setPostType('suggestion')}
-                className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
+                className={`p-3 rounded-lg border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
                   postType === 'suggestion'
                     ? 'bg-amber-50/70 border-amber-400 ring-1 ring-amber-300'
                     : 'bg-white border-stone-300 hover:bg-stone-50'
@@ -138,7 +138,7 @@ export default function CreatePostModal({ isOpen, onClose, onSubmit, targetModul
               <button
                 type="button"
                 onClick={() => setPostType('question')}
-                className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
+                className={`p-3 rounded-lg border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
                   postType === 'question'
                     ? 'bg-amber-50/70 border-amber-400 ring-1 ring-amber-300'
                     : 'bg-white border-stone-300 hover:bg-stone-50'
@@ -177,7 +177,7 @@ export default function CreatePostModal({ isOpen, onClose, onSubmit, targetModul
                 label: m.name
               }))}
               placeholder="Select feature..."
-              buttonClassName="py-2.5 px-3.5 text-xs rounded-xl border-stone-300"
+              buttonClassName="py-2.5 px-3.5 text-xs rounded-lg border-stone-300"
             />
           </div>
 
@@ -194,7 +194,7 @@ export default function CreatePostModal({ isOpen, onClose, onSubmit, targetModul
                 if (error) setError('');
               }}
               placeholder=""
-              className="w-full px-3.5 py-2.5 text-xs border border-stone-300 rounded-xl focus:outline-none focus:border-[#ec5137] transition-all text-stone-900 font-normal"
+              className="w-full px-3.5 py-2.5 text-xs border border-stone-300 rounded-lg focus:outline-none focus:border-[#ec5137] transition-all text-stone-900 font-normal"
             />
             {error && (
               <div className="flex items-center gap-1.5 text-[11px] text-red-500 mt-1.5">
@@ -214,7 +214,7 @@ export default function CreatePostModal({ isOpen, onClose, onSubmit, targetModul
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder=""
-              className="w-full p-3.5 text-xs border border-stone-300 rounded-xl focus:outline-none focus:border-[#ec5137] transition-all resize-none text-stone-900 font-normal"
+              className="w-full p-3.5 text-xs border border-stone-300 rounded-lg focus:outline-none focus:border-[#ec5137] transition-all resize-none text-stone-900 font-normal"
             />
           </div>
 
@@ -229,14 +229,14 @@ export default function CreatePostModal({ isOpen, onClose, onSubmit, targetModul
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2 text-xs font-semibold text-stone-700 bg-white hover:bg-stone-50 border border-stone-200 rounded-xl transition-colors cursor-pointer shadow-2xs"
+              className="px-5 py-2 text-xs font-semibold text-stone-700 bg-white hover:bg-stone-50 border border-stone-200 rounded-lg transition-colors cursor-pointer shadow-2xs"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-5 py-2 text-xs font-semibold text-white bg-[#ec5137] hover:bg-[#d9442b] rounded-xl transition-all shadow-xs cursor-pointer disabled:opacity-50"
+              className="px-5 py-2 text-xs font-semibold text-white bg-[#ec5137] hover:bg-[#d9442b] rounded-lg transition-all shadow-xs cursor-pointer disabled:opacity-50"
             >
               {isSubmitting ? 'Creating...' : 'Create Post'}
             </button>

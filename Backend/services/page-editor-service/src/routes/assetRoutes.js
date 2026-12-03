@@ -1,17 +1,17 @@
 const express = require('express');
 const router = express.Router();
 const assetController = require('../controllers/assetController');
-const { optionalAuth } = require('../middlewares/authMiddleware');
+const { authenticateUser } = require('../middlewares/authMiddleware');
 const { uploadAsset, upload3DModel } = require('../middlewares/uploadMiddleware');
 
-// Asset operations support both JWT authentication and email-based fallback (parsed from body by multer or query)
-router.post('/upload-asset', uploadAsset.single('file'), optionalAuth, assetController.uploadAsset);
-router.post('/upload-3d-model', upload3DModel.single('model'), optionalAuth, assetController.upload3DModel);
-router.post('/delete-asset', optionalAuth, assetController.deleteAsset);
-router.delete('/delete-asset', optionalAuth, assetController.deleteAsset);
-router.get('/get-gallery-assets', optionalAuth, assetController.getGalleryAssets);
-router.post('/rename-gallery-asset', optionalAuth, assetController.renameGalleryAsset);
-router.post('/delete-gallery-asset', optionalAuth, assetController.deleteGalleryAsset);
-router.post('/use-gallery-asset', optionalAuth, assetController.useGalleryAsset);
+// Page Editor asset management routes (strictly authenticated)
+router.post('/upload-asset', authenticateUser, uploadAsset.single('file'), assetController.uploadAsset);
+router.post('/upload-3d-model', authenticateUser, upload3DModel.single('model'), assetController.upload3DModel);
+router.post('/delete-asset', authenticateUser, assetController.deleteAsset);
+router.delete('/delete-asset', authenticateUser, assetController.deleteAsset);
+router.get('/get-gallery-assets', authenticateUser, assetController.getGalleryAssets);
+router.post('/rename-gallery-asset', authenticateUser, assetController.renameGalleryAsset);
+router.post('/delete-gallery-asset', authenticateUser, assetController.deleteGalleryAsset);
+router.post('/use-gallery-asset', authenticateUser, assetController.useGalleryAsset);
 
 module.exports = router;

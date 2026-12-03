@@ -7,7 +7,7 @@ const ExportModal = React.lazy(() => import('../components/ExportModal'));
 const PublishModal = React.lazy(() => import('../components/PublishModal'));
 import axios from 'axios';
 import { getFromDB, saveToDB } from '../utils/storage/dbUtils';
-import { useAuth, useActiveBook, useUIModals } from '../store/hooks';
+import { useAuth, useActiveBook, useUIModals, useEntitlements } from '../store/hooks';
 import { queryClient } from '../queryClient';
 
 const STATE_KEY = 'threed_editor_state';
@@ -48,7 +48,8 @@ const EditorLayout = () => {
     );
   }
 
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+  const entitlements = useEntitlements();
   const {
     currentBook,
     setCurrentBook,
@@ -210,6 +211,18 @@ const EditorLayout = () => {
     if (isBookPublished) {
       setModalOpen('isUnpublishWarningOpen', true);
     } else {
+      if (!entitlements.canUse('publishingSupport')) {
+        window.dispatchEvent(
+          new CustomEvent('entitlement-upgrade-prompt', {
+            detail: {
+              featureLabel: 'Flipbook publishing',
+              requiredPlan: 'Silver',
+              message: `Flipbook publishing is included on the Silver plan and above (current plan: ${entitlements.planName || 'Bronze'}).`,
+            },
+          })
+        );
+        return;
+      }
       setModalOpen('isPublishModalOpen', true);
     }
   };
@@ -426,6 +439,16 @@ const EditorLayout = () => {
     isExportModalOpen,
     setExportContext
   }), [isAutoSaveEnabled, isSaving, hasUnsavedChanges, canSave, threedState, currentBook, activeDevice, isExportModalOpen]);
+
+  // Fail-closed refresh gate: wait until server entitlements settle before rendering editor tools
+  if (isAuthenticated && !entitlements.isLoaded) {
+    return (
+      <div className="w-screen h-screen flex flex-col items-center justify-center bg-white font-sans">
+        <div className="w-9 h-9 rounded-full border-3 border-[#ec5137]/20 border-t-[#ec5137] animate-spin mb-3" />
+        <p className="text-sm font-medium text-gray-600">Verifying plan &amp; workspace access...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col h-screen font-sans">

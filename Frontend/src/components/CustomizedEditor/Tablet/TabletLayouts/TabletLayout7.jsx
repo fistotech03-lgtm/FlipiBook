@@ -1,68 +1,18 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { Icon } from '@iconify/react';
 import ShareModal from '../../../ShareModal';
 import TabletTableOfContentsPopup from './TabletTableOfContentsPopup';
 import TabletGalleryPopup from './TabletGalleryPopup';
 import { AnimatePresence, motion } from 'framer-motion';
 import BrandLogo from '../../common/BrandLogo';
+import PageThumbnail from '../../common/PageThumbnail';
+import useTabletThumbnailSize from './useTabletThumbnailSize';
 
 const getLayoutColor = (id, defaultColor) => `var(--${id}, ${defaultColor})`;
 
 const getLayoutColorAlpha = (id, defaultRgb, alpha) => {
     return `rgba(var(--${id}-rgb, ${defaultRgb}), ${alpha})`;
 };
-
-const PageThumbnail = React.memo(({ html, index, scale = 0.15 }) => {
-    const cleanHtml = (html || '')
-        .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-        .replace(/<video\b[^<]*(?:(?!<\/video>)<[^<]*)*<\/video>/gi, '<div style="width:100%;height:100%;background:#f3f4f6;display:flex;align-items:center;justify-content:center;font-size:20px;color:#9ca3af">Video</div>')
-        .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '<div style="width:100%;height:100%;background:#f3f4f6;display:flex;align-items:center;justify-content:center;font-size:20px;color:#9ca3af">Frame</div>')
-        .replace(/<img\b([^>]*src=['"]https:\/\/codia-f2c\.s3\.us-west-1\.amazonaws\.com\/[^'"]*['"])([^>]*)>/gi, '<img $1 crossOrigin="anonymous" $2>');
-
-    const srcDoc = `
-        <!DOCTYPE html>
-        <html>
-            <head>
-                <meta charset="UTF-8">
-                <style>
-                    body { margin: 0; padding: 0; overflow: hidden; background: white; width: 400px; height: 566px; position: relative; }
-                    * { box-sizing: border-box; }
-                    ::-webkit-scrollbar { width: 0px; background: transparent; }
-                    img { max-width: 100%; height: auto; display: block; }
-                </style>
-            </head>
-            <body>
-                 <div style="width: 400px; height: 566px; overflow: hidden; position: relative; background: white;">
-                    ${cleanHtml}
-                 </div>
-            </body>
-        </html>
-    `;
-
-    return (
-        <div style={{ width: '100%', height: '100%', overflow: 'hidden', position: 'relative' }}>
-            <iframe
-                title={`Thumbnail ${index}`}
-                srcDoc={srcDoc}
-                style={{
-                    width: '400px',
-                    height: '566px',
-                    border: 'none',
-                    transform: `scale(${scale})`,
-                    transformOrigin: 'top left',
-                    pointerEvents: 'none',
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    background: 'white'
-                }}
-                sandbox="allow-same-origin allow-scripts"
-                scrolling="no"
-                loading="lazy"
-            />
-        </div>
-    );
-});
 
 
 const TabletLayout7 = ({ 
@@ -95,6 +45,7 @@ const TabletLayout7 = ({
     setSearchQuery,
     handleQuickSearch
 }) => {
+    const { containerRef: tabletContainerRef, pageWidth, pageHeight, isLandscapeBook, getSpreadMetrics } = useTabletThumbnailSize(children);
     const textFont = settings?.navigation?.addTextToIconsSettings?.font || settings?.addTextToIconsSettings?.font || settings?.toolbar?.textProperties?.font || 'Arial';
     const [isShareOpen, setIsShareOpen] = useState(false);
     const [showTOC, setShowTOC] = useState(false);
@@ -113,6 +64,27 @@ const TabletLayout7 = ({
     const thumbScrollRef = useRef(null);
     
     const pagesCount = pages ? (Array.isArray(pages) ? pages.length : pages) : 12;
+
+    const spreads = useMemo(() => {
+        const result = [];
+        if (pages && Array.isArray(pages) && pages.length > 0) {
+            result.push({ pages: [pages[0]], indices: [0], label: 'Page 1' });
+            for (let i = 1; i < pages.length; i += 2) {
+                const spreadIndices = [i];
+                const spreadPages = [pages[i]];
+                if (i + 1 < pages.length) {
+                    spreadIndices.push(i + 1);
+                    spreadPages.push(pages[i + 1]);
+                }
+                result.push({
+                    pages: spreadPages,
+                    indices: spreadIndices,
+                    label: spreadIndices.length === 1 ? `Page ${spreadIndices[0] + 1}` : `Page ${spreadIndices[0] + 1}-${spreadIndices[1] + 1}`
+                });
+            }
+        }
+        return result;
+    }, [pages]);
 
     useEffect(() => {
         setPageInputValue(String(currentPage + 1));
@@ -154,7 +126,7 @@ const TabletLayout7 = ({
     };
 
     return (
-        <div className="relative w-full h-full flex flex-col font-sans overflow-hidden " style={{ containerType: 'inline-size' }}>
+        <div ref={tabletContainerRef} className="relative w-full h-full flex flex-col font-sans overflow-hidden " style={{ containerType: 'inline-size' }}>
       <div id="tablet-download-portal" className="absolute inset-0 z-[60] pointer-events-none"></div>
             
             {/* Top Bar - Floating/Transparent */}
@@ -547,7 +519,9 @@ const TabletLayout7 = ({
                         style={{
                             left: '50%',
                             bottom: '8%',
-                            width: '65cqw',
+                            width: 'fit-content',
+                            minWidth: '48cqw',
+                            maxWidth: '82cqw',
                             backgroundColor: '#FFFFFF',
                             maxHeight: '45cqh',
                             boxShadow: '0 -1cqw 3cqw rgba(0,0,0,0.2)',
@@ -578,41 +552,60 @@ const TabletLayout7 = ({
                         {/* Scrollable thumbnail row */}
                         <div
                             ref={thumbScrollRef}
-                            className="flex flex-wrap gap-[1.5cqw] px-[1.5cqw] py-[2cqw] pb-[3cqw] overflow-y-auto max-h-[35cqh]"
+                            className={`flex flex-wrap gap-[1.5cqw] px-[1.5cqw] py-[2cqw] pb-[3cqw] overflow-y-auto max-h-[35cqh] ${isLandscapeBook ? 'justify-center' : 'justify-start'}`}
                             style={{ scrollbarWidth: 'none', msOverflowStyle: 'none', backgroundColor: getLayoutColor('dropdown-text', '#FFFFFF') }}
                         >
-                            {Array.from({ length: pagesCount }).map((_, idx) => {
-                                const page = pages ? (Array.isArray(pages) ? pages[idx] : null) : null;
+                            {spreads.map((spread, idx) => {
+                                const isSelected = spread.indices.includes(currentPage);
+                                const { heightCqw, singleWidthCqw, totalWidthCqw, scale } = getSpreadMetrics({
+                                    baseHeightCqw: isLandscapeBook ? 5.6 : 6.8,
+                                    maxSpreadWidthCqw: isLandscapeBook ? 20 : 12,
+                                    pagesInSpread: spread.pages.length
+                                });
                                 return (
                                     <div
                                         key={idx}
                                         data-thumb-index={idx}
-                                        onClick={() => { if(onPageClick) onPageClick(idx); if(bookRef?.current?.pageFlip) bookRef.current.pageFlip().turnToPage(idx); setShowThumbnails(false); }}
+                                        onClick={() => { if(onPageClick) onPageClick(spread.indices[0]); if(bookRef?.current?.pageFlip) bookRef.current.pageFlip().turnToPage(spread.indices[0]); setShowThumbnails(false); }}
                                         className="flex-shrink-0 flex flex-col items-center gap-[0.5cqw] cursor-pointer group"
                                     >
                                         <div
-                                            className="rounded-[0.5cqw] overflow-hidden transition-all duration-200"
+                                            className="rounded-[0.5cqw] overflow-hidden transition-all duration-200 group-hover:scale-[1.03]"
                                             style={{
-                                                width: '9cqw',
-                                                height: '6.5cqw',
-                                                border: idx === currentPage ? `0.2cqw solid ${getLayoutColor('dropdown-bg', '#555555')}` : '0.2cqw solid transparent',
-                                                boxShadow: idx === currentPage ? `0 0 0 0.2cqw ${getLayoutColor('dropdown-bg', '#555555')}` : '0 0.2cqw 0.5cqw rgba(0,0,0,0.1)',
+                                                width: `${totalWidthCqw + 0.4}cqw`,
+                                                height: `${heightCqw + 0.4}cqw`,
+                                                border: isSelected ? `0.2cqw solid ${getLayoutColor('dropdown-bg', '#555555')}` : '0.15cqw solid rgba(0,0,0,0.08)',
+                                                boxShadow: isSelected ? `0 0 0 0.15cqw ${getLayoutColor('dropdown-bg', '#555555')}` : '0 0.2cqw 0.5cqw rgba(0,0,0,0.1)',
                                                 padding: '0.2cqw',
                                                 backgroundColor: 'white'
                                             }}
                                         >
-                                            <div className="w-full h-full overflow-hidden bg-white rounded-[0.2cqw] relative flex items-center justify-center">
-                                                {page && (
-                                                    <PageThumbnail
-                                                        html={page.html || page.content || ''}
-                                                        index={idx}
-                                                        scale={0.16}
-                                                    />
-                                                )}
+                                            <div className="w-full h-full overflow-hidden bg-white rounded-[0.2cqw] relative flex items-center justify-center gap-0">
+                                                {spread.pages.map((page, pIdx) => {
+                                                    const isLeftOfSpread = pIdx === 0 && spread.pages.length > 1;
+                                                    return (
+                                                        <div
+                                                            key={`${idx}-${pIdx}`}
+                                                            className={`bg-white overflow-hidden relative flex items-center justify-center h-full ${spread.pages.length > 1 ? 'border-r border-gray-200/80 last:border-r-0' : ''}`}
+                                                            style={{ width: `${singleWidthCqw}cqw` }}
+                                                        >
+                                                            <PageThumbnail
+                                                                html={page.html || page.content || ''}
+                                                                index={spread.indices[pIdx]}
+                                                                scale={scale}
+                                                                baseWidth={pageWidth}
+                                                                baseHeight={pageHeight}
+                                                            />
+                                                            {isLeftOfSpread && (
+                                                                <div className="pointer-events-none absolute inset-y-0 right-0 w-[0.6cqw] bg-gradient-to-l from-black/[0.06] to-transparent" />
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })}
                                             </div>
                                         </div>
-                                        <span className="text-[1cqw] font-medium transition-colors" style={{ color: getLayoutColor('dropdown-bg', '#555555'), opacity: idx === currentPage ? 1 : 0.6 }}>
-                                            Page {idx + 1}
+                                        <span className="text-[1cqw] font-medium transition-colors" style={{ color: getLayoutColor('dropdown-bg', '#555555'), opacity: isSelected ? 1 : 0.6 }}>
+                                            {spread.label}
                                         </span>
                                     </div>
                                 );

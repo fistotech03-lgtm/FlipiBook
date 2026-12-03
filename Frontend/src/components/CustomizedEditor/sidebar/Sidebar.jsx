@@ -4,6 +4,7 @@ import { ArrowUpRight } from "lucide-react";
 import { Icon, addIcon } from "@iconify/react";
 import axios from "axios";
 import { useAuth } from "../../../context/AuthContext";
+import { useEntitlements } from "../../../store/hooks";
 import { useConfirm } from "../../../context/ConfirmationContext";
 import SidebarItem from "./SidebarItem";
 import FlipbookInfoModal from "../../FlipbookInfoModal";
@@ -62,7 +63,20 @@ const Sidebar = ({
   isLoading = false,
 }) => {
   const { user } = useAuth();
+  const { canUse, isLoaded: entitlementsLoaded, planName } = useEntitlements();
   const navigate = useNavigate();
+
+  const promptFeatureUpgrade = (featureLabel, requiredPlan) => {
+    window.dispatchEvent(
+      new CustomEvent('entitlement-upgrade-prompt', {
+        detail: {
+          featureLabel,
+          requiredPlan,
+          message: `${featureLabel} is included on the ${requiredPlan} plan and above (current plan: ${planName}).`,
+        },
+      })
+    );
+  };
   const { folder, v_id } = useParams();
   const confirm = useConfirm();
   const { hasUnsavedChanges, isAutoSaveEnabled } = useOutletContext() || {};
@@ -455,9 +469,16 @@ const Sidebar = ({
             <SidebarItem
               id="section-leadform"
               icon="fluent:form-multiple-24-regular"
-              label="Lead Form"
+              label={entitlementsLoaded && !canUse('leadForm') ? "Lead Form (Silver+)" : "Lead Form"}
               isActive={activeSubView === "leadform"}
-              onClick={() => setActiveSubView("leadform")}
+              onClick={() => {
+                if (!entitlementsLoaded) return;
+                if (!canUse('leadForm')) {
+                  promptFeatureUpgrade('Customizable Lead Capture Forms', 'Silver');
+                  return;
+                }
+                setActiveSubView("leadform");
+              }}
               hasDropdown={false}
             />
 

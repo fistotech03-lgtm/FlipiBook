@@ -159,17 +159,25 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
     const isLayout6 = Number(activeLayout) === 6 || activeLayout === 'Layout6';
 
     const scrollContainerRef = useRef(null);
-    const [initialHeight, setInitialHeight] = useState('auto');
+    const layout8CardRef = useRef(null);
+    const [layout8VbHeight, setLayout8VbHeight] = useState(240);
     const [tocLeft, setTocLeft] = useState(null);
 
     useEffect(() => {
-        if (scrollContainerRef.current) {
-            const height = scrollContainerRef.current.offsetHeight;
-            if (height > 0 && initialHeight === 'auto') {
-                setInitialHeight(height);
+        if (!isLayout8 || !layout8CardRef.current) return;
+        const el = layout8CardRef.current;
+        const updateHeight = () => {
+            const w = el.offsetWidth;
+            const h = el.offsetHeight;
+            if (w > 0 && h > 0) {
+                setLayout8VbHeight(Math.max(150, Math.round((h / w) * 213)));
             }
-        }
-    }, [initialHeight]);
+        };
+        updateHeight();
+        const ro = new ResizeObserver(updateHeight);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [isLayout8, filteredContent.length, addSearch]);
 
     useEffect(() => {
         if (!isLayout8) return;
@@ -273,7 +281,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                             )}
 
                             {/* TOC List with White Rounded Pills matching Screenshot 2 */}
-                            <div className="flex flex-col gap-1.5 max-h-[48vh] overflow-y-auto custom-scrollbar pr-0.5" style={{ scrollbarWidth: 'none' }}>
+                            <div className="flex flex-col gap-1.5 max-h-[26vh] overflow-y-auto custom-scrollbar pr-0.5" style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(255,255,255,0.3) transparent' }}>
                                 {filteredContent.map((heading, hIdx) => {
                                     const sectionId = heading.id || heading.title;
                                     const hasSubItems = heading.subheadings && heading.subheadings.length > 0;
@@ -343,7 +351,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                     id={isLayout8 ? "layout8-toc-panel" : undefined}
                     className={`absolute z-[45] pointer-events-auto origin-top-right`}
                     style={{
-                        top: addTextBelowIcons ? '0.7vh' : '1.2vh',
+                        top: addTextBelowIcons ? '0.1vh' : '0.4vh',
                         left: tocLeft !== null ? `${tocLeft}px` : (addTextBelowIcons ? `calc(50% - ${isSidebarOpen ? '24.8vw' : '29.4vw'})` : `calc(50% - ${isSidebarOpen ? '25vw' : '29.3vw'})`),
                         filter: 'drop-shadow(0 0.5vw 1.5vw rgba(0,0,0,0.15))',
                         transform: tocLeft !== null ? 'translateX(-85%) scale(0.85)' : 'scale(0.85)',
@@ -351,35 +359,26 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                     }}
                     onClick={(e) => e.stopPropagation()}
                 >
-                    <div className={`relative w-[13vw] h-[21.4vw] max-h-[80vh] flex flex-col group`}>
-                        {/* New SVG Shape Background */}
+                    <div ref={layout8CardRef} className="relative w-[13vw] flex flex-col group">
+                        {/* Unified Single-Path SVG Background (zero seam + dynamic height) */}
                         <div className="absolute inset-0 z-0 pointer-events-none drop-shadow-sm">
-                            <svg width="100%" height="100%" viewBox="0 0 213 350" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
-                                <defs>
-                                    <clipPath id="toc-shape-clip-layout8" clipPathUnits="objectBoundingBox">
-                                        <path
-                                            transform="scale(0.00469483, 0.002857)"
-                                            d="M0 87C0 75.9543 8.95431 67 20 67H213V330C213 341.046 204.046 350 193 350H20C8.9543 350 0 341.046 0 330V87Z"
-                                        />
-                                        <path
-                                            transform="scale(0.00469483, 0.002857)"
-                                            d="M146.818 33.0909C146.818 14.8153 161.633 0 179.909 0C198.185 0 213 14.8153 213 33.0909V67H122C140.752 67 146.818 52.7213 146.818 41.7377V33.0909Z"
-                                        />
-                                    </clipPath>
-                                </defs>
-                                <path d="M0 87C0 75.9543 8.95431 67 20 67H213V330C213 341.046 204.046 350 193 350H20C8.9543 350 0 341.046 0 330V87Z" fill={getLayoutColor('toc-bg', '#555555')} fillOpacity={getLayoutOpacity('toc-bg', '0.6')} />
-                                <path d="M146.818 33.0909C146.818 14.8153 161.633 0 179.909 0C198.185 0 213 14.8153 213 33.0909V67H122C140.752 67 146.818 52.7213 146.818 41.7377V33.0909Z" fill={getLayoutColor('toc-bg', '#555555')} fillOpacity={getLayoutOpacity('toc-bg', '0.6')} />
+                            <svg width="100%" height="100%" viewBox={`0 0 213 ${layout8VbHeight}`} fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+                                <path
+                                    d={`M0 87 C0 75.9543 8.95431 67 20 67 H122 C140.752 67 146.818 52.7213 146.818 44 V40 C146.818 24.536 161.633 12 179.909 12 C198.185 12 213 24.536 213 40 V${layout8VbHeight - 20} C213 ${layout8VbHeight - 8.9543} 204.046 ${layout8VbHeight} 193 ${layout8VbHeight} H20 C8.9543 ${layout8VbHeight} 0 ${layout8VbHeight - 8.9543} 0 ${layout8VbHeight - 20} Z`}
+                                    fill={getLayoutColor('toc-bg', '#555555')}
+                                    fillOpacity={getLayoutOpacity('toc-bg', '0.6')}
+                                    stroke="rgba(255,255,255,0.1)"
+                                    strokeWidth="1.5"
+                                />
                             </svg>
                         </div>
 
-                        {/* Content Layer with Body Background and Styling */}
-                        <div
-                            className="relative z-10 flex flex-col flex-1 min-h-0 pt-[6vw] px-[1vw] pb-[2.5vw] backdrop-blur-md"
-                            style={{ clipPath: 'url(#toc-shape-clip-layout8)', WebkitClipPath: 'url(#toc-shape-clip-layout8)' }}
-                        >
+                        {/* Content Layer */}
+                        <div className="relative z-10 flex flex-col pt-[5.2vw] px-[1vw] pb-[1.2vw]">
+                            <div className="flex flex-col">
                             {/* Search Bar - Compact */}
                             {addSearch && (
-                                <div className="relative mb-[1.5vw] pr-[0.5vw]">
+                                <div className="relative mb-[1vw] pr-[0.5vw]">
                                     <input
                                         type="text"
                                         placeholder="Search..."
@@ -398,7 +397,8 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
 
                             {/* TOC List */}
                             <div
-                                className="flex-1 min-h-0 flex flex-col gap-[0.6vw] overflow-y-auto custom-scrollbar pr-[0.4vw]"
+                                className="flex flex-col gap-[0.6vw] max-h-[11vw] overflow-y-auto custom-scrollbar pr-[0.4vw]"
+                                style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(255,255,255,0.3) transparent' }}
                             >
                                 {filteredContent.map((heading, hIdx) => {
                                     const sectionId = heading.id || heading.title;
@@ -455,6 +455,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                     </div>
                                 )}
                             </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -465,9 +466,9 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
     if (isLayout6) {
         return (
             <>
-                <div className="fixed inset-0 z-[1000] pointer-events-auto bg-transparent" onClick={onClose} />
+                <div className={`${isMobile && !isLandscape ? 'absolute inset-0 z-[35]' : 'fixed inset-0 z-[1000]'} pointer-events-auto bg-transparent`} onClick={onClose} />
                 <motion.div
-                    className={`${isMobile && !isLandscape ? 'absolute right-4 top-[10%] bottom-0 w-[280px] rounded-t-[20px] shadow-2xl' : 'absolute ' + (isTablet ? 'right-[3.1vw] top-[1.5vh] w-[16vw]' : 'right-[4.5vw] top-[2vh] w-[18vw]') + ' bottom-0 rounded-t-[1.5vw] shadow-[-10px_0px_40px_rgba(0,0,0,0.15)]'} z-[1001] flex flex-col overflow-hidden border backdrop-blur-xl pointer-events-auto`}
+                    className={`${isMobile && !isLandscape ? 'absolute left-[72px] top-[19%] bottom-[74px] w-[240px] rounded-t-[18px] border-b-0 shadow-2xl z-[170]' : 'absolute ' + (isTablet ? 'right-[3.1vw] top-[1.5vh] w-[16vw]' : 'right-[4.5vw] top-[2vh] w-[18vw]') + ' bottom-0 rounded-t-[1.5vw] shadow-[-10px_0px_40px_rgba(0,0,0,0.15)] z-[1001]'} flex flex-col overflow-hidden border backdrop-blur-xl pointer-events-auto`}
                     style={{
                         backgroundColor: `rgba(var(--toc-bg-rgb, 255, 255, 255), var(--toc-bg-opacity, 0.6))`,
                         borderColor: getLayoutColor('toc-text', '#555555') + '4D'
@@ -478,7 +479,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                     exit={{ y: '100%', opacity: 0 }}
                     transition={{ duration: 0.55, ease: [0.32, 0.72, 0, 1] }}
                 >
-                    <div className={`${isMobile && !isLandscape ? 'h-[48px]' : (isTablet ? 'h-[7vh]' : 'h-[8vh]')} flex items-center justify-between px-[1.5vw] border-b shrink-0`} style={{ borderColor: getLayoutColor('toc-text', '#555555') + '33' }}>
+                    <div className={`${isMobile && !isLandscape ? 'h-[48px] px-4' : (isTablet ? 'h-[7vh] px-[1.5vw]' : 'h-[8vh] px-[1.5vw]')} flex items-center justify-between border-b shrink-0`} style={{ borderColor: getLayoutColor('toc-text', '#555555') + '33' }}>
                         <span className={`${isMobile && !isLandscape ? 'text-[14px]' : (isTablet ? 'text-[0.85vw]' : 'text-[1.1vw]')} font-bold`} style={{ color: getLayoutColor('toc-text', '#555555') }}>Table of Contents</span>
                         <button onClick={onClose} className="transition-colors" style={{ color: getLayoutColor('toc-icon', '#555555'), opacity: 0.6 }}>
                             <Icon icon="lucide:x" className={`${isMobile && !isLandscape ? 'w-4 h-4' : (isTablet ? 'w-[1.2vw] h-[1.2vw]' : 'w-[1.4vw] h-[1.4vw]')}`} />
@@ -486,26 +487,26 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                     </div>
 
                     {addSearch && (
-                        <div className="px-[1vw] py-[1.2vh] border-b" style={{ borderColor: 'rgba(0,0,0,0.05)' }}>
+                        <div className={`${isMobile && !isLandscape ? 'px-3 py-2.5' : 'px-[1vw] py-[1.2vh]'} border-b`} style={{ borderColor: 'rgba(0,0,0,0.05)' }}>
                             <div
-                                className="flex items-center rounded-[0.5vw] px-[0.8vw] py-[0.5vw] border group transition-all"
+                                className={`flex items-center ${isMobile && !isLandscape ? 'rounded-lg px-2.5 py-1.5' : 'rounded-[0.5vw] px-[0.8vw] py-[0.5vw]'} border group transition-all`}
                                 style={{
                                     backgroundColor: 'rgba(0,0,0,0.05)',
                                     borderColor: 'rgba(0,0,0,0.05)'
                                 }}
                             >
-                                <Icon icon="lucide:search" className="w-[1vw] h-[1vw]" style={{ color: getLayoutColor('toc-icon', '#555555'), opacity: 0.4 }} />
+                                <Icon icon="lucide:search" className={isMobile && !isLandscape ? "w-3.5 h-3.5 shrink-0" : "w-[1vw] h-[1vw]"} style={{ color: getLayoutColor('toc-icon', '#555555'), opacity: 0.4 }} />
                                 <input
                                     type="text"
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
                                     placeholder="Search in TOC..."
-                                    className={`bg-transparent border-0 outline-none focus:ring-0 ${isMobile && !isLandscape ? 'text-[11px]' : (isTablet ? 'text-[0.75vw]' : 'text-[0.85vw]')} ml-[0.5vw] w-full font-sans`}
+                                    className={`bg-transparent border-0 outline-none focus:ring-0 ${isMobile && !isLandscape ? 'text-[11px] ml-2' : (isTablet ? 'text-[0.75vw] ml-[0.5vw]' : 'text-[0.85vw] ml-[0.5vw]')} w-full font-sans`}
                                     style={{ color: getLayoutColor('toc-text', '#555555') }}
                                 />
                                 {searchQuery && (
                                     <button onClick={() => setSearchQuery('')} style={{ color: getLayoutColor('toc-icon', '#555555'), opacity: 0.4 }}>
-                                        <Icon icon="lucide:x" className="w-[0.8vw] h-[0.8vw]" />
+                                        <Icon icon="lucide:x" className={isMobile && !isLandscape ? "w-3.5 h-3.5" : "w-[0.8vw] h-[0.8vw]"} />
                                     </button>
                                 )}
                             </div>
@@ -513,7 +514,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                     )}
 
                     <div className="flex-1 overflow-y-auto custom-scrollbar">
-                        <div className="p-[1vw] flex flex-col pt-[1vh]">
+                        <div className={`${isMobile && !isLandscape ? 'p-3' : 'p-[1vw] pt-[1vh]'} flex flex-col`}>
                             {filteredContent.length > 0 ? (
                                 <div className="flex flex-col gap-[0.5vh]">
                                     {filteredContent.map((item, idx) => (
@@ -548,7 +549,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                                         >
                                                             <div className="flex items-center gap-[0.4vw] truncate pr-[0.5vw]">
                                                                 {addSerialNumberSubheading && (
-                                                                    <span className="text-[0.8vw] font-bold opacity-30 shrink-0">{idx + 1}.{sIdx + 1}</span>
+                                                                    <span className={`${isMobile && !isLandscape ? 'text-[10px]' : 'text-[0.8vw]'} font-bold opacity-30 shrink-0`}>{idx + 1}.{sIdx + 1}</span>
                                                                 )}
                                                                 <span className={`${isMobile && !isLandscape ? 'text-[11px]' : (isTablet ? 'text-[0.7vw]' : 'text-[0.85vw]')} font-medium opacity-70 group-hover:opacity-100 truncate`}>
                                                                     {sub.title}
@@ -567,9 +568,9 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                     ))}
                                 </div>
                             ) : (
-                                <div className="flex flex-col items-center justify-center py-[10vh] opacity-30 select-none">
-                                    <Icon icon="ph:list-bullets-bold" className="w-[3vw] h-[3vw] mb-[1.5vh]" style={{ color: getLayoutColor('toc-icon', '#555555') }} />
-                                    <span className="text-[0.9vw] font-bold" style={{ color: getLayoutColor('toc-text', '#555555') }}>No Table of Contents</span>
+                                <div className={`flex flex-col items-center justify-center ${isMobile && !isLandscape ? 'py-8' : 'py-[10vh]'} opacity-30 select-none`}>
+                                    <Icon icon="ph:list-bullets-bold" className={isMobile && !isLandscape ? "w-9 h-9 mb-2" : "w-[3vw] h-[3vw] mb-[1.5vh]"} style={{ color: getLayoutColor('toc-icon', '#555555') }} />
+                                    <span className={`${isMobile && !isLandscape ? 'text-[13px]' : 'text-[0.9vw]'} font-bold`} style={{ color: getLayoutColor('toc-text', '#555555') }}>No Table of Contents</span>
                                 </div>
                             )}
                         </div>
@@ -705,8 +706,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
 
                             <div
                                 ref={scrollContainerRef}
-                                className="flex flex-col gap-[0.2vw] overflow-y-auto custom-scrollbar max-h-[25vh]"
-                                style={initialHeight !== 'auto' ? { minHeight: initialHeight } : {}}
+                                className="flex flex-col gap-[0.2vw] overflow-y-auto custom-scrollbar max-h-[18vh]"
                             >
                                 {filteredContent.map((heading, hIdx) => (
                                     <React.Fragment key={heading.id}>
@@ -866,8 +866,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                 {/* TOC List */}
                                 <div
                                     ref={scrollContainerRef}
-                                    className="flex flex-col gap-0.5 overflow-y-auto custom-scrollbar pr-1 max-h-[25vh]"
-                                    style={initialHeight !== 'auto' ? { minHeight: initialHeight } : {}}
+                                    className="flex flex-col gap-0.5 overflow-y-auto custom-scrollbar pr-1 max-h-[18vh]"
                                 >
                                     {filteredContent.map((heading, hIdx) => (
                                         <React.Fragment key={heading.id}>
@@ -972,8 +971,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                             {/* TOC List */}
                             <div
                                 ref={scrollContainerRef}
-                                className={`flex flex-col ${isMobile ? 'gap-[4px] max-h-[160px]' : 'gap-[0.2vw] max-h-[25vh]'} overflow-y-auto custom-scrollbar`}
-                                style={initialHeight !== 'auto' ? { minHeight: initialHeight } : {}}
+                                className={`flex flex-col ${isMobile ? 'gap-[4px] max-h-[160px]' : 'gap-[0.2vw] max-h-[18vh]'} overflow-y-auto custom-scrollbar`}
                             >
                                 {filteredContent.map((heading, hIdx) => (
                                     <React.Fragment key={heading.id}>
@@ -1091,11 +1089,10 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                             {/* TOC List */}
                             <div
                                 ref={scrollContainerRef}
-                                className={`flex flex-col gap-0.5 overflow-y-auto custom-scrollbar pr-1 ${isMobile ? 'max-h-[220px]' : 'max-h-[15vw]'}`}
+                                className={`flex flex-col gap-0.5 overflow-y-auto custom-scrollbar pr-1 ${isMobile ? 'max-h-[220px]' : 'max-h-[10vw]'}`}
                                 style={{
                                     scrollbarWidth: 'thin',
-                                    scrollbarColor: 'rgba(255,255,255,0.3) transparent',
-                                    ...(initialHeight !== 'auto' ? { minHeight: initialHeight } : {})
+                                    scrollbarColor: 'rgba(255,255,255,0.3) transparent'
                                 }}
                             >
                                 {filteredContent.map((heading, hIdx) => (
@@ -1239,11 +1236,10 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
 
                                 <div
                                     ref={scrollContainerRef}
-                                    className={`flex flex-col gap-0.5 overflow-y-auto custom-scrollbar pr-1 ${isMobile ? (isLandscape ? 'max-h-[13vh]' : 'max-h-[155px]') : (isLayout2 ? 'max-h-[25vh]' : Number(activeLayout) === 6 ? 'h-[75vh] max-h-[75vh]' : 'max-h-[12vw]')}`}
+                                    className={`flex flex-col gap-0.5 overflow-y-auto custom-scrollbar pr-1 ${isMobile ? (isLandscape ? 'max-h-[13vh]' : 'max-h-[155px]') : (isLayout2 ? 'max-h-[18vh]' : Number(activeLayout) === 6 ? 'h-[75vh] max-h-[75vh]' : 'max-h-[9vw]')}`}
                                     style={{
                                         scrollbarWidth: 'thin',
-                                        scrollbarColor: 'rgba(255,255,255,0.3) transparent',
-                                        ...(initialHeight !== 'auto' ? { minHeight: initialHeight } : {})
+                                        scrollbarColor: 'rgba(255,255,255,0.3) transparent'
                                     }}
                                 >
                                     {(() => {

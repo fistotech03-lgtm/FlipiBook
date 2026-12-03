@@ -5,6 +5,7 @@ import {
   fetchPostById, 
   createPostApi, 
   toggleVoteApi, 
+  toggleSaveApi,
   addCommentApi, 
   deletePostApi 
 } from '../../../api/forumApi';
@@ -13,6 +14,13 @@ import { useAuth } from '../../../context/AuthContext';
 
 export function useForum() {
   const [posts, setPosts] = useState([]);
+  const [serverCounts, setServerCounts] = useState(null);
+  const [forumStats, setForumStats] = useState({
+    membersCount: 0,
+    discussionsCount: 0,
+    repliesCount: 0,
+    contributorsCount: 0
+  });
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   
@@ -52,6 +60,17 @@ export function useForum() {
       };
       const res = await fetchForumPosts(queryParams);
       setPosts(res.posts || []);
+      if (res.counts) {
+        setServerCounts(res.counts);
+      }
+      if (res.stats) {
+        setForumStats({
+          membersCount: Number(res.stats.membersCount ?? 0),
+          discussionsCount: Number(res.stats.discussionsCount ?? res.stats.total ?? 0),
+          repliesCount: Number(res.stats.repliesCount ?? 0),
+          contributorsCount: Number(res.stats.contributorsCount ?? 0)
+        });
+      }
     } catch (err) {
       console.error('[Forum loadPosts error]:', err);
       setLoadError(err.message || 'Failed to load forum discussions from server');
@@ -92,7 +111,24 @@ export function useForum() {
         if (isMounted) setIsLoadingDetail(false);
       });
 
-    return () => { isMounted = false; };
+    const refreshPost = () => {
+      if (document.visibilityState !== 'visible') return;
+      fetchPostById(selectedPostId, currentUserId, { poll: true })
+        .then(fetchedPost => {
+          if (isMounted && fetchedPost) {
+            setActivePost(fetchedPost);
+            setPosts(prev => prev.map(p => p.id === fetchedPost.id ? fetchedPost : p));
+          }
+        })
+        .catch(() => {});
+    };
+
+    const pollInterval = setInterval(refreshPost, 3000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(pollInterval);
+    };
   }, [selectedPostId, currentUserId]);
 
   // Check URL query on initial mount (for direct link sharing)
@@ -108,12 +144,15 @@ export function useForum() {
 
   // Counts of posts per module for sidebar badge
   const moduleCounts = useMemo(() => {
+    if (serverCounts) {
+      return serverCounts;
+    }
     const counts = {};
     FORUM_MODULES.forEach(m => {
       counts[m.id] = posts.filter(p => p.moduleId === m.id).length;
     });
     return counts;
-  }, [posts]);
+  }, [posts, serverCounts]);
 
   // Handlers
   const handleSelectPost = (postId) => {
@@ -173,29 +212,89 @@ export function useForum() {
     }
   };
 
-  const handleAddComment = async (postId, content) => {
+  const handleToggleSave = async (postId) => {
     try {
-      const res = await addCommentApi(postId, {
-        content,
-        author: {
-          name: currentUser?.name || 'User',
-          email: currentUserId,
-          avatarColor: currentUser?.avatarBgColor || '#ec5137'
+      const res = await toggleSaveApi(postId, currentUser || currentUserId);
+      if (res && res.success) {
+        const updatedSavedBy = res.savedBy || res.post?.savedBy || [];
+        if (activeArea === 'favourites' && !res.saved) {
+          setPosts(prev => prev.filter(p => p.id !== postId));
+        } else {
+          setPosts(prev =>
+            prev.map(p =>
+              p.id === postId
+                ? (res.post ? { ...p, ...res.post, savedBy: updatedSavedBy } : { ...p, savedBy: updatedSavedBy })
+                : p
+            )
+          );
         }
-      });
-      if (res && res.post) {
-        setPosts(prev => prev.map(p => p.id === postId ? res.post : p));
         if (activePost && activePost.id === postId) {
-          setActivePost(res.post);
+          setActivePost(prev =>
+            prev
+              ? (res.post ? { ...prev, ...res.post, savedBy: updatedSavedBy } : { ...prev, savedBy: updatedSavedBy })
+              : prev
+          );
         }
+        setServerCounts(prev => {
+          if (!prev) return prev;
+          const delta = res.saved ? 1 : -1;
+          return {
+            ...prev,
+            savedCount: Math.max(0, (prev.savedCount || 0) + delta)
+          };
+        });
         if (toast?.showToast) {
-          toast.showToast('Comment added!', 'success');
+          toast.showToast(
+            res.saved ? 'Discussion saved!' : 'Removed from saved discussions',
+            res.saved ? 'success' : 'info'
+          );
         }
       }
+    } catch (err) {
+      console.warn('Save failed:', err);
+      if (toast?.showToast) {
+        toast.showToast(err.message || 'Failed to save discussion', 'error');
+      }
+    }
+  };
+
+  const handleAddComment = async (postId, commentPayload) => {
+    try {
+      const normalizedContent =
+        typeof commentPayload === 'string'
+          ? commentPayload
+          : commentPayload?.content || '';
+      const normalizedAuthor =
+        (typeof commentPayload === 'object' && commentPayload?.author) || {
+          name: currentUser?.name || currentUser?.email?.split('@')[0] || 'User',
+          email: currentUserId,
+          avatarColor: currentUser?.avatarBgColor || '#ec5137'
+        };
+
+      const res = await addCommentApi(postId, {
+        content: normalizedContent,
+        author: normalizedAuthor
+      });
+
+      if (res) {
+        const updatePost = (p) => {
+          if (p.id !== postId) return p;
+          if (res.post) return res.post;
+          if (Array.isArray(res.comments)) return { ...p, comments: res.comments };
+          if (res.comment) return { ...p, comments: [...(p.comments || []), res.comment] };
+          return p;
+        };
+        setPosts(prev => prev.map(updatePost));
+        if (activePost && activePost.id === postId) {
+          setActivePost(prev => (prev ? updatePost(prev) : prev));
+        }
+      }
+      return res;
     } catch (err) {
       if (toast?.showToast) {
         toast.showToast(err.message || 'Failed to add comment', 'error');
       }
+      throw err;
     }
   };
 
@@ -240,11 +339,13 @@ export function useForum() {
     currentUser,
     currentUserId,
     moduleCounts,
+    forumStats,
     loadPosts,
     handleSelectPost,
     handleBackToList,
     handleCreatePost,
     handleToggleVote,
+    handleToggleSave,
     handleAddComment,
     handleDeletePost
   };

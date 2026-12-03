@@ -3,42 +3,8 @@ import { Icon } from '@iconify/react';
 import ShareModal from '../../../ShareModal';
 import TabletTableOfContentsPopup from './TabletTableOfContentsPopup';
 import BrandLogo from '../../common/BrandLogo';
-
-const PageThumbnail = React.memo(({ html, index, scale = 0.15 }) => {
-    if (!html) return <div className="w-full h-full bg-white flex items-center justify-center text-gray-300">Empty</div>;
-    
-    let processedHtml = html;
-    processedHtml = processedHtml.replace(/<img\b([^>]*src=['"]https:\/\/codia-f2c\.s3\.us-west-1\.amazonaws\.com\/[^'"]*['"])([^>]*)>/gi, '<img $1 crossOrigin="anonymous" $2>');
-
-    const srcDoc = `
-        <!DOCTYPE html>
-        <html>
-            <head>
-                <meta charset="UTF-8">
-                <style>
-                    body { margin: 0; padding: 0; overflow: hidden; background: white; width: 400px; height: 566px; position: relative; }
-                    * { box-sizing: border-box; }
-                    img { max-width: 100%; object-fit: contain; }
-                </style>
-            </head>
-            <body>
-                <div style="transform: scale(${scale}); transform-origin: top left; width: ${100 / scale}%; height: ${100 / scale}%;">
-                    ${processedHtml}
-                </div>
-            </body>
-        </html>
-    `;
-
-    return (
-        <iframe
-            srcDoc={srcDoc}
-            title={`Thumbnail ${index + 1}`}
-            className="w-full h-full border-none select-none pointer-events-none bg-white"
-            scrolling="no"
-            sandbox="allow-same-origin allow-scripts"
-        />
-    );
-});
+import PageThumbnail from '../../common/PageThumbnail';
+import useTabletThumbnailSize from './useTabletThumbnailSize';
 
 const TabletLayout6 = ({ 
     children, 
@@ -73,6 +39,7 @@ const TabletLayout6 = ({
     setSearchQuery,
     handleQuickSearch
 }) => {
+    const { containerRef: tabletContainerRef, pageWidth, pageHeight, pageRatio, isLandscapeBook, getSpreadMetrics } = useTabletThumbnailSize(children);
     const layoutColors = propLayoutColors || settings?.Layouts?.layoutColors || settings?.layoutColors;
     const layoutColorsArray = Array.isArray(layoutColors) ? layoutColors : (layoutColors?.[activeLayout || 6] || []);
 
@@ -112,6 +79,14 @@ const TabletLayout6 = ({
 
     const [isShareOpen, setIsShareOpen] = useState(false);
     const [tocSearchQuery, setTocSearchQuery] = useState('');
+
+    const closeAllPopups = () => {
+        setShowTOCMemo?.(false);
+        setShowThumbnailBarMemo?.(false);
+        setShowSoundPopupMemo?.(false);
+        setShowGalleryPopupMemo?.(false);
+        setIsShareOpen(false);
+    };
     const progressRef = useRef(null);
     const [pageInputValue, setPageInputValue] = useState(String(currentPage + 1));
     const textFont = settings?.navigation?.addTextToIconsSettings?.font || settings?.addTextToIconsSettings?.font || settings?.toolbar?.textProperties?.font || 'Arial';
@@ -162,12 +137,12 @@ const TabletLayout6 = ({
     };
 
     return (
-        <div className="relative w-full h-full flex flex-col font-sans overflow-hidden" style={{ containerType: 'inline-size' }}>
+        <div ref={tabletContainerRef} className="relative w-full h-full flex flex-col font-sans overflow-hidden" style={{ containerType: 'inline-size' }}>
       <div id="tablet-download-portal" className="absolute inset-0 z-[60] pointer-events-none"></div>
       <div id="tablet-sound-portal" className="absolute inset-0 z-[60] pointer-events-none"></div>
             
             {/* Thumbnails Popup */}
-            {showThumbnailBar && (
+            {showThumbnailBar && !showTOC && !showSoundPopup && !showGalleryPopup && !isShareOpen && (
                 <div 
                     className="absolute left-[7cqw] bottom-[7.5%] top-[14cqw] w-[26cqw] rounded-t-[1.5cqw] z-[100] flex flex-col shadow-[-10px_0px_40px_rgba(0,0,0,0.15)] overflow-hidden border-t-[0.1cqw] border-l-[0.1cqw] border-r-[0.1cqw] backdrop-blur-md pointer-events-auto"
                     style={{
@@ -186,17 +161,22 @@ const TabletLayout6 = ({
                         </button>
                     </div>
 
-                    {/* Thumbnail Items List - 2 Column Grid like Layout 6 */}
+                    {/* Thumbnail Items List - Single column for landscape, 2 Column Grid for portrait */}
                     <div className="flex-1 overflow-y-auto px-[1.5cqw] py-[1.5cqw]" style={{ scrollbarWidth: 'none' }}>
-                        <div className="flex gap-[1cqw]">
-                            {/* Left Column */}
-                            <div className="flex-1 flex flex-col gap-[1.2cqw] min-w-0">
-                                {spreads.filter((_, i) => i % 2 === 0).map((spread, idx) => {
+                        {isLandscapeBook ? (
+                            <div className="flex flex-col gap-[1.2cqw] items-center">
+                                {spreads.map((spread, idx) => {
                                     const isSelected = spread.indices.includes(currentPage);
+                                    const isSingle = spread.pages.length === 1;
+                                    const { scale } = getSpreadMetrics({
+                                        baseHeightCqw: 20,
+                                        maxSpreadWidthCqw: 22,
+                                        pagesInSpread: spread.pages.length
+                                    });
                                     return (
                                         <div
-                                            key={`l-${idx}`}
-                                            className={`w-full bg-white rounded-[0.8cqw] flex flex-col cursor-pointer transition-all p-[0.4cqw] shadow-[0_0.2cqw_0.6cqw_rgba(0,0,0,0.08)] hover:shadow-[0_0.4cqw_1cqw_rgba(0,0,0,0.15)] ${isSelected ? 'ring-[0.2cqw] ring-white' : 'ring-[0.1cqw] ring-transparent'}`}
+                                            key={`s-${idx}`}
+                                            className={`${isSingle ? 'w-1/2' : 'w-full'} bg-white rounded-[0.8cqw] flex flex-col cursor-pointer transition-all p-[0.4cqw] shadow-[0_0.2cqw_0.6cqw_rgba(0,0,0,0.08)] hover:shadow-[0_0.4cqw_1cqw_rgba(0,0,0,0.15)] ${isSelected ? 'ring-[0.2cqw] ring-white' : 'ring-[0.1cqw] ring-transparent'}`}
                                             onClick={() => {
                                                 if (bookRef?.current?.pageFlip) {
                                                     bookRef.current.pageFlip().turnToPage(spread.indices[0]);
@@ -206,14 +186,71 @@ const TabletLayout6 = ({
                                                 setShowThumbnailBarMemo?.(false);
                                             }}
                                         >
-                                            <div className="rounded-[0.5cqw] overflow-hidden bg-gray-50/50 mb-[0.3cqw] ring-1 ring-gray-100/50 aspect-[4/3] flex items-center justify-center">
+                                            <div
+                                                className="rounded-[0.5cqw] overflow-hidden bg-white mb-[0.3cqw] ring-1 ring-gray-100/50 flex items-center justify-center"
+                                                style={{ aspectRatio: `${pageRatio * spread.pages.length} / 1` }}
+                                            >
                                                 <div className="flex gap-0 w-full h-full justify-center">
                                                     {spread.pages.map((page, pIdx) => (
-                                                        <div key={pIdx} className="flex-1 max-w-[50%] flex min-w-0 h-full">
+                                                        <div key={pIdx} className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%] border-r border-gray-200/80 last:border-r-0' : 'max-w-full'} flex min-w-0 h-full`}>
                                                             <PageThumbnail
                                                                 html={page.html || page.content}
                                                                 index={spread.indices[pIdx]}
-                                                                scale={0.12}
+                                                                scale={scale}
+                                                                baseWidth={pageWidth}
+                                                                baseHeight={pageHeight}
+                                                            />
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                            <div className="flex justify-center pb-[0.2cqw]">
+                                                <span className="text-[1.1cqw] font-medium text-[#555555]">
+                                                    {spread.label}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                        <div className="flex gap-[1cqw]">
+                            {/* Left Column */}
+                            <div className="flex-1 flex flex-col gap-[1.2cqw] min-w-0 items-center">
+                                {spreads.filter((_, i) => i % 2 === 0).map((spread, idx) => {
+                                    const isSelected = spread.indices.includes(currentPage);
+                                    const isSingle = spread.pages.length === 1;
+                                    const { scale } = getSpreadMetrics({
+                                        baseHeightCqw: 12,
+                                        maxSpreadWidthCqw: 10.2,
+                                        pagesInSpread: spread.pages.length
+                                    });
+                                    return (
+                                        <div
+                                            key={`l-${idx}`}
+                                            className={`${isSingle ? 'w-1/2' : 'w-full'} bg-white rounded-[0.8cqw] flex flex-col cursor-pointer transition-all p-[0.4cqw] shadow-[0_0.2cqw_0.6cqw_rgba(0,0,0,0.08)] hover:shadow-[0_0.4cqw_1cqw_rgba(0,0,0,0.15)] ${isSelected ? 'ring-[0.2cqw] ring-white' : 'ring-[0.1cqw] ring-transparent'}`}
+                                            onClick={() => {
+                                                if (bookRef?.current?.pageFlip) {
+                                                    bookRef.current.pageFlip().turnToPage(spread.indices[0]);
+                                                } else if (onPageClick) {
+                                                    onPageClick(spread.indices[0]);
+                                                }
+                                                setShowThumbnailBarMemo?.(false);
+                                            }}
+                                        >
+                                            <div
+                                                className="rounded-[0.5cqw] overflow-hidden bg-white mb-[0.3cqw] ring-1 ring-gray-100/50 flex items-center justify-center"
+                                                style={{ aspectRatio: `${pageRatio * spread.pages.length} / 1` }}
+                                            >
+                                                <div className="flex gap-0 w-full h-full justify-center">
+                                                    {spread.pages.map((page, pIdx) => (
+                                                        <div key={pIdx} className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%] border-r border-gray-200/80 last:border-r-0' : 'max-w-full'} flex min-w-0 h-full`}>
+                                                            <PageThumbnail
+                                                                html={page.html || page.content}
+                                                                index={spread.indices[pIdx]}
+                                                                scale={scale}
+                                                                baseWidth={pageWidth}
+                                                                baseHeight={pageHeight}
                                                             />
                                                         </div>
                                                     ))}
@@ -230,13 +267,19 @@ const TabletLayout6 = ({
                             </div>
 
                             {/* Right Column */}
-                            <div className="flex-1 flex flex-col gap-[1.2cqw] min-w-0 pt-[3cqw]">
+                            <div className="flex-1 flex flex-col gap-[1.2cqw] min-w-0 pt-[3cqw] items-center">
                                 {spreads.filter((_, i) => i % 2 !== 0).map((spread, idx) => {
                                     const isSelected = spread.indices.includes(currentPage);
+                                    const isSingle = spread.pages.length === 1;
+                                    const { scale } = getSpreadMetrics({
+                                        baseHeightCqw: 12,
+                                        maxSpreadWidthCqw: 10.2,
+                                        pagesInSpread: spread.pages.length
+                                    });
                                     return (
                                         <div
                                             key={`r-${idx}`}
-                                            className={`w-full bg-white rounded-[0.8cqw] flex flex-col cursor-pointer transition-all p-[0.4cqw] shadow-[0_0.2cqw_0.6cqw_rgba(0,0,0,0.08)] hover:shadow-[0_0.4cqw_1cqw_rgba(0,0,0,0.15)] ${isSelected ? 'ring-[0.2cqw] ring-white' : 'ring-[0.1cqw] ring-transparent'}`}
+                                            className={`${isSingle ? 'w-1/2' : 'w-full'} bg-white rounded-[0.8cqw] flex flex-col cursor-pointer transition-all p-[0.4cqw] shadow-[0_0.2cqw_0.6cqw_rgba(0,0,0,0.08)] hover:shadow-[0_0.4cqw_1cqw_rgba(0,0,0,0.15)] ${isSelected ? 'ring-[0.2cqw] ring-white' : 'ring-[0.1cqw] ring-transparent'}`}
                                             onClick={() => {
                                                 if (bookRef?.current?.pageFlip) {
                                                     bookRef.current.pageFlip().turnToPage(spread.indices[0]);
@@ -246,14 +289,19 @@ const TabletLayout6 = ({
                                                 setShowThumbnailBarMemo?.(false);
                                             }}
                                         >
-                                            <div className="rounded-[0.5cqw] overflow-hidden bg-gray-50/50 mb-[0.3cqw] ring-1 ring-gray-100/50 aspect-[4/3] flex items-center justify-center">
+                                            <div
+                                                className="rounded-[0.5cqw] overflow-hidden bg-white mb-[0.3cqw] ring-1 ring-gray-100/50 flex items-center justify-center"
+                                                style={{ aspectRatio: `${pageRatio * spread.pages.length} / 1` }}
+                                            >
                                                 <div className="flex gap-0 w-full h-full justify-center">
                                                     {spread.pages.map((page, pIdx) => (
-                                                        <div key={pIdx} className="flex-1 max-w-[50%] flex min-w-0 h-full">
+                                                        <div key={pIdx} className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%] border-r border-gray-200/80 last:border-r-0' : 'max-w-full'} flex min-w-0 h-full`}>
                                                             <PageThumbnail
                                                                 html={page.html || page.content}
                                                                 index={spread.indices[pIdx]}
-                                                                scale={0.12}
+                                                                scale={scale}
+                                                                baseWidth={pageWidth}
+                                                                baseHeight={pageHeight}
                                                             />
                                                         </div>
                                                     ))}
@@ -269,12 +317,13 @@ const TabletLayout6 = ({
                                 })}
                             </div>
                         </div>
+                        )}
                     </div>
                 </div>
             )}
 
             {/* TOC Popup */}
-            {showTOC && (
+            {showTOC && !showThumbnailBar && !showSoundPopup && !showGalleryPopup && !isShareOpen && (
                 <div 
                     className="absolute left-[7cqw] bottom-[7.5%] top-[14cqw] w-[26cqw] rounded-t-[1.5cqw] z-[100] flex flex-col shadow-[-10px_0px_40px_rgba(0,0,0,0.15)] overflow-hidden border-t-[0.1cqw] border-l-[0.1cqw] border-r-[0.1cqw] backdrop-blur-md pointer-events-auto"
                     style={{
@@ -496,14 +545,14 @@ const TabletLayout6 = ({
 
                 {/* Left Vertical Toolbar */}
                 <div 
-                    className="absolute left-[1.5cqw] top-1/2 -translate-y-1/2 rounded-[1.2cqw] flex flex-col items-center py-[1.8cqw] gap-[1.8cqw] z-20 shadow-lg px-[1.2cqw]"
+                    className="absolute left-[1.5cqw] top-1/2 -translate-y-1/2 rounded-[1.2cqw] flex flex-col items-center py-[1.8cqw] gap-[1.8cqw] z-[70] shadow-lg px-[1.2cqw]"
                     style={{ 
                         backgroundColor: getLayoutColor('toolbar-bg', '#555555'),
                         color: getLayoutColor('toolbar-text-main', '#FFFFFF')
                     }}
                 >
                     {(settings?.navigation?.tableOfContents ?? true) && (
-                        <button onClick={() => { setShowTOCMemo?.(!showTOC); setShowThumbnailBarMemo?.(false); setShowSoundPopupMemo?.(false); }} className={`hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center ${showTOC ? 'opacity-70' : ''}`} style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>
+                        <button onClick={() => { const wasOpen = showTOC; closeAllPopups(); if (!wasOpen) setShowTOCMemo?.(true); }} className={`hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center ${showTOC ? 'opacity-70' : ''}`} style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>
                             <Icon icon="fluent:text-bullet-list-24-filled" className="w-[2.4cqw] h-[2.4cqw]" />
                             {settings?.toolbar?.addTextBelowIcons && (
                                 <span className="text-[0.8cqw] font-medium leading-tight mt-[0.2cqw] whitespace-nowrap" style={{ fontFamily: textFont }}>TOC</span>
@@ -517,7 +566,7 @@ const TabletLayout6 = ({
                         </button>
                     )}
                     {(settings?.navigation?.pageThumbnails ?? true) && (
-                        <button onClick={() => { setShowThumbnailBarMemo?.(!showThumbnailBar); setShowTOCMemo?.(false); setShowSoundPopupMemo?.(false); }} className={`hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center ${showThumbnailBar ? 'opacity-70' : ''}`} style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>
+                        <button onClick={() => { const wasOpen = showThumbnailBar; closeAllPopups(); if (!wasOpen) setShowThumbnailBarMemo?.(true); }} className={`hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center ${showThumbnailBar ? 'opacity-70' : ''}`} style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>
                             <Icon icon="ph:squares-four-fill" className="w-[2.4cqw] h-[2.4cqw]" />
                             {settings?.toolbar?.addTextBelowIcons && (
                                 <span className="text-[0.8cqw] font-medium leading-tight mt-[0.2cqw] whitespace-nowrap" style={{ fontFamily: textFont }}>Thumbnails</span>
@@ -533,10 +582,9 @@ const TabletLayout6 = ({
                     {(settings?.toolbar?.gallery ?? settings?.interaction?.gallery ?? true) && (
                         <button 
                             onClick={() => {
-                                setShowGalleryPopupMemo?.(!showGalleryPopup);
-                                setShowTOCMemo?.(false);
-                                setShowThumbnailBarMemo?.(false);
-                                setShowSoundPopupMemo?.(false);
+                                const wasOpen = showGalleryPopup;
+                                closeAllPopups();
+                                if (!wasOpen) setShowGalleryPopupMemo?.(true);
                             }} 
                             className={`hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center ${showGalleryPopup ? 'opacity-70' : ''}`}
                             style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
@@ -554,7 +602,7 @@ const TabletLayout6 = ({
                         </button>
                     )}
                     {(settings?.audio?.backgroundAudio ?? settings?.audio?.audio ?? settings?.media?.backgroundAudio ?? settings?.media?.audio ?? true) && (
-                        <button onClick={() => { setShowSoundPopupMemo?.(!showSoundPopup); setShowTOCMemo?.(false); setShowThumbnailBarMemo?.(false); }} className={`hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center ${showSoundPopup ? 'opacity-70' : ''}`} style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>
+                        <button onClick={() => { const wasOpen = showSoundPopup; closeAllPopups(); if (!wasOpen) setShowSoundPopupMemo?.(true); }} className={`hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center ${showSoundPopup ? 'opacity-70' : ''}`} style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>
                             <Icon icon="solar:music-notes-bold" className="w-[2.4cqw] h-[2.4cqw]" />
                             {settings?.toolbar?.addTextBelowIcons && (
                                 <span className="text-[0.8cqw] font-medium leading-tight mt-[0.2cqw] whitespace-nowrap" style={{ fontFamily: textFont }}>Sound</span>
@@ -569,7 +617,7 @@ const TabletLayout6 = ({
                     )}
 
                     {(settings?.interaction?.share ?? settings?.shareExport?.share ?? true) && (
-                        <button className="hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }} onClick={() => setIsShareOpen(true)}>
+                        <button className="hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }} onClick={() => { closeAllPopups(); setIsShareOpen(true); }}>
                             <Icon icon="mage:share-fill" className="w-[2.4cqw] h-[2.4cqw]" />
                             {settings?.toolbar?.addTextBelowIcons && (
                                 <span className="text-[0.8cqw] font-medium leading-tight mt-[0.2cqw] whitespace-nowrap" style={{ fontFamily: textFont }}>Share</span>
@@ -583,7 +631,7 @@ const TabletLayout6 = ({
                         </button>
                     )}
                     {(settings?.interaction?.download ?? settings?.shareExport?.download ?? true) && (
-                        <button className="hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }} onClick={handleDownload}>
+                        <button className="hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }} onClick={() => { closeAllPopups(); handleDownload?.(); }}>
                             <Icon icon="meteor-icons:download" className="w-[2.4cqw] h-[2.4cqw]" />
                             {settings?.toolbar?.addTextBelowIcons && (
                                 <span className="text-[0.8cqw] font-medium leading-tight mt-[0.2cqw] whitespace-nowrap" style={{ fontFamily: textFont }}>Download</span>
@@ -597,7 +645,7 @@ const TabletLayout6 = ({
                         </button>
                     )}
                     {(settings?.interaction?.fullScreen ?? settings?.viewing?.fullScreen ?? true) && (
-                        <button className="hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }} onClick={handleFullScreen}>
+                        <button className="hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }} onClick={() => { closeAllPopups(); handleFullScreen?.(); }}>
                             <Icon icon="lucide:fullscreen" className="w-[2.4cqw] h-[2.4cqw]" />
                             {settings?.toolbar?.addTextBelowIcons && (
                                 <span className="text-[0.8cqw] font-medium leading-tight mt-[0.2cqw] whitespace-nowrap" style={{ fontFamily: textFont }}>Fullscreen</span>

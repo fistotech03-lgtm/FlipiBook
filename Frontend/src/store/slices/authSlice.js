@@ -7,10 +7,11 @@ import {
   clearSession,
 } from "../../utils/auth/authUtils";
 import { prefetchMyFlipbooks } from "../../queryClient";
+import { fetchEntitlements } from "./subscriptionSlice";
 
 export const checkAuth = createAsyncThunk(
   "auth/checkAuth",
-  async (_, { rejectWithValue }) => {
+  async (_, { dispatch, rejectWithValue }) => {
     try {
       const backendUrl = import.meta.env.VITE_BACKEND_URL || "";
 
@@ -20,6 +21,7 @@ export const checkAuth = createAsyncThunk(
 
       if (res.data?.success && res.data?.isAuthenticated) {
         const targetEmail = res.data.user?.emailId || res.data.user?.email;
+        dispatch(fetchEntitlements());
         if (targetEmail) {
           prefetchMyFlipbooks(targetEmail);
         }

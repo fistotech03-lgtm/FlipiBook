@@ -5,6 +5,7 @@ const {
   getPostById,
   createForumPost,
   toggleSameQuestion,
+  toggleSavePost,
   addUserComment,
   addAuthorFollowUp,
   addAdminReply,
@@ -34,6 +35,9 @@ router.post('/', authenticateUser, createForumPost);
 
 // POST /api/forum/:id/vote - Toggle "I have this question too"
 router.post('/:id/vote', authenticateUser, toggleSameQuestion);
+
+// POST /api/forum/:id/save - Toggle Save / Bookmark discussion
+router.post('/:id/save', toggleSavePost);
 
 // POST /api/forum/:id/comments - Add community user comment
 router.post('/:id/comments', authenticateUser, addUserComment);

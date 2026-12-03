@@ -44,8 +44,11 @@ export const fetchForumPosts = async (params = {}) => {
 /**
  * Fetch a single discussion by ID
  */
-export const fetchPostById = async (id, userOrEmail) => {
-  const res = await fetch(`${getBackendUrl()}/api/forum/${id}`, {
+export const fetchPostById = async (id, userOrEmail, options = {}) => {
+  const query = new URLSearchParams();
+  if (options?.poll) query.append('poll', '1');
+  const qs = query.toString();
+  const res = await fetch(`${getBackendUrl()}/api/forum/${id}${qs ? `?${qs}` : ''}`, {
     headers: getAuthHeaders(userOrEmail),
     credentials: 'include'
   });
@@ -83,6 +86,22 @@ export const toggleVoteApi = async (postId, user) => {
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Failed to toggle vote');
+  return data;
+};
+
+/**
+ * Toggle Save / Bookmark on a discussion post
+ */
+export const toggleSaveApi = async (postId, user) => {
+  const userEmail = typeof user === 'string' ? user : (user?.email || user?.emailId || '');
+  const res = await fetch(`${getBackendUrl()}/api/forum/${postId}/save`, {
+    method: 'POST',
+    headers: getAuthHeaders(userEmail),
+    credentials: 'include',
+    body: JSON.stringify({ user, userEmail })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to save discussion');
   return data;
 };
 
@@ -184,6 +203,7 @@ export const forumApi = {
   fetchPostById,
   createPost: createPostApi,
   toggleVote: toggleVoteApi,
+  toggleSave: toggleSaveApi,
   addComment: addCommentApi,
   addFollowUp: addFollowUpApi,
   addAdminReply: addAdminReplyApi,

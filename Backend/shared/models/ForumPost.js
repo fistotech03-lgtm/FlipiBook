@@ -54,6 +54,17 @@ const CommentSchema = new mongoose.Schema({
 }, { _id: false });
 
 /**
+ * Sub-schema for continuous Author <-> Admin conversation messages
+ */
+const MessageSchema = new mongoose.Schema({
+  id: { type: String, default: () => generateId('msg') },
+  senderRole: { type: String, enum: ['author', 'admin'], required: true },
+  author: { type: AuthorSchema, required: true },
+  content: { type: String, required: true, trim: true },
+  createdAt: { type: Date, default: Date.now }
+}, { _id: false });
+
+/**
  * Primary Forum Post Schema
  */
 const forumPostSchema = new mongoose.Schema({
@@ -124,6 +135,15 @@ const forumPostSchema = new mongoose.Schema({
     type: [String],
     default: []
   },
+  savedBy: {
+    type: [String],
+    default: [],
+    index: true
+  },
+  viewedBy: {
+    type: [String],
+    default: []
+  },
   viewsCount: {
     type: Number,
     default: 0
@@ -138,6 +158,10 @@ const forumPostSchema = new mongoose.Schema({
   },
   comments: {
     type: [CommentSchema],
+    default: []
+  },
+  messages: {
+    type: [MessageSchema],
     default: []
   },
   isPinned: {

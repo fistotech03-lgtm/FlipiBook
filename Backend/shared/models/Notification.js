@@ -26,7 +26,7 @@ const notificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['book_published', 'new_follower', 'book_review', 'lead_submitted'],
+      enum: ['book_published', 'new_follower', 'book_review', 'lead_submitted', 'forum_reply'],
       required: true,
       index: true
     },

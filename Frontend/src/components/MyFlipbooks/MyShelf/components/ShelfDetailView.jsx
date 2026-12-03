@@ -730,19 +730,6 @@ const ShelfDetailView = ({
             backgroundPosition: 'center',
           }}
         >
-          {/* In-shelf Fullscreen Toggle Button */}
-          <button
-            type="button"
-            onClick={toggleShelfFullscreen}
-            className="absolute top-3.5 right-3.5 z-40 bg-black/50 hover:bg-black/75 text-white p-2 rounded-lg backdrop-blur-md transition-all shadow-md group cursor-pointer"
-            title="Fullscreen Shelf"
-          >
-            <Icon
-              icon="lucide:maximize-2"
-              className="w-4 h-4 text-white/90 group-hover:text-white group-hover:scale-110 transition-transform"
-            />
-          </button>
-
           <ShelfLoadingOverlay
             isLoading={isLoading}
             title={shelfLoadingTitle}

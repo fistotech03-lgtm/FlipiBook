@@ -1,22 +1,43 @@
+const mongoose = require('mongoose');
 const Plan = require('../models/plan');
 const UserSubscription = require('../models/userSubscription');
 const PaymentTransaction = require('../models/paymentTransaction');
 const SubscriptionEvent = require('../models/subscriptionEvent');
 const User = require('../../../../shared/models/User');
-const {
-  CURRENT_PLAN_SCHEMA_VERSION,
-  DEFAULT_PLANS,
-  buildComparisonSectionsFromPlans
-} = require('../config/defaultPlans');
 
 const LEGACY_PLAN_IDS = ['starter', 'enterprise'];
 const isOpaquePlanId = (id) => typeof id === 'string' && /^pln_[a-f0-9]{16,}$/.test(id);
+const PLAN_CONFIG_COLLECTION = 'plan_configs';
+const COMPARISON_CONFIG_KEY = 'comparison_sections';
 
 /**
- * Ensures MongoDB has v3 INR plans seeded with cryptographically non-guessable
- * opaque planIds ('pln_...'), migrating any legacy ('free'|'basic'|'premium'|'pro') IDs cleanly.
+ * Build comparison sections purely from DB schema + DB plan documents
+ */
+const buildComparisonFromDb = (sectionsSchema, plans) => {
+  const orderedPlans = [...plans].sort((a, b) => (a.sortOrder || a.tier) - (b.sortOrder || b.tier));
+  return (sectionsSchema || []).map((section) => ({
+    title: section.title,
+    rows: (section.rows || []).map((row) => ({
+      key: row.key,
+      label: row.label,
+      values: orderedPlans.map((plan) => {
+        const val = plan?.comparisonValues?.[row.key];
+        return val !== undefined ? val : { type: 'dash' };
+      })
+    }))
+  }));
+};
+
+/**
+ * Seed/sync plans from defaultPlans.js (bin/seed config) into MongoDB.
+ * Only invoked on explicit /seed or if DB has zero plans/comparison config.
  */
 const syncDefaultPlans = async (force = false) => {
+  const {
+    CURRENT_PLAN_SCHEMA_VERSION,
+    COMPARISON_SECTIONS_SCHEMA,
+    DEFAULT_PLANS
+  } = require('../config/defaultPlans');
   const existingPlans = await Plan.find({}).select('+tierKey').sort({ sortOrder: 1, tier: 1 });
   const expectedTierKeys = DEFAULT_PLANS.map((p) => p.tierKey);
 
@@ -71,18 +92,50 @@ const syncDefaultPlans = async (force = false) => {
         });
       }
     }
+
+    // Store comparison sections schema in MongoDB so runtime reads never depend on defaultPlans.js
+    if (mongoose.connection?.db) {
+      const strippedSections = COMPARISON_SECTIONS_SCHEMA.map((section) => ({
+        title: section.title,
+        rows: (section.rows || []).map((r) => ({ key: r.key, label: r.label }))
+      }));
+      await mongoose.connection.db.collection(PLAN_CONFIG_COLLECTION).updateOne(
+        { key: COMPARISON_CONFIG_KEY },
+        {
+          $set: {
+            key: COMPARISON_CONFIG_KEY,
+            schemaVersion: CURRENT_PLAN_SCHEMA_VERSION,
+            sections: strippedSections,
+            updatedAt: new Date()
+          }
+        },
+        { upsert: true }
+      );
+    }
   }
 
-  return Plan.find({ isActive: true }).sort({ sortOrder: 1, tier: 1 });
+  return Plan.find({ isActive: true }).sort({ sortOrder: 1, tier: 1 }).lean();
 };
 
 /**
  * GET /api/payment/plans
+ * Reads plans & comparison matrix directly from MongoDB.
  */
 exports.getPlans = async (req, res) => {
   try {
-    const plans = await syncDefaultPlans(false);
-    const comparisonSections = buildComparisonSectionsFromPlans(plans);
+    let plans = await Plan.find({ isActive: true }).sort({ sortOrder: 1, tier: 1 }).lean();
+    let configDoc = mongoose.connection?.db
+      ? await mongoose.connection.db.collection(PLAN_CONFIG_COLLECTION).findOne({ key: COMPARISON_CONFIG_KEY })
+      : null;
+
+    if (plans.length === 0 || !configDoc?.sections?.length) {
+      plans = await syncDefaultPlans(true);
+      configDoc = mongoose.connection?.db
+        ? await mongoose.connection.db.collection(PLAN_CONFIG_COLLECTION).findOne({ key: COMPARISON_CONFIG_KEY })
+        : null;
+    }
+
+    const comparisonSections = buildComparisonFromDb(configDoc?.sections || [], plans);
     const maxAnnualSavings = plans.reduce(
       (max, p) => Math.max(max, Number(p?.pricing?.annualSavings || 0)),
       0
@@ -112,9 +165,8 @@ exports.getPlans = async (req, res) => {
  */
 exports.getPlanById = async (req, res) => {
   try {
-    await syncDefaultPlans(false);
     const planId = String(req.params.planId || '').trim();
-    const plan = await Plan.findOne({ planId, isActive: true });
+    const plan = await Plan.findOne({ planId, isActive: true }).lean();
 
     if (!plan) {
       return res.status(404).json({
@@ -142,7 +194,10 @@ exports.getPlanById = async (req, res) => {
 exports.seedPlans = async (req, res) => {
   try {
     const plans = await syncDefaultPlans(true);
-    const comparisonSections = buildComparisonSectionsFromPlans(plans);
+    const configDoc = mongoose.connection?.db
+      ? await mongoose.connection.db.collection(PLAN_CONFIG_COLLECTION).findOne({ key: COMPARISON_CONFIG_KEY })
+      : null;
+    const comparisonSections = buildComparisonFromDb(configDoc?.sections || [], plans);
 
     res.status(200).json({
       success: true,

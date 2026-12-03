@@ -4,6 +4,63 @@ import { ArrowRight, Loader2 } from 'lucide-react';
 
 const formatInr = (value) => Number(value || 0).toLocaleString('en-IN');
 
+const PLAN_ICON_THEME = {
+  free: {
+    icon: 'fa6-solid:medal',
+    color: '#cd7f32',
+    boxStyle: { backgroundColor: '#fdf4ed', borderColor: '#f3d4bc' }
+  },
+  basic: {
+    icon: 'fa6-solid:medal',
+    color: '#94a3b8',
+    boxStyle: { backgroundColor: '#f8fafc', borderColor: '#e2e8f0' }
+  },
+  premium: {
+    icon: 'fa6-solid:medal',
+    color: '#eab308',
+    boxStyle: { backgroundColor: '#fefce8', borderColor: '#fde68a' }
+  },
+  pro: {
+    icon: 'crown-diamond',
+    color: '#0ea5e9',
+    boxStyle: { backgroundColor: '#f0f9ff', borderColor: '#bae6fd' }
+  }
+};
+
+const CrownDiamondIcon = ({ className = 'w-[1.35vw] h-[1.35vw]', color = '#0ea5e9' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    {/* Crown body */}
+    <path
+      d="M3.5 17.5L2.2 8.2C2.1 7.5 2.9 7.1 3.4 7.5L7.6 11L11.3 5.3C11.6 4.8 12.4 4.8 12.7 5.3L16.4 11L20.6 7.5C21.1 7.1 21.9 7.5 21.8 8.2L20.5 17.5H3.5Z"
+      fill={color}
+      fillOpacity="0.18"
+      stroke={color}
+      strokeWidth="1.75"
+      strokeLinejoin="round"
+    />
+    {/* Crown base band */}
+    <rect x="4" y="18.2" width="16" height="2" rx="1" fill={color} />
+    {/* Faceted diamond centerpiece */}
+    <path
+      d="M12 9.4L14.5 12.1L12 15.6L9.5 12.1L12 9.4Z"
+      fill={color}
+      stroke="#ffffff"
+      strokeWidth="0.9"
+      strokeLinejoin="round"
+    />
+    {/* Crown tip jewels */}
+    <circle cx="12" cy="4.3" r="1.15" fill={color} />
+    <circle cx="2.5" cy="6.8" r="0.95" fill={color} />
+    <circle cx="21.5" cy="6.8" r="0.95" fill={color} />
+  </svg>
+);
+
 const PricingCards = ({
   plans = [],
   isLoading = false,
@@ -61,7 +118,7 @@ const PricingCards = ({
 
           const displayPrice = isFree
             ? `${currencySymbol}0`
-            : `${currencySymbol}${formatInr(isAnnual ? annualMonthlyPrice : monthlyPrice)}`;
+            : `${currencySymbol}${formatInr(isAnnual ? annualTotalPrice : monthlyPrice)}`;
 
           const buttonLabel = isCurrentPlan
             ? 'Current Plan'
@@ -86,28 +143,45 @@ const PricingCards = ({
               )}
 
               <div>
-                {/* Top Icon */}
-                <div
-                  className={`w-[2.6vw] h-[2.6vw] rounded-[0.6vw] border flex items-center justify-center mb-[0.9vw] ${
-                    isSelected
-                      ? 'bg-[#fff1ee] border-[#fecaca] text-[#ec5137]'
-                      : 'bg-gray-100 border-gray-200 text-gray-700'
-                  }`}
-                >
-                  <Icon
-                    icon={plan.icon || 'fa6-solid:seedling'}
-                    className="w-[1.25vw] h-[1.25vw]"
-                    style={plan.iconColor ? { color: plan.iconColor } : undefined}
-                  />
-                </div>
+                {/* Top Icon (left) & Title (right) */}
+                {(() => {
+                  const iconTheme = PLAN_ICON_THEME[plan.tierKey] || {};
+                  const resolvedIcon = iconTheme.icon || plan.icon || 'fa6-solid:medal';
+                  const resolvedColor = iconTheme.color || plan.iconColor;
+                  return (
+                    <div className="flex items-center gap-[0.75vw] mb-[0.7vw]">
+                      <div
+                        className="w-[2.5vw] h-[2.5vw] rounded-[0.6vw] border flex items-center justify-center shrink-0"
+                        style={
+                          iconTheme.boxStyle || {
+                            backgroundColor: isSelected ? '#fff5f2' : '#f9fafb',
+                            borderColor: isSelected ? '#fed7cc' : '#e5e7eb'
+                          }
+                        }
+                      >
+                        {resolvedIcon === 'crown-diamond' ? (
+                          <CrownDiamondIcon
+                            className="w-[1.4vw] h-[1.4vw]"
+                            color={resolvedColor || '#0ea5e9'}
+                          />
+                        ) : (
+                          <Icon
+                            icon={resolvedIcon}
+                            className="w-[1.3vw] h-[1.3vw]"
+                            style={resolvedColor ? { color: resolvedColor } : undefined}
+                          />
+                        )}
+                      </div>
 
-                {/* Title & Description */}
-                <h3 className="text-[1.2vw] font-semibold text-gray-800 mb-[0.2vw]">
-                  {plan.name}{' '}
-                  {plan.subtitleName ? (
-                    <span className="text-gray-400 font-medium text-[0.95vw]">{plan.subtitleName}</span>
-                  ) : null}
-                </h3>
+                      <h3 className="text-[1.2vw] font-semibold text-gray-800 leading-tight">
+                        {plan.name}{' '}
+                        {plan.subtitleName ? (
+                          <span className="text-gray-400 font-medium text-[0.95vw]">{plan.subtitleName}</span>
+                        ) : null}
+                      </h3>
+                    </div>
+                  );
+                })()}
                 <p className="text-gray-500 text-[0.72vw] font-normal mb-[0.9vw] leading-relaxed">
                   {plan.description}
                 </p>
@@ -119,12 +193,12 @@ const PricingCards = ({
                       {displayPrice}
                     </span>
                     <span className="text-gray-400 font-normal text-[0.75vw]">
-                      {isFree ? '/ forever' : '/ month'}
+                      {isFree ? '/ forever' : isAnnual ? '/ year' : '/ month'}
                     </span>
                   </div>
                   {!isFree && isAnnual && annualTotalPrice > 0 && (
                     <span className="text-[0.64vw] text-emerald-600 font-medium block mt-[0.12vw]">
-                      Billed annually ({currencySymbol}{formatInr(annualTotalPrice)}/yr)
+                      {currencySymbol}{formatInr(annualMonthlyPrice)}/mo equivalent
                       {annualSavings > 0 ? ` • Save ${currencySymbol}${formatInr(annualSavings)} (${discountPercent}%)` : ''}
                     </span>
                   )}

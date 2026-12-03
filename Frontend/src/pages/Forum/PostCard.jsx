@@ -14,7 +14,8 @@ export default function PostCard({
   post: singlePost,
   onSelectPost,
   onToggleSave,
-  currentUserId
+  currentUserId,
+  currentUser
 }) {
   // Normalize whether passed as group or single post
   const postsList = group ? group.posts : [singlePost];
@@ -28,7 +29,9 @@ export default function PostCard({
 
   const author = group ? group.author : primaryPost.author;
   const authorName = author?.name || 'Pradeepa S';
-  const authorInitials = author?.initials || (authorName ? authorName.slice(0, 2).toUpperCase() : 'PS');
+  const authorInitials = author?.initials || (authorName ? authorName.trim().slice(0, 2).toUpperCase() : 'PS');
+  const isCurrentUserAuthor = normalizedUserId && (author?.email || '').trim().toLowerCase() === normalizedUserId;
+  const authorPicture = author?.picture || (isCurrentUserAuthor ? currentUser?.picture : null);
   const isSuggestion = (group ? group.postType : primaryPost.postType) === 'suggestion';
 
   // Collect replies chronologically (including continuous messages[]) and show the latest one by default
@@ -39,10 +42,13 @@ export default function PostCard({
         const key = m.id || `msg-${idx}`;
         const isAdm = m.senderRole === 'admin' || m.author?.isAdmin;
         const name = m.author?.name || (isAdm ? 'FlipBook Admin' : 'User');
+        const isCurrentUserReply = normalizedUserId && (m.author?.email || '').trim().toLowerCase() === normalizedUserId;
+        const replyPic = isAdm ? null : (m.author?.picture || (isCurrentUserReply ? currentUser?.picture : null));
         replyMap.set(key, {
           id: key,
           author: name,
-          initials: m.author?.initials || name.slice(0, 2).toUpperCase(),
+          initials: m.author?.initials || name.trim().slice(0, 2).toUpperCase(),
+          picture: replyPic,
           content: m.content,
           createdAt: m.createdAt,
           isAdmin: isAdm
@@ -80,10 +86,13 @@ export default function PostCard({
         const key = c.id || `c-${idx}`;
         if (!replyMap.has(key)) {
           const name = c.author?.name || 'User';
+          const isCurrentUserComment = normalizedUserId && (c.author?.email || '').trim().toLowerCase() === normalizedUserId;
+          const commentPic = c.author?.isAdmin ? null : (c.author?.picture || (isCurrentUserComment ? currentUser?.picture : null));
           replyMap.set(key, {
             id: key,
             author: name,
-            initials: name.slice(0, 2).toUpperCase(),
+            initials: name.trim().slice(0, 2).toUpperCase(),
+            picture: commentPic,
             content: c.content,
             createdAt: c.createdAt,
             isAdmin: Boolean(c.author?.isAdmin)
@@ -109,10 +118,18 @@ export default function PostCard({
       {/* Top Main Question Row */}
       <div className="flex items-start justify-between gap-3 md:gap-[0.8vw]">
         <div className="flex items-start gap-3 md:gap-[0.75vw] min-w-0 flex-1">
-          {/* Author Initial Circle (Navy Blue #1e1b4b / #2a1b6e) */}
-          <div className="w-8 h-8 md:w-[2.1vw] md:h-[2.1vw] rounded-full bg-[#201c58] text-white flex items-center justify-center font-bold text-xs md:text-[0.76vw] shrink-0 mt-0.5 md:mt-[0.1vw]">
-            {authorInitials}
-          </div>
+          {/* Author Profile Pic or Initials Circle */}
+          {authorPicture ? (
+            <img
+              src={authorPicture}
+              alt={authorName}
+              className="w-8 h-8 md:w-[2.1vw] md:h-[2.1vw] rounded-full object-cover shrink-0 mt-0.5 md:mt-[0.1vw] border border-stone-200"
+            />
+          ) : (
+            <div className="w-8 h-8 md:w-[2.1vw] md:h-[2.1vw] rounded-full bg-[#201c58] text-white flex items-center justify-center font-bold text-xs md:text-[0.76vw] shrink-0 mt-0.5 md:mt-[0.1vw]">
+              {authorInitials}
+            </div>
+          )}
 
           <div className="min-w-0 flex-1">
             {/* Title */}
@@ -193,12 +210,18 @@ export default function PostCard({
               {/* Admin Logo / User Avatar */}
               {reply.isAdmin ? (
                 <img
-                  src={forumAdminLogo}
+                  src="/Login/relicon.svg"
                   alt={reply.author || 'FlipBook Admin'}
-                  className="w-7 h-7 md:w-[1.85vw] md:h-[1.85vw] object-contain shrink-0 mt-0.5"
+                  className="w-7 h-7 md:w-[1.85vw] md:h-[1.85vw] rounded-full object-cover shrink-0 mt-0.5"
+                />
+              ) : reply.picture ? (
+                <img
+                  src={reply.picture}
+                  alt={reply.author || 'User'}
+                  className="w-7 h-7 md:w-[1.85vw] md:h-[1.85vw] rounded-full object-cover shrink-0 mt-0.5 border border-stone-200"
                 />
               ) : (
-                <div className="w-7 h-7 md:w-[1.85vw] md:h-[1.85vw] rounded-full bg-stone-200 text-stone-700 flex items-center justify-center font-bold text-[10px] md:text-[0.7vw] shrink-0 mt-0.5">
+                <div className="w-7 h-7 md:w-[1.85vw] md:h-[1.85vw] rounded-full bg-[#201c58] text-white flex items-center justify-center font-bold text-[10px] md:text-[0.7vw] shrink-0 mt-0.5">
                   {reply.initials}
                 </div>
               )}

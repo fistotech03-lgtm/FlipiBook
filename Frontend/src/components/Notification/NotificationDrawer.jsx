@@ -132,10 +132,14 @@ export default function NotificationDrawer({
   const triggerNotificationAlert = useCallback((mapped) => {
     if (!mapped || !mapped.id || playedIdsRef.current.has(mapped.id)) return;
     if (
-      mapped.type === 'forum_reply' &&
-      mapped.bookId &&
-      typeof window !== 'undefined' &&
-      window.__ACTIVE_FORUM_POST_ID__ === mapped.bookId
+      (mapped.type === 'forum_reply' &&
+        mapped.bookId &&
+        typeof window !== 'undefined' &&
+        window.__ACTIVE_FORUM_POST_ID__ === mapped.bookId) ||
+      (mapped.type === 'ticket_reply' &&
+        mapped.bookId &&
+        typeof window !== 'undefined' &&
+        window.__ACTIVE_TICKET_ID__ === mapped.bookId)
     ) {
       return;
     }

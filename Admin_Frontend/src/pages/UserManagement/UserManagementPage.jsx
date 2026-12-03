@@ -236,10 +236,8 @@ export default function UserManagementPage() {
         </div>
       </div>
 
-      {/* Main Users Card Container (matching TemplateManagementPage, screen-height fitted) */}
-      <div className="flex-1 min-h-0 flex flex-col bg-white rounded-[0.75vw] border border-slate-200/90 p-[1.1vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] gap-[0.85vw]">
-        {/* Filter Row */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-[0.8vw] shrink-0">
+      {/* Toolbar Card (matching TicketsModerationPage) */}
+      <div className="bg-white rounded-[0.75vw] border border-slate-200/90 p-[0.9vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col md:flex-row md:items-center justify-between gap-[0.8vw] shrink-0">
           {/* Account Type Filter Tabs */}
           <div className="inline-flex items-center bg-slate-100 rounded-[0.55vw] p-[0.2vw]">
             {accountTypes.map((type) => {
@@ -331,12 +329,12 @@ export default function UserManagementPage() {
                 </div>
               )}
             </div>
-          </div>
         </div>
+      </div>
 
-        {/* Inner Table Frame (fixed header outside CustomScrollbar) */}
-        <div className="flex-1 min-h-0 border border-slate-200 rounded-[0.65vw] overflow-hidden flex flex-col">
-          <table className="w-full table-fixed text-left border-collapse text-[0.76vw] shrink-0">
+      {/* Standalone Users Table Card (no nested box) */}
+      <div className="flex-1 min-h-0 flex flex-col bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden">
+        <table className="w-full table-fixed text-left border-collapse text-[0.76vw] shrink-0">
             <colgroup>
               <col className="w-[10%]" />
               <col className="w-[15%]" />
@@ -481,10 +479,9 @@ export default function UserManagementPage() {
               </tbody>
             </table>
           </CustomScrollbar>
-        </div>
 
-        {/* Pagination Controls (matching TemplateManagementPage) */}
-        <div className="flex items-center justify-between text-[0.74vw] text-slate-600 pt-[0.2vw] shrink-0">
+        {/* Pagination Controls */}
+        <div className="flex items-center justify-between text-[0.74vw] text-slate-600 px-[1.1vw] py-[0.75vw] border-t border-slate-100 shrink-0">
           <span>
             Showing {filteredUsers.length > 0 ? startIndex + 1 : 0}–
             {Math.min(startIndex + pageSize, filteredUsers.length)} of {filteredUsers.length} Users

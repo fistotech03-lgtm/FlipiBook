@@ -12,8 +12,9 @@ export default function AdminHeaderActions({ showNotificationBell = true, showCh
   const [imgError, setImgError] = useState(false);
 
   const avatarUrl =
-    adminUser?.avatar ||
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80';
+    adminUser?.avatar && !adminUser.avatar.includes('images.unsplash.com')
+      ? adminUser.avatar
+      : '/relicon.svg';
 
   const userName = adminUser?.name || 'Super Administrator';
   const initials = adminUser?.initials || userName.slice(0, 2).toUpperCase();

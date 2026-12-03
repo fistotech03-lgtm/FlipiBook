@@ -228,7 +228,7 @@ export default function PostDetailView({
       </div>
 
       {/* Scrollable Live Chat Area */}
-      <CustomScrollbar width="5px" className="p-4 sm:p-5 bg-[#FAFAFA] space-y-3 flex-1 min-h-0">
+      <CustomScrollbar width="5px" className="p-4 sm:p-5 bg-[#FAFAFA] space-y-2 flex-1 min-h-0">
         {threadMessages.length === 0 ? (
           <div className="py-10 text-center text-xs text-stone-400">
             No messages yet. Send a message below or wait for FlipiBook Support Admin to reply.
@@ -236,15 +236,17 @@ export default function PostDetailView({
         ) : (
           threadMessages.map((msg, mIdx) => {
             const isMsgAdmin = msg.senderRole === 'admin' || msg.author?.isAdmin;
-            const isMine = (isAdminUser && isMsgAdmin) || (!isAdminUser && isPostAuthor && !isMsgAdmin);
+            const isMine = isAdminUser ? isMsgAdmin : !isMsgAdmin;
             const dayLabel = formatDayLabel(msg.createdAt);
-            const prevDayLabel = mIdx > 0 ? formatDayLabel(threadMessages[mIdx - 1].createdAt) : null;
+            const prevMsg = mIdx > 0 ? threadMessages[mIdx - 1] : null;
+            const prevDayLabel = prevMsg ? formatDayLabel(prevMsg.createdAt) : null;
             const showDayPill = mIdx === 0 || dayLabel !== prevDayLabel;
+            const prevIsAdmin = prevMsg ? (prevMsg.senderRole === 'admin' || prevMsg.author?.isAdmin) : null;
+            const prevIsMine = prevMsg ? (isAdminUser ? prevIsAdmin : !prevIsAdmin) : null;
+            const showAvatar = !isMine && (mIdx === 0 || prevIsMine !== isMine || showDayPill);
             const nextMsg = threadMessages[mIdx + 1];
-            const nextIsMine = nextMsg
-              ? (isAdminUser && (nextMsg.senderRole === 'admin' || nextMsg.author?.isAdmin)) ||
-                (!isAdminUser && isPostAuthor && !(nextMsg.senderRole === 'admin' || nextMsg.author?.isAdmin))
-              : null;
+            const nextIsAdmin = nextMsg ? (nextMsg.senderRole === 'admin' || nextMsg.author?.isAdmin) : null;
+            const nextIsMine = nextMsg ? (isAdminUser ? nextIsAdmin : !nextIsAdmin) : null;
             const showFooter = !nextMsg || nextIsMine !== isMine || formatDayLabel(nextMsg.createdAt) !== dayLabel;
 
             return (
@@ -258,24 +260,28 @@ export default function PostDetailView({
                 )}
                 <div className={`flex items-start gap-2.5 ${isMine ? 'justify-end' : 'justify-start'}`}>
                   {!isMine && (
-                    isMsgAdmin ? (
-                      <img
-                        src={forumAdminLogo}
-                        alt={msg.author?.name || 'Admin'}
-                        className="w-7 h-7 rounded-full object-contain shrink-0 mt-0.5 bg-white border border-stone-200"
-                      />
+                    showAvatar ? (
+                      isMsgAdmin ? (
+                        <img
+                          src={forumAdminLogo}
+                          alt={msg.author?.name || 'Admin'}
+                          className="w-7 h-7 rounded-full object-contain shrink-0 mt-0.5 bg-white border border-stone-200"
+                        />
+                      ) : (
+                        <div
+                          className="w-7 h-7 rounded-full text-white flex items-center justify-center text-[10px] font-bold uppercase shrink-0 mt-0.5"
+                          style={{ backgroundColor: msg.author?.avatarColor || '#201c58' }}
+                        >
+                          {msg.author?.initials || (msg.author?.name ? msg.author.name.slice(0, 2).toUpperCase() : 'AU')}
+                        </div>
+                      )
                     ) : (
-                      <div
-                        className="w-7 h-7 rounded-full text-white flex items-center justify-center text-[10px] font-bold uppercase shrink-0 mt-0.5"
-                        style={{ backgroundColor: msg.author?.avatarColor || '#201c58' }}
-                      >
-                        {msg.author?.initials || (msg.author?.name ? msg.author.name.slice(0, 2).toUpperCase() : 'AU')}
-                      </div>
+                      <div className="w-7 shrink-0" />
                     )
                   )}
-                  <div className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} max-w-[78%]`}>
+                  <div className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} max-w-[75%]`}>
                     <div
-                      className={`rounded-2xl px-4 py-2.5 text-xs leading-relaxed whitespace-pre-wrap shadow-xs ${
+                      className={`rounded-2xl px-4 py-2 text-xs leading-relaxed whitespace-pre-wrap shadow-xs ${
                         isMine
                           ? 'bg-white border border-stone-100 text-stone-800 rounded-br-sm'
                           : 'bg-[#ec5137] text-white rounded-bl-sm'

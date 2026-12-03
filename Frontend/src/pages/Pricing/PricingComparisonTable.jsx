@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Check, Minus } from 'lucide-react';
 
 const formatInr = (value) => Number(value || 0).toLocaleString('en-IN');
+
 
 const PricingComparisonTable = ({
   plans = [],
@@ -11,6 +12,45 @@ const PricingComparisonTable = ({
   setSelectedCol,
   isAnnual
 }) => {
+  // The sticky header lets go as soon as the table's last row is on screen, so from then on the
+  // whole table (header included) scrolls away together. Release distance = viewport height minus
+  // header height, kept below the body height so the header still sticks for the rest of the table.
+  const headerRef = useRef(null);
+  const bodyRef = useRef(null);
+  const [release, setRelease] = useState(0);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const header = headerRef.current;
+      const headerH = header?.offsetHeight || 0;
+      const bodyH = bodyRef.current?.offsetHeight || 0;
+      // Visible part of the scrolling ancestor (the page scrolls inside a container below the navbar)
+      let scroller = header?.parentElement;
+      while (scroller && scroller !== document.body) {
+        const oy = getComputedStyle(scroller).overflowY;
+        if (oy === 'auto' || oy === 'scroll') break;
+        scroller = scroller.parentElement;
+      }
+      const winH = window.innerHeight || 0;
+      const sRect = scroller && scroller !== document.body
+        ? scroller.getBoundingClientRect()
+        : { top: 0, bottom: winH };
+      const visibleTop = Math.max(0, sRect.top);
+      const visibleBottom = Math.min(winH, sRect.bottom);
+      const stickTop = header ? parseFloat(getComputedStyle(header).top) || 0 : 0;
+      // Header lets go exactly when the table's bottom edge reaches the bottom of the visible area
+      const next = Math.max(0, Math.min(visibleBottom - visibleTop - stickTop - headerH, bodyH - 1));
+      setRelease((prev) => (Math.abs(prev - next) < 1 ? prev : next));
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (ro) {
+      if (headerRef.current) ro.observe(headerRef.current);
+      if (bodyRef.current) ro.observe(bodyRef.current);
+    }
+    window.addEventListener('resize', measure);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', measure); };
+  });
+
   const getColBg = (colKey, isHeader = false) => {
     if (selectedCol === colKey) {
       return 'bg-[#fff0ed] border-b border-[#fcd5ce] transition-colors duration-200';
@@ -55,8 +95,11 @@ const PricingComparisonTable = ({
 
   return (
     <section className="py-[3vw] px-[3vw] max-w-[92vw] mx-auto">
-      {/* Sticky Section Header + Table Header */}
-      <div className="sticky top-0 z-30 bg-white pt-[1vw]">
+      {/* Header + body share one wrapper so the sticky header is released before the last row */}
+      {/* flow-root: stops the body's negative margin from collapsing through this wrapper */}
+      <div className="relative flow-root">
+      {/* Sticky Section Header + Table Header (bleeds sideways to hide the body's border/shadow while scrolling) */}
+      <div ref={headerRef} className="sticky top-0 z-30 bg-white pt-[1vw] -mx-[0.6vw] px-[0.6vw]">
         <div className="text-center pb-[1.4vw]">
           <h2 className="text-[1.5vw] font-bold text-gray-800 tracking-tight leading-tight">
             Compare Plans &amp; <span className="text-[#ec5137]">Features</span>
@@ -89,7 +132,11 @@ const PricingComparisonTable = ({
       </div>
 
       {/* Comparison Table Body Container */}
-      <div className="rounded-b-[0.8vw] border border-t-0 border-gray-200 shadow-sm bg-white overflow-clip">
+      <div
+        ref={bodyRef}
+        className="rounded-b-[0.8vw] border border-t-0 border-gray-200 shadow-sm bg-white overflow-clip"
+        style={{ marginBottom: -release }}
+      >
         <table className="w-full table-fixed text-left border-collapse">
           <colgroup>
             <col className="w-[32%]" />
@@ -149,6 +196,9 @@ const PricingComparisonTable = ({
           </tbody>
         </table>
       </div>
+      </div>
+      {/* Gives back the space pulled up by the negative margin above */}
+      <div aria-hidden="true" style={{ height: release }} />
     </section>
   );
 };

@@ -326,7 +326,7 @@ export default function Forum() {
 
         {/* Post Detail View Modal / In-place Display */}
         {activePost ? (
-          <div className="flex-1 w-full min-w-0 bg-white rounded-2xl md:rounded-[1vw] border border-stone-200 p-4 md:p-[1.5vw] shadow-2xs flex flex-col md:h-[var(--forum-sidebar-h)]">
+          <div className="flex-1 w-full min-w-0 flex flex-col md:h-[var(--forum-sidebar-h)]">
             <PostDetailView
               post={activePost}
               allPosts={posts}

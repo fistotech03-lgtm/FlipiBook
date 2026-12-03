@@ -1622,6 +1622,13 @@ exports.saveBook = async (req, res) => {
 
     let finalFlipbookName = safeName;
     if (!book) {
+      // Enforce plan flipbook quota strictly before creating a brand-new book
+      const { enforceFlipbookCreationQuota } = require('../../../../shared/middlewares/entitlementGuard');
+      const quotaCheck = await enforceFlipbookCreationQuota(req, userQuery);
+      if (!quotaCheck.allowed) {
+        return res.status(quotaCheck.status).json(quotaCheck.body);
+      }
+
       // New book creation: strictly guarantee unique flipbookName to avoid collisions
       const existingBooks = await Flipbook.find(userQuery)
         .select("flipbookName")

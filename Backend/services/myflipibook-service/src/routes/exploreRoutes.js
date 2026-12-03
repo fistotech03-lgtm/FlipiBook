@@ -5,7 +5,7 @@ const Profile = require('../../../../shared/models/Profile');
 const User = require('../../../../shared/models/User');
 const InteractionThreedModel = require('../../../../shared/models/InteractionThreedModel');
 const CustomizedSettings = require('../../../../shared/models/CustomizedSettings');
-const { optionalAuth } = require('../middlewares/authMiddleware');
+const { authenticateUser, optionalAuth } = require('../middlewares/authMiddleware');
 
 const router = express.Router();
 router.use(optionalAuth);
@@ -549,7 +549,7 @@ router.get('/top-creators', async (req, res) => {
  * @desc    Follow or Unfollow a creator
  * @access  Public
  */
-router.post('/toggle-follow', async (req, res) => {
+router.post('/toggle-follow', authenticateUser, async (req, res) => {
   try {
     const { currentEmail, targetEmail } = req.body;
 

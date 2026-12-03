@@ -875,7 +875,6 @@ const login = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "Login successful",
-      token,
       user: {
         name: user.name,
         picture: user.picture,
@@ -1083,7 +1082,6 @@ const googleLogin = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "Google login successful",
-      token,
       user: {
         name: user.name,
         picture: user.picture,
@@ -1859,7 +1857,6 @@ const verifySession = async (req, res) => {
     return res.status(200).json({
       success: true,
       isAuthenticated: true,
-      token: activeToken,
       user: {
         name: user.name,
         picture: user.picture,

@@ -1,71 +1,125 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AlertTriangle, ShieldAlert, Clock, ArrowRight, X, Loader2 } from 'lucide-react';
+import { useDispatch } from 'react-redux';
+import { AlertTriangle, ShieldAlert, Clock, Crown, ArrowRight, X, Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useEntitlements } from '../../store/hooks';
+import { setBlockedFromGatewayError } from '../../store/slices/subscriptionSlice';
 import { paymentApi } from '../../api/paymentApi';
 import { syncLocalStorageQuota } from '../../utils/razorpayCheckout';
 
 const SKIP_BANNER_PATHS = ['/pricing', '/share', '/preview'];
+const FOCUS_REFETCH_THROTTLE_MS = 30000;
 
 export default function SubscriptionStatusGate() {
   const { isAuthenticated, logout } = useAuth();
+  const entitlements = useEntitlements();
+  const dispatch = useDispatch();
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [subscription, setSubscription] = useState(null);
-  const [blockingModal, setBlockingModal] = useState(null); // { code, title, message, planName, isAccountBlocked }
+  const {
+    isLoaded,
+    isLoading,
+    planName,
+    subscriptionStatus,
+    isExpired,
+    isBlocked,
+    isAccountBlocked,
+    isExpiringSoon,
+    expiredMessage,
+    lastFetchedAt,
+    refreshEntitlements,
+  } = entitlements;
+
+  const [blockingModal, setBlockingModal] = useState(null);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [isSwitchingFree, setIsSwitchingFree] = useState(false);
 
-  const loadSubscriptionState = useCallback(async () => {
+  const loadSubscriptionState = useCallback(() => {
     if (!isAuthenticated) {
-      setSubscription(null);
       setBlockingModal(null);
       return;
     }
+    refreshEntitlements();
+  }, [isAuthenticated, refreshEntitlements]);
 
-    try {
-      const res = await paymentApi.getMySubscription();
-      if (res?.data?.success && res.data.subscription) {
-        const sub = res.data.subscription;
-        setSubscription(sub);
+  // Initial load on auth confirmation
+  useEffect(() => {
+    if (isAuthenticated && !isLoaded && !isLoading) {
+      loadSubscriptionState();
+    } else if (!isAuthenticated) {
+      setBlockingModal(null);
+    }
+  }, [isAuthenticated, isLoaded, isLoading, loadSubscriptionState]);
 
-        if (sub.isAccountBlocked) {
-          setBlockingModal({
-            code: 'ACCOUNT_BLOCKED',
-            isAccountBlocked: true,
-            planName: sub.planName,
-            title: 'Account Suspended or Blocked',
-            message:
-              sub.expiredMessage ||
-              'Your FlipiBook account has been suspended by an administrator. Please contact support for assistance.'
-          });
-        } else if (!sub.isExpired && sub.status === 'active') {
-          setBlockingModal(null);
+  // Open account-blocked modal automatically if backend flags account suspended
+  useEffect(() => {
+    if (isAuthenticated && isLoaded && isAccountBlocked) {
+      setBlockingModal({
+        code: 'ACCOUNT_BLOCKED',
+        isAccountBlocked: true,
+        isUpgradeOnly: false,
+        planName,
+        title: 'Account Suspended or Blocked',
+        message:
+          expiredMessage ||
+          'Your FlipiBook account has been suspended by an administrator. Please contact support for assistance.',
+      });
+    } else if (isAuthenticated && isLoaded && !isBlocked && !isExpired && !isAccountBlocked) {
+      setBlockingModal((prev) => (prev?.isUpgradeOnly ? prev : null));
+    }
+  }, [isAuthenticated, isLoaded, isAccountBlocked, isBlocked, isExpired, planName, expiredMessage]);
+
+  // Tab focus re-validation (catches live Admin plan edits or mid-session expirations)
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        const age = Date.now() - Number(lastFetchedAt || 0);
+        if (age > FOCUS_REFETCH_THROTTLE_MS) {
+          refreshEntitlements();
         }
       }
-    } catch (_) {
-      // Non-blocking fallback if payment service is restarting
-    }
-  }, [isAuthenticated]);
+    };
 
-  useEffect(() => {
-    loadSubscriptionState();
-  }, [loadSubscriptionState]);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [isAuthenticated, lastFetchedAt, refreshEntitlements]);
 
-  // Listen for purchase/plan-change completion events anywhere in the app
+  // Listen for purchase / plan-change / upgrade-prompt events anywhere in the app
   useEffect(() => {
     const handleSubUpdated = () => {
       setBannerDismissed(false);
       setBlockingModal(null);
-      loadSubscriptionState();
+      refreshEntitlements();
     };
-    window.addEventListener('subscription-updated', handleSubUpdated);
-    return () => window.removeEventListener('subscription-updated', handleSubUpdated);
-  }, [loadSubscriptionState]);
+    const handleUpgradePrompt = (e) => {
+      const detail = e?.detail || {};
+      setBlockingModal({
+        code: 'FEATURE_LOCKED',
+        isAccountBlocked: false,
+        isUpgradeOnly: true,
+        requiredPlan: detail.requiredPlan || 'Silver',
+        planName,
+        title: detail.title || `${detail.requiredPlan || 'Paid'} Plan Feature`,
+        message:
+          detail.message ||
+          `${detail.featureLabel || 'This feature'} requires the ${detail.requiredPlan || 'Silver'} plan or higher.`,
+      });
+    };
 
-  // Global Axios 403 interceptor for PLAN_EXPIRED / SUBSCRIPTION_BLOCKED / ACCOUNT_BLOCKED
+    window.addEventListener('subscription-updated', handleSubUpdated);
+    window.addEventListener('entitlement-upgrade-prompt', handleUpgradePrompt);
+    return () => {
+      window.removeEventListener('subscription-updated', handleSubUpdated);
+      window.removeEventListener('entitlement-upgrade-prompt', handleUpgradePrompt);
+    };
+  }, [refreshEntitlements, planName]);
+
+  // Global Axios 403 interceptor for PLAN_EXPIRED / FEATURE_LOCKED / FLIPBOOK_LIMIT_REACHED / ACCOUNT_BLOCKED
   useEffect(() => {
     const interceptorId = axios.interceptors.response.use(
       (response) => response,
@@ -79,11 +133,13 @@ export default function SubscriptionStatusGate() {
           ['PLAN_EXPIRED', 'SUBSCRIPTION_BLOCKED', 'ACCOUNT_BLOCKED'].includes(code)
         ) {
           const isAccBlocked = code === 'ACCOUNT_BLOCKED';
+          dispatch(setBlockedFromGatewayError(data));
           setBlockingModal({
             code,
             isAccountBlocked: isAccBlocked,
-            planName: data?.planName || subscription?.planName || 'Paid',
-            endDate: data?.endDate || subscription?.endDate || null,
+            isUpgradeOnly: false,
+            planName: data?.planName || planName || 'Paid',
+            endDate: data?.endDate || null,
             title: isAccBlocked
               ? 'Account Suspended or Blocked'
               : data?.expired
@@ -93,9 +149,27 @@ export default function SubscriptionStatusGate() {
               data?.message ||
               (isAccBlocked
                 ? 'Your account has been suspended. Please contact support.'
-                : 'Your subscription has expired. Please renew your plan or switch to Bronze (Free) to continue editing and publishing.')
+                : 'Your subscription has expired. Please renew your plan or switch to Bronze (Free) to continue editing and publishing.'),
           });
-          loadSubscriptionState();
+          refreshEntitlements();
+        } else if (
+          status === 403 &&
+          ['FEATURE_LOCKED', 'FLIPBOOK_LIMIT_REACHED'].includes(code)
+        ) {
+          setBlockingModal({
+            code,
+            isAccountBlocked: false,
+            isUpgradeOnly: true,
+            requiredPlan: data?.requiredPlan || 'Silver',
+            planName: data?.currentPlan || planName || 'Bronze',
+            title:
+              code === 'FLIPBOOK_LIMIT_REACHED'
+                ? 'Flipbook Limit Reached'
+                : `${data?.requiredPlan || 'Paid'} Plan Feature`,
+            message:
+              data?.message ||
+              'Upgrade your FlipiBook plan to unlock this feature and higher limits.',
+          });
         }
         return Promise.reject(error);
       }
@@ -104,7 +178,7 @@ export default function SubscriptionStatusGate() {
     return () => {
       axios.interceptors.response.eject(interceptorId);
     };
-  }, [loadSubscriptionState, subscription]);
+  }, [dispatch, refreshEntitlements, planName]);
 
   const handleSwitchToFree = async () => {
     setIsSwitchingFree(true);
@@ -113,7 +187,7 @@ export default function SubscriptionStatusGate() {
       await syncLocalStorageQuota(res?.data?.subscription);
       setBlockingModal(null);
       setBannerDismissed(true);
-      await loadSubscriptionState();
+      await refreshEntitlements();
     } catch (_) {
       navigate('/pricing');
     } finally {
@@ -124,16 +198,16 @@ export default function SubscriptionStatusGate() {
   const shouldHideTopBanner =
     bannerDismissed ||
     !isAuthenticated ||
-    !subscription ||
+    !isLoaded ||
     SKIP_BANNER_PATHS.some((prefix) => location.pathname.startsWith(prefix));
 
   const showExpiredBanner =
     !shouldHideTopBanner &&
-    (subscription?.isExpired || ['expired', 'canceled', 'past_due'].includes(subscription?.status)) &&
-    !subscription?.isAccountBlocked;
+    (isExpired || ['expired', 'canceled', 'past_due'].includes(subscriptionStatus)) &&
+    !isAccountBlocked;
 
   const showExpiringSoonBanner =
-    !shouldHideTopBanner && !showExpiredBanner && subscription?.isExpiringSoon;
+    !shouldHideTopBanner && !showExpiredBanner && isExpiringSoon;
 
   return (
     <>
@@ -144,8 +218,8 @@ export default function SubscriptionStatusGate() {
             <div className="flex items-center gap-2.5">
               <ShieldAlert className="w-4 h-4 shrink-0 text-red-100" />
               <span className="font-medium">
-                {subscription.expiredMessage ||
-                  `Your ${subscription.planName} plan has expired. Renew your plan or switch to Bronze (Free) to unlock editing & publishing.`}
+                {expiredMessage ||
+                  `Your ${planName} plan has expired. Renew your plan or switch to Bronze (Free) to unlock editing & publishing.`}
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -183,7 +257,7 @@ export default function SubscriptionStatusGate() {
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
             <div className="flex items-center gap-2">
               <Clock className="w-4 h-4 shrink-0 text-amber-600" />
-              <span className="font-medium">{subscription.expiredMessage}</span>
+              <span className="font-medium">{expiredMessage}</span>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -206,7 +280,7 @@ export default function SubscriptionStatusGate() {
         </div>
       )}
 
-      {/* 2. Blocking Modal when API rejects action (PLAN_EXPIRED / ACCOUNT_BLOCKED) */}
+      {/* 2. Blocking / Upgrade Modal */}
       {blockingModal && (
         <div className="fixed inset-0 z-[1100] bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-gray-200 shadow-2xl w-full max-w-md overflow-hidden">
@@ -218,6 +292,8 @@ export default function SubscriptionStatusGate() {
               <div className="flex items-center gap-2.5">
                 {blockingModal.isAccountBlocked ? (
                   <ShieldAlert className="w-5 h-5" />
+                ) : blockingModal.isUpgradeOnly ? (
+                  <Crown className="w-5 h-5" />
                 ) : (
                   <AlertTriangle className="w-5 h-5" />
                 )}
@@ -237,13 +313,13 @@ export default function SubscriptionStatusGate() {
             <div className="p-5 space-y-4">
               <p className="text-sm text-gray-700 leading-relaxed">{blockingModal.message}</p>
 
-              {blockingModal.endDate && !blockingModal.isAccountBlocked && (
+              {blockingModal.endDate && !blockingModal.isAccountBlocked && !blockingModal.isUpgradeOnly && (
                 <div className="bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5 text-xs text-red-800">
                   <strong>Expired On:</strong>{' '}
                   {new Date(blockingModal.endDate).toLocaleDateString('en-IN', {
                     day: '2-digit',
                     month: 'short',
-                    year: 'numeric'
+                    year: 'numeric',
                   })}
                 </div>
               )}
@@ -271,6 +347,27 @@ export default function SubscriptionStatusGate() {
                       className="w-full py-2.5 px-4 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 font-medium text-sm cursor-pointer"
                     >
                       Sign Out
+                    </button>
+                  </>
+                ) : blockingModal.isUpgradeOnly ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBlockingModal(null);
+                        navigate('/pricing');
+                      }}
+                      className="w-full py-2.5 px-4 rounded-xl bg-[#ec5137] hover:bg-[#d94229] text-white font-semibold text-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <span>View Upgrade Plans</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBlockingModal(null)}
+                      className="w-full py-2.5 px-4 rounded-xl border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium text-sm cursor-pointer"
+                    >
+                      Maybe Later
                     </button>
                   </>
                 ) : (

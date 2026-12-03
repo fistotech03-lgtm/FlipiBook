@@ -1,19 +1,27 @@
 const express = require('express');
 const router = express.Router();
 const { authenticateUser, optionalAuth } = require('../middlewares/authMiddleware');
+const { requireFeature } = require('../../../../shared/middlewares/entitlementGuard');
 const folderController = require('../controllers/folderController');
 const bookController = require('../controllers/bookController');
 
-// Public / Optional-auth routes (accessible for preview, direct get, share view, and gallery)
+// Public / Optional-auth routes (accessible for preview and public share view)
 router.get('/preview/:v_id', optionalAuth, bookController.previewBook);
 router.get('/get', optionalAuth, bookController.getBook);
-router.post('/publish', optionalAuth, bookController.publishBook);
-router.get('/get-gallery-assets', optionalAuth, bookController.getGalleryAssets);
-router.post('/use-gallery-asset', optionalAuth, bookController.useGalleryAsset);
-router.post('/translate-text', optionalAuth, bookController.translateTextSnippet);
 
-// All other flipbook & folder routes require authentication
+// All other flipbook, gallery, publish, and folder routes require authentication
 router.use(authenticateUser);
+
+router.post(
+  '/publish',
+  requireFeature('publishingSupport', {
+    requiredPlanName: 'Silver',
+    featureLabel: 'Flipbook publishing'
+  }),
+  bookController.publishBook
+);
+router.get('/get-gallery-assets', bookController.getGalleryAssets);
+router.post('/use-gallery-asset', bookController.useGalleryAsset);
 
 // --- Folder Management ---
 router.get('/folders', folderController.getFolders);
@@ -43,8 +51,22 @@ router.post('/delete-page', bookController.deletePage);
 router.post('/update-settings', bookController.updateSettings);
 
 // --- Book Translation & Cloning ---
-router.post('/translate-clone', bookController.translateCloneBook);
+router.post(
+  '/translate-clone',
+  requireFeature('languageOptions', {
+    requiredPlanName: 'Gold',
+    featureLabel: 'Multi-language flipbook translation'
+  }),
+  bookController.translateCloneBook
+);
 router.get('/translation-status/:jobId', bookController.getTranslationStatus);
-router.post('/translate-text', bookController.translateTextSnippet);
+router.post(
+  '/translate-text',
+  requireFeature('languageOptions', {
+    requiredPlanName: 'Gold',
+    featureLabel: 'Text translation'
+  }),
+  bookController.translateTextSnippet
+);
 
 module.exports = router;

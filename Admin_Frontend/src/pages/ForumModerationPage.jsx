@@ -13,7 +13,8 @@ import {
   RefreshCw,
   HelpCircle,
   ShieldCheck,
-  ChevronDown
+  ChevronDown,
+  ArrowLeft
 } from 'lucide-react';
 import {
   getForumDiscussions,
@@ -36,11 +37,50 @@ export default function ForumModerationPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [stats, setStats] = useState(null);
 
-  // Active reply composer states
+  // Active reply composer & selected post view states
+  const [selectedPostId, setSelectedPostId] = useState(null);
   const [activeReplyId, setActiveReplyId] = useState(null);
   const [replyText, setReplyText] = useState('');
   const [replyStatus, setReplyStatus] = useState('answered');
   const [isSubmittingReply, setIsSubmittingReply] = useState(false);
+
+  const selectedPost = discussions.find((d) => d.id === selectedPostId) || null;
+
+  const getThreadMessages = (postItem) => {
+    if (!postItem) return [];
+    const map = new Map();
+    if (Array.isArray(postItem.messages)) {
+      postItem.messages.forEach((m, idx) => {
+        const key = m.id || `msg-${idx}`;
+        map.set(key, { ...m, id: key, senderRole: m.senderRole || (m.author?.isAdmin ? 'admin' : 'author') });
+      });
+    }
+    if (postItem.adminReply && !map.has(postItem.adminReply.id || 'legacy-admin')) {
+      const key = postItem.adminReply.id || 'legacy-admin';
+      map.set(key, {
+        id: key,
+        senderRole: 'admin',
+        author: postItem.adminReply.author,
+        content: postItem.adminReply.content,
+        createdAt: postItem.adminReply.createdAt || postItem.updatedAt
+      });
+    }
+    if (Array.isArray(postItem.authorFollowUps)) {
+      postItem.authorFollowUps.forEach((fu, idx) => {
+        const fuKey = fu.id || `fu-${idx}`;
+        if (!map.has(fuKey)) {
+          map.set(fuKey, { id: fuKey, senderRole: 'author', author: fu.author, content: fu.question, createdAt: fu.createdAt });
+        }
+        if (fu.adminReply && !map.has(fu.adminReply.id || `fu-rep-${idx}`)) {
+          const repKey = fu.adminReply.id || `fu-rep-${idx}`;
+          map.set(repKey, { id: repKey, senderRole: 'admin', author: fu.adminReply.author, content: fu.adminReply.content, createdAt: fu.adminReply.createdAt });
+        }
+      });
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
+    );
+  };
 
   const fetchDiscussionsList = async () => {
     try {
@@ -61,6 +101,64 @@ export default function ForumModerationPage() {
   useEffect(() => {
     fetchDiscussionsList();
   }, [statusFilter]);
+
+  useEffect(() => {
+    if (!selectedPostId) {
+      if (typeof window !== 'undefined' && window.__ACTIVE_FORUM_POST_ID__) {
+        window.__ACTIVE_FORUM_POST_ID__ = null;
+      }
+      return;
+    }
+    window.__ACTIVE_FORUM_POST_ID__ = selectedPostId;
+    const poll = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const discRes = await getForumDiscussions({ search: search.trim() || undefined, status: statusFilter });
+        if (Array.isArray(discRes?.posts)) {
+          setDiscussions(discRes.posts);
+        }
+      } catch {}
+    }, 3000);
+    return () => {
+      clearInterval(poll);
+      if (typeof window !== 'undefined' && window.__ACTIVE_FORUM_POST_ID__ === selectedPostId) {
+        window.__ACTIVE_FORUM_POST_ID__ = null;
+      }
+    };
+  }, [selectedPostId, statusFilter, search]);
+
+  const formatDayLabel = (dateValue) => {
+    if (!dateValue) return 'TODAY';
+    const d = new Date(dateValue);
+    const now = new Date();
+    const same = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    if (same(d, now)) return 'TODAY';
+    const y = new Date(now);
+    y.setDate(now.getDate() - 1);
+    if (same(d, y)) return 'YESTERDAY';
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase();
+  };
+
+  const formatBubbleTime = (dateValue) => {
+    if (!dateValue) return '';
+    const d = new Date(dateValue);
+    const now = new Date();
+    const isToday = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+    const timeStr = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    if (isToday) return `Today at ${timeStr}`;
+    return `${d.toLocaleDateString('en-US', { weekday: 'long' })} at ${timeStr}`;
+  };
+
+  const formatRelativeTime = (dateValue) => {
+    if (!dateValue) return '';
+    const diffSec = Math.max(0, Math.floor((Date.now() - new Date(dateValue).getTime()) / 1000));
+    if (diffSec < 60) return 'Just now';
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `${diffHr}h ago`;
+    return `${Math.floor(diffHr / 24)}d ago`;
+  };
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -83,12 +181,30 @@ export default function ForumModerationPage() {
       });
 
       setDiscussions((prev) =>
-        prev.map((d) => (d.id === post.id ? { ...d, adminReply: res.adminReply, status: res.status } : d))
+        prev.map((d) =>
+          d.id === post.id
+            ? {
+                ...d,
+                adminReply: res.adminReply,
+                status: res.status,
+                messages: res.post?.messages || [
+                  ...(Array.isArray(d.messages) ? d.messages : []),
+                  {
+                    id: res.adminReply?.id || `msg-${Date.now()}`,
+                    senderRole: 'admin',
+                    author: res.adminReply?.author || { name: adminUser.name, isAdmin: true },
+                    content: replyText.trim(),
+                    createdAt: new Date().toISOString()
+                  }
+                ]
+              }
+            : d
+        )
       );
 
       setReplyText('');
       setActiveReplyId(null);
-      showToast('Official response published to forum', 'success');
+      showToast('Reply sent to conversation', 'success');
     } catch (err) {
       showToast(err.message || 'Failed to publish reply', 'error');
     } finally {
@@ -124,9 +240,13 @@ export default function ForumModerationPage() {
     try {
       await toggleDiscussionFlags(postId, { isLocked: !currentLock });
       setDiscussions((prev) =>
-        prev.map((d) => (d.id === postId ? { ...d, isLocked: !currentLock } : d))
+        prev.map((d) =>
+          d.id === postId
+            ? { ...d, isLocked: !currentLock, status: !currentLock ? 'answered' : d.status }
+            : d
+        )
       );
-      showToast(!currentLock ? 'Discussion locked' : 'Discussion unlocked', 'success');
+      showToast(!currentLock ? 'Conversation ended' : 'Conversation reopened', 'success');
     } catch (err) {
       showToast(err.message || 'Failed to lock discussion', 'error');
     }
@@ -150,9 +270,11 @@ export default function ForumModerationPage() {
   };
 
   return (
-    <div className="w-full space-y-[1.1vw] font-sans pb-[2vw] text-slate-800 antialiased">
-      {/* Top Header */}
-      <div className="flex items-start justify-between">
+    <div className={`w-full font-sans text-slate-800 antialiased ${selectedPost ? '' : 'space-y-[1.1vw] pb-[2vw]'}`}>
+      {!selectedPost && (
+        <>
+          {/* Top Header */}
+          <div className="flex items-start justify-between">
         <div>
           <h1 className="text-[1.45vw] font-semibold text-slate-900 tracking-tight leading-tight">
             Developer &amp; Community Forum
@@ -226,186 +348,298 @@ export default function ForumModerationPage() {
           ))}
         </div>
       </div>
+        </>
+      )}
 
-      {/* Discussion Feed */}
+      {/* Discussion Feed OR Selected Post Conversation View */}
       <div className="space-y-[0.8vw]">
         {loading ? (
           <div className="py-[4vw] text-center bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
             <Loader2 className="animate-spin text-[#F05338] mx-auto mb-[0.5vw]" size="1.5vw" />
             <p className="text-[0.76vw] font-medium text-slate-600">Loading forum inquiries...</p>
           </div>
+        ) : selectedPost ? (
+          (() => {
+            const post = selectedPost;
+            const thread = getThreadMessages(post);
+            return (
+              <div className="bg-white rounded-[0.85vw] border border-gray-200 shadow-xs overflow-hidden flex flex-col h-[calc(100vh-48px)] min-h-[440px]">
+                {/* Top Navigation Bar */}
+                <div className="px-[1.2vw] py-[0.75vw] border-b border-gray-100 flex flex-wrap items-center justify-between gap-[0.8vw] bg-[#fafafa] shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedPostId(null);
+                      setReplyText('');
+                    }}
+                    className="inline-flex items-center gap-[0.4vw] text-[0.8vw] font-semibold text-gray-700 hover:text-[#ec5137] transition cursor-pointer"
+                  >
+                    <ArrowLeft size="0.95vw" />
+                    <span>Back to Discussions</span>
+                  </button>
+
+                  <div className="flex items-center gap-[0.45vw]">
+                    <select
+                      value={post.status}
+                      onChange={(e) => handleStatusUpdate(post.id, e.target.value)}
+                      className="text-[0.72vw] font-medium bg-white border border-gray-200 rounded-[0.4vw] px-[0.6vw] py-[0.3vw] text-gray-700 outline-none cursor-pointer"
+                    >
+                      <option value="awaiting_admin">Awaiting Admin</option>
+                      <option value="answered">Answered</option>
+                      <option value="under_review">Under Review</option>
+                      <option value="planned">Planned</option>
+                      <option value="implemented">Implemented</option>
+                      <option value="declined">Declined</option>
+                    </select>
+
+                    <button
+                      onClick={() => handleToggleLock(post.id, post.isLocked)}
+                      className={`inline-flex items-center gap-[0.3vw] px-[0.7vw] py-[0.32vw] rounded-[0.4vw] border text-[0.72vw] font-medium transition cursor-pointer ${
+                        post.isLocked
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                          : 'bg-rose-50 text-rose-600 border-rose-200 hover:bg-rose-100'
+                      }`}
+                    >
+                      <Lock size="0.8vw" />
+                      <span>{post.isLocked ? 'Reopen Conversation' : 'End Conversation'}</span>
+                    </button>
+
+                    <button
+                      onClick={() => handleDeleteDiscussion(post.id, post.title)}
+                      title="Delete discussion"
+                      className="p-[0.35vw] rounded-[0.4vw] text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                    >
+                      <Trash2 size="0.9vw" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Original Post Header */}
+                <div className="px-[1.2vw] py-[0.85vw] border-b border-gray-100 space-y-[0.35vw] shrink-0">
+                  <div className="flex items-center gap-[0.5vw] flex-wrap">
+                    <span className="text-[0.68vw] font-medium px-[0.55vw] py-[0.12vw] rounded-full bg-orange-50 text-[#ec5137] border border-orange-200">
+                      {post.moduleName || post.moduleId}
+                    </span>
+                    <span className="text-[0.66vw] font-medium px-[0.55vw] py-[0.12vw] rounded-full bg-gray-100 text-gray-600 uppercase border border-gray-200">
+                      {post.postType}
+                    </span>
+                    <span className="text-[0.74vw] text-gray-500">
+                      by <strong className="text-gray-800">{post.author?.name || 'User'}</strong> ({post.author?.email}) • {new Date(post.createdAt).toLocaleString()}
+                    </span>
+                  </div>
+                  <h2 className="text-[1.05vw] font-semibold text-gray-900">{post.title}</h2>
+                  <p className="text-[0.8vw] text-gray-600 leading-relaxed whitespace-pre-line">{post.description}</p>
+                </div>
+
+                {/* Reference-style Live Chat Area */}
+                <div className="p-[1.2vw] bg-[#FAFAFA] space-y-[0.55vw] flex-1 min-h-0 overflow-y-auto">
+                  {thread.length === 0 ? (
+                    <div className="py-[2.5vw] text-center text-[0.76vw] text-gray-400">
+                      No messages yet. Send the first admin reply below to start the conversation.
+                    </div>
+                  ) : (
+                    thread.map((msg, mIdx) => {
+                      const isMsgAdmin = msg.senderRole === 'admin' || msg.author?.isAdmin;
+                      const dayLabel = formatDayLabel(msg.createdAt);
+                      const prevDayLabel = mIdx > 0 ? formatDayLabel(thread[mIdx - 1].createdAt) : null;
+                      const showDayPill = mIdx === 0 || dayLabel !== prevDayLabel;
+                      const nextMsg = thread[mIdx + 1];
+                      const nextIsAdmin = nextMsg ? (nextMsg.senderRole === 'admin' || nextMsg.author?.isAdmin) : null;
+                      const showFooter = !nextMsg || nextIsAdmin !== isMsgAdmin || formatDayLabel(nextMsg.createdAt) !== dayLabel;
+                      const initials = msg.author?.initials || (msg.author?.name ? msg.author.name.slice(0, 2).toUpperCase() : (isMsgAdmin ? 'AD' : 'AU'));
+
+                      return (
+                        <React.Fragment key={msg.id || mIdx}>
+                          {showDayPill && (
+                            <div className="flex justify-center my-[0.4vw]">
+                              <span className="px-[0.75vw] py-[0.15vw] rounded-full bg-gray-200/70 text-[0.62vw] font-semibold tracking-wider text-gray-500">
+                                {dayLabel}
+                              </span>
+                            </div>
+                          )}
+                          <div className={`flex items-start gap-[0.55vw] ${isMsgAdmin ? 'justify-end' : 'justify-start'}`}>
+                            {!isMsgAdmin && (
+                              <div
+                                className="w-[1.8vw] h-[1.8vw] rounded-full text-white flex items-center justify-center text-[0.65vw] font-bold uppercase shrink-0 mt-[0.1vw]"
+                                style={{ backgroundColor: msg.author?.avatarColor || '#201c58' }}
+                              >
+                                {initials}
+                              </div>
+                            )}
+                            <div className={`flex flex-col ${isMsgAdmin ? 'items-end' : 'items-start'} max-w-[75%]`}>
+                              <div
+                                className={`rounded-[0.9vw] px-[0.95vw] py-[0.6vw] text-[0.78vw] leading-relaxed whitespace-pre-wrap shadow-xs ${
+                                  isMsgAdmin
+                                    ? 'bg-white border border-gray-100 text-gray-800 rounded-br-[0.2vw]'
+                                    : 'bg-[#ec5137] text-white rounded-bl-[0.2vw]'
+                                }`}
+                              >
+                                {msg.content}
+                              </div>
+                              {showFooter && (
+                                <span className="text-[0.62vw] text-gray-400 mt-[0.25vw] px-[0.2vw]">
+                                  {formatBubbleTime(msg.createdAt)}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </React.Fragment>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Bottom Chat Composer or Ended Banner */}
+                {post.isLocked ? (
+                  <div className="px-[1.2vw] py-[0.9vw] bg-rose-50/60 border-t border-rose-100 text-center text-[0.76vw] text-rose-600 font-medium">
+                    Conversation ended — replies are disabled. Click &ldquo;Reopen Conversation&rdquo; above to resume.
+                  </div>
+                ) : (
+                  <div className="px-[1.1vw] py-[0.7vw] bg-[#fff5f2] border-t border-[#ec5137]/15 flex items-end gap-[0.7vw]">
+                    <textarea
+                      rows={1}
+                      value={replyText}
+                      onChange={(e) => {
+                        setReplyText(e.target.value);
+                        e.target.style.height = 'auto';
+                        e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
+                          e.preventDefault();
+                          if (replyText.trim() && !isSubmittingReply) {
+                            e.currentTarget.style.height = 'auto';
+                            handleSendReply(post);
+                          }
+                        }
+                      }}
+                      placeholder="Type your message here"
+                      className="flex-1 py-[0.45vw] text-[0.8vw] leading-snug bg-transparent focus:outline-none text-gray-800 placeholder-gray-400 resize-none max-h-[120px] overflow-y-auto"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleSendReply(post)}
+                      disabled={!replyText.trim() || isSubmittingReply}
+                      className="p-[0.5vw] rounded-[0.55vw] text-[#ec5137] hover:bg-orange-100/70 transition cursor-pointer disabled:opacity-40 shrink-0"
+                      title="Send reply (Enter) • New line (Shift+Enter)"
+                    >
+                      <Send size="1.05vw" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })()
         ) : discussions.length === 0 ? (
           <div className="py-[3vw] text-center bg-white rounded-[0.75vw] border border-slate-200/90 p-[1.5vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
             <MessageSquare size="2vw" className="mx-auto text-slate-300 mb-[0.4vw]" />
             <p className="text-[0.84vw] font-medium text-slate-800">No discussions found matching criteria</p>
           </div>
         ) : (
-          discussions.map((post) => (
-            <div
-              key={post.id}
-              className="bg-white rounded-[0.75vw] border border-gray-200 p-[1.2vw] shadow-xs hover:border-gray-300 transition space-y-[0.9vw]"
-            >
-              {/* Header: Module, status, author */}
-              <div className="flex flex-wrap items-center justify-between gap-[0.8vw]">
-                <div className="flex items-center gap-[0.55vw] flex-wrap">
-                  <span className="text-[0.68vw] font-medium px-[0.55vw] py-[0.12vw] rounded-full bg-orange-50 text-[#ec5137] border border-orange-200">
-                    {post.moduleName || post.moduleId}
-                  </span>
-                  <span className="text-[0.66vw] font-medium px-[0.55vw] py-[0.12vw] rounded-full bg-gray-100 text-gray-600 uppercase border border-gray-200">
-                    {post.postType}
-                  </span>
-                  <span className="text-[0.74vw] text-gray-500 font-normal">
-                    by <strong className="text-gray-700 font-medium">{post.author?.name}</strong> ({post.author?.email})
-                  </span>
-                </div>
+          discussions.map((post) => {
+            const thread = getThreadMessages(post);
+            const lastMsg = thread.length > 0 ? thread[thread.length - 1] : null;
+            const authorName = post.author?.name || 'User';
+            const authorInitials = post.author?.initials || authorName.slice(0, 2).toUpperCase();
 
-                <div className="flex items-center gap-[0.5vw]">
-                  {/* Status selector */}
-                  <select
-                    value={post.status || 'awaiting_admin'}
-                    onChange={(e) => handleStatusUpdate(post.id, e.target.value)}
-                    className="bg-[#f8f9fa] text-gray-800 border border-gray-200 rounded-[0.5vw] px-[0.65vw] py-[0.3vw] text-[0.72vw] font-medium outline-none cursor-pointer"
-                  >
-                    <option value="awaiting_admin">Awaiting Admin</option>
-                    <option value="under_review">Under Review</option>
-                    <option value="answered">Answered</option>
-                    <option value="planned">Planned</option>
-                    <option value="implemented">Implemented</option>
-                  </select>
-
-                  {/* Pin button */}
-                  <button
-                    onClick={() => handleTogglePin(post.id, post.isPinned)}
-                    title={post.isPinned ? 'Unpin' : 'Pin to top'}
-                    className={`p-[0.35vw] rounded-[0.4vw] border transition cursor-pointer ${
-                      post.isPinned
-                        ? 'bg-amber-50 text-amber-600 border-amber-300'
-                        : 'bg-[#f8f9fa] hover:bg-gray-100 text-gray-500 border-gray-200'
-                    }`}
-                  >
-                    <Pin size="0.9vw" className={post.isPinned ? 'fill-current' : ''} />
-                  </button>
-
-                  {/* Lock button */}
-                  <button
-                    onClick={() => handleToggleLock(post.id, post.isLocked)}
-                    title={post.isLocked ? 'Unlock discussion' : 'Lock discussion'}
-                    className={`p-[0.35vw] rounded-[0.4vw] border transition cursor-pointer ${
-                      post.isLocked
-                        ? 'bg-rose-50 text-rose-600 border-rose-300'
-                        : 'bg-[#f8f9fa] hover:bg-gray-100 text-gray-500 border-gray-200'
-                    }`}
-                  >
-                    <Lock size="0.9vw" />
-                  </button>
-
-                  {/* Delete button */}
-                  <button
-                    onClick={() => handleDeleteDiscussion(post.id, post.title)}
-                    title="Delete discussion"
-                    className="p-[0.35vw] rounded-[0.4vw] text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                  >
-                    <Trash2 size="0.9vw" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Title & Description */}
-              <div>
-                <h3 className="text-[0.98vw] font-medium text-gray-800">{post.title}</h3>
-                <p className="text-[0.78vw] text-gray-600 mt-[0.2vw] leading-relaxed whitespace-pre-line font-normal">
-                  {post.description}
-                </p>
-              </div>
-
-              {/* Existing Official Reply (if any) */}
-              {post.adminReply && (
-                <div className="p-[1vw] rounded-[0.6vw] bg-[#fff8f6] border border-[#fecaca] space-y-[0.4vw]">
-                  <div className="flex items-center justify-between text-[0.72vw]">
-                    <div className="flex items-center gap-[0.4vw] text-[#ec5137] font-medium">
-                      <ShieldCheck size="0.9vw" />
-                      <span>Official Support Reply published:</span>
+            return (
+              <div
+                key={post.id}
+                onClick={() => {
+                  setSelectedPostId(post.id);
+                  setReplyText('');
+                }}
+                className="bg-white rounded-[0.9vw] border border-gray-200/80 p-[1.15vw] shadow-2xs hover:shadow-xs hover:border-gray-300 transition cursor-pointer space-y-[0.85vw]"
+              >
+                {/* Top Row: Avatar + Title/Description/Meta + Right Badges & Actions */}
+                <div className="flex items-start justify-between gap-[0.8vw]">
+                  <div className="flex items-start gap-[0.75vw] min-w-0 flex-1">
+                    <div className="w-[2.1vw] h-[2.1vw] rounded-full bg-[#201c58] text-white flex items-center justify-center font-bold text-[0.76vw] shrink-0 mt-[0.1vw]">
+                      {authorInitials}
                     </div>
-                    <span className="text-[0.7vw] text-gray-400 font-mono font-normal">
-                      {new Date(post.adminReply.createdAt || Date.now()).toLocaleDateString()}
-                    </span>
-                  </div>
-                  <p className="text-[0.78vw] text-gray-800 leading-relaxed whitespace-pre-line pl-[1.3vw] font-normal">
-                    {post.adminReply.content}
-                  </p>
-                </div>
-              )}
-
-              {/* Reply Accordion / Composer */}
-              {activeReplyId === post.id ? (
-                <div className="pt-[0.8vw] border-t border-gray-100 space-y-[0.7vw]">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[0.78vw] font-medium text-[#ec5137] flex items-center gap-[0.35vw]">
-                      <Sparkles size="0.85vw" />
-                      <span>Compose Official Engineering Response</span>
-                    </span>
-                    <div className="flex items-center gap-[0.4vw] text-[0.75vw]">
-                      <span className="text-gray-500 font-normal">Set Status:</span>
-                      <select
-                        value={replyStatus}
-                        onChange={(e) => setReplyStatus(e.target.value)}
-                        className="bg-[#f8f9fa] border border-gray-200 rounded-[0.35vw] px-[0.5vw] py-[0.2vw] text-[0.72vw] text-gray-700 outline-none"
-                      >
-                        <option value="answered">Answered</option>
-                        <option value="under_review">Under Review</option>
-                        <option value="planned">Planned</option>
-                        <option value="implemented">Implemented</option>
-                      </select>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-[0.95vw] font-semibold text-[#ec5137] leading-snug">
+                        {post.title}
+                      </h3>
+                      <p className="mt-[0.2vw] text-[0.78vw] text-gray-500 leading-relaxed font-normal line-clamp-2">
+                        {post.description}
+                      </p>
+                      <div className="flex items-center gap-[0.6vw] mt-[0.5vw] text-[0.72vw] text-gray-400 flex-wrap">
+                        <span className="text-gray-600 font-normal">{authorName}</span>
+                        <span>{formatRelativeTime(post.createdAt)}</span>
+                        <span className="px-[0.65vw] py-[0.12vw] rounded-full bg-[#EEF4FF] text-[#2563EB] font-medium text-[0.68vw]">
+                          {post.moduleName || post.moduleId}
+                        </span>
+                        {post.isLocked && (
+                          <span className="px-[0.55vw] py-[0.12vw] rounded-full bg-rose-50 text-rose-600 font-medium text-[0.68vw] border border-rose-200">
+                            Ended
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 
-                  <textarea
-                    rows={3}
-                    value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
-                    placeholder="Write authoritative official answer from the FlipiBook product engineering team..."
-                    className="w-full p-[0.75vw] text-[0.78vw] bg-[#f8f9fa] border border-gray-200 rounded-[0.5vw] focus:outline-none focus:bg-white focus:border-[#ec5137] text-gray-800 resize-y transition"
-                  />
+                  {/* Right: Type badge + reply count + End/Delete actions */}
+                  <div className="flex items-center gap-[0.5vw] shrink-0" onClick={(e) => e.stopPropagation()}>
+                    <span className={`px-[0.6vw] py-[0.15vw] rounded-full text-[0.68vw] font-medium border ${
+                      post.postType === 'suggestion'
+                        ? 'bg-[#FFF8DF] text-[#D97706] border-[#FDE68A]'
+                        : 'bg-blue-50 text-blue-600 border-blue-200'
+                    }`}>
+                      {post.postType === 'suggestion' ? 'Suggestions' : 'Questions'}
+                    </span>
 
-                  <div className="flex justify-end gap-[0.5vw]">
+                    <span className="inline-flex items-center gap-[0.25vw] text-[0.74vw] text-gray-500 px-[0.3vw]">
+                      <MessageSquare size="0.85vw" className="text-[#ec5137]" />
+                      <span>{thread.length}</span>
+                    </span>
+
                     <button
-                      type="button"
-                      onClick={() => setActiveReplyId(null)}
-                      className="px-[0.85vw] py-[0.42vw] rounded-[0.5vw] border border-gray-300 text-[0.78vw] font-medium text-gray-600 hover:bg-gray-50 transition cursor-pointer"
+                      onClick={() => handleToggleLock(post.id, post.isLocked)}
+                      title={post.isLocked ? 'Reopen conversation' : 'End conversation'}
+                      className={`inline-flex items-center gap-[0.25vw] px-[0.55vw] py-[0.25vw] rounded-[0.4vw] border text-[0.68vw] font-medium transition cursor-pointer ${
+                        post.isLocked
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-rose-50 text-rose-600 border-rose-200 hover:bg-rose-100'
+                      }`}
                     >
-                      Cancel
+                      <Lock size="0.72vw" />
+                      <span>{post.isLocked ? 'Reopen' : 'End'}</span>
                     </button>
+
                     <button
-                      type="button"
-                      onClick={() => handleSendReply(post)}
-                      disabled={!replyText.trim() || isSubmittingReply}
-                      className="px-[1.05vw] py-[0.48vw] rounded-[0.5vw] bg-[#ec5137] hover:bg-[#d94229] active:scale-[0.98] text-white text-[0.78vw] font-medium transition cursor-pointer shadow-xs disabled:opacity-50 flex items-center gap-[0.35vw]"
+                      onClick={() => handleDeleteDiscussion(post.id, post.title)}
+                      title="Delete discussion"
+                      className="p-[0.3vw] rounded-[0.4vw] text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
                     >
-                      <Send size="0.8vw" />
-                      <span>{isSubmittingReply ? 'Publishing...' : 'Publish Official Reply'}</span>
+                      <Trash2 size="0.85vw" />
                     </button>
                   </div>
                 </div>
-              ) : (
-                <div className="pt-[0.6vw] border-t border-gray-100 flex items-center justify-between">
-                  <span className="text-[0.74vw] text-gray-400 font-normal">
-                    {post.adminReply ? 'Revise or update response:' : 'Needs official review:'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveReplyId(post.id);
-                      setReplyText(post.adminReply?.content || '');
-                    }}
-                    className="inline-flex items-center gap-[0.35vw] px-[0.85vw] py-[0.42vw] rounded-[0.5vw] bg-white hover:bg-gray-50 border border-gray-300 text-[0.78vw] font-medium text-[#ec5137] shadow-xs transition cursor-pointer active:scale-[0.98]"
-                  >
-                    <Send size="0.8vw" />
-                    <span>{post.adminReply ? 'Edit Official Reply' : 'Reply as Admin'}</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          ))
+
+                {/* Last Conversation Message Preview (like Client PostCard) */}
+                {lastMsg && (
+                  <div className="ml-[2.85vw] border-t border-gray-100 pt-[0.75vw] flex items-start gap-[0.65vw]">
+                    <div
+                      className="w-[1.7vw] h-[1.7vw] rounded-full text-white flex items-center justify-center font-bold text-[0.65vw] shrink-0 mt-[0.05vw]"
+                      style={{ backgroundColor: (lastMsg.senderRole === 'admin' || lastMsg.author?.isAdmin) ? '#ec5137' : '#64748b' }}
+                    >
+                      {lastMsg.author?.initials || (lastMsg.author?.name ? lastMsg.author.name.slice(0, 2).toUpperCase() : 'AD')}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[0.78vw] text-gray-700 leading-relaxed truncate">
+                        {lastMsg.content}
+                      </p>
+                      <div className="flex items-center gap-[0.5vw] mt-[0.15vw] text-[0.68vw] text-gray-400">
+                        <span>{lastMsg.author?.name || ((lastMsg.senderRole === 'admin' || lastMsg.author?.isAdmin) ? 'Super Admin' : authorName)}</span>
+                        <span>{formatRelativeTime(lastMsg.createdAt)}</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })
         )}
       </div>
 

@@ -5,60 +5,8 @@ import TabletTableOfContentsPopup from './TabletTableOfContentsPopup';
 import TabletProfilePopup from './TabletProfilePopup';
 import ShareModal from '../../../ShareModal';
 import BrandLogo from '../../common/BrandLogo';
-
-const PageThumbnail = React.memo(({ html, index, scale = 0.15 }) => {
-    const cleanHtml = (html || '')
-        .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-        .replace(/<video\b[^<]*(?:(?!<\/video>)<[^<]*)*<\/video>/gi, '<div style="width:100%;height:100%;background:#f3f4f6;display:flex;align-items:center;justify-content:center;font-size:20px;color:#9ca3af">Video</div>')
-        .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '<div style="width:100%;height:100%;background:#f3f4f6;display:flex;align-items:center;justify-content:center;font-size:20px;color:#9ca3af">Frame</div>')
-        .replace(/<img\b([^>]*src=['"]https:\/\/codia-f2c\.s3\.us-west-1\.amazonaws\.com\/[^'"]*['"])([^>]*)>/gi, '<img $1 crossOrigin="anonymous" $2>');
-
-    const srcDoc = `
-        <!DOCTYPE html>
-        <html>
-            <head>
-                <meta charset="UTF-8">
-                <style>
-                    body { 
-                        margin: 0; 
-                        padding: 0; 
-                        overflow: hidden; 
-                        background: white; 
-                        width: 400px; 
-                        height: 566px; 
-                        position: relative;
-                    }
-                    * { box-sizing: border-box; }
-                    ::-webkit-scrollbar { width: 0px; background: transparent; }
-                    img { max-width: 100%; height: auto; display: block; }
-                </style>
-            </head>
-            <body>
-                 <div style="width: 400px; height: 566px; overflow: hidden; position: relative; background: white;">
-                    ${cleanHtml}
-                </div>
-            </body>
-        </html>
-    `;
-
-    return (
-        <div className="w-full h-full relative overflow-hidden bg-white flex items-center justify-center">
-            <iframe
-                className="border-none pointer-events-none"
-                srcDoc={srcDoc}
-                title={`Thumb ${index}`}
-                loading="lazy"
-                style={{
-                    width: '400px',
-                    height: '566px',
-                    transform: `scale(${scale})`,
-                    transformOrigin: 'center center',
-                    backgroundColor: 'white'
-                }}
-            />
-        </div>
-    );
-});
+import PageThumbnail from '../../common/PageThumbnail';
+import useTabletThumbnailSize from './useTabletThumbnailSize';
 
 const hexToRgb = (hex) => {
     if (!hex || typeof hex !== 'string' || !hex.startsWith('#')) return '255, 255, 255';
@@ -66,6 +14,16 @@ const hexToRgb = (hex) => {
     const g = parseInt(hex.slice(3, 5), 16) || 0;
     const b = parseInt(hex.slice(5, 7), 16) || 0;
     return `${r}, ${g}, ${b}`;
+};
+
+const isLightHex = (hex) => {
+    if (!hex || typeof hex !== 'string' || !hex.startsWith('#')) return false;
+    const h = hex.replace('#', '');
+    const full = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
+    const r = parseInt(full.slice(0, 2), 16) || 0;
+    const g = parseInt(full.slice(2, 4), 16) || 0;
+    const b = parseInt(full.slice(4, 6), 16) || 0;
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.72;
 };
 
 const getLayoutColor = (id, defaultColor) =>
@@ -81,7 +39,7 @@ const ToolbarBtn = ({ id, icon, label, onClick, bg, color, addTextBelowIcons = f
             id={id}
             onClick={onClick}
             className="flex items-center justify-center rounded-full transition-transform hover:scale-110 active:scale-95 shadow-sm"
-            style={{ backgroundColor: bg || '#555555', color: color || 'white', width: '3cqw', height: '3cqw' }}
+            style={{ backgroundColor: bg || '#555555', color: color || getLayoutColor('toolbar-text-main', '#FFFFFF'), width: '3cqw', height: '3cqw' }}
         >
             <Icon icon={icon} className="w-[1.6cqw] h-[1.6cqw]" />
         </button>
@@ -162,6 +120,7 @@ const TabletLayout8 = ({
     currentBook,
     activeLayout
 }) => {
+    const { containerRef: tabletContainerRef, pageWidth, pageHeight, isLandscapeBook, getSpreadMetrics } = useTabletThumbnailSize(children);
     const [localSearchQuery, setLocalSearchQuery] = useState(searchQuery || '');
     const [isShareOpen, setIsShareOpen] = useState(false);
     const [recommendations, setRecommendations] = useState([]);
@@ -250,13 +209,17 @@ const TabletLayout8 = ({
     };
 
     const totalPages = pagesCount;
+    const rawLayoutColors = settings?.Layouts?.layoutColors || settings?.layoutColors;
+    const layoutColorsArr = Array.isArray(rawLayoutColors) ? rawLayoutColors : (rawLayoutColors?.[activeLayout || 8] || rawLayoutColors?.[8] || []);
+    const toolbarBgHex = rawLayoutColors?.toolbarColor?.primary || layoutColorsArr.find(c => c && c.id === 'toolbar-bg')?.hex || '#555555';
     const primaryColor = getLayoutColor('toolbar-bg', '#555555');
-    const secondaryColor = '#FFFFFF';
+    const secondaryColor = getLayoutColor('toolbar-text-main', '#FFFFFF');
+    const labelColor = isLightHex(toolbarBgHex) ? secondaryColor : primaryColor;
     const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
     const textFont = settings?.navigation?.addTextToIconsSettings?.font || settings?.addTextToIconsSettings?.font || settings?.toolbar?.textProperties?.font || 'Arial';
 
     return (
-        <div className="flex flex-col w-full h-full min-h-0 overflow-hidden font-sans relative" style={{ ...backgroundStyle, backgroundColor: 'transparent', containerType: 'size' }}>
+        <div ref={tabletContainerRef} className="flex flex-col w-full h-full min-h-0 overflow-hidden font-sans relative" style={{ ...backgroundStyle, backgroundColor: 'transparent', containerType: 'size' }}>
 
             {/* Click-away Overlay for Search Suggestions */}
             {showSuggestions && recommendations.length > 0 && (
@@ -274,7 +237,7 @@ const TabletLayout8 = ({
                     {(settings?.interaction?.search ?? true) && (
                         <div
                             className="flex items-center px-[1.5cqw] py-[0.8cqh] rounded-full shadow-md transition-all relative"
-                            style={{ backgroundColor: secondaryColor }}
+                            style={{ backgroundColor: getLayoutColor('search-bg-v2', '#FFFFFF') }}
                         >
                             <Icon
                                 icon="ph:magnifying-glass-regular"
@@ -374,21 +337,21 @@ const TabletLayout8 = ({
                 </div>
 
                 {/* Center: Tools Container */}
-                <div className="absolute left-[54%] -translate-x-1/2 flex items-center gap-[0.9cqw] pointer-events-auto">
+                <div className="absolute left-[51%] -translate-x-1/2 flex items-center gap-[1.2cqw] pointer-events-auto">
                     
                     {/* Block 1: Navigation & Media */}
-                    <div className="flex items-center gap-[0.9cqw]">
+                    <div className="flex items-center gap-[1.35cqw]">
                         {(settings?.navigation?.tableOfContents ?? true) && (
                             <ToolbarBtn 
                                 id="layout8-tablet-toc-btn"
                                 icon="fluent:text-bullet-list-24-filled" 
                                 label="TOC"
-                                onClick={() => setShowTOCMemo(!showTOC)} 
+                                onClick={() => { setIsShareOpen(false); setShowTOCMemo?.(!showTOC); }} 
                                 bg={showTOC ? secondaryColor : primaryColor}
                                 color={showTOC ? primaryColor : secondaryColor}
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
-                                textColor={primaryColor}
+                                textColor={labelColor}
                             />
                         )}
                         {(settings?.navigation?.pageThumbnails ?? true) && (
@@ -396,12 +359,12 @@ const TabletLayout8 = ({
                                 id="layout8-tablet-thumbnails-btn"
                                 icon="ph:squares-four-fill" 
                                 label="Thumbnails"
-                                onClick={() => setShowThumbnailBarMemo(!showThumbnailBar)} 
+                                onClick={() => { setIsShareOpen(false); setShowThumbnailBarMemo?.(!showThumbnailBar); }} 
                                 bg={showThumbnailBar ? secondaryColor : primaryColor}
                                 color={showThumbnailBar ? primaryColor : secondaryColor}
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
-                                textColor={primaryColor}
+                                textColor={labelColor}
                             />
                         )}
                         {(settings?.media?.autoFlip ?? true) && (
@@ -412,18 +375,18 @@ const TabletLayout8 = ({
                                 bg={primaryColor} 
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
-                                textColor={primaryColor}
+                                textColor={labelColor}
                             />
                         )}
                         {(settings?.toolbar?.gallery ?? settings?.interaction?.gallery ?? true) && (
                             <ToolbarBtn 
                                 icon="clarity:image-gallery-solid" 
                                 label="Gallery"
-                                onClick={() => setShowGalleryPopupMemo(!showGalleryPopup)} 
+                                onClick={() => { setIsShareOpen(false); setShowGalleryPopupMemo?.(!showGalleryPopup); }} 
                                 bg={primaryColor} 
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
-                                textColor={primaryColor}
+                                textColor={labelColor}
                             />
                         )}
                         <div className="relative" id="layout8-sound-icon-anchor">
@@ -432,12 +395,12 @@ const TabletLayout8 = ({
                                     id="layout8-tablet-sound-btn"
                                     icon={isMuted ? "solar:music-notes-bold-duotone" : "solar:music-notes-bold"} 
                                     label="Sound"
-                                    onClick={(e) => { e.stopPropagation(); setShowSoundPopupMemo?.(!showSoundPopup); }} 
+                                    onClick={(e) => { e.stopPropagation(); setIsShareOpen(false); setShowSoundPopupMemo?.(!showSoundPopup); }} 
                                     bg={showSoundPopup ? secondaryColor : primaryColor}
                                     color={showSoundPopup ? primaryColor : secondaryColor}
                                     addTextBelowIcons={addTextBelowIcons}
                                     textFont={textFont}
-                                    textColor={primaryColor}
+                                    textColor={labelColor}
                                 />
                             )}
                         </div>
@@ -450,42 +413,66 @@ const TabletLayout8 = ({
 
                     {/* Block 2: Zoom */}
                     {(settings?.viewing?.zoom ?? settings?.toolbar?.zoom ?? true) && (
-                        <div className="flex items-center gap-[0.9cqw]">
-                            <ToolbarBtn 
-                                icon="ph:magnifying-glass-minus-bold" 
-                                label="Zoom Out"
-                                onClick={() => setCurrentZoom?.(Math.max(0.5, (currentZoom || 1) - 0.1))} 
-                                bg={primaryColor} 
-                                addTextBelowIcons={addTextBelowIcons}
-                                textFont={textFont}
-                                textColor={primaryColor}
-                            />
-                            <span className="text-[1.4cqw] font-bold min-w-[3.5cqw] text-center whitespace-nowrap" style={{ color: secondaryColor, textShadow: '0 1px 2px rgba(0,0,0,0.2)' }}>
-                                {Math.round((currentZoom || 1) * 100)}%
-                            </span>
-                            <ToolbarBtn 
-                                icon="ph:magnifying-glass-plus-bold" 
-                                label="Zoom In"
-                                onClick={() => setCurrentZoom?.(Math.min(3, (currentZoom || 1) + 0.1))} 
-                                bg={primaryColor} 
-                                addTextBelowIcons={addTextBelowIcons}
-                                textFont={textFont}
-                                textColor={primaryColor}
-                            />
-                            <div className="flex flex-col items-center justify-center">
+                        <div className="min-w-[17.4cqw] flex flex-col items-center justify-start">
+                            <div
+                                className="flex items-center gap-[0.45cqw] rounded-full h-[3.1cqw] px-[0.35cqw] backdrop-blur-sm border border-white/25 shadow-sm"
+                                style={{ backgroundColor: getLayoutColorRgba('toolbar-bg', '85, 85, 85', 0.28) }}
+                            >
+                                <div className="relative group flex items-center justify-center">
+                                    <button
+                                        onClick={() => setCurrentZoom?.(Math.max(0.5, (currentZoom || 1) - 0.1))}
+                                        className="w-[2.4cqw] h-[2.4cqw] rounded-full flex items-center justify-center transition-transform hover:scale-110 active:scale-95 shadow-sm"
+                                        style={{ backgroundColor: primaryColor, color: secondaryColor }}
+                                        aria-label="Zoom Out"
+                                    >
+                                        <Icon icon="ph:magnifying-glass-minus-bold" className="w-[1.35cqw] h-[1.35cqw]" />
+                                    </button>
+                                    {!addTextBelowIcons && (
+                                        <div
+                                            className="absolute top-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]"
+                                            style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)', fontFamily: textFont }}
+                                        >
+                                            Zoom Out
+                                            <div className="absolute bottom-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-b-[0.4cqw] border-l-[0.4cqw] border-r-[0.4cqw]" style={{ borderBottomColor: 'rgba(10, 10, 12, 0.65)' }} />
+                                        </div>
+                                    )}
+                                </div>
+                                <span className="text-[1.25cqw] font-bold min-w-[3.2cqw] text-center leading-none whitespace-nowrap" style={{ color: secondaryColor, textShadow: '0 1px 2px rgba(0,0,0,0.25)' }}>
+                                    {Math.round((currentZoom || 1) * 100)}%
+                                </span>
+                                <div className="relative group flex items-center justify-center">
+                                    <button
+                                        onClick={() => setCurrentZoom?.(Math.min(3, (currentZoom || 1) + 0.1))}
+                                        className="w-[2.4cqw] h-[2.4cqw] rounded-full flex items-center justify-center transition-transform hover:scale-110 active:scale-95 shadow-sm"
+                                        style={{ backgroundColor: primaryColor, color: secondaryColor }}
+                                        aria-label="Zoom In"
+                                    >
+                                        <Icon icon="ph:magnifying-glass-plus-bold" className="w-[1.35cqw] h-[1.35cqw]" />
+                                    </button>
+                                    {!addTextBelowIcons && (
+                                        <div
+                                            className="absolute top-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]"
+                                            style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)', fontFamily: textFont }}
+                                        >
+                                            Zoom In
+                                            <div className="absolute bottom-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-b-[0.4cqw] border-l-[0.4cqw] border-r-[0.4cqw]" style={{ borderBottomColor: 'rgba(10, 10, 12, 0.65)' }} />
+                                        </div>
+                                    )}
+                                </div>
                                 <button
                                     onClick={() => setCurrentZoom?.(1)}
-                                    className="px-[1.2cqw] py-[0.6cqh] rounded-full shadow-sm text-[1.3cqw] font-bold transition-transform hover:scale-105 active:scale-95"
+                                    className="px-[0.95cqw] h-[2.4cqw] flex items-center justify-center rounded-full shadow-sm text-[1.15cqw] font-bold leading-none transition-transform hover:scale-105 active:scale-95"
                                     style={{ backgroundColor: secondaryColor, color: primaryColor }}
                                 >
                                     Reset
                                 </button>
-                                {addTextBelowIcons && (
-                                    <span className="text-[0.8cqw] font-semibold leading-tight text-center whitespace-nowrap mt-[0.2cqw] opacity-0 pointer-events-none">
-                                        Reset
-                                    </span>
-                                )}
                             </div>
+                            <span
+                                className={`text-[0.8cqw] font-semibold leading-tight text-center whitespace-nowrap mt-[0.2cqw] ${addTextBelowIcons ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+                                style={{ color: labelColor, fontFamily: textFont }}
+                            >
+                                Zoom
+                            </span>
                         </div>
                     )}
 
@@ -495,7 +482,7 @@ const TabletLayout8 = ({
                     )}
 
                     {/* Block 3: Actions */}
-                    <div className="flex items-center gap-[0.9cqw]">
+                    <div className="flex items-center gap-[1.35cqw]">
 
                         {(settings?.interaction?.share ?? settings?.shareExport?.share ?? true) && (
                             <ToolbarBtn 
@@ -513,18 +500,18 @@ const TabletLayout8 = ({
                                 bg={primaryColor} 
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
-                                textColor={primaryColor}
+                                textColor={labelColor}
                             />
                         )}
                         {(settings?.interaction?.download ?? settings?.shareExport?.download ?? true) && (
                             <ToolbarBtn 
                                 icon="meteor-icons:download" 
                                 label="Download"
-                                onClick={() => setShowExportPopupMemo?.(true)} 
+                                onClick={() => { setIsShareOpen(false); setShowExportPopupMemo?.(true); }} 
                                 bg={primaryColor} 
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
-                                textColor={primaryColor}
+                                textColor={labelColor}
                             />
                         )}
                         {(settings?.interaction?.fullScreen ?? settings?.viewing?.fullScreen ?? true) && (
@@ -535,7 +522,7 @@ const TabletLayout8 = ({
                                 bg={primaryColor} 
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
-                                textColor={primaryColor}
+                                textColor={labelColor}
                             />
                         )}
                     </div>
@@ -598,7 +585,7 @@ const TabletLayout8 = ({
                             bg={primaryColor} 
                             addTextBelowIcons={addTextBelowIcons}
                             textFont={textFont}
-                            textColor={primaryColor}
+                            textColor={labelColor}
                         />
                     )}
                     
@@ -611,7 +598,7 @@ const TabletLayout8 = ({
                             bg={primaryColor} 
                             addTextBelowIcons={addTextBelowIcons}
                             textFont={textFont}
-                            textColor={primaryColor}
+                            textColor={labelColor}
                         />
                     )}
                     
@@ -622,7 +609,7 @@ const TabletLayout8 = ({
                                 className="px-[2cqw] py-[0.8cqh] rounded-full shadow-md flex items-center justify-center min-w-[12cqw]"
                                 style={{ backgroundColor: primaryColor }}
                             >
-                                <span className="text-[1.4cqw] font-semibold flex items-center text-white">
+                                <span className="text-[1.4cqw] font-semibold flex items-center" style={{ color: secondaryColor }}>
                                     Page - 
                                     <input 
                                         type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
@@ -642,7 +629,8 @@ const TabletLayout8 = ({
                                                 e.target.blur();
                                             }
                                         }}
-                                        className="mx-[0.5cqw] w-[3cqw] text-center bg-transparent outline-none border-none text-white placeholder-white/70"
+                                        className="mx-[0.5cqw] w-[3cqw] text-center bg-transparent outline-none border-none"
+                                        style={{ color: secondaryColor }}
                                     /> 
                                     / {totalPages}
                                 </span>
@@ -664,7 +652,7 @@ const TabletLayout8 = ({
                             bg={primaryColor} 
                             addTextBelowIcons={addTextBelowIcons}
                             textFont={textFont}
-                            textColor={primaryColor}
+                            textColor={labelColor}
                         />
                     )}
                     
@@ -677,7 +665,7 @@ const TabletLayout8 = ({
                             bg={primaryColor} 
                             addTextBelowIcons={addTextBelowIcons}
                             textFont={textFont}
-                            textColor={primaryColor}
+                            textColor={labelColor}
                         />
                     )}
                     
@@ -710,8 +698,8 @@ const TabletLayout8 = ({
                         id="layout8-thumb-panel"
                         className="absolute w-[68cqw] h-[16cqw] z-[150] pointer-events-auto flex flex-col"
                         style={{
-                            top: '2.5cqh',
-                            left: '50%',
+                            top: '1.9cqh',
+                            left: '45.0%',
                             transform: 'translateX(-55.0%)'
                         }}
                         onClick={(e) => e.stopPropagation()}
@@ -759,6 +747,11 @@ const TabletLayout8 = ({
                             >
                                 {spreads.map((spread, idx) => {
                                     const isSelected = spread.indices.includes(currentPage);
+                                    const { heightCqw, singleWidthCqw, scale } = getSpreadMetrics({
+                                        baseHeightCqw: isLandscapeBook ? 4.8 : 5.5,
+                                        maxSpreadWidthCqw: 12.5,
+                                        pagesInSpread: spread.pages.length
+                                    });
 
                                     return (
                                         <div
@@ -781,19 +774,18 @@ const TabletLayout8 = ({
                                                 }}
                                             >
                                                 {/* Pages Spread container */}
-                                                <div className="flex w-full gap-0 items-center justify-center overflow-hidden bg-gray-50 rounded-[0.1cqw]" style={{ height: '5.5cqw' }}>
+                                                <div className="flex w-full gap-0 items-center justify-center overflow-hidden bg-white rounded-[0.1cqw]" style={{ height: `${heightCqw}cqw` }}>
                                                     {spread.pages.map((page, pIdx) => (
-                                                        <div key={`${idx}-${pIdx}`} className="bg-white overflow-hidden relative flex items-center justify-center border-0" style={{ width: '4cqw', height: '100%' }}>
+                                                        <div key={`${idx}-${pIdx}`} className={`bg-white overflow-hidden relative flex items-center justify-center ${spread.pages.length > 1 ? 'border-r border-gray-200/80 last:border-r-0' : ''}`} style={{ width: `${singleWidthCqw}cqw`, height: '100%' }}>
                                                             <PageThumbnail
                                                                 html={page.html || page.content || ''}
                                                                 index={spread.indices[pIdx]}
-                                                                scale={0.07}
+                                                                scale={scale}
+                                                                baseWidth={pageWidth}
+                                                                baseHeight={pageHeight}
                                                             />
                                                         </div>
                                                     ))}
-                                                    {spread.pages.length === 1 && idx === spreads.length - 1 && (
-                                                        <div className="bg-gray-50" style={{ width: '4cqw', height: '100%' }} />
-                                                    )}
                                                 </div>
 
                                                 <div className="w-full flex justify-center py-[0.1cqw] mt-[0.2cqw]">

@@ -4,60 +4,8 @@ import TabletTableOfContentsPopup from './TabletTableOfContentsPopup';
 import TabletProfilePopup from './TabletProfilePopup';
 import ShareModal from '../../../ShareModal';
 import BrandLogo from '../../common/BrandLogo';
-
-const PageThumbnail = React.memo(({ html, index, scale = 0.15 }) => {
-    const cleanHtml = (html || '')
-        .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-        .replace(/<video\b[^<]*(?:(?!<\/video>)<[^<]*)*<\/video>/gi, '<div style="width:100%;height:100%;background:#f3f4f6;display:flex;align-items:center;justify-content:center;font-size:20px;color:#9ca3af">Video</div>')
-        .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '<div style="width:100%;height:100%;background:#f3f4f6;display:flex;align-items:center;justify-content:center;font-size:20px;color:#9ca3af">Frame</div>')
-        .replace(/<img\b([^>]*src=['"]https:\/\/codia-f2c\.s3\.us-west-1\.amazonaws\.com\/[^'"]*['"])([^>]*)>/gi, '<img $1 crossOrigin="anonymous" $2>');
-
-    const srcDoc = `
-        <!DOCTYPE html>
-        <html>
-            <head>
-                <meta charset="UTF-8">
-                <style>
-                    body { 
-                        margin: 0; 
-                        padding: 0; 
-                        overflow: hidden; 
-                        background: white; 
-                        width: 400px; 
-                        height: 566px; 
-                        position: relative;
-                    }
-                    * { box-sizing: border-box; }
-                    ::-webkit-scrollbar { width: 0px; background: transparent; }
-                    img { max-width: 100%; height: auto; display: block; }
-                </style>
-            </head>
-            <body>
-                 <div style="width: 400px; height: 566px; overflow: hidden; position: relative; background: white;">
-                    ${cleanHtml}
-                </div>
-            </body>
-        </html>
-    `;
-
-    return (
-        <div className="w-full h-full relative overflow-hidden bg-white flex items-center justify-center">
-            <iframe
-                className="border-none pointer-events-none"
-                srcDoc={srcDoc}
-                title={`Thumb ${index}`}
-                loading="lazy"
-                style={{
-                    width: '400px',
-                    height: '566px',
-                    transform: `scale(${scale})`,
-                    transformOrigin: 'center center',
-                    backgroundColor: 'white'
-                }}
-            />
-        </div>
-    );
-});
+import PageThumbnail from '../../common/PageThumbnail';
+import useTabletThumbnailSize from './useTabletThumbnailSize';
 
 const hexToRgb = (hex) => {
     if (!hex || typeof hex !== 'string' || !hex.startsWith('#')) return '255, 255, 255';
@@ -167,6 +115,7 @@ const TabletLayout4 = ({
     isAutoFlipping,
     setIsPlaying
 }) => {
+    const { containerRef: tabletContainerRef, pageWidth, pageHeight, isLandscapeBook, getSpreadMetrics } = useTabletThumbnailSize(children);
     const textFont = settings?.navigation?.addTextToIconsSettings?.font || settings?.addTextToIconsSettings?.font || settings?.toolbar?.textProperties?.font || 'Arial';
     const [localSearchQuery, setLocalSearchQuery] = useState(searchQuery || '');
     const [isShareOpen, setIsShareOpen] = useState(false);
@@ -224,7 +173,7 @@ const TabletLayout4 = ({
     };
 
     return (
-        <div className="flex flex-col w-full h-full min-h-0 overflow-hidden font-sans relative" style={{ ...backgroundStyle, backgroundColor: 'transparent', containerType: 'size' }}>
+        <div ref={tabletContainerRef} className="flex flex-col w-full h-full min-h-0 overflow-hidden font-sans relative" style={{ ...backgroundStyle, backgroundColor: 'transparent', containerType: 'size' }}>
             
             {/* Top Navigation Bar */}
             <div 
@@ -365,7 +314,7 @@ const TabletLayout4 = ({
                     {/* Thumbnail Popup Drawer */}
                     {showThumbnailBar && (
                         <div 
-                            className="absolute left-0 top-0 bottom-0 w-[25cqw] shadow-[4px_0_24px_rgba(0,0,0,0.15)] flex flex-col pointer-events-auto z-40"
+                            className={`absolute left-0 top-0 bottom-0 ${isLandscapeBook ? 'w-[28cqw]' : 'w-[25cqw]'} shadow-[4px_0_24px_rgba(0,0,0,0.15)] flex flex-col pointer-events-auto z-40`}
                             style={{ backgroundColor: getLayoutColor('dropdown-bg', '#FFFFFF') }}
                             onClick={(e) => e.stopPropagation()}
                         >
@@ -381,10 +330,15 @@ const TabletLayout4 = ({
                                 <div className="flex flex-col gap-[2cqw]">
                                     {spreads.map((spread, idx) => {
                                         const isActive = spread.indices.includes(currentPage - 1);
+                                        const { heightCqw, totalWidthCqw, scale } = getSpreadMetrics({
+                                            baseHeightCqw: 13.5,
+                                            maxSpreadWidthCqw: isLandscapeBook ? 22 : 18,
+                                            pagesInSpread: spread.pages.length
+                                        });
                                         return (
                                             <div 
                                                 key={idx}
-                                                className={`flex flex-col items-center cursor-pointer transition-transform hover:scale-105`}
+                                                className="flex flex-col items-center cursor-pointer transition-transform hover:scale-[1.03]"
                                                 onClick={() => {
                                                     setShowThumbnailBarMemo(false);
                                                     if (bookRef?.current?.pageFlip) {
@@ -394,11 +348,19 @@ const TabletLayout4 = ({
                                                     }
                                                 }}
                                             >
-                                                <div className={`relative overflow-hidden w-[20cqw] h-[14cqw] border ${isActive ? 'shadow-lg' : 'shadow-md'}`} style={{ backgroundColor: getLayoutColor('thumbnail-outer-v2', '#FFFFFF'), borderColor: isActive ? getLayoutColor('dropdown-text', '#555555') : 'rgba(0,0,0,0.1)' }}>
-                                                    <div className="flex w-full h-full gap-[1px] justify-center" style={{ backgroundColor: getLayoutColor('thumbnail-inner-v2', '#F3F4F6') }}>
+                                                <div
+                                                    className={`relative overflow-hidden border rounded-[0.4cqw] p-[0.3cqw] ${isActive ? 'shadow-lg' : 'shadow-md'}`}
+                                                    style={{
+                                                        width: `${totalWidthCqw + 0.6}cqw`,
+                                                        height: `${heightCqw + 0.6}cqw`,
+                                                        backgroundColor: getLayoutColor('thumbnail-outer-v2', '#FFFFFF'),
+                                                        borderColor: isActive ? getLayoutColor('dropdown-text', '#555555') : 'rgba(0,0,0,0.1)'
+                                                    }}
+                                                >
+                                                    <div className="flex w-full h-full gap-0 justify-center bg-white">
                                                         {spread.pages.map((page, pIdx) => (
-                                                            <div key={pIdx} className="flex-1 max-w-[50%] h-full relative border-r last:border-r-0 overflow-hidden flex items-center justify-center" style={{ backgroundColor: getLayoutColor('thumbnail-outer-v2', '#FFFFFF'), borderColor: getLayoutColorAlpha('dropdown-text', '85,85,85', 0.1) }}>
-                                                                <PageThumbnail html={page.html || page.content} index={spread.indices[pIdx]} scale={0.14} />
+                                                            <div key={pIdx} className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%] border-r border-gray-200/80 last:border-r-0' : 'max-w-full'} h-full relative overflow-hidden flex items-center justify-center bg-white`}>
+                                                                <PageThumbnail html={page.html || page.content} index={spread.indices[pIdx]} scale={scale} baseWidth={pageWidth} baseHeight={pageHeight} />
                                                             </div>
                                                         ))}
                                                     </div>

@@ -256,6 +256,38 @@ const MobileLayout8 = (props) => {
         };
     }, [activeLayout]);
 
+    const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
+    const textFont = settings?.toolbar?.textProperties?.font || 'inherit';
+
+    const showFirstLast = settings?.navigation?.startEndNav !== false && settings?.navigation?.firstLastButtons !== false && settings?.navigation?.firstLastPageButtons !== false;
+    const showNextPrev = settings?.navigation?.nextPrevButtons !== false;
+    const showPageQuickAccess = settings?.navigation?.pageQuickAccess !== false;
+    const showSearch = settings?.interaction?.search !== false;
+    const showFullscreen = settings?.viewing?.fullScreen !== false;
+
+    const visibleToolbarButtons = useMemo(() => {
+        const list = [];
+        if (settings?.navigation?.tableOfContents !== false) {
+            list.push({ id: 'toc', label: 'TOC', icon: 'mdi:table-of-contents', action: (e) => { e.stopPropagation(); setShowTOC(!showTOC); } });
+        }
+        if (settings?.navigation?.pageThumbnails !== false) {
+            list.push({ id: 'grid', label: 'Thumbnails', icon: 'ep:menu', action: (e) => { e.stopPropagation(); setShowThumbnailBar(!showThumbnailBar); } });
+        }
+        if (settings?.interaction?.gallery !== false) {
+            list.push({ id: 'image', label: 'Gallery', icon: 'clarity:image-gallery-solid', action: (e) => { e.stopPropagation(); if (props.setShowGalleryPopup) props.setShowGalleryPopup(true); } });
+        }
+        if (settings?.media?.backgroundAudio !== false && settings?.media?.audio !== false) {
+            list.push({ id: 'music', label: 'Sound', icon: 'solar:music-notes-bold', action: (e) => { e.stopPropagation(); if (setShowSoundPopup) setShowSoundPopup(prev => !prev); } });
+        }
+        if (settings?.shareExport?.share !== false) {
+            list.push({ id: 'share', label: 'Share', icon: 'mage:share-fill', action: (e) => { e.stopPropagation(); if (setShowSharePopup) setShowSharePopup(true); else if (handleShare) handleShare(); } });
+        }
+        if (settings?.shareExport?.download !== false) {
+            list.push({ id: 'download', label: 'Download', icon: 'meteor-icons:download', action: (e) => { e.stopPropagation(); if (setShowExportPopup) setShowExportPopup(true); else if (handleDownload) handleDownload(); } });
+        }
+        return list;
+    }, [settings, showTOC, showThumbnailBar, setShowSoundPopup, setShowSharePopup, setShowExportPopup, handleShare, handleDownload, props.setShowGalleryPopup]);
+
     const renderPopups = () => (
         <div className="absolute inset-0 pointer-events-none z-[2000]">
             <AnimatePresence>
@@ -299,33 +331,7 @@ const MobileLayout8 = (props) => {
                                             }
                                         }
 
-                                        const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
-    const textFont = settings?.toolbar?.textProperties?.font || 'inherit';
-
-    const visibleToolbarButtons = useMemo(() => {
-        const list = [];
-        if (settings?.navigation?.tableOfContents !== false) {
-            list.push({ id: 'toc', label: 'TOC', icon: 'mdi:table-of-contents', action: (e) => { e.stopPropagation(); setShowTOC(!showTOC); } });
-        }
-        if (settings?.navigation?.pageThumbnails !== false) {
-            list.push({ id: 'grid', label: 'Thumbnails', icon: 'ep:menu', action: (e) => { e.stopPropagation(); setShowThumbnailBar(!showThumbnailBar); } });
-        }
-        if (settings?.interaction?.gallery !== false) {
-            list.push({ id: 'image', label: 'Gallery', icon: 'clarity:image-gallery-solid', action: (e) => { e.stopPropagation(); if (props.setShowGalleryPopup) props.setShowGalleryPopup(true); } });
-        }
-        if (settings?.media?.backgroundAudio !== false && settings?.media?.audio !== false) {
-            list.push({ id: 'music', label: 'Sound', icon: 'solar:music-notes-bold', action: (e) => { e.stopPropagation(); if (setShowSoundPopup) setShowSoundPopup(prev => !prev); } });
-        }
-        if (settings?.shareExport?.share !== false) {
-            list.push({ id: 'share', label: 'Share', icon: 'mage:share-fill', action: (e) => { e.stopPropagation(); if (setShowSharePopup) setShowSharePopup(true); else if (handleShare) handleShare(); } });
-        }
-        if (settings?.shareExport?.download !== false) {
-            list.push({ id: 'download', label: 'Download', icon: 'meteor-icons:download', action: (e) => { e.stopPropagation(); if (setShowExportPopup) setShowExportPopup(true); else if (handleDownload) handleDownload(); } });
-        }
-        return list;
-    }, [settings, showTOC, showThumbnailBar, setShowSoundPopup, setShowSharePopup, setShowExportPopup, handleShare, handleDownload, props.setShowGalleryPopup]);
-
-    return (
+                                        return (
                                             <div
                                                 key={idx}
                                                 data-index={idx}
@@ -643,38 +649,6 @@ const MobileLayout8 = (props) => {
             </div>
         );
     }
-
-    const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
-    const textFont = settings?.toolbar?.textProperties?.font || 'inherit';
-
-    const showFirstLast = settings?.navigation?.startEndNav !== false && settings?.navigation?.firstLastButtons !== false && settings?.navigation?.firstLastPageButtons !== false;
-    const showNextPrev = settings?.navigation?.nextPrevButtons !== false;
-    const showPageQuickAccess = settings?.navigation?.pageQuickAccess !== false;
-    const showSearch = settings?.interaction?.search !== false;
-    const showFullscreen = settings?.viewing?.fullScreen !== false;
-
-    const visibleToolbarButtons = useMemo(() => {
-        const list = [];
-        if (settings?.navigation?.tableOfContents !== false) {
-            list.push({ id: 'toc', label: 'TOC', icon: 'mdi:table-of-contents', action: (e) => { e.stopPropagation(); setShowTOC(!showTOC); } });
-        }
-        if (settings?.navigation?.pageThumbnails !== false) {
-            list.push({ id: 'grid', label: 'Thumbnails', icon: 'ep:menu', action: (e) => { e.stopPropagation(); setShowThumbnailBar(!showThumbnailBar); } });
-        }
-        if (settings?.interaction?.gallery !== false) {
-            list.push({ id: 'image', label: 'Gallery', icon: 'clarity:image-gallery-solid', action: (e) => { e.stopPropagation(); if (props.setShowGalleryPopup) props.setShowGalleryPopup(true); } });
-        }
-        if (settings?.media?.backgroundAudio !== false && settings?.media?.audio !== false) {
-            list.push({ id: 'music', label: 'Sound', icon: 'solar:music-notes-bold', action: (e) => { e.stopPropagation(); if (setShowSoundPopup) setShowSoundPopup(prev => !prev); } });
-        }
-        if (settings?.shareExport?.share !== false) {
-            list.push({ id: 'share', label: 'Share', icon: 'mage:share-fill', action: (e) => { e.stopPropagation(); if (setShowSharePopup) setShowSharePopup(true); else if (handleShare) handleShare(); } });
-        }
-        if (settings?.shareExport?.download !== false) {
-            list.push({ id: 'download', label: 'Download', icon: 'meteor-icons:download', action: (e) => { e.stopPropagation(); if (setShowExportPopup) setShowExportPopup(true); else if (handleDownload) handleDownload(); } });
-        }
-        return list;
-    }, [settings, showTOC, showThumbnailBar, setShowSoundPopup, setShowSharePopup, setShowExportPopup, handleShare, handleDownload, props.setShowGalleryPopup]);
 
     return (
         <div className="flex flex-col h-full w-full overflow-hidden select-none relative bg-transparent">
@@ -998,33 +972,7 @@ const MobileLayout8 = (props) => {
                                 >
                                     {spreads.map((spread, idx) => {
                                         const isSelected = spread.indices.includes(currentPage);
-                                        const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
-    const textFont = settings?.toolbar?.textProperties?.font || 'inherit';
-
-    const visibleToolbarButtons = useMemo(() => {
-        const list = [];
-        if (settings?.navigation?.tableOfContents !== false) {
-            list.push({ id: 'toc', label: 'TOC', icon: 'mdi:table-of-contents', action: (e) => { e.stopPropagation(); setShowTOC(!showTOC); } });
-        }
-        if (settings?.navigation?.pageThumbnails !== false) {
-            list.push({ id: 'grid', label: 'Thumbnails', icon: 'ep:menu', action: (e) => { e.stopPropagation(); setShowThumbnailBar(!showThumbnailBar); } });
-        }
-        if (settings?.interaction?.gallery !== false) {
-            list.push({ id: 'image', label: 'Gallery', icon: 'clarity:image-gallery-solid', action: (e) => { e.stopPropagation(); if (props.setShowGalleryPopup) props.setShowGalleryPopup(true); } });
-        }
-        if (settings?.media?.backgroundAudio !== false && settings?.media?.audio !== false) {
-            list.push({ id: 'music', label: 'Sound', icon: 'solar:music-notes-bold', action: (e) => { e.stopPropagation(); if (setShowSoundPopup) setShowSoundPopup(prev => !prev); } });
-        }
-        if (settings?.shareExport?.share !== false) {
-            list.push({ id: 'share', label: 'Share', icon: 'mage:share-fill', action: (e) => { e.stopPropagation(); if (setShowSharePopup) setShowSharePopup(true); else if (handleShare) handleShare(); } });
-        }
-        if (settings?.shareExport?.download !== false) {
-            list.push({ id: 'download', label: 'Download', icon: 'meteor-icons:download', action: (e) => { e.stopPropagation(); if (setShowExportPopup) setShowExportPopup(true); else if (handleDownload) handleDownload(); } });
-        }
-        return list;
-    }, [settings, showTOC, showThumbnailBar, setShowSoundPopup, setShowSharePopup, setShowExportPopup, handleShare, handleDownload, props.setShowGalleryPopup]);
-
-    return (
+                                        return (
                                             <div
                                                 key={idx}
                                                 data-index={idx}
@@ -1130,33 +1078,8 @@ const MobileLayout8 = (props) => {
                                                                     case 'youtube': icon = 'lucide:youtube'; bg = 'bg-[#FF0000]'; break;
                                                                     case 'website': icon = 'lucide:globe'; break;
                                                                 }
-                                                                const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
-    const textFont = settings?.toolbar?.textProperties?.font || 'inherit';
 
-    const visibleToolbarButtons = useMemo(() => {
-        const list = [];
-        if (settings?.navigation?.tableOfContents !== false) {
-            list.push({ id: 'toc', label: 'TOC', icon: 'mdi:table-of-contents', action: (e) => { e.stopPropagation(); setShowTOC(!showTOC); } });
-        }
-        if (settings?.navigation?.pageThumbnails !== false) {
-            list.push({ id: 'grid', label: 'Thumbnails', icon: 'ep:menu', action: (e) => { e.stopPropagation(); setShowThumbnailBar(!showThumbnailBar); } });
-        }
-        if (settings?.interaction?.gallery !== false) {
-            list.push({ id: 'image', label: 'Gallery', icon: 'clarity:image-gallery-solid', action: (e) => { e.stopPropagation(); if (props.setShowGalleryPopup) props.setShowGalleryPopup(true); } });
-        }
-        if (settings?.media?.backgroundAudio !== false && settings?.media?.audio !== false) {
-            list.push({ id: 'music', label: 'Sound', icon: 'solar:music-notes-bold', action: (e) => { e.stopPropagation(); if (setShowSoundPopup) setShowSoundPopup(prev => !prev); } });
-        }
-        if (settings?.shareExport?.share !== false) {
-            list.push({ id: 'share', label: 'Share', icon: 'mage:share-fill', action: (e) => { e.stopPropagation(); if (setShowSharePopup) setShowSharePopup(true); else if (handleShare) handleShare(); } });
-        }
-        if (settings?.shareExport?.download !== false) {
-            list.push({ id: 'download', label: 'Download', icon: 'meteor-icons:download', action: (e) => { e.stopPropagation(); if (setShowExportPopup) setShowExportPopup(true); else if (handleDownload) handleDownload(); } });
-        }
-        return list;
-    }, [settings, showTOC, showThumbnailBar, setShowSoundPopup, setShowSharePopup, setShowExportPopup, handleShare, handleDownload, props.setShowGalleryPopup]);
-
-    return (
+                                                                return (
                                                                     <button
                                                                         key={contact.id || idx}
                                                                         onClick={(e) => {

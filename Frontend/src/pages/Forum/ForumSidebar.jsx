@@ -112,7 +112,7 @@ export default function ForumSidebar({
         {isCollapsed ? (
           <div
             onClick={() => onSelectArea && onSelectArea('all')}
-            className={`w-11 h-11 md:w-[2.8vw] md:h-[2.8vw] mx-auto rounded-xl md:rounded-[0.7vw] flex items-center justify-center transition-all cursor-pointer bg-white ${
+            className={`w-11 h-11 md:w-[2.8vw] md:h-[2.8vw] mx-auto rounded-lg md:rounded-[0.75vw] flex items-center justify-center transition-all cursor-pointer bg-white ${
               activeArea === 'all'
                 ? 'border-2 border-[#ec5137] shadow-xs'
                 : 'shadow-[0_2px_8px_rgba(0,0,0,0.06)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.09)]'
@@ -126,7 +126,7 @@ export default function ForumSidebar({
         ) : (
           <div
             onClick={() => onSelectArea && onSelectArea('all')}
-            className={`w-full flex items-center justify-between px-3.5 md:px-[0.9vw] py-3 md:py-[0.72vw] rounded-xl md:rounded-[0.7vw] transition-all text-xs md:text-[0.8vw] cursor-pointer bg-white ${
+            className={`w-full flex items-center justify-between px-3.5 md:px-[0.9vw] py-3 md:py-[0.72vw] rounded-lg md:rounded-[0.75vw] transition-all text-xs md:text-[0.8vw] cursor-pointer bg-white ${
               activeArea === 'all'
                 ? 'border-2 border-[#ec5137] shadow-xs'
                 : 'shadow-[0_2px_8px_rgba(0,0,0,0.06)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.09)]'
@@ -163,7 +163,7 @@ export default function ForumSidebar({
               <div
                 key={module.id}
                 onClick={() => onSelectModule(module.id)}
-                className={`w-11 h-11 md:w-[2.8vw] md:h-[2.8vw] mx-auto rounded-xl md:rounded-[0.7vw] flex items-center justify-center transition-all cursor-pointer bg-white ${
+                className={`w-11 h-11 md:w-[2.8vw] md:h-[2.8vw] mx-auto rounded-lg md:rounded-[0.75vw] flex items-center justify-center transition-all cursor-pointer bg-white ${
                   isSelected 
                     ? 'border-2 border-[#ec5137] shadow-xs' 
                     : 'shadow-[0_2px_8px_rgba(0,0,0,0.06)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.09)]'
@@ -181,7 +181,7 @@ export default function ForumSidebar({
             <div
               key={module.id}
               onClick={() => onSelectModule(module.id)}
-              className={`w-full flex items-center justify-between px-3.5 md:px-[0.9vw] py-3 md:py-[0.72vw] rounded-xl md:rounded-[0.7vw] transition-all text-xs md:text-[0.8vw] cursor-pointer bg-white ${
+              className={`w-full flex items-center justify-between px-3.5 md:px-[0.9vw] py-3 md:py-[0.72vw] rounded-lg md:rounded-[0.75vw] transition-all text-xs md:text-[0.8vw] cursor-pointer bg-white ${
                 isSelected 
                   ? 'border-2 border-[#ec5137] shadow-xs' 
                   : 'shadow-[0_2px_8px_rgba(0,0,0,0.06)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.09)]'
@@ -220,7 +220,7 @@ export default function ForumSidebar({
         {isCollapsed ? (
           <div
             onClick={() => onSelectArea && onSelectArea('my_posts')}
-            className={`w-11 h-11 md:w-[2.8vw] md:h-[2.8vw] mx-auto rounded-xl md:rounded-[0.7vw] flex items-center justify-center transition-all cursor-pointer bg-white ${
+            className={`w-11 h-11 md:w-[2.8vw] md:h-[2.8vw] mx-auto rounded-lg md:rounded-[0.75vw] flex items-center justify-center transition-all cursor-pointer bg-white ${
               activeArea === 'my_posts'
                 ? 'border-2 border-[#ec5137] shadow-xs'
                 : 'shadow-[0_2px_8px_rgba(0,0,0,0.06)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.09)]'
@@ -232,7 +232,7 @@ export default function ForumSidebar({
         ) : (
           <div
             onClick={() => onSelectArea && onSelectArea('my_posts')}
-            className={`w-full flex items-center justify-between px-3.5 md:px-[0.9vw] py-3 md:py-[0.72vw] rounded-xl md:rounded-[0.7vw] transition-all text-xs md:text-[0.8vw] cursor-pointer bg-white ${
+            className={`w-full flex items-center justify-between px-3.5 md:px-[0.9vw] py-3 md:py-[0.72vw] rounded-lg md:rounded-[0.75vw] transition-all text-xs md:text-[0.8vw] cursor-pointer bg-white ${
               activeArea === 'my_posts'
                 ? 'border-2 border-[#ec5137] shadow-xs'
                 : 'shadow-[0_2px_8px_rgba(0,0,0,0.06)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.09)]'
@@ -258,7 +258,7 @@ export default function ForumSidebar({
         {isCollapsed ? (
           <div
             onClick={() => onSelectArea && onSelectArea('favourites')}
-            className={`w-11 h-11 md:w-[2.8vw] md:h-[2.8vw] mx-auto rounded-xl md:rounded-[0.7vw] flex items-center justify-center transition-all cursor-pointer bg-white ${
+            className={`w-11 h-11 md:w-[2.8vw] md:h-[2.8vw] mx-auto rounded-lg md:rounded-[0.75vw] flex items-center justify-center transition-all cursor-pointer bg-white ${
               activeArea === 'favourites'
                 ? 'border-2 border-[#ec5137] shadow-xs'
                 : 'shadow-[0_2px_8px_rgba(0,0,0,0.06)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.09)]'
@@ -270,7 +270,7 @@ export default function ForumSidebar({
         ) : (
           <div
             onClick={() => onSelectArea && onSelectArea('favourites')}
-            className={`w-full flex items-center justify-between px-3.5 md:px-[0.9vw] py-3 md:py-[0.72vw] rounded-xl md:rounded-[0.7vw] transition-all text-xs md:text-[0.8vw] cursor-pointer bg-white ${
+            className={`w-full flex items-center justify-between px-3.5 md:px-[0.9vw] py-3 md:py-[0.72vw] rounded-lg md:rounded-[0.75vw] transition-all text-xs md:text-[0.8vw] cursor-pointer bg-white ${
               activeArea === 'favourites'
                 ? 'border-2 border-[#ec5137] shadow-xs'
                 : 'shadow-[0_2px_8px_rgba(0,0,0,0.06)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.09)]'

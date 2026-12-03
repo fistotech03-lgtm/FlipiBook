@@ -921,13 +921,14 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                     {spreads.map((spread, spreadIdx) => {
                                         const isCurrent = spread.indices.includes(currentPage);
                                         const vw = typeof window !== 'undefined' ? window.innerWidth / 100 : 19.2;
-                                        const pageWidth = dimWidth || 400;
-                                        const pageHeight = dimHeight || 566;
-                                        const availableHeightVw = pageHeight > pageWidth ? 4.2 : 3.3;
+                                        const pageWidth = initialWidth || 400;
+                                        const pageHeight = initialHeight || 566;
+                                        const pageRatio = pageWidth / pageHeight;
+                                        const availableHeightVw = Math.min(pageHeight > pageWidth ? 4.2 : 3.4, 9.6 / (pageRatio * 2));
                                         const availableHeightPx = availableHeightVw * vw;
                                         const thumbScale = availableHeightPx / pageHeight;
                                         const scaledWidthPx = pageWidth * thumbScale;
-                                        const totalWidthPx = scaledWidthPx * 2;
+                                        const totalWidthPx = scaledWidthPx * spread.pages.length;
 
                                         return (
                                             <div
@@ -946,9 +947,9 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                                     }}
                                                 >
                                                     {/* Pages Spread container */}
-                                                    <div className="flex w-full gap-0 items-center justify-center overflow-hidden bg-gray-50 rounded-[0.1vw]" style={{ height: `${availableHeightVw}vw` }}>
+                                                    <div className="flex w-full gap-0 items-center justify-center overflow-hidden bg-white rounded-[0.1vw]" style={{ height: `${availableHeightVw}vw` }}>
                                                         {spread.pages.map((page, pIdx) => (
-                                                            <div key={`${spreadIdx}-${pIdx}`} className="bg-white overflow-hidden relative flex items-center justify-center border-0" style={{ width: `${scaledWidthPx}px`, height: '100%' }}>
+                                                            <div key={`${spreadIdx}-${pIdx}`} className={`bg-white overflow-hidden relative flex items-center justify-center ${spread.pages.length > 1 ? 'border-r border-gray-200/80 last:border-r-0' : ''}`} style={{ width: `${scaledWidthPx}px`, height: '100%' }}>
                                                                 <PageThumbnail
                                                                     html={page.html || page.content || ''}
                                                                     index={spread.indices[pIdx]}

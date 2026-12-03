@@ -5,7 +5,7 @@ const TB = 1024 * GB;
 const CHECK = { type: 'check' };
 const DASH = { type: 'dash' };
 
-const CURRENT_PLAN_SCHEMA_VERSION = 3;
+const CURRENT_PLAN_SCHEMA_VERSION = 4;
 
 const COMPARISON_SECTIONS_SCHEMA = [
   {
@@ -578,14 +578,14 @@ const DEFAULT_PLANS = [
       'QR AR access, hotspots, occlusion & bookshelf'
     ],
     tier: 4,
-    price: 9999,
+    price: 8999,
     currency: 'INR',
     billingCycle: 'monthly',
     pricing: {
       currencySymbol: '₹',
-      monthlyPrice: 9999,
-      annualMonthlyPrice: 9833,
-      annualTotalPrice: 118000,
+      monthlyPrice: 8999,
+      annualMonthlyPrice: 8833,
+      annualTotalPrice: 106000,
       annualSavings: 1988,
       discountPercent: 2,
       billingIntervalLabel: '/ month'

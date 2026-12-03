@@ -1,5 +1,5 @@
 // Frontend/src/pages/Forum/PostDetailView.jsx
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
   ArrowLeft, 
   Bookmark, 
@@ -7,70 +7,150 @@ import {
 } from 'lucide-react';
 import { formatForumDate } from './utils';
 import { useToast } from '../../components/CustomToast';
+import CustomScrollbar from '../../components/CustomScrollbar';
+import forumAdminLogo from '../../assets/forum/forum_admin_logo.webp';
+
+const formatDayLabel = (dateValue) => {
+  if (!dateValue) return 'TODAY';
+  const d = new Date(dateValue);
+  const now = new Date();
+  const isSameDay = (a, b) =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+  if (isSameDay(d, now)) return 'TODAY';
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (isSameDay(d, yesterday)) return 'YESTERDAY';
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase();
+};
+
+const formatBubbleTime = (dateValue) => {
+  if (!dateValue) return '';
+  const d = new Date(dateValue);
+  const now = new Date();
+  const isToday =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  const timeStr = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  if (isToday) return `Today at ${timeStr}`;
+  const weekday = d.toLocaleDateString('en-US', { weekday: 'long' });
+  return `${weekday} at ${timeStr}`;
+};
 
 export default function PostDetailView({ 
   post, 
   allPosts = [],
   onBack, 
   onAddUserComment,
+  onToggleSave,
   currentUserId, 
   currentUser
 }) {
   const toast = useToast();
   const [commentText, setCommentText] = useState('');
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
-  const [isSaved, setIsSaved] = useState(false);
+  const chatEndRef = useRef(null);
 
-  // Group all questions by user so same user's questions appear in one single box
+  const normalizedUserId = (currentUserId || '').trim().toLowerCase();
+  const isSaved = Array.isArray(post?.savedBy)
+    ? post.savedBy.some((e) => (e || '').trim().toLowerCase() === normalizedUserId)
+    : false;
+
+  useEffect(() => {
+    if (!post?.id) return;
+    window.__ACTIVE_FORUM_POST_ID__ = post.id;
+    return () => {
+      if (window.__ACTIVE_FORUM_POST_ID__ === post.id) {
+        window.__ACTIVE_FORUM_POST_ID__ = null;
+      }
+    };
+  }, [post?.id]);
+
+  // Render only the selected post inside its conversation detail view
   const userGroups = useMemo(() => {
     if (!post) return [];
-    // Collect all posts for the conversation context (or current user's posts)
     const authorKey = post.author?.email || post.author?.name || 'author';
-
-    // Same author's posts
-    const sameUserPosts = allPosts.filter(p => {
-      const pKey = p.author?.email || p.author?.name;
-      return pKey === authorKey;
-    });
-
-    const primaryList = sameUserPosts.length > 0 ? sameUserPosts : [post];
-
-    // Other users' posts
-    const otherUserPosts = allPosts.filter(p => {
-      const pKey = p.author?.email || p.author?.name;
-      return pKey && pKey !== authorKey;
-    });
-
-    // Group other users
-    const otherGroups = [];
-    otherUserPosts.forEach(p => {
-      const k = p.author?.email || p.author?.name;
-      const last = otherGroups[otherGroups.length - 1];
-      if (last && last.authorKey === k) {
-        last.posts.push(p);
-      } else {
-        otherGroups.push({
-          authorKey: k,
-          author: p.author,
-          createdAt: p.createdAt,
-          posts: [p]
-        });
-      }
-    });
-
     return [
       {
         authorKey,
         author: post.author,
         createdAt: post.createdAt,
-        posts: primaryList,
+        posts: [post],
         isPrimary: true
-      },
-      ...otherGroups
+      }
     ];
-  }, [post, allPosts]);
+  }, [post]);
 
   if (!post) return null;
+
+  const normalizedCallerEmail = String(currentUser?.emailId || currentUser?.email || currentUserId || '').trim().toLowerCase();
+  const normalizedAuthorEmail = String(post.author?.email || '').trim().toLowerCase();
+  const isPostAuthor = Boolean(normalizedCallerEmail && normalizedAuthorEmail && normalizedCallerEmail === normalizedAuthorEmail);
+  const isAdminUser = Boolean(currentUser?.isAdmin || currentUser?.role === 'admin');
+  const canReply = (isPostAuthor || isAdminUser) && !post.isLocked;
+
+  const getThreadMessages = (postItem) => {
+    const map = new Map();
+    if (Array.isArray(postItem.messages)) {
+      postItem.messages.forEach((m, idx) => {
+        const key = m.id || `msg-${idx}`;
+        map.set(key, { ...m, id: key, senderRole: m.senderRole || (m.author?.isAdmin ? 'admin' : 'author') });
+      });
+    }
+    if (postItem.adminReply && !map.has(postItem.adminReply.id || 'legacy-admin')) {
+      const key = postItem.adminReply.id || 'legacy-admin';
+      map.set(key, {
+        id: key,
+        senderRole: 'admin',
+        author: postItem.adminReply.author,
+        content: postItem.adminReply.content,
+        createdAt: postItem.adminReply.createdAt || postItem.updatedAt
+      });
+    }
+    if (Array.isArray(postItem.authorFollowUps)) {
+      postItem.authorFollowUps.forEach((fu, idx) => {
+        const fuKey = fu.id || `fu-${idx}`;
+        if (!map.has(fuKey)) {
+          map.set(fuKey, {
+            id: fuKey,
+            senderRole: 'author',
+            author: fu.author,
+            content: fu.question,
+            createdAt: fu.createdAt
+          });
+        }
+        if (fu.adminReply && !map.has(fu.adminReply.id || `fu-rep-${idx}`)) {
+          const repKey = fu.adminReply.id || `fu-rep-${idx}`;
+          map.set(repKey, {
+            id: repKey,
+            senderRole: 'admin',
+            author: fu.adminReply.author,
+            content: fu.adminReply.content,
+            createdAt: fu.adminReply.createdAt
+          });
+        }
+      });
+    }
+    if (Array.isArray(postItem.comments)) {
+      postItem.comments.forEach((c, idx) => {
+        const key = c.id || `c-${idx}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            id: key,
+            senderRole: c.author?.isAdmin ? 'admin' : 'author',
+            author: c.author,
+            content: c.content,
+            createdAt: c.createdAt
+          });
+        }
+      });
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
+    );
+  };
 
   const handleCommentSubmit = async (e) => {
     e.preventDefault();
@@ -101,174 +181,170 @@ export default function PostDetailView({
     }
   };
 
+  const threadMessages = getThreadMessages(post);
+
   return (
-    <div className="flex-1 flex flex-col min-w-0 h-full overflow-y-auto bg-white font-sans">
-      {/* Top Header: "← Back to Flipbook" */}
-      <header className="px-4 sm:px-6 pt-4 pb-3 border-b border-stone-100 flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <button
-            onClick={onBack}
-            className="text-stone-700 hover:text-[#ec5137] p-1 -ml-1 transition-colors cursor-pointer"
-            title="Go back"
-          >
-            <ArrowLeft size={17} />
-          </button>
-          <div>
-            <h1 className="text-base sm:text-base font-semibold text-stone-900 tracking-tight">
-              Back to Flipbook
-            </h1>
-            <p className="text-[11px] text-stone-400 mt-0.5">
-              Share ideas, solve problems, and improve your workflow.
-            </p>
-          </div>
+    <div className="flex-1 flex flex-col min-w-0 bg-white rounded-xl md:rounded-[0.85vw] border border-stone-200/90 shadow-xs overflow-hidden h-[calc(100vh-210px)] md:h-full min-h-[460px] md:min-h-0 font-sans">
+      {/* Top Navigation Bar (matching Admin) */}
+      <div className="px-4 sm:px-5 py-3 border-b border-stone-100 flex items-center justify-between gap-3 bg-[#fafafa] shrink-0">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-stone-700 hover:text-[#ec5137] transition-colors cursor-pointer"
+        >
+          <ArrowLeft size={16} />
+          <span>Back to Discussions</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onToggleSave && onToggleSave(post.id)}
+          className="px-2.5 sm:px-3 py-1 rounded-md md:rounded-[0.4vw] border border-[#ec5137] text-[#ec5137] hover:bg-orange-50/50 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+        >
+          <Bookmark size={13} className={isSaved ? "fill-[#ec5137]" : ""} />
+          <span>{isSaved ? 'Saved' : 'Save'}</span>
+        </button>
+      </div>
+
+      {/* Original Post Header (matching Admin) */}
+      <div className="px-4 sm:px-5 py-3 border-b border-stone-100 space-y-1 shrink-0">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-orange-50 text-[#ec5137] border border-orange-200">
+            {post.moduleName || post.moduleId}
+          </span>
+          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 uppercase border border-stone-200">
+            {post.postType || 'question'}
+          </span>
+          <span className="text-xs text-stone-400">
+            by <strong className="text-stone-700 font-medium">{post.author?.name || 'Creator'}</strong> • {formatForumDate(post.createdAt)}
+          </span>
         </div>
-      </header>
+        <h2 className="text-sm sm:text-base font-semibold text-stone-900">
+          {post.title}
+        </h2>
+        <p className="text-xs text-stone-500 leading-relaxed whitespace-pre-line">
+          {post.description}
+        </p>
+      </div>
 
-      {/* Main Content Area */}
-      <div className="flex-1 px-3 sm:px-6 py-3.5 sm:py-4 space-y-3.5 sm:space-y-4 w-full">
-        {userGroups.map((group, gIdx) => {
-          const author = group.author;
-          const authorInitials = author?.initials || (author?.name ? author.name.slice(0, 2).toUpperCase() : 'U');
+      {/* Scrollable Live Chat Area */}
+      <CustomScrollbar width="5px" className="p-4 sm:p-5 bg-[#FAFAFA] space-y-2 flex-1 min-h-0">
+        {threadMessages.length === 0 ? (
+          <div className="py-10 text-center text-xs text-stone-400">
+            No messages yet. Send a message below or wait for FlipiBook Support Admin to reply.
+          </div>
+        ) : (
+          threadMessages.map((msg, mIdx) => {
+            const isMsgAdmin = msg.senderRole === 'admin' || msg.author?.isAdmin;
+            const isMine = isAdminUser ? isMsgAdmin : !isMsgAdmin;
+            const dayLabel = formatDayLabel(msg.createdAt);
+            const prevMsg = mIdx > 0 ? threadMessages[mIdx - 1] : null;
+            const prevDayLabel = prevMsg ? formatDayLabel(prevMsg.createdAt) : null;
+            const showDayPill = mIdx === 0 || dayLabel !== prevDayLabel;
+            const prevIsAdmin = prevMsg ? (prevMsg.senderRole === 'admin' || prevMsg.author?.isAdmin) : null;
+            const prevIsMine = prevMsg ? (isAdminUser ? prevIsAdmin : !prevIsAdmin) : null;
+            const showAvatar = !isMine && (mIdx === 0 || prevIsMine !== isMine || showDayPill);
+            const nextMsg = threadMessages[mIdx + 1];
+            const nextIsAdmin = nextMsg ? (nextMsg.senderRole === 'admin' || nextMsg.author?.isAdmin) : null;
+            const nextIsMine = nextMsg ? (isAdminUser ? nextIsAdmin : !nextIsAdmin) : null;
+            const showFooter = !nextMsg || nextIsMine !== isMine || formatDayLabel(nextMsg.createdAt) !== dayLabel;
 
-          return (
-            <div 
-              key={group.authorKey || gIdx}
-              className="bg-white border border-stone-200/90 rounded-xl sm:rounded-2xl p-3.5 sm:p-5 shadow-xs space-y-3.5 sm:space-y-4"
-            >
-              {/* Author Header Row - Rendered only ONCE per user box */}
-              <div className="flex items-start justify-between gap-3 sm:gap-4">
-                <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#7a1215] text-white flex items-center justify-center font-bold text-xs uppercase shrink-0 shadow-xs">
-                    {authorInitials}
+            return (
+              <React.Fragment key={msg.id || mIdx}>
+                {showDayPill && (
+                  <div className="flex justify-center my-2">
+                    <span className="px-3 py-0.5 rounded-full bg-stone-200/70 text-[10px] font-semibold tracking-wider text-stone-500">
+                      {dayLabel}
+                    </span>
                   </div>
-                  <div className="min-w-0">
-                    <div className="font-semibold text-stone-900 text-xs sm:text-sm truncate">
-                      {author?.name || 'Creator'}
+                )}
+                <div className={`flex items-start gap-2.5 ${isMine ? 'justify-end' : 'justify-start'}`}>
+                  {!isMine && (
+                    showAvatar ? (
+                      isMsgAdmin ? (
+                        <img
+                          src={forumAdminLogo}
+                          alt={msg.author?.name || 'Admin'}
+                          className="w-7 h-7 rounded-full object-contain shrink-0 mt-0.5 bg-white border border-stone-200"
+                        />
+                      ) : (
+                        <div
+                          className="w-7 h-7 rounded-full text-white flex items-center justify-center text-[10px] font-bold uppercase shrink-0 mt-0.5"
+                          style={{ backgroundColor: msg.author?.avatarColor || '#201c58' }}
+                        >
+                          {msg.author?.initials || (msg.author?.name ? msg.author.name.slice(0, 2).toUpperCase() : 'AU')}
+                        </div>
+                      )
+                    ) : (
+                      <div className="w-7 shrink-0" />
+                    )
+                  )}
+                  <div className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} max-w-[75%]`}>
+                    <div
+                      className={`rounded-xl md:rounded-[0.9vw] px-4 py-2 text-xs leading-relaxed whitespace-pre-wrap shadow-xs ${
+                        isMine
+                          ? 'bg-white border border-stone-100 text-stone-800 rounded-br-xs md:rounded-br-[0.2vw]'
+                          : 'bg-[#ec5137] text-white rounded-bl-xs md:rounded-bl-[0.2vw]'
+                      }`}
+                    >
+                      {msg.content}
                     </div>
-                    <div className="text-[10px] sm:text-[11px] text-stone-400 mt-0.5">
-                      {formatForumDate(group.createdAt)}
-                    </div>
+                    {showFooter && (
+                      <span className="text-[10px] text-stone-400 mt-1 px-1">
+                        {formatBubbleTime(msg.createdAt)}
+                      </span>
+                    )}
                   </div>
                 </div>
+              </React.Fragment>
+            );
+          })
+        )}
+        <div ref={chatEndRef} />
+      </CustomScrollbar>
 
-                {/* Save Button on primary user card */}
-                {group.isPrimary && (
-                  <button
-                    type="button"
-                    onClick={() => setIsSaved(!isSaved)}
-                    className="px-2.5 sm:px-3 py-1 rounded-lg border border-[#ec5137] text-[#ec5137] hover:bg-orange-50/50 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-                  >
-                    <Bookmark size={13} className={isSaved ? "fill-[#ec5137]" : ""} />
-                    <span>{isSaved ? 'Saved' : 'Save'}</span>
-                  </button>
-                )}
-              </div>
-
-              {/* Stack of all questions submitted by this same user */}
-              <div className="space-y-3">
-                {group.posts.map((postItem, pIdx) => {
-                  const hasAdminReply = postItem.adminReply && postItem.adminReply.content;
-                  const isSecondary = pIdx > 0;
-
-                  return (
-                    <div 
-                      key={postItem.id || pIdx} 
-                      className={isSecondary ? "bg-[#FBFBFB] rounded-xl p-3 sm:p-3.5" : "pt-1"}
-                    >
-                      {/* Question Title */}
-                      <h2 className="text-sm sm:text-[15px] font-semibold text-stone-900">
-                        {postItem.title}
-                      </h2>
-
-                      {/* Question Description */}
-                      <p className="mt-1.5 text-xs text-stone-500 leading-relaxed font-normal">
-                        {postItem.description}
-                      </p>
-
-                      {/* Admin reply with L-shaped arrow */}
-                      {hasAdminReply && (
-                        <div className="mt-3 pl-1 sm:pl-4">
-                          <div className="flex items-center gap-2 sm:gap-2.5">
-                            {/* L-shaped Arrow SVG */}
-                            <div className="w-5 h-7 sm:w-7 sm:h-8 -mt-3 sm:-mt-4 flex-shrink-0 relative">
-                              <svg
-                                className="w-full h-full overflow-visible"
-                                viewBox="0 0 32 40"
-                                fill="none"
-                                xmlns="http://www.w3.org/2000/svg"
-                              >
-                                <path
-                                  d="M 2 0 V 26 H 26"
-                                  stroke="#d1d5db"
-                                  strokeWidth="1.5"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                />
-                                <path
-                                  d="M 21 21.5 L 26.5 26 L 21 30.5"
-                                  stroke="#d1d5db"
-                                  strokeWidth="1.5"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                />
-                              </svg>
-                            </div>
-
-                            <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#0a6674] text-white flex items-center justify-center text-[9px] sm:text-[10px] font-bold uppercase shrink-0 shadow-xs">
-                              {postItem.adminReply.author?.initials || 'AD'}
-                            </div>
-
-                            <div>
-                              <div className="text-xs font-semibold text-stone-900 leading-tight">
-                                {postItem.adminReply.author?.name || 'Admin'}
-                              </div>
-                              <div className="text-[10px] text-stone-400 font-normal">
-                                {formatForumDate(postItem.adminReply.createdAt || postItem.updatedAt)}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="pl-7 sm:pl-[38px] mt-1.5">
-                            <p className="text-xs text-stone-500 leading-relaxed font-normal">
-                              {postItem.adminReply.content}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
-
-        {/* 3. Reply Input Box */}
-        <div className="bg-white border border-stone-200/90 rounded-xl sm:rounded-2xl p-3.5 sm:p-5 shadow-xs">
-          <form onSubmit={handleCommentSubmit} className="space-y-3">
-            <label className="block text-xs font-semibold text-stone-800">
-              Add a Comment or Follow-up Question
-            </label>
-            <textarea
-              value={commentText}
-              onChange={(e) => setCommentText(e.target.value)}
-              placeholder="Write your reply or question here..."
-              rows={3}
-              className="w-full px-3.5 py-2.5 bg-stone-50/70 border border-stone-200 rounded-xl text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#ec5137] focus:bg-white transition-all resize-none"
-            />
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={!commentText.trim() || isSubmittingComment}
-                className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#ec5137] hover:bg-[#d9442b] disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2 cursor-pointer shadow-xs"
-              >
-                <Send size={14} />
-                <span>{isSubmittingComment ? 'Posting...' : 'Post Reply'}</span>
-              </button>
-            </div>
-          </form>
+      {/* Bottom Chat Input Bar or Read-Only / Ended Banner */}
+      {canReply ? (
+        <form
+          onSubmit={handleCommentSubmit}
+          className="bg-[#fff5f2] border-t border-[#ec5137]/15 px-4 py-2.5 flex items-end gap-3 shrink-0"
+        >
+          <textarea
+            value={commentText}
+            onChange={(e) => {
+              setCommentText(e.target.value);
+              e.target.style.height = 'auto';
+              e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
+                e.preventDefault();
+                if (commentText.trim() && !isSubmittingComment) {
+                  e.currentTarget.style.height = 'auto';
+                  handleCommentSubmit(e);
+                }
+              }
+            }}
+            placeholder="Type your message here"
+            rows={1}
+            className="flex-1 bg-transparent text-xs sm:text-sm leading-snug text-stone-800 placeholder-stone-400 focus:outline-none resize-none py-1.5 max-h-[120px] overflow-y-auto"
+          />
+          <button
+            type="submit"
+            disabled={!commentText.trim() || isSubmittingComment}
+            className="p-2 rounded-lg md:rounded-[0.55vw] text-[#ec5137] hover:bg-orange-100/70 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shrink-0"
+            title="Send message (Enter) • New line (Shift+Enter)"
+          >
+            <Send size={18} />
+          </button>
+        </form>
+      ) : (
+        <div className="bg-stone-50 border-t border-stone-100 px-4 py-3 text-center text-xs text-stone-500 shrink-0">
+          {post.isLocked
+            ? 'Conversation ended by FlipiBook Support Admin.'
+            : 'Read-only view — only the post author and FlipiBook support admins can reply to this thread.'}
         </div>
-      </div>
+      )}
     </div>
   );
 }

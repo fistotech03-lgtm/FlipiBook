@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { Icon, addIcon } from '@iconify/react';
 import { paymentApi } from '../../../api/paymentApi';
+import { useToast } from '../../CustomToast';
 
 import CurrentSubscription from './CurrentSubscription';
 import PaymentMethod from './PaymentMethod';
@@ -102,13 +103,10 @@ const Billing = () => {
     };
   }, []);
 
-  // Toast notification state
-  const [notification, setNotification] = useState({ show: false, message: '', type: 'success' });
+  // CustomToast notification
+  const { showToast: triggerToast } = useToast();
   const showToast = (message, type = 'success') => {
-    setNotification({ show: true, message, type });
-    setTimeout(() => {
-      setNotification({ show: false, message: '', type: 'success' });
-    }, 4000);
+    triggerToast(message, type);
   };
 
   // Modals state
@@ -165,23 +163,6 @@ const Billing = () => {
 
   return (
     <div className="w-full flex flex-col p-[1.5vw] font-sans relative">
-      {/* Toast Notification (Matching Account/Account.jsx style) */}
-      {notification.show && (
-        <div
-          className={`fixed top-[2vw] right-[2vw] z-50 flex items-center gap-[0.6vw] px-[1.1vw] py-[0.75vw] rounded-[0.6vw] shadow-lg border text-[0.8vw] font-medium transition-all animate-in fade-in slide-in-from-top-4 ${
-            notification.type === 'error'
-              ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#DC2626]'
-              : 'bg-[#F0FDF4] border-[#86EFAC] text-[#15803D]'
-          }`}
-        >
-          <Icon
-            icon={notification.type === 'error' ? 'solar:danger-circle-bold' : 'solar:check-circle-bold'}
-            className="w-[1.1vw] h-[1.1vw] shrink-0"
-          />
-          <span>{notification.message}</span>
-        </div>
-      )}
-
       {/* Page Title & Subtitle + Need Help Banner */}
       <div className="flex items-start justify-between gap-[2vw] mb-[1.6vw]">
         <div>

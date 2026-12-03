@@ -228,7 +228,7 @@ export default function PostDetailView({
       </div>
 
       {/* Scrollable Live Chat Area */}
-      <CustomScrollbar width="5px" className="p-4 sm:p-5 bg-[#FAFAFA] space-y-2 flex-1 min-h-0">
+      <CustomScrollbar width="5px" className="p-4 sm:p-5 bg-white space-y-[0.45vw] flex-1 min-h-0">
         {threadMessages.length === 0 ? (
           <div className="py-10 text-center text-xs text-stone-400">
             No messages yet. Send a message below or wait for FlipiBook Support Admin to reply.
@@ -243,59 +243,98 @@ export default function PostDetailView({
             const showDayPill = mIdx === 0 || dayLabel !== prevDayLabel;
             const prevIsAdmin = prevMsg ? (prevMsg.senderRole === 'admin' || prevMsg.author?.isAdmin) : null;
             const prevIsMine = prevMsg ? (isAdminUser ? prevIsAdmin : !prevIsAdmin) : null;
-            const showAvatar = !isMine && (mIdx === 0 || prevIsMine !== isMine || showDayPill);
-            const nextMsg = threadMessages[mIdx + 1];
-            const nextIsAdmin = nextMsg ? (nextMsg.senderRole === 'admin' || nextMsg.author?.isAdmin) : null;
-            const nextIsMine = nextMsg ? (isAdminUser ? nextIsAdmin : !nextIsAdmin) : null;
-            const showFooter = !nextMsg || nextIsMine !== isMine || formatDayLabel(nextMsg.createdAt) !== dayLabel;
+            const isGroupStart = mIdx === 0 || prevIsMine !== isMine || showDayPill;
+            const parsedDate = msg.createdAt ? new Date(msg.createdAt) : null;
+            const timeStr =
+              parsedDate && !Number.isNaN(parsedDate.getTime())
+                ? parsedDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
+                : '';
+            const senderDisplayName = isMsgAdmin
+              ? (msg.author?.name || 'Flipibook Admin')
+              : (msg.author?.name || currentUser?.name || 'You');
+            const senderInitials = msg.author?.initials || (senderDisplayName ? senderDisplayName.trim().slice(0, 2).toUpperCase() : 'U');
+            const senderPicture = isMsgAdmin ? null : (msg.author?.picture || (isMine ? currentUser?.picture : null));
 
             return (
               <React.Fragment key={msg.id || mIdx}>
                 {showDayPill && (
-                  <div className="flex justify-center my-2">
-                    <span className="px-3 py-0.5 rounded-full bg-stone-200/70 text-[10px] font-semibold tracking-wider text-stone-500">
+                  <div className="flex justify-center my-[0.55vw]">
+                    <span className="px-[0.75vw] py-[0.15vw] rounded-full bg-gray-200/70 text-[0.62vw] font-semibold tracking-wider text-gray-500">
                       {dayLabel}
                     </span>
                   </div>
                 )}
-                <div className={`flex items-start gap-2.5 ${isMine ? 'justify-end' : 'justify-start'}`}>
-                  {!isMine && (
-                    showAvatar ? (
-                      isMsgAdmin ? (
-                        <img
-                          src={forumAdminLogo}
-                          alt={msg.author?.name || 'Admin'}
-                          className="w-7 h-7 rounded-full object-contain shrink-0 mt-0.5 bg-white border border-stone-200"
-                        />
-                      ) : (
-                        <div
-                          className="w-7 h-7 rounded-full text-white flex items-center justify-center text-[10px] font-bold uppercase shrink-0 mt-0.5"
-                          style={{ backgroundColor: msg.author?.avatarColor || '#201c58' }}
-                        >
-                          {msg.author?.initials || (msg.author?.name ? msg.author.name.slice(0, 2).toUpperCase() : 'AU')}
+                {isMine ? (
+                  <div className={`flex flex-col items-end ${isGroupStart && !showDayPill ? 'mt-[0.85vw]' : ''}`}>
+                    {isGroupStart && (
+                      <div className="flex items-center gap-[0.5vw] text-[0.75vw] text-gray-400 mb-[0.35vw]">
+                        <span className="font-semibold text-gray-800">{senderDisplayName}</span>
+                        <div className="w-[1.6vw] h-[1.6vw] rounded-full overflow-hidden bg-gray-200 border border-gray-100 flex-shrink-0">
+                          {isMsgAdmin ? (
+                            <img src="/Login/relicon.svg" alt={senderDisplayName} className="w-full h-full object-cover" />
+                          ) : senderPicture ? (
+                            <img src={senderPicture} alt={senderDisplayName} className="w-full h-full object-cover" />
+                          ) : (
+                            <div
+                              className="w-full h-full flex items-center justify-center text-white text-[0.62vw] font-bold uppercase"
+                              style={{ backgroundColor: msg.author?.avatarColor || '#201c58' }}
+                            >
+                              {senderInitials}
+                            </div>
+                          )}
                         </div>
-                      )
-                    ) : (
-                      <div className="w-7 shrink-0" />
-                    )
-                  )}
-                  <div className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} max-w-[75%]`}>
-                    <div
-                      className={`rounded-xl md:rounded-[0.9vw] px-4 py-2 text-xs leading-relaxed whitespace-pre-wrap shadow-xs ${
-                        isMine
-                          ? 'bg-white border border-stone-100 text-stone-800 rounded-br-xs md:rounded-br-[0.2vw]'
-                          : 'bg-[#ec5137] text-white rounded-bl-xs md:rounded-bl-[0.2vw]'
-                      }`}
-                    >
-                      {msg.content}
-                    </div>
-                    {showFooter && (
-                      <span className="text-[10px] text-stone-400 mt-1 px-1">
-                        {formatBubbleTime(msg.createdAt)}
-                      </span>
+                      </div>
                     )}
+                    <div
+                      className={`max-w-[75%] min-w-[7vw] bg-[#F5F5F7] text-gray-800 text-[0.8vw] px-[1vw] pt-[0.8vw] pb-[0.55vw] rounded-[0.75vw] ${
+                        isGroupStart ? 'rounded-tr-none' : ''
+                      } leading-relaxed font-normal whitespace-pre-wrap shadow-2xs`}
+                    >
+                      <div>{msg.content}</div>
+                      {timeStr && (
+                        <div className="text-[0.62vw] text-gray-400 text-right mt-[0.2vw] leading-none">
+                          {timeStr}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className={`flex flex-col items-start max-w-[85%] ${isGroupStart && !showDayPill ? 'mt-[0.85vw]' : ''}`}>
+                    {isGroupStart && (
+                      <div className="flex items-center gap-[0.5vw] text-[0.75vw] text-gray-400 mb-[0.35vw]">
+                        {isMsgAdmin ? (
+                          <img
+                            src="/Login/relicon.svg"
+                            alt={senderDisplayName}
+                            className="w-[1.6vw] h-[1.6vw] rounded-full object-cover flex-shrink-0 shadow-xs"
+                          />
+                        ) : senderPicture ? (
+                          <img src={senderPicture} alt={senderDisplayName} className="w-[1.6vw] h-[1.6vw] rounded-full object-cover border border-gray-100 flex-shrink-0" />
+                        ) : (
+                          <div
+                            className="w-[1.6vw] h-[1.6vw] rounded-full text-white flex items-center justify-center text-[0.62vw] font-bold uppercase flex-shrink-0"
+                            style={{ backgroundColor: msg.author?.avatarColor || '#201c58' }}
+                          >
+                            {senderInitials}
+                          </div>
+                        )}
+                        <span className="font-semibold text-gray-800">{senderDisplayName}</span>
+                      </div>
+                    )}
+                    <div
+                      className={`bg-[#FFF5F3] border border-red-50 text-gray-800 text-[0.8vw] px-[1vw] pt-[0.8vw] pb-[0.55vw] rounded-[0.75vw] ${
+                        isGroupStart ? 'rounded-tl-none' : ''
+                      } leading-relaxed font-normal whitespace-pre-wrap shadow-2xs inline-block min-w-[7vw] max-w-full`}
+                    >
+                      <div>{msg.content}</div>
+                      {timeStr && (
+                        <div className="text-[0.62vw] text-gray-400 text-right mt-[0.2vw] leading-none">
+                          {timeStr}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
               </React.Fragment>
             );
           })

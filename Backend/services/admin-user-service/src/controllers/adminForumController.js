@@ -1,6 +1,67 @@
 const ForumPost = require('../../../../shared/models/ForumPost');
+const User = require('../../../../shared/models/User');
 const crypto = require('crypto');
 const nanoid = (n = 8) => crypto.randomBytes(Math.ceil(n / 2)).toString('hex').slice(0, n);
+
+const enrichPostsWithPictures = async (posts = []) => {
+  if (!Array.isArray(posts) || posts.length === 0) return posts;
+  const emailSet = new Set();
+  posts.forEach((p) => {
+    if (p?.author?.email) emailSet.add(String(p.author.email).trim().toLowerCase());
+    if (Array.isArray(p?.messages)) {
+      p.messages.forEach((m) => {
+        if (m?.author?.email) emailSet.add(String(m.author.email).trim().toLowerCase());
+      });
+    }
+    if (Array.isArray(p?.comments)) {
+      p.comments.forEach((c) => {
+        if (c?.author?.email) emailSet.add(String(c.author.email).trim().toLowerCase());
+      });
+    }
+  });
+
+  const emails = Array.from(emailSet).filter(Boolean);
+  if (emails.length === 0) return posts;
+
+  try {
+    const users = await User.find({
+      $or: [{ emailId: { $in: emails } }, { email: { $in: emails } }]
+    }).select('email emailId picture').lean();
+
+    const picMap = new Map();
+    users.forEach((u) => {
+      if (!u?.picture) return;
+      if (u.emailId) picMap.set(String(u.emailId).trim().toLowerCase(), u.picture);
+      if (u.email) picMap.set(String(u.email).trim().toLowerCase(), u.picture);
+    });
+
+    return posts.map((p) => {
+      const aEmail = p?.author?.email ? String(p.author.email).trim().toLowerCase() : '';
+      const aPic = p?.author?.picture || (aEmail ? picMap.get(aEmail) : null) || null;
+      return {
+        ...p,
+        author: p.author ? { ...p.author, picture: aPic } : p.author,
+        messages: Array.isArray(p.messages)
+          ? p.messages.map((m) => {
+              const mEmail = m?.author?.email ? String(m.author.email).trim().toLowerCase() : '';
+              const mPic = m?.author?.picture || (mEmail ? picMap.get(mEmail) : null) || null;
+              return m?.author ? { ...m, author: { ...m.author, picture: mPic } } : m;
+            })
+          : p.messages,
+        comments: Array.isArray(p.comments)
+          ? p.comments.map((c) => {
+              const cEmail = c?.author?.email ? String(c.author.email).trim().toLowerCase() : '';
+              const cPic = c?.author?.picture || (cEmail ? picMap.get(cEmail) : null) || null;
+              return c?.author ? { ...c, author: { ...c.author, picture: cPic } } : c;
+            })
+          : p.comments
+      };
+    });
+  } catch (err) {
+    console.warn('[AdminForumController] Failed to enrich author pictures:', err.message);
+    return posts;
+  }
+};
 
 /**
  * 1. List Forum Discussions (Admin view)
@@ -60,7 +121,7 @@ const listDiscussions = async (req, res) => {
 
     const skip = (Number(page) - 1) * Number(limit);
 
-    const [posts, total] = await Promise.all([
+    const [rawPosts, total] = await Promise.all([
       ForumPost.find(filter)
         .sort(sortOptions)
         .skip(skip)
@@ -68,6 +129,8 @@ const listDiscussions = async (req, res) => {
         .lean(),
       ForumPost.countDocuments(filter)
     ]);
+
+    const posts = await enrichPostsWithPictures(rawPosts);
 
     res.json({
       success: true,

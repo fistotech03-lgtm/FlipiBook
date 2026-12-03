@@ -9,6 +9,55 @@ const {
 
 const User = require('../../../../shared/models/User');
 
+const enrichTicketsWithPictures = async (tickets = []) => {
+  if (!Array.isArray(tickets) || tickets.length === 0) return tickets;
+  const emailSet = new Set();
+  tickets.forEach((t) => {
+    if (t?.requester?.email) emailSet.add(String(t.requester.email).trim().toLowerCase());
+    if (Array.isArray(t?.messages)) {
+      t.messages.forEach((m) => {
+        if (m?.authorEmail) emailSet.add(String(m.authorEmail).trim().toLowerCase());
+      });
+    }
+  });
+
+  const emails = Array.from(emailSet).filter(Boolean);
+  if (emails.length === 0) return tickets;
+
+  try {
+    const users = await User.find({
+      $or: [{ emailId: { $in: emails } }, { email: { $in: emails } }]
+    }).select('email emailId picture').lean();
+
+    const picMap = new Map();
+    users.forEach((u) => {
+      if (!u?.picture) return;
+      if (u.emailId) picMap.set(String(u.emailId).trim().toLowerCase(), u.picture);
+      if (u.email) picMap.set(String(u.email).trim().toLowerCase(), u.picture);
+    });
+
+    return tickets.map((t) => {
+      const reqEmail = t?.requester?.email ? String(t.requester.email).trim().toLowerCase() : '';
+      const userPic = t?.userPicture || (reqEmail ? picMap.get(reqEmail) : null) || null;
+      return {
+        ...t,
+        userPicture: userPic,
+        messages: Array.isArray(t.messages)
+          ? t.messages.map((m) => {
+              const mEmail = m?.authorEmail ? String(m.authorEmail).trim().toLowerCase() : reqEmail;
+              const mPic = m?.authorPicture || (mEmail ? picMap.get(mEmail) : null) || userPic || null;
+              return { ...m, authorPicture: mPic };
+            })
+          : t.messages
+      };
+    });
+  } catch (err) {
+    console.warn('[TicketController] Failed to enrich user pictures:', err.message);
+    return tickets;
+  }
+};
+const { notifyTicketReply } = require('../utils/ticketNotificationHelper');
+
 /**
  * Check if the user is an admin
  */
@@ -97,7 +146,7 @@ const getTickets = async (req, res) => {
     }
 
     // Fetch tickets and counts in parallel
-    const [tickets, totalCount, openCount, closedCount] = await Promise.all([
+    const [rawTickets, totalCount, openCount, closedCount] = await Promise.all([
       SupportTicket.find(query)
         .sort({ createdAt: -1 })
         .skip(skip)
@@ -107,6 +156,8 @@ const getTickets = async (req, res) => {
       SupportTicket.countDocuments({ ...countScope, status: 'open' }),
       SupportTicket.countDocuments({ ...countScope, status: 'closed' })
     ]);
+
+    const tickets = await enrichTicketsWithPictures(rawTickets);
 
     res.json({
       success: true,
@@ -150,7 +201,10 @@ const getTicketById = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Ticket not found' });
     }
 
-    res.json({ success: true, data: ticket });
+    const ticketObj = typeof ticket.toObject === 'function' ? ticket.toObject() : ticket;
+    const [enrichedTicket] = await enrichTicketsWithPictures([ticketObj]);
+
+    res.json({ success: true, data: enrichedTicket });
   } catch (error) {
     console.error('[getTicketById Error]:', error);
     res.status(500).json({ success: false, message: 'Failed to retrieve ticket', error: error.message });
@@ -336,6 +390,19 @@ const addTicketMessage = async (req, res) => {
 
     ticket.messages.push(newMessage);
     await ticket.save();
+
+    const isAdminSender = ['admin', 'agent', 'staff'].includes(String(effectiveSender).toLowerCase());
+    if (isAdminSender && ticket.requester?.email) {
+      notifyTicketReply({
+        recipientEmail: ticket.requester.email,
+        actorEmail: effectiveAuthorEmail,
+        actorName: effectiveAuthorName,
+        ticketId: ticket.id,
+        ticketSubject: ticket.subject,
+        messagePreview: messageContent,
+        senderRole: 'admin'
+      }).catch(() => {});
+    }
 
     res.status(201).json({ success: true, data: ticket, message: 'Reply posted successfully' });
   } catch (error) {

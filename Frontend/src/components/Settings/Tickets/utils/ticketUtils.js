@@ -1,20 +1,11 @@
 import { TICKET_MODULES, TICKET_STATUSES, TICKET_PRIORITIES } from '../data/ticketData';
 
 /**
- * Checks whether the current authenticated user is an administrator or staff member.
+ * Frontend Settings > Support is strictly the customer/user ticket view.
+ * Admin moderation lives in Admin_Frontend, so this always returns false.
  */
-export function checkIsAdmin(currentUser, authUser) {
-  const email = (currentUser?.email || currentUser?.emailId || authUser?.email || authUser?.emailId || '').toLowerCase().trim();
-  const role = (currentUser?.role || authUser?.role || '').toLowerCase();
-  const isAdminProp = currentUser?.isAdmin === true || authUser?.isAdmin === true;
-
-  return Boolean(
-    isAdminProp || 
-    role === 'admin' || 
-    role === 'staff' ||
-    email.includes('admin') ||
-    email.includes('fisto')
-  );
+export function checkIsAdmin() {
+  return false;
 }
 
 /**

@@ -15,6 +15,12 @@ import { useAuth } from '../../../context/AuthContext';
 export function useForum() {
   const [posts, setPosts] = useState([]);
   const [serverCounts, setServerCounts] = useState(null);
+  const [forumStats, setForumStats] = useState({
+    membersCount: 0,
+    discussionsCount: 0,
+    repliesCount: 0,
+    contributorsCount: 0
+  });
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   
@@ -56,6 +62,14 @@ export function useForum() {
       setPosts(res.posts || []);
       if (res.counts) {
         setServerCounts(res.counts);
+      }
+      if (res.stats) {
+        setForumStats({
+          membersCount: Number(res.stats.membersCount ?? 0),
+          discussionsCount: Number(res.stats.discussionsCount ?? res.stats.total ?? 0),
+          repliesCount: Number(res.stats.repliesCount ?? 0),
+          contributorsCount: Number(res.stats.contributorsCount ?? 0)
+        });
       }
     } catch (err) {
       console.error('[Forum loadPosts error]:', err);
@@ -99,7 +113,7 @@ export function useForum() {
 
     const refreshPost = () => {
       if (document.visibilityState !== 'visible') return;
-      fetchPostById(selectedPostId, currentUserId)
+      fetchPostById(selectedPostId, currentUserId, { poll: true })
         .then(fetchedPost => {
           if (isMounted && fetchedPost) {
             setActivePost(fetchedPost);
@@ -325,6 +339,7 @@ export function useForum() {
     currentUser,
     currentUserId,
     moduleCounts,
+    forumStats,
     loadPosts,
     handleSelectPost,
     handleBackToList,

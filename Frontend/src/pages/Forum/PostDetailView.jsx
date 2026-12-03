@@ -184,7 +184,7 @@ export default function PostDetailView({
   const threadMessages = getThreadMessages(post);
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 bg-white rounded-2xl border border-stone-200/90 shadow-xs overflow-hidden h-[calc(100vh-210px)] md:h-full min-h-[460px] md:min-h-0 font-sans">
+    <div className="flex-1 flex flex-col min-w-0 bg-white rounded-xl md:rounded-[0.85vw] border border-stone-200/90 shadow-xs overflow-hidden h-[calc(100vh-210px)] md:h-full min-h-[460px] md:min-h-0 font-sans">
       {/* Top Navigation Bar (matching Admin) */}
       <div className="px-4 sm:px-5 py-3 border-b border-stone-100 flex items-center justify-between gap-3 bg-[#fafafa] shrink-0">
         <button
@@ -199,7 +199,7 @@ export default function PostDetailView({
         <button
           type="button"
           onClick={() => onToggleSave && onToggleSave(post.id)}
-          className="px-2.5 sm:px-3 py-1 rounded-lg border border-[#ec5137] text-[#ec5137] hover:bg-orange-50/50 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+          className="px-2.5 sm:px-3 py-1 rounded-md md:rounded-[0.4vw] border border-[#ec5137] text-[#ec5137] hover:bg-orange-50/50 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
         >
           <Bookmark size={13} className={isSaved ? "fill-[#ec5137]" : ""} />
           <span>{isSaved ? 'Saved' : 'Save'}</span>
@@ -281,10 +281,10 @@ export default function PostDetailView({
                   )}
                   <div className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} max-w-[75%]`}>
                     <div
-                      className={`rounded-2xl px-4 py-2 text-xs leading-relaxed whitespace-pre-wrap shadow-xs ${
+                      className={`rounded-xl md:rounded-[0.9vw] px-4 py-2 text-xs leading-relaxed whitespace-pre-wrap shadow-xs ${
                         isMine
-                          ? 'bg-white border border-stone-100 text-stone-800 rounded-br-sm'
-                          : 'bg-[#ec5137] text-white rounded-bl-sm'
+                          ? 'bg-white border border-stone-100 text-stone-800 rounded-br-xs md:rounded-br-[0.2vw]'
+                          : 'bg-[#ec5137] text-white rounded-bl-xs md:rounded-bl-[0.2vw]'
                       }`}
                     >
                       {msg.content}
@@ -332,7 +332,7 @@ export default function PostDetailView({
           <button
             type="submit"
             disabled={!commentText.trim() || isSubmittingComment}
-            className="p-2 rounded-xl text-[#ec5137] hover:bg-orange-100/70 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shrink-0"
+            className="p-2 rounded-lg md:rounded-[0.55vw] text-[#ec5137] hover:bg-orange-100/70 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shrink-0"
             title="Send message (Enter) • New line (Shift+Enter)"
           >
             <Send size={18} />

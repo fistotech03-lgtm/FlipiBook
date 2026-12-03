@@ -148,11 +148,56 @@ const getForumPosts = async (req, res) => {
       .lean();
 
     // Module stats for summary cards & sidebar badges
-    const allMeta = await ForumPost.find({}, 'moduleId status author.email savedBy').lean();
+    const allMeta = await ForumPost.find(
+      {},
+      'moduleId status author.email savedBy messages comments adminReply authorFollowUps'
+    ).lean();
     const totalCount = allMeta.length;
     const unansweredCount = allMeta.filter(
       (p) => p.status === 'awaiting_admin' || p.status === 'under_review'
     ).length;
+
+    let repliesCount = 0;
+    const contributorEmails = new Set();
+    allMeta.forEach((p) => {
+      if (p.author?.email) {
+        contributorEmails.add(String(p.author.email).trim().toLowerCase());
+      }
+      if (Array.isArray(p.messages) && p.messages.length > 0) {
+        repliesCount += p.messages.length;
+        p.messages.forEach((m) => {
+          if (m.author?.email) contributorEmails.add(String(m.author.email).trim().toLowerCase());
+        });
+      } else {
+        if (p.adminReply && p.adminReply.content) {
+          repliesCount += 1;
+          if (p.adminReply.author?.email) contributorEmails.add(String(p.adminReply.author.email).trim().toLowerCase());
+        }
+        if (Array.isArray(p.comments)) {
+          repliesCount += p.comments.length;
+          p.comments.forEach((c) => {
+            if (c.author?.email) contributorEmails.add(String(c.author.email).trim().toLowerCase());
+          });
+        }
+        if (Array.isArray(p.authorFollowUps)) {
+          p.authorFollowUps.forEach((fu) => {
+            repliesCount += 1;
+            if (fu.author?.email) contributorEmails.add(String(fu.author.email).trim().toLowerCase());
+            if (fu.adminReply && fu.adminReply.content) {
+              repliesCount += 1;
+              if (fu.adminReply.author?.email) contributorEmails.add(String(fu.adminReply.author.email).trim().toLowerCase());
+            }
+          });
+        }
+      }
+    });
+
+    let membersCount = 0;
+    try {
+      membersCount = await User.countDocuments({});
+    } catch (_) {
+      membersCount = contributorEmails.size;
+    }
 
     const counts = {
       all: totalCount,
@@ -176,7 +221,11 @@ const getForumPosts = async (req, res) => {
       count: posts.length,
       stats: {
         total: totalCount,
-        unanswered: unansweredCount
+        unanswered: unansweredCount,
+        membersCount,
+        discussionsCount: totalCount,
+        repliesCount,
+        contributorsCount: contributorEmails.size
       },
       counts,
       posts
@@ -193,11 +242,28 @@ const getForumPosts = async (req, res) => {
 const getPostById = async (req, res) => {
   try {
     const { id } = req.params;
-    const post = await ForumPost.findOneAndUpdate(
-      { id },
-      { $inc: { viewsCount: 1 } },
-      { new: true }
-    );
+    const isPoll = req.query.poll === '1' || req.query.poll === 'true';
+    const viewerEmail = String(req.headers['x-user-email'] || req.query.userEmail || '').trim().toLowerCase();
+
+    let post = null;
+    if (isPoll) {
+      post = await ForumPost.findOne({ id });
+    } else if (viewerEmail) {
+      post = await ForumPost.findOneAndUpdate(
+        { id, viewedBy: { $ne: viewerEmail } },
+        { $inc: { viewsCount: 1 }, $addToSet: { viewedBy: viewerEmail } },
+        { new: true }
+      );
+      if (!post) {
+        post = await ForumPost.findOne({ id });
+      }
+    } else {
+      post = await ForumPost.findOneAndUpdate(
+        { id },
+        { $inc: { viewsCount: 1 } },
+        { new: true }
+      );
+    }
 
     if (!post) {
       return res.status(404).json({ success: false, message: 'Discussion post not found' });

@@ -1,9 +1,7 @@
 // Frontend/src/pages/Forum/PostCard.jsx
-import React, { useState } from 'react';
+import React from 'react';
 import { 
   Bookmark, 
-  ChevronDown,
-  ChevronUp,
   Eye,
   HelpCircle
 } from 'lucide-react';
@@ -18,8 +16,6 @@ export default function PostCard({
   onToggleSave,
   currentUserId
 }) {
-  const [isExpanded, setIsExpanded] = useState(false);
-
   // Normalize whether passed as group or single post
   const postsList = group ? group.posts : [singlePost];
   const primaryPost = postsList[0];
@@ -103,13 +99,13 @@ export default function PostCard({
   const totalComments = replies.length;
 
   const hasReplies = replies.length > 0;
-  const visibleReplies = isExpanded ? replies : replies.slice(-1);
+  const visibleReplies = replies.slice(-1);
 
   const viewsCount = primaryPost.viewsCount || 0;
   const formattedViews = viewsCount >= 1000 ? `${(viewsCount / 1000).toFixed(1)} K` : viewsCount;
 
   return (
-    <article className="bg-white border border-stone-200/80 rounded-2xl md:rounded-[0.9vw] p-4 md:p-[1.15vw] transition-all hover:shadow-xs space-y-3.5 md:space-y-[0.85vw]">
+    <article className="bg-white border border-stone-200/80 rounded-xl md:rounded-[0.9vw] p-4 md:p-[1.15vw] transition-all hover:shadow-xs space-y-3.5 md:space-y-[0.85vw]">
       {/* Top Main Question Row */}
       <div className="flex items-start justify-between gap-3 md:gap-[0.8vw]">
         <div className="flex items-start gap-3 md:gap-[0.75vw] min-w-0 flex-1">
@@ -218,30 +214,6 @@ export default function PostCard({
               </div>
             </div>
           ))}
-        </div>
-      )}
-
-      {/* View All / View Less Accordion button */}
-      {hasReplies && replies.length > 1 && (
-        <div className="flex justify-end border-t border-stone-100 pt-2.5 md:pt-[0.65vw]">
-          <button
-            type="button"
-            onClick={() => setIsExpanded(!isExpanded)}
-            className="inline-flex items-center gap-1.5 md:gap-[0.35vw] text-[11px] md:text-[0.74vw] text-stone-600 hover:text-stone-900 font-medium cursor-pointer transition-colors"
-          >
-            <Icon icon="stash:comments" className="w-3.5 h-3.5 md:w-[0.95vw] md:h-[0.95vw] text-stone-700" />
-            {isExpanded ? (
-              <>
-                <span>View Less</span>
-                <ChevronUp className="w-3.5 h-3.5 md:w-[0.9vw] md:h-[0.9vw]" />
-              </>
-            ) : (
-              <>
-                <span>View All</span>
-                <ChevronDown className="w-3.5 h-3.5 md:w-[0.9vw] md:h-[0.9vw]" />
-              </>
-            )}
-          </button>
         </div>
       )}
     </article>

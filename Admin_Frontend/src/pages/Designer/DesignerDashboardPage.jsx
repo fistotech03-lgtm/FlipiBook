@@ -242,7 +242,7 @@ export default function DesignerDashboardPage() {
                           Approved
                         </span>
                       ) : item.status === 'Under Review' ? (
-                        <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#fef3e6] text-[#f58e1e]">
+                        <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#e6f3ff] text-[#2196f3]">
                           Under Review
                         </span>
                       ) : (
@@ -265,7 +265,7 @@ export default function DesignerDashboardPage() {
         defaultTemplateCode={nextTemplateCode}
         onSave={(payload) => {
           const created = createTemplate(payload);
-          openFrontendPageEditor(created, { isNew: true });
+          openFrontendPageEditor(created, { isNew: true, navigate });
         }}
       />
     </div>

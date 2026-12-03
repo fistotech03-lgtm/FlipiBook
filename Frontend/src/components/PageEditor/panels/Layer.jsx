@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { useNavigate, useParams, useOutletContext } from 'react-router-dom';
+import { useNavigate, useParams, useOutletContext, useLocation } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft, MoreVertical, Layers, Plus, Copy, Edit2,
@@ -992,6 +992,8 @@ const Layer = ({
   isExportModalOpen
 }) => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const isDesignerEditor = location.pathname.startsWith('/designer/editor');
   const { folder, v_id } = useParams();
   const { hasUnsavedChanges, isAutoSaveEnabled } = useOutletContext() || {};
   const [activeLayerMenu, setActiveLayerMenu] = useState(null); // { layerId, x, y }
@@ -2381,13 +2383,15 @@ const Layer = ({
                 </button>
               )}
 
-              <button
-                onClick={handleGoToCustomize}
-                className="w-full bg-black text-white py-[1.2vh] rounded-[0.6vw] text-[0.8vw] font-semibold flex items-center justify-center gap-[1vw] hover:bg-gray-900 transition-all shadow-[0_8px_30px_rgb(0,0,0,0.4)] cursor-pointer"
-              >
-                <ArrowUpRight size="1.2vw" className="rotate-0" />
-                <span>Go to Customize</span>
-              </button>
+              {!isDesignerEditor && (
+                <button
+                  onClick={handleGoToCustomize}
+                  className="w-full bg-black text-white py-[1.2vh] rounded-[0.6vw] text-[0.8vw] font-semibold flex items-center justify-center gap-[1vw] hover:bg-gray-900 transition-all shadow-[0_8px_30px_rgb(0,0,0,0.4)] cursor-pointer"
+                >
+                  <ArrowUpRight size="1.2vw" className="rotate-0" />
+                  <span>Go to Customize</span>
+                </button>
+              )}
             </div>
           </motion.div>
         )}

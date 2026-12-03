@@ -1397,6 +1397,16 @@ const PageEditor = () => {
         isFirstLoadRef.current = false;
         setHasUnsavedChanges(true);
 
+        if (location.pathname.startsWith("/designer/editor") || location.state?.localTemplateOnly) {
+          savePageEditorState({
+            v_id: activeVId,
+            pages: newBookPages,
+            activePageIndex: 0,
+            pageName: newBookConfig?.flipbookName || "Untitled Template",
+            timestamp: Date.now(),
+          }).catch(() => {});
+        }
+
         if (isQueryNewBook && typeof window !== "undefined") {
           const cleanPath = `/editor/${encodeURIComponent(newBookConfig.folder_v_id || folder || "default")}/${activeVId}`;
           window.history.replaceState(window.history.state, "", cleanPath);
@@ -1451,6 +1461,83 @@ const PageEditor = () => {
             }
           } catch (cacheErr) {
             console.warn("[PageEditor] IndexedDB quick-load warning:", cacheErr);
+          }
+
+          const isDesignerLocalMode =
+            location.pathname.startsWith("/designer/editor") ||
+            Boolean(location.state?.localTemplateOnly);
+
+          if (isDesignerLocalMode) {
+            if (hasLocalCachedPages) {
+              setCurrentBook((prev) => ({
+                ...(prev || {}),
+                v_id: activeVId,
+                flipbookName:
+                  location.state?.flipbookName ||
+                  prev?.flipbookName ||
+                  "Untitled Template",
+                folderName: resolvePhysicalFolder(
+                  location.state?.folderName || prev?.folderName,
+                ),
+                templateId: location.state?.templateId || prev?.templateId,
+                orientation: location.state?.orientation || prev?.orientation,
+                width: location.state?.width || prev?.width || 210,
+                height: location.state?.height || prev?.height || 297,
+                bookType: "template",
+                isTemplate: true,
+              }));
+              isFirstLoadRef.current = false;
+              setHasUnsavedChanges(false);
+              setIsLoading(false);
+              return;
+            }
+
+            // No local cache yet for this template — initialize pages from location.state without backend fetch
+            const count = Math.max(1, Number(location.state?.pageCount) || 20);
+            const localPages = Array.from({ length: count }, (_item, i) => {
+              const name = `Page ${i + 1}`;
+              const def = createDefaultPageDataRef.current(
+                name,
+                location.state?.width || 210,
+                location.state?.height || 297,
+              );
+              const pageUniqueId = `page_${i + 1}_${activeVId}`;
+              return {
+                id: pageUniqueId,
+                v_id: pageUniqueId,
+                name,
+                html: def.html,
+                layers: def.layers,
+              };
+            });
+            setPages(localPages);
+            const firstRootId = localPages[0]?.layers?.[0]?.id;
+            if (firstRootId) {
+              setSelectedLayerIdRaw(firstRootId);
+              setMultiSelectedIds(new Set([firstRootId]));
+              setCurrentFrameId(firstRootId);
+            }
+            setCurrentBook((prev) => ({
+              ...(prev || {}),
+              v_id: activeVId,
+              flipbookName:
+                location.state?.flipbookName ||
+                prev?.flipbookName ||
+                "Untitled Template",
+              folderName: resolvePhysicalFolder(
+                location.state?.folderName || prev?.folderName,
+              ),
+              templateId: location.state?.templateId,
+              orientation: location.state?.orientation || "portrait",
+              width: location.state?.width || 210,
+              height: location.state?.height || 297,
+              bookType: "template",
+              isTemplate: true,
+            }));
+            isFirstLoadRef.current = false;
+            setHasUnsavedChanges(false);
+            setIsLoading(false);
+            return;
           }
 
           try {

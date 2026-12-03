@@ -44,8 +44,11 @@ export const fetchForumPosts = async (params = {}) => {
 /**
  * Fetch a single discussion by ID
  */
-export const fetchPostById = async (id, userOrEmail) => {
-  const res = await fetch(`${getBackendUrl()}/api/forum/${id}`, {
+export const fetchPostById = async (id, userOrEmail, options = {}) => {
+  const query = new URLSearchParams();
+  if (options?.poll) query.append('poll', '1');
+  const qs = query.toString();
+  const res = await fetch(`${getBackendUrl()}/api/forum/${id}${qs ? `?${qs}` : ''}`, {
     headers: getAuthHeaders(userOrEmail),
     credentials: 'include'
   });

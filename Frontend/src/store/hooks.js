@@ -83,6 +83,11 @@ import {
   resetCustomizerState,
 } from './slices/customizedEditorSlice';
 
+import {
+  fetchEntitlements,
+  resetEntitlements,
+} from './slices/subscriptionSlice';
+
 export const useAppDispatch = () => useDispatch();
 export const useAppSelector = useSelector;
 
@@ -259,5 +264,43 @@ export const useCustomizerState = () => {
     setIsDataLoaded: (val) => dispatch(setIsDataLoaded(val)),
     loadAllCustomizerSettings: (settings) => dispatch(loadAllCustomizerSettings(settings)),
     resetCustomizerState: () => dispatch(resetCustomizerState()),
+  };
+};
+
+// ── Subscription & Entitlements Hook (Memory-Only, Fail-Closed) ─────────────
+export const useEntitlements = () => {
+  const dispatch = useDispatch();
+  const subscription = useSelector((state) => state.subscription);
+
+  const canUse = useCallback(
+    (featureKey) => {
+      if (
+        subscription.status !== 'succeeded' ||
+        !subscription.isLoaded ||
+        subscription.isBlocked ||
+        subscription.isExpired ||
+        subscription.isAccountBlocked
+      ) {
+        return false;
+      }
+      return subscription.features?.[featureKey] === true;
+    },
+    [subscription]
+  );
+
+  const canCreateFlipbook =
+    subscription.status === 'succeeded' &&
+    subscription.isLoaded &&
+    !subscription.isBlocked &&
+    !subscription.isExpired &&
+    !subscription.isAccountBlocked &&
+    Boolean(subscription.usage?.canCreateFlipbook);
+
+  return {
+    ...subscription,
+    canUse,
+    canCreateFlipbook,
+    refreshEntitlements: useCallback(() => dispatch(fetchEntitlements()), [dispatch]),
+    resetEntitlements: useCallback(() => dispatch(resetEntitlements()), [dispatch]),
   };
 };

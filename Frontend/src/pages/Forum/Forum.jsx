@@ -1,5 +1,5 @@
 // Frontend/src/pages/Forum/Forum.jsx
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { 
   Plus, 
   Inbox, 
@@ -21,6 +21,7 @@ import PostCard from './PostCard';
 import CreatePostModal from './CreatePostModal';
 import PostDetailView from './PostDetailView';
 import CustomDropdown from '../../components/CustomDropdown';
+import CustomScrollbar from '../../components/CustomScrollbar';
 import Footer from '../Footer';
 import { useForum } from './hooks';
 import { FORUM_MODULES } from './data/forumData';
@@ -50,6 +51,7 @@ export default function Forum() {
     currentUser,
     currentUserId,
     moduleCounts,
+    forumStats,
     loadPosts,
     handleSelectPost,
     handleBackToList,
@@ -59,6 +61,22 @@ export default function Forum() {
     handleAddComment,
     handleDeletePost
   } = useForum();
+
+  const sidebarRef = useRef(null);
+  const [sidebarHeight, setSidebarHeight] = useState(null);
+
+  useEffect(() => {
+    const el = sidebarRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const updateHeight = () => {
+      const h = el.getBoundingClientRect().height;
+      if (h > 0) setSidebarHeight(Math.round(h));
+    };
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // Sub-filter tabs inside feed (All | Suggestions | Questions)
   const [typeFilter, setTypeFilter] = useState('all'); // 'all' | 'suggestions' | 'questions'
@@ -152,14 +170,16 @@ export default function Forum() {
 
       {/* 2. Four Stats Metrics Box - placed cleanly below header banner */}
       <section className="w-full px-4 md:px-[2.2vw] mt-6 md:mt-[1.5vw] relative z-10">
-        <div className="w-full md:max-w-[84vw] mx-auto bg-white rounded-2xl md:rounded-[1vw] border border-stone-200/70 shadow-[0_2px_12px_rgba(0,0,0,0.05)] px-6 md:px-[2.6vw] py-4 md:py-[1.1vw] grid grid-cols-2 lg:flex lg:items-center lg:justify-between gap-y-5 md:gap-y-[1.2vw] gap-x-4 md:gap-x-[1vw]">
+        <div className="w-full md:max-w-[84vw] mx-auto bg-white rounded-xl md:rounded-[0.75vw] border border-stone-200/70 shadow-[0_2px_12px_rgba(0,0,0,0.05)] px-6 md:px-[2.6vw] py-4 md:py-[1.1vw] grid grid-cols-2 lg:flex lg:items-center lg:justify-between gap-y-5 md:gap-y-[1.2vw] gap-x-4 md:gap-x-[1vw]">
           {/* Members */}
           <div className="flex items-center gap-3.5 md:gap-[0.9vw]">
             <div className="w-10 h-10 md:w-[2.5vw] md:h-[2.5vw] rounded-full bg-rose-50 flex items-center justify-center text-[#ec5137] shrink-0">
               <Users className="w-4.5 h-4.5 md:w-[1.1vw] md:h-[1.1vw]" />
             </div>
             <div>
-              <div className="text-lg md:text-[1.25vw] font-bold text-stone-900 leading-tight">2,348</div>
+              <div className="text-lg md:text-[1.25vw] font-bold text-stone-900 leading-tight">
+                {Number(forumStats?.membersCount || 0).toLocaleString()}
+              </div>
               <div className="text-[11px] md:text-[0.75vw] text-stone-400 font-normal mt-0.5 md:mt-[0.15vw]">Members</div>
             </div>
           </div>
@@ -172,7 +192,9 @@ export default function Forum() {
               <MessageSquare className="w-4.5 h-4.5 md:w-[1.1vw] md:h-[1.1vw]" />
             </div>
             <div>
-              <div className="text-lg md:text-[1.25vw] font-bold text-stone-900 leading-tight">731</div>
+              <div className="text-lg md:text-[1.25vw] font-bold text-stone-900 leading-tight">
+                {Number(forumStats?.discussionsCount || 0).toLocaleString()}
+              </div>
               <div className="text-[11px] md:text-[0.75vw] text-stone-400 font-normal mt-0.5 md:mt-[0.15vw]">Discussions</div>
             </div>
           </div>
@@ -185,7 +207,9 @@ export default function Forum() {
               <MessageCircle className="w-4.5 h-4.5 md:w-[1.1vw] md:h-[1.1vw]" />
             </div>
             <div>
-              <div className="text-lg md:text-[1.25vw] font-bold text-stone-900 leading-tight">4,562</div>
+              <div className="text-lg md:text-[1.25vw] font-bold text-stone-900 leading-tight">
+                {Number(forumStats?.repliesCount || 0).toLocaleString()}
+              </div>
               <div className="text-[11px] md:text-[0.75vw] text-stone-400 font-normal mt-0.5 md:mt-[0.15vw]">Replies</div>
             </div>
           </div>
@@ -198,7 +222,9 @@ export default function Forum() {
               <TrendingUp className="w-4.5 h-4.5 md:w-[1.1vw] md:h-[1.1vw]" />
             </div>
             <div>
-              <div className="text-lg md:text-[1.25vw] font-bold text-stone-900 leading-tight">98</div>
+              <div className="text-lg md:text-[1.25vw] font-bold text-stone-900 leading-tight">
+                {Number(forumStats?.contributorsCount || 0).toLocaleString()}
+              </div>
               <div className="text-[11px] md:text-[0.75vw] text-stone-400 font-normal mt-0.5 md:mt-[0.15vw]">Contributors</div>
             </div>
           </div>
@@ -229,7 +255,7 @@ export default function Forum() {
                 setCurrentPage(1);
               }}
               placeholder="Search Discussions, topics or Questions...."
-              className="w-full pl-10 md:pl-[2.5vw] pr-9 md:pr-[2vw] py-2.5 md:py-[0.65vw] bg-white border border-stone-200/90 rounded-xl md:rounded-[0.65vw] text-xs md:text-[0.82vw] text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#ec5137] shadow-2xs transition-all"
+              className="w-full pl-10 md:pl-[2.5vw] pr-9 md:pr-[2vw] py-2.5 md:py-[0.65vw] bg-white border border-stone-200/90 rounded-lg md:rounded-[0.55vw] text-xs md:text-[0.82vw] text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#ec5137] shadow-2xs transition-all"
             />
             {searchQuery && (
               <button
@@ -244,7 +270,7 @@ export default function Forum() {
           {/* + Create New Post Button */}
           <button
             onClick={() => setIsCreateModalOpen(true)}
-            className="px-5 md:px-[1.3vw] py-2.5 md:py-[0.65vw] rounded-xl md:rounded-[0.65vw] text-xs md:text-[0.82vw] font-semibold text-white bg-[#ec5137] hover:bg-[#d9442b] transition-all flex items-center justify-center gap-1.5 md:gap-[0.4vw] cursor-pointer shadow-xs shrink-0"
+            className="px-5 md:px-[1.3vw] py-2.5 md:py-[0.65vw] rounded-lg md:rounded-[0.55vw] text-xs md:text-[0.82vw] font-semibold text-white bg-[#ec5137] hover:bg-[#d9442b] transition-all flex items-center justify-center gap-1.5 md:gap-[0.4vw] cursor-pointer shadow-xs shrink-0"
           >
             <Plus className="w-4 h-4 md:w-[1vw] md:h-[1vw]" />
             <span>Create New Post</span>
@@ -253,9 +279,12 @@ export default function Forum() {
       </section>
 
       {/* 5. Main Body: Sidebar + Posts Feed Area */}
-      <main className="w-full px-4 md:px-[4.5vw] pb-8 md:pb-[2vw] flex-1 flex flex-col md:flex-row gap-6 md:gap-[1.5vw] items-start">
+      <main
+        className="w-full px-4 md:px-[4.5vw] pb-8 md:pb-[2vw] flex-1 flex flex-col md:flex-row gap-6 md:gap-[1.5vw] items-start"
+        style={sidebarHeight ? { '--forum-sidebar-h': `${sidebarHeight}px` } : undefined}
+      >
         {/* Left Sidebar */}
-        <div className="hidden md:block flex-shrink-0">
+        <div ref={sidebarRef} className="hidden md:block flex-shrink-0">
           <ForumSidebar
             selectedModuleId={selectedModuleId}
             onSelectModule={onSelectModuleFromSidebar}
@@ -306,7 +335,7 @@ export default function Forum() {
 
         {/* Post Detail View Modal / In-place Display */}
         {activePost ? (
-          <div className="flex-1 w-full bg-white rounded-2xl md:rounded-[1vw] border border-stone-200 p-4 md:p-[1.5vw] shadow-2xs">
+          <div className="flex-1 w-full min-w-0 flex flex-col md:h-[var(--forum-sidebar-h)]">
             <PostDetailView
               post={activePost}
               allPosts={posts}
@@ -320,18 +349,18 @@ export default function Forum() {
             />
           </div>
         ) : (
-          <div className="flex-1 w-full min-w-0 bg-[#F3F3F3] rounded-2xl md:rounded-[1vw] p-4 md:p-[1.25vw] space-y-4 md:space-y-[1vw]">
+          <div className="flex-1 w-full min-w-0 bg-[#F3F3F3] rounded-xl md:rounded-[0.85vw] p-4 md:p-[1.25vw] flex flex-col gap-4 md:gap-[1vw] md:h-[var(--forum-sidebar-h)]">
             {/* Filter Pills & Sort Row */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-[0.8vw] pb-1 md:pb-[0.2vw]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-[0.8vw] pb-1 md:pb-[0.2vw] shrink-0">
               {/* Category Pills: All Discussions | Suggestions | Questions */}
-              <div className="inline-flex items-center gap-1 md:gap-[0.25vw] bg-white rounded-full p-1 md:p-[0.25vw] shadow-[0_2px_8px_rgba(0,0,0,0.05)] border border-stone-100 overflow-x-auto no-scrollbar self-start">
+              <div className="inline-flex items-center gap-1 md:gap-[0.25vw] bg-white rounded-lg md:rounded-[0.65vw] p-1 md:p-[0.25vw] shadow-[0_2px_8px_rgba(0,0,0,0.05)] border border-stone-100 overflow-x-auto no-scrollbar self-start">
                 <button
                   type="button"
                   onClick={() => {
                     setTypeFilter('all');
                     setCurrentPage(1);
                   }}
-                  className={`px-3.5 md:px-[0.9vw] py-1.5 md:py-[0.4vw] rounded-full text-xs md:text-[0.78vw] font-medium cursor-pointer transition-all ${
+                  className={`px-3.5 md:px-[0.9vw] py-1.5 md:py-[0.4vw] rounded-md md:rounded-[0.45vw] text-xs md:text-[0.78vw] font-medium cursor-pointer transition-all ${
                     typeFilter === 'all'
                       ? 'bg-[#ec5137] text-white shadow-2xs font-semibold'
                       : 'bg-transparent text-stone-600 hover:bg-stone-100'
@@ -346,7 +375,7 @@ export default function Forum() {
                     setTypeFilter('suggestions');
                     setCurrentPage(1);
                   }}
-                  className={`inline-flex items-center gap-1.5 md:gap-[0.35vw] px-3.5 md:px-[0.9vw] py-1.5 md:py-[0.4vw] rounded-full text-xs md:text-[0.78vw] font-medium cursor-pointer transition-all ${
+                  className={`inline-flex items-center gap-1.5 md:gap-[0.35vw] px-3.5 md:px-[0.9vw] py-1.5 md:py-[0.4vw] rounded-md md:rounded-[0.45vw] text-xs md:text-[0.78vw] font-medium cursor-pointer transition-all ${
                     typeFilter === 'suggestions'
                       ? 'bg-[#ec5137] text-white shadow-2xs font-semibold'
                       : 'bg-transparent text-stone-600 hover:bg-stone-100'
@@ -362,7 +391,7 @@ export default function Forum() {
                     setTypeFilter('questions');
                     setCurrentPage(1);
                   }}
-                  className={`inline-flex items-center gap-1.5 md:gap-[0.35vw] px-3.5 md:px-[0.9vw] py-1.5 md:py-[0.4vw] rounded-full text-xs md:text-[0.78vw] font-medium cursor-pointer transition-all ${
+                  className={`inline-flex items-center gap-1.5 md:gap-[0.35vw] px-3.5 md:px-[0.9vw] py-1.5 md:py-[0.4vw] rounded-md md:rounded-[0.45vw] text-xs md:text-[0.78vw] font-medium cursor-pointer transition-all ${
                     typeFilter === 'questions'
                       ? 'bg-[#ec5137] text-white shadow-2xs font-semibold'
                       : 'bg-transparent text-stone-600 hover:bg-stone-100'
@@ -373,8 +402,8 @@ export default function Forum() {
                 </button>
               </div>
 
-              {/* Sort by Dropdown Pill (Matching Screenshot 2) */}
-              <div className="inline-flex items-center gap-2.5 md:gap-[0.65vw] bg-white rounded-full px-3.5 md:px-[0.9vw] py-1.5 md:py-[0.35vw] shadow-[0_2px_8px_rgba(0,0,0,0.05)] border border-stone-100 shrink-0 self-end sm:self-auto">
+              {/* Sort by Dropdown Pill */}
+              <div className="inline-flex items-center gap-2.5 md:gap-[0.65vw] bg-white rounded-lg md:rounded-[0.65vw] px-3.5 md:px-[0.9vw] py-1.5 md:py-[0.35vw] shadow-[0_2px_8px_rgba(0,0,0,0.05)] border border-stone-100 shrink-0 self-end sm:self-auto">
                 <div className="flex items-center gap-1.5 md:gap-[0.35vw] text-xs md:text-[0.78vw] text-stone-700 font-medium whitespace-nowrap">
                   <svg
                     className="w-4 h-4 md:w-[1vw] md:h-[1vw] text-[#ec5137] shrink-0"
@@ -403,21 +432,21 @@ export default function Forum() {
                   }}
                   align="right"
                   width="w-[128px] md:w-[8.5vw]"
-                  buttonClassName="!py-1 md:!py-[0.25vw] !px-3 md:!px-[0.75vw] !bg-white !border-stone-200/80 !rounded-full text-xs md:!text-[0.78vw] text-stone-600 !shadow-none font-normal"
+                  buttonClassName="!py-1 md:!py-[0.25vw] !px-3 md:!px-[0.75vw] !bg-white !border-stone-200/80 !rounded-md md:!rounded-[0.45vw] text-xs md:!text-[0.78vw] text-stone-600 !shadow-none font-normal"
                   itemClassName="hover:!bg-stone-100 !text-stone-700 font-normal"
                 />
               </div>
             </div>
 
             {/* Discussions List */}
-            <div className="space-y-3.5 md:space-y-[0.85vw]">
+            <CustomScrollbar width="5px" className="flex-1 min-h-0 md:pr-1 space-y-3.5 md:space-y-[0.85vw]">
               {isLoading ? (
-                <div className="py-20 md:py-[5vw] text-center text-stone-500 bg-white rounded-2xl md:rounded-[0.9vw] border border-stone-200/80">
+                <div className="py-20 md:py-[5vw] md:h-full flex flex-col items-center justify-center text-center text-stone-500 bg-white rounded-xl md:rounded-[0.75vw] border border-stone-200/80">
                   <Loader2 className="w-6 h-6 md:w-[1.6vw] md:h-[1.6vw] animate-spin text-[#ec5137] mx-auto mb-3 md:mb-[0.7vw]" />
                   <p className="text-xs md:text-[0.8vw] font-semibold text-stone-700">Loading discussions...</p>
                 </div>
               ) : loadError ? (
-                <div className="py-12 md:py-[3vw] text-center bg-white rounded-2xl md:rounded-[0.9vw] border border-red-100 p-6 md:p-[1.5vw]">
+                <div className="py-12 md:py-[3vw] md:h-full flex flex-col items-center justify-center text-center bg-white rounded-xl md:rounded-[0.75vw] border border-red-100 p-6 md:p-[1.5vw]">
                   <div className="w-10 h-10 md:w-[2.5vw] md:h-[2.5vw] rounded-xl md:rounded-[0.65vw] bg-red-50 text-red-600 flex items-center justify-center mx-auto mb-2 md:mb-[0.5vw]">
                     <AlertCircle className="w-5 h-5 md:w-[1.25vw] md:h-[1.25vw]" />
                   </div>
@@ -441,7 +470,7 @@ export default function Forum() {
                   />
                 ))
               ) : (
-                <div className="py-16 md:py-[4vw] text-center text-stone-500 bg-white rounded-2xl md:rounded-[0.9vw] border border-stone-200/80 p-8 md:p-[2vw]">
+                <div className="py-16 md:py-[4vw] md:h-full flex flex-col items-center justify-center text-center text-stone-500 bg-white rounded-xl md:rounded-[0.75vw] border border-stone-200/80 p-8 md:p-[2vw]">
                   <div className="w-12 h-12 md:w-[3vw] md:h-[3vw] rounded-xl md:rounded-[0.7vw] bg-orange-50 text-[#ec5137] flex items-center justify-center mx-auto mb-3 md:mb-[0.75vw] border border-orange-100">
                     <Inbox className="w-5 h-5 md:w-[1.35vw] md:h-[1.35vw]" />
                   </div>
@@ -463,11 +492,11 @@ export default function Forum() {
                   </button>
                 </div>
               )}
-            </div>
+            </CustomScrollbar>
 
             {/* Pagination Controls */}
             {!isLoading && !loadError && totalPages > 1 && (
-              <div className="flex items-center justify-end pt-5 md:pt-[1.2vw] pb-2 md:pb-[0.4vw]">
+              <div className="flex items-center justify-end pt-3 md:pt-[0.6vw] pb-1 shrink-0">
                 <div className="inline-flex items-center gap-1.5 md:gap-[0.4vw] bg-transparent">
                   {Array.from({ length: totalPages }).map((_, idx) => {
                     const pageNum = idx + 1;

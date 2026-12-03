@@ -105,7 +105,7 @@ const Pricing = () => {
           setCurrentPlanId(res.data.subscription.planId);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     return () => {
       cancelled = true;
@@ -213,7 +213,7 @@ const Pricing = () => {
   };
 
   return (
-    <div className="min-h-screen bg-white text-gray-800 font-sans selection:bg-[#ec5137] selection:text-white w-full overflow-x-hidden">
+    <div className="h-screen overflow-y-auto overflow-x-clip bg-white text-gray-800 font-sans selection:bg-[#ec5137] selection:text-white w-full">
       {/* 1. HERO SECTION */}
       <PricingHero
         setBillingCycle={setBillingCycle}
@@ -227,13 +227,12 @@ const Pricing = () => {
       {statusBanner && (
         <div className="max-w-[90vw] mx-auto px-[3vw] mb-[0.8vw]">
           <div
-            className={`rounded-[0.7vw] border px-[1.2vw] py-[0.85vw] flex flex-wrap items-center justify-between gap-[1vw] shadow-xs ${
-              statusBanner.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                : statusBanner.type === 'error'
+            className={`rounded-[0.7vw] border px-[1.2vw] py-[0.85vw] flex flex-wrap items-center justify-between gap-[1vw] shadow-xs ${statusBanner.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : statusBanner.type === 'error'
                 ? 'bg-red-50 border-red-200 text-red-900'
                 : 'bg-[#fffaf8] border-[#fcd5ce] text-gray-800'
-            }`}
+              }`}
           >
             <div className="flex items-start gap-[0.65vw]">
               <Icon
@@ -241,16 +240,15 @@ const Pricing = () => {
                   statusBanner.type === 'success'
                     ? 'solar:check-circle-bold'
                     : statusBanner.type === 'error'
-                    ? 'solar:danger-circle-bold'
-                    : 'solar:shield-keyhole-bold'
+                      ? 'solar:danger-circle-bold'
+                      : 'solar:shield-keyhole-bold'
                 }
-                className={`w-[1.25vw] h-[1.25vw] shrink-0 mt-[0.1vw] ${
-                  statusBanner.type === 'success'
-                    ? 'text-emerald-600'
-                    : statusBanner.type === 'error'
+                className={`w-[1.25vw] h-[1.25vw] shrink-0 mt-[0.1vw] ${statusBanner.type === 'success'
+                  ? 'text-emerald-600'
+                  : statusBanner.type === 'error'
                     ? 'text-red-600'
                     : 'text-[#ec5137]'
-                }`}
+                  }`}
               />
               <div>
                 <p className="text-[0.85vw] font-semibold">{statusBanner.title}</p>
@@ -437,11 +435,10 @@ const Pricing = () => {
                         key={methodId}
                         type="button"
                         onClick={() => setSandboxMethod(methodId)}
-                        className={`flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-lg border text-xs font-medium transition-all cursor-pointer ${
-                          active
-                            ? 'bg-[#fff5f3] border-[#ec5137] text-[#ec5137] ring-1 ring-[#ec5137]/20'
-                            : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300'
-                        }`}
+                        className={`flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-lg border text-xs font-medium transition-all cursor-pointer ${active
+                          ? 'bg-[#fff5f3] border-[#ec5137] text-[#ec5137] ring-1 ring-[#ec5137]/20'
+                          : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300'
+                          }`}
                       >
                         <IconComp className="w-4 h-4" />
                         <span>{label}</span>

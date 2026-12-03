@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X, MessageSquare, LifeBuoy, CheckCheck, BellOff } from 'lucide-react';
 import { getForumDiscussions, getAdminTickets } from '../services/adminApi';
 import { useAdmin } from '../context/AdminContext';
+import notificationSound from '../assets/Notification/Notification.mp3';
 
 const formatRelativeTime = (dateValue) => {
   if (!dateValue) return '';
@@ -39,6 +40,98 @@ export default function AdminNotificationDrawer({
   const { adminUser } = useAdmin();
   const [items, setItems] = useState([]);
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'unread'
+  const knownIdsRef = useRef(new Set());
+  const playedIdsRef = useRef(new Set());
+  const hasLoadedInitialRef = useRef(false);
+  const audioRef = useRef(null);
+  const isAudioUnlockedRef = useRef(false);
+  const pendingSoundRef = useRef(false);
+
+  // Preload notification sound and unlock on first user interaction
+  useEffect(() => {
+    if (!audioRef.current) {
+      const audio = new Audio(notificationSound);
+      audio.preload = 'auto';
+      audio.volume = 0.7;
+      audioRef.current = audio;
+    }
+
+    const removeUnlockListeners = () => {
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('click', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+      window.removeEventListener('touchstart', unlockAudio);
+    };
+
+    const unlockAudio = () => {
+      if (isAudioUnlockedRef.current) {
+        removeUnlockListeners();
+        return;
+      }
+      const audio = audioRef.current;
+      if (!audio) return;
+      try {
+        audio.muted = false;
+        audio.volume = 0;
+        const playPromise = audio.play();
+        if (playPromise && typeof playPromise.then === 'function') {
+          playPromise
+            .then(() => {
+              isAudioUnlockedRef.current = true;
+              removeUnlockListeners();
+              if (pendingSoundRef.current) {
+                pendingSoundRef.current = false;
+                audio.volume = 0.7;
+                audio.currentTime = 0;
+                audio.play().catch(() => {});
+              } else {
+                audio.pause();
+                audio.currentTime = 0;
+                audio.volume = 0.7;
+              }
+            })
+            .catch(() => {
+              audio.volume = 0.7;
+            });
+        } else {
+          isAudioUnlockedRef.current = true;
+          audio.volume = 0.7;
+          removeUnlockListeners();
+        }
+      } catch {
+        audio.volume = 0.7;
+      }
+    };
+
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('click', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio, { passive: true });
+    window.addEventListener('touchstart', unlockAudio, { passive: true });
+    return removeUnlockListeners;
+  }, []);
+
+  const playAdminNotificationSound = useCallback((id) => {
+    if (!id || playedIdsRef.current.has(id)) return;
+    playedIdsRef.current.add(id);
+    try {
+      if (!audioRef.current) {
+        audioRef.current = new Audio(notificationSound);
+        audioRef.current.preload = 'auto';
+      }
+      const audio = audioRef.current;
+      audio.muted = false;
+      audio.volume = 0.7;
+      audio.currentTime = 0;
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          pendingSoundRef.current = true;
+        });
+      }
+    } catch {
+      // Ignore autoplay errors
+    }
+  }, []);
   const [readIds, setReadIds] = useState(() => {
     try {
       const key = `admin_read_notifs_${adminUser?.userId || 'admin'}`;
@@ -71,14 +164,20 @@ export default function AdminNotificationDrawer({
 
       const combined = [];
 
-      if (forumRes.status === 'fulfilled' && Array.isArray(forumRes.value?.data)) {
-        forumRes.value.data.forEach((post) => {
-          const ts = post.createdAt || post.updatedAt || new Date().toISOString();
+      const forumPostsList = forumRes.status === 'fulfilled'
+        ? (forumRes.value?.posts || forumRes.value?.data || [])
+        : [];
+      if (Array.isArray(forumPostsList)) {
+        forumPostsList.forEach((post) => {
+          const ts = post.updatedAt || post.createdAt || new Date().toISOString();
+          const authorLabel = typeof post.author === 'string'
+            ? post.author
+            : (post.author?.name || post.author?.email || 'User');
           combined.push({
-            id: `forum-${post.id || post._id}`,
+            id: `forum-${post.id || post._id}-${new Date(ts).getTime()}`,
             type: 'forum',
-            title: post.title || 'New forum discussion awaiting reply',
-            detail: `${post.author || 'User'} • ${post.moduleName || post.moduleId || 'Forum'}`,
+            title: post.title || 'Forum discussion awaiting admin reply',
+            detail: `${authorLabel} • ${post.moduleName || post.moduleId || 'Forum'}`,
             time: formatRelativeTime(ts),
             timestamp: new Date(ts).getTime() || Date.now(),
             group: isTodayDate(ts) ? 'Today' : 'Earlier',
@@ -104,11 +203,27 @@ export default function AdminNotificationDrawer({
       }
 
       combined.sort((a, b) => b.timestamp - a.timestamp);
+
+      if (!hasLoadedInitialRef.current) {
+        combined.forEach((item) => knownIdsRef.current.add(item.id));
+        hasLoadedInitialRef.current = true;
+      } else {
+        const newlyArrived = combined.filter((item) => !knownIdsRef.current.has(item.id));
+        newlyArrived.forEach((item) => knownIdsRef.current.add(item.id));
+        const activeForumId = typeof window !== 'undefined' ? window.__ACTIVE_FORUM_POST_ID__ : null;
+        const alertable = newlyArrived.filter(
+          (item) => !(activeForumId && item.type === 'forum' && item.id.startsWith(`forum-${activeForumId}-`))
+        );
+        if (alertable.length > 0) {
+          playAdminNotificationSound(alertable[0].id);
+        }
+      }
+
       setItems(combined);
     } catch {
       // Ignore background fetch errors
     }
-  }, [adminUser]);
+  }, [adminUser, playAdminNotificationSound]);
 
   useEffect(() => {
     fetchAdminNotifications();
@@ -116,7 +231,7 @@ export default function AdminNotificationDrawer({
       if (document.visibilityState === 'visible') {
         fetchAdminNotifications();
       }
-    }, 30000);
+    }, 10000);
     return () => clearInterval(intervalId);
   }, [fetchAdminNotifications]);
 

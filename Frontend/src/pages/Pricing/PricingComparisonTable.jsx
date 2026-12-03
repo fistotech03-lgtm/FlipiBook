@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Check, Minus } from 'lucide-react';
 
 const formatInr = (value) => Number(value || 0).toLocaleString('en-IN');
+
 
 const PricingComparisonTable = ({
   plans = [],
@@ -11,6 +12,45 @@ const PricingComparisonTable = ({
   setSelectedCol,
   isAnnual
 }) => {
+  // The sticky header lets go as soon as the table's last row is on screen, so from then on the
+  // whole table (header included) scrolls away together. Release distance = viewport height minus
+  // header height, kept below the body height so the header still sticks for the rest of the table.
+  const headerRef = useRef(null);
+  const bodyRef = useRef(null);
+  const [release, setRelease] = useState(0);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const header = headerRef.current;
+      const headerH = header?.offsetHeight || 0;
+      const bodyH = bodyRef.current?.offsetHeight || 0;
+      // Visible part of the scrolling ancestor (the page scrolls inside a container below the navbar)
+      let scroller = header?.parentElement;
+      while (scroller && scroller !== document.body) {
+        const oy = getComputedStyle(scroller).overflowY;
+        if (oy === 'auto' || oy === 'scroll') break;
+        scroller = scroller.parentElement;
+      }
+      const winH = window.innerHeight || 0;
+      const sRect = scroller && scroller !== document.body
+        ? scroller.getBoundingClientRect()
+        : { top: 0, bottom: winH };
+      const visibleTop = Math.max(0, sRect.top);
+      const visibleBottom = Math.min(winH, sRect.bottom);
+      const stickTop = header ? parseFloat(getComputedStyle(header).top) || 0 : 0;
+      // Header lets go exactly when the table's bottom edge reaches the bottom of the visible area
+      const next = Math.max(0, Math.min(visibleBottom - visibleTop - stickTop - headerH, bodyH - 1));
+      setRelease((prev) => (Math.abs(prev - next) < 1 ? prev : next));
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (ro) {
+      if (headerRef.current) ro.observe(headerRef.current);
+      if (bodyRef.current) ro.observe(bodyRef.current);
+    }
+    window.addEventListener('resize', measure);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', measure); };
+  });
+
   const getColBg = (colKey, isHeader = false) => {
     if (selectedCol === colKey) {
       return 'bg-[#fff0ed] border-b border-[#fcd5ce] transition-colors duration-200';
@@ -33,8 +73,8 @@ const PricingComparisonTable = ({
       colIdx === 0
         ? 'text-gray-600'
         : colIdx === totalCols - 1
-        ? 'font-semibold text-gray-900'
-        : 'font-medium text-gray-800';
+          ? 'font-semibold text-gray-900'
+          : 'font-medium text-gray-800';
     return <span className={textTone}>{val}</span>;
   };
 
@@ -55,57 +95,55 @@ const PricingComparisonTable = ({
 
   return (
     <section className="py-[3vw] px-[3vw] max-w-[92vw] mx-auto">
-      {/* Section Header */}
-      <div className="text-center mb-[1.8vw]">
-        <h2 className="text-[1.5vw] font-bold text-gray-800 tracking-tight leading-tight">
-          Compare Plans &amp; <span className="text-[#ec5137]">Features</span>
-        </h2>
-        <p className="text-gray-500 mt-[0.25vw] text-[0.78vw] font-normal max-w-[40vw] mx-auto">
-          Explore what each plan includes and find the one that fits your publication needs.
-        </p>
+      {/* Header + body share one wrapper so the sticky header is released before the last row */}
+      {/* flow-root: stops the body's negative margin from collapsing through this wrapper */}
+      <div className="relative flow-root">
+      {/* Sticky Section Header + Table Header (bleeds sideways to hide the body's border/shadow while scrolling) */}
+      <div ref={headerRef} className="sticky top-0 z-30 bg-white pt-[1vw] -mx-[0.6vw] px-[0.6vw]">
+        <div className="text-center pb-[1.4vw]">
+          <h2 className="text-[1.5vw] font-bold text-gray-800 tracking-tight leading-tight">
+            Compare Plans &amp; <span className="text-[#ec5137]">Features</span>
+          </h2>
+          <p className="text-gray-500 mt-[0.25vw] text-[0.78vw] font-normal max-w-[40vw] mx-auto">
+            Explore what each plan includes and find the one that fits your publication needs.
+          </p>
+        </div>
+
+        {/* Sticky Table Header Bar */}
+        <div className="rounded-t-[0.8vw] border border-b-0 border-gray-200 overflow-clip bg-[#333333] border-b border-[#222222] flex w-full divide-x divide-[#444444]">
+          <div className="w-[32%] shrink-0 bg-[#333333] text-white font-bold py-[1.1vw] px-[1.5vw] text-[1vw] flex items-center">
+            Features
+          </div>
+          {plans.map((plan) => {
+            const isSelected = selectedCol === plan.planId;
+
+            return (
+              <div
+                key={plan.planId}
+                onClick={() => setSelectedCol(plan.planId)}
+                className={`w-[17%] shrink-0 text-center py-[1.1vw] px-[1.2vw] cursor-pointer select-none transition-colors duration-200 flex items-center justify-center ${isSelected ? 'bg-[#444444] text-white' : 'bg-[#333333] text-white hover:bg-[#3d3d3d]'
+                  }`}
+              >
+                <div className="font-bold text-[0.98vw] text-white">{plan.name}</div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Comparison Table Container */}
-      <div className="rounded-[0.8vw] border border-gray-200 shadow-sm bg-white overflow-hidden">
-        <table className="w-full text-left border-collapse">
-          {/* Table Header */}
-          <thead>
-            <tr className="bg-[#333333] border-b border-[#222222] divide-x divide-[#444444]">
-              <th className="w-[32%] bg-[#333333] text-white font-bold py-[1.1vw] px-[1.5vw] text-[1vw]">
-                Features
-              </th>
-              {plans.map((plan) => {
-                const isSelected = selectedCol === plan.planId;
-                const isFree = Number(plan.price) === 0 || plan.billingCycle === 'free';
-                const pricing = plan.pricing || {};
-                const symbol = pricing.currencySymbol || '₹';
-                const monthlyPrice = Number(pricing.monthlyPrice ?? plan.price ?? 0);
-                const annualMonthlyPrice = Number(pricing.annualMonthlyPrice ?? monthlyPrice);
-                const priceLabel = isFree
-                  ? 'Free'
-                  : `${symbol}${formatInr(isAnnual ? annualMonthlyPrice : monthlyPrice)} /mo`;
-
-                return (
-                  <th
-                    key={plan.planId}
-                    onClick={() => setSelectedCol(plan.planId)}
-                    className={`w-[17%] text-center py-[1.1vw] px-[1.2vw] cursor-pointer select-none transition-colors duration-200 ${
-                      isSelected ? 'bg-[#444444] text-white' : 'bg-[#333333] text-white hover:bg-[#3d3d3d]'
-                    }`}
-                  >
-                    <div className="font-bold text-[0.98vw] text-white">{plan.name}</div>
-                    <div
-                      className={`text-[0.76vw] font-normal mt-[0.1vw] ${
-                        isSelected ? 'text-gray-200' : 'text-gray-400'
-                      }`}
-                    >
-                      {priceLabel}
-                    </div>
-                  </th>
-                );
-              })}
-            </tr>
-          </thead>
+      {/* Comparison Table Body Container */}
+      <div
+        ref={bodyRef}
+        className="rounded-b-[0.8vw] border border-t-0 border-gray-200 shadow-sm bg-white overflow-clip"
+        style={{ marginBottom: -release }}
+      >
+        <table className="w-full table-fixed text-left border-collapse">
+          <colgroup>
+            <col className="w-[32%]" />
+            {plans.map((plan) => (
+              <col key={plan.planId} className="w-[17%]" />
+            ))}
+          </colgroup>
 
           {/* Table Body */}
           <tbody className="divide-y divide-gray-100 text-[0.86vw] text-gray-600 font-normal">
@@ -158,6 +196,9 @@ const PricingComparisonTable = ({
           </tbody>
         </table>
       </div>
+      </div>
+      {/* Gives back the space pulled up by the negative margin above */}
+      <div aria-hidden="true" style={{ height: release }} />
     </section>
   );
 };

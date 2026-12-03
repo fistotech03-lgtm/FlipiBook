@@ -6,6 +6,7 @@ const os = require('os');
 const fs = require('fs');
 
 const { authenticateUser, optionalAuth } = require('../middlewares/authMiddleware');
+const { requireFeature } = require('../../../../shared/middlewares/entitlementGuard');
 const controller = require('../controllers/customizedEditorController');
 const resumableController = require('../controllers/resumableController');
 const bookInfoController = require('../controllers/bookInfoController');
@@ -157,7 +158,15 @@ router.post('/copy-theme-asset', optionalAuth, controller.copyThemeAsset);
 // 4. Lead Capture & Management
 // ==========================================
 router.post(['/submit-lead', '/public/submit-lead'], optionalAuth, controller.submitLead);
-router.get(['/leads', '/get-leads'], authenticateUser, controller.getLeads);
+router.get(
+  ['/leads', '/get-leads'],
+  authenticateUser,
+  requireFeature('leadForm', {
+    requiredPlanName: 'Silver',
+    featureLabel: 'Lead Capture & Analytics'
+  }),
+  controller.getLeads
+);
 router.patch('/leads/:leadId/status', authenticateUser, controller.updateLeadStatus);
 router.post('/leads/:leadId/notes', authenticateUser, controller.addLeadNote);
 router.patch('/leads/:leadId/notes/:noteId', authenticateUser, controller.updateLeadNote);

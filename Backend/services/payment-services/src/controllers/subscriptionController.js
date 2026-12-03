@@ -414,8 +414,36 @@ const getMyEntitlements = async (req, res) => {
       ? await Plan.findOne({ planId: subPlain.planId }).lean()
       : await findDefaultFreePlan();
 
-    const flags = computeSubscriptionFlags(subPlain, null);
-    const isBlockedAccess = flags.isExpired || ['canceled', 'past_due'].includes(subPlain?.status);
+    const userConds = [];
+    if (userObjectID) userConds.push({ _id: userObjectID });
+    if (userID) userConds.push({ userID });
+    if (emailId) userConds.push({ emailId });
+    const dbUser = userConds.length
+      ? await User.findOne(userConds.length === 1 ? userConds[0] : { $or: userConds })
+          .select('status isActive')
+          .lean()
+          .catch(() => null)
+      : null;
+
+    const flags = computeSubscriptionFlags(subPlain, dbUser);
+    const isBlockedAccess = flags.isBlocked || ['canceled', 'past_due'].includes(subPlain?.status);
+    const formattedEndDate = subPlain?.endDate
+      ? new Date(subPlain.endDate).toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric'
+        })
+      : null;
+    const planLabel = subPlain?.planName || planDoc?.name || 'Bronze';
+    const expiredMessage = flags.isAccountBlocked
+      ? 'Your account has been suspended or blocked. Please contact support for assistance.'
+      : flags.isExpired
+      ? `Your ${planLabel} plan expired on ${formattedEndDate || 'the end of your billing period'}. Please renew or switch to Bronze (Free) to continue editing and publishing.`
+      : subPlain?.status === 'canceled'
+      ? `Your ${planLabel} subscription was canceled. Reactivate or select a plan to restore full access.`
+      : flags.isExpiringSoon
+      ? `Your ${planLabel} plan expires in ${flags.daysRemaining} day${flags.daysRemaining === 1 ? '' : 's'} (${formattedEndDate}).`
+      : null;
 
     const bookConds = [];
     if (userObjectID) bookConds.push({ userObjectID });
@@ -452,10 +480,14 @@ const getMyEntitlements = async (req, res) => {
         tier: subPlain?.tier || planDoc?.tier || 1,
         status: subPlain?.status || 'active',
         billingCycle: subPlain?.billingCycle || 'free',
+        autoRenew: Boolean(subPlain?.autoRenew),
+        endDate: subPlain?.endDate || null,
         isExpired: flags.isExpired,
         isBlocked: flags.isBlocked,
+        isAccountBlocked: flags.isAccountBlocked,
         daysRemaining: flags.daysRemaining,
         isExpiringSoon: flags.isExpiringSoon,
+        expiredMessage,
         maxStorage,
         bonusStorage: subPlain?.storageQuota?.bonusStorage || 0,
         formattedStorage: isBlockedAccess

@@ -2,10 +2,9 @@ const express = require('express');
 const ShelfCustomizations = require('../../../../shared/models/ShelfCustomizations');
 const Profile = require('../../../../shared/models/Profile');
 const Flipbook = require('../../../../shared/models/Flipbook');
-const { optionalAuth } = require('../middlewares/authMiddleware');
+const { authenticateUser, optionalAuth } = require('../middlewares/authMiddleware');
 
 const router = express.Router();
-router.use(optionalAuth);
 
 const normalizeFolderName = (name) => {
   if (!name || typeof name !== 'string') return 'My Bookshelf';
@@ -62,7 +61,7 @@ const getOrCreateShelf = async (emailId) => {
 };
 
 // GET /api/profile/my-shelf-books or /api/shelf/my-shelf-books
-router.get('/my-shelf-books', async (req, res) => {
+router.get('/my-shelf-books', authenticateUser, async (req, res) => {
   try {
     const emailId = (
       req.query?.emailId ||
@@ -138,7 +137,7 @@ router.get('/my-shelf-books', async (req, res) => {
 });
 
 // POST /api/profile/add-to-shelf
-router.post('/add-to-shelf', async (req, res) => {
+router.post('/add-to-shelf', authenticateUser, async (req, res) => {
   try {
     const emailId = (
       req.body?.emailId ||
@@ -193,7 +192,7 @@ router.post('/add-to-shelf', async (req, res) => {
 });
 
 // POST /api/profile/delete-shelf
-router.post('/delete-shelf', async (req, res) => {
+router.post('/delete-shelf', authenticateUser, async (req, res) => {
   try {
     const emailId = (
       req.body?.emailId ||
@@ -241,7 +240,7 @@ router.post('/delete-shelf', async (req, res) => {
 });
 
 // POST /api/profile/remove-from-shelf
-router.post('/remove-from-shelf', async (req, res) => {
+router.post('/remove-from-shelf', authenticateUser, async (req, res) => {
   try {
     const emailId = (
       req.body?.emailId ||
@@ -298,7 +297,7 @@ router.post('/remove-from-shelf', async (req, res) => {
 });
 
 // POST /api/profile/update-shelf-order
-router.post('/update-shelf-order', async (req, res) => {
+router.post('/update-shelf-order', authenticateUser, async (req, res) => {
   try {
     const emailId = (
       req.body?.emailId ||
@@ -369,7 +368,7 @@ router.post('/update-shelf-order', async (req, res) => {
 });
 
 // POST /api/profile/update-shelf-design
-router.post('/update-shelf-design', async (req, res) => {
+router.post('/update-shelf-design', authenticateUser, async (req, res) => {
   try {
     const emailId = (
       req.body?.emailId ||
@@ -457,7 +456,7 @@ router.post('/update-shelf-design', async (req, res) => {
 });
 
 // GET /api/shelf/public/:shelfId or /api/profile/public-shelf/:shelfId
-router.get(['/public/:shelfId', '/public-shelf/:shelfId'], async (req, res) => {
+router.get(['/public/:shelfId', '/public-shelf/:shelfId'], optionalAuth, async (req, res) => {
   try {
     const { shelfId } = req.params;
     if (!shelfId) {

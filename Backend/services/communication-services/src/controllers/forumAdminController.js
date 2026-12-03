@@ -63,16 +63,38 @@ const addAdminReply = async (req, res) => {
       isAdmin: true
     };
 
+    const trimmedContent = content.trim();
+    const replyTimestamp = new Date();
     post.adminReply = {
       id: `admin-rep-${nanoid(8)}`,
       author: adminAuthor,
-      content: content.trim(),
-      createdAt: new Date(),
-      updatedAt: new Date()
+      content: trimmedContent,
+      createdAt: replyTimestamp,
+      updatedAt: replyTimestamp
     };
+
+    post.messages = Array.isArray(post.messages) ? post.messages : [];
+    post.messages.push({
+      id: post.adminReply.id,
+      senderRole: 'admin',
+      author: adminAuthor,
+      content: trimmedContent,
+      createdAt: replyTimestamp
+    });
 
     post.status = status;
     await post.save();
+
+    const { notifyForumReply } = require('../utils/forumNotificationHelper');
+    notifyForumReply({
+      recipientEmail: post.author?.email,
+      actorEmail: adminAuthor.email,
+      actorName: adminAuthor.name,
+      postId: post.id,
+      postTitle: post.title,
+      messagePreview: trimmedContent,
+      senderRole: 'admin'
+    });
 
     res.json({
       success: true,

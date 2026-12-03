@@ -396,3 +396,57 @@ exports.createForumReplyNotification = async (req, res) => {
     return res.status(500).json({ success: false, message: 'Failed to create forum reply notification' });
   }
 };
+
+/**
+ * POST /api/notifications/internal/ticket-reply
+ * Triggered when Support Admin replies on a Support Ticket.
+ */
+exports.createTicketReplyNotification = async (req, res) => {
+  try {
+    const {
+      recipientEmail,
+      actorEmail,
+      actorName,
+      ticketId,
+      ticketSubject,
+      messagePreview,
+      senderRole
+    } = req.body || {};
+
+    const normalizedRecipient = String(recipientEmail || '').trim().toLowerCase();
+    const normalizedActor = String(actorEmail || '').trim().toLowerCase();
+    if (!normalizedRecipient) {
+      return res.status(400).json({ success: false, message: 'Missing recipientEmail' });
+    }
+    if (normalizedRecipient === normalizedActor) {
+      return res.status(200).json({ success: true, skipped: true });
+    }
+
+    const displayName = String(actorName || '').trim() || (senderRole === 'admin' ? 'FlipiBook Support' : 'Ticket Requester');
+    const cleanSubject = String(ticketSubject || `Ticket #${ticketId || ''}`).trim();
+    const preview = String(messagePreview || '').trim().slice(0, 140);
+
+    const created = await Notification.create({
+      recipientEmail: normalizedRecipient,
+      actorEmail: normalizedActor,
+      actorName: displayName,
+      actorPicture: null,
+      type: 'ticket_reply',
+      title: senderRole === 'admin'
+        ? `${displayName} replied to Ticket #${ticketId || ''}: "${cleanSubject}"`
+        : `${displayName} updated Ticket #${ticketId || ''}: "${cleanSubject}"`,
+      detail: preview || 'View the latest reply in your support ticket',
+      bookId: String(ticketId || ''),
+      bookTitle: cleanSubject,
+      bookUrl: `/settings/tickets/${encodeURIComponent(String(ticketId || ''))}`,
+      isRead: false
+    });
+
+    emitToUser(normalizedRecipient, 'notification:new', created);
+
+    return res.status(200).json({ success: true, notification: created });
+  } catch (error) {
+    console.error('[Notification Controller] createTicketReplyNotification error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to create ticket reply notification' });
+  }
+};

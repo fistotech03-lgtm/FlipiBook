@@ -51,15 +51,16 @@ export function useTicketDetails() {
     try {
       const email = currentUser?.email || currentUser?.emailId || '';
       const res = await fetchTicketById(ticketId, currentUser);
+      const ticketDoc = res?.data || (res?.id || res?._id ? res : null);
 
-      if (res && res.success && res.data) {
-        setCurrentTicket(res.data);
-        if (Array.isArray(res.data.cc)) {
-          setCcList(res.data.cc);
+      if (ticketDoc) {
+        setCurrentTicket(ticketDoc);
+        if (Array.isArray(ticketDoc.cc)) {
+          setCcList(ticketDoc.cc);
         }
         setTickets(prev => {
-          const exists = prev.some(t => t.id === res.data.id);
-          const updated = exists ? prev.map(t => (t.id === res.data.id ? res.data : t)) : [res.data, ...prev];
+          const exists = prev.some(t => t.id === ticketDoc.id);
+          const updated = exists ? prev.map(t => (t.id === ticketDoc.id ? ticketDoc : t)) : [ticketDoc, ...prev];
           saveStoredTickets(updated);
           return updated;
         });
@@ -85,22 +86,37 @@ export function useTicketDetails() {
     loadTicket();
   }, [ticketId]);
 
-  // Periodic polling for new responses every 12 seconds
+  // Track active ticket for notification suppression & poll every 3s for live chat updates
   useEffect(() => {
     if (!ticketId) return;
+    window.__ACTIVE_TICKET_ID__ = ticketId;
+
     const interval = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
       try {
-        const email = currentUser?.email || currentUser?.emailId || '';
         const res = await fetchTicketById(ticketId, currentUser);
-        if (res && res.success && res.data) {
-          setCurrentTicket(res.data);
-          if (Array.isArray(res.data.cc)) {
-            setCcList(res.data.cc);
+        const ticketDoc = res?.data || (res?.id || res?._id ? res : null);
+        if (ticketDoc) {
+          setCurrentTicket(ticketDoc);
+          if (Array.isArray(ticketDoc.cc)) {
+            setCcList(ticketDoc.cc);
           }
+          setTickets(prev => {
+            const exists = prev.some(t => t.id === ticketDoc.id);
+            const updated = exists ? prev.map(t => (t.id === ticketDoc.id ? ticketDoc : t)) : [ticketDoc, ...prev];
+            saveStoredTickets(updated);
+            return updated;
+          });
         }
       } catch (e) {}
-    }, 12000);
-    return () => clearInterval(interval);
+    }, 3000);
+
+    return () => {
+      if (window.__ACTIVE_TICKET_ID__ === ticketId) {
+        window.__ACTIVE_TICKET_ID__ = null;
+      }
+      clearInterval(interval);
+    };
   }, [ticketId, isAdminUser, currentUser]);
 
   const handleBack = () => {
@@ -157,8 +173,8 @@ export function useTicketDetails() {
         currentUser
       );
 
-      if (res && res.success && res.data) {
-        const updatedTicket = res.data;
+      const updatedTicket = res?.data || (res?.id || res?._id ? res : null);
+      if (updatedTicket) {
         setCurrentTicket(updatedTicket);
         const updatedTickets = tickets.map(t => (t.id === currentTicket.id ? updatedTicket : t));
         setTickets(updatedTickets);
@@ -187,8 +203,8 @@ export function useTicketDetails() {
     setIsSubmitting(true);
     try {
       const res = await updateTicketStatusApi(currentTicket.id, newStatus, currentUser);
-      if (res && res.success && res.data) {
-        const updatedTicket = res.data;
+      const updatedTicket = res?.data || (res?.id || res?._id ? res : null);
+      if (updatedTicket) {
         setCurrentTicket(updatedTicket);
         const updatedTickets = tickets.map(t => (t.id === currentTicket.id ? updatedTicket : t));
         setTickets(updatedTickets);

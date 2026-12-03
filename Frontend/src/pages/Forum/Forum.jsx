@@ -467,6 +467,7 @@ export default function Forum() {
                     onSelectPost={handleSelectPost}
                     onToggleSave={handleToggleSave}
                     currentUserId={currentUserId}
+                    currentUser={currentUser}
                   />
                 ))
               ) : (

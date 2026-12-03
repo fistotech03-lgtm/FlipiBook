@@ -1184,23 +1184,29 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
 
                 {/* In-Layout Thumbnails Bar overlay matching the exact Layout 3 spec */}
                 {(settings?.navigation?.pageThumbnails ?? true) && showThumbnails && (() => {
-                    let maxItems = 6;
+                    let pageWidth = initialWidth || 400;
+                    let pageHeight = initialHeight || 566;
+                    let pageRatio = pageWidth / pageHeight;
+                    let isLandscapeBook = pageWidth > pageHeight;
+                    let maxItems = isLandscapeBook ? 4 : 6;
                     let actualMaxItems = Math.min(maxItems, spreads.length);
-                    let availableHeightVw = isTablet ? 2.5 : 4;
-                    let pageRatio = dimWidth / dimHeight;
+                    let baseHeightVw = isTablet ? 2.5 : 4;
+                    let maxDoubleWidthVw = isTablet ? 6.5 : 9.6;
+                    let availableHeightVw = Math.min(baseHeightVw, maxDoubleWidthVw / (pageRatio * 2));
                     let singlePageWidthVw = availableHeightVw * pageRatio;
-                    let onePixelVw = typeof window !== 'undefined' ? 100 / window.innerWidth : 0.05;
-                    let doublePageInnerWidthVw = singlePageWidthVw * 2;
-                    let thumbnailPaddingVw = isTablet ? 0.3 : 0.6; // p-[0.15vw] is 0.15*2, p-[0.3vw] is 0.3*2
-                    let thumbnailOuterWidthVw = doublePageInnerWidthVw + thumbnailPaddingVw;
+                    let thumbnailPaddingVw = isTablet ? 0.3 : 0.6;
                     
-                    let totalItemsWidthVw = actualMaxItems * thumbnailOuterWidthVw;
+                    let totalItemsWidthVw = 0;
+                    for (let i = 0; i < actualMaxItems; i++) {
+                        let pagesInCard = spreads[i]?.pages?.length || 2;
+                        totalItemsWidthVw += (singlePageWidthVw * pagesInCard) + thumbnailPaddingVw;
+                    }
                     let gapWidthVw = isTablet ? 0.5 : 0.8;
                     let totalGapsVw = actualMaxItems > 1 ? (actualMaxItems - 1) * gapWidthVw : 0;
-                    let scrollPaddingVw = isTablet ? 1.4 : 2.0; // px-[0.7vw] or px-[1vw]
-                    let buttonsVw = spreads.length > maxItems ? (isTablet ? 2.6 : 3.2) : 0; // left and right buttons
+                    let scrollPaddingVw = isTablet ? 1.4 : 2.0;
+                    let buttonsVw = spreads.length > maxItems ? (isTablet ? 2.6 : 3.2) : 0;
                     
-                    let dynamicMaxWidthVw = totalItemsWidthVw + totalGapsVw + scrollPaddingVw + buttonsVw + 1.5; // 1.5vw buffer for borders/rounding
+                    let dynamicMaxWidthVw = totalItemsWidthVw + totalGapsVw + scrollPaddingVw + buttonsVw + 1.5;
                     
                     return (
                         <>
@@ -1209,7 +1215,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                 className={`absolute z-[150] flex items-center pointer-events-auto transition-all ${isTablet ? 'top-[calc(6.5vh+0.4vw)] h-[4.5vw]' : 'top-[calc(7.5vh+0.4vw)] h-[6.5vw]'} left-1/2 -translate-x-1/2 rounded-[0.5vw] shadow-[0_0.2vw_1vw_rgba(0,0,0,0.15)] px-[0.4vw]`}
                                 style={{
                                     width: 'fit-content',
-                                    maxWidth: `${dynamicMaxWidthVw}vw`,
+                                    maxWidth: `min(90%, ${dynamicMaxWidthVw}vw)`,
                                     backgroundColor: getLayoutColor('dropdown-bg', '#555555')
                                 }}
                             onClick={(e) => e.stopPropagation()}
@@ -1233,10 +1239,10 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                 {spreads.map((spread, idx) => {
                                     const isSelected = spread.indices.includes(currentPage);
                                     const vwToPx = typeof window !== 'undefined' ? window.innerWidth / 100 : 19.2;
-                                    const availableHeight = (isTablet ? 2.5 : 4) * vwToPx;
-                                    const singlePageWidth = availableHeight * (dimWidth / dimHeight);
-                                    const doublePageInnerWidth = singlePageWidth * 2;
-                                    const thumbScale = availableHeight / dimHeight;
+                                    const availableHeight = availableHeightVw * vwToPx;
+                                    const singlePageWidth = availableHeight * pageRatio;
+                                    const cardInnerWidth = singlePageWidth * spread.pages.length;
+                                    const thumbScale = availableHeight / pageHeight;
 
                                     return (
                                         <div key={idx} className={`thumbnail-item relative flex flex-col items-center shrink-0 cursor-pointer rounded-[0.3vw] ${isTablet ? 'p-[0.15vw]' : 'p-[0.3vw]'} border-[0.12vw] transition-all gap-[0.1vw]`}
@@ -1249,18 +1255,18 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                                 onPageClick(spread.indices[0]);
                                             }}
                                         >
-                                            <div className={`flex gap-0 ${isTablet ? 'h-[2.5vw]' : 'h-[4vw]'} overflow-hidden rounded-[0.15vw] justify-center shadow-sm`}
-                                                style={{ width: `${doublePageInnerWidth}px`, backgroundColor: 'transparent' }}
+                                            <div className="flex gap-0 overflow-hidden rounded-[0.15vw] justify-center shadow-sm bg-white"
+                                                style={{ width: `${cardInnerWidth}px`, height: `${availableHeightVw}vw` }}
                                             >
                                                 {spread.pages.map((page, pIdx) => {
                                                     return (
-                                                        <div key={`${idx}-${pIdx}`} className="bg-white overflow-hidden relative flex items-center justify-center" style={{ width: `${singlePageWidth}px`, flexShrink: 0 }}>
+                                                        <div key={`${idx}-${pIdx}`} className={`bg-white overflow-hidden relative flex items-center justify-center ${spread.pages.length > 1 ? 'border-r border-gray-200/80 last:border-r-0' : ''}`} style={{ width: `${singlePageWidth}px`, flexShrink: 0 }}>
                                                             <PageThumbnail
                                                                 html={page.html || page.content}
                                                                 index={spread.indices[pIdx]}
                                                                 scale={thumbScale}
-                                                                baseWidth={dimWidth}
-                                                                baseHeight={dimHeight}
+                                                                baseWidth={pageWidth}
+                                                                baseHeight={pageHeight}
                                                             />
                                                         </div>
                                                     );

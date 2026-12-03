@@ -707,10 +707,10 @@ const login = async (req, res) => {
     // Find user
     const user = await User.findOne({ emailId: cleanEmail });
     if (!user) {
-      return res.status(404).json({
+      return res.status(401).json({
         success: false,
-        code: "USER_NOT_FOUND",
-        message: "This account does not exist. Please sign up.",
+        code: "INVALID_CREDENTIALS",
+        message: "Invalid email or password.",
       });
     }
 
@@ -875,7 +875,6 @@ const login = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "Login successful",
-      token,
       user: {
         name: user.name,
         picture: user.picture,
@@ -934,12 +933,12 @@ const googleLogin = async (req, res) => {
       });
     }
 
-    // From the Sign In tab: if account does not exist, do not auto-create, prompt user to sign up
+    // From the Sign In tab: if account does not exist, do not auto-create, return 401
     if (mode === "signin" && !user) {
-      return res.status(404).json({
+      return res.status(401).json({
         success: false,
-        code: "USER_NOT_FOUND",
-        message: "This account does not exist. Please sign up.",
+        code: "INVALID_CREDENTIALS",
+        message: "Authentication failed. Please check your account or sign up.",
       });
     }
 
@@ -1083,7 +1082,6 @@ const googleLogin = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "Google login successful",
-      token,
       user: {
         name: user.name,
         picture: user.picture,
@@ -1859,7 +1857,6 @@ const verifySession = async (req, res) => {
     return res.status(200).json({
       success: true,
       isAuthenticated: true,
-      token: activeToken,
       user: {
         name: user.name,
         picture: user.picture,

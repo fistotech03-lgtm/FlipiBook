@@ -9,6 +9,7 @@ const connectDB = require('./config/db');
 const pdfEditorRoutes = require('./routes/pdfEditorRoutes');
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', true);
 const PORT = process.env.PDF_EDITOR_PORT || process.env.PORT || 5004;
 

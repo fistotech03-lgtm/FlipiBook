@@ -109,7 +109,7 @@ export const LeftActionMenu = ({
           className="flex flex-col items-center justify-center w-full aspect-square p-[0.2vw] rounded-[0.42vw] transition-all cursor-pointer group text-[#9EA1A7] hover:bg-black hover:text-white"
         >
           <TempletsIcon className="w-[1.05vw] h-[1.05vw] transition-colors text-[#9EA1A7] group-hover:text-white" />
-          <span className="text-[0.54vw] leading-none mt-[0.25vw] font-medium tracking-tight transition-colors text-gray-600 group-hover:text-white">Templets</span>
+          <span className="text-[0.54vw] leading-none mt-[0.25vw] font-medium tracking-tight transition-colors text-gray-600 group-hover:text-white">Templates</span>
         </button>
 
         {/* 2. Images */}

@@ -532,7 +532,7 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
   };
 
   const handleSaveVisibility = async () => {
-    if (!isDirty) return;
+    if (!isDirty || isSaving) return;
     setIsSaving(true);
     setSaveErrorMsg('');
     try {

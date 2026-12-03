@@ -1607,33 +1607,35 @@ const ShareModal = ({ isOpen, onClose, flipbookUrl, flipbookThumbnail, currentBo
                                     </div>
                                 </div>
 
-                                {/* Embed Code smoothly expanding */}
-                                <div className={`grid transition-all duration-300 ease-in-out ${showEmbedCode && isBookPublished ? 'grid-rows-[1fr] opacity-100 mt-[1cqw]' : 'grid-rows-[0fr] opacity-0 mt-0'}`}>
-                                    <div className="overflow-hidden flex flex-col gap-[1cqw]">
-                                        <div className="flex items-center gap-[1cqw]">
-                                            <h3 className="text-[1.2cqw] font-bold text-gray-800 whitespace-nowrap">Embed Code</h3>
-                                            <div className="flex-1 h-[1px] bg-gray-100" />
-                                        </div>
-                                        <div className="relative w-full h-[8cqw] bg-white border border-gray-300 rounded-[0.8cqw] shadow-sm overflow-hidden flex shrink-0">
-                                            <textarea
-                                                readOnly
-                                                value={`<iframe src="${publicUrl}" width="100%" height="600" frameborder="0" allowfullscreen></iframe>`}
-                                                className="w-full h-full bg-transparent border-none outline-none text-[1.1cqw] font-medium text-gray-600 resize-none p-[1cqw] pr-[3cqw] custom-scrollbar"
-                                            />
-                                            <button
-                                                onClick={() => {
-                                                    navigator.clipboard.writeText(`<iframe src="${publicUrl}" width="100%" height="600" frameborder="0" allowfullscreen></iframe>`);
-                                                    setEmbedCopied(true);
-                                                    setTimeout(() => setEmbedCopied(false), 2000);
-                                                }}
-                                                className="absolute bottom-[0.5cqw] right-[0.5cqw] p-[0.4cqw] bg-white rounded-[0.4cqw] border border-gray-200 hover:bg-gray-50 transition-colors shadow-sm cursor-pointer"
-                                                title="Copy Embed Code"
-                                            >
-                                                <Icon icon={embedCopied ? "lucide:check" : "lucide:copy"} className={`w-[1.2cqw] h-[1.2cqw] ${embedCopied ? 'text-green-500' : 'text-[#4A3AFF]'}`} />
-                                            </button>
+                                {/* Embed Code smoothly expanding (only rendered when published) */}
+                                {isBookPublished && (
+                                    <div className={`grid transition-all duration-300 ease-in-out ${showEmbedCode ? 'grid-rows-[1fr] opacity-100 mt-[1cqw]' : 'grid-rows-[0fr] opacity-0 mt-0'}`}>
+                                        <div className="overflow-hidden flex flex-col gap-[1cqw]">
+                                            <div className="flex items-center gap-[1cqw]">
+                                                <h3 className="text-[1.2cqw] font-bold text-gray-800 whitespace-nowrap">Embed Code</h3>
+                                                <div className="flex-1 h-[1px] bg-gray-100" />
+                                            </div>
+                                            <div className="relative w-full h-[8cqw] bg-white border border-gray-300 rounded-[0.8cqw] shadow-sm overflow-hidden flex shrink-0">
+                                                <textarea
+                                                    readOnly
+                                                    value={`<iframe src="${publicUrl}" width="100%" height="600" frameborder="0" allowfullscreen></iframe>`}
+                                                    className="w-full h-full bg-transparent border-none outline-none text-[1.1cqw] font-medium text-gray-600 resize-none p-[1cqw] pr-[3cqw] custom-scrollbar"
+                                                />
+                                                <button
+                                                    onClick={() => {
+                                                        navigator.clipboard.writeText(`<iframe src="${publicUrl}" width="100%" height="600" frameborder="0" allowfullscreen></iframe>`);
+                                                        setEmbedCopied(true);
+                                                        setTimeout(() => setEmbedCopied(false), 2000);
+                                                    }}
+                                                    className="absolute bottom-[0.5cqw] right-[0.5cqw] p-[0.4cqw] bg-white rounded-[0.4cqw] border border-gray-200 hover:bg-gray-50 transition-colors shadow-sm cursor-pointer"
+                                                    title="Copy Embed Code"
+                                                >
+                                                    <Icon icon={embedCopied ? "lucide:check" : "lucide:copy"} className={`w-[1.2cqw] h-[1.2cqw] ${embedCopied ? 'text-green-500' : 'text-[#4A3AFF]'}`} />
+                                                </button>
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -1948,33 +1950,35 @@ const ShareModal = ({ isOpen, onClose, flipbookUrl, flipbookThumbnail, currentBo
                                         </div>
                                     </div>
 
-                                    {/* Embed Code smoothly expanding */}
-                                    <div className={`grid transition-all duration-300 ease-in-out ${showEmbedCode && isBookPublished ? 'grid-rows-[1fr] opacity-100 mt-[0.5vw]' : 'grid-rows-[0fr] opacity-0 mt-0'}`}>
-                                        <div className="overflow-hidden flex flex-col gap-[0.6vw]">
-                                            <div className="flex items-center gap-[0.6vw]">
-                                                <h3 className="text-[0.8vw] font-bold text-gray-800 whitespace-nowrap">Embed Code</h3>
-                                                <div className="flex-1 h-[1px] bg-gray-100" />
-                                            </div>
-                                            <div className="relative w-full h-[5.5vw] bg-white border border-gray-300 rounded-[0.4vw] shadow-sm overflow-hidden flex shrink-0">
-                                                <textarea
-                                                    readOnly
-                                                    value={`<iframe src="${publicUrl}" width="100%" height="600" frameborder="0" allowfullscreen></iframe>`}
-                                                    className="w-full h-full bg-transparent border-none outline-none text-[0.75vw] font-medium text-gray-600 resize-none p-[0.6vw] pr-[2.5vw] custom-scrollbar"
-                                                />
-                                                <button
-                                                    onClick={() => {
-                                                        navigator.clipboard.writeText(`<iframe src="${publicUrl}" width="100%" height="600" frameborder="0" allowfullscreen></iframe>`);
-                                                        setEmbedCopied(true);
-                                                        setTimeout(() => setEmbedCopied(false), 2000);
-                                                    }}
-                                                    className="absolute bottom-[0.4vw] right-[0.4vw] p-[0.3vw] bg-white rounded-[0.2vw] border border-gray-200 hover:bg-gray-50 transition-colors shadow-sm cursor-pointer"
-                                                    title="Copy Embed Code"
-                                                >
-                                                    <Icon icon={embedCopied ? "lucide:check" : "lucide:copy"} className={`w-[0.9vw] h-[0.9vw] ${embedCopied ? 'text-green-500' : 'text-[#4A3AFF]'}`} />
-                                                </button>
+                                    {/* Embed Code smoothly expanding (only rendered when published) */}
+                                    {isBookPublished && (
+                                        <div className={`grid transition-all duration-300 ease-in-out ${showEmbedCode ? 'grid-rows-[1fr] opacity-100 mt-[0.5vw]' : 'grid-rows-[0fr] opacity-0 mt-0'}`}>
+                                            <div className="overflow-hidden flex flex-col gap-[0.6vw]">
+                                                <div className="flex items-center gap-[0.6vw]">
+                                                    <h3 className="text-[0.8vw] font-bold text-gray-800 whitespace-nowrap">Embed Code</h3>
+                                                    <div className="flex-1 h-[1px] bg-gray-100" />
+                                                </div>
+                                                <div className="relative w-full h-[5.5vw] bg-white border border-gray-300 rounded-[0.4vw] shadow-sm overflow-hidden flex shrink-0">
+                                                    <textarea
+                                                        readOnly
+                                                        value={`<iframe src="${publicUrl}" width="100%" height="600" frameborder="0" allowfullscreen></iframe>`}
+                                                        className="w-full h-full bg-transparent border-none outline-none text-[0.75vw] font-medium text-gray-600 resize-none p-[0.6vw] pr-[2.5vw] custom-scrollbar"
+                                                    />
+                                                    <button
+                                                        onClick={() => {
+                                                            navigator.clipboard.writeText(`<iframe src="${publicUrl}" width="100%" height="600" frameborder="0" allowfullscreen></iframe>`);
+                                                            setEmbedCopied(true);
+                                                            setTimeout(() => setEmbedCopied(false), 2000);
+                                                        }}
+                                                        className="absolute bottom-[0.4vw] right-[0.4vw] p-[0.3vw] bg-white rounded-[0.2vw] border border-gray-200 hover:bg-gray-50 transition-colors shadow-sm cursor-pointer"
+                                                        title="Copy Embed Code"
+                                                    >
+                                                        <Icon icon={embedCopied ? "lucide:check" : "lucide:copy"} className={`w-[0.9vw] h-[0.9vw] ${embedCopied ? 'text-green-500' : 'text-[#4A3AFF]'}`} />
+                                                    </button>
+                                                </div>
                                             </div>
                                         </div>
-                                    </div>
+                                    )}
                                 </div>
                             </div>
                         </div>

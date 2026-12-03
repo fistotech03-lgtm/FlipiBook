@@ -1,5 +1,6 @@
 const ForumPost = require('../../../../shared/models/ForumPost');
 const { FORUM_MODULES } = require('../constants/forumConstants');
+const { notifyForumReply } = require('../utils/forumNotificationHelper');
 const crypto = require('crypto');
 const nanoid = (n = 8) => crypto.randomBytes(Math.ceil(n/2)).toString('hex').slice(0, n);
 const mongoose = require('mongoose');
@@ -16,6 +17,36 @@ const isUserAdmin = async (email) => {
   } catch (err) {
     console.error('[isUserAdmin Error]:', err);
     return false;
+  }
+};
+
+// Helper to notify admin users (non-blocking) when a post is created or author replies
+const notifyAdminsOnForumActivity = async ({ actorEmail, actorName, postId, postTitle, messagePreview }) => {
+  try {
+    const admins = await User.find({ $or: [{ role: 'admin' }, { isAdmin: true }] })
+      .select('emailId email')
+      .limit(10)
+      .lean();
+    const adminEmails = Array.from(
+      new Set(
+        admins
+          .map((a) => String(a.emailId || a.email || '').trim().toLowerCase())
+          .filter((e) => e && e !== String(actorEmail || '').trim().toLowerCase())
+      )
+    );
+    for (const recipientEmail of adminEmails) {
+      notifyForumReply({
+        recipientEmail,
+        actorEmail,
+        actorName,
+        postId,
+        postTitle,
+        messagePreview,
+        senderRole: 'author'
+      });
+    }
+  } catch (err) {
+    console.warn('[notifyAdminsOnForumActivity Error]:', err.message);
   }
 };
 
@@ -42,6 +73,11 @@ const getForumPosts = async (req, res) => {
       userEmail = ''
     } = req.query;
 
+    const resolvedUserEmail = (userEmail || req.headers['x-user-email'] || '').trim();
+    const cleanEmail = resolvedUserEmail.toLowerCase();
+    const escapeRegex = (val) => val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const emailRegex = cleanEmail ? new RegExp(`^${escapeRegex(cleanEmail)}$`, 'i') : null;
+
     const filter = {};
 
     // Filter by module if area === 'modules' or moduleId specified
@@ -51,8 +87,19 @@ const getForumPosts = async (req, res) => {
 
     // Filter by user's own posts if area === 'my_posts' or status === 'my_posts'
     if (area === 'my_posts' || status === 'my_posts') {
-      if (userEmail) {
-        filter['author.email'] = userEmail;
+      if (emailRegex) {
+        filter['author.email'] = emailRegex;
+      } else {
+        filter._id = null;
+      }
+    }
+
+    // Filter by saved/bookmarked posts if area === 'favourites' or area === 'saved'
+    if (area === 'favourites' || area === 'saved') {
+      if (emailRegex) {
+        filter.savedBy = emailRegex;
+      } else {
+        filter._id = null;
       }
     }
 
@@ -100,10 +147,73 @@ const getForumPosts = async (req, res) => {
       .sort(sortOptions)
       .lean();
 
-    // Module stats for summary cards & badges
-    const totalCount = await ForumPost.countDocuments({});
-    const unansweredCount = await ForumPost.countDocuments({
-      status: { $in: ['awaiting_admin', 'under_review'] }
+    // Module stats for summary cards & sidebar badges
+    const allMeta = await ForumPost.find(
+      {},
+      'moduleId status author.email savedBy messages comments adminReply authorFollowUps'
+    ).lean();
+    const totalCount = allMeta.length;
+    const unansweredCount = allMeta.filter(
+      (p) => p.status === 'awaiting_admin' || p.status === 'under_review'
+    ).length;
+
+    let repliesCount = 0;
+    const contributorEmails = new Set();
+    allMeta.forEach((p) => {
+      if (p.author?.email) {
+        contributorEmails.add(String(p.author.email).trim().toLowerCase());
+      }
+      if (Array.isArray(p.messages) && p.messages.length > 0) {
+        repliesCount += p.messages.length;
+        p.messages.forEach((m) => {
+          if (m.author?.email) contributorEmails.add(String(m.author.email).trim().toLowerCase());
+        });
+      } else {
+        if (p.adminReply && p.adminReply.content) {
+          repliesCount += 1;
+          if (p.adminReply.author?.email) contributorEmails.add(String(p.adminReply.author.email).trim().toLowerCase());
+        }
+        if (Array.isArray(p.comments)) {
+          repliesCount += p.comments.length;
+          p.comments.forEach((c) => {
+            if (c.author?.email) contributorEmails.add(String(c.author.email).trim().toLowerCase());
+          });
+        }
+        if (Array.isArray(p.authorFollowUps)) {
+          p.authorFollowUps.forEach((fu) => {
+            repliesCount += 1;
+            if (fu.author?.email) contributorEmails.add(String(fu.author.email).trim().toLowerCase());
+            if (fu.adminReply && fu.adminReply.content) {
+              repliesCount += 1;
+              if (fu.adminReply.author?.email) contributorEmails.add(String(fu.adminReply.author.email).trim().toLowerCase());
+            }
+          });
+        }
+      }
+    });
+
+    let membersCount = 0;
+    try {
+      membersCount = await User.countDocuments({});
+    } catch (_) {
+      membersCount = contributorEmails.size;
+    }
+
+    const counts = {
+      all: totalCount,
+      myPostsCount: cleanEmail
+        ? allMeta.filter((p) => (p.author?.email || '').trim().toLowerCase() === cleanEmail).length
+        : 0,
+      savedCount: cleanEmail
+        ? allMeta.filter(
+            (p) =>
+              Array.isArray(p.savedBy) &&
+              p.savedBy.some((e) => (e || '').trim().toLowerCase() === cleanEmail)
+          ).length
+        : 0
+    };
+    FORUM_MODULES.forEach((m) => {
+      counts[m.id] = allMeta.filter((p) => p.moduleId === m.id).length;
     });
 
     res.json({
@@ -111,8 +221,13 @@ const getForumPosts = async (req, res) => {
       count: posts.length,
       stats: {
         total: totalCount,
-        unanswered: unansweredCount
+        unanswered: unansweredCount,
+        membersCount,
+        discussionsCount: totalCount,
+        repliesCount,
+        contributorsCount: contributorEmails.size
       },
+      counts,
       posts
     });
   } catch (error) {
@@ -127,11 +242,28 @@ const getForumPosts = async (req, res) => {
 const getPostById = async (req, res) => {
   try {
     const { id } = req.params;
-    const post = await ForumPost.findOneAndUpdate(
-      { id },
-      { $inc: { viewsCount: 1 } },
-      { new: true }
-    );
+    const isPoll = req.query.poll === '1' || req.query.poll === 'true';
+    const viewerEmail = String(req.headers['x-user-email'] || req.query.userEmail || '').trim().toLowerCase();
+
+    let post = null;
+    if (isPoll) {
+      post = await ForumPost.findOne({ id });
+    } else if (viewerEmail) {
+      post = await ForumPost.findOneAndUpdate(
+        { id, viewedBy: { $ne: viewerEmail } },
+        { $inc: { viewsCount: 1 }, $addToSet: { viewedBy: viewerEmail } },
+        { new: true }
+      );
+      if (!post) {
+        post = await ForumPost.findOne({ id });
+      }
+    } else {
+      post = await ForumPost.findOneAndUpdate(
+        { id },
+        { $inc: { viewsCount: 1 } },
+        { new: true }
+      );
+    }
 
     if (!post) {
       return res.status(404).json({ success: false, message: 'Discussion post not found' });
@@ -196,6 +328,14 @@ const createForumPost = async (req, res) => {
 
     const savedPost = await newPost.save();
 
+    notifyAdminsOnForumActivity({
+      actorEmail: authorData.email,
+      actorName: authorData.name,
+      postId: savedPost.id,
+      postTitle: savedPost.title,
+      messagePreview: savedPost.description
+    });
+
     res.status(201).json({
       success: true,
       message: postType === 'suggestion' 
@@ -259,15 +399,23 @@ const toggleSameQuestion = async (req, res) => {
 };
 
 /**
- * 5. Add Community User Comment
+ * 4b. Toggle Save / Bookmark Discussion
  */
-const addUserComment = async (req, res) => {
+const toggleSavePost = async (req, res) => {
   try {
     const { id } = req.params;
-    const { content, author, isAuthorFollowUp = false } = req.body;
+    const rawUserEmail = (
+      req.body.userEmail ||
+      req.body.user?.email ||
+      req.body.user?.emailId ||
+      req.body.email ||
+      (typeof req.body.user === 'string' ? req.body.user : null) ||
+      req.headers['x-user-email']
+    );
 
-    if (!content || !content.trim()) {
-      return res.status(400).json({ success: false, message: 'Comment content cannot be empty' });
+    const cleanEmail = (rawUserEmail || '').trim().toLowerCase();
+    if (!cleanEmail) {
+      return res.status(400).json({ success: false, message: 'User email is required to save discussion' });
     }
 
     const post = await ForumPost.findOne({ id });
@@ -275,35 +423,123 @@ const addUserComment = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Post not found' });
     }
 
-    const authorData = {
-      name: author?.name || 'Community Member',
-      email: author?.email || 'user@example.com',
-      initials: author?.initials || (author?.name ? author.name.slice(0, 2).toUpperCase() : 'U'),
-      avatarColor: author?.avatarColor || '#ec5137',
-      role: author?.role || 'User',
-      isAdmin: Boolean(author?.isAdmin)
-    };
+    const existingSaved = Array.isArray(post.savedBy) ? post.savedBy : [];
+    const hasSaved = existingSaved.some((e) => (e || '').trim().toLowerCase() === cleanEmail);
 
-    const newComment = {
-      id: `c-${nanoid(8)}`,
-      author: authorData,
-      content: content.trim(),
-      createdAt: new Date(),
-      isAuthorFollowUp
-    };
+    if (hasSaved) {
+      post.savedBy = existingSaved.filter((e) => (e || '').trim().toLowerCase() !== cleanEmail);
+    } else {
+      post.savedBy = [...existingSaved, cleanEmail];
+    }
 
-    post.comments.push(newComment);
     await post.save();
+
+    res.json({
+      success: true,
+      saved: !hasSaved,
+      savedBy: post.savedBy,
+      post,
+      message: !hasSaved ? 'Discussion saved!' : 'Removed from saved discussions'
+    });
+  } catch (error) {
+    console.error('[ForumController - toggleSavePost] Error:', error);
+    res.status(500).json({ success: false, message: 'Failed to toggle save', error: error.message });
+  }
+};
+
+/**
+ * 5. Add Community User Comment
+ */
+const addUserComment = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { content, author } = req.body;
+
+    if (!content || !String(content).trim()) {
+      return res.status(400).json({ success: false, message: 'Reply content cannot be empty' });
+    }
+
+    const callerEmail = String(req.user?.emailId || req.user?.email || '').trim().toLowerCase();
+    if (!callerEmail) {
+      return res.status(401).json({ success: false, message: 'Authentication required to reply' });
+    }
+
+    const post = await ForumPost.findOne({ id });
+    if (!post) {
+      return res.status(404).json({ success: false, message: 'Post not found' });
+    }
+
+    if (post.isLocked) {
+      return res.status(403).json({ success: false, message: 'This discussion is locked' });
+    }
+
+    const postAuthorEmail = String(post.author?.email || '').trim().toLowerCase();
+    const isOwner = Boolean(postAuthorEmail && callerEmail === postAuthorEmail);
+    const callerIsAdmin = await isUserAdmin(callerEmail);
+
+    if (!isOwner && !callerIsAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the post author or an admin can reply to this post.'
+      });
+    }
+
+    const senderRole = callerIsAdmin ? 'admin' : 'author';
+    const displayName = author?.name || (callerIsAdmin ? 'Flipibook Support' : post.author?.name) || 'User';
+    const authorData = {
+      name: displayName,
+      email: callerEmail,
+      initials: author?.initials || displayName.slice(0, 2).toUpperCase(),
+      avatarColor: callerIsAdmin ? '#2563eb' : (author?.avatarColor || post.author?.avatarColor || '#ec5137'),
+      role: callerIsAdmin ? 'Official Reply' : 'Author',
+      isAdmin: callerIsAdmin
+    };
+
+    const trimmedContent = String(content).trim();
+    const newMessage = {
+      id: `msg-${nanoid(8)}`,
+      senderRole,
+      author: authorData,
+      content: trimmedContent,
+      createdAt: new Date()
+    };
+
+    post.messages = Array.isArray(post.messages) ? post.messages : [];
+    post.messages.push(newMessage);
+    post.status = callerIsAdmin ? 'answered' : 'awaiting_admin';
+    await post.save();
+
+    if (callerIsAdmin && postAuthorEmail) {
+      notifyForumReply({
+        recipientEmail: postAuthorEmail,
+        actorEmail: callerEmail,
+        actorName: displayName,
+        postId: post.id,
+        postTitle: post.title,
+        messagePreview: trimmedContent,
+        senderRole: 'admin'
+      });
+    } else if (!callerIsAdmin) {
+      notifyAdminsOnForumActivity({
+        actorEmail: callerEmail,
+        actorName: displayName,
+        postId: post.id,
+        postTitle: post.title,
+        messagePreview: trimmedContent
+      });
+    }
 
     res.status(201).json({
       success: true,
-      message: 'Comment added successfully',
-      comment: newComment,
-      comments: post.comments
+      message: 'Reply added successfully',
+      comment: newMessage,
+      messages: post.messages,
+      comments: post.comments,
+      post
     });
   } catch (error) {
     console.error('[ForumController - addUserComment] Error:', error);
-    res.status(500).json({ success: false, message: 'Failed to add comment', error: error.message });
+    res.status(500).json({ success: false, message: 'Failed to add reply', error: error.message });
   }
 };
 
@@ -315,8 +551,13 @@ const addAuthorFollowUp = async (req, res) => {
     const { id } = req.params;
     const { question, author } = req.body;
 
-    if (!question || !question.trim()) {
+    if (!question || !String(question).trim()) {
       return res.status(400).json({ success: false, message: 'Follow-up question cannot be empty' });
+    }
+
+    const callerEmail = String(req.user?.emailId || req.user?.email || '').trim().toLowerCase();
+    if (!callerEmail) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
     }
 
     const post = await ForumPost.findOne({ id });
@@ -324,30 +565,59 @@ const addAuthorFollowUp = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Post not found' });
     }
 
+    if (post.isLocked) {
+      return res.status(403).json({ success: false, message: 'This discussion is locked' });
+    }
+
+    const postAuthorEmail = String(post.author?.email || '').trim().toLowerCase();
+    const isOwner = Boolean(postAuthorEmail && callerEmail === postAuthorEmail);
+    const callerIsAdmin = await isUserAdmin(callerEmail);
+    if (!isOwner && !callerIsAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the post author or an admin can reply to this post.'
+      });
+    }
+
+    const trimmedQuestion = String(question).trim();
+    const displayName = author?.name || post.author?.name || 'Author';
     const authorData = {
-      name: author?.name || post.author?.name || 'Author',
-      email: author?.email || post.author?.email || 'author@flipibook.com',
-      initials: author?.initials || post.author?.initials || 'AU',
+      name: displayName,
+      email: callerEmail,
+      initials: author?.initials || post.author?.initials || displayName.slice(0, 2).toUpperCase(),
       avatarColor: author?.avatarColor || post.author?.avatarColor || '#ec5137',
-      role: author?.role || 'Author'
+      role: callerIsAdmin ? 'Official Reply' : 'Author',
+      isAdmin: callerIsAdmin
     };
 
+    const now = new Date();
     const newFollowUp = {
       id: `fu-${nanoid(8)}`,
       author: authorData,
-      question: question.trim(),
-      createdAt: new Date(),
+      question: trimmedQuestion,
+      createdAt: now,
       adminReply: null
     };
 
     post.authorFollowUps.push(newFollowUp);
+    post.messages = Array.isArray(post.messages) ? post.messages : [];
+    post.messages.push({
+      id: newFollowUp.id,
+      senderRole: callerIsAdmin ? 'admin' : 'author',
+      author: authorData,
+      content: trimmedQuestion,
+      createdAt: now
+    });
+    post.status = callerIsAdmin ? 'answered' : 'awaiting_admin';
     await post.save();
 
     res.status(201).json({
       success: true,
       message: 'Follow-up question submitted',
       followUp: newFollowUp,
-      authorFollowUps: post.authorFollowUps
+      authorFollowUps: post.authorFollowUps,
+      messages: post.messages,
+      post
     });
   } catch (error) {
     console.error('[ForumController - addAuthorFollowUp] Error:', error);
@@ -655,6 +925,7 @@ module.exports = {
   getPostById,
   createForumPost,
   toggleSameQuestion,
+  toggleSavePost,
   addUserComment,
   addAuthorFollowUp,
   addAdminReply,

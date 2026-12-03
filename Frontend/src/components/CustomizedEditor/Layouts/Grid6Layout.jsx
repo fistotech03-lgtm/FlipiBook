@@ -53,6 +53,7 @@ const Grid6Layout = ({
     showSoundPopup,
     setShowSoundPopupMemo,
     showTOC,
+    showThumbnailBar,
     isTablet,
     isFullscreen: isFullscreenProp
 }) => {
@@ -243,7 +244,8 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
         return `rgba(var(--${tokenId}-rgb, ${defaultRgb}), ${effectiveAlpha})`;
     };
 
-    const [showThumbnails, setShowThumbnails] = useState(false);
+    const showThumbnails = !!showThumbnailBar;
+    const setShowThumbnails = (val) => setShowThumbnailBarMemo?.(val);
     const [showLocalProfile, setShowLocalProfile] = useState(false);
     const [showBookmarks, setShowBookmarks] = useState(false);
     const [editingBookmarkId, setEditingBookmarkId] = useState(null);
@@ -520,7 +522,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
             <div className="flex flex-1 relative min-h-0">
                 {/* TOC Panel */}
                 <AnimatePresence>
-                    {showTOC && (
+                    {showTOC && !showSoundPopup && !showThumbnails && !showGalleryPopup && !showSharePopup && !showExportPopup && (
                         <motion.div
                             className={`absolute ${isTablet ? 'left-[4.5vw] top-[5vh] w-[16vw]' : 'left-[7.2vw] top-[6vh] w-[18vw]'} bottom-0 rounded-t-[1.5vw] z-[60] flex flex-col shadow-[-10px_0px_40px_rgba(0,0,0,0.15)] overflow-hidden border-t-[0.1vw] border-l-[0.1vw] border-r-[0.1vw] backdrop-blur-md`}
                             style={{
@@ -530,7 +532,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                             onClick={(e) => e.stopPropagation()}
                             initial={{ y: '100%', opacity: 0 }}
                             animate={{ y: 0, opacity: 1 }}
-                            exit={{ y: '100%', opacity: 0 }}
+                            exit={{ y: '100%', opacity: 0, transition: { duration: 0.15, ease: 'easeIn' } }}
                             transition={{ duration: 0.55, ease: [0.32, 0.72, 0, 1] }}
                         >
                             <div className={`${isTablet ? 'h-[7vh]' : 'h-[8vh]'} flex items-center justify-between px-[1.5vw] border-b shrink-0`} style={{ borderColor: getLayoutColorAlpha('toc-text', '85, 85, 85', 0.2) }}> {/* 20% opacity underline */}
@@ -658,7 +660,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
 
                 {/* Thumbnails Panel */}
                 <AnimatePresence>
-                    {(settings?.navigation?.pageThumbnails ?? true) && showThumbnails && (
+                    {(settings?.navigation?.pageThumbnails ?? true) && showThumbnails && !showTOC && !showSoundPopup && !showGalleryPopup && !showSharePopup && !showExportPopup && (
                         <motion.div
                             className={`absolute ${isTablet ? 'left-[4.5vw] top-[5vh] w-[17vw]' : 'left-[7.2vw] top-[6vh] w-[19vw]'} bottom-0 rounded-t-[1.5vw] z-[60] flex flex-col shadow-[-10px_0px_40px_rgba(0,0,0,0.15)] overflow-hidden border-t-[0.1vw] border-l-[0.1vw] border-r-[0.1vw] backdrop-blur-md`}
                             style={{
@@ -668,7 +670,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                             onClick={(e) => e.stopPropagation()}
                             initial={{ y: '100%', opacity: 0 }}
                             animate={{ y: 0, opacity: 1 }}
-                            exit={{ y: '100%', opacity: 0 }}
+                            exit={{ y: '100%', opacity: 0, transition: { duration: 0.15, ease: 'easeIn' } }}
                             transition={{ duration: 0.55, ease: [0.32, 0.72, 0, 1] }}
                         >
                             <div className={`${isTablet ? 'h-[6vh]' : 'h-[6.5vh]'} flex items-center justify-between px-[1.5vw] border-b-[0.1vw] shrink-0`} style={{ borderColor: getLayoutColorAlpha('toc-text', '85, 85, 85', 0.2) }}>
@@ -679,32 +681,33 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                             </div>
                             <div className="flex-1 overflow-y-auto px-[1.2vw] py-[1.5vh] custom-scrollbar">
                                 {(() => {
-                                    const pageW = dimWidth || 400;
-                                    const pageH = dimHeight || 566;
+                                    const pageW = initialWidth || 400;
+                                    const pageH = initialHeight || 566;
                                     const pageAspectRatio = pageW / pageH;
                                     const isLandscape = pageAspectRatio > 1;
+                                    const vw = typeof window !== 'undefined' ? window.innerWidth / 100 : 19.2;
 
                                     if (isLandscape) {
+                                        const availableWidthPx = (isTablet ? 14 : 16) * vw;
+                                        const thumbScale = (availableWidthPx / 2) / pageW;
                                         return (
-                                            <div className="flex flex-col gap-[0.8vw]">
+                                            <div className="flex flex-col gap-[0.8vw] items-center">
                                                 {spreads.map((spread, idx) => {
                                                     const isSelected = spread.indices.includes(currentPage);
-                                                    const vw = typeof window !== 'undefined' ? window.innerWidth / 100 : 19.2;
-                                                    const availableWidthPx = 16 * vw; // Full width of thumbnail panel
-                                                    const thumbScale = (availableWidthPx / 2) / pageW;
+                                                    const isSingle = spread.pages.length === 1;
                                                     return (
                                                         <div
                                                             key={`s-${idx}`}
-                                                            className={`w-full bg-white rounded-[0.6vw] flex flex-col cursor-pointer transition-all p-[0.3vw] shadow-[0_0.2vw_0.6vw_rgba(0,0,0,0.08)] hover:shadow-[0_0.4vw_1vw_rgba(0,0,0,0.15)] ${isSelected ? 'ring-[0.15vw] ring-white' : 'ring-[0.1vw] ring-transparent'}`}
+                                                            className={`${isSingle ? 'w-1/2' : 'w-full'} bg-white rounded-[0.6vw] flex flex-col cursor-pointer transition-all p-[0.3vw] shadow-[0_0.2vw_0.6vw_rgba(0,0,0,0.08)] hover:shadow-[0_0.4vw_1vw_rgba(0,0,0,0.15)] ${isSelected ? 'ring-[0.15vw] ring-white' : 'ring-[0.1vw] ring-transparent'}`}
                                                             onClick={() => { onPageClick(spread.indices[0]); setShowThumbnails(false); }}
                                                         >
                                                             <div
-                                                                className="rounded-[0.4vw] overflow-hidden bg-gray-50/50 mb-[0.2vw] ring-1 ring-gray-100/50"
-                                                                style={{ aspectRatio: `${pageAspectRatio * 2} / 1` }}
+                                                                className="rounded-[0.4vw] overflow-hidden bg-white mb-[0.2vw] ring-1 ring-gray-100/50"
+                                                                style={{ aspectRatio: `${pageAspectRatio * spread.pages.length} / 1` }}
                                                             >
                                                                 <div className="flex gap-0 w-full h-full justify-center">
                                                                     {spread.pages.map((page, pIdx) => (
-                                                                        <div key={pIdx} className="flex-1 max-w-[50%] flex min-w-0">
+                                                                        <div key={pIdx} className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%] border-r border-gray-200/80 last:border-r-0' : 'max-w-full'} flex min-w-0`}>
                                                                             <PageThumbnail html={page.html || page.content} index={spread.indices[pIdx]} scale={thumbScale} baseWidth={pageW} baseHeight={pageH} />
                                                                         </div>
                                                                     ))}
@@ -725,25 +728,25 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                     return (
                                         <div className="flex gap-[0.8vw]">
                                             {/* Left Column */}
-                                            <div className="flex-1 flex flex-col gap-[0.8vw] min-w-0">
+                                            <div className="flex-1 flex flex-col gap-[0.8vw] min-w-0 items-center">
                                                 {spreads.filter((_, i) => i % 2 === 0).map((spread, idx) => {
                                                     const isSelected = spread.indices.includes(currentPage);
-                                                    const vw = typeof window !== 'undefined' ? window.innerWidth / 100 : 19.2;
-                                                    const availableWidthPx = 10 * vw; // Approximate width of one column content
+                                                    const isSingle = spread.pages.length === 1;
+                                                    const availableWidthPx = (isTablet ? 6.6 : 7.6) * vw;
                                                     const thumbScale = (availableWidthPx / 2) / pageW;
                                                     return (
                                                         <div
                                                             key={`l-${idx}`}
-                                                            className={`w-full bg-white rounded-[0.6vw] flex flex-col cursor-pointer transition-all p-[0.3vw] shadow-[0_0.2vw_0.6vw_rgba(0,0,0,0.08)] hover:shadow-[0_0.4vw_1vw_rgba(0,0,0,0.15)] ${isSelected ? 'ring-[0.15vw] ring-white' : 'ring-[0.1vw] ring-transparent'}`}
+                                                            className={`${isSingle ? 'w-1/2' : 'w-full'} bg-white rounded-[0.6vw] flex flex-col cursor-pointer transition-all p-[0.3vw] shadow-[0_0.2vw_0.6vw_rgba(0,0,0,0.08)] hover:shadow-[0_0.4vw_1vw_rgba(0,0,0,0.15)] ${isSelected ? 'ring-[0.15vw] ring-white' : 'ring-[0.1vw] ring-transparent'}`}
                                                             onClick={() => { onPageClick(spread.indices[0]); setShowThumbnails(false); }}
                                                         >
                                                             <div
-                                                                className="rounded-[0.4vw] overflow-hidden bg-gray-50/50 mb-[0.2vw] ring-1 ring-gray-100/50"
-                                                                style={{ aspectRatio: `${pageAspectRatio * 2} / 1` }}
+                                                                className="rounded-[0.4vw] overflow-hidden bg-white mb-[0.2vw] ring-1 ring-gray-100/50"
+                                                                style={{ aspectRatio: `${pageAspectRatio * spread.pages.length} / 1` }}
                                                             >
                                                                 <div className="flex gap-0 w-full h-full justify-center">
                                                                     {spread.pages.map((page, pIdx) => (
-                                                                        <div key={pIdx} className="flex-1 max-w-[50%] flex min-w-0">
+                                                                        <div key={pIdx} className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%] border-r border-gray-200/80 last:border-r-0' : 'max-w-full'} flex min-w-0`}>
                                                                             <PageThumbnail html={page.html || page.content} index={spread.indices[pIdx]} scale={thumbScale} baseWidth={pageW} baseHeight={pageH} />
                                                                         </div>
                                                                     ))}
@@ -759,25 +762,25 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                                 })}
                                             </div>
                                             {/* Right Column */}
-                                            <div className="flex-1 flex flex-col gap-[0.8vw] min-w-0 pt-[3.5vh]">
+                                            <div className="flex-1 flex flex-col gap-[0.8vw] min-w-0 pt-[3.5vh] items-center">
                                                 {spreads.filter((_, i) => i % 2 !== 0).map((spread, idx) => {
                                                     const isSelected = spread.indices.includes(currentPage);
-                                                    const vw = typeof window !== 'undefined' ? window.innerWidth / 100 : 19.2;
-                                                    const availableWidthPx = 10 * vw; // Approximate width of one column content
+                                                    const isSingle = spread.pages.length === 1;
+                                                    const availableWidthPx = (isTablet ? 6.6 : 7.6) * vw;
                                                     const thumbScale = (availableWidthPx / 2) / pageW;
                                                     return (
                                                         <div
                                                             key={`r-${idx}`}
-                                                            className={`w-full bg-white rounded-[0.6vw] flex flex-col cursor-pointer transition-all p-[0.3vw] shadow-[0_0.2vw_0.6vw_rgba(0,0,0,0.08)] hover:shadow-[0_0.4vw_1vw_rgba(0,0,0,0.15)] ${isSelected ? 'ring-[0.15vw] ring-white' : 'ring-[0.1vw] ring-transparent'}`}
+                                                            className={`${isSingle ? 'w-1/2' : 'w-full'} bg-white rounded-[0.6vw] flex flex-col cursor-pointer transition-all p-[0.3vw] shadow-[0_0.2vw_0.6vw_rgba(0,0,0,0.08)] hover:shadow-[0_0.4vw_1vw_rgba(0,0,0,0.15)] ${isSelected ? 'ring-[0.15vw] ring-white' : 'ring-[0.1vw] ring-transparent'}`}
                                                             onClick={() => { onPageClick(spread.indices[0]); setShowThumbnails(false); }}
                                                         >
                                                             <div
-                                                                className="rounded-[0.4vw] overflow-hidden bg-gray-50/50 mb-[0.2vw] ring-1 ring-gray-100/50"
-                                                                style={{ aspectRatio: `${pageAspectRatio * 2} / 1` }}
+                                                                className="rounded-[0.4vw] overflow-hidden bg-white mb-[0.2vw] ring-1 ring-gray-100/50"
+                                                                style={{ aspectRatio: `${pageAspectRatio * spread.pages.length} / 1` }}
                                                             >
                                                                 <div className="flex gap-0 w-full h-full justify-center">
                                                                     {spread.pages.map((page, pIdx) => (
-                                                                        <div key={pIdx} className="flex-1 max-w-[50%] flex min-w-0">
+                                                                        <div key={pIdx} className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%] border-r border-gray-200/80 last:border-r-0' : 'max-w-full'} flex min-w-0`}>
                                                                             <PageThumbnail html={page.html || page.content} index={spread.indices[pIdx]} scale={thumbScale} baseWidth={pageW} baseHeight={pageH} />
                                                                         </div>
                                                                     ))}
@@ -1142,7 +1145,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
 
                     {(settings?.shareExport?.share ?? true) && (
                         <button
-                            onClick={handleShare}
+                            onClick={() => { closeAll(); handleShare?.(); }}
                             className="group relative flex flex-col items-center gap-[0.2vh] transition-all opacity-90 hover:opacity-100"
                             style={{
                                 color: getLayoutColor('toolbar-text-main', '#FFFFFF'),
@@ -1172,7 +1175,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                     )}
                     {(settings?.shareExport?.download ?? true) && (
                         <button
-                            onClick={handleDownload}
+                            onClick={() => { closeAll(); handleDownload?.(); }}
                             className="group relative flex flex-col items-center gap-[0.2vh] transition-all opacity-90 hover:opacity-100"
                             style={{
                                 color: getLayoutColor('toolbar-text-main', '#FFFFFF'),
@@ -1201,7 +1204,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                         </button>
                     )}
                     {(settings?.viewing?.fullScreen ?? true) && <button
-                        onClick={handleFullScreen}
+                        onClick={() => { closeAll(); handleFullScreen?.(); }}
                         className="group relative flex flex-col items-center gap-[0.2vh] transition-all border-t pt-[1vh] mt-[0.5vh] w-full justify-center hover:opacity-100"
                         style={{
                             color: getLayoutColor('toolbar-text-main', '#FFFFFF'),

@@ -1,21 +1,21 @@
 // Backend/services/user-service/src/routes/profileRoutes.js
 const express = require('express');
 const multer = require('multer');
-const { optionalAuth } = require('../middlewares/authMiddleware');
+const { authenticateUser, optionalAuth } = require('../middlewares/authMiddleware');
 const profileController = require('../controllers/profileController');
 
 const router = express.Router();
-
-// Attach user if JWT or session is present
-router.use(optionalAuth);
 
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 50 * 1024 * 1024 } // 50MB
 });
 
-// GET profile
-router.get('/', profileController.getProfile);
+// GET profile (public creator profile view)
+router.get('/', optionalAuth, profileController.getProfile);
+
+// All mutating profile & follow routes require authentication
+router.use(authenticateUser);
 
 // POST save full profile (both /save and /)
 router.post('/save', profileController.saveProfile);

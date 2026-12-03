@@ -342,3 +342,57 @@ exports.createLeadSubmittedNotification = async (req, res) => {
     return res.status(500).json({ success: false, message: 'Failed to create lead notification' });
   }
 };
+
+/**
+ * POST /api/notifications/internal/forum-reply
+ * Triggered when an Admin or Post Author replies on a Forum discussion.
+ */
+exports.createForumReplyNotification = async (req, res) => {
+  try {
+    const {
+      recipientEmail,
+      actorEmail,
+      actorName,
+      postId,
+      postTitle,
+      messagePreview,
+      senderRole
+    } = req.body || {};
+
+    const normalizedRecipient = String(recipientEmail || '').trim().toLowerCase();
+    const normalizedActor = String(actorEmail || '').trim().toLowerCase();
+    if (!normalizedRecipient) {
+      return res.status(400).json({ success: false, message: 'Missing recipientEmail' });
+    }
+    if (normalizedRecipient === normalizedActor) {
+      return res.status(200).json({ success: true, skipped: true });
+    }
+
+    const displayName = String(actorName || '').trim() || (senderRole === 'admin' ? 'FlipiBook Support' : 'Post Author');
+    const cleanTitle = String(postTitle || 'your forum post').trim();
+    const preview = String(messagePreview || '').trim().slice(0, 140);
+
+    const created = await Notification.create({
+      recipientEmail: normalizedRecipient,
+      actorEmail: normalizedActor,
+      actorName: displayName,
+      actorPicture: null,
+      type: 'forum_reply',
+      title: senderRole === 'admin'
+        ? `${displayName} replied to "${cleanTitle}"`
+        : `${displayName} followed up on "${cleanTitle}"`,
+      detail: preview || 'View the latest reply in the forum thread',
+      bookId: String(postId || ''),
+      bookTitle: cleanTitle,
+      bookUrl: `/forum?post=${encodeURIComponent(String(postId || ''))}`,
+      isRead: false
+    });
+
+    emitToUser(normalizedRecipient, 'notification:new', created);
+
+    return res.status(200).json({ success: true, notification: created });
+  } catch (error) {
+    console.error('[Notification Controller] createForumReplyNotification error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to create forum reply notification' });
+  }
+};

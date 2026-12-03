@@ -81,13 +81,6 @@ export default function Signin({ onSwitchToSignup, onSwitchToForgotPassword }) {
           }
           const errorMsg = getErrorMessage(err, "Google Authentication failed. Please try again.");
           toast.error(errorMsg);
-
-          // If account doesn't exist, auto-switch to Sign up tab
-          if (err.response?.data?.code === 'USER_NOT_FOUND' && onSwitchToSignup) {
-            setTimeout(() => {
-              onSwitchToSignup();
-            }, 800);
-          }
         } finally {
           setIsGoogleLoading(false);
         }

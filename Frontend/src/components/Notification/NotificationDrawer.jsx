@@ -131,6 +131,14 @@ export default function NotificationDrawer({
 
   const triggerNotificationAlert = useCallback((mapped) => {
     if (!mapped || !mapped.id || playedIdsRef.current.has(mapped.id)) return;
+    if (
+      mapped.type === 'forum_reply' &&
+      mapped.bookId &&
+      typeof window !== 'undefined' &&
+      window.__ACTIVE_FORUM_POST_ID__ === mapped.bookId
+    ) {
+      return;
+    }
     playedIdsRef.current.add(mapped.id);
 
     try {
@@ -620,7 +628,7 @@ export default function NotificationDrawer({
                 Notifications
               </h2>
               <p className="text-[clamp(11px,0.78vw,13px)] text-gray-400 font-normal mt-[0.3vh]">
-                Stay update with your activity
+                Stay updated with your activity
               </p>
             </div>
             <button

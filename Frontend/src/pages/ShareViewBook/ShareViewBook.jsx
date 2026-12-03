@@ -1044,7 +1044,7 @@ const ShareViewBook = () => {
                             <span className="text-[0.75vw] font-semibold uppercase tracking-widest text-slate-300">Navigation Error</span>
                         </div>
                         <p className="text-[0.75vw] text-slate-400">
-                            Â© 2026 Fisto IDC. All rights reserved.
+                            &copy; {new Date().getFullYear()} Fisto IDC. All rights reserved.
                         </p>
                     </div>
                 </div>

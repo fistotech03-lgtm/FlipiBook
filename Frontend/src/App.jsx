@@ -15,6 +15,7 @@ import { AuthModal } from "./components/Login";
 import ProtectedRoute from "./components/ProtectedRoute";
 import MainLayout from "./Layouts/MainLayout";
 import LaunchLockGate from "./features/comingSoon/LaunchLockGate";
+import SubscriptionStatusGate from "./components/common/SubscriptionStatusGate";
 import ScrollToTop from "./components/ScrollToTop";
 import SEOManager from "./components/common/SEOManager";
 import { DocumentUploadProvider } from "./context/DocumentUploadContext";
@@ -50,6 +51,7 @@ const Help = lazy(() => import("./pages/Help"));
 const Converter = lazy(() => import("./pages/Converter"));
 const Pricing = lazy(() => import("./pages/Pricing"));
 const ComingSoon = lazy(() => import("./pages/ComingSoon"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
 const Forum = lazy(() => import("./pages/Forum"));
 const Overview = lazy(() => import("./pages/Overview"));
@@ -111,6 +113,7 @@ export default function App() {
                 <SEOManager />
                 <ScrollToTop />
                 <AuthModal />
+                <SubscriptionStatusGate />
                 <LaunchLockGate>
                 <Routes>
               {/* Direct visits to auth URLs automatically open the Auth Modal over home */}
@@ -555,9 +558,11 @@ export default function App() {
                 <Route
                   path="/settings"
                   element={
-                    <Suspense fallback={null}>
-                      <SettingsLayout />
-                    </Suspense>
+                    <ProtectedRoute>
+                      <Suspense fallback={null}>
+                        <SettingsLayout />
+                      </Suspense>
+                    </ProtectedRoute>
                   }
                 >
                   <Route index element={<SettingsIndexRedirect />} />
@@ -746,8 +751,15 @@ export default function App() {
               />
 
 
-              {/* Catch-all fallback */}
-              <Route path="*" element={<Navigate to="/" replace />} />
+              {/* Catch-all 404 */}
+              <Route
+                path="*"
+                element={
+                  <Suspense fallback={null}>
+                    <NotFound />
+                  </Suspense>
+                }
+              />
             </Routes>
                 </LaunchLockGate>
                 </TranslationProvider>

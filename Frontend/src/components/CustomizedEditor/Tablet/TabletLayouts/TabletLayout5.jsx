@@ -5,60 +5,8 @@ import TabletTableOfContentsPopup from './TabletTableOfContentsPopup';
 import TabletProfilePopup from './TabletProfilePopup';
 import ShareModal from '../../../ShareModal';
 import BrandLogo from '../../common/BrandLogo';
-
-const PageThumbnail = React.memo(({ html, index, scale = 0.15 }) => {
-    const cleanHtml = (html || '')
-        .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-        .replace(/<video\b[^<]*(?:(?!<\/video>)<[^<]*)*<\/video>/gi, '<div style="width:100%;height:100%;background:#f3f4f6;display:flex;align-items:center;justify-content:center;font-size:20px;color:#9ca3af">Video</div>')
-        .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '<div style="width:100%;height:100%;background:#f3f4f6;display:flex;align-items:center;justify-content:center;font-size:20px;color:#9ca3af">Frame</div>')
-        .replace(/<img\b([^>]*src=['"]https:\/\/codia-f2c\.s3\.us-west-1\.amazonaws\.com\/[^'"]*['"])([^>]*)>/gi, '<img $1 crossOrigin="anonymous" $2>');
-
-    const srcDoc = `
-        <!DOCTYPE html>
-        <html>
-            <head>
-                <meta charset="UTF-8">
-                <style>
-                    body { 
-                        margin: 0; 
-                        padding: 0; 
-                        overflow: hidden; 
-                        background: white; 
-                        width: 400px; 
-                        height: 566px; 
-                        position: relative;
-                    }
-                    * { box-sizing: border-box; }
-                    ::-webkit-scrollbar { width: 0px; background: transparent; }
-                    img { max-width: 100%; height: auto; display: block; }
-                </style>
-            </head>
-            <body>
-                 <div style="width: 400px; height: 566px; overflow: hidden; position: relative; background: white;">
-                    ${cleanHtml}
-                </div>
-            </body>
-        </html>
-    `;
-
-    return (
-        <div className="w-full h-full relative overflow-hidden bg-white flex items-center justify-center">
-            <iframe
-                className="border-none pointer-events-none"
-                srcDoc={srcDoc}
-                title={`Thumb ${index}`}
-                loading="lazy"
-                style={{
-                    width: '400px',
-                    height: '566px',
-                    transform: `scale(${scale})`,
-                    transformOrigin: 'center center',
-                    backgroundColor: 'white'
-                }}
-            />
-        </div>
-    );
-});
+import PageThumbnail from '../../common/PageThumbnail';
+import useTabletThumbnailSize from './useTabletThumbnailSize';
 
 const hexToRgb = (hex) => {
     if (!hex || typeof hex !== 'string' || !hex.startsWith('#')) return '255, 255, 255';
@@ -137,6 +85,7 @@ const TabletLayout5 = ({
     activeLayout
 }) => {
     const textFont = settings?.navigation?.addTextToIconsSettings?.font || settings?.addTextToIconsSettings?.font || settings?.toolbar?.textProperties?.font || 'Arial';
+    const { containerRef: tabletContainerRef, pageWidth, pageHeight, getSpreadMetrics } = useTabletThumbnailSize(children);
     const [localSearchQuery, setLocalSearchQuery] = useState(searchQuery || '');
     const [isShareOpen, setIsShareOpen] = useState(false);
     const [recommendations, setRecommendations] = useState([]);
@@ -230,7 +179,7 @@ const TabletLayout5 = ({
     const iconColor = currentPage === 0 ? getLayoutColor('toolbar-bg', '#555555') : getLayoutColor('toolbar-text-main', '#FFFFFF');
 
     return (
-        <div className="flex flex-col w-full h-full min-h-0 overflow-hidden font-sans relative" style={{ ...backgroundStyle, backgroundColor: 'transparent', containerType: 'size' }}>
+        <div ref={tabletContainerRef} className="flex flex-col w-full h-full min-h-0 overflow-hidden font-sans relative" style={{ ...backgroundStyle, backgroundColor: 'transparent', containerType: 'size' }}>
 
             {/* Click-away Overlay for Search Suggestions */}
             {showSuggestions && recommendations.length > 0 && (
@@ -606,16 +555,21 @@ const TabletLayout5 = ({
                             <div
                                 ref={scrollRef}
                                 onScroll={checkScroll}
-                                className="shrink flex overflow-x-hidden no-scrollbar scroll-smooth items-center h-[8cqw] max-w-[60cqw] gap-[1cqw] px-[0.5cqw] py-[0.5cqw]"
+                                className="shrink flex overflow-x-hidden no-scrollbar scroll-smooth items-center max-w-[60cqw] gap-[1cqw] px-[0.5cqw] py-[0.8cqw]"
                             >
                                 {spreads.map((spread, idx) => {
                                     const isSelected = spread.indices.includes(currentPage);
+                                    const { heightCqw, totalWidthCqw, scale } = getSpreadMetrics({
+                                        baseHeightCqw: 6.0,
+                                        maxSpreadWidthCqw: 18,
+                                        pagesInSpread: spread.pages.length
+                                    });
 
                                     return (
                                         <div
                                             key={idx}
                                             className="thumbnail-item relative flex flex-col items-center shrink-0 cursor-pointer transition-all duration-300 group"
-                                            style={{ width: '9cqw' }}
+                                            style={{ width: `${totalWidthCqw}cqw` }}
                                             onClick={() => {
                                                 if (bookRef?.current?.pageFlip) {
                                                     bookRef.current.pageFlip().turnToPage(spread.indices[0]);
@@ -627,19 +581,22 @@ const TabletLayout5 = ({
                                         >
                                             {/* Thumbnail Container with Theme-based Border */}
                                             <div
-                                                className="w-full h-[6cqw] bg-white border-[1.2px] transition-all rounded-[0.2cqw] overflow-hidden relative"
+                                                className="w-full bg-white border-[1.2px] transition-all rounded-[0.2cqw] overflow-hidden relative"
                                                 style={{
+                                                    height: `${heightCqw}cqw`,
                                                     borderColor: getLayoutColor('dropdown-text', '#555555')
                                                 }}
                                             >
                                                 <div className="flex w-full h-full gap-0 bg-white justify-center relative">
                                                     {spread.pages.map((page, pIdx) => {
                                                         return (
-                                                            <div key={`${idx}-${pIdx}`} className="flex-1 max-w-[50%] bg-white overflow-hidden relative flex items-center justify-center border-r border-black/10 last:border-r-0">
+                                                            <div key={`${idx}-${pIdx}`} className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%] border-r border-black/10 last:border-r-0' : 'max-w-full'} bg-white overflow-hidden relative flex items-center justify-center`}>
                                                                 <PageThumbnail
                                                                     html={page.html || page.content}
                                                                     index={spread.indices[pIdx]}
-                                                                    scale={0.08}
+                                                                    scale={scale}
+                                                                    baseWidth={pageWidth}
+                                                                    baseHeight={pageHeight}
                                                                 />
                                                                 {/* Simple Page Fold/Curl Effect for Visual Match */}
                                                                 {pIdx === 1 && (

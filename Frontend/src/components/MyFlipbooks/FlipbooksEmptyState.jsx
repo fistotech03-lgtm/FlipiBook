@@ -1,10 +1,30 @@
 import React from 'react';
-import { Plus, Trash2, Heart, Folder } from 'lucide-react';
+import { Plus, Trash2, Heart, Folder, Search } from 'lucide-react';
 
-export default function FlipbooksEmptyState({ activeFolder, setIsCreateModalOpen }) {
+export default function FlipbooksEmptyState({ activeFolder, setIsCreateModalOpen, searchQuery = '', onClearSearch }) {
+    const trimmedQuery = searchQuery.trim();
     return (
         <div className="flex-1 flex flex-col items-center justify-center text-center z-10 py-[5vw]">
-            {activeFolder === 'Recent Book' || activeFolder === 'Recent' ? (
+            {trimmedQuery ? (
+                <>
+                    <div className="w-[4vw] h-[4vw] rounded-full bg-gray-100 flex items-center justify-center mb-[1vw] border border-gray-200">
+                        <Search size="1.8vw" className="text-gray-400" />
+                    </div>
+                    <h3 className="text-[1.25vw] font-medium text-gray-800 mb-[0.25vw]">No matching flipbooks</h3>
+                    <p className="text-gray-400 text-[0.875vw] mb-[1vw]">
+                        No flipbooks match &ldquo;{trimmedQuery}&rdquo; in {activeFolder}
+                    </p>
+                    {onClearSearch && (
+                        <button
+                            type="button"
+                            onClick={onClearSearch}
+                            className="px-[1vw] py-[0.45vw] rounded-[0.5vw] text-[0.8vw] font-medium bg-[#ea543a]/10 text-[#ea543a] hover:bg-[#ea543a]/20 transition-colors cursor-pointer"
+                        >
+                            Clear Search
+                        </button>
+                    )}
+                </>
+            ) : activeFolder === 'Recent Book' || activeFolder === 'Recent' ? (
                 <>
                     <div
                         onClick={() => setIsCreateModalOpen(true)}

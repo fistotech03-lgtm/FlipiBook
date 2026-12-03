@@ -32,6 +32,9 @@ export default function UserDetailPage() {
   const [profileData, setProfileData] = useState(null);
   const [flipbooks, setFlipbooks] = useState([]);
   const [loginLogs, setLoginLogs] = useState([]);
+  const [subscriptionData, setSubscriptionData] = useState(null);
+  const [transactionsData, setTransactionsData] = useState([]);
+  const [subscriptionEvents, setSubscriptionEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -52,45 +55,48 @@ export default function UserDetailPage() {
     }
   };
 
-  useEffect(() => {
-    const fetchUser = async () => {
-      try {
-        setLoading(true);
-        // Try fetching user details by ID
-        const res = await getUserDetails(id);
-        if (res?.user) {
-          setUserData(res.user);
-          setProfileData(res.profile || null);
-          setFlipbooks(res.flipbooks || []);
-          setLoginLogs(res.loginLogs || []);
-        } else {
-          // If not found by mongo ID, query user list by string ID
-          const listRes = await getUsers({ search: id });
-          if (listRes?.users?.length > 0) {
-            const found = listRes.users[0];
-            setUserData(found);
-            setProfileData(found.profile || null);
-          }
+  const fetchUser = async () => {
+    try {
+      setLoading(true);
+      // Try fetching user details by ID
+      const res = await getUserDetails(id);
+      if (res?.user) {
+        setUserData(res.user);
+        setProfileData(res.profile || null);
+        setFlipbooks(res.flipbooks || []);
+        setLoginLogs(res.loginLogs || []);
+        setSubscriptionData(res.subscription || null);
+        setTransactionsData(res.transactions || []);
+        setSubscriptionEvents(res.subscriptionEvents || []);
+      } else {
+        // If not found by mongo ID, query user list by string ID
+        const listRes = await getUsers({ search: id });
+        if (listRes?.users?.length > 0) {
+          const found = listRes.users[0];
+          setUserData(found);
+          setProfileData(found.profile || null);
         }
-      } catch (err) {
-        // Fallback: search by query
-        try {
-          const listRes = await getUsers({ search: id });
-          if (listRes?.users?.length > 0) {
-            const found = listRes.users[0];
-            setUserData(found);
-            setProfileData(found.profile || null);
-          } else {
-            showToast(err.message || 'Failed to load user', 'error');
-          }
-        } catch (_) {
-          showToast('Failed to load user details', 'error');
-        }
-      } finally {
-        setLoading(false);
       }
-    };
+    } catch (err) {
+      // Fallback: search by query
+      try {
+        const listRes = await getUsers({ search: id });
+        if (listRes?.users?.length > 0) {
+          const found = listRes.users[0];
+          setUserData(found);
+          setProfileData(found.profile || null);
+        } else {
+          showToast(err.message || 'Failed to load user', 'error');
+        }
+      } catch (_) {
+        showToast('Failed to load user details', 'error');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
 
+  useEffect(() => {
     fetchUser();
   }, [id]);
 
@@ -369,10 +375,20 @@ export default function UserDetailPage() {
               <ThreeDRequestsTab user={userData} />
             )}
             {activeTab === 'Subscriptions' && (
-              <SubscriptionsTab user={userData} />
+              <SubscriptionsTab
+                user={userData}
+                subscription={subscriptionData}
+                transactions={transactionsData}
+                subscriptionEvents={subscriptionEvents}
+                onSubscriptionUpdated={fetchUser}
+              />
             )}
             {activeTab === 'Payments' && (
-              <PaymentsTab user={userData} />
+              <PaymentsTab
+                user={userData}
+                transactions={transactionsData}
+                onTransactionUpdated={fetchUser}
+              />
             )}
             {activeTab === 'Activity' && (
               <ActivityTab user={userData} loginLogs={loginLogs} />

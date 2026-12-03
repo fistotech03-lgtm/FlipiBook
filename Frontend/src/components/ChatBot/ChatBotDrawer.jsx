@@ -60,7 +60,7 @@ const getBotResponse = (query) => {
 
   if (q.includes('price') || q.includes('pricing') || q.includes('plan') || q.includes('cost') || q.includes('free') || q.includes('billing')) {
     return {
-      text: "FlipiBook offers a 100% Free plan (up to 5 flipbooks with core 3D features). For unlimited flipbooks, custom branding, domain binding, and 3D AR uploads, check out our Standard and Pro tiers.",
+      text: "FlipiBook offers a 100% Free plan (1 flipbook, up to 12 pages, and 100 MB storage with core 3D features). For more flipbooks, custom branding, domain binding, and 3D AR uploads, check out our paid tiers.",
       actionLink: { label: 'View Pricing Plans', to: '/pricing' }
     };
   }

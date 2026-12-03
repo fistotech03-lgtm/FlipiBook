@@ -1,9 +1,7 @@
 // Frontend/src/pages/Forum/PostCard.jsx
-import React, { useState } from 'react';
+import React from 'react';
 import { 
   Bookmark, 
-  ChevronDown,
-  ChevronUp,
   Eye,
   HelpCircle
 } from 'lucide-react';
@@ -14,42 +12,47 @@ import forumAdminLogo from '../../assets/forum/forum_admin_logo.webp';
 export default function PostCard({ 
   group, 
   post: singlePost,
-  onSelectPost
+  onSelectPost,
+  onToggleSave,
+  currentUserId
 }) {
-  const [isBookmarked, setIsBookmarked] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(false);
-
   // Normalize whether passed as group or single post
   const postsList = group ? group.posts : [singlePost];
   const primaryPost = postsList[0];
   if (!primaryPost) return null;
+
+  const normalizedUserId = (currentUserId || '').trim().toLowerCase();
+  const isBookmarked = Array.isArray(primaryPost.savedBy)
+    ? primaryPost.savedBy.some((e) => (e || '').trim().toLowerCase() === normalizedUserId)
+    : false;
 
   const author = group ? group.author : primaryPost.author;
   const authorName = author?.name || 'Pradeepa S';
   const authorInitials = author?.initials || (authorName ? authorName.slice(0, 2).toUpperCase() : 'PS');
   const isSuggestion = (group ? group.postType : primaryPost.postType) === 'suggestion';
 
-  // Count all replies across the user's questions in this card
-  let totalComments = 0;
-  postsList.forEach(p => {
-    if (p.adminReply && p.adminReply.content) totalComments += 1;
-    if (Array.isArray(p.authorFollowUps)) {
-      p.authorFollowUps.forEach(fu => {
-        if (fu.adminReply && fu.adminReply.content) totalComments += 1;
+  // Collect replies chronologically (including continuous messages[]) and show the latest one by default
+  const replyMap = new Map();
+  postsList.forEach((postItem) => {
+    if (Array.isArray(postItem.messages)) {
+      postItem.messages.forEach((m, idx) => {
+        const key = m.id || `msg-${idx}`;
+        const isAdm = m.senderRole === 'admin' || m.author?.isAdmin;
+        const name = m.author?.name || (isAdm ? 'FlipBook Admin' : 'User');
+        replyMap.set(key, {
+          id: key,
+          author: name,
+          initials: m.author?.initials || name.slice(0, 2).toUpperCase(),
+          content: m.content,
+          createdAt: m.createdAt,
+          isAdmin: isAdm
+        });
       });
     }
-    if (Array.isArray(p.comments)) totalComments += p.comments.length;
-  });
-
-  const viewsCount = primaryPost.viewsCount || 12400;
-  const formattedViews = viewsCount >= 1000 ? `${(viewsCount / 1000).toFixed(1)} K` : viewsCount;
-
-  // Collect replies
-  const replies = [];
-  postsList.forEach((postItem) => {
-    if (postItem.adminReply && postItem.adminReply.content) {
-      replies.push({
-        id: postItem.adminReply.id || 'admin-main',
+    if (postItem.adminReply && postItem.adminReply.content && !replyMap.has(postItem.adminReply.id || 'admin-main')) {
+      const key = postItem.adminReply.id || 'admin-main';
+      replyMap.set(key, {
+        id: key,
         author: postItem.adminReply.author?.name || 'FlipBook Admin',
         initials: 'FL',
         content: postItem.adminReply.content,
@@ -59,9 +62,10 @@ export default function PostCard({
     }
     if (Array.isArray(postItem.authorFollowUps)) {
       postItem.authorFollowUps.forEach((fu, idx) => {
-        if (fu.adminReply && fu.adminReply.content) {
-          replies.push({
-            id: fu.adminReply.id || `fu-${idx}`,
+        if (fu.adminReply && fu.adminReply.content && !replyMap.has(fu.adminReply.id || `fu-${idx}`)) {
+          const key = fu.adminReply.id || `fu-${idx}`;
+          replyMap.set(key, {
+            id: key,
             author: fu.adminReply.author?.name || 'FlipBook Support',
             initials: 'FL',
             content: fu.adminReply.content,
@@ -72,24 +76,36 @@ export default function PostCard({
       });
     }
     if (Array.isArray(postItem.comments)) {
-      postItem.comments.forEach((c) => {
-        replies.push({
-          id: c.id,
-          author: c.author?.name || 'User',
-          initials: (c.author?.name || 'US').slice(0, 2).toUpperCase(),
-          content: c.content,
-          createdAt: c.createdAt,
-          isAdmin: false
-        });
+      postItem.comments.forEach((c, idx) => {
+        const key = c.id || `c-${idx}`;
+        if (!replyMap.has(key)) {
+          const name = c.author?.name || 'User';
+          replyMap.set(key, {
+            id: key,
+            author: name,
+            initials: name.slice(0, 2).toUpperCase(),
+            content: c.content,
+            createdAt: c.createdAt,
+            isAdmin: Boolean(c.author?.isAdmin)
+          });
+        }
       });
     }
   });
 
+  const replies = Array.from(replyMap.values()).sort(
+    (a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
+  );
+  const totalComments = replies.length;
+
   const hasReplies = replies.length > 0;
-  const visibleReplies = isExpanded ? replies : replies.slice(0, 1);
+  const visibleReplies = replies.slice(-1);
+
+  const viewsCount = primaryPost.viewsCount || 0;
+  const formattedViews = viewsCount >= 1000 ? `${(viewsCount / 1000).toFixed(1)} K` : viewsCount;
 
   return (
-    <article className="bg-white border border-stone-200/80 rounded-2xl md:rounded-[0.9vw] p-4 md:p-[1.15vw] transition-all hover:shadow-xs space-y-3.5 md:space-y-[0.85vw]">
+    <article className="bg-white border border-stone-200/80 rounded-xl md:rounded-[0.9vw] p-4 md:p-[1.15vw] transition-all hover:shadow-xs space-y-3.5 md:space-y-[0.85vw]">
       {/* Top Main Question Row */}
       <div className="flex items-start justify-between gap-3 md:gap-[0.8vw]">
         <div className="flex items-start gap-3 md:gap-[0.75vw] min-w-0 flex-1">
@@ -155,7 +171,9 @@ export default function PostCard({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              setIsBookmarked(!isBookmarked);
+              if (onToggleSave) {
+                onToggleSave(primaryPost.id);
+              }
             }}
             className="text-stone-300 hover:text-[#ec5137] transition-colors p-0.5 md:p-[0.15vw] cursor-pointer"
             title={isBookmarked ? "Remove bookmark" : "Save Discussion"}
@@ -196,30 +214,6 @@ export default function PostCard({
               </div>
             </div>
           ))}
-        </div>
-      )}
-
-      {/* View All / View Less Accordion button */}
-      {hasReplies && replies.length > 1 && (
-        <div className="flex justify-end border-t border-stone-100 pt-2.5 md:pt-[0.65vw]">
-          <button
-            type="button"
-            onClick={() => setIsExpanded(!isExpanded)}
-            className="inline-flex items-center gap-1.5 md:gap-[0.35vw] text-[11px] md:text-[0.74vw] text-stone-600 hover:text-stone-900 font-medium cursor-pointer transition-colors"
-          >
-            <Icon icon="stash:comments" className="w-3.5 h-3.5 md:w-[0.95vw] md:h-[0.95vw] text-stone-700" />
-            {isExpanded ? (
-              <>
-                <span>View Less</span>
-                <ChevronUp className="w-3.5 h-3.5 md:w-[0.9vw] md:h-[0.9vw]" />
-              </>
-            ) : (
-              <>
-                <span>View All</span>
-                <ChevronDown className="w-3.5 h-3.5 md:w-[0.9vw] md:h-[0.9vw]" />
-              </>
-            )}
-          </button>
         </div>
       )}
     </article>

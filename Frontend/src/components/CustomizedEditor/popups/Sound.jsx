@@ -925,12 +925,12 @@ const Layout8 = ({
                     <clipPath id="sound-shape-clip" clipPathUnits="objectBoundingBox">
                         <path
                             transform="scale(0.004, 0.0037037)"
-                            d="M0 98 C0 89.163 7.163 82 16 82 H142 C164.255 82 171.455 64.525 171.455 51.082 V40.499 C171.455 18.132 189.038 0 210.727 0 C232.417 0 250 18.132 250 40.499 V254 C250 262.837 242.837 270 234 270 H16 C7.163 270 0 262.837 0 254 Z"
+                            d="M0 98 C0 89.163 7.163 82 16 82 H142 C164.255 82 171.455 66.5 171.455 54 V48 C171.455 29.22 189.038 14 210.727 14 C232.417 14 250 29.22 250 48 V254 C250 262.837 242.837 270 234 270 H16 C7.163 270 0 262.837 0 254 Z"
                         />
                     </clipPath>
                 </defs>
                 <path
-                    d="M0 98 C0 89.163 7.163 82 16 82 H142 C164.255 82 171.455 64.525 171.455 51.082 V40.499 C171.455 18.132 189.038 0 210.727 0 C232.417 0 250 18.132 250 40.499 V254 C250 262.837 242.837 270 234 270 H16 C7.163 270 0 262.837 0 254 Z"
+                    d="M0 98 C0 89.163 7.163 82 16 82 H142 C164.255 82 171.455 66.5 171.455 54 V48 C171.455 29.22 189.038 14 210.727 14 C232.417 14 250 29.22 250 48 V254 C250 262.837 242.837 270 234 270 H16 C7.163 270 0 262.837 0 254 Z"
                     fill={getLayoutColorRgba('dropdown-bg', '87, 92, 156', 1)}
                     fillOpacity="0.6"
                     stroke="rgba(255,255,255,0.1)"
@@ -1480,7 +1480,7 @@ const Sound = ({
             if (isFullscreen && document.fullscreenElement) return `bottom-[4.2vw] left-[calc(50%_+_19.7vw)] -translate-x-1/2`;
             return isSidebarOpen ? `bottom-[4.2vw] left-[calc(50%_+_2.2vw)] -translate-x-1/2` : `bottom-[4.2vw] left-[calc(50%_+_12.2vw)] -translate-x-1/2`;
         }
-        if (layout === 6) return 'top-[42%] left-[5.5vw] -translate-y-1/2';
+        if (layout === 6) return settings?.toolbar?.addTextBelowIcons ? 'top-[42%] left-[7.7vw] -translate-y-1/2' : 'top-[42%] left-[7.2vw] -translate-y-1/2';
         const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons;
         if (layout === 7) return addTextBelowIcons ? 'bottom-[10vh] left-[calc(50%_+_7.5vw)] -translate-x-1/2' : 'bottom-[7.5vh] left-[calc(50%_+_7.5vw)] -translate-x-1/2';
 
@@ -1634,23 +1634,6 @@ const Sound = ({
                 );
             }
 
-            const isLayout6_OLD = activeLayout == 6;
-            if (isLayout6_OLD) {
-                return (
-                    <div
-                        className={`absolute inset-0 z-[3000] flex justify-start items-center ${isLandscape ? 'pl-[55px]' : 'pl-[55px]'} pointer-events-auto`}
-                        onClick={onClose}
-                    >
-                        <div
-                            className="pointer-events-auto animate-in slide-in-from-left-4 duration-200"
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            <Layout6_OLD {...commonProps} isMobile={true} />
-                        </div>
-                    </div>
-                );
-            }
-
             if (Number(activeLayout) === 8 && isMobile && !isLandscape) {
                 const popupBg = getLayoutColorAlpha('dropdown-bg', '87, 92, 156', 0.6);
                 const buttonBg = getLayoutColorRgba('dropdown-bg', '87, 92, 156', 1);
@@ -1733,7 +1716,7 @@ const Sound = ({
             if (isLayout6) {
                 return (
                     <div
-                        className={`absolute inset-0 z-[3000] flex justify-start items-center pl-[70px] pointer-events-auto`}
+                        className={`absolute inset-0 z-[3000] flex justify-start items-center pl-[72px] pointer-events-auto`}
                         onClick={onClose}
                     >
                         <div
@@ -1877,10 +1860,10 @@ const Sound = ({
         }
 
         return (
-            <div ref={soundContainerRef} className={`absolute inset-0 z-[3000] overflow-hidden flex items-center justify-center pointer-events-none`}>
-                <div className="absolute inset-0 z-[3001] pointer-events-auto cursor-default" onClick={onClose} />
+            <div ref={soundContainerRef} className={`absolute inset-0 ${layout === 6 && !isTablet && !isMobile ? 'z-[90]' : 'z-[3000]'} overflow-hidden flex items-center justify-center pointer-events-none`}>
+                <div className={`absolute inset-0 ${layout === 6 && !isTablet && !isMobile ? 'z-[91]' : 'z-[3001]'} pointer-events-auto cursor-default`} onClick={onClose} />
                 <div
-                    className={`fisto-menu-content absolute ${(!dynamicPos.ready && (!isTablet || layout !== 1)) ? getPosition() : ''} z-[3002] pointer-events-auto`}
+                    className={`fisto-menu-content absolute ${(!dynamicPos.ready && (!isTablet || layout !== 1)) ? getPosition() : ''} ${layout === 6 && !isTablet && !isMobile ? 'z-[92]' : 'z-[3002]'} pointer-events-auto`}
                     style={(dynamicPos.ready && isTablet && layout === 1) ? {
                         bottom: `${dynamicPos.bottom}px`,
                         left: `${dynamicPos.left}px`,

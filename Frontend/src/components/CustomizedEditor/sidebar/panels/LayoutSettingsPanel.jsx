@@ -125,8 +125,21 @@ const TocItem = ({ item, index, isEditing, onUpdate, onDelete, activeTOCItem, se
               placeholder={`Heading ${index + 1}`}
               value={item.title || ''}
               onChange={(e) => onUpdate({ ...item, title: e.target.value })}
-              className="w-full h-[2.5vw] px-[0.7vw] text-[0.8vw] text-gray-700 bg-white border border-[#D5D8DE] rounded-[0.5vw] focus:border-[#F2562B] placeholder-[#BCC2CF] outline-none shadow-2xs"
+              className="w-full h-[2.5vw] px-[0.7vw] pr-[1.8vw] text-[0.8vw] text-gray-700 bg-white border border-[#D5D8DE] rounded-[0.5vw] focus:border-[#F2562B] placeholder-[#BCC2CF] outline-none shadow-2xs"
             />
+            {(isEditing || (activeTOCItem?.type === 'head' && activeTOCItem?.index === index)) && onDelete && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete();
+                }}
+                className="absolute right-[0.5vw] text-[#EF4444] hover:text-[#DC2626] p-[0.2vw] transition-colors cursor-pointer"
+                title="Delete Heading"
+              >
+                <Trash2 size="0.85vw" strokeWidth={2} />
+              </button>
+            )}
           </div>
           <div className="w-[2.2vw] h-[2.5vw] shrink-0 flex items-center justify-center">
             <input

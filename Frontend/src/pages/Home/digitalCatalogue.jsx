@@ -522,7 +522,7 @@ export default function HeroSection({ navigate, page1, page2, page3, page4, page
                 ★★★★★
               </div>
               <span className="text-[10px] sm:text-xs lg:text-[0.68vw] font-medium text-[#555555] tracking-tight">
-                Trusted by 10,000+ Customer
+                Trusted by 10,000+ Customers
               </span>
             </div>
           </motion.div>

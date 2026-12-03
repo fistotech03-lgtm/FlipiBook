@@ -227,12 +227,21 @@ export const useCustomizedAutoSave = ({
     latestIndexedDBStateRef.current = buildIndexedDBState();
   }, [buildPayload, buildIndexedDBState]);
 
+  const lastSavedHashRef = useRef(null);
+  const isFlushingRef = useRef(false);
+
   // Primary Flush Engine: synchronously handles IDB save and dispatches backend sync (keepalive on exit)
   const flushSettings = useCallback(async (isExit = false) => {
     if (!v_id || !isDataLoaded || initialLoadRef?.current) return;
     if (!isDirtyRef.current && !hasUnsavedChanges) return;
 
     const payload = latestPayloadRef.current || buildPayload();
+    const payloadHash = JSON.stringify(payload);
+    if (!isExit && (isFlushingRef.current || lastSavedHashRef.current === payloadHash)) {
+      isDirtyRef.current = false;
+      if (setHasUnsavedChanges) setHasUnsavedChanges(false);
+      return;
+    }
     const idbState = latestIndexedDBStateRef.current || buildIndexedDBState();
     const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
 
@@ -282,6 +291,7 @@ export const useCustomizedAutoSave = ({
     }
 
     try {
+      isFlushingRef.current = true;
       if (setIsSaving) setIsSaving(true);
 
       if (abortControllerRef.current) {
@@ -293,6 +303,7 @@ export const useCustomizedAutoSave = ({
         withCredentials: true,
         signal: abortControllerRef.current.signal
       });
+      lastSavedHashRef.current = payloadHash;
 
       if (res.data?.share || res.data?.settings?.Visibility) {
         const vis = res.data.share || res.data.settings.Visibility;
@@ -315,6 +326,7 @@ export const useCustomizedAutoSave = ({
         console.warn('[AutoSave] Unified settings auto-save warning:', err?.message || err);
       }
     } finally {
+      isFlushingRef.current = false;
       if (setIsSaving) setIsSaving(false);
     }
   }, [

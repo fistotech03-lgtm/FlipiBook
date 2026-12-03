@@ -4,10 +4,15 @@ const path = require('path');
 const os = require('os');
 const threedModelController = require('../controllers/threedModelController');
 const { getStorageRoot } = require('../utils/storageHelper');
-const { optionalAuth } = require('../middlewares/authMiddleware');
+const { authenticateUser, optionalAuth } = require('../middlewares/authMiddleware');
 
 const router = express.Router();
-router.use(optionalAuth);
+
+// Converted model asset read (may be fetched by 3D viewer)
+router.get('/converted/:filename', optionalAuth, threedModelController.getConvertedFile);
+
+// All 3D model mutations and user model operations require authentication
+router.use(authenticateUser);
 
 const upload = multer({
   dest: path.join(os.tmpdir(), 'threed_uploads'),
@@ -22,7 +27,6 @@ router.get('/get-model/:modelId', threedModelController.getModelById);
 router.post('/upload-chunk', upload.single('chunk'), threedModelController.uploadChunk);
 router.post('/cancel-upload', threedModelController.cancelUpload);
 router.post('/convert-model', upload.single('model'), threedModelController.convertModel);
-router.get('/converted/:filename', threedModelController.getConvertedFile);
 
 // Save Settings, Hotspots and Sessions
 router.post('/save-settings', threedModelController.saveSettings);

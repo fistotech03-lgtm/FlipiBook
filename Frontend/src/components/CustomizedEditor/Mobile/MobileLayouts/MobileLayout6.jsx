@@ -64,6 +64,10 @@ const getLayoutColorRgba = (id, defaultRgb, defaultOpacity) => {
     return `rgba(var(--${id}-rgb, ${defaultRgb}), var(--${id}-opacity, ${defaultOpacity}))`;
 };
 
+const getLayoutColorAlpha = (id, defaultRgb, alpha) => {
+    return `rgba(var(--${id}-rgb, ${defaultRgb}), ${alpha})`;
+};
+
 const MobileLayout6 = (props) => {
     const {
         children,
@@ -141,6 +145,16 @@ const MobileLayout6 = (props) => {
     const [localShowTOC, setLocalShowTOC] = useState(false);
     const [localShowProfile, setLocalShowProfile] = useState(false);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+    const closeAllPopups = () => {
+        setShowThumbnails(false);
+        setLocalShowTOC(false);
+        setShowSoundPopup?.(false);
+        setLocalShowProfile(false);
+        props.setShowGalleryPopup?.(false);
+        setShowSharePopup?.(false);
+        setShowExportPopup?.(false);
+    };
 
     const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
     const textFont = settings?.toolbar?.textProperties?.font || 'inherit';
@@ -284,23 +298,23 @@ const MobileLayout6 = (props) => {
                 <div className="flex items-center gap-3 pointer-events-auto">
                     {/* Menu Toggle Button */}
                     <button
-                        className="flex items-center justify-center shrink-0 w-10 h-10 rounded-lg border border-white/20 transition-all active:scale-95 shadow-md backdrop-blur-md"
-                        style={{ backgroundColor: getLayoutColorRgba('toolbar-search-bg', '215, 216, 232', 0.9), color: getLayoutColor('toolbar-search-icon', '#575C9C') }}
+                        className="flex items-center justify-center shrink-0 w-10 h-10 rounded-lg border border-black/10 transition-all active:scale-95 shadow-md backdrop-blur-md"
+                        style={{ backgroundColor: getLayoutColorRgba('toolbar-bg', '85, 85, 85', 0.95), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
                         onClick={() => setIsMenuOpen(!isMenuOpen)}
                     >
                         <Icon icon={isMenuOpen ? "lucide:x" : "lucide:menu"} className="w-6 h-6" />
                     </button>
 
                     {showSearch ? (
-                        <div className="flex-1 rounded-lg px-3 py-2 flex items-center gap-3 shadow-md backdrop-blur-md relative border border-white/10"
-                             style={{ backgroundColor: getLayoutColorRgba('toolbar-search-bg', '215, 216, 232', 0.9) }}
+                        <div className="flex-1 rounded-lg px-3 py-2 flex items-center gap-3 shadow-md backdrop-blur-md relative border border-black/10"
+                             style={{ backgroundColor: getLayoutColorRgba('toolbar-bg', '85, 85, 85', 0.95) }}
                         >
-                            <Icon icon="lucide:search" className="w-5 h-5" style={{ color: getLayoutColor('toolbar-search-icon', '#575C9C') }} />
+                            <Icon icon="lucide:search" className="w-5 h-5 shrink-0" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }} />
                             <input
                                 type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
                                 placeholder="Quick Search..."
-                                className="bg-transparent placeholder-current text-[13px] outline-none w-full font-medium"
-                                style={{ color: getLayoutColor('toolbar-search-text', '#575C9C') }}
+                                className="bg-transparent placeholder:text-current placeholder:opacity-60 text-[13px] outline-none w-full font-medium"
+                                style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
                                 value={localSearchQuery}
                                 onChange={(e) => {
                                     const val = e.target.value;
@@ -350,7 +364,7 @@ const MobileLayout6 = (props) => {
                                             {recommendations.map((rec, idx) => (
                                                 <button
                                                     key={idx}
-                                                    className="flex items-center justify-between px-4 py-2 hover:bg-[#575C9C]/5 transition-colors text-[#575C9C]"
+                                                    className="flex items-center justify-between px-4 py-2 hover:bg-gray-100 transition-colors text-gray-700"
                                                     onClick={() => {
                                                         onPageClick(rec.pageNumber - 1);
                                                         setRecommendations([]);
@@ -382,73 +396,74 @@ const MobileLayout6 = (props) => {
                             <div className="flex flex-col items-center justify-center">
                                 <button onClick={() => {
                                     const willShow = !showThumbnails;
-                                    setShowThumbnails(willShow);
-                                    if (willShow) { setLocalShowTOC(false); setShowSoundPopup(false); setLocalShowProfile(false); }
-                                }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                    closeAllPopups();
+                                    if (willShow) setShowThumbnails(true);
+                                }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
                                     <Icon icon="ph:squares-four-fill" className="w-[18px] h-[18px]" />
                                 </button>
-                                {addTextBelowIcons && <span className="text-[8px] text-white font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont }}>Thumbnails</span>}
+                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>Thumbnails</span>}
                             </div>
                         )}
                         {(settings?.navigation?.tableOfContents !== false) && (
                             <div className="flex flex-col items-center justify-center">
                                 <button onClick={() => {
                                     const willShow = !localShowTOC;
-                                    setLocalShowTOC(willShow);
-                                    if (willShow) { setShowThumbnails(false); setShowSoundPopup(false); setLocalShowProfile(false); }
-                                }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                    closeAllPopups();
+                                    if (willShow) setLocalShowTOC(true);
+                                }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
                                     <Icon icon="fluent:text-bullet-list-24-filled" className="w-[18px] h-[18px]" />
                                 </button>
-                                {addTextBelowIcons && <span className="text-[8px] text-white font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont }}>TOC</span>}
+                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>TOC</span>}
                             </div>
                         )}
 
                         {(settings?.interaction?.gallery !== false) && (
                             <div className="flex flex-col items-center justify-center">
                                 <button onClick={() => { 
-                                    if (props.setShowGalleryPopup) props.setShowGalleryPopup(true); 
-                                    setShowThumbnails(false); setLocalShowTOC(false); setShowSoundPopup(false); setLocalShowProfile(false);
-                                }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                    const willShow = !props.showGalleryPopup;
+                                    closeAllPopups();
+                                    if (willShow && props.setShowGalleryPopup) props.setShowGalleryPopup(true);
+                                }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
                                     <Icon icon="clarity:image-gallery-solid" className="w-[18px] h-[18px]" />
                                 </button>
-                                {addTextBelowIcons && <span className="text-[8px] text-white font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont }}>Gallery</span>}
+                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>Gallery</span>}
                             </div>
                         )}
                         {showSound && (
                             <div className="flex flex-col items-center justify-center">
                                 <button onClick={() => {
                                     const willShow = !showSoundPopup;
-                                    setShowSoundPopup(willShow);
-                                    if (willShow) { setShowThumbnails(false); setLocalShowTOC(false); setLocalShowProfile(false); }
-                                }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                    closeAllPopups();
+                                    if (willShow) setShowSoundPopup?.(true);
+                                }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
                                     <Icon icon="solar:music-notes-bold" className="w-[18px] h-[18px]" />
                                 </button>
-                                {addTextBelowIcons && <span className="text-[8px] text-white font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont }}>Sound</span>}
+                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>Sound</span>}
                             </div>
                         )}
 
                         {(settings?.shareExport?.share !== false) && (
                             <div className="flex flex-col items-center justify-center">
-                                <button onClick={() => handleShare ? handleShare() : setShowSharePopup(true)} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                <button onClick={() => { closeAllPopups(); handleShare ? handleShare() : setShowSharePopup(true); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
                                     <Icon icon="mage:share-fill" className="w-[17px] h-[17px]" />
                                 </button>
-                                {addTextBelowIcons && <span className="text-[8px] text-white font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont }}>Share</span>}
+                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>Share</span>}
                             </div>
                         )}
                         {(settings?.shareExport?.download !== false) && (
                             <div className="flex flex-col items-center justify-center">
-                                <button onClick={() => handleDownload ? handleDownload() : setShowExportPopup(true)} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                <button onClick={() => { closeAllPopups(); handleDownload ? handleDownload() : setShowExportPopup(true); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
                                     <Icon icon="meteor-icons:download" className="w-[17px] h-[17px]" />
                                 </button>
-                                {addTextBelowIcons && <span className="text-[8px] text-white font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont }}>Download</span>}
+                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>Download</span>}
                             </div>
                         )}
                         {showFullscreen && (
                             <div className="flex flex-col items-center justify-center">
-                                <button onClick={() => handleFullScreen()} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                <button onClick={() => { closeAllPopups(); handleFullScreen?.(); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
                                     <Icon icon="lucide:scan" className="w-[17px] h-[17px]" />
                                 </button>
-                                {addTextBelowIcons && <span className="text-[8px] text-white font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont }}>Fullscreen</span>}
+                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>Fullscreen</span>}
                             </div>
                         )}
                     </div>
@@ -486,11 +501,12 @@ const MobileLayout6 = (props) => {
                     </div>
 
                     <AnimatePresence>
-                        {localShowTOC && (
+                        {localShowTOC && !showThumbnails && !showSoundPopup && !props.showGalleryPopup && !showSharePopup && !showExportPopup && (
                             <TableOfContentsPopup
                                 onClose={() => setLocalShowTOC(false)}
                                 settings={settings?.tocSettings}
-                                activeLayout={7}
+                                layoutColors={layoutColors}
+                                activeLayout={6}
                                 isMobile={true}
                                 onNavigate={(pageIndex) => {
                                     onPageClick(pageIndex);
@@ -505,32 +521,42 @@ const MobileLayout6 = (props) => {
 
                     {/* Thumbnail Popup (Floating) */}
                     <AnimatePresence>
-                        {(settings?.navigation?.pageThumbnails ?? true) && showThumbnails && (
+                        {(settings?.navigation?.pageThumbnails ?? true) && showThumbnails && !localShowTOC && !showSoundPopup && !props.showGalleryPopup && !showSharePopup && !showExportPopup && (
                             <motion.div
-                                initial={{ opacity: 0, y: '100%' }}
+                                initial={{ opacity: 0, y: 30 }}
                                 animate={{ opacity: 1, y: 0 }}
-                                exit={{ opacity: 0, y: '100%' }}
+                                exit={{ opacity: 0, y: 30 }}
                                 transition={{ type: 'spring', damping: 30, stiffness: 300 }}
-                                className="absolute right-4 top-[10%] bottom-0 w-[280px] z-[170] flex flex-col shadow-2xl rounded-t-[20px] overflow-hidden border border-white/20 bg-white/50 backdrop-blur-xl"
-                                style={{ backgroundColor: 'rgba(255, 255, 255, 0.5)' }}
+                                className="absolute left-[72px] top-[19%] bottom-[74px] w-[240px] z-[170] flex flex-col shadow-2xl rounded-t-[18px] overflow-hidden border border-b-0 backdrop-blur-xl pointer-events-auto"
+                                style={{
+                                    backgroundColor: getLayoutColorAlpha('toc-bg', '85, 85, 85', 0.6),
+                                    borderColor: getLayoutColorAlpha('toc-text', '85, 85, 85', 0.3)
+                                }}
                             >
-                                <div className="flex items-center justify-between px-5 py-4 border-b border-[#575C9C]/10 shrink-0">
-                                    <span className="text-[16px] font-extrabold text-[#575C9C] tracking-tight">Thumbnails</span>
-                                    <button onClick={() => setShowThumbnails(false)} className="bg-[#575C9C]/10 p-1.5 rounded-full hover:bg-[#575C9C]/20 transition-colors">
-                                        <Icon icon="lucide:x" className="w-5 h-5 text-[#575C9C]" />
+                                <div
+                                    className="flex items-center justify-between px-4 py-3 border-b shrink-0"
+                                    style={{ borderColor: getLayoutColorAlpha('toc-text', '85, 85, 85', 0.2) }}
+                                >
+                                    <span className="text-[14px] font-bold tracking-tight" style={{ color: getLayoutColor('toc-text', '#555555') }}>Thumbnails</span>
+                                    <button
+                                        onClick={() => setShowThumbnails(false)}
+                                        className="p-1 rounded-full hover:bg-black/5 transition-colors"
+                                        style={{ color: getLayoutColor('toc-icon', '#555555'), opacity: 0.7 }}
+                                    >
+                                        <Icon icon="lucide:x" className="w-4 h-4" />
                                     </button>
                                 </div>
-                                <div ref={scrollRef} className="flex-1 overflow-y-auto overflow-x-hidden custom-scrollbar px-3 py-4">
-                                    <div className="grid grid-cols-2 gap-x-3 gap-y-8 items-start">
+                                <div ref={scrollRef} className="flex-1 overflow-y-auto overflow-x-hidden custom-scrollbar px-3 py-3">
+                                    <div className="grid grid-cols-2 gap-x-2.5 gap-y-5 items-start">
                                         {spreads.map((spread, idx) => {
                                             const isSelected = spread.indices.includes(currentPage);
                                             return (
                                                 <div
                                                     key={idx}
-                                                    className={`bg-white rounded-lg flex flex-col cursor-pointer transition-all p-1.5 shadow-sm border ${isSelected ? 'border-[#575C9C] ring-1 ring-[#575C9C]/30 bg-[#575C9C]/5' : 'border-gray-100 hover:border-[#575C9C]/30'} ${idx % 2 !== 0 ? 'mt-8' : ''}`}
+                                                    className={`bg-white rounded-lg flex flex-col cursor-pointer transition-all p-1.5 shadow-sm border ${isSelected ? 'ring-2 ring-white border-transparent' : 'border-transparent hover:border-white/50'} ${idx % 2 !== 0 ? 'mt-5' : ''}`}
                                                     onClick={() => { onPageClick(spread.indices[0]); setShowThumbnails(false); }}
                                                 >
-                                                    <div className="w-full aspect-[1.4/1] rounded-md overflow-hidden bg-gray-50 flex gap-0.5 border border-gray-50">
+                                                    <div className="w-full aspect-[1.4/1] rounded-md overflow-hidden bg-gray-50 flex gap-0.5 border border-gray-100">
                                                         {spread.pages.map((page, pIdx) => (
                                                             <div key={pIdx} className="flex-1 h-full relative">
                                                                 <PageThumbnail html={page.html || page.content} index={spread.indices[pIdx]} scale={0.12} />
@@ -538,7 +564,7 @@ const MobileLayout6 = (props) => {
                                                         ))}
                                                     </div>
                                                     <div className="flex justify-center mt-1">
-                                                        <span className={`text-[9px] font-bold ${isSelected ? 'text-[#575C9C]' : 'text-gray-400'}`}>
+                                                        <span className={`text-[9px] ${isSelected ? 'font-bold text-[#555555]' : 'font-medium text-[#555555]/70'}`}>
                                                             {spread.label}
                                                         </span>
                                                     </div>
@@ -555,29 +581,21 @@ const MobileLayout6 = (props) => {
 
             {/* Floating Footer Toolbar */}
             <div className="absolute bottom-6 left-4 right-4 z-50 flex flex-col gap-2 pointer-events-none">
-                {showPageQuickAccess && (
-                    <div className="flex items-center justify-between px-2 w-full pointer-events-auto">
-                        <div className="px-3 py-1 rounded-full shadow-md backdrop-blur-md border border-white/10" style={{ backgroundColor: getLayoutColorRgba('toolbar-bg', '87, 92, 156', 0.95) }}>
-                            <span className="text-[11px] font-bold" style={{ color: getLayoutColor('toolbar-text', '#FFFFFF') }}>Page {currentPage !== undefined ? currentPage + 1 : 1} / {pages?.length || 1}</span>
-                        </div>
-                    </div>
-                )}
-
-                <div className="w-full rounded-2xl p-3 flex flex-col gap-2 shadow-xl backdrop-blur-md border border-white/10 pointer-events-auto" style={{ backgroundColor: getLayoutColorRgba('toolbar-bg', '87, 92, 156', 0.95) }}>
+                <div className="w-full rounded-2xl p-3 flex flex-col gap-2 shadow-xl backdrop-blur-md border border-black/10 pointer-events-auto" style={{ backgroundColor: getLayoutColorRgba('toolbar-bg', '87, 92, 156', 0.95) }}>
                     <div className="flex items-center gap-4 px-2 w-full">
                         <div className="flex items-center gap-4 shrink-0">
                             {showFirstLast && (
-                                <button onClick={() => onPageClick(0)} className="active:scale-90 transition-transform" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                <button onClick={() => onPageClick(0)} className="active:scale-90 transition-transform" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
                                     <Icon icon="lucide:skip-back" strokeWidth="3" className="w-4 h-4" />
                                 </button>
                             )}
                             {showAutoFlip && (
-                                <button onClick={() => setIsPlaying(!isAutoFlipping)} className="active:scale-90 transition-transform" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                <button onClick={() => setIsPlaying(!isAutoFlipping)} className="active:scale-90 transition-transform" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
                                     <Icon icon={isAutoFlipping ? "ph:pause-fill" : "ph:play-fill"} className="w-6 h-6" />
                                 </button>
                             )}
                             {showFirstLast && (
-                                <button onClick={() => onPageClick(pages.length - 1)} className="active:scale-90 transition-transform" style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}>
+                                <button onClick={() => onPageClick(pages.length - 1)} className="active:scale-90 transition-transform" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
                                     <Icon icon="lucide:skip-forward" strokeWidth="3" className="w-4 h-4" />
                                 </button>
                             )}
@@ -585,12 +603,12 @@ const MobileLayout6 = (props) => {
 
                         {showPageQuickAccess && (
                             <div className="flex-1 flex items-center pr-2">
-                                <div ref={progressRef} className="h-2 w-full rounded-full cursor-pointer relative overflow-hidden shadow-inner border border-white/5"
-                                    style={{ backgroundColor: getLayoutColor('progress-bar-bg', 'rgba(255, 255, 255, 0.2)') }}
+                                <div ref={progressRef} className="h-2 w-full rounded-full cursor-pointer relative overflow-hidden shadow-inner border border-black/5"
+                                    style={{ backgroundColor: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.2) }}
                                     onClick={handleProgressClick}>
                                     <div
                                         className="absolute left-0 top-0 h-full transition-all duration-300 rounded-full"
-                                        style={{ width: `${Math.max(1, progressPercentage)}%`, backgroundColor: getLayoutColor('progress-bar-fill', '#FFFFFF') }}
+                                        style={{ width: `${Math.max(1, progressPercentage)}%`, backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
                                     />
                                 </div>
                             </div>

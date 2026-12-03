@@ -983,45 +983,39 @@ const Grid5Layout = ({
                                                     {settings.tocSettings?.addSearch !== false && (
                                                         <div className="mb-[1vw]">
                                                             <div
-                                                                className="flex items-center rounded-[0.4vw] px-[0.6vw] py-[0.4vw] border transition-all relative overflow-hidden"
+                                                                className="flex items-center rounded-[0.45vw] px-[0.7vw] py-[0.4vw] border transition-all"
                                                                 style={{
-                                                                    borderColor: 'transparent',
-                                                                    boxShadow: 'inset 0 1px 3px rgba(0,0,0,0.1)'
+                                                                    backgroundColor: getLayoutColorAlpha('toc-text', '85, 85, 85', 0.05),
+                                                                    borderColor: getLayoutColorAlpha('toc-text', '85, 85, 85', 0.2)
                                                                 }}
                                                             >
-                                                                <div
-                                                                    className="absolute inset-0 z-0"
-                                                                    style={{
-                                                                        backgroundColor: '#FFFFFF',
-                                                                        opacity: 0.15
-                                                                    }}
+                                                                <Icon icon="lucide:search" className="w-[0.85vw] h-[0.85vw] shrink-0" style={{ color: getLayoutColorRgba('toc-text', '85, 85, 85', 1), opacity: 0.6 }} />
+                                                                <input
+                                                                    type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
+                                                                    value={tocSearchQuery}
+                                                                    onChange={(e) => setTocSearchQuery(e.target.value)}
+                                                                    placeholder="Search in TOC..."
+                                                                    className={`bg-transparent border-0 outline-none focus:ring-0 ${isTablet ? 'text-[0.65vw]' : 'text-[0.75vw]'} ml-[0.45vw] w-full placeholder:text-current placeholder:opacity-60`}
+                                                                    style={{ color: getLayoutColorRgba('toc-text', '85, 85, 85', 1) }}
+                                                                    onClick={(e) => e.stopPropagation()}
                                                                 />
-                                                                <div className="relative z-10 flex items-center w-full">
-                                                                    <Icon icon="lucide:search" className="w-[0.9vw] h-[0.9vw]" style={{ color: getLayoutColorRgba('toc-text', '255, 255, 255', 1), opacity: 0.7 }} />
-                                                                    <input
-                                                                        type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
-                                                                        value={tocSearchQuery}
-                                                                        onChange={(e) => setTocSearchQuery(e.target.value)}
-                                                                        placeholder="Search..."
-                                                                        className={`bg-transparent border-0 outline-none focus:ring-0 ${isTablet ? 'text-[0.65vw]' : 'text-[0.75vw]'} ml-[0.4vw] w-full placeholder:opacity-60`}
-                                                                        style={{ color: getLayoutColorRgba('toc-text', '255, 255, 255', 1) }}
-                                                                        onClick={(e) => e.stopPropagation()}
-                                                                    />
-                                                                    {tocSearchQuery && (
-                                                                        <button
-                                                                            onClick={(e) => { e.stopPropagation(); setTocSearchQuery(''); }}
-                                                                            className="transition-colors"
-                                                                            style={{ color: getLayoutColorRgba('toc-text', '255, 255, 255', 1), opacity: 0.5 }}
-                                                                        >
-                                                                            <Icon icon="lucide:x" className="w-[0.8vw] h-[0.8vw]" />
-                                                                        </button>
-                                                                    )}
-                                                                </div>
+                                                                {tocSearchQuery && (
+                                                                    <button
+                                                                        onClick={(e) => { e.stopPropagation(); setTocSearchQuery(''); }}
+                                                                        className="transition-colors"
+                                                                        style={{ color: getLayoutColorRgba('toc-text', '85, 85, 85', 1), opacity: 0.5 }}
+                                                                    >
+                                                                        <Icon icon="lucide:x" className="w-[0.8vw] h-[0.8vw]" />
+                                                                    </button>
+                                                                )}
                                                             </div>
                                                         </div>
                                                     )}
 
-                                                    <div className="flex flex-col gap-[0.6vw] max-h-[30vh] overflow-y-auto pr-[0.4vw] no-scrollbar">
+                                                    <div
+                                                        className="flex flex-col gap-[0.6vw] max-h-[18vh] overflow-y-auto pr-[0.4vw] custom-scrollbar"
+                                                        style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(255,255,255,0.3) transparent' }}
+                                                    >
                                                         {(() => {
                                                             const propContent = settings?.tocSettings?.content;
                                                             const propItems = settings?.tocSettings?.items;
@@ -1389,8 +1383,18 @@ const Grid5Layout = ({
             </div>
             )}
 
-            {/* â”€â”€ THUMBNAIL BAR â”€â”€ Exact Match to Screenshot */}
-            {(settings?.navigation?.pageThumbnails ?? true) && showThumbnails && !isTablet && (
+            {/* ── THUMBNAIL BAR ── Exact Match to Screenshot */}
+            {(settings?.navigation?.pageThumbnails ?? true) && showThumbnails && !isTablet && (() => {
+                const pageWidth = initialWidth || 400;
+                const pageHeight = initialHeight || 566;
+                const pageRatio = pageWidth / pageHeight;
+                const availableHeightVw = Math.min(4, 9.2 / (pageRatio * 2));
+                const spreadWidthVw = availableHeightVw * pageRatio * 2;
+                const maxItems = pageWidth > pageHeight ? 4 : 6;
+                const visibleItems = Math.min(maxItems, spreads.length);
+                const maxCapVw = (visibleItems * spreadWidthVw) + ((visibleItems - 1) * 0.5) + 2.9 + (canScrollLeft ? 3.5 : 1.5) + (canScrollRight ? 3.5 : 1.5);
+
+                return (
                 <>
                     {/* Main Container - Rounded Capsule */}
                     <div
@@ -1398,7 +1402,7 @@ const Grid5Layout = ({
                         style={{
                             backgroundColor: '#FFFFFF',
                             borderColor: getLayoutColorRgba('dropdown-text', '87, 92, 156', 1),
-                            maxWidth: typeof window !== 'undefined' ? `calc(${48 * ((dimWidth || 400) / (dimHeight || 566))}vw + ${2.9 + (canScrollLeft ? 3.5 : 1.5) + (canScrollRight ? 3.5 : 1.5)}vw)` : '47.3vw'
+                            maxWidth: `min(88%, ${maxCapVw}vw)`
                         }}
                         onClick={(e) => e.stopPropagation()}
                     >
@@ -1427,13 +1431,10 @@ const Grid5Layout = ({
                                     const isSelected = spread.indices.includes(currentPage);
 
                                     const vw = typeof window !== 'undefined' ? window.innerWidth / 100 : 19.2;
-                                    const pageWidth = dimWidth || 400;
-                                    const pageHeight = dimHeight || 566;
-                                    const availableHeightVw = 4;
                                     const availableHeightPx = availableHeightVw * vw;
                                     const thumbScale = availableHeightPx / pageHeight;
                                     const scaledWidthPx = pageWidth * thumbScale;
-                                    const totalWidthPx = scaledWidthPx * 2;
+                                    const totalWidthPx = scaledWidthPx * spread.pages.length;
 
                                     return (
                                         <div
@@ -1453,7 +1454,7 @@ const Grid5Layout = ({
                                                 <div className="flex w-full h-full gap-0 bg-white justify-center relative">
                                                     {spread.pages.map((page, pIdx) => {
                                                         return (
-                                                            <div key={`${idx}-${pIdx}`} className="bg-white overflow-hidden relative flex items-center justify-center" style={{ width: `${scaledWidthPx}px` }}>
+                                                            <div key={`${idx}-${pIdx}`} className={`bg-white overflow-hidden relative flex items-center justify-center ${spread.pages.length > 1 ? 'border-r border-gray-200/80 last:border-r-0' : ''}`} style={{ width: `${scaledWidthPx}px` }}>
                                                                 <PageThumbnail
                                                                     html={page.html || page.content}
                                                                     index={spread.indices[pIdx]}
@@ -1496,7 +1497,8 @@ const Grid5Layout = ({
                         </div>
                     </div>
                 </>
-            )}
+                );
+            })()}
 
 
 

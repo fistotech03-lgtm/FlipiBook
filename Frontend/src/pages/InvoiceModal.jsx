@@ -15,111 +15,102 @@ import {
 } from 'lucide-react';
 import { Icon } from '@iconify/react';
 
-const PLAN_DETAILS = {
+const DEFAULT_PLAN_DETAILS = {
   free: {
-    name: 'Free Starter Plan',
-    code: 'FRE',
-    badge: 'Starter',
-    monthlyPrice: 0.00,
-    annualPrice: 0.00,
-    description: 'Everything you need to get started with digital publications.',
+    name: 'Bronze (Free) Plan',
+    code: 'BRZ',
+    badge: 'Free',
+    monthlyPrice: 0,
+    annualTotalPrice: 0,
+    annualSavings: 0,
+    discountPercent: 0,
+    description: 'Everything you need to explore and design your first interactive digital flipbook.',
     buttonText: 'Get Started Free',
     features: [
-      '3 hosted flipbooks',
-      '500 MB shared storage',
-      '30 pages per flipbook',
-      'Starter templates & page editing',
-      'Clickable links & QR sharing',
-      'Branded website embedding',
-      'Basic view statistics',
-      'Explore a 3D / AR demo'
+      '1 flipbook · 100 MB storage',
+      '12 pages per flipbook · 1 device',
+      '5 starter templates & PDF conversion',
+      'Template logo & company profile',
+      'Page flip effects & image pop-ups',
+      'Social media sharing & chat support',
+      'Default 3D models & real-time shadows'
     ]
   },
   basic: {
-    name: 'Basic Creator Plan',
-    code: 'BAS',
-    badge: 'Basic',
-    monthlyPrice: 39.99,
-    annualPrice: 31.99,
-    description: 'Your brand, front and centre with custom logo and backgrounds.',
-    buttonText: 'Subscribe to Basic',
+    name: 'Silver Plan',
+    code: 'SLV',
+    badge: 'Silver',
+    monthlyPrice: 1999,
+    annualTotalPrice: 23500,
+    annualSavings: 488,
+    discountPercent: 2,
+    description: 'Ideal for growing creators with custom branding, website embedding, and 3D previews.',
+    buttonText: 'Choose Silver',
     features: [
-      '15 hosted flipbooks',
-      '5 GB storage · 150 pages / book',
-      'Remove FlipiBook branding',
-      'Your logo & custom backgrounds',
-      'Video embeds, audio & CTA buttons',
-      'Password-protected publications',
-      'Basic analytics · 1 user',
-      '5 interactive 3D models'
-    ]
-  },
-  standard: {
-    name: 'Standard Pro Plan',
-    code: 'STA',
-    badge: 'Basic',
-    monthlyPrice: 39.99,
-    annualPrice: 31.99,
-    description: 'Your brand, front and centre with custom logo and backgrounds.',
-    buttonText: 'Subscribe to Basic',
-    features: [
-      '15 hosted flipbooks',
-      '5 GB storage · 150 pages / book',
-      'Remove FlipiBook branding',
-      'Your logo & custom backgrounds',
-      'Video embeds, audio & CTA buttons',
-      'Password-protected publications',
-      'Basic analytics · 1 user',
-      '5 interactive 3D models'
+      '5 flipbooks · 5 GB storage · 2 devices',
+      '40–60 pages / book · 500 MB media',
+      '30+ templates & 720p PDF export',
+      'Website embedding & page watermarks',
+      'Audio, GIFs, slideshow & 6-field lead form',
+      'Password protection & view analytics',
+      '3 custom 3D models & AR placement'
     ]
   },
   premium: {
-    name: 'Enterprise Premium Plan',
-    code: 'PRE',
-    badge: 'Premium',
-    monthlyPrice: 99.99,
-    annualPrice: 79.99,
-    description: 'Engage customers, capture leads, and scale your interactive content effortlessly.',
-    buttonText: 'Subscribe to Premium',
+    name: 'Gold Plan',
+    code: 'GLD',
+    badge: 'Gold',
+    monthlyPrice: 3999,
+    annualTotalPrice: 47000,
+    annualSavings: 988,
+    discountPercent: 2,
+    description: 'Engage customers and capture leads with batch publishing, white-label branding, and AR.',
+    buttonText: 'Choose Gold',
     features: [
-      '75 hosted flipbooks',
-      '25 GB storage · 500 pages / book',
-      '5 users & shared team folders',
-      '1 custom domain (CNAME)',
-      'Direct video & audio uploads',
-      'Forms, quizzes & lead capture',
-      'Advanced engagement analytics',
-      '25 models with 3D + AR inspection'
+      '25 flipbooks · 25 GB storage · 1 GB media',
+      '100–150 pages / book · 50+ templates',
+      'Batch PDF conversion & 1080p export',
+      'Remove FlipiBook layout watermark',
+      'URL media embeds, QR codes & languages',
+      'Lead export, geolocation & private sharing',
+      '10 3D models, render export & AR rotation'
     ]
   },
   pro: {
-    name: 'Pro Enterprise Plan',
-    code: 'PRO',
-    badge: 'Pro Tier',
-    monthlyPrice: 199.99,
-    annualPrice: 159.99,
-    description: 'Scale your team and integrations with enterprise-grade security and capabilities.',
-    buttonText: 'Subscribe to Pro',
+    name: 'Diamond Plan',
+    code: 'DMD',
+    badge: 'Diamond',
+    monthlyPrice: 9999,
+    annualTotalPrice: 118000,
+    annualSavings: 1988,
+    discountPercent: 2,
+    description: 'Scale your team with unlimited flipbooks, 2K–4K exports, and full 3D & AR capabilities.',
+    buttonText: 'Choose Diamond',
     features: [
-      '250 hosted flipbooks',
-      '100 GB storage · 1,000 pages / book',
-      '15 users included',
-      '5 custom domains',
-      'Account & viewer SSO (SAML)',
-      'Developer API & webhooks',
-      '24-month analytics history',
-      '100 models with 3D + AR'
+      'Unlimited flipbooks & storage · 5 devices',
+      '200–250 pages / book · 5 GB media',
+      '100+ templates & 2K–4K PDF export',
+      'Full typography, grid masking & QR tools',
+      'Geolocation & device analytics tracking',
+      'Unlimited 3D models, textures & exports',
+      'QR AR access, hotspots, occlusion & bookshelf'
     ]
   }
 };
 
-export default function InvoiceModal({ isOpen, onClose, defaultPlan = 'standard', isAnnual = false }) {
+const formatInr = (value) => Number(value || 0).toLocaleString('en-IN');
+
+export default function InvoiceModal({ isOpen, onClose, defaultPlan = null, isAnnual = false, plans = [] }) {
   const [selectedPlan, setSelectedPlan] = useState(defaultPlan);
   const [billingPeriod, setBillingPeriod] = useState(isAnnual ? 'annual' : 'monthly');
 
   useEffect(() => {
-    if (defaultPlan) setSelectedPlan(defaultPlan);
-  }, [defaultPlan]);
+    if (defaultPlan) {
+      setSelectedPlan(defaultPlan);
+    } else if (plans.length > 0) {
+      setSelectedPlan((plans.find((p) => p.isPopular) || plans[0])?.planId);
+    }
+  }, [defaultPlan, plans]);
 
   useEffect(() => {
     setBillingPeriod(isAnnual ? 'annual' : 'monthly');
@@ -127,16 +118,38 @@ export default function InvoiceModal({ isOpen, onClose, defaultPlan = 'standard'
 
   if (!isOpen) return null;
 
-  const currentPlan = PLAN_DETAILS[selectedPlan] || PLAN_DETAILS.standard;
-  const isAnnualSelected = billingPeriod === 'annual';
-  const isFreePlan = selectedPlan === 'free';
+  const planLookup = {};
+  if (plans.length > 0) {
+    plans.forEach((p) => {
+      planLookup[p.planId] = {
+        name: `${p.name}${p.subtitleName ? ` ${p.subtitleName}` : ''} Plan`,
+        code: String(p.name || p.planId).slice(0, 3).toUpperCase(),
+        badge: p.name,
+        monthlyPrice: Number(p.pricing?.monthlyPrice ?? p.price ?? 0),
+        annualTotalPrice: Number(p.pricing?.annualTotalPrice ?? Number(p.price || 0) * 12),
+        annualSavings: Number(p.pricing?.annualSavings ?? 0),
+        discountPercent: Number(p.pricing?.discountPercent ?? 0),
+        description: p.description || '',
+        buttonText: p.buttonText || `Choose ${p.name}`,
+        features: p.highlights || []
+      };
+    });
+  } else {
+    Object.assign(planLookup, DEFAULT_PLAN_DETAILS);
+  }
 
-  const unitMonthlyPrice = isFreePlan ? 0 : (isAnnualSelected ? currentPlan.annualPrice : currentPlan.monthlyPrice);
-  const totalMonths = (isAnnualSelected && !isFreePlan) ? 12 : 1;
-  const subtotal = Number((unitMonthlyPrice * totalMonths).toFixed(2));
-  const discount = (!isFreePlan && isAnnualSelected) ? Number((currentPlan.monthlyPrice * 12 - subtotal).toFixed(2)) : 0;
-  const tax = isFreePlan ? 0 : Number((subtotal * 0.08).toFixed(2)); // 8% sales tax
-  const total = Number((subtotal + tax).toFixed(2));
+  const fallbackKey = Object.keys(planLookup)[1] || Object.keys(planLookup)[0];
+  const activePlanKey = planLookup[selectedPlan] ? selectedPlan : fallbackKey;
+  const currentPlan = planLookup[activePlanKey] || DEFAULT_PLAN_DETAILS.basic;
+  const isAnnualSelected = billingPeriod === 'annual';
+  const isFreePlan = currentPlan.monthlyPrice === 0;
+
+  const unitMonthlyPrice = isFreePlan ? 0 : currentPlan.monthlyPrice;
+  const baseSubtotal = isFreePlan ? 0 : (isAnnualSelected ? currentPlan.monthlyPrice * 12 : currentPlan.monthlyPrice);
+  const subtotal = isFreePlan ? 0 : (isAnnualSelected ? currentPlan.annualTotalPrice : currentPlan.monthlyPrice);
+  const discount = (!isFreePlan && isAnnualSelected) ? Math.max(0, baseSubtotal - subtotal) : 0;
+  const tax = isFreePlan ? 0 : Math.round(subtotal * 0.18); // 18% GST
+  const total = subtotal + tax;
 
   const invoiceNumber = `INV-2026-${currentPlan.code}-2796`;
   const invoiceDate = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
@@ -205,20 +218,28 @@ export default function InvoiceModal({ isOpen, onClose, defaultPlan = 'standard'
           <div className="flex items-center gap-2.5">
             {/* Plan Selector */}
             <div className="bg-slate-800/90 p-1 rounded-lg border border-slate-700 flex items-center gap-1">
-              {['free', 'standard', 'premium', 'pro'].map((planKey) => {
-                const isSelected = selectedPlan === planKey;
+              {(plans.length > 0
+                ? plans.map((p) => ({ key: p.planId, label: p.name }))
+                : [
+                    { key: 'free', label: 'Bronze' },
+                    { key: 'basic', label: 'Silver' },
+                    { key: 'premium', label: 'Gold' },
+                    { key: 'pro', label: 'Diamond' }
+                  ]
+              ).map(({ key, label }) => {
+                const isSelected = activePlanKey === key;
                 return (
                   <button
-                    key={planKey}
+                    key={key}
                     type="button"
-                    onClick={() => setSelectedPlan(planKey)}
-                    className={`px-3 py-1 rounded-md text-xs font-semibold capitalize transition-all cursor-pointer ${
+                    onClick={() => setSelectedPlan(key)}
+                    className={`px-3 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
                       isSelected
                         ? 'bg-[#ec5137] text-white shadow-xs'
                         : 'text-slate-300 hover:text-white'
                     }`}
                   >
-                    {planKey}
+                    {label}
                   </button>
                 );
               })}
@@ -395,9 +416,9 @@ export default function InvoiceModal({ isOpen, onClose, defaultPlan = 'standard'
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-slate-900 text-[13px]">{currentPlan.name}</div>
                         <p className="text-slate-500 text-[11px] mt-0.5 leading-relaxed">{currentPlan.description}</p>
-                        {!isFreePlan && isAnnualSelected && (
+                        {!isFreePlan && isAnnualSelected && discount > 0 && (
                           <span className="inline-block mt-1.5 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                            20% Annual Prepay Savings Applied
+                            {currentPlan.discountPercent || 2}% Annual Prepay Savings Applied (Save ₹{formatInr(discount)})
                           </span>
                         )}
                       </td>
@@ -405,10 +426,10 @@ export default function InvoiceModal({ isOpen, onClose, defaultPlan = 'standard'
                         {isFreePlan ? 'Forever' : (isAnnualSelected ? '12 Months' : '1 Month')}
                       </td>
                       <td className="py-3.5 px-4 text-right text-slate-600 font-mono">
-                        {isFreePlan ? '$0.00' : `$${unitMonthlyPrice.toFixed(2)}/mo`}
+                        {isFreePlan ? '₹0' : `₹${formatInr(unitMonthlyPrice)}/mo`}
                       </td>
                       <td className="py-3.5 px-4 text-right font-bold font-mono text-slate-900">
-                        ${subtotal.toFixed(2)}
+                        ₹{formatInr(subtotal)}
                       </td>
                     </tr>
                   </tbody>
@@ -443,7 +464,7 @@ export default function InvoiceModal({ isOpen, onClose, defaultPlan = 'standard'
                     All FlipiBook plans include 256-bit SSL encryption, automated global CDN delivery, continuous cloud updates, and 30-day no-risk cancellation guarantee.
                   </p>
                   <div className="pt-2 text-[11px] text-slate-500 border-t border-slate-200/80 space-y-1">
-                    <p><span className="font-semibold text-slate-700">Payment Methods:</span> Credit Cards (Visa, MC, Amex), PayPal, Direct Bank Transfer.</p>
+                    <p><span className="font-semibold text-slate-700">Payment Methods:</span> UPI, Credit/Debit Cards, NetBanking &amp; Wallets via Razorpay.</p>
                     <p><span className="font-semibold text-slate-700">Status:</span> Official Proforma Quotation (Valid for 14 days).</p>
                   </div>
                 </div>
@@ -452,21 +473,21 @@ export default function InvoiceModal({ isOpen, onClose, defaultPlan = 'standard'
                 <div className="w-full sm:w-72 bg-slate-50 p-4 rounded-lg border border-slate-200 text-xs text-slate-600 space-y-2">
                   <div className="flex justify-between py-1 border-b border-slate-200/80">
                     <span>Subtotal</span>
-                    <span className="font-mono text-slate-900 font-medium">${subtotal.toFixed(2)}</span>
+                    <span className="font-mono text-slate-900 font-medium">₹{formatInr(subtotal)}</span>
                   </div>
                   {discount > 0 && (
                     <div className="flex justify-between py-1 border-b border-slate-200/80 text-emerald-600 font-medium">
-                      <span>Annual Discount (20%)</span>
-                      <span className="font-mono">-${discount.toFixed(2)}</span>
+                      <span>Annual Discount ({currentPlan.discountPercent || 2}%)</span>
+                      <span className="font-mono">-₹{formatInr(discount)}</span>
                     </div>
                   )}
                   <div className="flex justify-between py-1 border-b border-slate-200/80">
-                    <span>Estimated Tax ({isFreePlan ? '0%' : '8%'})</span>
-                    <span className="font-mono text-slate-900 font-medium">${tax.toFixed(2)}</span>
+                    <span>Estimated GST ({isFreePlan ? '0%' : '18%'})</span>
+                    <span className="font-mono text-slate-900 font-medium">₹{formatInr(tax)}</span>
                   </div>
                   <div className="flex justify-between items-baseline pt-2 text-slate-900 font-bold">
                     <span className="text-sm">Total Due</span>
-                    <span className="font-mono text-xl text-[#ec5137]">${total.toFixed(2)} USD</span>
+                    <span className="font-mono text-xl text-[#ec5137]">₹{formatInr(total)} INR</span>
                   </div>
                 </div>
               </div>

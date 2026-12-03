@@ -3,62 +3,11 @@ import { Icon } from '@iconify/react';
 import TabletTableOfContentsPopup from './TabletTableOfContentsPopup';
 import ShareModal from '../../../ShareModal';
 import BrandLogo from '../../common/BrandLogo';
-
-const PageThumbnail = React.memo(({ html, index, scale = 0.15 }) => {
-    const cleanHtml = (html || '')
-        .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-        .replace(/<video\b[^<]*(?:(?!<\/video>)<[^<]*)*<\/video>/gi, '<div style="width:100%;height:100%;background:#f3f4f6;display:flex;align-items:center;justify-content:center;font-size:20px;color:#9ca3af">Video</div>')
-        .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '<div style="width:100%;height:100%;background:#f3f4f6;display:flex;align-items:center;justify-content:center;font-size:20px;color:#9ca3af">Frame</div>')
-        .replace(/<img\b([^>]*src=['"]https:\/\/codia-f2c\.s3\.us-west-1\.amazonaws\.com\/[^'"]*['"])([^>]*)>/gi, '<img $1 crossOrigin="anonymous" $2>');
-
-    const srcDoc = `
-        <!DOCTYPE html>
-        <html>
-            <head>
-                <meta charset="UTF-8">
-                <style>
-                    body { 
-                        margin: 0; 
-                        padding: 0; 
-                        overflow: hidden; 
-                        background: white; 
-                        width: 400px; 
-                        height: 566px; 
-                        position: relative;
-                    }
-                    * { box-sizing: border-box; }
-                    ::-webkit-scrollbar { width: 0px; background: transparent; }
-                    img { max-width: 100%; height: auto; display: block; }
-                </style>
-            </head>
-            <body>
-                 <div style="width: 400px; height: 566px; overflow: hidden; position: relative; background: white;">
-                    ${cleanHtml}
-                </div>
-            </body>
-        </html>
-    `;
-
-    return (
-        <div className="w-full h-full relative overflow-hidden bg-white flex items-center justify-center">
-            <iframe
-                className="border-none pointer-events-none"
-                srcDoc={srcDoc}
-                title={`Thumb ${index}`}
-                loading="lazy"
-                style={{
-                    width: '400px',
-                    height: '566px',
-                    transform: `scale(${scale})`,
-                    transformOrigin: 'center center',
-                    backgroundColor: 'white'
-                }}
-            />
-        </div>
-    );
-});
+import PageThumbnail from '../../common/PageThumbnail';
+import useTabletThumbnailSize from './useTabletThumbnailSize';
 
 const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, settings, logoSettings, showTOC, setShowTOCMemo, showThumbnailBar, setShowThumbnailBarMemo, onPageClick, showSoundPopup, setShowSoundPopupMemo, showProfilePopup, setShowProfilePopupMemo, showGalleryPopup, setShowGalleryPopupMemo, currentBook, activeLayout, handleFullScreen, currentZoom = 1, setCurrentZoom, handleZoomIn, handleZoomOut, handleDownload, searchQuery, setSearchQuery, handleQuickSearch, bookName, isAutoFlipping, setIsPlaying, layoutColors: propLayoutColors }) => {
+    const { containerRef: tabletContainerRef, pageWidth, pageHeight, getSpreadMetrics } = useTabletThumbnailSize(children);
     const scrollRef = useRef(null);
     const sliderRef = useRef(null);
 
@@ -383,6 +332,7 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
 
     return (
         <div
+            ref={tabletContainerRef}
             className="relative w-full h-full flex flex-col font-sans overflow-hidden "
             style={{ containerType: 'inline-size' }}
         >
@@ -620,12 +570,11 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
             {showThumbnailBar && (
                 <div className="absolute inset-0 z-[150] pointer-events-none flex items-end justify-center pb-[10cqw]">
                     <div
-                        className="relative flex items-center group/bar fisto-menu-content thumbnail-bar pointer-events-auto transition-all shadow-[0_1cqw_4cqw_rgba(0,0,0,0.3)] backdrop-blur-md overflow-hidden"
+                        className="relative flex items-center group/bar fisto-menu-content thumbnail-bar pointer-events-auto transition-all shadow-[0_1cqw_4cqw_rgba(0,0,0,0.3)] backdrop-blur-md overflow-hidden py-[0.8cqw]"
                         style={{
                             width: 'fit-content',
                             minWidth: '40cqw',
-                            maxWidth: '88cqw',
-                            height: '14cqw',
+                            maxWidth: '86cqw',
                             backgroundColor: getLayoutColorAlpha('thumbnail-outer-v2', '87, 92, 156', 0.8),
                             backdropFilter: 'blur(8px)',
                             borderRadius: '1.5cqw',
@@ -634,37 +583,49 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
                         onClick={(e) => e.stopPropagation()}
                     >
                         {/* Always Visible Left Arrow */}
-                        <div className="flex-shrink-0 flex items-center justify-center pl-[1cqw] pr-[0.5cqw] z-50 h-full">
+                        <div className="flex-shrink-0 flex items-center justify-center pl-[1cqw] pr-[0.5cqw] z-50">
                             <button
-                                className={`w-[3cqw] h-[5cqw] rounded-[0.5cqw] flex items-center justify-center transition-all shadow-xl transition-colors border border-white/20 ${canScrollLeft ? 'opacity-100 active:scale-95 hover:bg-white/10 cursor-pointer' : 'opacity-30 cursor-default'}`}
+                                className={`w-[2.8cqw] h-[4.5cqw] rounded-[0.5cqw] flex items-center justify-center transition-all shadow-xl transition-colors border border-white/20 ${canScrollLeft ? 'opacity-100 active:scale-95 hover:bg-white/10 cursor-pointer' : 'opacity-30 cursor-default'}`}
                                 style={{
                                     backgroundColor: 'rgba(255, 255, 255, 0.2)',
                                     color: '#FFFFFF'
                                 }}
                                 onClick={(e) => { e.stopPropagation(); if (canScrollLeft) scroll('left'); }}
                             >
-                                <Icon icon="lucide:chevron-left" className="w-[2cqw] h-[2cqw]" />
+                                <Icon icon="lucide:chevron-left" className="w-[1.8cqw] h-[1.8cqw]" />
                             </button>
                         </div>
                         <div
                             ref={scrollRef}
-                            className="flex-1 flex items-center h-full overflow-x-auto no-scrollbar scroll-smooth relative"
+                            className="flex-1 flex items-center overflow-x-auto no-scrollbar scroll-smooth relative"
                             style={{
-                                paddingLeft: '1cqw',
-                                paddingRight: '1cqw',
-                                gap: '2cqw'
+                                paddingLeft: '0.8cqw',
+                                paddingRight: '0.8cqw',
+                                gap: '1.4cqw'
                             }}
                             onScroll={checkScroll}
                         >
                             {spreads.map((spread, idx) => {
-                                const isActive = spread.indices.includes(currentPage - 1);
+                                const isActive = spread.indices.includes(currentPage);
+                                const { heightCqw, totalWidthCqw, scale } = getSpreadMetrics({
+                                    baseHeightCqw: 6.8,
+                                    maxSpreadWidthCqw: 21,
+                                    pagesInSpread: spread.pages.length
+                                });
+                                const hasDoubleSpread = spreads.some(s => s.pages.length > 1);
+                                const { totalWidthCqw: outerWidthCqw } = getSpreadMetrics({
+                                    baseHeightCqw: 6.8,
+                                    maxSpreadWidthCqw: 21,
+                                    pagesInSpread: hasDoubleSpread ? 2 : 1
+                                });
                                 return (
                                     <div
                                         key={idx}
                                         data-index={idx}
-                                        className={`thumbnail-item flex flex-col items-center shrink-0 cursor-pointer rounded-[0.5cqw] ${isActive ? 'active-thumbnail' : ''}`}
+                                        className={`thumbnail-item flex flex-col items-center shrink-0 cursor-pointer rounded-[1.1cqw] ${isActive ? 'active-thumbnail' : ''}`}
                                         style={{
-                                            padding: '0.6cqw 1cqw',
+                                            width: `${outerWidthCqw + 1.2}cqw`,
+                                            padding: '0.5cqw 0',
                                             gap: '0.4cqw',
                                             backgroundColor: isActive ? getLayoutColorAlpha('dropdown-text', '255, 255, 255', 0.6) : getLayoutColorAlpha('dropdown-text', '255, 255, 255', 0.2),
                                             border: 'none',
@@ -681,19 +642,19 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
                                         <div
                                             className={`relative overflow-hidden transition-all bg-white border-[2px] shadow-xl rounded-none ${isActive ? 'border-white' : 'border-transparent hover:border-white/20'}`}
                                             style={{
-                                                width: '9cqw',
-                                                height: '6.75cqw'
+                                                width: `${totalWidthCqw}cqw`,
+                                                height: `${heightCqw}cqw`
                                             }}
                                         >
                                             {/* Inner Flex Container for Spread */}
-                                            <div className="flex w-full h-full gap-[1px] bg-gray-200 justify-center">
+                                            <div className="flex w-full h-full gap-0 bg-white justify-center">
                                                 {spread.pages.map((page, pIdx) => (
-                                                    <div key={pIdx} className="flex-1 max-w-[50%] h-full relative border-r border-black/10 last:border-r-0 bg-white overflow-hidden flex items-center justify-center">
+                                                    <div key={pIdx} className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%] border-r border-black/10 last:border-r-0' : 'max-w-full'} h-full relative bg-white overflow-hidden flex items-center justify-center`}>
                                                         {(isActive || visibleIndices.includes(idx) ||
                                                             (visibleIndices.length > 0 && Math.abs(idx - visibleIndices[0]) <= 5) ||
                                                             (visibleIndices.length > 0 && Math.abs(idx - visibleIndices[visibleIndices.length - 1]) <= 5)
                                                         ) ? (
-                                                            <PageThumbnail html={page.html || page.content} index={spread.indices[pIdx]} scale={0.10} />
+                                                            <PageThumbnail html={page.html || page.content} index={spread.indices[pIdx]} scale={scale} baseWidth={pageWidth} baseHeight={pageHeight} />
                                                         ) : (
                                                             <div className="w-full h-full bg-white flex items-center justify-center">
                                                                 <div className="w-4 h-4 border-2 border-gray-200 border-t-gray-400 rounded-full animate-spin"></div>
@@ -704,8 +665,11 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
                                             </div>
                                         </div>
                                         <span
-                                            className={`text-[1.2cqw] transition-colors ${isActive ? 'font-bold' : 'font-medium'} px-[0.6cqw] py-[0.2cqw] rounded bg-black/20`}
-                                            style={{ color: '#FFFFFF', textShadow: '0px 1px 2px rgba(0,0,0,0.5)' }}
+                                            className="text-[1.1cqw] font-bold tracking-tight transition-all duration-300"
+                                            style={{
+                                                color: '#FFFFFF',
+                                                opacity: isActive ? 1 : 0.7
+                                            }}
                                         >
                                             {spread.label}
                                         </span>
@@ -715,16 +679,16 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
                         </div>
 
                         {/* Always Visible Right Arrow */}
-                        <div className="flex-shrink-0 flex items-center justify-center pr-[1cqw] pl-[0.5cqw] z-50 h-full">
+                        <div className="flex-shrink-0 flex items-center justify-center pr-[1cqw] pl-[0.5cqw] z-50">
                             <button
-                                className={`w-[3cqw] h-[5cqw] rounded-[0.5cqw] flex items-center justify-center transition-all shadow-xl transition-colors border border-white/20 ${canScrollRight ? 'opacity-100 active:scale-95 hover:bg-white/10 cursor-pointer' : 'opacity-30 cursor-default'}`}
+                                className={`w-[2.8cqw] h-[4.5cqw] rounded-[0.5cqw] flex items-center justify-center transition-all shadow-xl transition-colors border border-white/20 ${canScrollRight ? 'opacity-100 active:scale-95 hover:bg-white/10 cursor-pointer' : 'opacity-30 cursor-default'}`}
                                 style={{
                                     backgroundColor: 'rgba(255, 255, 255, 0.2)',
                                     color: '#FFFFFF'
                                 }}
                                 onClick={(e) => { e.stopPropagation(); if (canScrollRight) scroll('right'); }}
                             >
-                                <Icon icon="lucide:chevron-right" className="w-[2cqw] h-[2cqw]" />
+                                <Icon icon="lucide:chevron-right" className="w-[1.8cqw] h-[1.8cqw]" />
                             </button>
                         </div>
                     </div>
@@ -923,7 +887,7 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
 
                     {/* Zoom Section */}
                     {(settings?.viewing?.zoom ?? true) && (
-                        <div className={`flex items-center gap-[0.5cqw] ml-[1cqw] ${!settings?.toolbar?.addTextBelowIcons ? 'translate-y-[0.8vh]' : ''}`}>
+                        <div className="flex items-center gap-[0.5cqw] ml-[1cqw]">
                             <div
                                 ref={sliderRef}
                                 className="w-[6cqw] h-[1cqw] flex items-center relative cursor-pointer"

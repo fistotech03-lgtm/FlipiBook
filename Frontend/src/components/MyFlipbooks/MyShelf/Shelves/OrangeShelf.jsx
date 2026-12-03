@@ -17,50 +17,47 @@ import PullRopeSwitch from './PullRopeSwitch';
 
 // ============================================================================
 // MANUAL PERCENTAGE ADJUSTMENT CONFIGURATION FOR ORANGE SHELF
+// Coupled directly to the wave shelf wrapper (1061 / 279 aspect ratio)
 // Adjust percentages directly here for both Non-Full View (normal) and Full View (fullView)
 // ============================================================================
 export const ORANGE_SHELF_CONFIG = {
   // Non-Full View (Default Inline Shelf Screen)
   normal: {
     upperShelf: {
-      left: '28.3%',           // Shift portrait book left / right
-      landscapeLeft: '26.5%',  // Shift landscape book left / right
-      top: '21%',            // Vertical position (lands flush at 46.9% on upper wave tier)
-      height: '24.8%',
-      portraitWidth: '9.8%',
-      landscapeWidth: '13.5%',
-      squareWidth: '11.5%'
+      left: '18.82%',          // Shift portrait book left / right (relative to wave plank)
+      landscapeLeft: '15.40%', // Shift landscape book left / right (relative to wave plank)
+      bottom: '87.8%',         // Resting baseline flush on upper wave tier
+      portraitWidth: '18.63%',
+      landscapeWidth: '25.67%',
+      squareWidth: '21.86%'
     },
     lowerShelf: {
-      left: '52.1%',           // Shift portrait book left / right
-      landscapeLeft: '50.2%',  // Shift landscape book left / right
-      top: '33.5%',            // Vertical position (lands flush at 57.3% on lower wave tier)
-      height: '24.8%',
-      portraitWidth: '9.8%',
-      landscapeWidth: '13.5%',
-      squareWidth: '11.5%'
+      left: '64.07%',          // Shift portrait book left / right (relative to wave plank)
+      landscapeLeft: '60.46%', // Shift landscape book left / right (relative to wave plank)
+      bottom: '32.6%',         // Resting baseline flush on lower wave tier
+      portraitWidth: '18.63%',
+      landscapeWidth: '25.67%',
+      squareWidth: '21.86%'
     }
   },
 
   // Full View (Fullscreen Mode) - Coupled to wave shelf baseline
   fullView: {
     upperShelf: {
-      left: '28.3%',
-      landscapeLeft: '26.5%',
-      top: '21%',
-      height: '24.8%',
-      portraitWidth: '9.8%',
-      landscapeWidth: '13.5%',
-      squareWidth: '11.5%'
+      left: '18.82%',
+      landscapeLeft: '15.40%',
+      bottom: '87.8%',
+      portraitWidth: '18.63%',
+      landscapeWidth: '25.67%',
+      squareWidth: '21.86%'
     },
     lowerShelf: {
-      left: '52.1%',
-      landscapeLeft: '50.2%',
-      top: '33.5%',
-      height: '24.8%',
-      portraitWidth: '9.8%',
-      landscapeWidth: '13.5%',
-      squareWidth: '11.5%'
+      left: '64.07%',
+      landscapeLeft: '60.46%',
+      bottom: '32.6%',
+      portraitWidth: '18.63%',
+      landscapeWidth: '25.67%',
+      squareWidth: '21.86%'
     }
   }
 };
@@ -138,21 +135,106 @@ const OrangeShelf = ({
         />
       </div>
 
-      {/* 3. Floating Modern Wave Shelf */}
-      <div
-        className="absolute pointer-events-none z-10"
-        style={{
-          left: '18.4%',
-          top: '43.5%',
-          width: '52.6%'
-        }}
-      >
-        <img
-          src={orangeWaveShelf}
-          alt="Wave Shelf"
-          className="w-full h-auto block drop-shadow-md"
-        />
-      </div>
+      {/* 3, 8 & 9. Floating Modern Wave Shelf with Coupled Books (1061 / 279 aspect ratio) */}
+      {(() => {
+        const modeKey = isFs ? 'fullView' : 'normal';
+        const modeCfg = ORANGE_SHELF_CONFIG[modeKey];
+        const isAnySlotActive = [0, 1].some(slotIdx => (
+          hoveredInfoId?.includes(`orange-shelf-${slotIdx}`) ||
+          openMenuId?.includes(`orange-shelf-${slotIdx}`)
+        ));
+
+        return (
+          <div
+            className={`absolute pointer-events-none ${isAnySlotActive ? 'z-[100]' : 'z-20'}`}
+            style={{
+              left: '18.4%',
+              top: '43.5%',
+              width: '52.6%',
+              aspectRatio: '1061 / 279'
+            }}
+          >
+            <img
+              src={orangeWaveShelf}
+              alt="Wave Shelf"
+              className="w-full h-full block drop-shadow-md pointer-events-none"
+            />
+
+            {[
+              { slotIdx: 0, cfg: modeCfg.upperShelf, tooltipPlacement: 'right' },
+              { slotIdx: 1, cfg: modeCfg.lowerShelf, tooltipPlacement: 'left' }
+            ].map(({ slotIdx, cfg, tooltipPlacement }) => {
+              const book = filteredBooks && filteredBooks[slotIdx];
+              const rawOri = (book?.orientation || book?.rawBook?.orientation || '').toLowerCase();
+              const isLandscape = rawOri.includes('landscape') || rawOri.includes('horizontal') || book?.isLandscape || /landscape/i.test(book?.title || '') || /landscape/i.test(book?.rawBook?.flipbookName || '');
+              const isSlotActive = hoveredInfoId?.includes(`orange-shelf-${slotIdx}`) || openMenuId?.includes(`orange-shelf-${slotIdx}`);
+
+              return (
+                <div
+                  key={`orange-slot-${slotIdx}`}
+                  className={`absolute flex items-end justify-center pointer-events-auto ${
+                    isSlotActive ? 'z-[100]' : 'z-20'
+                  }`}
+                  style={{
+                    left: isLandscape ? cfg.landscapeLeft : cfg.left,
+                    bottom: cfg.bottom,
+                    width: isLandscape ? cfg.landscapeWidth : cfg.portraitWidth
+                  }}
+                >
+                  {!book ? (
+                    <div
+                      onDragOver={handleDragOver}
+                      onDrop={(e) => handleDrop(e, slotIdx)}
+                      className="w-full flex flex-col justify-end items-center z-10"
+                    >
+                      <div
+                        onClick={() => {
+                          setSelectedBookIdsToAdd([]);
+                          setAddBookSearch('');
+                          setShowAddBookModal(true);
+                        }}
+                        className="w-full aspect-[1/1.42] rounded-[0.35vw] border border-dashed border-white/60 hover:border-white transition-all flex flex-col items-center justify-center gap-1.5 cursor-pointer group bg-white/10 hover:bg-white/20 backdrop-blur-[1px] shadow-sm"
+                        title="Add Book"
+                      >
+                        <div className="relative flex items-center justify-center text-white transition-transform group-hover:scale-110">
+                          <Icon icon="mdi:book-open-outline" className="w-5 h-5 text-white/90" />
+                          <span className="absolute -bottom-1 -right-1 text-[10px] font-black text-white leading-none">+</span>
+                        </div>
+                        <span className="text-[9px] font-medium text-white/90 group-hover:text-white tracking-wide">
+                          Add Book
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <ShelfBookSlot
+                      key={book.v_id || `orange-book-${slotIdx}`}
+                      book={book}
+                      bookIndex={slotIdx}
+                      bIdx={slotIdx}
+                      tooltipPlacement={tooltipPlacement}
+                      shelfKey={isFs ? `fs-orange-shelf-${slotIdx}` : `orange-shelf-${slotIdx}`}
+                      openMenuId={openMenuId}
+                      setOpenMenuId={setOpenMenuId}
+                      hoveredInfoId={hoveredInfoId}
+                      setHoveredInfoId={setHoveredInfoId}
+                      handleDragStart={handleDragStart}
+                      handleDragOver={handleDragOver}
+                      handleDrop={handleDrop}
+                      handleDragEnd={handleDragEnd}
+                      draggedBookIndex={draggedBookIndex}
+                      handleRemoveBook={handleRemoveBook}
+                      backendUrl={backendUrl}
+                      currentUserEmail={currentUserEmail}
+                      LazyPreviewComponent={LazyPreview}
+                      widthOverride="100%"
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        );
+      })()}
 
       {/* 4. Globe Decor on upper wave shelf tier - resting firmly on the shelf left edge */}
       {decors.globeDecor !== false && (
@@ -292,147 +374,6 @@ const OrangeShelf = ({
         </div>
       )}
 
-      {/* 8. Book 1 on Upper Shelf Tier (Adjustable via ORANGE_SHELF_CONFIG above) */}
-      {(() => {
-        const modeKey = isFs ? 'fullView' : 'normal';
-        const cfg = ORANGE_SHELF_CONFIG[modeKey].upperShelf;
-        const book = filteredBooks && filteredBooks[0];
-        const rawOri = (book?.orientation || book?.rawBook?.orientation || '').toLowerCase();
-        const isLandscape = rawOri.includes('landscape') || rawOri.includes('horizontal') || book?.isLandscape || /landscape/i.test(book?.title || '') || /landscape/i.test(book?.rawBook?.flipbookName || '');
-        return (
-          <div
-            className={`absolute flex items-end justify-center pointer-events-auto ${
-              (hoveredInfoId?.includes('orange-shelf-0') || openMenuId?.includes('orange-shelf-0')) ? 'z-[100]' : 'z-20'
-            }`}
-            style={{
-              left: isLandscape ? cfg.landscapeLeft : cfg.left,
-              top: cfg.top,
-              width: isLandscape ? cfg.landscapeWidth : cfg.portraitWidth,
-              height: cfg.height
-            }}
-          >
-            {!book ? (
-              <div
-                onDragOver={handleDragOver}
-                onDrop={(e) => handleDrop(e, 0)}
-                className="w-full h-full flex flex-col justify-end items-center z-10"
-              >
-                <div
-                  onClick={() => {
-                    setSelectedBookIdsToAdd([]);
-                    setAddBookSearch('');
-                    setShowAddBookModal(true);
-                  }}
-                  className="w-full aspect-[1/1.42] rounded-[0.35vw] border border-dashed border-white/60 hover:border-white transition-all flex flex-col items-center justify-center gap-1.5 cursor-pointer group bg-white/10 hover:bg-white/20 backdrop-blur-[1px] shadow-sm"
-                  title="Add Book"
-                >
-                  <div className="relative flex items-center justify-center text-white transition-transform group-hover:scale-110">
-                    <Icon icon="mdi:book-open-outline" className="w-5 h-5 text-white/90" />
-                    <span className="absolute -bottom-1 -right-1 text-[10px] font-black text-white leading-none">+</span>
-                  </div>
-                  <span className="text-[9px] font-medium text-white/90 group-hover:text-white tracking-wide">
-                    Add Book
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <ShelfBookSlot
-                key={book.v_id || 'orange-book-0'}
-                book={book}
-                bookIndex={0}
-                bIdx={0}
-                tooltipPlacement="right"
-                shelfKey={isFs ? 'fs-orange-shelf-0' : 'orange-shelf-0'}
-                openMenuId={openMenuId}
-                setOpenMenuId={setOpenMenuId}
-                hoveredInfoId={hoveredInfoId}
-                setHoveredInfoId={setHoveredInfoId}
-                handleDragStart={handleDragStart}
-                handleDragOver={handleDragOver}
-                handleDrop={handleDrop}
-                handleDragEnd={handleDragEnd}
-                draggedBookIndex={draggedBookIndex}
-                handleRemoveBook={handleRemoveBook}
-                backendUrl={backendUrl}
-                currentUserEmail={currentUserEmail}
-                LazyPreviewComponent={LazyPreview}
-                widthOverride="100%"
-              />
-            )}
-          </div>
-        );
-      })()}
-
-      {/* 9. Book 2 on Lower Shelf Tier (Adjustable via ORANGE_SHELF_CONFIG above) */}
-      {(() => {
-        const modeKey = isFs ? 'fullView' : 'normal';
-        const cfg = ORANGE_SHELF_CONFIG[modeKey].lowerShelf;
-        const book = filteredBooks && filteredBooks[1];
-        const rawOri = (book?.orientation || book?.rawBook?.orientation || '').toLowerCase();
-        const isLandscape = rawOri.includes('landscape') || rawOri.includes('horizontal') || book?.isLandscape || /landscape/i.test(book?.title || '') || /landscape/i.test(book?.rawBook?.flipbookName || '');
-        return (
-          <div
-            className={`absolute flex items-end justify-center pointer-events-auto ${
-              (hoveredInfoId?.includes('orange-shelf-1') || openMenuId?.includes('orange-shelf-1')) ? 'z-[100]' : 'z-20'
-            }`}
-            style={{
-              left: isLandscape ? cfg.landscapeLeft : cfg.left,
-              top: cfg.top,
-              width: isLandscape ? cfg.landscapeWidth : cfg.portraitWidth,
-              height: cfg.height
-            }}
-          >
-            {!book ? (
-              <div
-                onDragOver={handleDragOver}
-                onDrop={(e) => handleDrop(e, 1)}
-                className="w-full h-full flex flex-col justify-end items-center z-10"
-              >
-                <div
-                  onClick={() => {
-                    setSelectedBookIdsToAdd([]);
-                    setAddBookSearch('');
-                    setShowAddBookModal(true);
-                  }}
-                  className="w-full aspect-[1/1.42] rounded-[0.35vw] border border-dashed border-white/60 hover:border-white transition-all flex flex-col items-center justify-center gap-1.5 cursor-pointer group bg-white/10 hover:bg-white/20 backdrop-blur-[1px] shadow-sm"
-                  title="Add Book"
-                >
-                  <div className="relative flex items-center justify-center text-white transition-transform group-hover:scale-110">
-                    <Icon icon="mdi:book-open-outline" className="w-5 h-5 text-white/90" />
-                    <span className="absolute -bottom-1 -right-1 text-[10px] font-black text-white leading-none">+</span>
-                  </div>
-                  <span className="text-[9px] font-medium text-white/90 group-hover:text-white tracking-wide">
-                    Add Book
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <ShelfBookSlot
-                key={book.v_id || 'orange-book-1'}
-                book={book}
-                bookIndex={1}
-                bIdx={1}
-                tooltipPlacement="left"
-                shelfKey={isFs ? 'fs-orange-shelf-1' : 'orange-shelf-1'}
-                openMenuId={openMenuId}
-                setOpenMenuId={setOpenMenuId}
-                hoveredInfoId={hoveredInfoId}
-                setHoveredInfoId={setHoveredInfoId}
-                handleDragStart={handleDragStart}
-                handleDragOver={handleDragOver}
-                handleDrop={handleDrop}
-                handleDragEnd={handleDragEnd}
-                draggedBookIndex={draggedBookIndex}
-                handleRemoveBook={handleRemoveBook}
-                backendUrl={backendUrl}
-                currentUserEmail={currentUserEmail}
-                LazyPreviewComponent={LazyPreview}
-                widthOverride="100%"
-              />
-            )}
-          </div>
-        );
-      })()}
     </>
   );
 };

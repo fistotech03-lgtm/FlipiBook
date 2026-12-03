@@ -52,7 +52,7 @@ const TabletLayoutSound = ({
                 className={`absolute w-[18cqw] ${isOnlyOneActive ? 'h-[13.5cqw]' : 'h-[16cqw]'} z-[150] pointer-events-auto origin-top`}
                 style={{
                     top: '2.5cqh',
-                    left: '46.5%',
+                    left: '44.5%',
                     transform: 'translateX(-100%)'
                 }}
                 onClick={(e) => e.stopPropagation()}
@@ -336,7 +336,7 @@ const TabletLayoutSound = ({
     if (activeLayout == 5) {
         return (
             <div
-                className="absolute bottom-[11cqh] left-[41cqw] w-[20cqw] rounded-[1.2cqw] shadow-[0_1cqw_3cqw_rgba(0,0,0,0.1)] flex flex-col pointer-events-auto p-[2cqw] z-50"
+                className="absolute bottom-[11cqh] left-[46.5cqw] w-[20cqw] rounded-[1.2cqw] shadow-[0_1cqw_3cqw_rgba(0,0,0,0.1)] flex flex-col pointer-events-auto p-[2cqw] z-50"
                 style={{ backgroundColor: getLayoutColor('dropdown-bg', '#FFFFFF') }}
                 onClick={(e) => e.stopPropagation()}
             >

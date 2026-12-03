@@ -44,14 +44,19 @@ export default function PostDetailView({
   allPosts = [],
   onBack, 
   onAddUserComment,
+  onToggleSave,
   currentUserId, 
   currentUser
 }) {
   const toast = useToast();
   const [commentText, setCommentText] = useState('');
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
-  const [isSaved, setIsSaved] = useState(false);
   const chatEndRef = useRef(null);
+
+  const normalizedUserId = (currentUserId || '').trim().toLowerCase();
+  const isSaved = Array.isArray(post?.savedBy)
+    ? post.savedBy.some((e) => (e || '').trim().toLowerCase() === normalizedUserId)
+    : false;
 
   useEffect(() => {
     if (!post?.id) return;
@@ -193,7 +198,7 @@ export default function PostDetailView({
 
         <button
           type="button"
-          onClick={() => setIsSaved(!isSaved)}
+          onClick={() => onToggleSave && onToggleSave(post.id)}
           className="px-2.5 sm:px-3 py-1 rounded-lg border border-[#ec5137] text-[#ec5137] hover:bg-orange-50/50 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
         >
           <Bookmark size={13} className={isSaved ? "fill-[#ec5137]" : ""} />

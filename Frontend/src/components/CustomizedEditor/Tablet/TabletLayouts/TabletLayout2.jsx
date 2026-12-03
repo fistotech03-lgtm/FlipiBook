@@ -1,58 +1,15 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Icon } from '@iconify/react';
 import { motion, AnimatePresence } from 'framer-motion';
-
-const PageThumbnail = React.memo(({ html, index, scale = 0.15 }) => {
-    const cleanHtml = (html || '')
-        .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-        .replace(/<video\b[^<]*(?:(?!<\/video>)<[^<]*)*<\/video>/gi, '<div style="width:100%;height:100%;background:#f3f4f6;display:flex;align-items:center;justify-content:center;font-size:20px;color:#9ca3af">Video</div>')
-        .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '<div style="width:100%;height:100%;background:#f3f4f6;display:flex;align-items:center;justify-content:center;font-size:20px;color:#9ca3af">Frame</div>')
-        .replace(/<img\b([^>]*src=['"]https:\/\/codia-f2c\.s3\.us-west-1\.amazonaws\.com\/[^'"]*['"])([^>]*)>/gi, '<img $1 crossOrigin="anonymous" $2>');
-
-    const srcDoc = `
-        <!DOCTYPE html>
-        <html>
-            <head>
-                <meta charset="UTF-8">
-                <style>
-                    body { margin: 0; padding: 0; overflow: hidden; background: white; width: 400px; height: 566px; position: relative; }
-                    * { box-sizing: border-box; }
-                    ::-webkit-scrollbar { width: 0px; background: transparent; }
-                    img { max-width: 100%; height: auto; display: block; }
-                </style>
-            </head>
-            <body>
-                 <div style="width: 400px; height: 566px; overflow: hidden; position: relative; background: white;">
-                    ${cleanHtml}
-                </div>
-            </body>
-        </html>
-    `;
-
-    return (
-        <div className="w-full h-full relative overflow-hidden bg-white flex items-center justify-center">
-            <iframe
-                className="border-none pointer-events-none"
-                srcDoc={srcDoc}
-                title={`Thumb ${index}`}
-                loading="lazy"
-                style={{
-                    width: '400px',
-                    height: '566px',
-                    transform: `scale(${scale})`,
-                    transformOrigin: 'center center',
-                    backgroundColor: 'white'
-                }}
-            />
-        </div>
-    );
-});
 import TabletTableOfContentsPopup from './TabletTableOfContentsPopup';
 import TabletLayoutSound from './TabletLayoutSound';
 import ShareModal from '../../../ShareModal';
 import BrandLogo from '../../common/BrandLogo';
+import PageThumbnail from '../../common/PageThumbnail';
+import useTabletThumbnailSize from './useTabletThumbnailSize';
 
 const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPageClick, settings, logoSettings, bookName = "Name of the Book", showSoundPopup, setShowSoundPopupMemo, showProfilePopup, setShowProfilePopupMemo, showGalleryPopup, setShowGalleryPopupMemo, handleDownload, handleFullScreen, currentBook, activeLayout, searchQuery, setSearchQuery, handleQuickSearch, isAutoFlipping, setIsPlaying, currentZoom = 1, setCurrentZoom, handleZoomIn, handleZoomOut, resetZoom: propResetZoom }) => {
+  const { containerRef: tabletContainerRef, pageWidth, pageHeight, getSpreadMetrics } = useTabletThumbnailSize(children);
   const [localZoom, setLocalZoom] = useState(1);
   const activeZoom = currentZoom !== undefined ? currentZoom : localZoom;
 
@@ -235,6 +192,7 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
 
   return (
     <div
+      ref={tabletContainerRef}
       className="relative w-full h-full flex flex-col font-sans overflow-hidden "
       style={{ containerType: 'inline-size' }}
     >
@@ -860,27 +818,34 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
                           <div className="relative w-full h-full flex items-center justify-center">
                               <div className="absolute z-[150] flex items-center" style={{ transform: 'translateX(-3.75cqw)' }}>
                                   <div className="w-[1cqw] h-[1cqw] bg-white rotate-45 -mr-[0.5cqw] rounded-[0.1cqw]" />
-                                  <div className="w-[12cqw] h-[8.4cqw] bg-white rounded-[0.5cqw] p-[0.4cqw] flex items-center justify-center border border-gray-100/80">
-                                      <div className="w-full h-full bg-gray-50 flex items-center justify-center relative overflow-hidden rounded-[0.3cqw]">
-                                          {(() => {
-                                              if (!displaySpreads || displaySpreads.length === 0) return null;
-                                              const rawFocusIdx = Math.round(activeSpreadIdx + radialScroll);
-                                              const mappedFocusIdx = ((rawFocusIdx % displaySpreads.length) + displaySpreads.length) % displaySpreads.length;
-                                              const hubSpreadIdx = hoveredIdx !== null ? (hoveredIdx % spreads.length) : (displaySpreads[mappedFocusIdx] ? (mappedFocusIdx % spreads.length) : 0);
-                                              const hubSpread = spreads[hubSpreadIdx] || spreads[0];
-                                              if (!hubSpread || !hubSpread.pages) return null;
-                                              return (
-                                                  <div className="flex w-full h-full gap-[0.2cqw] items-center justify-center bg-gray-50">
-                                                      {hubSpread.pages.map((p, pIdx) => (
-                                                          <div key={pIdx} className="flex-1 max-w-[50%] h-full bg-white rounded-[0.2cqw] overflow-hidden relative border border-gray-200">
-                                                              <PageThumbnail html={p?.html || p?.content || ''} index={hubSpread.indices[pIdx]} scale={0.15} />
-                                                          </div>
-                                                      ))}
-                                                  </div>
-                                              );
-                                          })()}
-                                      </div>
-                                  </div>
+                                  {(() => {
+                                      if (!displaySpreads || displaySpreads.length === 0) return null;
+                                      const rawFocusIdx = Math.round(activeSpreadIdx + radialScroll);
+                                      const mappedFocusIdx = ((rawFocusIdx % displaySpreads.length) + displaySpreads.length) % displaySpreads.length;
+                                      const hubSpreadIdx = hoveredIdx !== null ? (hoveredIdx % spreads.length) : (displaySpreads[mappedFocusIdx] ? (mappedFocusIdx % spreads.length) : 0);
+                                      const hubSpread = spreads[hubSpreadIdx] || spreads[0];
+                                      if (!hubSpread || !hubSpread.pages) return null;
+                                      const { heightCqw, totalWidthCqw, scale } = getSpreadMetrics({
+                                          baseHeightCqw: 8.0,
+                                          maxSpreadWidthCqw: 14.5,
+                                          pagesInSpread: hubSpread.pages.length,
+                                          capByPagesInSpread: true
+                                      });
+                                      return (
+                                          <div
+                                              className="bg-white rounded-[0.5cqw] p-[0.4cqw] flex items-center justify-center border border-gray-100/80 shadow-lg"
+                                              style={{ width: `${totalWidthCqw + 0.8}cqw`, height: `${heightCqw + 0.8}cqw` }}
+                                          >
+                                              <div className="flex w-full h-full gap-0 items-center justify-center bg-white rounded-[0.3cqw] overflow-hidden">
+                                                  {hubSpread.pages.map((p, pIdx) => (
+                                                      <div key={pIdx} className={`flex-1 ${hubSpread.pages.length > 1 ? 'max-w-[50%] border-r border-gray-200/80 last:border-r-0' : 'max-w-full'} h-full bg-white overflow-hidden relative flex items-center justify-center`}>
+                                                          <PageThumbnail html={p?.html || p?.content || ''} index={hubSpread.indices[pIdx]} scale={scale} baseWidth={pageWidth} baseHeight={pageHeight} />
+                                                      </div>
+                                                  ))}
+                                              </div>
+                                          </div>
+                                      );
+                                  })()}
                               </div>
                           </div>
                       </motion.div>

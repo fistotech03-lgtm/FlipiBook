@@ -56,6 +56,7 @@ export default function Forum() {
     handleBackToList,
     handleCreatePost,
     handleToggleVote,
+    handleToggleSave,
     handleAddComment,
     handleDeletePost
   } = useForum();
@@ -142,25 +143,25 @@ export default function Forum() {
   return (
     <div className="flex flex-col min-h-[93vh] w-full bg-[#fcfcfc] overflow-x-hidden select-none font-sans">
       {/* 1. Header Banner with #F3F3F3 background */}
-      <section className="w-full bg-[#F3F3F3] border-b border-stone-200/60 py-6 md:py-[2vw] px-4 md:px-[2.2vw]">
-        <div className="w-full md:max-w-[84vw] mx-auto flex flex-col md:flex-row items-center justify-between gap-6 md:gap-[2vw]">
+      <section className="w-full bg-[#F3F3F3] border-b border-stone-200/60 px-4 sm:px-6 md:px-[5vw] overflow-hidden">
+        <div className="max-w-[85vw] mx-auto flex flex-col md:flex-row items-center justify-between gap-6 md:gap-[3vw]">
           {/* Left Text */}
-          <div className="max-w-xl md:max-w-[38vw] text-center md:text-left">
-            <h1 className="text-3xl sm:text-4xl md:text-[2.9vw] font-bold text-stone-900 tracking-tight leading-tight">
+          <div className="w-full md:max-w-[44vw] space-y-3 md:space-y-[1.3vh] py-4 md:py-[2.5vh] text-center md:text-left">
+            <h1 className="text-3xl sm:text-4xl md:text-[2.9vw] font-semibold md:font-normal text-stone-900 tracking-tight leading-tight">
               Forum Highlights
             </h1>
-            <p className="mt-3 md:mt-[0.75vw] text-xs sm:text-sm md:text-[0.85vw] text-stone-500 leading-relaxed max-w-lg md:max-w-[33vw]">
+            <p className="text-xs sm:text-sm md:text-[0.85vw] text-stone-500 leading-relaxed max-w-lg md:max-w-[36vw]">
               Ask questions, share suggestions, and get official responses from the FlipiBook team. Explore answered questions, discover helpful solutions, and learn more about FlipiBook's features and tools—all in one place.
             </p>
-            <div className="w-24 md:w-[6vw] h-[1.5px] bg-stone-800 mt-5 md:mt-[1.2vw] mx-auto md:mx-0" />
+            <div className="w-14 md:w-[6vw] h-1 md:h-[0.3vh] min-h-[2px] bg-stone-800 rounded-full mt-3 md:mt-[1.3vh] mx-auto md:mx-0" />
           </div>
 
           {/* Right Hero Image from src-assets-forum-inside forum-img */}
-          <div className="w-full max-w-[280px] sm:max-w-[340px] md:max-w-[24vw] flex justify-center md:justify-end">
+          <div className="relative flex justify-center md:justify-end self-center md:self-end">
             <img 
               src={forumImg} 
               alt="Forum Highlights Illustration" 
-              className="w-full h-auto object-contain drop-shadow-sm select-none pointer-events-none"
+              className="h-[180px] sm:h-[220px] md:h-[27vh] max-h-[290px] w-auto object-contain object-bottom shrink-0 block drop-shadow-sm select-none pointer-events-none"
             />
           </div>
         </div>
@@ -332,6 +333,7 @@ export default function Forum() {
               onBack={handleBackToList}
               onAddUserComment={handleAddComment}
               onToggleSameQuestion={handleToggleVote}
+              onToggleSave={handleToggleSave}
               onDeletePost={handleDeletePost}
               currentUserId={currentUserId}
               currentUser={currentUser}
@@ -454,6 +456,8 @@ export default function Forum() {
                     key={postItem.id || pIdx}
                     post={postItem}
                     onSelectPost={handleSelectPost}
+                    onToggleSave={handleToggleSave}
+                    currentUserId={currentUserId}
                   />
                 ))
               ) : (
@@ -462,12 +466,14 @@ export default function Forum() {
                     <Inbox className="w-5 h-5 md:w-[1.35vw] md:h-[1.35vw]" />
                   </div>
                   <h3 className="text-sm md:text-[0.95vw] font-semibold text-stone-900">
-                    No discussions found
+                    {activeArea === 'favourites' ? 'No saved discussions yet' : 'No discussions found'}
                   </h3>
                   <p className="text-xs md:text-[0.78vw] text-stone-500 mt-1 md:mt-[0.25vw] max-w-sm md:max-w-[24vw] mx-auto">
                     {searchQuery 
                       ? `No results matching "${searchQuery}".` 
-                      : `No posts available under this filter.`}
+                      : activeArea === 'favourites'
+                        ? 'Bookmark discussions to save them here for quick access.'
+                        : `No posts available under this filter.`}
                   </p>
                   <button
                     onClick={() => setIsCreateModalOpen(true)}

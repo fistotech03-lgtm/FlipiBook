@@ -5,6 +5,7 @@ import {
   fetchPostById, 
   createPostApi, 
   toggleVoteApi, 
+  toggleSaveApi,
   addCommentApi, 
   deletePostApi 
 } from '../../../api/forumApi';
@@ -13,6 +14,7 @@ import { useAuth } from '../../../context/AuthContext';
 
 export function useForum() {
   const [posts, setPosts] = useState([]);
+  const [serverCounts, setServerCounts] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   
@@ -52,6 +54,9 @@ export function useForum() {
       };
       const res = await fetchForumPosts(queryParams);
       setPosts(res.posts || []);
+      if (res.counts) {
+        setServerCounts(res.counts);
+      }
     } catch (err) {
       console.error('[Forum loadPosts error]:', err);
       setLoadError(err.message || 'Failed to load forum discussions from server');
@@ -125,12 +130,15 @@ export function useForum() {
 
   // Counts of posts per module for sidebar badge
   const moduleCounts = useMemo(() => {
+    if (serverCounts) {
+      return serverCounts;
+    }
     const counts = {};
     FORUM_MODULES.forEach(m => {
       counts[m.id] = posts.filter(p => p.moduleId === m.id).length;
     });
     return counts;
-  }, [posts]);
+  }, [posts, serverCounts]);
 
   // Handlers
   const handleSelectPost = (postId) => {
@@ -187,6 +195,52 @@ export function useForum() {
       }
     } catch (err) {
       console.warn('Vote failed:', err);
+    }
+  };
+
+  const handleToggleSave = async (postId) => {
+    try {
+      const res = await toggleSaveApi(postId, currentUser || currentUserId);
+      if (res && res.success) {
+        const updatedSavedBy = res.savedBy || res.post?.savedBy || [];
+        if (activeArea === 'favourites' && !res.saved) {
+          setPosts(prev => prev.filter(p => p.id !== postId));
+        } else {
+          setPosts(prev =>
+            prev.map(p =>
+              p.id === postId
+                ? (res.post ? { ...p, ...res.post, savedBy: updatedSavedBy } : { ...p, savedBy: updatedSavedBy })
+                : p
+            )
+          );
+        }
+        if (activePost && activePost.id === postId) {
+          setActivePost(prev =>
+            prev
+              ? (res.post ? { ...prev, ...res.post, savedBy: updatedSavedBy } : { ...prev, savedBy: updatedSavedBy })
+              : prev
+          );
+        }
+        setServerCounts(prev => {
+          if (!prev) return prev;
+          const delta = res.saved ? 1 : -1;
+          return {
+            ...prev,
+            savedCount: Math.max(0, (prev.savedCount || 0) + delta)
+          };
+        });
+        if (toast?.showToast) {
+          toast.showToast(
+            res.saved ? 'Discussion saved!' : 'Removed from saved discussions',
+            res.saved ? 'success' : 'info'
+          );
+        }
+      }
+    } catch (err) {
+      console.warn('Save failed:', err);
+      if (toast?.showToast) {
+        toast.showToast(err.message || 'Failed to save discussion', 'error');
+      }
     }
   };
 
@@ -276,6 +330,7 @@ export function useForum() {
     handleBackToList,
     handleCreatePost,
     handleToggleVote,
+    handleToggleSave,
     handleAddComment,
     handleDeletePost
   };

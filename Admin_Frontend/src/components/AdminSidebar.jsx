@@ -19,21 +19,25 @@ export default function AdminSidebar() {
     String(adminUser?.designation || '').toLowerCase().includes('super');
 
   const permissions = Array.isArray(adminUser?.permissions)
-    ? adminUser.permissions.reduce((acc, p) => ({ ...acc, [p.id]: Boolean(p.enabled) }), {})
+    ? adminUser.permissions.reduce((acc, p) => {
+        const key = String(p?.name || p?.id || '').toLowerCase().trim();
+        if (key) acc[key] = Boolean(p.enabled);
+        return acc;
+      }, {})
     : null;
 
-  const canViewDashboard = isSuperAdmin || permissions?.dashboard !== false;
-  const canView3DAssets = isSuperAdmin || permissions?.threed_editor_assets !== false;
-  const canViewUsers = isSuperAdmin || permissions?.user_management !== false;
-  const canViewTemplates = isSuperAdmin || permissions?.template_management !== false;
-  const canViewForum = isSuperAdmin || permissions?.forum_moderation !== false;
-  const canViewTickets = isSuperAdmin || permissions?.support_tickets !== false;
-  const canViewDesigner = isSuperAdmin || permissions?.designer !== false;
+  const canViewDashboard = isSuperAdmin || permissions?.['dashboard'] !== false;
+  const canView3DAssets = isSuperAdmin || permissions?.['3d editor assets'] !== false;
+  const canViewUsers = isSuperAdmin || permissions?.['user management'] !== false;
+  const canViewTemplates = isSuperAdmin || permissions?.['template management'] !== false;
+  const canViewForum = isSuperAdmin || permissions?.['forum & feedback'] !== false;
+  const canViewTickets = isSuperAdmin || permissions?.['support tickets'] !== false;
+  const canViewDesigner = isSuperAdmin || permissions?.['designer'] !== false;
   // Sub-permissions for Management modules
-  const canViewRoleAccess = isSuperAdmin || permissions?.management_role_access !== false;
-  const canViewManagementUsers = isSuperAdmin || permissions?.management_user !== false;
+  const canViewRoleAccess = isSuperAdmin || permissions?.['management - role access'] !== false;
+  const canViewManagementUsers = isSuperAdmin || permissions?.['management - user'] !== false;
   // Show Management accordion if at least one sub-page or legacy management is permitted
-  const canViewManagement = isSuperAdmin || (permissions?.management !== false && (canViewRoleAccess || canViewManagementUsers));
+  const canViewManagement = isSuperAdmin || (permissions?.['management'] !== false && (canViewRoleAccess || canViewManagementUsers));
 
   return (
     <aside className="w-[16.5vw] bg-[#161c28] h-screen flex flex-col justify-between py-[1.8vw] px-[1.1vw] select-none text-white flex-shrink-0">

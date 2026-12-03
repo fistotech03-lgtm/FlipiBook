@@ -1,16 +1,9 @@
 const mongoose = require('mongoose');
 const { AdminRole, AdminUser } = require('../models');
-
-// Helper to convert permissions array [ { id, name, enabled } ]
-// into user's requested Access format: [ { "dashboard": 1 }, { "user_management": 0 }, ... ]
-const formatPermissionsToAccess = (permissions) => {
-  if (!Array.isArray(permissions)) return [];
-  return permissions.map((p) => {
-    const key = p.name || p.id;
-    const val = p.enabled ? 1 : 0;
-    return { [key]: val };
-  });
-};
+const {
+  formatPermissionsToAccess,
+  getDefaultAccessList
+} = require('../config/adminmodules');
 
 // Helper to build a unified MongoDB query matcher for AdminUser (by userId, userid, _id, name, or email)
 const buildAdminUserQuery = (identifier, extraConditions = {}) => {
@@ -79,14 +72,7 @@ const getAdminUsers = async (req, res) => {
 
         // Ensure default Access exists if not present
         if (!u.Access || !Array.isArray(u.Access) || u.Access.length === 0) {
-          updateFields.Access = [
-            { "Dashboard": 0 },
-            { "3D Editor Assets": 0 },
-            { "User Management": 0 },
-            { "Template Management": 0 },
-            { "Management - Role Access": 0 },
-            { "Management - User": 0 }
-          ];
+          updateFields.Access = getDefaultAccessList(false);
         }
 
         await AdminUser.collection.updateOne(
@@ -167,14 +153,7 @@ const createAdminUser = async (req, res) => {
     const generatedUserId = `FLIP_AD${String(maxNum + 1).padStart(4, '0')}`;
     const cleanEmail = (email || req.body.e_mailid || `admin_${Date.now()}@flipibook.com`).trim().toLowerCase();
     const effectivePassword = String(password || '').trim() || 'Admin@123';
-    const defaultAccessList = [
-      { "Dashboard": 0 },
-      { "3D Editor Assets": 0 },
-      { "User Management": 0 },
-      { "Template Management": 0 },
-      { "Management - Role Access": 0 },
-      { "Management - User": 0 }
-    ];
+    const defaultAccessList = getDefaultAccessList(false);
 
     const effectiveAccess = Array.isArray(Access) && Access.length > 0
       ? Access
@@ -214,13 +193,17 @@ const updateAdminUser = async (req, res) => {
     }
 
     if (name) user.name = name.trim();
-    if (e_mailid || email) {
-      user.e_mailid = (e_mailid || email).trim().toLowerCase();
+    if (email || e_mailid) {
+      user.email = (email || e_mailid).trim().toLowerCase();
     }
     if (designation) user.designation = designation.trim();
     if (status) user.status = status;
-    if (Access || permissions) {
-      user.Access = Access || formatPermissionsToAccess(permissions);
+    if (Array.isArray(Access) && Access.length > 0) {
+      user.Access = Access;
+      user.markModified('Access');
+    } else if (Array.isArray(permissions)) {
+      user.Access = formatPermissionsToAccess(permissions);
+      user.markModified('Access');
     }
 
     await user.save();

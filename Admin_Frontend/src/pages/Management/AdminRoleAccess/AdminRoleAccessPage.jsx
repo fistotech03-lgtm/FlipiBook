@@ -12,37 +12,31 @@ import {
 // Default permissions state
 export const DEFAULT_MODULE_PERMISSIONS = [
   {
-    id: 'dashboard',
     name: 'Dashboard',
     description: 'Analytics, statistics, and system overview',
     enabled: false,
   },
   {
-    id: 'threed_editor_assets',
     name: '3D Editor Assets',
     description: 'Manage 3D assets, models, materials, and canvas editor files',
     enabled: false,
   },
   {
-    id: 'user_management',
     name: 'User Management',
     description: 'User accounts, credential controls, and access',
     enabled: false,
   },
   {
-    id: 'template_management',
     name: 'Template Management',
     description: 'Document templates and design presets',
     enabled: false,
   },
   {
-    id: 'management_role_access',
     name: 'Management - Role Access',
     description: 'Role access control, designation privileges, and permissions matrix',
     enabled: false,
   },
   {
-    id: 'management_user',
     name: 'Management - User',
     description: 'Internal staff and management users, account credentials, and roles',
     enabled: false,
@@ -54,7 +48,9 @@ const mergeWithDefaultPermissions = (permissionsList) => {
     return DEFAULT_MODULE_PERMISSIONS.map((p) => ({ ...p }));
   }
   return DEFAULT_MODULE_PERMISSIONS.map((defaultMod) => {
-    const matched = permissionsList.find((p) => p && (p.id === defaultMod.id || p.name === defaultMod.name));
+    const matched = permissionsList.find(
+      (p) => p && String(p.name || '').toLowerCase() === defaultMod.name.toLowerCase()
+    );
     return {
       ...defaultMod,
       enabled: matched ? Boolean(matched.enabled) : false
@@ -64,6 +60,15 @@ const mergeWithDefaultPermissions = (permissionsList) => {
 
 // Helper to format Role ID
 const formatRoleId = (num) => `R_ID${String(num).padStart(2, '0')}`;
+
+// Helpers to identify Super Admin roles/targets consistently
+const normalizeSuperAdminKey = (val) => String(val || '').toLowerCase().replace(/[\s_]+/g, '');
+const isSuperAdminRole = (val) => normalizeSuperAdminKey(val) === 'superadmin';
+const isSuperAdminTargetValue = (val) => normalizeSuperAdminKey(val).includes('superadmin');
+const isSuperAdminUserRecord = (u) =>
+  isSuperAdminRole(u?.role) ||
+  isSuperAdminRole(u?.designation) ||
+  isSuperAdminTargetValue(u?.name);
 
 export default function AdminRoleAccessPage() {
   const [rolesList, setRolesList] = useState([]);
@@ -128,8 +133,7 @@ export default function AdminRoleAccessPage() {
               });
               const convertedPerms = DEFAULT_MODULE_PERMISSIONS.map((p) => {
                 const key = p.name.toLowerCase();
-                const idKey = p.id.toLowerCase();
-                const isEnabled = accessMap[key] !== undefined ? accessMap[key] : Boolean(accessMap[idKey]);
+                const isEnabled = Boolean(accessMap[key]);
                 return { ...p, enabled: isEnabled };
               });
               userPermMap[uid] = convertedPerms;
@@ -168,10 +172,6 @@ export default function AdminRoleAccessPage() {
   // Excludes super_admin because super_admin permissions are permanent and cannot be restricted
   const designationsList = React.useMemo(() => {
     const list = [];
-    const isSuperAdminRole = (name) => {
-      const lower = String(name || '').trim().toLowerCase();
-      return lower === 'super_admin' || lower === 'super admin' || lower === 'admin' || lower === 'super administrator';
-    };
 
     // 1. Roles added via + Add Roles (exclude super_admin)
     rolesList.forEach((r) => {
@@ -201,12 +201,9 @@ export default function AdminRoleAccessPage() {
     if (!designation) return options;
 
     const desigClean = designation.trim().toLowerCase();
-    const isSuperAdminDesig =
-      desigClean === 'super_admin' ||
-      desigClean === 'admin';
 
     // 1. If super_admin is selected, Apply To should show super_admin
-    if (isSuperAdminDesig) {
+    if (isSuperAdminRole(designation)) {
       return [{ label: 'super_admin', value: 'super_admin' }];
     }
 
@@ -215,14 +212,9 @@ export default function AdminRoleAccessPage() {
       const matchedRole = rolesList.find((r) => r.id === u.roleId);
       const userRoleName = (matchedRole?.name || u.roleId || '').trim().toLowerCase();
       const userDesig = (u.designation || '').trim().toLowerCase();
-      const userName = (u.name || '').trim().toLowerCase();
-      const isUserAdmin =
-        String(u.userId || '').toLowerCase() === 'admin' ||
-        String(u.role || '').toLowerCase() === 'super_admin' ||
-        userName.includes('super_admin');
 
       // If viewing any other designation: NEVER include the super_admin user
-      if (isUserAdmin) {
+      if (isSuperAdminUserRecord(u)) {
         return false;
       }
 
@@ -278,14 +270,7 @@ export default function AdminRoleAccessPage() {
 
     const targetKey = applyTo;
     const isSuperAdminTarget =
-      String(designation || '').toLowerCase() === 'super_admin' ||
-      String(designation || '').toLowerCase() === 'admin' ||
-      String(designation || '').toLowerCase() === 'super admin' ||
-      String(designation || '').toLowerCase() === 'super administrator' ||
-      String(applyTo || '').toLowerCase() === 'super_admin' ||
-      String(applyTo || '').toLowerCase() === 'admin' ||
-      String(applyTo || '').toLowerCase().includes('super administrator') ||
-      String(applyTo || '').toLowerCase().includes('super_admin');
+      isSuperAdminRole(designation) || isSuperAdminTargetValue(applyTo);
 
     // 1. Direct custom permissions for this specific user/group
     if (targetKey && permissionsMap[targetKey]) {
@@ -313,7 +298,7 @@ export default function AdminRoleAccessPage() {
     const targetKey = applyTo;
     if (targetKey) {
       const updatedPermMap = { ...permissionsMap, [targetKey]: newPermissions };
-      if (applyTo === 'super_admin' || designation === 'super_admin' || applyTo === 'Super Administrator' || designation === 'Admin') {
+      if (isSuperAdminRole(designation) || isSuperAdminTargetValue(applyTo)) {
         updatedPermMap['super_admin'] = newPermissions;
       }
       if (applyTo === `All ${designation}`) {
@@ -357,9 +342,9 @@ export default function AdminRoleAccessPage() {
   };
 
   // Toggle single permission card
-  const handleToggle = (id) => {
+  const handleToggle = (name) => {
     const updated = permissions.map((item) =>
-      item.id === id ? { ...item, enabled: !item.enabled } : item
+      item.name === name ? { ...item, enabled: !item.enabled } : item
     );
     updateAndSavePermissions(updated);
   };
@@ -391,8 +376,7 @@ export default function AdminRoleAccessPage() {
   const enabledPercentage = Math.round((enabledCount / totalCount) * 100);
 
   // Permissions Card is editable only when both a designation and a target (person/group) are selected
-  // When Admin is selected, applyTo is automatically "Admin" / "Fist-O"
-  const isAdminSelected = String(designation || '').trim().toLowerCase() === 'admin';
+  const isAdminSelected = isSuperAdminRole(designation);
   const isEditable = Boolean(designation && (isAdminSelected || applyTo));
 
   return (
@@ -428,25 +412,16 @@ export default function AdminRoleAccessPage() {
                 setDesignation(val);
                 // Dynamically pick initial default:
                 const desigClean = (val || '').trim().toLowerCase();
-                const isSuperAdminDesig =
-                  desigClean === 'super_admin' ||
-                  desigClean === 'admin' ||
-                  desigClean === 'super admin' ||
-                  desigClean === 'super administrator';
+                const isSuperAdminDesig = isSuperAdminRole(val);
 
                 const assigned = usersList.filter((u) => {
                   const matchedRole = rolesList.find((r) => r.id === u.roleId);
                   const userRoleName = (matchedRole?.name || u.roleId || '').trim().toLowerCase();
                   const userDesig = (u.designation || '').trim().toLowerCase();
-                  const userName = (u.name || '').trim().toLowerCase();
-                  const isUserAdmin =
-                    String(u.userId || '').toLowerCase() === 'admin' ||
-                    String(u.role || '').toLowerCase() === 'super_admin' ||
-                    userName.includes('super administrator') ||
-                    userName.includes('super_admin');
+                  const isUserAdmin = isSuperAdminUserRecord(u);
 
                   if (isSuperAdminDesig) {
-                    return isUserAdmin || userDesig === 'admin' || userRoleName === 'admin' || userDesig === 'super_admin';
+                    return isUserAdmin;
                   }
 
                   if (isUserAdmin) {
@@ -579,10 +554,10 @@ export default function AdminRoleAccessPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[1vw]">
           {permissions.map((perm) => (
             <div
-              key={perm.id}
+              key={perm.name}
               onClick={() => {
                 if (isEditable) {
-                  handleToggle(perm.id);
+                  handleToggle(perm.name);
                 }
               }}
               className={`group border border-gray-100 rounded-[0.7vw] p-[1.1vw] flex items-center justify-between transition shadow-2xs ${isEditable

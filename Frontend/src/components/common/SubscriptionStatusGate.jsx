@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { AlertTriangle, ShieldAlert, Clock, Crown, ArrowRight, X, Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useEntitlements } from '../../store/hooks';
+import { useEntitlements, HOLD_PLAN_RESTRICTIONS } from '../../store/hooks';
 import { setBlockedFromGatewayError } from '../../store/slices/subscriptionSlice';
 import { paymentApi } from '../../api/paymentApi';
 import { syncLocalStorageQuota } from '../../utils/razorpayCheckout';
@@ -97,6 +97,7 @@ export default function SubscriptionStatusGate() {
       refreshEntitlements();
     };
     const handleUpgradePrompt = (e) => {
+      if (HOLD_PLAN_RESTRICTIONS) return;
       const detail = e?.detail || {};
       setBlockingModal({
         code: 'FEATURE_LOCKED',
@@ -129,6 +130,7 @@ export default function SubscriptionStatusGate() {
         const code = data?.code;
 
         if (
+          !HOLD_PLAN_RESTRICTIONS &&
           status === 403 &&
           ['PLAN_EXPIRED', 'SUBSCRIPTION_BLOCKED', 'ACCOUNT_BLOCKED'].includes(code)
         ) {
@@ -153,6 +155,7 @@ export default function SubscriptionStatusGate() {
           });
           refreshEntitlements();
         } else if (
+          !HOLD_PLAN_RESTRICTIONS &&
           status === 403 &&
           ['FEATURE_LOCKED', 'FLIPBOOK_LIMIT_REACHED'].includes(code)
         ) {
@@ -208,6 +211,10 @@ export default function SubscriptionStatusGate() {
 
   const showExpiringSoonBanner =
     !shouldHideTopBanner && !showExpiredBanner && isExpiringSoon;
+
+  if (HOLD_PLAN_RESTRICTIONS) {
+    return null;
+  }
 
   return (
     <>

@@ -5,6 +5,9 @@ const User = require('../models/User');
 const Flipbook = require('../models/Flipbook');
 const { syncSubscriptionExpiry, computeSubscriptionFlags } = require('../utils/subscriptionState');
 
+// Temporary hold on plan feature & flipbook-count restrictions (set to false to re-enable enforcement)
+const HOLD_PLAN_RESTRICTIONS = true;
+
 const FEATURE_REQUIRED_PLAN_MAP = {
   publishingSupport: 'Silver',
   autoLinkDetection: 'Silver',
@@ -117,6 +120,9 @@ const resolveEntitlementsForRequest = async (req) => {
 const requireFeature = (featureKey, { requiredPlanName, featureLabel } = {}) => {
   return async (req, res, next) => {
     try {
+      if (HOLD_PLAN_RESTRICTIONS) {
+        return next();
+      }
       const ctx = await resolveEntitlementsForRequest(req);
       if (!ctx) {
         return res.status(401).json({
@@ -177,6 +183,9 @@ const requireFeature = (featureKey, { requiredPlanName, featureLabel } = {}) => 
  * Server-side flipbook creation quota check (only called when creating a new flipbook).
  */
 const enforceFlipbookCreationQuota = async (req, fallbackBookQuery = null) => {
+  if (HOLD_PLAN_RESTRICTIONS) {
+    return { allowed: true, ctx: null };
+  }
   const ctx = await resolveEntitlementsForRequest(req);
   if (!ctx) {
     return {

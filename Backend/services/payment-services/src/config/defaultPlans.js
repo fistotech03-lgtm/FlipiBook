@@ -5,7 +5,7 @@ const TB = 1024 * GB;
 const CHECK = { type: 'check' };
 const DASH = { type: 'dash' };
 
-const CURRENT_PLAN_SCHEMA_VERSION = 10;
+const CURRENT_PLAN_SCHEMA_VERSION = 11;
 
 // Row-wise comparison table: values = [Bronze, Silver, Gold, Diamond]
 const COMPARISON_SECTIONS_SCHEMA = [
@@ -25,9 +25,9 @@ const COMPARISON_SECTIONS_SCHEMA = [
       { key: 'num3dModelUploads', label: 'Number of 3D Model Uploads', values: ['Default presets', '3 models', '10 models', '25 models'] },
       { key: 'modelUploadSize', label: 'Upload Size limit', values: [DASH, '20 MB', '100 MB', '200 MB'] },
       { key: 'materialCustomization3d', label: '3D Material Customization', values: [DASH, 'Plan-based', 'Plan-based', CHECK] },
-      { key: 'customTextureUpload', label: 'Custom Texture Upload', values: [DASH, DASH, DASH, CHECK] },
+      { key: 'customTextureUpload', label: 'Custom Texture Upload', values: [DASH, DASH, CHECK, CHECK] },
       { key: 'lightingEnvironment', label: 'Lighting and Environment Settings', values: [DASH, DASH, CHECK, CHECK] },
-      { key: 'realisticShadowRendering', label: 'Realistic Shadow Rendering', values: [DASH, CHECK, CHECK, CHECK] },
+      { key: 'realisticShadowRendering', label: 'Realistic Shadow Rendering', values: [DASH, DASH, CHECK, CHECK] },
       { key: 'modelRenderExport', label: '3D Model and Render Export and Save (PNG, JPG, PDF, GLB, GIF)', values: [DASH, DASH, 'Render export only', CHECK] }
     ]
   },
@@ -257,7 +257,7 @@ const DEFAULT_PLANS = [
       '30+ templates & 720p high-quality PDF export',
       'Remove layout watermark & custom logo',
       'Selected text AI translation & 6-field lead form',
-      '3 custom 3D models (20 MB) & realistic shadows'
+      '3 custom 3D models (20 MB upload limit)'
     ],
     tier: 2,
     price: 1999,
@@ -333,7 +333,7 @@ const DEFAULT_PLANS = [
       'Entire book AI translation & 50+ templates',
       'Custom page watermarks & 4 shelf templates',
       'Lead export, geolocation & private email sharing',
-      '10 3D models (100 MB), lighting & render export'
+      '10 3D models (100 MB), custom textures & lighting'
     ],
     tier: 3,
     price: 3999,
@@ -398,8 +398,8 @@ const DEFAULT_PLANS = [
     name: 'Diamond',
     subtitleName: '',
     description: 'Scale your team with 50 flipbooks, unlimited pages, 2K–4K exports, and full 3D & AR capabilities.',
-    icon: 'crown-diamond',
-    iconColor: '#0ea5e9',
+    icon: 'fa6-solid:gem',
+    iconColor: '#38bdf8',
     buttonText: 'Choose Diamond',
     highlightsTitle: 'Everything in Gold, plus',
     highlights: [

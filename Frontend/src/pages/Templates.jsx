@@ -881,10 +881,12 @@ export default function Templates() {
     const navState = {
       v_id: generatedVId,
       emailId,
+      isNewBook: true,
       initialTemplateSvg: formattedPagesContent[0] || '',
       templatePages: formattedPagesContent,
       pageCount: chosenPages.length,
       folderName: targetFolder,
+      folder_v_id: 'default',
       flipbookName: finalFlipbookName,
       templateName: chosenTpl?.title || '',
       bookType: 'template',
@@ -896,23 +898,10 @@ export default function Templates() {
       paperSize: `${chosenPaperOption.label || 'A4'} (${finalOrientation})`
     };
 
-    try {
-      const res = await axios.post(`${backendUrl}/api/flipbook/save`, payload, {
-        withCredentials: true
-      });
-      setIsCreating(false);
-      const finalVId = res.data?.v_id || generatedVId;
-      const folderVId = res.data?.folder_v_id || res.data?.folder_id || res.data?.book?.folder_v_id || 'default';
-      navigate(`/editor/${encodeURIComponent(folderVId)}/${finalVId}`, {
-        state: { ...navState, v_id: finalVId, folder_v_id: folderVId }
-      });
-    } catch (err) {
-      console.error('Failed to create flipbook from template in backend:', err);
-      setIsCreating(false);
-      navigate(`/editor/default/${generatedVId}`, {
-        state: { ...navState, v_id: generatedVId, folder_v_id: 'default' }
-      });
-    }
+    setIsCreating(false);
+    navigate(`/editor/default/${generatedVId}`, {
+      state: navState
+    });
   };
 
   // Open / Focus Preview panel
@@ -1016,10 +1005,12 @@ export default function Templates() {
       ...templateData,
       v_id: generatedVId,
       emailId,
+      isNewBook: true,
       initialTemplateSvg: formattedPagesContent[0] || '',
       templatePages: formattedPagesContent,
       pageCount: totalPageCount,
       folderName: targetFolder,
+      folder_v_id: 'default',
       flipbookName: finalFlipbookName,
       templateName: chosenTpl?.title || '',
       bookType: 'template',
@@ -1028,23 +1019,10 @@ export default function Templates() {
       height: targetH
     };
 
-    try {
-      const res = await axios.post(`${backendUrl}/api/flipbook/save`, payload, {
-        withCredentials: true
-      });
-      setIsCreating(false);
-      const finalVId = res.data?.v_id || generatedVId;
-      const folderVId = res.data?.folder_v_id || res.data?.folder_id || res.data?.book?.folder_v_id || 'default';
-      navigate(`/editor/${encodeURIComponent(folderVId)}/${finalVId}`, {
-        state: { ...navState, v_id: finalVId, folder_v_id: folderVId }
-      });
-    } catch (err) {
-      console.error('Failed to create flipbook from template in backend:', err);
-      setIsCreating(false);
-      navigate(`/editor/default/${generatedVId}`, {
-        state: { ...navState, v_id: generatedVId, folder_v_id: 'default' }
-      });
-    }
+    setIsCreating(false);
+    navigate(`/editor/default/${generatedVId}`, {
+      state: navState
+    });
   };
 
   return (

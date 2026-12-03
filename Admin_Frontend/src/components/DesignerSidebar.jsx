@@ -11,14 +11,14 @@ export default function DesignerSidebar() {
   const { logout } = useAdmin();
 
   const navLinkClass = ({ isActive }) =>
-    `w-full flex items-center gap-[0.85vw] px-[0.95vw] py-[0.7vw] rounded-[0.55vw] text-[0.88vw] font-medium transition cursor-pointer ${
+    `w-full flex items-center gap-[0.75vw] px-[0.85vw] py-[0.55vw] rounded-[0.5vw] transition-all text-[0.875vw] cursor-pointer select-none ${
       isActive
-        ? 'bg-[#374151]/70 text-white shadow-xs'
-        : 'text-[#9ca3af] hover:text-white hover:bg-[#1e2636]'
+        ? 'bg-[#2c3749] text-white font-medium shadow-xs'
+        : 'text-gray-300 hover:bg-[#1e2738] hover:text-white font-normal'
     }`;
 
   return (
-    <aside className="w-[16.5vw] bg-[#161c28] h-screen flex flex-col justify-between py-[1.8vw] px-[1.1vw] select-none text-white flex-shrink-0">
+    <aside className="w-[18vw] bg-[#151c28] border-r border-[#1f293d] h-screen flex flex-col justify-between py-[1.8vw] px-[1.2vw] select-none text-white flex-shrink-0">
       <div>
         {/* Brand Header */}
         <div className="flex items-center gap-[0.7vw] px-[0.6vw] pb-[1.8vw] border-b border-[#212a3b]">
@@ -43,7 +43,7 @@ export default function DesignerSidebar() {
         </div>
 
         {/* Navigation Items */}
-        <nav className="mt-[1.6vw] space-y-[0.4vw]">
+        <nav className="mt-[1.4vw] space-y-[0.25vw]">
           {/* Dashboard */}
           <NavLink to="/designer/dashboard" className={navLinkClass}>
             <span>

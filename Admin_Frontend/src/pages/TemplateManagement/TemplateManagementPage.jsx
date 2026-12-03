@@ -298,10 +298,8 @@ export default function TemplateManagementPage() {
         ))}
       </div>
 
-      {/* Templates Table Container (matching LeadFormAnalytics card, screen-height fitted) */}
-      <div className="flex-1 min-h-0 flex flex-col bg-white rounded-[0.75vw] border border-slate-200/90 p-[1.1vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] gap-[0.85vw]">
-        {/* Search & Filter/Sort Controls Row */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-[0.8vw] shrink-0">
+      {/* Toolbar Card (matching TicketsModerationPage) */}
+      <div className="bg-white rounded-[0.75vw] border border-slate-200/90 p-[0.9vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col md:flex-row md:items-center justify-between gap-[0.8vw] shrink-0">
           {/* Search Bar + Upload Button on the Left */}
           <div className="flex items-center gap-[0.7vw] flex-wrap">
             <div className="relative w-full md:w-[24vw]">
@@ -461,12 +459,12 @@ export default function TemplateManagementPage() {
                 </div>
               )}
             </div>
-          </div>
         </div>
+      </div>
 
-        {/* Inner Table Frame (fixed header outside CustomScrollbar) */}
-        <div className="flex-1 min-h-0 border border-slate-200 rounded-[0.65vw] overflow-hidden flex flex-col">
-          <table className="w-full table-fixed text-left border-collapse text-[0.76vw] shrink-0">
+      {/* Standalone Templates Table Card (no nested box) */}
+      <div className="flex-1 min-h-0 flex flex-col bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden">
+        <table className="w-full table-fixed text-left border-collapse text-[0.76vw] shrink-0">
             <colgroup>
               <col className="w-[8%]" />
               <col className="w-[18%]" />
@@ -608,10 +606,9 @@ export default function TemplateManagementPage() {
               </tbody>
             </table>
           </CustomScrollbar>
-        </div>
 
-        {/* Pagination Controls (matching LeadFormAnalytics) */}
-        <div className="flex items-center justify-between text-[0.74vw] text-slate-600 pt-[0.2vw] shrink-0">
+        {/* Pagination Controls */}
+        <div className="flex items-center justify-between text-[0.74vw] text-slate-600 px-[1.1vw] py-[0.75vw] border-t border-slate-100 shrink-0">
           <span>
             Showing {filteredTemplates.length > 0 ? startIndex + 1 : 0}–
             {Math.min(startIndex + pageSize, filteredTemplates.length)} of {filteredTemplates.length} Templates

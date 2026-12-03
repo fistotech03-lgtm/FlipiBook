@@ -21,45 +21,11 @@ const PLAN_ICON_THEME = {
     boxStyle: { backgroundColor: '#fefce8', borderColor: '#fde68a' }
   },
   pro: {
-    icon: 'crown-diamond',
-    color: '#0ea5e9',
+    icon: 'fa6-solid:gem',
+    color: '#38bdf8',
     boxStyle: { backgroundColor: '#f0f9ff', borderColor: '#bae6fd' }
   }
 };
-
-const CrownDiamondIcon = ({ className = 'w-[1.35vw] h-[1.35vw]', color = '#0ea5e9' }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    aria-hidden="true"
-  >
-    {/* Crown body */}
-    <path
-      d="M3.5 17.5L2.2 8.2C2.1 7.5 2.9 7.1 3.4 7.5L7.6 11L11.3 5.3C11.6 4.8 12.4 4.8 12.7 5.3L16.4 11L20.6 7.5C21.1 7.1 21.9 7.5 21.8 8.2L20.5 17.5H3.5Z"
-      fill={color}
-      fillOpacity="0.18"
-      stroke={color}
-      strokeWidth="1.75"
-      strokeLinejoin="round"
-    />
-    {/* Crown base band */}
-    <rect x="4" y="18.2" width="16" height="2" rx="1" fill={color} />
-    {/* Faceted diamond centerpiece */}
-    <path
-      d="M12 9.4L14.5 12.1L12 15.6L9.5 12.1L12 9.4Z"
-      fill={color}
-      stroke="#ffffff"
-      strokeWidth="0.9"
-      strokeLinejoin="round"
-    />
-    {/* Crown tip jewels */}
-    <circle cx="12" cy="4.3" r="1.15" fill={color} />
-    <circle cx="2.5" cy="6.8" r="0.95" fill={color} />
-    <circle cx="21.5" cy="6.8" r="0.95" fill={color} />
-  </svg>
-);
 
 const PricingCards = ({
   plans = [],
@@ -159,18 +125,11 @@ const PricingCards = ({
                           }
                         }
                       >
-                        {resolvedIcon === 'crown-diamond' ? (
-                          <CrownDiamondIcon
-                            className="w-[1.4vw] h-[1.4vw]"
-                            color={resolvedColor || '#0ea5e9'}
-                          />
-                        ) : (
-                          <Icon
-                            icon={resolvedIcon}
-                            className="w-[1.3vw] h-[1.3vw]"
-                            style={resolvedColor ? { color: resolvedColor } : undefined}
-                          />
-                        )}
+                        <Icon
+                          icon={resolvedIcon}
+                          className="w-[1.3vw] h-[1.3vw]"
+                          style={resolvedColor ? { color: resolvedColor } : undefined}
+                        />
                       </div>
 
                       <h3 className="text-[1.2vw] font-semibold text-gray-800 leading-tight">

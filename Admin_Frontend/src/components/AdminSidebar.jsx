@@ -1,13 +1,10 @@
 import React, { useState } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { useAdmin } from '../context/AdminContext';
-import AlertModal from './AlertModal';
 
 export default function AdminSidebar() {
   const location = useLocation();
-  const navigate = useNavigate();
-  const { adminUser, logout } = useAdmin();
-  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const { adminUser } = useAdmin();
   const [managementOpen, setManagementOpen] = useState(
     location.pathname.startsWith('/management')
   );
@@ -36,19 +33,15 @@ export default function AdminSidebar() {
   const canViewManagement = isSuperAdmin || (permissions?.management !== false && (canViewRoleAccess || canViewManagementUsers));
 
   return (
-    <aside className="w-[18vw] bg-[#151c28] border-r border-[#1f293d] h-screen flex flex-col justify-between py-[1.8vw] px-[1.2vw] select-none text-white flex-shrink-0">
+    <aside className="w-[18vw] bg-[#151c28] border-r border-[#1f293d] h-screen flex flex-col justify-between pt-[1.3vw] pb-[1.5vw] px-[1.2vw] select-none text-white flex-shrink-0">
       <div>
         {/* Brand Header */}
-        <div className="flex items-center gap-[0.7vw] px-[0.6vw] pb-[1.8vw] border-b border-[#212a3b]">
-          <div className="w-[1.9vw] h-[1.9vw] rounded-[0.4vw] flex items-center justify-center text-white">
-            <svg className="w-[1.6vw] h-[1.6vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              <path d="M9 12l2 2 4-4" />
-            </svg>
-          </div>
-          <span className="text-[1.2vw] font-bold text-white tracking-wide">
-            Super Admin
-          </span>
+        <div className="flex items-center justify-center px-[0.85vw] pb-[1.2vw] border-b border-[#212a3b]">
+          <img
+            src="/Logo/logo.svg"
+            alt="FlipiBook Super Admin"
+            className="w-[11.5vw] h-auto object-contain"
+          />
         </div>
 
         {/* Navigation Items */}
@@ -279,38 +272,6 @@ export default function AdminSidebar() {
           )}
         </nav>
       </div>
-
-      {/* Logout Action at Bottom */}
-      <div className="pt-[1vw] border-t border-[#212a3b]">
-        <button
-          type="button"
-          onClick={() => setShowLogoutConfirm(true)}
-          className="w-full flex items-center gap-[0.75vw] px-[0.85vw] py-[0.55vw] rounded-[0.5vw] text-[0.875vw] font-normal text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-all cursor-pointer"
-        >
-          <svg className="w-[1.15vw] h-[1.15vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-            <polyline points="16 17 21 12 16 7"></polyline>
-            <line x1="21" y1="12" x2="9" y2="12"></line>
-          </svg>
-          <span>Sign Out</span>
-        </button>
-      </div>
-
-      <AlertModal
-        isOpen={showLogoutConfirm}
-        onClose={() => setShowLogoutConfirm(false)}
-        onConfirm={() => {
-          setShowLogoutConfirm(false);
-          logout();
-          navigate('/login');
-        }}
-        type="danger"
-        title="Sign Out"
-        message="Are you sure you want to log out of the Admin console?"
-        showCancel
-        confirmText="Sign Out"
-        cancelText="Cancel"
-      />
     </aside>
   );
 }

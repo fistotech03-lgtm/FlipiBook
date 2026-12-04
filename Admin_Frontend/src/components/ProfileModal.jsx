@@ -44,9 +44,9 @@ export default function ProfileModal({ isOpen, onClose, user }) {
   };
 
   const avatarUrl =
-    user?.avatar && !user.avatar.includes('images.unsplash.com')
+    user?.avatar && !user.avatar.includes('images.unsplash.com') && user.avatar !== '/relicon.svg' && user.avatar !== '/Logo/relicon.svg'
       ? user.avatar
-      : '/relicon.svg';
+      : '/Logo/flipibook.svg';
 
   const name = user?.name || 'Super Administrator';
   const initials = user?.initials || name.slice(0, 2).toUpperCase();

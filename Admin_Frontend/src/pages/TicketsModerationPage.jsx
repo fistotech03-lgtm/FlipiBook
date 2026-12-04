@@ -624,7 +624,7 @@ export default function TicketsModerationPage() {
                               <div className="flex items-center gap-[0.5vw] text-[0.75vw] text-gray-400 mb-[0.35vw]">
                                 <span className="font-semibold text-gray-800">{senderName}</span>
                                 <img
-                                  src="/relicon.svg"
+                                  src="/Logo/flipibook.svg"
                                   alt={senderName}
                                   className="w-[1.6vw] h-[1.6vw] rounded-full object-cover shrink-0 shadow-xs"
                                 />

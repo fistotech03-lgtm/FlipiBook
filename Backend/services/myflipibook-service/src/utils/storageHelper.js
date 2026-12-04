@@ -120,18 +120,18 @@ const calculateFlipbookAssetsSize = (assetDocs = []) => {
 };
 
 /**
- * Calculate user's active disk and database storage usage in bytes:
- * - Flipbook main files and SVG pages
- * - Flipbook attached media resources (flipbookAssets)
- * - User Gallery media assets (images, videos, gifs, audio, 3D models)
- * - Physical workspace files on disk
+ * Calculate user's separated storage usage in bytes:
+ * - usedBookStorage: Flipbook main files, SVG pages, flipbookAssets, and non-gallery workspace files
+ * - usedMediaStorage: User Gallery media assets (UserGallery + gallery disk directory)
  */
-const calculateUserStorage = async (userId, emailId, userBooks = [], userObjectId = null) => {
+const calculateUserStorageBreakdown = async (userId, emailId, userBooks = [], userObjectId = null) => {
   try {
     const storageRoot = getStorageRoot();
-    let diskSize = 0;
+    let totalDiskSize = 0;
+    let galleryDiskSize = 0;
+    const GALLERY_DIR_NAMES = ['gallery', 'Gallery', 'media-gallery', 'My Gallery'];
 
-    // 1. Measure physical files on disk for this user (excluding hidden files)
+    // 1. Measure physical files on disk for this user, isolating gallery directories
     const userDirs = new Set([
       userId ? path.join(storageRoot, String(userId)) : null,
       userId ? path.join(storageRoot, 'flipbooks', String(userId)) : null,
@@ -140,11 +140,33 @@ const calculateUserStorage = async (userId, emailId, userBooks = [], userObjectI
       userObjectId ? path.join(storageRoot, String(userObjectId)) : null
     ]);
 
+    let hasGalleryDirOnDisk = false;
+    const seenUserDirs = new Set();
+    const seenGalleryDirs = new Set();
+
     for (const dir of userDirs) {
       if (dir && fs.existsSync(dir)) {
-        diskSize += getDirSize(dir);
+        let realUserDir = dir;
+        try { realUserDir = fs.realpathSync.native(dir); } catch (_) {}
+        if (seenUserDirs.has(realUserDir)) continue;
+        seenUserDirs.add(realUserDir);
+
+        totalDiskSize += getDirSize(realUserDir);
+        for (const gName of GALLERY_DIR_NAMES) {
+          const gPath = path.join(realUserDir, gName);
+          if (fs.existsSync(gPath)) {
+            let realGPath = gPath;
+            try { realGPath = fs.realpathSync.native(gPath); } catch (_) {}
+            if (seenGalleryDirs.has(realGPath)) continue;
+            seenGalleryDirs.add(realGPath);
+
+            hasGalleryDirOnDisk = true;
+            galleryDiskSize += getDirSize(realGPath);
+          }
+        }
       }
     }
+    const bookDiskSize = Math.max(0, totalDiskSize - galleryDiskSize);
 
     // 2. Calculate Total Flipbooks & Pages Size from DB
     let booksSize = 0;
@@ -190,17 +212,21 @@ const calculateUserStorage = async (userId, emailId, userBooks = [], userObjectI
       console.warn('[Storage Helper] Warning querying userGallery:', e.message);
     }
 
-    // Total database-tracked usage
-    const dbTotal = booksSize + flipbookAssetsSize + gallerySize;
+    // Separate reconciliation per storage pool
+    // When local gallery directories exist on disk, disk size is the exact physical truth (prevents stale/deleted DB records from inflating quota)
+    const usedBookStorage = Math.max(bookDiskSize, booksSize + flipbookAssetsSize);
+    const usedMediaStorage = hasGalleryDirOnDisk ? galleryDiskSize : Math.max(galleryDiskSize, gallerySize);
 
-    // Reconciliation: If disk has physical files, take the greater of disk vs DB to ensure nothing is missed
-    const finalUsed = Math.max(diskSize, dbTotal);
-
-    return finalUsed;
+    return { usedBookStorage, usedMediaStorage };
   } catch (err) {
     console.error('[Storage Helper] Error calculating storage:', err);
-    return 0;
+    return { usedBookStorage: 0, usedMediaStorage: 0 };
   }
+};
+
+const calculateUserStorage = async (userId, emailId, userBooks = [], userObjectId = null) => {
+  const { usedBookStorage } = await calculateUserStorageBreakdown(userId, emailId, userBooks, userObjectId);
+  return usedBookStorage;
 };
 
 /**
@@ -443,6 +469,7 @@ module.exports = {
   calculateGallerySize,
   calculateFlipbookAssetsSize,
   calculateUserStorage,
+  calculateUserStorageBreakdown,
   deleteBookStorage,
   deleteFolderStorage,
   initFlipbookStorage,

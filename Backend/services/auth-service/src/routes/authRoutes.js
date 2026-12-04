@@ -17,7 +17,8 @@ const {
   getActiveSessions,
   revokeSession,
   revokeOtherSessions,
-  getRecentActivities
+  getRecentActivities,
+  sendDeviceLogoutOtp
 } = require('../controllers/authController');
 
 const { authLimiter, otpLimiter, otpVerifyLimiter } = require('../middlewares/rateLimiter');
@@ -30,6 +31,7 @@ router.post('/verify-signup-otp', otpVerifyLimiter, verifySignupOtp);
 router.post('/resend-signup-otp', otpLimiter, resendSignupOtp);
 router.post('/login', authLimiter, login);
 router.post('/google-login', authLimiter, googleLogin);
+router.post('/device-limit/send-otp', otpLimiter, sendDeviceLogoutOtp);
 router.post('/forgot-password', otpLimiter, forgotPassword);
 router.post('/reset-password', otpVerifyLimiter, resetPassword);
 router.post('/send-add-password-otp', otpLimiter, sendAddPasswordOtp);

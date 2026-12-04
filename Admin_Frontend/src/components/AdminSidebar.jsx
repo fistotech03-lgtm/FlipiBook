@@ -26,6 +26,7 @@ export default function AdminSidebar() {
   const canViewDashboard = isSuperAdmin || permissions?.['dashboard'] !== false;
   const canView3DAssets = isSuperAdmin || permissions?.['3d editor assets'] !== false;
   const canViewUsers = isSuperAdmin || permissions?.['user management'] !== false;
+  const canViewUserPricing = isSuperAdmin || permissions?.['user pricing'] !== false;
   const canViewTemplates = isSuperAdmin || permissions?.['template management'] !== false;
   const canViewForum = isSuperAdmin || permissions?.['forum & feedback'] !== false;
   const canViewTickets = isSuperAdmin || permissions?.['support tickets'] !== false;
@@ -114,6 +115,27 @@ export default function AdminSidebar() {
                 </svg>
               </span>
               <span>User Management</span>
+            </NavLink>
+          )}
+
+          {/* User Pricing */}
+          {canViewUserPricing && (
+            <NavLink
+              to="/user-pricing"
+              className={({ isActive }) =>
+                `w-full flex items-center gap-[0.75vw] px-[0.85vw] py-[0.55vw] rounded-[0.5vw] transition-all text-[0.875vw] cursor-pointer select-none ${isActive
+                  ? 'bg-[#2c3749] text-white font-medium shadow-xs'
+                  : 'text-gray-300 hover:bg-[#1e2738] hover:text-white font-normal'
+                }`
+              }
+            >
+              <span className="shrink-0">
+                <svg className="w-[1.15vw] h-[1.15vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+                  <line x1="2" y1="10" x2="22" y2="10"></line>
+                </svg>
+              </span>
+              <span>User Pricing</span>
             </NavLink>
           )}
 

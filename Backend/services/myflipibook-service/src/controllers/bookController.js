@@ -1055,6 +1055,12 @@ exports.duplicateBook = async (req, res) => {
         .json({ success: false, message: "Original flipbook not found" });
     }
 
+    const { enforceFlipbookCreationQuota } = require('../../../../shared/middlewares/entitlementGuard');
+    const quotaCheck = await enforceFlipbookCreationQuota(req, userQuery);
+    if (!quotaCheck.allowed) {
+      return res.status(quotaCheck.status).json(quotaCheck.body);
+    }
+
     const cloneData = existing.toObject();
     delete cloneData._id;
     delete cloneData.createdAt;
@@ -1617,6 +1623,14 @@ exports.saveBook = async (req, res) => {
         book = await Flipbook.findOne({
           $or: [{ v_id: providedVId }, { book_v_id: providedVId }]
         });
+      }
+    }
+
+    if (Array.isArray(pages) && pages.length > 0) {
+      const { enforcePageCountQuota } = require('../../../../shared/middlewares/entitlementGuard');
+      const pageCheck = await enforcePageCountQuota(req, pages.length);
+      if (!pageCheck.allowed) {
+        return res.status(pageCheck.status).json(pageCheck.body);
       }
     }
 
@@ -2416,6 +2430,17 @@ exports.savePagesBatch = async (req, res) => {
 
     const newPagesMap = new Map();
     (book.pages || []).forEach((p) => newPagesMap.set(p.pageNumber, p));
+
+    const resultingPageNums = new Set((book.pages || []).map((p) => p.pageNumber));
+    pages.forEach((p, idx) => {
+      const pageNum = p.pageNumber !== undefined ? p.pageNumber : newPagesMap.size + idx + 1;
+      resultingPageNums.add(pageNum);
+    });
+    const { enforcePageCountQuota } = require('../../../../shared/middlewares/entitlementGuard');
+    const pageCheck = await enforcePageCountQuota(req, resultingPageNums.size);
+    if (!pageCheck.allowed) {
+      return res.status(pageCheck.status).json(pageCheck.body);
+    }
 
     const fullBatchPages = [];
     pages.forEach((p, idx) => {

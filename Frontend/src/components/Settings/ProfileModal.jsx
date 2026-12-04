@@ -11,6 +11,7 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { clearSession } from "../../utils/auth/authUtils";
 import { resolveUploadsPath } from "../../utils/assets/assetUtils";
+import { formatStorageSize } from "../../utils/storage/storageValidation";
 
 const defaultColors = [
   "#4c5add",
@@ -63,7 +64,8 @@ export default function ProfileModal({
     avatarBgColor: authUser?.avatarBgColor || "#E8D4C8",
   });
 
-  const [storage, setStorage] = useState({ used: 0, total: 300 * 1024 * 1024 });
+  const [storage, setStorage] = useState({ used: 0, total: 100 * 1024 * 1024 });
+  const [livePlanName, setLivePlanName] = useState(null);
   const [isLoadingStorage, setIsLoadingStorage] = useState(false);
   const [autoSave, setAutoSave] = useState(() => {
     const saved = localStorage.getItem("isAutoSaveEnabled");
@@ -199,8 +201,11 @@ export default function ProfileModal({
               total:
                 typeof data.maxStorage === "number"
                   ? data.maxStorage
-                  : 300 * 1024 * 1024,
+                  : 100 * 1024 * 1024,
             });
+            if (data.planName) {
+              setLivePlanName(data.planName);
+            }
             if (data.isAutoSaveEnabled !== undefined) {
               setAutoSave(data.isAutoSaveEnabled);
             }
@@ -217,18 +222,27 @@ export default function ProfileModal({
       fetchLatestProfile(targetEmail);
       fetchLiveStorageSettings(targetEmail);
     }
+
+    const handleLiveUpdate = (e) => {
+      if (e?.type === 'flipibook:sync') {
+        const res = e?.detail?.resource;
+        if (res && !['plan', 'storage', 'user', 'focus'].includes(res)) return;
+      }
+      if (targetEmail) {
+        fetchLiveStorageSettings(targetEmail);
+      }
+    };
+
+    window.addEventListener('flipibook_storage_updated', handleLiveUpdate);
+    window.addEventListener('flipibook:sync', handleLiveUpdate);
+    return () => {
+      window.removeEventListener('flipibook_storage_updated', handleLiveUpdate);
+      window.removeEventListener('flipibook:sync', handleLiveUpdate);
+    };
   }, [isOpen, authUser]);
 
-  const formatMB = (bytes) => {
-    if (!bytes || bytes <= 0) return "0 MB";
-    const mb = bytes / 1000000;
-    if (mb < 0.1) return "0.1 MB";
-    if (mb < 100) return `${parseFloat(mb.toFixed(1))} MB`;
-    return `${Math.round(mb)} MB`;
-  };
-
-  const usedFormatted = formatMB(storage.used);
-  const totalFormatted = `${Math.round(storage.total / 1000000)}MB`;
+  const usedFormatted = formatStorageSize(storage.used);
+  const totalFormatted = formatStorageSize(storage.total);
   const percentage =
     storage.total > 0
       ? Math.min(100, Math.round((storage.used / storage.total) * 100))
@@ -271,9 +285,9 @@ export default function ProfileModal({
           }}
           className="relative bg-gradient-to-b from-gray-50/70 to-white border border-gray-100 hover:border-indigo-100 rounded-[0.9vw] p-[0.85vw] mb-[0.85vw] flex items-center gap-[0.85vw] cursor-pointer transition-all hover:shadow-xs group overflow-hidden"
         >
-          {/* Free Badge Ribbon */}
+          {/* Plan Badge Ribbon */}
           <div className="absolute top-0 right-0 bg-[#0066ff] text-white text-[0.62vw] font-bold px-[0.75vw] py-[0.2vw] rounded-bl-[0.4vw] rounded-tr-[0.9vw] shadow-sm select-none">
-            {authUser?.plan || "Free"}
+            {livePlanName || authUser?.plan || "Bronze"}
           </div>
 
           {/* Avatar */}
@@ -332,7 +346,7 @@ export default function ProfileModal({
           <div className="flex justify-between items-center mb-[0.35vw]">
             <div className="flex items-center gap-[0.35vw]">
               <Database size="0.75vw" className="text-gray-500" />
-              <span className="text-[0.76vw] font-semibold text-gray-800">Storage</span>
+              <span className="text-[0.76vw] font-semibold text-gray-800">Book Assets</span>
             </div>
             <span className="text-[0.68vw] font-medium text-gray-500">
               {isLoadingStorage

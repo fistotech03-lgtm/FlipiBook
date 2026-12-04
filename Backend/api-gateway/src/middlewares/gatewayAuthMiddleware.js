@@ -193,6 +193,7 @@ const isPublicApiRequest = (req) => {
 
   // Auth service endpoints (auth-service manages per-route auth on /logs, /sessions, /recent-activity)
   if (rawPath.startsWith('/api/auth/')) return true;
+  if (rawPath === '/api/realtime/events' && method === 'GET') return true;
 
   // Admin auth endpoints (login/logout)
   if (rawPath.startsWith('/api/admin/auth/')) return true;

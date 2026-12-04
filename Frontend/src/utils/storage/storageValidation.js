@@ -1,15 +1,24 @@
 import flipbookApi from '../../api/flipbookApi';
 
+const DEFAULT_FREE_STORAGE_BYTES = 100 * 1024 * 1024; // 100 MB (Bronze default)
+
 /**
- * Format bytes into MB display string (e.g., '289 MB', '11.5 MB')
+ * Format bytes into clean binary MB / GB display string (e.g. '100 MB', '500 MB', '1 GB', '5 GB', '25 GB', '70 GB')
  */
-export const formatStorageMB = (bytes) => {
+export const formatStorageSize = (bytes) => {
   if (!bytes || isNaN(bytes) || bytes <= 0) return '0 MB';
   const mb = bytes / (1024 * 1024);
   if (mb < 0.1) return '< 0.1 MB';
-  if (mb < 10) return `${mb.toFixed(1)} MB`;
+  if (mb >= 1024) {
+    const gb = mb / 1024;
+    return Number.isInteger(gb) ? `${gb} GB` : `${parseFloat(gb.toFixed(2))} GB`;
+  }
+  if (mb < 10) return `${parseFloat(mb.toFixed(1))} MB`;
   return `${Math.round(mb)} MB`;
 };
+
+// Backwards-compatible export used across existing components
+export const formatStorageMB = formatStorageSize;
 
 /**
  * Validates actual storage space occupied on the server against the user's quota.
@@ -18,52 +27,62 @@ export const formatStorageMB = (bytes) => {
  * @param {string} emailId - The user's email address
  * @param {number} incomingBytes - Total size of the file(s) being uploaded
  * @param {object} [fallbackStorage] - Cached storage object { used, total }
- * @returns {Promise<{
- *   exceeds: boolean,
- *   isFull: boolean,
- *   used: number,
- *   total: number,
- *   available: number,
- *   incomingBytes: number,
- *   percent: number
- * }>}
+ * @param {'book' | 'media'} [storageType='book'] - Which independent storage pool to validate
  */
-export const validateStorageBeforeUpload = async (emailId, incomingBytes = 0, fallbackStorage = null) => {
+export const validateStorageBeforeUpload = async (
+  emailId,
+  incomingBytes = 0,
+  fallbackStorage = null,
+  storageType = 'book'
+) => {
   let storage = fallbackStorage;
+  let planName = 'Bronze';
+
+  let isUnlimited = false;
 
   if (emailId && emailId !== 'No Email' && emailId !== 'guest@example.com') {
     try {
       const res = await flipbookApi.getStorageSettings();
       if (res?.data) {
-        storage = {
-          used: typeof res.data.usedStorage === 'number' ? res.data.usedStorage : 0,
-          total: typeof res.data.maxStorage === 'number' ? res.data.maxStorage : 300 * 1024 * 1024,
+        const data = res.data;
+        planName = data.planName || planName;
+        isUnlimited = storageType === 'book' && Boolean(data.isUnlimitedStorage);
+
+        const bookStorage = {
+          used: typeof data.usedStorage === 'number' ? data.usedStorage : 0,
+          total: typeof data.maxStorage === 'number' ? data.maxStorage : DEFAULT_FREE_STORAGE_BYTES,
         };
-        // Update local storage cache and notify all components listening to storage events
-        try {
-          localStorage.setItem('user_storage_settings', JSON.stringify(storage));
-          window.dispatchEvent(new Event('storage'));
-        } catch (e) {}
+        const mediaStorage = {
+          used: typeof data.usedMediaStorage === 'number' ? data.usedMediaStorage : 0,
+          total: typeof data.maxMediaStorage === 'number' ? data.maxMediaStorage : DEFAULT_FREE_STORAGE_BYTES,
+        };
+
+        storage = storageType === 'media' ? mediaStorage : bookStorage;
       }
     } catch (err) {
       console.warn('[StorageValidation] Could not fetch live storage, using fallback:', err);
     }
   }
 
-  const effectiveUsed = (storage && typeof storage.used === 'number') ? storage.used : 0;
-  const effectiveTotal = (storage && storage.total > 0) ? storage.total : (300 * 1024 * 1024);
-  const available = Math.max(0, effectiveTotal - effectiveUsed);
-  const exceeds = (effectiveUsed >= effectiveTotal) || (effectiveUsed + incomingBytes > effectiveTotal);
-  const isFull = effectiveUsed >= effectiveTotal;
-  const percent = effectiveTotal > 0 ? Math.min(100, Math.round((effectiveUsed / effectiveTotal) * 100)) : 0;
+  const effectiveUsed = storage && typeof storage.used === 'number' ? storage.used : 0;
+  const effectiveTotal = storage && typeof storage.total === 'number' && storage.total >= 0
+    ? storage.total
+    : DEFAULT_FREE_STORAGE_BYTES;
+  const available = isUnlimited ? Infinity : Math.max(0, effectiveTotal - effectiveUsed);
+  const exceeds = isUnlimited ? false : (effectiveTotal <= 0 || effectiveUsed >= effectiveTotal || effectiveUsed + incomingBytes > effectiveTotal);
+  const isFull = isUnlimited ? false : (effectiveTotal <= 0 || effectiveUsed >= effectiveTotal);
+  const percent = isUnlimited ? 0 : (effectiveTotal > 0 ? Math.min(100, Math.round((effectiveUsed / effectiveTotal) * 100)) : 100);
 
   return {
     exceeds,
     isFull,
+    isUnlimited,
     used: effectiveUsed,
     total: effectiveTotal,
     available,
     incomingBytes,
-    percent
+    percent,
+    storageType,
+    planName
   };
 };

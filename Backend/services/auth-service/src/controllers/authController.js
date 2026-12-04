@@ -38,6 +38,212 @@ const markSessionRevokedInRedis = async (sessionId, ttlSeconds = 7 * 24 * 60 * 6
   } catch (_) {}
 };
 
+/**
+ * Resolve user's live maxDevices limit from UserSubscription -> Plan (default 1)
+ */
+const resolveUserMaxDevices = async (user) => {
+  try {
+    const db = mongoose.connection?.db;
+    if (!db || !user) return { maxDevices: 1, planName: "Bronze" };
+
+    const subConds = [];
+    if (user._id) subConds.push({ userObjectID: user._id });
+    if (user.userID) subConds.push({ userID: user.userID });
+    if (user.emailId) subConds.push({ emailId: user.emailId.toLowerCase() });
+
+    const sub = subConds.length
+      ? await db.collection("usersubscriptions").findOne(
+          subConds.length === 1 ? subConds[0] : { $or: subConds },
+          { sort: { updatedAt: -1, createdAt: -1 } }
+        )
+      : null;
+
+    let planDoc = null;
+    if (sub?.planId) {
+      planDoc = await db.collection("plans").findOne({ planId: sub.planId });
+    }
+    if (!planDoc && sub?.planName) {
+      planDoc = await db.collection("plans").findOne({ name: new RegExp(`^${sub.planName}$`, "i") });
+    }
+    if (!planDoc) {
+      planDoc = await db.collection("plans").findOne(
+        { $or: [{ tierKey: "free" }, { tier: 1 }] },
+        { sort: { sortOrder: 1 } }
+      );
+    }
+
+    const maxDevices = Math.max(1, Number(planDoc?.limits?.maxDevices ?? sub?.limitsSnapshot?.maxDevices ?? 1));
+    const planName = planDoc?.name || sub?.planName || "Bronze";
+    return { maxDevices, planName };
+  } catch (err) {
+    console.warn("[Device Limit] Error resolving maxDevices:", err.message);
+    return { maxDevices: 1, planName: "Bronze" };
+  }
+};
+
+/**
+ * Revoke a list of sessionIds across LoginLog, RefreshToken, and Redis
+ */
+const revokeSessionsEverywhere = async (sessionIds = []) => {
+  const cleanIds = sessionIds.filter(Boolean).map(String);
+  if (cleanIds.length === 0) return;
+
+  await Promise.all([
+    LoginLog.updateMany(
+      { sessionId: { $in: cleanIds } },
+      { $set: { status: "REVOKED", isRevoked: true, revokedAt: new Date() } }
+    ).catch(() => {}),
+    RefreshToken.updateMany(
+      { sessionId: { $in: cleanIds } },
+      { $set: { isRevoked: true, revokedAt: new Date() } }
+    ).catch(() => {}),
+    ...cleanIds.map((sid) => markSessionRevokedInRedis(sid))
+  ]);
+};
+
+/**
+ * Enforce plan maxDevices limit on login.
+ * Returns { allowed: true } or sends HTTP 403/400 response and returns { allowed: false }.
+ */
+const enforceDeviceLimitForLogin = async ({ req, res, user, clientDeviceId }) => {
+  const { maxDevices, planName } = await resolveUserMaxDevices(user);
+  const { replaceSessionId, logoutAllOtp } = req.body || {};
+
+  const activeLogs = await LoginLog.find({
+    $or: [
+      ...(user.userID ? [{ userId: user.userID }] : []),
+      ...(user._id ? [{ userObjectId: user._id }] : []),
+      ...(user.emailId ? [{ emailId: user.emailId.toLowerCase() }] : [])
+    ],
+    deviceId: { $ne: clientDeviceId },
+    status: "ACTIVE",
+    isRevoked: { $ne: true }
+  })
+    .sort({ lastActiveAt: -1, loginTime: -1 })
+    .lean();
+
+  // Deduplicate by deviceId (keep most recent session per distinct device)
+  const deviceMap = new Map();
+  for (const log of activeLogs) {
+    const key = log.deviceId || log.sessionId;
+    if (!deviceMap.has(key)) {
+      deviceMap.set(key, log);
+    }
+  }
+  const otherDevices = Array.from(deviceMap.values());
+
+  if (otherDevices.length < maxDevices) {
+    return { allowed: true };
+  }
+
+  // Option 1: Logout ALL other devices (requires Email OTP)
+  if (logoutAllOtp !== undefined && logoutAllOtp !== null && String(logoutAllOtp).trim() !== "") {
+    const submittedOtp = String(logoutAllOtp).trim();
+    const db = mongoose.connection?.db;
+    const freshUser = db
+      ? await db.collection("users").findOne({ _id: user._id })
+      : null;
+
+    const storedOtp = freshUser?.deviceLogoutOtp || user.deviceLogoutOtp;
+    const storedExpiry = freshUser?.deviceLogoutOtpExpiry || user.deviceLogoutOtpExpiry;
+
+    if (!storedOtp || String(storedOtp) !== submittedOtp || !storedExpiry || new Date(storedExpiry) < new Date()) {
+      res.status(400).json({
+        success: false,
+        code: "INVALID_DEVICE_OTP",
+        message: "Invalid or expired verification OTP. Please check your email and try again."
+      });
+      return { allowed: false };
+    }
+
+    if (db) {
+      await db.collection("users").updateOne(
+        { _id: user._id },
+        { $unset: { deviceLogoutOtp: "", deviceLogoutOtpExpiry: "" } }
+      ).catch(() => {});
+    }
+
+    await revokeSessionsEverywhere(activeLogs.map((l) => l.sessionId));
+    return { allowed: true };
+  }
+
+  // Option 2: Replace a single selected device session
+  if (replaceSessionId) {
+    const targetLog = activeLogs.find((l) => String(l.sessionId) === String(replaceSessionId));
+    if (targetLog) {
+      const sameDeviceSessionIds = activeLogs
+        .filter((l) => (l.deviceId && targetLog.deviceId ? l.deviceId === targetLog.deviceId : l.sessionId === targetLog.sessionId))
+        .map((l) => l.sessionId);
+
+      await revokeSessionsEverywhere(sameDeviceSessionIds);
+      const remaining = otherDevices.filter((d) => String(d.sessionId) !== String(replaceSessionId) && d.deviceId !== targetLog.deviceId);
+      if (remaining.length < maxDevices) {
+        return { allowed: true };
+      }
+    }
+  }
+
+  res.status(403).json({
+    success: false,
+    code: "DEVICE_LIMIT_REACHED",
+    message: `You have reached your ${planName} plan limit of ${maxDevices} active ${maxDevices === 1 ? "device" : "devices"}. Sign out a device or log out all devices via Email OTP.`,
+    emailId: user.emailId,
+    planName,
+    maxDevices,
+    activeDevices: otherDevices.map((d) => ({
+      sessionId: d.sessionId,
+      deviceId: d.deviceId,
+      browser: d.browser || "Browser",
+      operatingSystem: d.operatingSystem || "Unknown OS",
+      deviceType: d.deviceType || "desktop",
+      location: d.location || "Unknown Location",
+      lastActiveAt: d.lastActiveAt || d.loginTime
+    }))
+  });
+  return { allowed: false };
+};
+
+/**
+ * POST /api/auth/device-limit/send-otp
+ * Sends a 6-digit email OTP before logging out all active devices
+ */
+const sendDeviceLogoutOtp = async (req, res) => {
+  try {
+    const emailId = String(req.body?.emailId || "").trim().toLowerCase();
+    if (!emailId) {
+      return res.status(400).json({ success: false, message: "Email is required." });
+    }
+
+    const user = await User.findOne({ emailId }).lean();
+    if (!user) {
+      return res.status(404).json({ success: false, message: "Account not found." });
+    }
+
+    const otp = crypto.randomInt(100000, 999999).toString();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    if (mongoose.connection?.db) {
+      await mongoose.connection.db.collection("users").updateOne(
+        { _id: user._id },
+        { $set: { deviceLogoutOtp: otp, deviceLogoutOtpExpiry: expiresAt } }
+      );
+    }
+
+    await sendOtpEmail(user.emailId, otp);
+
+    return res.status(200).json({
+      success: true,
+      message: `Verification OTP sent to ${user.emailId}`
+    });
+  } catch (err) {
+    console.error("[Send Device Logout OTP Error]:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to send verification OTP. Please try again."
+    });
+  }
+};
+
 const getCachedUserProfile = async (userId) => {
   const redis = getRedis();
   if (!isAvailable() || !redis || !userId) return null;
@@ -788,6 +994,10 @@ const login = async (req, res) => {
       console.warn("[Device Check Warning]:", checkErr.message);
     }
 
+    // Enforce plan maxDevices limit before issuing a new session
+    const deviceCheck = await enforceDeviceLimitForLogin({ req, res, user, clientDeviceId });
+    if (!deviceCheck.allowed) return;
+
     // Close any previous active session on this exact same device for this user
     try {
       await LoginLog.updateMany(
@@ -994,6 +1204,10 @@ const googleLogin = async (req, res) => {
     } catch (checkErr) {
       console.warn("[Google Device Check Warning]:", checkErr.message);
     }
+
+    // Enforce plan maxDevices limit before issuing a new session
+    const deviceCheck = await enforceDeviceLimitForLogin({ req, res, user, clientDeviceId });
+    if (!deviceCheck.allowed) return;
 
     // Close any previous active session on this exact same device for this user
     try {
@@ -2348,4 +2562,5 @@ module.exports = {
   revokeSession,
   revokeOtherSessions,
   getRecentActivities,
+  sendDeviceLogoutOtp,
 };

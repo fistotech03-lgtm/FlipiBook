@@ -16,6 +16,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import MainLayout from "./Layouts/MainLayout";
 import LaunchLockGate from "./features/comingSoon/LaunchLockGate";
 import SubscriptionStatusGate from "./components/common/SubscriptionStatusGate";
+import { RealtimeSyncGate } from "./hooks/useRealtimeSync";
 import ScrollToTop from "./components/ScrollToTop";
 import SEOManager from "./components/common/SEOManager";
 import { DocumentUploadProvider } from "./context/DocumentUploadContext";
@@ -88,6 +89,7 @@ const Profile = lazy(() => import("./components/Settings/Profile/Profile"));
 const Account = lazy(() => import("./components/Settings/Account/Account"));
 const Notifications = lazy(() => import("./components/Settings/Notifications"));
 const Billing = lazy(() => import("./components/Settings/Billing/Billing"));
+const Storage = lazy(() => import("./components/Settings/Storagespace/Storage"));
 const Tickets = lazy(() => import("./components/Settings/Tickets/Tickets"));
 const TicketDetailsPage = lazy(() => import("./components/Settings/Tickets/TicketDetailsPage"));
 
@@ -113,6 +115,7 @@ export default function App() {
                 <SEOManager />
                 <ScrollToTop />
                 <AuthModal />
+                <RealtimeSyncGate />
                 <SubscriptionStatusGate />
                 <LaunchLockGate>
                 <Routes>
@@ -587,6 +590,14 @@ export default function App() {
                     element={
                       <Suspense fallback={null}>
                         <Notifications />
+                      </Suspense>
+                    }
+                  />
+                  <Route
+                    path="storage"
+                    element={
+                      <Suspense fallback={null}>
+                        <Storage />
                       </Suspense>
                     }
                   />

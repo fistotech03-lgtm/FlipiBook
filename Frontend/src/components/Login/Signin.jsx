@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
+import { Eye, EyeOff, ArrowRight, Loader2, Laptop, Smartphone, LogOut, ShieldCheck, ArrowLeft } from "lucide-react";
 import { Icon } from "@iconify/react";
 import axios from "axios";
 import { useGoogleLogin } from "@react-oauth/google";
@@ -19,6 +19,13 @@ export default function Signin({ onSwitchToSignup, onSwitchToForgotPassword }) {
   const [reactivateEmail, setReactivateEmail] = useState("");
   const [reactivateOtp, setReactivateOtp] = useState("");
   const [isReactivating, setIsReactivating] = useState(false);
+
+  // Device Limit Challenge state
+  const [deviceLimitChallenge, setDeviceLimitChallenge] = useState(null);
+  const [showLogoutAllOtp, setShowLogoutAllOtp] = useState(false);
+  const [logoutAllOtp, setLogoutAllOtp] = useState("");
+  const [isSendingDeviceOtp, setIsSendingDeviceOtp] = useState(false);
+  const [isResolvingDevice, setIsResolvingDevice] = useState(false);
   const [formData, setFormData] = useState({
     emailId: "",
     password: "",
@@ -73,6 +80,19 @@ export default function Signin({ onSwitchToSignup, onSwitchToForgotPassword }) {
           }
         } catch (err) {
           console.error("Google Auth Error:", err);
+          if (err.response?.data?.code === 'DEVICE_LIMIT_REACHED') {
+            setDeviceLimitChallenge({
+              mode: 'google',
+              emailId: err.response.data.emailId || '',
+              googleAccessToken: tokenResponse.access_token,
+              planName: err.response.data.planName || 'Bronze',
+              maxDevices: err.response.data.maxDevices || 1,
+              activeDevices: err.response.data.activeDevices || [],
+            });
+            setShowLogoutAllOtp(false);
+            setLogoutAllOtp('');
+            return;
+          }
           if (err.response?.data?.code === 'ACCOUNT_DEACTIVATED') {
             setReactivateEmail(err.response?.data?.emailId || '');
             setReactivateOtp('');
@@ -150,6 +170,19 @@ export default function Signin({ onSwitchToSignup, onSwitchToForgotPassword }) {
       }
     } catch (err) {
       console.error("Login error:", err);
+      if (err.response?.data?.code === 'DEVICE_LIMIT_REACHED') {
+        setDeviceLimitChallenge({
+          mode: 'password',
+          emailId: err.response.data.emailId || email,
+          password,
+          planName: err.response.data.planName || 'Bronze',
+          maxDevices: err.response.data.maxDevices || 1,
+          activeDevices: err.response.data.activeDevices || [],
+        });
+        setShowLogoutAllOtp(false);
+        setLogoutAllOtp('');
+        return;
+      }
       if (err.response?.data?.code === 'ACCOUNT_DEACTIVATED') {
         setReactivateEmail(err.response?.data?.emailId || email);
         setReactivateOtp('');
@@ -217,6 +250,230 @@ export default function Signin({ onSwitchToSignup, onSwitchToForgotPassword }) {
       toast.error(getErrorMessage(err, "Failed to resend OTP"));
     }
   };
+
+  const executeChallengeRetry = async (extraPayload) => {
+    if (!deviceLimitChallenge) return;
+    setIsResolvingDevice(true);
+    try {
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || "";
+      const deviceInfo = getClientDeviceInfo();
+      const netInfo = await getPublicClientIpAndLocation();
+
+      const endpoint =
+        deviceLimitChallenge.mode === 'google'
+          ? `${backendUrl}/api/auth/google-login`
+          : `${backendUrl}/api/auth/login`;
+
+      const body =
+        deviceLimitChallenge.mode === 'google'
+          ? {
+              accessToken: deviceLimitChallenge.googleAccessToken,
+              mode: 'signin',
+              ...deviceInfo,
+              ...(netInfo?.ip ? { ipAddress: netInfo.ip } : {}),
+              ...(netInfo?.location ? { location: netInfo.location } : {}),
+              ...extraPayload,
+            }
+          : {
+              emailId: deviceLimitChallenge.emailId,
+              password: deviceLimitChallenge.password,
+              ...deviceInfo,
+              ...(netInfo?.ip ? { ipAddress: netInfo.ip } : {}),
+              ...(netInfo?.location ? { location: netInfo.location } : {}),
+              ...extraPayload,
+            };
+
+      const res = await axios.post(endpoint, body, { withCredentials: true });
+      if (res.data?.success) {
+        if (res.data.token) setSessionToken(res.data.token);
+        setUser(res.data.user || { emailId: deviceLimitChallenge.emailId });
+        prefetchMyFlipbooks(res.data.user?.emailId || deviceLimitChallenge.emailId);
+        toast.success("Login successful!");
+        setDeviceLimitChallenge(null);
+        setShowLogoutAllOtp(false);
+        setLogoutAllOtp('');
+        closeAuthModal?.();
+        if (authRedirectPath) navigate(authRedirectPath);
+      }
+    } catch (err) {
+      if (err.response?.data?.code === 'DEVICE_LIMIT_REACHED') {
+        setDeviceLimitChallenge((prev) => ({
+          ...prev,
+          activeDevices: err.response.data.activeDevices || [],
+          maxDevices: err.response.data.maxDevices || prev?.maxDevices || 1,
+        }));
+        toast.info("Device signed out. Sign out remaining devices or log out all.");
+      } else {
+        toast.error(getErrorMessage(err, "Failed to complete sign in"));
+      }
+    } finally {
+      setIsResolvingDevice(false);
+    }
+  };
+
+  const handleSendLogoutAllOtp = async () => {
+    if (!deviceLimitChallenge?.emailId) return;
+    setIsSendingDeviceOtp(true);
+    try {
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || "";
+      const res = await axios.post(`${backendUrl}/api/auth/device-limit/send-otp`, {
+        emailId: deviceLimitChallenge.emailId,
+      });
+      if (res.data?.success) {
+        setShowLogoutAllOtp(true);
+        setLogoutAllOtp('');
+        toast.success(res.data.message || "OTP sent to your email!");
+      }
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to send verification OTP"));
+    } finally {
+      setIsSendingDeviceOtp(false);
+    }
+  };
+
+  const handleVerifyLogoutAllSubmit = async (e) => {
+    e.preventDefault();
+    if (!logoutAllOtp.trim() || logoutAllOtp.trim().length < 6) {
+      toast.error("Please enter the 6-digit OTP");
+      return;
+    }
+    await executeChallengeRetry({ logoutAllOtp: logoutAllOtp.trim() });
+  };
+
+  if (deviceLimitChallenge) {
+    return (
+      <div className="w-full h-full flex flex-col py-[1.4vw]">
+        <div className="text-center mb-[0.9vw]">
+          <h1 className="text-[1.4vw] font-semibold font-poppins tracking-tight text-gray-900 uppercase leading-tight">
+            {showLogoutAllOtp ? "VERIFY EMAIL OTP" : "DEVICE LIMIT REACHED"}
+          </h1>
+          <p className="text-[0.76vw] text-gray-500 font-inter mt-[0.3vw]">
+            {showLogoutAllOtp ? (
+              <>
+                Enter the 6-digit OTP sent to{" "}
+                <span className="font-semibold text-gray-800">{deviceLimitChallenge.emailId}</span>{" "}
+                to sign out all active devices.
+              </>
+            ) : (
+              <>
+                Your <span className="font-semibold text-gray-800">{deviceLimitChallenge.planName}</span> plan allows{" "}
+                <span className="font-semibold text-gray-800">
+                  {deviceLimitChallenge.maxDevices} {deviceLimitChallenge.maxDevices === 1 ? "device" : "devices"}
+                </span>. Sign out a device or log out all devices via Email OTP.
+              </>
+            )}
+          </p>
+        </div>
+
+        {showLogoutAllOtp ? (
+          <form onSubmit={handleVerifyLogoutAllSubmit} className="flex-1 flex flex-col justify-center gap-[0.9vw]">
+            <input
+              type="text"
+              maxLength={6}
+              value={logoutAllOtp}
+              onChange={(e) => setLogoutAllOtp(e.target.value.replace(/[^0-9]/g, ""))}
+              placeholder="Enter 6-digit OTP"
+              className="w-full text-center tracking-[0.4em] font-mono py-[0.75vw] px-[1vw] bg-white border border-gray-200 rounded-[0.65vw] text-[1vw] text-gray-900 focus:outline-none focus:border-[#EC5137]"
+              autoFocus
+            />
+            <button
+              type="submit"
+              disabled={isResolvingDevice}
+              className="w-full py-[0.7vw] rounded-[0.65vw] bg-[#EC5137] hover:bg-[#d9442b] text-white font-semibold text-[0.82vw] flex items-center justify-center gap-[0.4vw] cursor-pointer disabled:opacity-60"
+            >
+              {isResolvingDevice ? <Loader2 className="w-[1vw] h-[1vw] animate-spin" /> : <ShieldCheck className="w-[1vw] h-[1vw]" />}
+              <span>{isResolvingDevice ? "Signing out all devices..." : "Verify OTP & Log Out All"}</span>
+            </button>
+            <div className="flex items-center justify-between text-[0.75vw] pt-[0.2vw]">
+              <button
+                type="button"
+                disabled={isSendingDeviceOtp}
+                onClick={handleSendLogoutAllOtp}
+                className="text-[#EC5137] font-medium hover:underline cursor-pointer disabled:opacity-50"
+              >
+                {isSendingDeviceOtp ? "Sending..." : "Resend OTP"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLogoutAllOtp(false)}
+                className="text-gray-500 hover:text-gray-800 inline-flex items-center gap-[0.25vw] cursor-pointer"
+              >
+                <ArrowLeft className="w-[0.85vw] h-[0.85vw]" />
+                <span>Back to devices</span>
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="flex-1 flex flex-col justify-between gap-[0.8vw] min-h-0">
+            <div className="space-y-[0.5vw] max-h-[12vw] overflow-y-auto pr-[0.2vw]">
+              {(deviceLimitChallenge.activeDevices || []).map((dev) => {
+                const isMobile = String(dev.deviceType || '').toLowerCase().includes('mobile');
+                return (
+                  <div
+                    key={dev.sessionId}
+                    className="flex items-center justify-between gap-[0.6vw] p-[0.65vw] rounded-[0.6vw] border border-gray-200 bg-gray-50/70"
+                  >
+                    <div className="flex items-center gap-[0.55vw] min-w-0">
+                      <div className="w-[2vw] h-[2vw] rounded-[0.45vw] bg-white border border-gray-200 flex items-center justify-center shrink-0 text-gray-600">
+                        {isMobile ? <Smartphone className="w-[1vw] h-[1vw]" /> : <Laptop className="w-[1vw] h-[1vw]" />}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[0.76vw] font-semibold text-gray-800 truncate">
+                          {dev.browser} on {dev.operatingSystem}
+                        </p>
+                        <p className="text-[0.66vw] text-gray-400 truncate">
+                          {dev.location || 'Unknown Location'}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isResolvingDevice}
+                      onClick={() => executeChallengeRetry({ replaceSessionId: dev.sessionId })}
+                      className="px-[0.65vw] py-[0.32vw] rounded-[0.45vw] text-[0.7vw] font-semibold text-[#EC5137] bg-orange-50 hover:bg-orange-100 border border-orange-200/80 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                    >
+                      Sign Out
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="space-y-[0.5vw] pt-[0.4vw]">
+              <button
+                type="button"
+                disabled={isSendingDeviceOtp || isResolvingDevice}
+                onClick={handleSendLogoutAllOtp}
+                className="w-full py-[0.65vw] rounded-[0.65vw] bg-[#EC5137] hover:bg-[#d9442b] text-white font-semibold text-[0.8vw] flex items-center justify-center gap-[0.4vw] cursor-pointer disabled:opacity-60"
+              >
+                {isSendingDeviceOtp ? <Loader2 className="w-[0.95vw] h-[0.95vw] animate-spin" /> : <LogOut className="w-[0.95vw] h-[0.95vw]" />}
+                <span>{isSendingDeviceOtp ? "Sending OTP..." : "Log Out All Devices (Email OTP)"}</span>
+              </button>
+              <div className="flex items-center justify-between text-[0.74vw] pt-[0.15vw]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeAuthModal?.();
+                    navigate('/pricing');
+                  }}
+                  className="text-[#EC5137] font-semibold hover:underline cursor-pointer"
+                >
+                  Upgrade Plan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeviceLimitChallenge(null)}
+                  className="text-gray-500 hover:text-gray-800 cursor-pointer"
+                >
+                  Back to Sign In
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (reactivateEmail) {
     return (

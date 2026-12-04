@@ -7,6 +7,7 @@ import DesignerSidebar from './components/DesignerSidebar';
 import DashboardPage from './pages/DashboardPage';
 import UserManagementPage from './pages/UserManagement/UserManagementPage';
 import UserDetailPage from './pages/UserManagement/User/UserDetailPage';
+import UserPricingPage from './pages/UserPricing/UserPricingPage';
 import TemplateManagementPage from './pages/TemplateManagement/TemplateManagementPage';
 import TemplateDetails from './pages/TemplateManagement/TemplateDetails';
 import ManagementPage from './pages/Management/ManagementPage';
@@ -52,6 +53,7 @@ function ProtectedLayout() {
           <Route path="/" element={<DashboardPage />} />
           <Route path="/users" element={<UserManagementPage />} />
           <Route path="/users/:id" element={<UserDetailPage />} />
+          <Route path="/user-pricing" element={<UserPricingPage />} />
           <Route path="/templates" element={<TemplateManagementPage />} />
           <Route path="/templates/:id" element={<TemplateDetails />} />
           <Route path="/management" element={<ManagementPage />} />

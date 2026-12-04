@@ -11,7 +11,9 @@ import {
   Paperclip,
   MessageSquare,
   ArrowLeft,
-  Lock
+  Lock,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import {
   getAdminTickets,
@@ -87,6 +89,8 @@ export default function TicketsModerationPage() {
   const [selectedTicketId, setSelectedTicketId] = useState(() => searchParams.get('ticket') || null);
   const [replyText, setReplyText] = useState('');
   const [isSubmittingReply, setIsSubmittingReply] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 8;
   const chatEndRef = useRef(null);
 
   const selectedTicket = tickets.find((t) => t.id === selectedTicketId) || null;
@@ -115,6 +119,7 @@ export default function TicketsModerationPage() {
   };
 
   useEffect(() => {
+    setCurrentPage(1);
     fetchTicketsList();
   }, [statusFilter, categoryFilter]);
 
@@ -230,8 +235,25 @@ export default function TicketsModerationPage() {
   const isAdminMessage = (msg) =>
     msg?.sender === 'admin' || msg?.sender === 'agent' || msg?.sender === 'staff';
 
+  const totalPages = Math.max(1, Math.ceil(tickets.length / pageSize));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const startIndex = (safeCurrentPage - 1) * pageSize;
+  const paginatedTickets = tickets.slice(startIndex, startIndex + pageSize);
+
+  const pageItems = (() => {
+    if (totalPages <= 5) return Array.from({ length: totalPages }, (_, i) => i + 1);
+    const items = [1];
+    if (safeCurrentPage > 3) items.push('...');
+    for (let p = Math.max(2, safeCurrentPage - 1); p <= Math.min(totalPages - 1, safeCurrentPage + 1); p++) {
+      items.push(p);
+    }
+    if (safeCurrentPage < totalPages - 2) items.push('...');
+    items.push(totalPages);
+    return items;
+  })();
+
   return (
-    <div className={`w-full font-sans text-slate-800 antialiased ${selectedTicket ? '' : 'space-y-[1.1vw] pb-[2vw]'}`}>
+    <div className={`w-full font-sans text-slate-800 antialiased ${selectedTicket ? '' : 'h-[calc(100vh-3.6vw)] flex flex-col gap-[1vw] overflow-hidden'}`}>
       {!selectedTicket ? (
         <>
           {/* Header */}
@@ -329,10 +351,10 @@ export default function TicketsModerationPage() {
       </div>
 
       {/* Helpdesk Ticket Table */}
-      <div className="bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="flex-1 min-h-0 flex flex-col bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden">
+        <div className="overflow-x-auto overflow-y-auto flex-1 min-h-0">
           <table className="w-full text-left border-collapse">
-            <thead>
+            <thead className="sticky top-0 z-10 bg-slate-50">
               <tr className="bg-slate-50 border-b border-slate-200/80 text-[0.7vw] font-semibold text-slate-500 uppercase tracking-wider">
                 <th className="py-[0.75vw] px-[1vw]">Ticket</th>
                 <th className="py-[0.75vw] px-[1vw]">Requester</th>
@@ -364,7 +386,7 @@ export default function TicketsModerationPage() {
                   </td>
                 </tr>
               ) : (
-                tickets.map((ticket) => {
+                paginatedTickets.map((ticket) => {
                   const isClosed = ticket.status === 'closed';
                   const messages = ticket.messages || [];
                   const lastMsg = messages.length > 0 ? messages[messages.length - 1] : null;
@@ -485,6 +507,62 @@ export default function TicketsModerationPage() {
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Pagination Controls (matching TemplateManagementPage) */}
+        <div className="flex items-center justify-between text-[0.74vw] text-slate-600 px-[1.1vw] py-[0.75vw] border-t border-slate-100 shrink-0 bg-white">
+          <span>
+            Showing {tickets.length > 0 ? startIndex + 1 : 0}–
+            {Math.min(startIndex + pageSize, tickets.length)} of {tickets.length} Tickets
+          </span>
+
+          <div className="flex items-center gap-[0.3vw]">
+            <button
+              type="button"
+              disabled={safeCurrentPage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
+                safeCurrentPage <= 1
+                  ? 'text-slate-300 cursor-not-allowed bg-slate-50'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+              }`}
+              aria-label="Previous page"
+            >
+              <ChevronLeft className="w-[0.9vw] h-[0.9vw]" />
+            </button>
+
+            {pageItems.map((page, i) => (
+              <button
+                key={i}
+                type="button"
+                disabled={page === '...'}
+                onClick={() => typeof page === 'number' && setCurrentPage(page)}
+                className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.76vw] font-medium transition-colors ${
+                  page === '...'
+                    ? 'cursor-default text-slate-400'
+                    : safeCurrentPage === page
+                    ? 'bg-[#F05338] text-white shadow-xs cursor-pointer'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+                }`}
+              >
+                {page}
+              </button>
+            ))}
+
+            <button
+              type="button"
+              disabled={safeCurrentPage >= totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
+                safeCurrentPage >= totalPages
+                  ? 'text-slate-300 cursor-not-allowed bg-slate-50'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+              }`}
+              aria-label="Next page"
+            >
+              <ChevronRight className="w-[0.9vw] h-[0.9vw]" />
+            </button>
+          </div>
         </div>
       </div>
         </>

@@ -26,7 +26,9 @@ import {
     Volume2
 } from 'lucide-react';
 import CustomScrollbar from '../CustomScrollbar';
+import StorageLimitModal from '../StorageLimitModal';
 import { resolveUploadsPath } from '../../utils/assets/assetUtils';
+import { validateStorageBeforeUpload } from '../../utils/storage/storageValidation';
 
 export default function GalleryScreen({
     navigate,
@@ -57,6 +59,27 @@ export default function GalleryScreen({
     const [isDragging, setIsDragging] = useState(false);
     const fileInputRef = useRef(null);
     const sortDropdownRef = useRef(null);
+    const [mediaStorage, setMediaStorage] = useState({ used: 0, total: 100 * 1024 * 1024 });
+    const [storageLimitModal, setStorageLimitModal] = useState({
+        isOpen: false,
+        storage: null,
+        requiredSize: 0,
+        isFull: false
+    });
+
+    const refreshMediaStorage = async () => {
+        const userEmail = propEmailId || user?.emailId || user?.email || '';
+        const res = await validateStorageBeforeUpload(userEmail, 0, null, 'media');
+        setMediaStorage({ used: res.used, total: res.total });
+        return res;
+    };
+
+    useEffect(() => {
+        refreshMediaStorage();
+        const handleStorageSync = () => refreshMediaStorage();
+        window.addEventListener('flipibook_storage_updated', handleStorageSync);
+        return () => window.removeEventListener('flipibook_storage_updated', handleStorageSync);
+    }, [propEmailId, user?.emailId, user?.email]);
 
     // Show temporary toast notification
     const showToast = (msg) => {
@@ -307,10 +330,24 @@ export default function GalleryScreen({
     const executeUpload = async (fileList) => {
         if (!fileList || fileList.length === 0) return;
         const filesArray = Array.from(fileList);
+        const userEmail = propEmailId || user?.emailId || user?.email;
+        const incomingBytes = filesArray.reduce((acc, f) => acc + (f.size || 0), 0);
+        const validation = await validateStorageBeforeUpload(userEmail, incomingBytes, mediaStorage, 'media');
+        setMediaStorage({ used: validation.used, total: validation.total });
+        if (validation.exceeds) {
+            setStorageLimitModal({
+                isOpen: true,
+                storage: { used: validation.used, total: validation.total, storageType: 'media' },
+                requiredSize: incomingBytes,
+                isFull: validation.isFull
+            });
+            if (fileInputRef.current) fileInputRef.current.value = '';
+            return;
+        }
+
         setIsUploading(true);
         setUploadProgress({ current: 0, total: filesArray.length });
 
-        const userEmail = propEmailId || user?.emailId || user?.email;
         let successCount = 0;
 
         for (let i = 0; i < filesArray.length; i++) {
@@ -342,6 +379,7 @@ export default function GalleryScreen({
         if (successCount > 0) {
             showToast(`Successfully uploaded ${successCount} asset${successCount > 1 ? 's' : ''}`);
             await fetchAssets();
+            await refreshMediaStorage();
             window.dispatchEvent(new CustomEvent('flipibook_storage_updated'));
         } else {
             showToast('Failed to upload selected file(s)');
@@ -875,6 +913,14 @@ export default function GalleryScreen({
                     </div>
                 </div>
             )}
+
+            <StorageLimitModal
+                isOpen={storageLimitModal.isOpen}
+                onClose={() => setStorageLimitModal((prev) => ({ ...prev, isOpen: false }))}
+                storage={storageLimitModal.storage}
+                requiredSize={storageLimitModal.requiredSize}
+                isFull={storageLimitModal.isFull}
+            />
         </div>
     );
 }

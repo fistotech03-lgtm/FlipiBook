@@ -10,7 +10,9 @@ export default function FlipbooksBanner({
     handleUploadBoxDragOver,
     handleUploadBoxDrop,
     setSelectedTemplateIdForModal,
-    navigate
+    navigate,
+    isFlipbookLimitReached = false,
+    onFlipbookLimitReached
 }) {
     const { user: authUser } = useAuth();
     const effectiveUser = user || authUser;
@@ -46,9 +48,23 @@ export default function FlipbooksBanner({
                 <div className="flex items-center gap-[0.85vw]">
                     {/* Card 1: Create Flipbook By PDF, Word, PPT */}
                     <div
-                        onClick={() => { setCreateModalInitialView('upload'); setIsCreateModalOpen(true); }}
+                        onClick={() => {
+                            if (isFlipbookLimitReached && onFlipbookLimitReached) {
+                                onFlipbookLimitReached();
+                                return;
+                            }
+                            setCreateModalInitialView('upload');
+                            setIsCreateModalOpen(true);
+                        }}
                         onDragOver={handleUploadBoxDragOver}
-                        onDrop={handleUploadBoxDrop}
+                        onDrop={(e) => {
+                            if (isFlipbookLimitReached && onFlipbookLimitReached) {
+                                e.preventDefault();
+                                onFlipbookLimitReached();
+                                return;
+                            }
+                            handleUploadBoxDrop(e);
+                        }}
                         className="w-[16.4vw] h-[5.6vw] bg-white rounded-[0.8vw] border border-slate-200/90 shadow-[0_2px_10px_rgba(15,23,42,0.03)] hover:border-[#ec5137] hover:shadow-[0_10px_24px_rgba(236,81,55,0.12)] hover:-translate-y-[2px] px-[0.85vw] py-[0.55vw] flex items-center justify-between cursor-pointer transition-all duration-200 group relative overflow-hidden"
                     >
                         <div className="absolute top-0 right-0 w-[3vw] h-[3vw] bg-gradient-to-bl from-[#ec5137]/5 to-transparent rounded-bl-full pointer-events-none" />
@@ -76,6 +92,10 @@ export default function FlipbooksBanner({
                     {/* Card 2: Create From Scratch */}
                     <div
                         onClick={() => {
+                            if (isFlipbookLimitReached && onFlipbookLimitReached) {
+                                onFlipbookLimitReached();
+                                return;
+                            }
                             setSelectedTemplateIdForModal('corporate');
                             setCreateModalInitialView('template');
                             setIsCreateModalOpen(true);
@@ -107,6 +127,10 @@ export default function FlipbooksBanner({
                     {/* Card 3: Use a Template */}
                     <div
                         onClick={() => {
+                            if (isFlipbookLimitReached && onFlipbookLimitReached) {
+                                onFlipbookLimitReached();
+                                return;
+                            }
                             navigate('/templates');
                         }}
                         className="w-[16.4vw] h-[5.6vw] bg-white rounded-[0.8vw] border border-slate-200/90 shadow-[0_2px_10px_rgba(15,23,42,0.03)] hover:border-[#ec5137] hover:shadow-[0_10px_24px_rgba(236,81,55,0.12)] hover:-translate-y-[2px] px-[0.85vw] py-[0.55vw] flex items-center justify-between cursor-pointer transition-all duration-200 group relative overflow-hidden"

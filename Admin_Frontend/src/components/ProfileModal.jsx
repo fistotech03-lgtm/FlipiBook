@@ -130,7 +130,7 @@ export default function ProfileModal({ isOpen, onClose, user }) {
 
         {/* Navigation List */}
         <div className="flex flex-col gap-[0.2vw]">
-          {hasPermission('dashboard') && (
+          {hasPermission('Dashboard') && (
             <button
               type="button"
               onClick={() => {
@@ -151,7 +151,7 @@ export default function ProfileModal({ isOpen, onClose, user }) {
             </button>
           )}
 
-          {hasPermission('user_management') && (
+          {hasPermission('User Management') && (
             <button
               type="button"
               onClick={() => {
@@ -172,7 +172,7 @@ export default function ProfileModal({ isOpen, onClose, user }) {
             </button>
           )}
 
-          {(hasPermission('management_role_access') || hasPermission('management_user')) && (
+          {(hasPermission('Management - Role Access') || hasPermission('Management - User')) && (
             <button
               type="button"
               onClick={() => {

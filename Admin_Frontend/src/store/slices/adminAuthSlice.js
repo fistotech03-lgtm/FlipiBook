@@ -1,22 +1,29 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import axios from 'axios';
 import { setApiAdminEmail } from '../../services/apiClient';
+import {
+  getStoredAdminDeviceId,
+  saveAdminDeviceId,
+  generateAdminDeviceId
+} from '../../utils/adminDeviceStorage';
 
 const defaultFullPermissions = [
-  { id: 'dashboard', name: 'Dashboard', enabled: true },
-  { id: 'threed_editor_assets', name: '3D Editor Assets', enabled: true },
-  { id: 'user_management', name: 'User Management', enabled: true },
-  { id: 'template_management', name: 'Template Management', enabled: true },
-  { id: 'management_role_access', name: 'Management - Role Access', enabled: true },
-  { id: 'management_user', name: 'Management - User', enabled: true }
+  { name: 'Dashboard', description: 'Analytics, statistics, and system overview', enabled: true },
+  { name: '3D Editor Assets', description: 'Manage 3D assets, models, materials, and canvas editor files', enabled: true },
+  { name: 'User Management', description: 'User accounts, credential controls, and access', enabled: true },
+  { name: 'Template Management', description: 'Document templates and design presets', enabled: true },
+  { name: 'Management - Role Access', description: 'Role access control, designation privileges, and permissions matrix', enabled: true },
+  { name: 'Management - User', description: 'Internal staff and management users, account credentials, and roles', enabled: true }
 ];
+
+const normalizeSuperAdminKey = (val) => String(val || '').toLowerCase().replace(/[\s_]+/g, '');
 
 export const checkIsSuperAdmin = (userData, identifier = '') => {
   if (!userData) return false;
   return Boolean(
-        String(userData.designation || '').toLowerCase().includes('super')||
-        userData.isSuperAdmin ||
-        String(userData.role || '').toLowerCase().includes('super_admin')
+    userData.isSuperAdmin ||
+    normalizeSuperAdminKey(userData.designation) === 'superadmin' ||
+    normalizeSuperAdminKey(userData.role) === 'superadmin'
   );
 };
 
@@ -48,6 +55,12 @@ export const verifyCurrentSession = createAsyncThunk(
     try {
       const res = await axios.get('/api/admin/auth/me', { withCredentials: true });
       if (res.data?.success && res.data.user) {
+        if (res.data.deviceId) {
+          const existing = await getStoredAdminDeviceId();
+          if (!existing) {
+            await saveAdminDeviceId(res.data.deviceId);
+          }
+        }
         return normalizeAdminUser(res.data.user);
       }
       return rejectWithValue('No active session');
@@ -63,18 +76,26 @@ export const loginAdmin = createAsyncThunk(
   async ({ userIdOrEmail, password }, { rejectWithValue }) => {
     const cleanId = String(userIdOrEmail || '').trim();
     try {
-      const res = await axios.post(
-        '/api/admin/auth/login',
-        {
-          userId: cleanId,
-          email: cleanId,
-          emailId: cleanId,
-          password
-        },
-        { withCredentials: true }
-      );
+      const existingDeviceId = await getStoredAdminDeviceId({ forceRefresh: true });
+      const payload = {
+        userId: cleanId,
+        email: cleanId,
+        emailId: cleanId,
+        password
+      };
+      if (existingDeviceId) {
+        payload.deviceId = existingDeviceId;
+      }
+
+      const headers = existingDeviceId ? { 'x-device-id': existingDeviceId } : undefined;
+      const res = await axios.post('/api/admin/auth/login', payload, {
+        withCredentials: true,
+        headers
+      });
 
       if (res.data?.success) {
+        const persistedDeviceId = res.data.deviceId || existingDeviceId || generateAdminDeviceId();
+        await saveAdminDeviceId(persistedDeviceId);
         return normalizeAdminUser(res.data.user || {}, cleanId);
       }
       return rejectWithValue(res.data?.message || 'Login failed');
@@ -90,7 +111,7 @@ export const logoutAdmin = createAsyncThunk(
   async () => {
     try {
       await axios.post('/api/admin/auth/logout', {}, { withCredentials: true });
-    } catch (_) {}
+    } catch (_) { }
     return null;
   }
 );

@@ -1,0 +1,260 @@
+import React, { useState, useEffect } from 'react';
+
+const PenToolProperties = ({
+  isVectorPath = true,
+  isNodeEditActive = false,
+  isPenChosen = false,
+}) => {
+  const [activeNodeType, setActiveNodeType] = useState(null);
+  const [selectedNodeCount, setSelectedNodeCount] = useState(1);
+  const [canJoinNodes, setCanJoinNodes] = useState(false);
+  const [isLineSelected, setIsLineSelected] = useState(false);
+
+  useEffect(() => {
+    const handleNodeSelected = (e) => {
+      if (e.detail?.nodeType) {
+        setActiveNodeType(e.detail.nodeType);
+      }
+      const count = e.detail?.selectedCount !== undefined ? e.detail.selectedCount : e.detail?.count;
+      if (count !== undefined) {
+        setSelectedNodeCount(count);
+      }
+      if (e.detail?.canJoin !== undefined) {
+        setCanJoinNodes(Boolean(e.detail.canJoin) && count === 2);
+      } else {
+        setCanJoinNodes(count === 2);
+      }
+      if (e.detail?.isLineSelected !== undefined) {
+        setIsLineSelected(Boolean(e.detail.isLineSelected));
+      } else {
+        setIsLineSelected(false);
+      }
+    };
+
+    const handleNodeEditChange = (e) => {
+      if (e.detail?.active) {
+        setSelectedNodeCount(1);
+        setCanJoinNodes(false);
+        setIsLineSelected(false);
+        setActiveNodeType(null); // Reset stale type; enterNodeEditMode will dispatch node-selected with the real type
+      }
+    };
+
+    window.addEventListener('node-selected', handleNodeSelected);
+    window.addEventListener('node-edit-mode-changed', handleNodeEditChange);
+    return () => {
+      window.removeEventListener('node-selected', handleNodeSelected);
+      window.removeEventListener('node-edit-mode-changed', handleNodeEditChange);
+    };
+  }, []);
+
+  const triggerPathAction = (action) => {
+    if (['sharp', 'smooth', 'balanced', 'custom'].includes(action)) {
+      setActiveNodeType(action);
+    }
+    window.dispatchEvent(new CustomEvent('vector-path-action', { detail: { action } }));
+  };
+
+  if (!isVectorPath) return null;
+
+  // Drawing with the Pen: show how it works (node tools appear when editing points)
+  if (isPenChosen || !isNodeEditActive) {
+    if (!isPenChosen) return null;
+    return (
+      <div className="flex flex-col gap-[0.6vw] w-full font-sans select-none text-gray-800">
+        <div className="flex items-center gap-[0.8vw]">
+          <span className="text-[0.9vw] font-semibold text-gray-900 whitespace-nowrap tracking-tight">Pen Tool Properties</span>
+          <div className="flex-1 h-[1px] bg-gray-200" />
+        </div>
+        <ul className="flex flex-col gap-[0.35vw] text-[0.72vw] text-gray-500">
+          {['Click to add a point', 'Click and drag to make a curve', 'Click the first point to close the shape', 'Press Enter or Esc to finish'].map((t) => (
+            <li key={t} className="flex items-center gap-[0.45vw]">
+              <span className="w-[0.3vw] h-[0.3vw] rounded-full bg-[#EC5137] shrink-0" />
+              {t}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative flex flex-col gap-[1.5vw] w-full font-sans select-none text-gray-800">
+      {/* Pen tool Properties */}
+      <div className="flex flex-col gap-[0.6vw]">
+        <div className="flex items-center gap-[0.8vw]">
+          <span className="text-[0.9vw] font-semibold text-gray-900 whitespace-nowrap tracking-tight">Pen Tool Properties</span>
+          <div className="flex-1 h-[1px] bg-gray-200" />
+        </div>
+
+        <div className="grid grid-cols-4 gap-[0.45vw]">
+          <button
+            disabled={selectedNodeCount > 1}
+            onClick={() => triggerPathAction('sharp')}
+            className={`border rounded-[0.45vw] p-[0.45vw] flex flex-col items-center justify-center gap-[0.3vw] shadow-2xs transition-all group ${
+              selectedNodeCount > 1
+                ? 'opacity-35 cursor-not-allowed bg-gray-50 border-gray-100 text-gray-400'
+                : activeNodeType === 'sharp'
+                ? 'bg-[#EC5137]/10 border-[#EC5137] text-[#EC5137] ring-1 ring-[#EC5137]/30 cursor-pointer'
+                : 'bg-white hover:bg-gray-50 border-gray-200 hover:border-gray-300 text-gray-700 cursor-pointer'
+            }`}
+            title={selectedNodeCount > 1 ? "Disabled when multiple points selected" : "Sharp Corner"}
+          >
+            <svg width="1.2vw" height="1.2vw" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={selectedNodeCount > 1 ? 'text-gray-400' : activeNodeType === 'sharp' ? 'text-[#EC5137]' : 'text-gray-700 group-hover:text-[#EC5137]'}>
+              <path d="M6 17V8a2 2 0 0 1 2-2h9" />
+              <rect x="4" y="15" width="4" height="4" fill="white" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
+            <span className={`text-[0.62vw] font-medium text-center leading-tight ${selectedNodeCount > 1 ? 'text-gray-400' : activeNodeType === 'sharp' ? 'text-[#EC5137] font-semibold' : 'text-gray-600 group-hover:text-[#EC5137]'}`}>Sharp Corner</span>
+          </button>
+
+          <button
+            disabled={selectedNodeCount > 1}
+            onClick={() => triggerPathAction('smooth')}
+            className={`border rounded-[0.45vw] p-[0.45vw] flex flex-col items-center justify-center gap-[0.3vw] shadow-2xs transition-all group ${
+              selectedNodeCount > 1
+                ? 'opacity-35 cursor-not-allowed bg-gray-50 border-gray-100 text-gray-400'
+                : activeNodeType === 'smooth'
+                ? 'bg-[#EC5137]/10 border-[#EC5137] text-[#EC5137] ring-1 ring-[#EC5137]/30 cursor-pointer'
+                : 'bg-white hover:bg-gray-50 border-gray-200 hover:border-gray-300 text-gray-700 cursor-pointer'
+            }`}
+            title={selectedNodeCount > 1 ? "Disabled when multiple points selected" : "Smooth Curve"}
+          >
+            <svg width="1.2vw" height="1.2vw" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={selectedNodeCount > 1 ? 'text-gray-400' : activeNodeType === 'smooth' ? 'text-[#EC5137]' : 'text-gray-700 group-hover:text-[#EC5137]'}>
+              <path d="M4 16C8 6 16 6 20 16" />
+              <path d="M8 8h8" strokeDasharray="2 2" />
+              <circle cx="12" cy="8" r="2.5" fill={selectedNodeCount > 1 ? "#A1A1AA" : "#4E9EFF"} stroke="white" strokeWidth="1" />
+            </svg>
+            <span className={`text-[0.62vw] font-medium text-center leading-tight ${selectedNodeCount > 1 ? 'text-gray-400' : activeNodeType === 'smooth' ? 'text-[#EC5137] font-semibold' : 'text-gray-600 group-hover:text-[#EC5137]'}`}>Smooth Curve</span>
+          </button>
+
+          <button
+            disabled={selectedNodeCount > 1}
+            onClick={() => triggerPathAction('balanced')}
+            className={`border rounded-[0.45vw] p-[0.45vw] flex flex-col items-center justify-center gap-[0.3vw] shadow-2xs transition-all group ${
+              selectedNodeCount > 1
+                ? 'opacity-35 cursor-not-allowed bg-gray-50 border-gray-100 text-gray-400'
+                : activeNodeType === 'balanced'
+                ? 'bg-[#EC5137]/10 border-[#EC5137] text-[#EC5137] ring-1 ring-[#EC5137]/30 cursor-pointer'
+                : 'bg-white hover:bg-gray-50 border-gray-200 hover:border-gray-300 text-gray-700 cursor-pointer'
+            }`}
+            title={selectedNodeCount > 1 ? "Disabled when multiple points selected" : "Balanced Curve"}
+          >
+            <svg width="1.2vw" height="1.2vw" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={selectedNodeCount > 1 ? 'text-gray-400' : activeNodeType === 'balanced' ? 'text-[#EC5137]' : 'text-gray-700 group-hover:text-[#EC5137]'}>
+              <path d="M4 15C8 7 16 7 20 15" />
+              <line x1="6" y1="8" x2="18" y2="8" strokeDasharray="2 2" />
+              <circle cx="6" cy="8" r="2" fill="currentColor" />
+              <circle cx="18" cy="8" r="2" fill="currentColor" />
+              <circle cx="12" cy="8" r="2.5" fill={selectedNodeCount > 1 ? "#A1A1AA" : "#4E9EFF"} stroke="white" strokeWidth="1" />
+            </svg>
+            <span className={`text-[0.62vw] font-medium text-center leading-tight ${selectedNodeCount > 1 ? 'text-gray-400' : activeNodeType === 'balanced' ? 'text-[#EC5137] font-semibold' : 'text-gray-600 group-hover:text-[#EC5137]'}`}>Balanced Curve</span>
+          </button>
+
+          <button
+            disabled={selectedNodeCount > 1}
+            onClick={() => triggerPathAction('custom')}
+            className={`border rounded-[0.45vw] p-[0.45vw] flex flex-col items-center justify-center gap-[0.3vw] shadow-2xs transition-all group ${
+              selectedNodeCount > 1
+                ? 'opacity-35 cursor-not-allowed bg-gray-50 border-gray-100 text-gray-400'
+                : activeNodeType === 'custom'
+                ? 'bg-[#EC5137]/10 border-[#EC5137] text-[#EC5137] ring-1 ring-[#EC5137]/30 cursor-pointer'
+                : 'bg-white hover:bg-gray-50 border-gray-200 hover:border-gray-300 text-gray-700 cursor-pointer'
+            }`}
+            title={selectedNodeCount > 1 ? "Disabled when multiple points selected" : "Custom Curve"}
+          >
+            <svg width="1.2vw" height="1.2vw" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={selectedNodeCount > 1 ? 'text-gray-400' : activeNodeType === 'custom' ? 'text-[#EC5137]' : 'text-gray-700 group-hover:text-[#EC5137]'}>
+              <path d="M4 17C8 8 13 6 13 11S17 17 20 8" />
+              <path d="M13 11L7 4M13 11l7-3" strokeDasharray="2 2" />
+              <circle cx="13" cy="11" r="2.5" fill={selectedNodeCount > 1 ? "#A1A1AA" : "#4E9EFF"} stroke="white" strokeWidth="1" />
+            </svg>
+            <span className={`text-[0.62vw] font-medium text-center leading-tight ${selectedNodeCount > 1 ? 'text-gray-400' : activeNodeType === 'custom' ? 'text-[#EC5137] font-semibold' : 'text-gray-600 group-hover:text-[#EC5137]'}`}>Custom Curve</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Path Actions */}
+      <div className="flex flex-col gap-[0.6vw]">
+        <div className="flex items-center gap-[0.8vw]">
+          <span className="text-[0.9vw] font-semibold text-gray-900 whitespace-nowrap tracking-tight">Path Actions</span>
+          <div className="flex-1 h-[1px] bg-gray-200" />
+        </div>
+
+        <div className="grid grid-cols-5 gap-[0.35vw]">
+          <button
+            disabled={!canJoinNodes}
+            onClick={() => triggerPathAction('join')}
+            className={`border rounded-[0.45vw] p-[0.4vw] flex flex-col items-center justify-center gap-[0.25vw] shadow-2xs transition-all group ${
+              !canJoinNodes
+                ? 'opacity-35 cursor-not-allowed bg-gray-50 border-gray-100 text-gray-400'
+                : 'bg-white hover:bg-gray-50 border-gray-200 hover:border-[#EC5137]/50 cursor-pointer'
+            }`}
+            title={!canJoinNodes ? "Select 2 non-connected points to join" : "Join Points"}
+          >
+            <svg width="1.1vw" height="1.1vw" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={!canJoinNodes ? 'text-gray-400' : 'text-gray-700 group-hover:text-[#EC5137]'}>
+              <path d="M5 19C5 11 11 8 19 7" strokeDasharray="3 3" />
+              <circle cx="5" cy="19" r="2.5" fill={!canJoinNodes ? "#A1A1AA" : "#4E9EFF"} />
+              <circle cx="19" cy="7" r="2.5" fill={!canJoinNodes ? "#A1A1AA" : "#4E9EFF"} />
+            </svg>
+            <span className={`text-[0.58vw] font-medium text-center leading-tight ${!canJoinNodes ? 'text-gray-400' : 'text-gray-600 group-hover:text-[#EC5137]'}`}>Join Points</span>
+          </button>
+
+          <button
+            disabled={!isLineSelected}
+            onClick={() => triggerPathAction('add-point')}
+            className={`border rounded-[0.45vw] p-[0.4vw] flex flex-col items-center justify-center gap-[0.25vw] shadow-2xs transition-all group ${
+              !isLineSelected
+                ? 'opacity-35 cursor-not-allowed bg-gray-50 border-gray-100 text-gray-400'
+                : 'bg-white hover:bg-gray-50 border-gray-200 hover:border-[#EC5137]/50 cursor-pointer'
+            }`}
+            title={!isLineSelected ? "Select a line segment to add point" : "Add Point"}
+          >
+            <svg width="1.1vw" height="1.1vw" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={!isLineSelected ? 'text-gray-400' : 'text-gray-700 group-hover:text-[#EC5137]'}>
+              <path d="M12 5v14M5 12h14" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+            <span className={`text-[0.58vw] font-medium text-center leading-tight ${!isLineSelected ? 'text-gray-400' : 'text-gray-600 group-hover:text-[#EC5137]'}`}>Add Point</span>
+          </button>
+
+          <button
+            onClick={() => triggerPathAction('curve-line')}
+            className="bg-white hover:bg-gray-50 border border-gray-200 hover:border-[#EC5137]/50 rounded-[0.45vw] p-[0.4vw] flex flex-col items-center justify-center gap-[0.25vw] shadow-2xs cursor-pointer transition-all group"
+            title="Curve Line"
+          >
+            <svg width="1.1vw" height="1.1vw" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="text-gray-700 group-hover:text-[#EC5137]">
+              <path d="M4 18C10 4 14 4 20 18" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+            <span className="text-[0.58vw] font-medium text-gray-600 group-hover:text-[#EC5137] text-center leading-tight">Curve Line</span>
+          </button>
+
+          <button
+            disabled={selectedNodeCount !== 1 || isLineSelected}
+            onClick={() => triggerPathAction('split')}
+            className={`border rounded-[0.45vw] p-[0.4vw] flex flex-col items-center justify-center gap-[0.25vw] shadow-2xs transition-all group ${
+              selectedNodeCount !== 1 || isLineSelected
+                ? 'opacity-35 cursor-not-allowed bg-gray-50 border-gray-100 text-gray-400'
+                : 'bg-white hover:bg-gray-50 border-gray-200 hover:border-[#EC5137]/50 cursor-pointer'
+            }`}
+            title={selectedNodeCount !== 1 || isLineSelected ? "Select a single point node to split" : "Split Point"}
+          >
+            <svg width="1.1vw" height="1.1vw" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={selectedNodeCount !== 1 || isLineSelected ? 'text-gray-400' : 'text-gray-700 group-hover:text-[#EC5137]'}>
+              <path d="M4 16C7 10 9 8 11 8M14 8c2 0 4 2 6 8" />
+              <rect x="10.5" y="6.5" width="3" height="3" transform="rotate(45 12 8)" fill={selectedNodeCount !== 1 || isLineSelected ? "#A1A1AA" : "#4E9EFF"} />
+            </svg>
+            <span className={`text-[0.58vw] font-medium text-center leading-tight ${selectedNodeCount !== 1 || isLineSelected ? 'text-gray-400' : 'text-gray-600 group-hover:text-[#EC5137]'}`}>Split Point</span>
+          </button>
+
+          <button
+            onClick={() => triggerPathAction('delete-node')}
+            className="bg-white hover:bg-red-50/70 border border-gray-200 hover:border-red-300 rounded-[0.45vw] p-[0.4vw] flex flex-col items-center justify-center gap-[0.25vw] shadow-2xs cursor-pointer transition-all group"
+            title="Delete Point / Line"
+          >
+            <svg width="1.1vw" height="1.1vw" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="text-gray-700 group-hover:text-red-500">
+              <path d="M18 6L6 18M6 6l12 12" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+            <span className="text-[0.58vw] font-medium text-gray-600 group-hover:text-red-500 text-center leading-tight">Delete Point/Line</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default PenToolProperties;

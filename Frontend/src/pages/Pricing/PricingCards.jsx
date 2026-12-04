@@ -4,6 +4,29 @@ import { ArrowRight, Loader2 } from 'lucide-react';
 
 const formatInr = (value) => Number(value || 0).toLocaleString('en-IN');
 
+const PLAN_ICON_THEME = {
+  free: {
+    icon: 'fa6-solid:medal',
+    color: '#cd7f32',
+    boxStyle: { backgroundColor: '#fdf4ed', borderColor: '#f3d4bc' }
+  },
+  basic: {
+    icon: 'fa6-solid:medal',
+    color: '#94a3b8',
+    boxStyle: { backgroundColor: '#f8fafc', borderColor: '#e2e8f0' }
+  },
+  premium: {
+    icon: 'fa6-solid:medal',
+    color: '#eab308',
+    boxStyle: { backgroundColor: '#fefce8', borderColor: '#fde68a' }
+  },
+  pro: {
+    icon: 'fa6-solid:gem',
+    color: '#38bdf8',
+    boxStyle: { backgroundColor: '#f0f9ff', borderColor: '#bae6fd' }
+  }
+};
+
 const PricingCards = ({
   plans = [],
   isLoading = false,
@@ -61,7 +84,7 @@ const PricingCards = ({
 
           const displayPrice = isFree
             ? `${currencySymbol}0`
-            : `${currencySymbol}${formatInr(isAnnual ? annualMonthlyPrice : monthlyPrice)}`;
+            : `${currencySymbol}${formatInr(isAnnual ? annualTotalPrice : monthlyPrice)}`;
 
           const buttonLabel = isCurrentPlan
             ? 'Current Plan'
@@ -86,28 +109,38 @@ const PricingCards = ({
               )}
 
               <div>
-                {/* Top Icon */}
-                <div
-                  className={`w-[2.6vw] h-[2.6vw] rounded-[0.6vw] border flex items-center justify-center mb-[0.9vw] ${
-                    isSelected
-                      ? 'bg-[#fff1ee] border-[#fecaca] text-[#ec5137]'
-                      : 'bg-gray-100 border-gray-200 text-gray-700'
-                  }`}
-                >
-                  <Icon
-                    icon={plan.icon || 'fa6-solid:seedling'}
-                    className="w-[1.25vw] h-[1.25vw]"
-                    style={plan.iconColor ? { color: plan.iconColor } : undefined}
-                  />
-                </div>
+                {/* Top Icon (left) & Title (right) */}
+                {(() => {
+                  const iconTheme = PLAN_ICON_THEME[plan.tierKey] || {};
+                  const resolvedIcon = iconTheme.icon || plan.icon || 'fa6-solid:medal';
+                  const resolvedColor = iconTheme.color || plan.iconColor;
+                  return (
+                    <div className="flex items-center gap-[0.75vw] mb-[0.7vw]">
+                      <div
+                        className="w-[2.5vw] h-[2.5vw] rounded-[0.6vw] border flex items-center justify-center shrink-0"
+                        style={
+                          iconTheme.boxStyle || {
+                            backgroundColor: isSelected ? '#fff5f2' : '#f9fafb',
+                            borderColor: isSelected ? '#fed7cc' : '#e5e7eb'
+                          }
+                        }
+                      >
+                        <Icon
+                          icon={resolvedIcon}
+                          className="w-[1.3vw] h-[1.3vw]"
+                          style={resolvedColor ? { color: resolvedColor } : undefined}
+                        />
+                      </div>
 
-                {/* Title & Description */}
-                <h3 className="text-[1.2vw] font-semibold text-gray-800 mb-[0.2vw]">
-                  {plan.name}{' '}
-                  {plan.subtitleName ? (
-                    <span className="text-gray-400 font-medium text-[0.95vw]">{plan.subtitleName}</span>
-                  ) : null}
-                </h3>
+                      <h3 className="text-[1.2vw] font-semibold text-gray-800 leading-tight">
+                        {plan.name}{' '}
+                        {plan.subtitleName ? (
+                          <span className="text-gray-400 font-medium text-[0.95vw]">{plan.subtitleName}</span>
+                        ) : null}
+                      </h3>
+                    </div>
+                  );
+                })()}
                 <p className="text-gray-500 text-[0.72vw] font-normal mb-[0.9vw] leading-relaxed">
                   {plan.description}
                 </p>
@@ -119,12 +152,12 @@ const PricingCards = ({
                       {displayPrice}
                     </span>
                     <span className="text-gray-400 font-normal text-[0.75vw]">
-                      {isFree ? '/ forever' : '/ month'}
+                      {isFree ? '/ forever' : isAnnual ? '/ year' : '/ month'}
                     </span>
                   </div>
                   {!isFree && isAnnual && annualTotalPrice > 0 && (
                     <span className="text-[0.64vw] text-emerald-600 font-medium block mt-[0.12vw]">
-                      Billed annually ({currencySymbol}{formatInr(annualTotalPrice)}/yr)
+                      {currencySymbol}{formatInr(annualMonthlyPrice)}/mo equivalent
                       {annualSavings > 0 ? ` • Save ${currencySymbol}${formatInr(annualSavings)} (${discountPercent}%)` : ''}
                     </span>
                   )}

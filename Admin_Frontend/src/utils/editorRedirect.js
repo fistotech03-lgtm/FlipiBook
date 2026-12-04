@@ -49,36 +49,56 @@ export function resolvePageSetup(pageSize, orientation = 'Portrait') {
 }
 
 /**
- * Navigates to the existing PageEditor in Frontend for a created or existing template.
+ * Generates a unique 16-char hex book identifier when a template doesn't have one yet.
  */
-export function openFrontendPageEditor(template, { isNew = true } = {}) {
-  const baseUrl = getFrontendBaseUrl();
-  const bookVId =
-    template?.bookVId ||
-    Array.from({ length: 8 }, () =>
-      Math.floor(Math.random() * 256)
-        .toString(16)
-        .padStart(2, '0')
-    ).join('');
+export function generateTemplateBookVId() {
+  return Array.from({ length: 8 }, () =>
+    Math.floor(Math.random() * 256)
+      .toString(16)
+      .padStart(2, '0')
+  ).join('');
+}
 
-  if (!isNew && template?.bookVId) {
-    window.location.href = `${baseUrl}/editor/default/${encodeURIComponent(bookVId)}`;
-    return;
-  }
-
+/**
+ * Builds the in-app Admin (/designer/editor/...) route path and router state
+ * so PageEditor opens directly on port 5174 without leaving the tab or origin.
+ */
+export function buildDesignerEditorTarget(template, { isNew = true } = {}) {
+  const bookVId = template?.bookVId || generateTemplateBookVId();
   const setup = resolvePageSetup(template?.pageSize, template?.orientation);
-  const params = new URLSearchParams({
-    isNewBook: '1',
+  const path = `/designer/editor/default/${encodeURIComponent(bookVId)}`;
+
+  const state = {
+    v_id: bookVId,
+    folderName: 'default',
+    folder_v_id: 'default',
     flipbookName: template?.title || 'Untitled Template',
-    pageCount: String(Math.max(1, Number(template?.pages) || 20)),
-    width: String(setup.width),
-    height: String(setup.height),
+    pageCount: Math.max(1, Number(template?.pages) || 20),
+    width: setup.width,
+    height: setup.height,
     orientation: setup.orientation,
     templateId: setup.templateId,
     templateName: template?.title || '',
     bookType: 'template',
-    isTemplate: '1',
-  });
+    isTemplate: true,
+    localTemplateOnly: true,
+    ...(isNew ? { isNewBook: true } : {}),
+  };
 
-  window.location.href = `${baseUrl}/editor/default/${encodeURIComponent(bookVId)}?${params.toString()}`;
+  return { path, state, bookVId };
+}
+
+/**
+ * Navigates to the embedded PageEditor on the same port (5174) in the same tab.
+ * Falls back to same-origin location change if called without a React Router navigate fn.
+ */
+export function openFrontendPageEditor(template, { isNew = true, navigate = null } = {}) {
+  const { path, state } = buildDesignerEditorTarget(template, { isNew });
+
+  if (typeof navigate === 'function') {
+    navigate(path, { state });
+    return;
+  }
+
+  window.location.href = path;
 }

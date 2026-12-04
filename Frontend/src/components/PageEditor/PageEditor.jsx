@@ -119,6 +119,11 @@ const PageEditor = () => {
     }
     return [];
   });
+  const [templateAutoSavePrompt, setTemplateAutoSavePrompt] = useState({
+    isOpen: false,
+    pages: null,
+    flipbookName: "",
+  });
   // Every page write first queues any deferred canvas serialization (MainEditor), so updaters
   // that derive from prev.html (attribute edits, layer ops) always see the latest canvas edits.
   const setPages = useCallback((updater) => {
@@ -1397,17 +1402,35 @@ const PageEditor = () => {
         isFirstLoadRef.current = false;
         setHasUnsavedChanges(true);
 
+        if (location.pathname.startsWith("/designer/editor") || location.state?.localTemplateOnly) {
+          savePageEditorState({
+            v_id: activeVId,
+            pages: newBookPages,
+            activePageIndex: 0,
+            pageName: newBookConfig?.flipbookName || "Untitled Template",
+            timestamp: Date.now(),
+          }).catch(() => {});
+        }
+
         if (isQueryNewBook && typeof window !== "undefined") {
           const cleanPath = `/editor/${encodeURIComponent(newBookConfig.folder_v_id || folder || "default")}/${activeVId}`;
           window.history.replaceState(window.history.state, "", cleanPath);
         }
 
-        // If auto-save is enabled, sync in the background to the backend
+        // If auto-save is enabled, ask permission before auto-saving a newly opened template
         if (isAutoSaveEnabled) {
-          console.log("[PageEditor] Auto-save enabled, initiating background sync to backend...");
-          setTimeout(() => {
-            saveFlipbook(false, newBookPages);
-          }, 800);
+          if (newBookConfig?.isTemplate) {
+            setTemplateAutoSavePrompt({
+              isOpen: true,
+              pages: newBookPages,
+              flipbookName: newBookConfig?.flipbookName || "this template",
+            });
+          } else {
+            console.log("[PageEditor] Auto-save enabled, initiating background sync to backend...");
+            setTimeout(() => {
+              saveFlipbook(false, newBookPages);
+            }, 800);
+          }
         }
         return;
       }
@@ -1451,6 +1474,83 @@ const PageEditor = () => {
             }
           } catch (cacheErr) {
             console.warn("[PageEditor] IndexedDB quick-load warning:", cacheErr);
+          }
+
+          const isDesignerLocalMode =
+            location.pathname.startsWith("/designer/editor") ||
+            Boolean(location.state?.localTemplateOnly);
+
+          if (isDesignerLocalMode) {
+            if (hasLocalCachedPages) {
+              setCurrentBook((prev) => ({
+                ...(prev || {}),
+                v_id: activeVId,
+                flipbookName:
+                  location.state?.flipbookName ||
+                  prev?.flipbookName ||
+                  "Untitled Template",
+                folderName: resolvePhysicalFolder(
+                  location.state?.folderName || prev?.folderName,
+                ),
+                templateId: location.state?.templateId || prev?.templateId,
+                orientation: location.state?.orientation || prev?.orientation,
+                width: location.state?.width || prev?.width || 210,
+                height: location.state?.height || prev?.height || 297,
+                bookType: "template",
+                isTemplate: true,
+              }));
+              isFirstLoadRef.current = false;
+              setHasUnsavedChanges(false);
+              setIsLoading(false);
+              return;
+            }
+
+            // No local cache yet for this template — initialize pages from location.state without backend fetch
+            const count = Math.max(1, Number(location.state?.pageCount) || 20);
+            const localPages = Array.from({ length: count }, (_item, i) => {
+              const name = `Page ${i + 1}`;
+              const def = createDefaultPageDataRef.current(
+                name,
+                location.state?.width || 210,
+                location.state?.height || 297,
+              );
+              const pageUniqueId = `page_${i + 1}_${activeVId}`;
+              return {
+                id: pageUniqueId,
+                v_id: pageUniqueId,
+                name,
+                html: def.html,
+                layers: def.layers,
+              };
+            });
+            setPages(localPages);
+            const firstRootId = localPages[0]?.layers?.[0]?.id;
+            if (firstRootId) {
+              setSelectedLayerIdRaw(firstRootId);
+              setMultiSelectedIds(new Set([firstRootId]));
+              setCurrentFrameId(firstRootId);
+            }
+            setCurrentBook((prev) => ({
+              ...(prev || {}),
+              v_id: activeVId,
+              flipbookName:
+                location.state?.flipbookName ||
+                prev?.flipbookName ||
+                "Untitled Template",
+              folderName: resolvePhysicalFolder(
+                location.state?.folderName || prev?.folderName,
+              ),
+              templateId: location.state?.templateId,
+              orientation: location.state?.orientation || "portrait",
+              width: location.state?.width || 210,
+              height: location.state?.height || 297,
+              bookType: "template",
+              isTemplate: true,
+            }));
+            isFirstLoadRef.current = false;
+            setHasUnsavedChanges(false);
+            setIsLoading(false);
+            return;
           }
 
           try {
@@ -2602,6 +2702,58 @@ const PageEditor = () => {
             setAlertState((prev) => ({ ...prev, isOpen: false }))
           }
         />
+
+        {/* Template Auto-Save Permission Modal */}
+        {templateAutoSavePrompt.isOpen && (
+          <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/45 backdrop-blur-[2px] p-4">
+            <div className="bg-white rounded-2xl shadow-2xl border border-gray-100 max-w-md w-full p-6 space-y-4">
+              <div className="space-y-1.5">
+                <h3 className="text-lg font-semibold text-gray-900">
+                  Start Saving Template?
+                </h3>
+                <p className="text-sm text-gray-600 leading-relaxed">
+                  Auto-Save is currently turned on. Shall we start saving{" "}
+                  <span className="font-medium text-gray-900">
+                    {templateAutoSavePrompt.flipbookName}
+                  </span>{" "}
+                  to your flipbooks now?
+                </p>
+              </div>
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setTemplateAutoSavePrompt({
+                      isOpen: false,
+                      pages: null,
+                      flipbookName: "",
+                    })
+                  }
+                  className="px-4 py-2 rounded-lg text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 transition-colors cursor-pointer"
+                >
+                  Not Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pagesToSave = templateAutoSavePrompt.pages;
+                    setTemplateAutoSavePrompt({
+                      isOpen: false,
+                      pages: null,
+                      flipbookName: "",
+                    });
+                    if (pagesToSave) {
+                      saveFlipbook(false, pagesToSave);
+                    }
+                  }}
+                  className="px-4 py-2 rounded-lg text-sm font-medium text-white bg-[#4A3AFF] hover:bg-[#3b2de0] transition-colors cursor-pointer"
+                >
+                  Yes, Start Saving
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Change Popup Template Modal */}
         {showPopupTemplateChange && popupEditContext && (

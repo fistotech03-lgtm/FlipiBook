@@ -161,20 +161,7 @@ const PricingComparisonTable = ({
                 {(section.rows || []).map((row) => (
                   <tr key={row.key || row.label} className="hover:bg-transparent transition-colors divide-x divide-gray-100">
                     <td className="py-[0.85vw] px-[1.5vw] font-medium text-gray-800 border-b border-gray-100 text-[0.86vw]">
-                      <div className="flex items-center justify-between gap-[0.5vw] group relative">
-                        <span>{row.label}</span>
-                        <div className="relative inline-flex items-center shrink-0 group/tip">
-                          <span className="w-[1.05vw] h-[1.05vw] rounded-full bg-gray-100 border border-gray-200 text-gray-400 group-hover/tip:bg-gray-200 group-hover/tip:text-gray-600 flex items-center justify-center text-[0.65vw] font-medium italic cursor-default transition-colors select-none">
-                            i
-                          </span>
-                          <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-[0.4vw] hidden group-hover/tip:flex flex-col z-50 pointer-events-none">
-                            <div className="bg-[#222222] text-white text-[0.72vw] font-normal px-[0.75vw] py-[0.45vw] rounded-[0.35vw] shadow-xl whitespace-normal w-max max-w-[18vw] leading-relaxed text-left">
-                              Detailed feature specifications and usage limits for {row.label}.
-                            </div>
-                            <div className="w-0 h-0 border-x-[0.35vw] border-x-transparent border-t-[0.35vw] border-t-[#222222] self-center" />
-                          </div>
-                        </div>
-                      </div>
+                      <span>{row.label}</span>
                     </td>
 
                     {(row.values || []).map((val, colIdx) => {

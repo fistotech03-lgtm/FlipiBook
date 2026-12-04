@@ -12,9 +12,9 @@ export default function AdminHeaderActions({ showNotificationBell = false, showC
   const [imgError, setImgError] = useState(false);
 
   const avatarUrl =
-    adminUser?.avatar && !adminUser.avatar.includes('images.unsplash.com')
+    adminUser?.avatar && !adminUser.avatar.includes('images.unsplash.com') && adminUser.avatar !== '/relicon.svg' && adminUser.avatar !== '/Logo/relicon.svg'
       ? adminUser.avatar
-      : '/relicon.svg';
+      : '/Logo/flipibook.svg';
 
   const userName = adminUser?.name || 'Super Administrator';
   const initials = adminUser?.initials || userName.slice(0, 2).toUpperCase();

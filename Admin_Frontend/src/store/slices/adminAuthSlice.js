@@ -36,7 +36,7 @@ export const normalizeAdminUser = (userData, identifier = '') => {
     roleId: userData.roleId || '',
     isSuperAdmin: isSuper,
     permissions: permissions,
-    avatar: userData.picture || (userData.avatar && !userData.avatar.includes('images.unsplash.com') ? userData.avatar : '/relicon.svg'),
+    avatar: userData.picture || (userData.avatar && !userData.avatar.includes('images.unsplash.com') && userData.avatar !== '/relicon.svg' && userData.avatar !== '/Logo/relicon.svg' ? userData.avatar : '/Logo/flipibook.svg'),
     initials: (userData.name || 'Admin').slice(0, 2).toUpperCase()
   };
 };

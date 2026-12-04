@@ -10,24 +10,21 @@ import {
   ChevronLeft,
   ChevronRight,
   ShieldAlert,
-  ArrowUpRight,
   Eye,
-  EyeOff,
-  Check,
-  X
+  EyeOff
 } from 'lucide-react';
 import {
   getAdminRoles,
   getManagementStaffUsers,
   createManagementStaffUser,
   updateManagementStaffUser,
-  updateManagementStaffPassword,
   deleteManagementStaffUser
 } from '../../../services/adminApi';
 
 const generateUserId = (num) => `FLIP_AD${String(num).padStart(4, '0')}`;
+const PAGE_SIZE = 10;
 
-export const validatePassword = (password) => {
+const validatePassword = (password) => {
   if (!password || typeof password !== 'string') {
     return 'Password is required.';
   }
@@ -57,44 +54,16 @@ export default function AdminUserPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingUser, setEditingUser] = useState(null); // null = Add mode, object = Edit mode
   const [sortAsc, setSortAsc] = useState(true);
-  const [editingUserId, setEditingUserId] = useState(null);
-  const [inlinePasswordVal, setInlinePasswordVal] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [isDesignationOpen, setIsDesignationOpen] = useState(false);
   const [visiblePasswords, setVisiblePasswords] = useState({});
+  const [currentPage, setCurrentPage] = useState(1);
 
   const togglePasswordVisibility = (userId) => {
     setVisiblePasswords((prev) => ({
       ...prev,
       [userId]: !prev[userId]
     }));
-  };
-
-  const handleSaveInlinePassword = async (userId) => {
-    if (!inlinePasswordVal.trim()) {
-      setEditingUserId(null);
-      return;
-    }
-    const pass = inlinePasswordVal.trim();
-    const validationErr = validatePassword(pass);
-    if (validationErr) {
-      showToast(validationErr, 'error');
-      return;
-    }
-    const updated = users.map((u) =>
-      u.userId === userId ? { ...u, password: pass } : u
-    );
-    setUsers(updated);
-
-    try {
-      await updateManagementStaffPassword(userId, pass);
-      showToast('Password updated successfully', 'success');
-    } catch (err) {
-      console.error('Inline password update backend error:', err);
-      showToast('Failed to update password on server', 'error');
-    }
-    setEditingUserId(null);
-    setInlinePasswordVal('');
   };
 
   // Fetch from MongoDB backend on mount
@@ -115,8 +84,7 @@ export default function AdminUserPage() {
             if (r.roleId) currentRolesMap.set(String(r.roleId), roleName);
             return {
               id: rId,
-              name: roleName,
-              designation: r.designation || roleName
+              name: roleName
             };
           });
           setRoles(mappedRoles);
@@ -137,13 +105,11 @@ export default function AdminUserPage() {
               password: pwd || '',
               designation: resolvedDesignation,
               roleId: u.roleId || '',
-              teamHead: Boolean(u.teamHead),
               createdDate: u.createddate
                 ? new Date(u.createddate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
                 : (u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Nov 23, 2026'),
               email: u.e_mailid || u.email,
-              status: u.status || 'Active',
-              Access: u.Access || []
+              status: u.status || 'Active'
             };
           });
           setUsers(mappedUsers);
@@ -166,7 +132,7 @@ export default function AdminUserPage() {
     // Filter out duplicate role names, individual person custom roles (e.g., "Role - PersonName"),
     // and standardize Admin / Super Administrator into a single clear option
     for (const r of roles) {
-      const cleanName = (r.name || r.roleName || '').trim();
+      const cleanName = (r.name || '').trim();
       if (!cleanName) continue;
 
       // Skip internal personal custom permission roles if present
@@ -182,9 +148,8 @@ export default function AdminUserPage() {
       if (!seen.has(dedupeKey)) {
         seen.add(dedupeKey);
         result.push({
-          id: isSuperAdmin ? 'Admin' : (r.id || r.roleId || r.name),
-          name: isSuperAdmin ? 'Admin' : cleanName,
-          designation: r.designation || cleanName
+          id: isSuperAdmin ? 'Admin' : (r.id || r.name),
+          name: isSuperAdmin ? 'Admin' : cleanName
         });
       }
     }
@@ -196,11 +161,9 @@ export default function AdminUserPage() {
     email: '',
     password: '',
     roleId: '',
-    designation: '',
-    createdDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-    status: 'Active'
+    designation: ''
   });
-  const [showPassword, setShowPassword] = useState(true);
+  const [showPassword, setShowPassword] = useState(false);
 
   const staffOnly = users.filter((u) => String(u.userId || '').toLowerCase() !== 'admin');
   const nextUserId = generateUserId(staffOnly.length + 1);
@@ -235,9 +198,7 @@ export default function AdminUserPage() {
       email: '',
       password: '',
       roleId: '',
-      designation: '',
-      createdDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-      status: 'Active'
+      designation: ''
     });
     setShowPassword(false);
     setShowAddModal(true);
@@ -251,14 +212,14 @@ export default function AdminUserPage() {
       String(userToEdit.name || '').toLowerCase().includes('super administrator') ||
       String(userToEdit.designation || '').toLowerCase() === 'admin';
 
+    const isLegacyHash = typeof userToEdit.password === 'string' && userToEdit.password.startsWith('$2b$');
+
     setNewUser({
       name: userToEdit.name || '',
       email: userToEdit.email || '',
-      password: userToEdit.password || '',
+      password: isLegacyHash ? '' : (userToEdit.password || ''),
       roleId: isSuperAdmin ? 'Admin' : (userToEdit.roleId || userToEdit.designation || ''),
-      designation: userToEdit.designation || '',
-      createdDate: userToEdit.createdDate || '',
-      status: userToEdit.status || 'Active'
+      designation: userToEdit.designation || ''
     });
     setShowPassword(false);
     setShowAddModal(true);
@@ -338,7 +299,8 @@ export default function AdminUserPage() {
         password: effectivePassword,
         sNo: users.length + 1,
         userId: assignedId,
-        createdDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+        createdDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+        status: 'Active'
       };
       const updated = [...users, newRecord];
       setUsers(updated);
@@ -355,9 +317,7 @@ export default function AdminUserPage() {
       email: '',
       password: '',
       roleId: '',
-      designation: '',
-      createdDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-      status: 'Active'
+      designation: ''
     });
     setPasswordError('');
     setShowPassword(false);
@@ -381,6 +341,11 @@ export default function AdminUserPage() {
         ? new Date(a.createdDate) - new Date(b.createdDate)
         : new Date(b.createdDate) - new Date(a.createdDate);
     });
+
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * PAGE_SIZE;
+  const paginatedUsers = filteredUsers.slice(startIndex, startIndex + PAGE_SIZE);
 
   return (
     <div className="w-full space-y-[1.1vw] font-sans select-none pb-[2vw] text-slate-800 antialiased">
@@ -417,7 +382,10 @@ export default function AdminUserPage() {
                 type="text"
                 placeholder="Search users..."
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="pl-[2.4vw] pr-[0.8vw] py-[0.45vw] bg-white border-[1.5px] border-slate-300 hover:border-slate-400 rounded-[0.55vw] text-[0.78vw] text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#F05338] focus:ring-2 focus:ring-[#F05338]/10 w-[18vw] transition-all shadow-xs"
               />
             </div>
@@ -435,7 +403,7 @@ export default function AdminUserPage() {
         </div>
 
         {/* Inner Table Frame (matching LeadFormAnalytics) */}
-        <div className="rounded-[0.65vw] border border-slate-200 overflow-hidden">
+        <div className="rounded-[0.65vw] border border-slate-200 overflow-x-auto">
           <table className="w-full text-left border-collapse table-auto text-[0.76vw]">
             {/* Table Head */}
             <thead>
@@ -462,7 +430,7 @@ export default function AdminUserPage() {
 
             {/* Table Body */}
             <tbody className="divide-y divide-[#f5f5f5] bg-white text-[0.78vw] font-normal">
-              {filteredUsers.map((u, idx) => (
+              {paginatedUsers.map((u, idx) => (
                 <tr
                   key={u.id || u.userId || idx}
                   className="group hover:bg-[#fafafa] transition-colors duration-150 text-[#4b5563]"
@@ -496,8 +464,8 @@ export default function AdminUserPage() {
                           const desig = String(u.designation || '').trim();
                           // If designation is a MongoDB ObjectId (24 hex characters) or matches any role id
                           if (/^[0-9a-fA-F]{24}$/.test(desig)) {
-                            const foundRole = roles.find((r) => String(r.id) === desig || String(r._id) === desig);
-                            if (foundRole) return foundRole.name || foundRole.Role || foundRole.designation || 'Super Admin';
+                            const foundRole = roles.find((r) => String(r.id) === desig);
+                            if (foundRole) return foundRole.name || 'Super Admin';
                             return 'Super Admin';
                           }
                           return desig || '-';
@@ -520,7 +488,10 @@ export default function AdminUserPage() {
                   {/* Password Column */}
                   <td className="py-[0.55vw] px-[1vw] text-[#4b5563] whitespace-nowrap font-mono text-[0.75vw]">
                     <div className="flex items-center gap-[0.5vw]">
-                      <span>
+                      <span
+                        className="inline-block w-[16ch] truncate"
+                        title={visiblePasswords[u.userId] ? (u.password || '') : undefined}
+                      >
                         {visiblePasswords[u.userId]
                           ? (u.password || '')
                           : (u.password ? '•'.repeat(Math.min(Math.max(u.password.length, 8), 12)) : '')}
@@ -529,7 +500,7 @@ export default function AdminUserPage() {
                         <button
                           type="button"
                           onClick={() => togglePasswordVisibility(u.userId)}
-                          className="text-gray-400 hover:text-gray-600 transition cursor-pointer p-[0.15vw] rounded hover:bg-gray-100"
+                          className="shrink-0 text-gray-400 hover:text-gray-600 transition cursor-pointer p-[0.15vw] rounded hover:bg-gray-100"
                           title={visiblePasswords[u.userId] ? 'Hide password' : 'Show password'}
                         >
                           {visiblePasswords[u.userId] ? (
@@ -587,23 +558,31 @@ export default function AdminUserPage() {
         {/* Table Footer with Pagination */}
         <div className="flex items-center justify-between pt-[0.6vw] text-[0.75vw] text-gray-500 font-medium">
           <div>
-            Showing 1 to {Math.min(10, filteredUsers.length)} of {users.length} entries
+            Showing {filteredUsers.length === 0 ? 0 : startIndex + 1} to {Math.min(startIndex + PAGE_SIZE, filteredUsers.length)} of {filteredUsers.length} entries
           </div>
 
           <div className="flex items-center gap-[0.8vw]">
             <button
               type="button"
-              disabled
-              className="flex items-center gap-[0.3vw] text-gray-300 cursor-not-allowed text-[0.75vw]"
+              disabled={safePage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              className={`flex items-center gap-[0.3vw] text-[0.75vw] transition ${
+                safePage <= 1 ? 'text-gray-300 cursor-not-allowed' : 'text-gray-600 hover:text-gray-900 cursor-pointer'
+              }`}
             >
               <ChevronLeft className="w-[0.75vw] h-[0.75vw]" />
               <span>Previous</span>
             </button>
-            <span className="text-gray-700 font-semibold text-[0.75vw]">Page 1 of 1</span>
+            <span className="text-gray-700 font-semibold text-[0.75vw]">
+              Page {safePage} of {totalPages}
+            </span>
             <button
               type="button"
-              disabled
-              className="flex items-center gap-[0.3vw] text-gray-300 cursor-not-allowed text-[0.75vw]"
+              disabled={safePage >= totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              className={`flex items-center gap-[0.3vw] text-[0.75vw] transition ${
+                safePage >= totalPages ? 'text-gray-300 cursor-not-allowed' : 'text-gray-600 hover:text-gray-900 cursor-pointer'
+              }`}
             >
               <span>Next</span>
               <ChevronRight className="w-[0.75vw] h-[0.75vw]" />
@@ -672,7 +651,13 @@ export default function AdminUserPage() {
                       setNewUser({ ...newUser, password: e.target.value });
                       if (passwordError) setPasswordError('');
                     }}
-                    placeholder={editingUser ? 'Enter password' : 'Enter password (8-16 characters)'}
+                    placeholder={
+                      editingUser
+                        ? (String(editingUser.password || '').startsWith('$2b$')
+                            ? 'Enter plain-text password to replace hash'
+                            : 'Enter password')
+                        : 'Enter password (8-16 characters)'
+                    }
                     className={`w-full bg-[#f8fafc] border ${passwordError ? 'border-red-400 focus:ring-red-400' : 'border-gray-200 focus:ring-blue-500'} text-[#1e293b] text-[0.82vw] rounded-[0.55vw] pl-[1vw] pr-[2.5vw] py-[0.55vw] focus:outline-none focus:ring-1 focus:bg-white transition`}
                   />
                   <button
@@ -705,17 +690,17 @@ export default function AdminUserPage() {
                   <AdminDropdown
                     options={availableRoles.map((r) => ({
                       label: r.name,
-                      value: r.id || r.roleId || r.name
+                      value: r.id
                     }))}
                     value={newUser.roleId}
                     placeholder="Select Designation"
                     onOpenChange={setIsDesignationOpen}
                     onChange={(selId) => {
-                      const matched = availableRoles.find((r) => (r.id || r.roleId || r.name) === selId);
+                      const matched = availableRoles.find((r) => r.id === selId);
                       setNewUser({
                         ...newUser,
                         roleId: selId,
-                        designation: matched?.name || matched?.designation || newUser.designation
+                        designation: matched?.name || newUser.designation
                       });
                     }}
                     width="100%"

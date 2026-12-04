@@ -1,9 +1,7 @@
 const mongoose = require('mongoose');
 const { AdminRole, AdminUser } = require('../models');
-const {
-  formatPermissionsToAccess,
-  buildAdminUserQuery
-} = require('./adminUserController');
+const { formatPermissionsToAccess } = require('../config/adminmodules');
+const { buildAdminUserQuery } = require('./adminUserController');
 
 // ── ADMIN ROLES & PERMISSIONS CONTROLLER ──────────────────────────────────────
 
@@ -58,20 +56,13 @@ const updateRolePermissions = async (req, res) => {
 
     const accessList = formatPermissionsToAccess(permissions);
 
+    const normalizeSuperAdminKey = (val) => String(val || '').toLowerCase().replace(/[\s_]+/g, '');
+
     // Identify if the target refers to super_admin
     const isSuperAdminTarget =
-      String(targetKey).toLowerCase() === 'super_admin' ||
-      String(targetKey).toLowerCase() === 'super admin' ||
-      String(targetKey).toLowerCase() === 'admin' ||
-      String(targetKey).toLowerCase() === 'super administrator' ||
-      String(targetKey).toLowerCase() === 'fist-o' ||
-      String(applyTo || '').toLowerCase() === 'super_admin' ||
-      String(applyTo || '').toLowerCase() === 'super admin' ||
-      String(applyTo || '').toLowerCase() === 'admin' ||
-      String(applyTo || '').toLowerCase() === 'fist-o' ||
-      String(applyTo || '').toLowerCase() === 'super administrator' ||
-      String(appliedPersonName || '').toLowerCase() === 'super_admin' ||
-      String(appliedPersonName || '').toLowerCase() === 'fist-o';
+      normalizeSuperAdminKey(targetKey) === 'superadmin' ||
+      normalizeSuperAdminKey(applyTo).includes('superadmin') ||
+      normalizeSuperAdminKey(appliedPersonName).includes('superadmin');
 
     if (isSuperAdminTarget) {
       // Also update or ensure super_admin entry exists in AdminRole
@@ -88,6 +79,9 @@ const updateRolePermissions = async (req, res) => {
 
       const adminUser = await AdminUser.findOne({
         $or: [
+          { userId: 'FLIP_ADMIN01' },
+          { email: 'adminflipibook2026@gmail.com' },
+          { designation: { $regex: /^super[\s_]*admin$/i } },
           { role: { $regex: /^super_admin$/i } },
           { userid: { $regex: /^admin$/i } },
           { name: { $regex: /super_admin|super administrator|fist-o/i } },

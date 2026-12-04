@@ -7,46 +7,10 @@ const {
   signAdminSessionToken,
   verifyAdminSessionToken
 } = require('../utils/adminSessionHelper');
-
-/**
- * Format AdminUser.Access array into front-end permissions list
- * e.g. [{ "Dashboard": 1 }, { "3D Editor Assets": 0 }] ->
- * [{ id: 'dashboard', name: 'Dashboard', enabled: true }, ...]
- */
-const formatAccessToPermissions = (accessList) => {
-  const defaultModules = [
-    { id: 'dashboard', name: 'Dashboard' },
-    { id: 'threed_editor_assets', name: '3D Editor Assets' },
-    { id: 'user_management', name: 'User Management' },
-    { id: 'template_management', name: 'Template Management' },
-    { id: 'management_role_access', name: 'Management - Role Access' },
-    { id: 'management_user', name: 'Management - User' }
-  ];
-
-  if (!Array.isArray(accessList) || accessList.length === 0) {
-    return defaultModules.map((m) => ({ ...m, enabled: false }));
-  }
-
-  // Flatten array of objects [{ "Dashboard": 1 }, ...] into a lookup map
-  const accessMap = {};
-  accessList.forEach((item) => {
-    if (item && typeof item === 'object') {
-      Object.entries(item).forEach(([key, val]) => {
-        accessMap[key.toLowerCase().trim()] = Number(val) === 1;
-      });
-    }
-  });
-
-  return defaultModules.map((m) => {
-    const isEnabled =
-      Boolean(accessMap[m.name.toLowerCase().trim()]) ||
-      Boolean(accessMap[m.id.toLowerCase().trim()]);
-    return {
-      ...m,
-      enabled: isEnabled
-    };
-  });
-};
+const {
+  formatAccessToPermissions,
+  getDefaultPermissions
+} = require('../config/adminmodules');
 
 /**
  * POST /api/admin/auth/login
@@ -114,14 +78,7 @@ const adminLogin = async (req, res) => {
 
     // Format permissions
     const permissions = isSuper
-      ? [
-          { id: 'dashboard', name: 'Dashboard', enabled: true },
-          { id: 'threed_editor_assets', name: '3D Editor Assets', enabled: true },
-          { id: 'user_management', name: 'User Management', enabled: true },
-          { id: 'template_management', name: 'Template Management', enabled: true },
-          { id: 'management_role_access', name: 'Management - Role Access', enabled: true },
-          { id: 'management_user', name: 'Management - User', enabled: true }
-        ]
+      ? getDefaultPermissions(true)
       : formatAccessToPermissions(user.Access);
 
     const sessionId = generateAdminSessionId(user.userId);
@@ -145,6 +102,9 @@ const adminLogin = async (req, res) => {
 
     res.cookie('token', token, cookieOptions);
     res.cookie('adminSessionToken', token, cookieOptions);
+
+    const incomingDeviceId = String(req.body?.deviceId || req.headers['x-device-id'] || '').trim();
+    const deviceId = incomingDeviceId || `dev_${crypto.randomBytes(8).toString('hex')}`;
 
     // Record session into AdminLog collection
     try {
@@ -174,11 +134,6 @@ const adminLogin = async (req, res) => {
         req.socket?.remoteAddress ||
         '127.0.0.1';
 
-      const deviceId =
-        req.body?.deviceId ||
-        req.headers['x-device-id'] ||
-        `dev_${crypto.randomBytes(8).toString('hex')}`;
-
       // Invalidate any older active sessions for this device and user
       await AdminLog.updateMany(
         {
@@ -192,7 +147,7 @@ const adminLogin = async (req, res) => {
             logoutTime: new Date()
           }
         }
-      ).catch(() => {});
+      ).catch(() => { });
 
       await AdminLog.create({
         sessionId,
@@ -234,6 +189,7 @@ const adminLogin = async (req, res) => {
       success: true,
       message: 'Login successful',
       token,
+      deviceId,
       user: adminData
     });
   } catch (error) {
@@ -257,7 +213,7 @@ const adminLogout = async (req, res) => {
         await AdminLog.updateMany(
           { sessionId: decoded.sessionId, status: 'ACTIVE' },
           { $set: { status: 'LOGGED_OUT', logoutTime: new Date() } }
-        ).catch(() => {});
+        ).catch(() => { });
       }
     }
 
@@ -302,14 +258,7 @@ const adminMe = async (req, res) => {
       String(adminUser.emailId || adminUser.email || '').toLowerCase() === 'adminflipibook2026@gmail.com';
 
     const permissions = isSuper
-      ? [
-          { id: 'dashboard', name: 'Dashboard', enabled: true },
-          { id: 'threed_editor_assets', name: '3D Editor Assets', enabled: true },
-          { id: 'user_management', name: 'User Management', enabled: true },
-          { id: 'template_management', name: 'Template Management', enabled: true },
-          { id: 'management_role_access', name: 'Management - Role Access', enabled: true },
-          { id: 'management_user', name: 'Management - User', enabled: true }
-        ]
+      ? getDefaultPermissions(true)
       : formatAccessToPermissions(userDoc?.Access || []);
 
     const userPayload = {
@@ -327,7 +276,16 @@ const adminMe = async (req, res) => {
       Access: userDoc?.Access || []
     };
 
-    return res.status(200).json({ success: true, user: userPayload });
+    let deviceId = '';
+    if (adminUser.sessionId) {
+      const sessionLog = await AdminLog.findOne({ sessionId: adminUser.sessionId })
+        .select('deviceId')
+        .lean()
+        .catch(() => null);
+      deviceId = sessionLog?.deviceId || '';
+    }
+
+    return res.status(200).json({ success: true, deviceId, user: userPayload });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

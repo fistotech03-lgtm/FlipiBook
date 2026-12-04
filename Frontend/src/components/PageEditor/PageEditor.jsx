@@ -27,6 +27,8 @@ import PdfProcessingLoader from "../PdfProcessingLoader";
 import PopupTemplateSelection from "./Interaction/PopupTemplateSelection";
 import Interaction3DSettingsModal from "./Interaction/3d/Interaction3DSettingsModal";
 import PasswordProtectModal from "./modals/PasswordProtectModal";
+import UpgradeModal from "../UpgradeModal";
+import { useEntitlements } from "../../store/hooks";
 import pageCacheManager from "./utils/PageCacheManager";
 import { useToast } from "../CustomToast";
 import { getSupabaseBaseUrl, resolveUploadsPath } from "../../utils/assets/assetUtils";
@@ -521,6 +523,46 @@ const PageEditor = () => {
     currentBook,
     v_id,
   });
+
+  const entitlements = useEntitlements();
+  const [pageUpgradeModalOpen, setPageUpgradeModalOpen] = useState(false);
+
+  const maxPagesLimit = useMemo(() => {
+    const raw = entitlements?.limits?.maxPagesPerBook;
+    if (raw === undefined || raw === null || raw === '') return -1;
+    const str = String(raw).trim();
+    if (str.toLowerCase().includes('unlimited') || str === '-1') return -1;
+    const matches = str.match(/\d+/g);
+    if (!matches || matches.length === 0) return -1;
+    return Number(matches[matches.length - 1]);
+  }, [entitlements?.limits?.maxPagesPerBook]);
+
+  const isPageLimitReached =
+    Boolean(entitlements?.isLoaded) &&
+    maxPagesLimit !== -1 &&
+    pages.length >= maxPagesLimit;
+
+  const guardedInsertPageAfter = useCallback(
+    (...args) => {
+      if (isPageLimitReached) {
+        setPageUpgradeModalOpen(true);
+        return;
+      }
+      return insertPageAfter(...args);
+    },
+    [isPageLimitReached, insertPageAfter]
+  );
+
+  const guardedDuplicatePage = useCallback(
+    (...args) => {
+      if (isPageLimitReached) {
+        setPageUpgradeModalOpen(true);
+        return;
+      }
+      return duplicatePage(...args);
+    },
+    [isPageLimitReached, duplicatePage]
+  );
 
   // ── Hook 2: Element Attribute & Background Sync ────────────────────────────
   const { updateElementAttribute, updatePageBackground } =
@@ -1402,6 +1444,16 @@ const PageEditor = () => {
         isFirstLoadRef.current = false;
         setHasUnsavedChanges(true);
 
+        if (location.pathname.startsWith("/designer/editor") || location.state?.localTemplateOnly) {
+          savePageEditorState({
+            v_id: activeVId,
+            pages: newBookPages,
+            activePageIndex: 0,
+            pageName: newBookConfig?.flipbookName || "Untitled Template",
+            timestamp: Date.now(),
+          }).catch(() => {});
+        }
+
         if (isQueryNewBook && typeof window !== "undefined") {
           const cleanPath = `/editor/${encodeURIComponent(newBookConfig.folder_v_id || folder || "default")}/${activeVId}`;
           window.history.replaceState(window.history.state, "", cleanPath);
@@ -1464,6 +1516,83 @@ const PageEditor = () => {
             }
           } catch (cacheErr) {
             console.warn("[PageEditor] IndexedDB quick-load warning:", cacheErr);
+          }
+
+          const isDesignerLocalMode =
+            location.pathname.startsWith("/designer/editor") ||
+            Boolean(location.state?.localTemplateOnly);
+
+          if (isDesignerLocalMode) {
+            if (hasLocalCachedPages) {
+              setCurrentBook((prev) => ({
+                ...(prev || {}),
+                v_id: activeVId,
+                flipbookName:
+                  location.state?.flipbookName ||
+                  prev?.flipbookName ||
+                  "Untitled Template",
+                folderName: resolvePhysicalFolder(
+                  location.state?.folderName || prev?.folderName,
+                ),
+                templateId: location.state?.templateId || prev?.templateId,
+                orientation: location.state?.orientation || prev?.orientation,
+                width: location.state?.width || prev?.width || 210,
+                height: location.state?.height || prev?.height || 297,
+                bookType: "template",
+                isTemplate: true,
+              }));
+              isFirstLoadRef.current = false;
+              setHasUnsavedChanges(false);
+              setIsLoading(false);
+              return;
+            }
+
+            // No local cache yet for this template — initialize pages from location.state without backend fetch
+            const count = Math.max(1, Number(location.state?.pageCount) || 20);
+            const localPages = Array.from({ length: count }, (_item, i) => {
+              const name = `Page ${i + 1}`;
+              const def = createDefaultPageDataRef.current(
+                name,
+                location.state?.width || 210,
+                location.state?.height || 297,
+              );
+              const pageUniqueId = `page_${i + 1}_${activeVId}`;
+              return {
+                id: pageUniqueId,
+                v_id: pageUniqueId,
+                name,
+                html: def.html,
+                layers: def.layers,
+              };
+            });
+            setPages(localPages);
+            const firstRootId = localPages[0]?.layers?.[0]?.id;
+            if (firstRootId) {
+              setSelectedLayerIdRaw(firstRootId);
+              setMultiSelectedIds(new Set([firstRootId]));
+              setCurrentFrameId(firstRootId);
+            }
+            setCurrentBook((prev) => ({
+              ...(prev || {}),
+              v_id: activeVId,
+              flipbookName:
+                location.state?.flipbookName ||
+                prev?.flipbookName ||
+                "Untitled Template",
+              folderName: resolvePhysicalFolder(
+                location.state?.folderName || prev?.folderName,
+              ),
+              templateId: location.state?.templateId,
+              orientation: location.state?.orientation || "portrait",
+              width: location.state?.width || 210,
+              height: location.state?.height || 297,
+              bookType: "template",
+              isTemplate: true,
+            }));
+            isFirstLoadRef.current = false;
+            setHasUnsavedChanges(false);
+            setIsLoading(false);
+            return;
           }
 
           try {
@@ -2233,8 +2362,8 @@ const PageEditor = () => {
             setActivePageIndex={setActivePageIndex}
             activeTopTool={activeTopTool}
             isDoublePage={isDoublePage}
-            insertPageAfter={insertPageAfter}
-            duplicatePage={duplicatePage}
+            insertPageAfter={guardedInsertPageAfter}
+            duplicatePage={guardedDuplicatePage}
             renamePage={renamePage}
             renameLayer={renameLayer}
             deletePage={deletePage}
@@ -2692,6 +2821,18 @@ const PageEditor = () => {
             selectedTemplateId={popupEditContext.templateId}
           />
         )}
+        <UpgradeModal
+          isOpen={pageUpgradeModalOpen}
+          onClose={() => setPageUpgradeModalOpen(false)}
+          limitType="pages"
+          used={pages.length}
+          max={maxPagesLimit > 0 ? maxPagesLimit : 1}
+          planName={entitlements?.planName || 'Bronze'}
+          onUpgrade={() => {
+            setPageUpgradeModalOpen(false);
+            navigate('/settings/billing');
+          }}
+        />
       </Motion.div>
     </div>
   );

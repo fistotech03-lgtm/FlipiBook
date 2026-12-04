@@ -2,7 +2,10 @@ import React, { createContext, useContext, useState, useRef, useCallback } from 
 import { useNavigate } from 'react-router-dom';
 import PdfProcessingLoader from '../components/PdfProcessingLoader';
 
-const DocumentUploadContext = createContext(null);
+// Preserve context identity across Vite HMR updates so consumers stay linked to the mounted provider.
+const DocumentUploadContext =
+    globalThis.__FLIPIBOOK_DOCUMENT_UPLOAD_CONTEXT__ ||
+    (globalThis.__FLIPIBOOK_DOCUMENT_UPLOAD_CONTEXT__ = createContext(null));
 
 export function DocumentUploadProvider({ children }) {
     const [processingProgress, setProcessingProgress] = useState(null);

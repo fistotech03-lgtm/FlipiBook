@@ -460,18 +460,19 @@ const getMyEntitlements = async (req, res) => {
     const maxStorage = isBlockedAccess
       ? 0
       : Number(
-          (subPlain?.storageQuota?.maxStorage || planDoc?.storage?.maxStorage || 100 * 1024 * 1024) +
+          (planDoc?.storage?.maxStorage ?? subPlain?.storageQuota?.maxStorage ?? 100 * 1024 * 1024) +
             (subPlain?.storageQuota?.bonusStorage || 0)
         );
     const limits =
-      subPlain?.limitsSnapshot && Object.keys(subPlain.limitsSnapshot).length > 0
-        ? subPlain.limitsSnapshot
-        : planDoc?.limits || {};
+      planDoc?.limits && Object.keys(planDoc.limits).length > 0
+        ? { ...(subPlain?.limitsSnapshot || {}), ...planDoc.limits }
+        : subPlain?.limitsSnapshot || {};
     const features =
-      subPlain?.featuresSnapshot && Object.keys(subPlain.featuresSnapshot).length > 0
-        ? subPlain.featuresSnapshot
-        : planDoc?.features || {};
+      planDoc?.features && Object.keys(planDoc.features).length > 0
+        ? { ...(subPlain?.featuresSnapshot || {}), ...planDoc.features }
+        : subPlain?.featuresSnapshot || {};
 
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.status(200).json({
       success: true,
       entitlements: {
@@ -492,8 +493,8 @@ const getMyEntitlements = async (req, res) => {
         bonusStorage: subPlain?.storageQuota?.bonusStorage || 0,
         formattedStorage: isBlockedAccess
           ? '0 MB (Expired)'
-          : subPlain?.storageQuota?.formattedStorage || planDoc?.storage?.formattedStorage || '100 MB',
-        isUnlimitedStorage: !isBlockedAccess && Boolean(subPlain?.storageQuota?.isUnlimited || planDoc?.storage?.isUnlimited),
+          : planDoc?.storage?.formattedStorage || subPlain?.storageQuota?.formattedStorage || '100 MB',
+        isUnlimitedStorage: !isBlockedAccess && Boolean(planDoc?.storage?.isUnlimited ?? subPlain?.storageQuota?.isUnlimited),
         usage: {
           flipbooksCreated: activeFlipbooksCount,
           maxFlipbooks: isBlockedAccess ? 0 : (limits.maxFlipbooks ?? 1),

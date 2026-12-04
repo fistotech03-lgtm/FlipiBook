@@ -19,7 +19,8 @@ const verifyAdmin = async (req, res, next) => {
     const adminSessionToken = req.cookies?.adminSessionToken;
     const adminSessionDecoded = verifyAdminSessionToken(adminSessionToken);
 
-    let decoded = verifyToken(token) || adminSessionDecoded;
+    // Prefer dedicated Admin session cookie over shared `token` cookie (which Frontend user auth also uses on localhost)
+    let decoded = adminSessionDecoded || verifyToken(token);
     let email = decoded?.emailId || decoded?.email;
 
     // Header fallback (from API gateway or admin-frontend)

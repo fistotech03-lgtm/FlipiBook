@@ -1,6 +1,5 @@
 const jwt = require('jsonwebtoken');
 const { verifyToken } = require('../utils/jwtHelper');
-const { resolveAuthUser } = require('../utils/userHelper');
 const User = require('../../../../shared/models/User');
 const AdminUser = require('../../../admin-user-service/src/models/AdminUser');
 
@@ -9,8 +8,26 @@ const ADMIN_JWT_SECRET =
   process.env.JWT_SECRET ||
   'flipibook_admin_hs256_secure_key_2026';
 
+const attachGatewayHeadersToUser = (req) => {
+  if (req.headers['x-gateway-authenticated'] !== '1') return false;
+  const xUserId = req.headers['x-user-id'];
+  const xObjectId = req.headers['x-user-object-id'];
+  const xEmail = req.headers['x-user-email'];
+  if (!xUserId && !xObjectId && !xEmail) return false;
+
+  req.user = {
+    ...(req.user || {}),
+    userID: (xUserId && !/^[0-9a-fA-F]{24}$/.test(xUserId)) ? xUserId : req.user?.userID,
+    userId: req.user?.userId || xUserId || xObjectId,
+    id: req.user?.id || xObjectId,
+    _id: req.user?._id || xObjectId,
+    emailId: req.user?.emailId || xEmail
+  };
+  return true;
+};
+
 /**
- * Middleware to authenticate requests via HttpOnly cookie or Bearer token
+ * Middleware to authenticate requests via HttpOnly cookie, Bearer token, or trusted Gateway headers
  * Strictly enforces authentication first before allowing page editor operations.
  */
 const authenticateUser = async (req, res, next) => {
@@ -30,9 +47,11 @@ const authenticateUser = async (req, res, next) => {
 
   if (decoded && (decoded.userId || decoded.id || decoded.emailId)) {
     req.user = decoded;
-    try {
-      await resolveAuthUser(req);
-    } catch (_) {}
+    attachGatewayHeadersToUser(req);
+    return next();
+  }
+
+  if (attachGatewayHeadersToUser(req)) {
     return next();
   }
 
@@ -43,7 +62,7 @@ const authenticateUser = async (req, res, next) => {
 };
 
 /**
- * Optional authentication: attaches req.user if valid token present, otherwise proceeds
+ * Optional authentication: attaches req.user if valid token or Gateway identity is present, otherwise proceeds
  */
 const optionalAuth = async (req, res, next) => {
   const token =
@@ -60,10 +79,8 @@ const optionalAuth = async (req, res, next) => {
 
   if (decoded && (decoded.userId || decoded.id || decoded.emailId)) {
     req.user = decoded;
-    try {
-      await resolveAuthUser(req);
-    } catch (_) {}
   }
+  attachGatewayHeadersToUser(req);
   next();
 };
 

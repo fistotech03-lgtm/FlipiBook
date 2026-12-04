@@ -88,6 +88,17 @@ const Pricing = () => {
   }, []);
 
   useEffect(() => {
+    const handleLiveSync = (e) => {
+      const resource = e?.detail?.resource;
+      if (resource === 'plan' || resource === 'focus') {
+        fetchPlansData();
+      }
+    };
+    window.addEventListener('flipibook:sync', handleLiveSync);
+    return () => window.removeEventListener('flipibook:sync', handleLiveSync);
+  }, [fetchPlansData]);
+
+  useEffect(() => {
     fetchPlansData();
   }, [fetchPlansData]);
 

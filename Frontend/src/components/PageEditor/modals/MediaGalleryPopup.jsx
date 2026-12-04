@@ -8,6 +8,8 @@ import { optimizeImageForWeb } from '../../../utils/assets/imageOptimizer';
 import { isSvgFile } from '../utils/svgVectorImport';
 import { useToast } from '../../CustomToast';
 import { useAuth } from '../../../context/AuthContext';
+import StorageLimitModal from '../../StorageLimitModal';
+import { validateStorageBeforeUpload } from '../../../utils/storage/storageValidation';
 
 const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGalleryType, imageOnly = false }) => {
   const toast = useToast();
@@ -27,6 +29,12 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOrder, setSortOrder] = useState('desc');
   const [isSortDropdownOpen, setIsSortDropdownOpen] = useState(false);
+  const [storageLimitModal, setStorageLimitModal] = useState({
+    isOpen: false,
+    storage: null,
+    requiredSize: 0,
+    isFull: false
+  });
   const fileInputRef = useRef(null);
   const fileInputRefReplaceItem = useRef(null);
   const dropdownRef = useRef(null);
@@ -166,6 +174,19 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
       }
 
       if (validFiles.length === 0) return;
+
+      const incomingBytes = validFiles.reduce((acc, f) => acc + (f.size || 0), 0);
+      const userEmail = user?.emailId || user?.email || '';
+      const validation = await validateStorageBeforeUpload(userEmail, incomingBytes, null, 'media');
+      if (validation.exceeds) {
+        setStorageLimitModal({
+          isOpen: true,
+          storage: { used: validation.used, total: validation.total, storageType: 'media' },
+          requiredSize: incomingBytes,
+          isFull: validation.isFull
+        });
+        return;
+      }
 
       setIsUploading(true);
       const newAssetsPromises = validFiles.map(async newFile => {
@@ -698,6 +719,13 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
       accept="image/jpeg,image/png,image/webp,video/mp4,image/svg+xml,video/x-matroska,image/gif" 
       onChange={handleReplaceFileChange} 
       onClick={(e) => { e.target.value = null; }} 
+    />
+    <StorageLimitModal
+      isOpen={storageLimitModal.isOpen}
+      onClose={() => setStorageLimitModal(prev => ({ ...prev, isOpen: false }))}
+      storage={storageLimitModal.storage}
+      requiredSize={storageLimitModal.requiredSize}
+      isFull={storageLimitModal.isFull}
     />
     </>,
     document.body

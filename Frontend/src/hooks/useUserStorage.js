@@ -7,7 +7,7 @@ export function useUserStorage(emailId) {
             const cached = localStorage.getItem('user_storage_settings');
             if (cached) return JSON.parse(cached);
         } catch (e) {}
-        return { used: 0, total: 300 * 1024 * 1024 };
+        return { used: 0, total: 100 * 1024 * 1024 };
     });
 
     const [isLoadingStorage, setIsLoadingStorage] = useState(false);
@@ -29,7 +29,7 @@ export function useUserStorage(emailId) {
             if (res.data) {
                 const newStorage = {
                     used: typeof res.data.usedStorage === 'number' ? res.data.usedStorage : 0,
-                    total: typeof res.data.maxStorage === 'number' ? res.data.maxStorage : 300 * 1024 * 1024,
+                    total: typeof res.data.maxStorage === 'number' ? res.data.maxStorage : 100 * 1024 * 1024,
                 };
                 setStorage(newStorage);
                 try {

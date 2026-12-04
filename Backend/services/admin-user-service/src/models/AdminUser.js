@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
+const { getDefaultAccessList } = require('../config/adminmodules');
 
 const adminUserSchema = new mongoose.Schema(
   {
@@ -47,14 +48,7 @@ const adminUserSchema = new mongoose.Schema(
     // Access: Array [{"Access module name": 0 or 1}]
     Access: {
       type: Array,
-      default: () => [
-        { "Dashboard": 0 },
-        { "3D Editor Assets": 0 },
-        { "User Management": 0 },
-        { "Template Management": 0 },
-        { "Management - Role Access": 0 },
-        { "Management - User": 0 }
-      ]
+      default: () => getDefaultAccessList(false)
     }
   },
   {

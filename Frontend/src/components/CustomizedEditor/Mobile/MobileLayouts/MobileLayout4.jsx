@@ -124,6 +124,7 @@ const MobileLayout4 = (props) => {
         setShowExportPopup,
         showSharePopup,
         setShowSharePopup,
+        isLandscape = false,
         offset = 0,
         layoutColors = [],
     } = props;
@@ -281,6 +282,7 @@ const MobileLayout4 = (props) => {
                         props.currentBook?.meta?.isPublished
                     )}
                     currentBook={props.currentBook}
+                    activeLayout={activeLayout}
                     isMobile={true}
                     isLandscape={isLandscape}
                 />

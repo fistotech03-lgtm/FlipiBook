@@ -78,6 +78,14 @@ const savePage = async (req, res) => {
     const docPages = doc.pages || [];
     const parsedNum = parseInt(String(pageName).replace(/\D/g, ''), 10);
     const resolvedPageNumber = pageNumber !== undefined ? pageNumber : (!isNaN(parsedNum) && parsedNum > 0 ? parsedNum : docPages.length + 1);
+    const isExistingPage = docPages.some((p) => Number(p.pageNumber) === Number(resolvedPageNumber));
+    if (!isExistingPage) {
+      const { enforcePageCountQuota } = require('../../../../shared/middlewares/entitlementGuard');
+      const pageCheck = await enforcePageCountQuota(req, docPages.length + 1);
+      if (!pageCheck.allowed) {
+        return res.status(pageCheck.status).json(pageCheck.body);
+      }
+    }
     const cleanPageName = String(pageName || '').replace(/[\\/:*?"<>|]/g, '').trim();
     const svgFileName = cleanPageName ? (cleanPageName.endsWith('.svg') ? cleanPageName : `${cleanPageName}.svg`) : `${resolvedPageNumber}.svg`;
     const keepBase64 = reqKeepBase64 !== undefined ? Boolean(reqKeepBase64) : false;
@@ -286,6 +294,17 @@ const savePagesBatch = async (req, res) => {
     initFlipbookStorage(bookDir);
 
     doc.pages = doc.pages || [];
+    const resultingPageNums = new Set(doc.pages.map((p) => p.pageNumber));
+    pages.forEach((page, idx) => {
+      const parsedNum = parseInt(String(page?.pageName || '').replace(/\D/g, ''), 10);
+      const resolvedNum = page?.pageNumber !== undefined ? page.pageNumber : (!isNaN(parsedNum) && parsedNum > 0 ? parsedNum : idx + 1);
+      resultingPageNums.add(resolvedNum);
+    });
+    const { enforcePageCountQuota } = require('../../../../shared/middlewares/entitlementGuard');
+    const pageCheck = await enforcePageCountQuota(req, resultingPageNums.size);
+    if (!pageCheck.allowed) {
+      return res.status(pageCheck.status).json(pageCheck.body);
+    }
     const newFlipbookAssets = [];
     const savedBase64Map = new Map();
 

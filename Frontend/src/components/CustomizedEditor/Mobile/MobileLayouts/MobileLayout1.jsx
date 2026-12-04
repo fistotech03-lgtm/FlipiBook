@@ -680,6 +680,7 @@ const MobileLayout1 = (props) => {
                         props.currentBook?.meta?.isPublished
                     )}
                     currentBook={props.currentBook}
+                    activeLayout={activeLayout}
                     isMobile={true}
                     isLandscape={isLandscape}
                 />

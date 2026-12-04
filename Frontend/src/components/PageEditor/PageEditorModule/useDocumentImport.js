@@ -201,7 +201,15 @@ export const useDocumentImport = ({
     });
 
     try {
-      const images = await convertPdfWithInkscape(file, 1);
+      const images = await convertPdfWithInkscape(
+        file,
+        1,
+        backendUrl,
+        null,
+        null,
+        v_id,
+        user?.userID || user?.userId || 'FLIPI0001'
+      );
       if (!images || images.length === 0) return;
 
       const image = images[0];
@@ -414,7 +422,7 @@ export const useDocumentImport = ({
           percent: pct,
           message: `Extracting page ${curr} of ${total} (${pct}%)...`
         }));
-      }, null, v_id, user?.userID || 'FLIPI0001');
+      }, null, v_id, user?.userID || user?.userId || 'FLIPI0001');
       if (!images || images.length === 0) return;
 
       // Double-check internal uniformity of the rendered images

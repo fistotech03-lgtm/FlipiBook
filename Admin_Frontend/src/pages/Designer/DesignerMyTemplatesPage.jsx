@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, FileText } from 'lucide-react';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
 import CustomScrollbar from '../../components/CustomScrollbar';
 import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnail';
@@ -27,6 +28,7 @@ const SORT_OPTIONS = ['Newest First', 'Oldest First', 'Name (A-Z)'];
  * with search, filter, sort, create modal, and per-item actions.
  */
 export default function DesignerMyTemplatesPage() {
+  const navigate = useNavigate();
   const {
     templates,
     nextTemplateCode,
@@ -47,6 +49,8 @@ export default function DesignerMyTemplatesPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState(null);
   const [correctionPreview, setCorrectionPreview] = useState(null);
+  const [sendCorrectionTarget, setSendCorrectionTarget] = useState(null);
+  const [sendCorrectionNote, setSendCorrectionNote] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 7;
 
@@ -151,7 +155,7 @@ export default function DesignerMyTemplatesPage() {
     }
     if (item.status === 'Under Review') {
       return (
-        <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#fef3e6] text-[#f58e1e]">
+        <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#e6f3ff] text-[#2196f3]">
           Under Review
         </span>
       );
@@ -176,7 +180,7 @@ export default function DesignerMyTemplatesPage() {
 
     const created = createTemplate(payload);
     setEditingTemplate(null);
-    openFrontendPageEditor(created, { isNew: true });
+    openFrontendPageEditor(created, { isNew: true, navigate });
   };
 
   return (
@@ -384,18 +388,18 @@ export default function DesignerMyTemplatesPage() {
           </div>
         </div>
 
-        {/* Inner Table Frame (matching TemplateManagementPage) */}
+        {/* Inner Table Frame */}
         <div className="flex-1 min-h-0 border border-slate-200 rounded-[0.65vw] overflow-hidden flex flex-col">
           <table className="w-full table-fixed text-left border-collapse text-[0.76vw] shrink-0">
             <colgroup>
-              <col className="w-[9%]" />
-              <col className="w-[19%]" />
-              <col className="w-[12%]" />
+              <col className="w-[8%]" />
+              <col className="w-[18%]" />
+              <col className="w-[11%]" />
               <col className="w-[13%]" />
               <col className="w-[9%]" />
               <col className="w-[12%]" />
-              <col className="w-[12%]" />
-              <col className="w-[14%]" />
+              <col className="w-[20%]" />
+              <col className="w-[9%]" />
             </colgroup>
             <thead className="bg-slate-50">
               <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
@@ -404,8 +408,8 @@ export default function DesignerMyTemplatesPage() {
                 <th className="py-[0.7vw] px-[1.2vw]">Template ID</th>
                 <th className="py-[0.7vw] px-[1.2vw]">Category</th>
                 <th className="py-[0.7vw] px-[1.2vw]">Pages</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Updated</th>
                 <th className="py-[0.7vw] px-[1.2vw] text-center">Status</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Created</th>
                 <th className="py-[0.7vw] px-[1vw] text-center">Action</th>
               </tr>
             </thead>
@@ -413,14 +417,14 @@ export default function DesignerMyTemplatesPage() {
           <CustomScrollbar direction="vertical" className="flex-1 min-h-0">
             <table className="w-full table-fixed text-left border-collapse text-[0.76vw]">
               <colgroup>
-                <col className="w-[9%]" />
-                <col className="w-[19%]" />
-                <col className="w-[12%]" />
+                <col className="w-[8%]" />
+                <col className="w-[18%]" />
+                <col className="w-[11%]" />
                 <col className="w-[13%]" />
                 <col className="w-[9%]" />
                 <col className="w-[12%]" />
-                <col className="w-[12%]" />
-                <col className="w-[14%]" />
+                <col className="w-[20%]" />
+                <col className="w-[9%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
                 {paginatedTemplates.length === 0 ? (
@@ -433,7 +437,7 @@ export default function DesignerMyTemplatesPage() {
                   paginatedTemplates.map((item) => (
                     <tr
                       key={item.id}
-                      onClick={() => openFrontendPageEditor(item, { isNew: !item.bookVId })}
+                      onClick={() => openFrontendPageEditor(item, { isNew: !item.bookVId, navigate })}
                       className="group hover:bg-[#fafafa] transition-colors duration-150 cursor-pointer"
                     >
                       <td className="py-[1.05vw] px-[1.5vw]">
@@ -456,116 +460,70 @@ export default function DesignerMyTemplatesPage() {
                       <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
                         {item.pages} Pages
                       </td>
-                      <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
-                        {item.updatedLabel}
-                      </td>
                       <td className="py-[1.05vw] px-[1.2vw] text-center">
                         {renderStatusBadge(item)}
                       </td>
+                      <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
+                        <div className="inline-flex items-center gap-[0.45vw] whitespace-nowrap">
+                          <FileText className="w-[0.95vw] h-[0.95vw] text-[#F05338] shrink-0" />
+                          <span>Created : {item.createdLabel || item.updatedLabel}</span>
+                        </div>
+                      </td>
                       <td className="py-[1.05vw] px-[1vw] text-center" onClick={(e) => e.stopPropagation()}>
-                        <div className="inline-flex items-center justify-center gap-[0.4vw]" data-template-menu>
+                        <div className="inline-flex items-center justify-center relative" data-template-menu>
                           <button
                             type="button"
-                            onClick={() => openFrontendPageEditor(item, { isNew: !item.bookVId })}
-                            className="inline-flex items-center gap-[0.3vw] px-[0.85vw] py-[0.42vw] rounded-[0.55vw] bg-[#fef2f2] text-[#ef4444] hover:bg-[#fee2e2] transition text-[0.72vw] font-medium whitespace-nowrap cursor-pointer"
+                            onClick={() =>
+                              setOpenMenuId((prev) => (prev === item.id ? null : item.id))
+                            }
+                            className="w-[2vw] h-[2vw] min-w-[28px] min-h-[28px] rounded-[0.45vw] border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition cursor-pointer"
+                            title="More Actions"
                           >
-                            <span>Edit</span>
-                            <svg
-                              className="w-[0.75vw] h-[0.75vw] text-[#ef4444] stroke-[2.2] shrink-0"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            >
-                              <line x1="7" y1="17" x2="17" y2="7" />
-                              <polyline points="7 7 17 7 17 17" />
+                            <svg className="w-[0.9vw] h-[0.9vw]" viewBox="0 0 24 24" fill="currentColor">
+                              <circle cx="12" cy="5" r="1.8" />
+                              <circle cx="12" cy="12" r="1.8" />
+                              <circle cx="12" cy="19" r="1.8" />
                             </svg>
                           </button>
 
-                          <div className="relative">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setOpenMenuId((prev) => (prev === item.id ? null : item.id))
-                              }
-                              className="w-[1.8vw] h-[1.8vw] rounded-[0.45vw] border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition cursor-pointer"
-                              title="More Actions"
-                            >
-                              <svg className="w-[0.9vw] h-[0.9vw]" viewBox="0 0 24 24" fill="currentColor">
-                                <circle cx="12" cy="5" r="1.8" />
-                                <circle cx="12" cy="12" r="1.8" />
-                                <circle cx="12" cy="19" r="1.8" />
-                              </svg>
-                            </button>
+                          {openMenuId === item.id && (
+                            <div className="absolute right-0 top-full mt-[0.35vw] w-[11.5vw] bg-white border border-slate-200 rounded-[0.55vw] shadow-[0_6px_24px_rgba(0,0,0,0.08)] py-[0.3vw] px-[0.25vw] z-30 text-[0.76vw] text-left">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  openFrontendPageEditor(item, { isNew: !item.bookVId, navigate });
+                                }}
+                                className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-slate-700 hover:bg-slate-50 cursor-pointer"
+                              >
+                                Edit
+                              </button>
 
-                            {openMenuId === item.id && (
-                              <div className="absolute right-0 mt-[0.35vw] w-[11.5vw] bg-white border border-slate-200 rounded-[0.55vw] shadow-[0_6px_24px_rgba(0,0,0,0.08)] py-[0.3vw] px-[0.25vw] z-30 text-[0.76vw] text-left">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingTemplate(item);
-                                    setModalOpen(true);
-                                    setOpenMenuId(null);
-                                  }}
-                                  className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-slate-700 hover:bg-slate-50 cursor-pointer"
-                                >
-                                  Edit Details
-                                </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSendCorrectionTarget(item);
+                                  setSendCorrectionNote(item.correctionNote || '');
+                                  setOpenMenuId(null);
+                                }}
+                                className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-[#F58E1E] hover:bg-orange-50 cursor-pointer"
+                              >
+                                Send to Correction
+                              </button>
 
-                                {item.status === 'Draft' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      updateTemplate(item.id, { status: 'Under Review' });
-                                      showToast('Submitted template for review.', 'success');
-                                      setOpenMenuId(null);
-                                    }}
-                                    className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-sky-600 hover:bg-sky-50 cursor-pointer"
-                                  >
-                                    Submit for Review
-                                  </button>
-                                )}
-
-                                {item.hasCorrections && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setCorrectionPreview(item);
-                                      setOpenMenuId(null);
-                                    }}
-                                    className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-red-600 hover:bg-red-50 cursor-pointer"
-                                  >
-                                    View Corrections
-                                  </button>
-                                )}
-
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    duplicateTemplate(item.id);
-                                    showToast('Template duplicated as draft.', 'success');
-                                    setOpenMenuId(null);
-                                  }}
-                                  className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-slate-700 hover:bg-slate-50 cursor-pointer"
-                                >
-                                  Duplicate
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    deleteTemplate(item.id);
-                                    showToast('Template deleted.', 'info');
-                                    setOpenMenuId(null);
-                                  }}
-                                  className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-red-600 hover:bg-red-50 cursor-pointer"
-                                >
-                                  Delete
-                                </button>
-                              </div>
-                            )}
-                          </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  deleteTemplate(item.id);
+                                  showToast('Template deleted.', 'info');
+                                  setOpenMenuId(null);
+                                }}
+                                className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-red-600 hover:bg-red-50 cursor-pointer"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -644,6 +602,66 @@ export default function DesignerMyTemplatesPage() {
         initialTemplate={editingTemplate}
         defaultTemplateCode={nextTemplateCode}
       />
+
+      {/* Send to Correction Modal */}
+      {sendCorrectionTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4">
+          <div className="w-full max-w-[420px] bg-white rounded-[0.85vw] shadow-xl border border-slate-200 p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-slate-900">Send to Correction</h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setSendCorrectionTarget(null);
+                  setSendCorrectionNote('');
+                }}
+                className="text-xs text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">
+              {sendCorrectionTarget.title} ({sendCorrectionTarget.templateCode})
+            </p>
+            <textarea
+              rows={3}
+              value={sendCorrectionNote}
+              onChange={(e) => setSendCorrectionNote(e.target.value)}
+              placeholder="Enter correction note (optional)..."
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-[#F05338]"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSendCorrectionTarget(null);
+                  setSendCorrectionNote('');
+                }}
+                className="px-4 py-2 rounded-[0.5vw] text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  updateTemplate(sendCorrectionTarget.id, {
+                    hasCorrections: true,
+                    status: 'Draft',
+                    correctionNote:
+                      sendCorrectionNote.trim() || 'Marked for layout and design corrections.',
+                  });
+                  showToast('Template sent to correction.', 'warning');
+                  setSendCorrectionTarget(null);
+                  setSendCorrectionNote('');
+                }}
+                className="px-4 py-2 rounded-[0.5vw] text-xs font-medium bg-[#F05338] text-white hover:bg-[#d94127] cursor-pointer"
+              >
+                Send to Correction
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Correction Note Modal */}
       {correctionPreview && (

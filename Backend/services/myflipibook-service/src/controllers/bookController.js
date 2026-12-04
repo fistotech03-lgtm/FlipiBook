@@ -1055,6 +1055,12 @@ exports.duplicateBook = async (req, res) => {
         .json({ success: false, message: "Original flipbook not found" });
     }
 
+    const { enforceFlipbookCreationQuota } = require('../../../../shared/middlewares/entitlementGuard');
+    const quotaCheck = await enforceFlipbookCreationQuota(req, userQuery);
+    if (!quotaCheck.allowed) {
+      return res.status(quotaCheck.status).json(quotaCheck.body);
+    }
+
     const cloneData = existing.toObject();
     delete cloneData._id;
     delete cloneData.createdAt;
@@ -1620,6 +1626,14 @@ exports.saveBook = async (req, res) => {
       }
     }
 
+    if (Array.isArray(pages) && pages.length > 0) {
+      const { enforcePageCountQuota } = require('../../../../shared/middlewares/entitlementGuard');
+      const pageCheck = await enforcePageCountQuota(req, pages.length);
+      if (!pageCheck.allowed) {
+        return res.status(pageCheck.status).json(pageCheck.body);
+      }
+    }
+
     let finalFlipbookName = safeName;
     if (!book) {
       // Enforce plan flipbook quota strictly before creating a brand-new book
@@ -2128,11 +2142,13 @@ exports.saveBook = async (req, res) => {
 
         svgContent = cleanSvgMarkup(svgContent);
 
-        // Normalize WebP page image URLs to point strictly to the book's pages/webp_page/ subfolder
+        // Normalize WebP page image URLs to point strictly to the book's own userFolder/targetSubfolder/finalFlipbookName/pages/webp_page/ subfolder
         const targetWebpBase = `/storage/${userFolder}/books/${targetSubfolder}/${finalFlipbookName}/pages/webp_page/`;
+        const escapedVId = resolvedVId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const escapedBookName = finalFlipbookName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         svgContent = svgContent
-          .replace(new RegExp(`/storage/[^/]+/books/(?:${resolvedVId}|default/${resolvedVId})/pages/(?:webp_page/)?`, 'g'), targetWebpBase)
-          .replace(new RegExp(`/storage/${userFolder}/books/${targetSubfolder}/${finalFlipbookName}/pages/(\\d+\\.webp)`, 'g'), `${targetWebpBase}$1`);
+          .replace(new RegExp(`/storage/[^/]+/books/(?:${escapedVId}|default/${escapedVId}|[^/]+/${escapedBookName})/pages/(?:webp_page/)?`, 'g'), targetWebpBase)
+          .replace(new RegExp(`/storage/${userFolder}/books/${targetSubfolder}/${escapedBookName}/pages/(\\d+\\.webp)`, 'g'), `${targetWebpBase}$1`);
 
         await fs.promises.writeFile(
           path.join(pagesDir, targetFileName),
@@ -2416,6 +2432,17 @@ exports.savePagesBatch = async (req, res) => {
 
     const newPagesMap = new Map();
     (book.pages || []).forEach((p) => newPagesMap.set(p.pageNumber, p));
+
+    const resultingPageNums = new Set((book.pages || []).map((p) => p.pageNumber));
+    pages.forEach((p, idx) => {
+      const pageNum = p.pageNumber !== undefined ? p.pageNumber : newPagesMap.size + idx + 1;
+      resultingPageNums.add(pageNum);
+    });
+    const { enforcePageCountQuota } = require('../../../../shared/middlewares/entitlementGuard');
+    const pageCheck = await enforcePageCountQuota(req, resultingPageNums.size);
+    if (!pageCheck.allowed) {
+      return res.status(pageCheck.status).json(pageCheck.body);
+    }
 
     const fullBatchPages = [];
     pages.forEach((p, idx) => {

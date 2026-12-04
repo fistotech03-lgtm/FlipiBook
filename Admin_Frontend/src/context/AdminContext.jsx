@@ -70,7 +70,13 @@ export const AdminProvider = ({ children }) => {
     if (!adminUser) return false;
     if (adminUser.isSuperAdmin) return true;
     if (!Array.isArray(adminUser.permissions)) return false;
-    const matched = adminUser.permissions.find((p) => p && (p.id === moduleKey || p.name === moduleKey));
+    const normalizedKey = String(moduleKey || '').toLowerCase().trim();
+    const matched = adminUser.permissions.find((p) => {
+      if (!p) return false;
+      const pName = String(p.name || '').toLowerCase().trim();
+      const pId = String(p.id || '').toLowerCase().trim();
+      return pName === normalizedKey || pId === normalizedKey;
+    });
     return Boolean(matched?.enabled);
   };
 

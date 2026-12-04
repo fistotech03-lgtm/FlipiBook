@@ -301,6 +301,83 @@ app.get('/health/instance', (req, res) => {
 });
 
 // ============================================================================
+// 3.5 REALTIME LIVE-SYNC SSE STREAM (No notification-service dependency)
+// ============================================================================
+const realtimeClients = new Set();
+
+const broadcastRealtimeSync = (resource) => {
+  if (!resource || realtimeClients.size === 0) return;
+  const payload = `data: ${JSON.stringify({ resource, ts: Date.now() })}\n\n`;
+  for (const clientRes of realtimeClients) {
+    try {
+      clientRes.write(payload);
+    } catch (_) {
+      realtimeClients.delete(clientRes);
+    }
+  }
+};
+
+const resolveRealtimeResource = (reqPath = '') => {
+  const p = String(reqPath).toLowerCase();
+  if (p.startsWith('/api/payment/plans') || p.startsWith('/api/payment/subscription')) return 'plan';
+  if (p.startsWith('/api/templates')) return 'template';
+  if (p.startsWith('/api/3d-models') || p.startsWith('/api/textures') || p.startsWith('/api/presets')) return 'assets3d';
+  if (p.startsWith('/api/tickets')) return 'ticket';
+  if (p.startsWith('/api/forum')) return 'forum';
+  if (p.startsWith('/api/admin') || p.startsWith('/api/user')) return 'user';
+  if (
+    p.startsWith('/api/flipbook') ||
+    p.startsWith('/api/myflipibook') ||
+    p.startsWith('/api/usersetting') ||
+    p.startsWith('/api/page-editor') ||
+    p.startsWith('/api/customized-editor')
+  ) {
+    return 'storage';
+  }
+  return null;
+};
+
+app.get('/api/realtime/events', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+  res.write(`data: ${JSON.stringify({ resource: 'connected', ts: Date.now() })}\n\n`);
+  realtimeClients.add(res);
+
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': ping\n\n');
+    } catch (_) {
+      clearInterval(heartbeat);
+      realtimeClients.delete(res);
+    }
+  }, 25000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    realtimeClients.delete(res);
+  });
+});
+
+app.use('/api', (req, res, next) => {
+  const method = (req.method || 'GET').toUpperCase();
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+    res.on('finish', () => {
+      if (res.statusCode >= 200 && res.statusCode < 400) {
+        const resource = resolveRealtimeResource(req.originalUrl || req.path);
+        if (resource) {
+          broadcastRealtimeSync(resource);
+        }
+      }
+    });
+  }
+  next();
+});
+
+// ============================================================================
 // 4. PROXY HELPER & SHARED MIDDLEWARE FACTORY
 // ============================================================================
 
@@ -478,7 +555,8 @@ app.use('/api/shelf', createProxyMiddleware({
 app.use('/api/page-editor', createServiceProxy({
   target: `${PAGE_EDITOR_SERVICE_URL}/api/page-editor`,
   serviceName: 'page-editor-service',
-  unavailableMessage: 'Page Editor Service unavailable. Please ensure page editor service is running.'
+  unavailableMessage: 'Page Editor Service unavailable. Please ensure page editor service is running.',
+  timeout: 600000
 }));
 
 // PDF Editor Service (port 5004) - direct PDF conversion endpoints

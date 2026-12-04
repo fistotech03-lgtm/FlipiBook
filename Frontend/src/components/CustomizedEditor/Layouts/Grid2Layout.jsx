@@ -133,8 +133,12 @@ const Grid2Layout = ({
     logoSettings,
     currentPage,
     pagesCount,
-    currentZoom,
+    currentZoom = 1,
     setCurrentZoom,
+    handleZoomIn,
+    handleZoomOut,
+    resetZoom,
+    maxZoom = 2,
     onPageClick,
     offset,
     notes,
@@ -225,20 +229,16 @@ const Grid2Layout = ({
         setDimHeight(isTablet ? initialHeight * 0.7 : initialHeight);
     }, [isTablet, initialWidth, initialHeight]);
 
+    const effectiveMaxZoom = Math.min(2, Math.max(1, Number(maxZoom ?? settings?.viewing?.zoomSettings?.maximumZoom ?? settings?.toolbar?.maximumZoom ?? 2) || 2));
+
     const zoomIn = () => {
-        setDimWidth(prev => {
-            const nextWidth = Math.min(prev + (initialWidth * 0.01), initialWidth * 1.3);
-            setDimHeight(nextWidth * aspectRatio);
-            return nextWidth;
-        });
+        if (handleZoomIn) handleZoomIn();
+        else setCurrentZoom?.(prev => Math.min(Math.round(((prev || 1) + 0.1) * 100) / 100, effectiveMaxZoom));
     };
 
     const zoomOut = () => {
-        setDimWidth(prev => {
-            const nextWidth = Math.max(prev - (initialWidth * 0.01), initialWidth * 0.5);
-            setDimHeight(nextWidth * aspectRatio);
-            return nextWidth;
-        });
+        if (handleZoomOut) handleZoomOut();
+        else setCurrentZoom?.(prev => Math.max(Math.round(((prev || 1) - 0.1) * 100) / 100, 0.5));
     };
 
     // Keyboard and Mouse Wheel Actions
@@ -1160,7 +1160,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                         className={`font-bold ${isMobileLandscape ? 'text-[0.6vw] min-w-[1.5vw]' : isTablet ? 'text-[0.65vw] min-w-[2.5vw]' : 'text-[0.85vw] min-w-[2.5vw]'} tracking-tight tabular-nums select-none`}
                                         style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', '1') }}
                                     >
-                                        {Math.round((dimWidth / initialWidth) * 100)}%
+                                        {Math.round((currentZoom || 1) * 100)}%
                                     </span>
                                     <button
                                         onClick={(e) => { e.stopPropagation(); zoomIn(); }}
@@ -1172,8 +1172,8 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                 </div>
                                 <button
                                     onClick={() => {
-                                        setDimWidth(isTablet ? initialWidth * 0.7 : initialWidth);
-                                        setDimHeight(isTablet ? initialHeight * 0.7 : initialHeight);
+                                        if (resetZoom) resetZoom();
+                                        else setCurrentZoom?.(1);
                                     }}
                                     className={`${isMobileLandscape ? 'text-[0.55vw] px-[0.5vw] py-[0.2vw] rounded-[0.2vw]' : isTablet ? 'text-[0.55vw] px-[0.6vw] py-[0.2vw] rounded-[0.3vw]' : 'text-[0.78vw] px-[0.8vw] py-[0.3vw] rounded-[0.35vw]'} font-bold transition-all active:scale-95`}
                                     style={{

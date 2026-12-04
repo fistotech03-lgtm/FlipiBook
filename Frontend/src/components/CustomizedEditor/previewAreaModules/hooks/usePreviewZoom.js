@@ -24,6 +24,11 @@ export const usePreviewZoom = ({
     });
   }, [activeDevice, zoom]);
 
+  const rawMaxZoom = settings?.viewing?.zoomSettings?.maximumZoom ?? settings?.toolbar?.maximumZoom ?? 2;
+  const maxZoom = Math.min(2, Math.max(1, Number(rawMaxZoom) || 2));
+  const maxZoomRef = useRef(maxZoom);
+  useEffect(() => { maxZoomRef.current = maxZoom; }, [maxZoom]);
+
   const manualZoomRef = useRef(manualZoom);
   useEffect(() => { manualZoomRef.current = manualZoom; }, [manualZoom]);
 
@@ -48,8 +53,8 @@ export const usePreviewZoom = ({
         e.preventDefault();
         setManualZoom(prev => {
           if (e.key === '0') return 1;
-          const newZoom = (e.key === '=' || e.key === '+') ? prev + 0.05 : prev - 0.05;
-          return Math.max(0.5, Math.min(newZoom, 4));
+          const newZoom = (e.key === '=' || e.key === '+') ? prev + 0.1 : prev - 0.1;
+          return Math.max(0.5, Math.min(newZoom, maxZoomRef.current));
         });
       }
     };
@@ -77,7 +82,7 @@ export const usePreviewZoom = ({
         e.preventDefault();
         const dist = getPinchDist(e.touches);
         const ratio = dist / pinchStartDist;
-        const newZoom = Math.max(0.5, Math.min(pinchStartZoom * ratio, 4));
+        const newZoom = Math.max(0.5, Math.min(pinchStartZoom * ratio, maxZoomRef.current));
         setManualZoom(newZoom);
       }
     };
@@ -177,11 +182,11 @@ export const usePreviewZoom = ({
       const scaleY = availablePageH / baseH;
       const scale = Math.min(scaleX, scaleY);
 
-      const physicalZoom = Number.isFinite(baseZoom) && baseZoom > 0 ? baseZoom : 1;
+      const physicalZoom = 1;
 
       if (Number.isFinite(scale) && scale > 0) {
-        const newW = Math.round(baseW * scale * physicalZoom);
-        const newH = Math.round(baseH * scale * physicalZoom);
+        const newW = Math.round(baseW * scale);
+        const newH = Math.round(baseH * scale);
         if (newW > 10 && newH > 10) {
           setWIDTH(prev => (Math.abs(prev - newW) >= 2 ? newW : prev));
           setHEIGHT(prev => (Math.abs(prev - newH) >= 2 ? newH : prev));
@@ -214,8 +219,8 @@ export const usePreviewZoom = ({
     };
   }, [activeDevice, isSidebarOpen, isFullscreen, zoom, manualZoom, interactionZoom, baseDimensions?.width, baseDimensions?.height, isTurnJs, isSinglePage, screenRef, containerRef]);
 
-  const handleZoomIn = useCallback(() => setManualZoom(prev => Math.min(prev + 0.05, 2)), [setManualZoom]);
-  const handleZoomOut = useCallback(() => setManualZoom(prev => Math.max(prev - 0.05, 0.5)), [setManualZoom]);
+  const handleZoomIn = useCallback(() => setManualZoom(prev => Math.min(Math.round((prev + 0.1) * 100) / 100, maxZoomRef.current)), [setManualZoom]);
+  const handleZoomOut = useCallback(() => setManualZoom(prev => Math.max(Math.round((prev - 0.1) * 100) / 100, 0.5)), [setManualZoom]);
 
   const handleFullScreen = useCallback(() => {
     if (!isFullscreen) {

@@ -160,8 +160,10 @@ export default function ActiveSpreadOverlay({
                     return;
                 }
                 const iframeRect = iframeEl.getBoundingClientRect();
-                const clientX = ev.clientX + iframeRect.left;
-                const clientY = ev.clientY + iframeRect.top;
+                const scaleX = iframeEl.offsetWidth ? iframeRect.width / iframeEl.offsetWidth : 1;
+                const scaleY = iframeEl.offsetHeight ? iframeRect.height / iframeEl.offsetHeight : 1;
+                const clientX = ev.clientX * scaleX + iframeRect.left;
+                const clientY = ev.clientY * scaleY + iframeRect.top;
                 const pageX = clientX + (window.pageXOffset || window.scrollX || 0);
                 const pageY = clientY + (window.pageYOffset || window.scrollY || 0);
 
@@ -219,6 +221,52 @@ export default function ActiveSpreadOverlay({
                     else if (ev.clientX < rect.width * 0.25) flipPrevRef.current?.();
                 }
             });
+
+            const emitDoubleTap = (localX, localY) => {
+                const iframeRect = iframeEl.getBoundingClientRect();
+                const scaleX = iframeEl.offsetWidth ? iframeRect.width / iframeEl.offsetWidth : 1;
+                const scaleY = iframeEl.offsetHeight ? iframeRect.height / iframeEl.offsetHeight : 1;
+                window.dispatchEvent(new CustomEvent('fbe-double-tap', {
+                    detail: {
+                        iframeEl,
+                        clientX: iframeRect.left + localX * scaleX,
+                        clientY: iframeRect.top + localY * scaleY
+                    }
+                }));
+            };
+
+            doc.addEventListener('dblclick', (ev) => {
+                if (ev.target && ev.target.closest && ev.target.closest(interactiveSelector)) return;
+                emitDoubleTap(ev.clientX, ev.clientY);
+            });
+
+            let iframeTouchStart = null;
+            let iframeLastTap = { time: 0, x: 0, y: 0 };
+            doc.addEventListener('touchstart', (ev) => {
+                if (ev.touches.length !== 1) { iframeTouchStart = null; return; }
+                iframeTouchStart = { x: ev.touches[0].clientX, y: ev.touches[0].clientY, moved: false };
+            }, { passive: true });
+            doc.addEventListener('touchmove', (ev) => {
+                if (!iframeTouchStart || ev.touches.length !== 1) return;
+                if (Math.hypot(ev.touches[0].clientX - iframeTouchStart.x, ev.touches[0].clientY - iframeTouchStart.y) > 8) {
+                    iframeTouchStart.moved = true;
+                }
+            }, { passive: true });
+            doc.addEventListener('touchend', (ev) => {
+                const start = iframeTouchStart;
+                iframeTouchStart = null;
+                if (!start || start.moved) return;
+                if (ev.target && ev.target.closest && ev.target.closest(interactiveSelector)) return;
+                const now = Date.now();
+                const dt = now - iframeLastTap.time;
+                const dist = Math.hypot(start.x - iframeLastTap.x, start.y - iframeLastTap.y);
+                if (dt > 0 && dt < 320 && dist < 40) {
+                    iframeLastTap = { time: 0, x: 0, y: 0 };
+                    emitDoubleTap(start.x, start.y);
+                } else {
+                    iframeLastTap = { time: now, x: start.x, y: start.y };
+                }
+            }, { passive: true });
         } catch (err) { }
     }, [bookEl]);
     const builderFn = buildPageDocRef?.current || defaultBuildPageDoc;

@@ -8,18 +8,19 @@ import BrandLogo from '../../common/BrandLogo';
 import PageThumbnail from '../../common/PageThumbnail';
 import useTabletThumbnailSize from './useTabletThumbnailSize';
 
-const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPageClick, settings, logoSettings, bookName = "Name of the Book", showSoundPopup, setShowSoundPopupMemo, showProfilePopup, setShowProfilePopupMemo, showGalleryPopup, setShowGalleryPopupMemo, handleDownload, handleFullScreen, currentBook, activeLayout, searchQuery, setSearchQuery, handleQuickSearch, isAutoFlipping, setIsPlaying, currentZoom = 1, setCurrentZoom, handleZoomIn, handleZoomOut, resetZoom: propResetZoom }) => {
+const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPageClick, settings, logoSettings, bookName = "Name of the Book", showSoundPopup, setShowSoundPopupMemo, showProfilePopup, setShowProfilePopupMemo, showGalleryPopup, setShowGalleryPopupMemo, handleDownload, handleFullScreen, currentBook, activeLayout, searchQuery, setSearchQuery, handleQuickSearch, isAutoFlipping, setIsPlaying, currentZoom = 1, setCurrentZoom, handleZoomIn, handleZoomOut, resetZoom: propResetZoom, maxZoom = 2 }) => {
   const { containerRef: tabletContainerRef, pageWidth, pageHeight, getSpreadMetrics } = useTabletThumbnailSize(children);
   const [localZoom, setLocalZoom] = useState(1);
   const activeZoom = currentZoom !== undefined ? currentZoom : localZoom;
+  const effectiveMaxZoom = Math.min(2, Math.max(1, Number(maxZoom ?? settings?.viewing?.zoomSettings?.maximumZoom ?? settings?.toolbar?.maximumZoom ?? 2) || 2));
 
   const zoomIn = () => {
     if (handleZoomIn) {
       handleZoomIn();
     } else if (setCurrentZoom) {
-      setCurrentZoom(prev => Math.min(prev + 0.1, 2));
+      setCurrentZoom(prev => Math.min(Math.round(((prev || 1) + 0.1) * 100) / 100, effectiveMaxZoom));
     } else {
-      setLocalZoom(prev => Math.min(prev + 0.1, 2));
+      setLocalZoom(prev => Math.min(Math.round((prev + 0.1) * 100) / 100, effectiveMaxZoom));
     }
   };
 
@@ -588,11 +589,10 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
         )}
 
         {/* The Book */}
-        <div className="absolute inset-0 w-full h-full flex items-center justify-center z-0">
+        <div className="absolute inset-0 w-full h-full flex items-center justify-center z-0 overflow-hidden">
            <div 
               style={{ 
                 translate: `${offset}px 0`, 
-                transform: `scale(${activeZoom})`,
                 transition: 'translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.3s ease-out' 
               }} 
               className="flex items-center justify-center w-full h-full"

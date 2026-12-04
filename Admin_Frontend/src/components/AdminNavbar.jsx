@@ -56,7 +56,7 @@ export default function AdminNavbar() {
         {/* Official FlipiBook Logo */}
         <div className="flex items-center gap-[0.7vw] flex-shrink-0">
           <NavLink to="/" aria-label="FlipiBook Admin Console" className="flex items-center">
-            <img src="/logo.svg" alt="Flipibook" className="h-[4.5vh] w-auto object-contain transition-transform duration-300" />
+            <img src="/Logo/logo.svg" alt="Flipibook" className="h-[4.5vh] w-auto object-contain transition-transform duration-300" />
           </NavLink>
           <span className="hidden sm:inline-block px-[0.5vw] py-[0.15vw] rounded-[0.35vw] bg-[#ec5137]/10 text-[#ec5137] border border-[#ec5137]/20 text-[0.62vw] font-medium uppercase tracking-wider">
             ADMIN

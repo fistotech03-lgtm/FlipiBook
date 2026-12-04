@@ -1,13 +1,54 @@
 const fs = require('fs');
 const path = require('path');
+const mongoose = require('mongoose');
 const { nanoid } = require('nanoid');
 const { handleChunkUpload, TEMP_UPLOADS_DIR, TEMP_CHUNKS_DIR, activeAssemblies } = require('../services/resumableUploadService');
 const queueManager = require('../services/queueService');
+const { getAuthUser } = require('../utils/userHelper');
 require('../services/documentExtractor'); // Register worker:start listener
 
 const storageRoot = process.env.STORAGE_PATH
   ? path.resolve(process.env.STORAGE_PATH)
   : path.resolve(__dirname, '../../../../storage');
+
+/**
+ * Resolves the authoritative owner folder ID (e.g. FLIPI0004) from authenticated
+ * JWT / Gateway headers / MongoDB before falling back to client-supplied userId.
+ */
+async function resolveAuthoritativeUserId(req, fallbackUserId, bookId = null) {
+  const { objectId, customUserId, emailId } = getAuthUser(req);
+
+  if (customUserId) return customUserId;
+
+  const gatewayUserId = String(req.headers['x-user-id'] || '').trim();
+  if (gatewayUserId && !/^[0-9a-fA-F]{24}$/.test(gatewayUserId)) {
+    return gatewayUserId;
+  }
+
+  const gatewayEmail = String(req.headers['x-user-email'] || emailId || '').trim().toLowerCase();
+  const gatewayObjectId =
+    objectId ||
+    (mongoose.Types.ObjectId.isValid(req.headers['x-user-object-id'])
+      ? new mongoose.Types.ObjectId(req.headers['x-user-object-id'])
+      : null);
+
+  if (mongoose.connection && mongoose.connection.db) {
+    try {
+      if (gatewayObjectId || gatewayEmail) {
+        const query = gatewayObjectId ? { _id: gatewayObjectId } : { emailId: gatewayEmail };
+        const userDoc = await mongoose.connection.db.collection('users').findOne(query, { projection: { userID: 1 } });
+        if (userDoc?.userID) return String(userDoc.userID).trim();
+      }
+      if (bookId) {
+        const bookDoc = await mongoose.connection.db.collection('flipbooks').findOne({ v_id: bookId }, { projection: { userID: 1 } });
+        if (bookDoc?.userID) return String(bookDoc.userID).trim();
+      }
+    } catch (_) {}
+  }
+
+  const cleanedFallback = fallbackUserId ? String(fallbackUserId).trim() : '';
+  return cleanedFallback || 'FLIPI0001';
+}
 
 /**
  * Direct High-Speed Upload for documents up to 80MB
@@ -22,13 +63,14 @@ exports.uploadDocument = async (req, res) => {
     }
 
     const {
-      userId = 'FLIPI0001',
+      userId: bodyUserId,
       bookId = nanoid(16),
       title,
       folderName,
       bookName,
       jobId: clientJobId
     } = req.body;
+    const userId = await resolveAuthoritativeUserId(req, bodyUserId, bookId);
 
     const originalName = file.originalname || 'document.pdf';
     // file.path is already written directly to disk by multer diskStorage (0MB RAM heap allocation)
@@ -85,13 +127,14 @@ exports.uploadChunk = async (req, res) => {
       totalChunks,
       chunkSize,
       fileName,
-      userId = 'FLIPI0001',
+      userId: bodyUserId,
       bookId = nanoid(16),
       title,
       folderName,
       bookName,
       jobId: clientJobId
     } = req.body;
+    const userId = await resolveAuthoritativeUserId(req, bodyUserId, bookId);
 
     const parsedIndex = parseInt(chunkIndex, 10) || 0;
     const parsedTotal = parseInt(totalChunks, 10) || 1;
@@ -163,8 +206,8 @@ exports.uploadChunkBinary = async (req, res) => {
     const totalChunks = parseInt(req.headers['x-total-chunks'], 10) || 1;
     const chunkSize = parseInt(req.headers['x-chunk-size'], 10) || (2 * 1024 * 1024);
     const fileName = decodeURIComponent(req.headers['x-file-name'] || 'document.pdf');
-    const userId = req.headers['x-user-id'] || 'FLIPI0001';
     const bookId = req.headers['x-book-id'] || nanoid(16);
+    const userId = await resolveAuthoritativeUserId(req, req.headers['x-user-id'], bookId);
     const title = decodeURIComponent(req.headers['x-title'] || fileName);
     const folderName = req.headers['x-folder-name'] ? decodeURIComponent(req.headers['x-folder-name']) : 'default';
     const bookName = req.headers['x-book-name'] ? decodeURIComponent(req.headers['x-book-name']) : (title || fileName);
@@ -481,7 +524,7 @@ exports.uploadPageImage = async (req, res) => {
       return res.status(400).json({ success: false, message: 'No image file provided' });
     }
     const {
-      userId = 'FLIPI0001',
+      userId: bodyUserId,
       bookId,
       pageNumber,
       width,
@@ -494,6 +537,8 @@ exports.uploadPageImage = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Missing bookId or pageNumber' });
     }
 
+    const userId = await resolveAuthoritativeUserId(req, bodyUserId, bookId);
+
     const { webpPagesDir, baseUrl } = await resolveBookStoragePath({
       userId,
       bookId,
@@ -505,7 +550,16 @@ exports.uploadPageImage = async (req, res) => {
 
     const targetFile = path.join(webpPagesDir, `${pageNumber}.webp`);
     if (file.path) {
-      await fs.promises.rename(file.path, targetFile);
+      try {
+        await fs.promises.rename(file.path, targetFile);
+      } catch (renameErr) {
+        if (renameErr.code === 'EXDEV') {
+          await fs.promises.copyFile(file.path, targetFile);
+          await fs.promises.unlink(file.path).catch(() => {});
+        } else {
+          throw renameErr;
+        }
+      }
     } else if (file.buffer) {
       await fs.promises.writeFile(targetFile, file.buffer);
     }
@@ -513,6 +567,7 @@ exports.uploadPageImage = async (req, res) => {
     const webpUrl = `${baseUrl}${pageNumber}.webp`;
     return res.status(200).json({
       success: true,
+      userId,
       url: webpUrl,
       imageUrl: webpUrl,
       pageNumber: Number(pageNumber),
@@ -532,7 +587,7 @@ exports.uploadPageImage = async (req, res) => {
 exports.finalizeEdgeBook = async (req, res) => {
   try {
     const {
-      userId = 'FLIPI0001',
+      userId: bodyUserId,
       bookId,
       totalPages,
       width = 210,
@@ -545,6 +600,8 @@ exports.finalizeEdgeBook = async (req, res) => {
     if (!bookId || !totalPages) {
       return res.status(400).json({ success: false, message: 'Missing bookId or totalPages' });
     }
+
+    const userId = await resolveAuthoritativeUserId(req, bodyUserId, bookId);
 
     const { folderName: resFolder, bookName: resBook, bookDir, webpPagesDir, baseUrl } = await resolveBookStoragePath({
       userId,

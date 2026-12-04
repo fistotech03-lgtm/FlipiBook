@@ -248,8 +248,8 @@ const isPublicApiRequest = (req) => {
   if (method === 'GET' && /^\/api\/users?\/(by-id|by-email|search)(\/|$)/i.test(rawPath)) return true;
   if (method === 'GET' && /^\/api\/forum(\/|$)/i.test(rawPath)) return true;
 
-  // Map tiles & public Pixabay helper
-  if (method === 'GET' && /^\/api\/page-editor\/(map-geocode|map-tile|pixabay)(\/|$)/i.test(rawPath)) return true;
+  // Map tiles, public Pixabay helper & AI image readiness status
+  if (method === 'GET' && /^\/api\/page-editor\/(map-geocode|map-tile|pixabay|ai-image\/status)(\/|$)/i.test(rawPath)) return true;
 
   return false;
 };

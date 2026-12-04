@@ -555,7 +555,8 @@ app.use('/api/shelf', createProxyMiddleware({
 app.use('/api/page-editor', createServiceProxy({
   target: `${PAGE_EDITOR_SERVICE_URL}/api/page-editor`,
   serviceName: 'page-editor-service',
-  unavailableMessage: 'Page Editor Service unavailable. Please ensure page editor service is running.'
+  unavailableMessage: 'Page Editor Service unavailable. Please ensure page editor service is running.',
+  timeout: 600000
 }));
 
 // PDF Editor Service (port 5004) - direct PDF conversion endpoints

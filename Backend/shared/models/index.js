@@ -1,6 +1,7 @@
 module.exports = {
   User: require('./User'),
   Flipbook: require('./Flipbook'),
+  AiImageHistory: require('./AiImageHistory'),
   UserGallery: require('./UserGallery'),
   Profile: require('./Profile'),
   ShelfCustomizations: require('./ShelfCustomizations'),

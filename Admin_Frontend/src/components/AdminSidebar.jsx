@@ -1,13 +1,10 @@
 import React, { useState } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { useAdmin } from '../context/AdminContext';
-import AlertModal from './AlertModal';
 
 export default function AdminSidebar() {
   const location = useLocation();
-  const navigate = useNavigate();
-  const { adminUser, logout } = useAdmin();
-  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const { adminUser } = useAdmin();
   const [managementOpen, setManagementOpen] = useState(
     location.pathname.startsWith('/management')
   );
@@ -275,38 +272,6 @@ export default function AdminSidebar() {
           )}
         </nav>
       </div>
-
-      {/* Logout Action at Bottom */}
-      <div className="pt-[1vw] border-t border-[#212a3b]">
-        <button
-          type="button"
-          onClick={() => setShowLogoutConfirm(true)}
-          className="w-full flex items-center gap-[0.75vw] px-[0.85vw] py-[0.55vw] rounded-[0.5vw] text-[0.875vw] font-normal text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-all cursor-pointer"
-        >
-          <svg className="w-[1.15vw] h-[1.15vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-            <polyline points="16 17 21 12 16 7"></polyline>
-            <line x1="21" y1="12" x2="9" y2="12"></line>
-          </svg>
-          <span>Sign Out</span>
-        </button>
-      </div>
-
-      <AlertModal
-        isOpen={showLogoutConfirm}
-        onClose={() => setShowLogoutConfirm(false)}
-        onConfirm={() => {
-          setShowLogoutConfirm(false);
-          logout();
-          navigate('/login');
-        }}
-        type="danger"
-        title="Sign Out"
-        message="Are you sure you want to log out of the Admin console?"
-        showCancel
-        confirmText="Sign Out"
-        cancelText="Cancel"
-      />
     </aside>
   );
 }

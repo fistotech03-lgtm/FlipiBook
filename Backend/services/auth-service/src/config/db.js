@@ -1,4 +1,3 @@
-const dns = require('dns');
 const path = require('path');
 const mongoose = require('mongoose');
 global.mongoose = mongoose;
@@ -6,11 +5,6 @@ global.mongoose = mongoose;
 let rootMongoose = null;
 try {
   rootMongoose = require(path.resolve(__dirname, '../../../../node_modules/mongoose'));
-} catch (_) {}
-
-// Configure reliable DNS servers for Atlas SRV resolution
-try {
-  dns.setServers(['8.8.8.8', '8.8.4.4', '1.1.1.1']);
 } catch (_) {}
 
 let isConnecting = false;

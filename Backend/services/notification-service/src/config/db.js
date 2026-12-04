@@ -1,10 +1,5 @@
-const dns = require('dns');
 const mongoose = require('mongoose');
 global.mongoose = mongoose;
-
-try {
-  dns.setServers(['8.8.8.8', '8.8.4.4', '1.1.1.1']);
-} catch (_) {}
 
 let isConnecting = false;
 

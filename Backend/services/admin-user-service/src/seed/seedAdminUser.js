@@ -4,15 +4,9 @@ require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
 require('dotenv').config({ path: path.resolve(__dirname, '../../../../.env') });
 require('dotenv').config({ path: path.resolve(process.cwd(), '.env') });
 
-const dns = require('dns');
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const AdminUser = require('../models/AdminUser');
-
-// Configure reliable public DNS servers for Atlas SRV resolution
-try {
-  dns.setServers(['8.8.8.8', '8.8.4.4', '1.1.1.1']);
-} catch (_) {}
 
 const SUPER_ADMIN_CONFIG = {
   userId: process.env.SUPER_ADMIN_USER_ID || 'FLIP_ADMIN01',

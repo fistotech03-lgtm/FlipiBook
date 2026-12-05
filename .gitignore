@@ -32,6 +32,7 @@ __pycache__/
 storage/
 */storage/
 !Frontend/src/utils/storage/
+!Admin_Frontend/src/editor/utils/storage/
 uploads/
 */uploads/
 temp_uploads/

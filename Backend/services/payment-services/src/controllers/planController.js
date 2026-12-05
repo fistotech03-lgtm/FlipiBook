@@ -46,6 +46,38 @@ const buildComparisonFromDb = (sectionsSchema, plans) => {
         if (row.key === 'numDevices' && plan?.limits?.maxDevices !== undefined) {
           return String(plan.limits.maxDevices);
         }
+        if (row.key === 'num3dModelUploads' && plan?.limits?.max3dModels) {
+          return plan.limits.max3dModels;
+        }
+        if (row.key === 'availableTemplates' && plan?.limits?.maxTemplates) {
+          return plan.limits.maxTemplates;
+        }
+        if (row.key === 'highQualityPdfExport' && plan?.limits?.pdfExportQuality !== undefined) {
+          const q = String(plan.limits.pdfExportQuality || '').trim();
+          return !q || q.toLowerCase() === 'none' ? { type: 'dash' } : q;
+        }
+        const featureRowMap = {
+          batchFlipbookCreation: 'batchConvert',
+          autoLinkDetection: 'autoLinkDetection',
+          urlMediaEmbed: 'urlMediaEmbed',
+          customLogo: 'customBranding',
+          removeLayoutWatermark: 'removeWatermark',
+          leadsfromcustomer: 'leadForm',
+          leadCaptureForms: 'leadForm',
+          totalViews: 'analytics',
+          avgTimePerPage: 'analytics',
+          priorityTicketSupport: 'prioritySupport',
+          privateEmailSharing: 'privateEmailSharing',
+          qrArAccess: 'arPlacement',
+          rotationZoomAr: 'arRotationZoom',
+          interactiveArHotspots: 'arHotspots',
+          arOcclusion: 'arOcclusion',
+          selectedTextTranslation: 'languageOptions'
+        };
+        const mappedFeat = featureRowMap[row.key];
+        if (mappedFeat && plan?.features && typeof plan.features[mappedFeat] === 'boolean') {
+          return plan.features[mappedFeat] ? { type: 'check' } : { type: 'dash' };
+        }
         const val = plan?.comparisonValues?.[row.key];
         return val !== undefined ? val : { type: 'dash' };
       })
@@ -268,15 +300,33 @@ const formatBytesLabel = (bytes, isUnlimited = false) => {
 exports.getAdminPlans = async (req, res) => {
   try {
     let plans = await Plan.find({}).sort({ sortOrder: 1, tier: 1 }).lean();
-    if (plans.length === 0) {
+    let configDoc = mongoose.connection?.db
+      ? await mongoose.connection.db.collection(PLAN_CONFIG_COLLECTION).findOne({ key: COMPARISON_CONFIG_KEY })
+      : null;
+
+    if (plans.length === 0 || !configDoc?.sections?.length) {
       await syncDefaultPlans(true);
       plans = await Plan.find({}).sort({ sortOrder: 1, tier: 1 }).lean();
+      configDoc = mongoose.connection?.db
+        ? await mongoose.connection.db.collection(PLAN_CONFIG_COLLECTION).findOne({ key: COMPARISON_CONFIG_KEY })
+        : null;
     }
+
+    const rawSections = configDoc?.sections?.length ? configDoc.sections : COMPARISON_SECTIONS_SCHEMA;
+    const comparisonSections = rawSections.map((section) => ({
+      title: section.title,
+      rows: (section.rows || []).map((row) => ({
+        key: row.key,
+        label: row.label
+      }))
+    }));
+
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.status(200).json({
       success: true,
       count: plans.length,
-      plans
+      plans,
+      comparisonSections
     });
   } catch (error) {
     console.error('[Plan Controller] Error fetching admin plans:', error);
@@ -356,7 +406,36 @@ exports.updatePlanAdmin = async (req, res) => {
           plan.limits.maxDevices = Math.max(1, Math.round(maxDev));
         }
       }
+      ['maxTemplates', 'max3dModels', 'maxQrCodes', 'pdfExportQuality'].forEach((k) => {
+        if (body.limits[k] !== undefined) {
+          plan.limits[k] = String(body.limits[k]).trim();
+        }
+      });
       plan.markModified('limits');
+    }
+
+    // 2.5 Update Card Display & Highlights
+    ['name', 'subtitleName', 'description', 'buttonText', 'highlightsTitle'].forEach((field) => {
+      if (body[field] !== undefined && typeof body[field] === 'string') {
+        const val = body[field].trim();
+        if (field === 'name' && !val) return;
+        plan[field] = val;
+      }
+    });
+    if (Array.isArray(body.highlights)) {
+      plan.highlights = body.highlights.map((h) => String(h || '').trim()).filter(Boolean);
+      plan.markModified('highlights');
+    }
+
+    // 2.6 Update Feature Access Booleans
+    if (body.features && typeof body.features === 'object') {
+      plan.features = plan.features || {};
+      Object.entries(body.features).forEach(([key, val]) => {
+        if (typeof val === 'boolean') {
+          plan.features[key] = val;
+        }
+      });
+      plan.markModified('features');
     }
 
     // 3. Update Pricing (free plan always stays 0)
@@ -398,14 +477,53 @@ exports.updatePlanAdmin = async (req, res) => {
       plan.isPopular = body.isPopular;
     }
 
-    // Keep Pricing comparisonValues synced with updated storage & limits
+    // Merge admin comparisonValues edits (if any), then keep General & Storage rows synced
+    const sanitizedComparison = {};
+    if (body.comparisonValues && typeof body.comparisonValues === 'object') {
+      Object.entries(body.comparisonValues).forEach(([rowKey, val]) => {
+        if (val && typeof val === 'object' && (val.type === 'check' || val.type === 'dash')) {
+          sanitizedComparison[rowKey] = { type: val.type };
+        } else if (val !== undefined && val !== null) {
+          sanitizedComparison[rowKey] = String(val).trim() || { type: 'dash' };
+        }
+      });
+    }
+
+    const f = plan.features || {};
+    const boolCell = (flag) => (flag ? { type: 'check' } : { type: 'dash' });
+    const pdfQ = String(plan.limits?.pdfExportQuality || '').trim();
+
     plan.comparisonValues = {
       ...(plan.comparisonValues || {}),
+      ...sanitizedComparison,
       bookAssets: plan.storage?.formattedStorage || formatBytesLabel(plan.storage?.maxStorage, plan.storage?.isUnlimited),
       MediaGallery: plan.limits?.formattedMediaStorage || formatBytesLabel(plan.limits?.maxMediaStorage, false),
       numFlipbooks: plan.limits?.maxFlipbooksLabel || String(plan.limits?.maxFlipbooks ?? 1),
       maxPagesPerBook: formatMaxPagesLabel(plan.limits?.maxPagesPerBook || '12'),
-      numDevices: String(plan.limits?.maxDevices ?? 1)
+      numDevices: String(plan.limits?.maxDevices ?? 1),
+      ...(plan.limits?.max3dModels ? { num3dModelUploads: plan.limits.max3dModels } : {}),
+      ...(plan.limits?.maxTemplates ? { availableTemplates: plan.limits.maxTemplates } : {}),
+      ...(plan.limits?.pdfExportQuality !== undefined
+        ? { highQualityPdfExport: !pdfQ || pdfQ.toLowerCase() === 'none' ? { type: 'dash' } : pdfQ }
+        : {}),
+      ...(typeof f.batchConvert === 'boolean' ? { batchFlipbookCreation: boolCell(f.batchConvert) } : {}),
+      ...(typeof f.autoLinkDetection === 'boolean' ? { autoLinkDetection: boolCell(f.autoLinkDetection) } : {}),
+      ...(typeof f.urlMediaEmbed === 'boolean' ? { urlMediaEmbed: boolCell(f.urlMediaEmbed) } : {}),
+      ...(typeof f.customBranding === 'boolean' ? { customLogo: boolCell(f.customBranding) } : {}),
+      ...(typeof f.removeWatermark === 'boolean' ? { removeLayoutWatermark: boolCell(f.removeWatermark) } : {}),
+      ...(typeof f.leadForm === 'boolean'
+        ? { leadsfromcustomer: boolCell(f.leadForm), leadCaptureForms: boolCell(f.leadForm) }
+        : {}),
+      ...(typeof f.analytics === 'boolean'
+        ? { totalViews: boolCell(f.analytics), avgTimePerPage: boolCell(f.analytics) }
+        : {}),
+      ...(typeof f.prioritySupport === 'boolean' ? { priorityTicketSupport: boolCell(f.prioritySupport) } : {}),
+      ...(typeof f.privateEmailSharing === 'boolean' ? { privateEmailSharing: boolCell(f.privateEmailSharing) } : {}),
+      ...(typeof f.arPlacement === 'boolean' ? { qrArAccess: boolCell(f.arPlacement) } : {}),
+      ...(typeof f.arRotationZoom === 'boolean' ? { rotationZoomAr: boolCell(f.arRotationZoom) } : {}),
+      ...(typeof f.arHotspots === 'boolean' ? { interactiveArHotspots: boolCell(f.arHotspots) } : {}),
+      ...(typeof f.arOcclusion === 'boolean' ? { arOcclusion: boolCell(f.arOcclusion) } : {}),
+      ...(typeof f.languageOptions === 'boolean' ? { selectedTextTranslation: boolCell(f.languageOptions) } : {})
     };
     plan.markModified('comparisonValues');
 

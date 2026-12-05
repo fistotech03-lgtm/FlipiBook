@@ -107,7 +107,7 @@ const revokeSessionsEverywhere = async (sessionIds = []) => {
  */
 const enforceDeviceLimitForLogin = async ({ req, res, user, clientDeviceId }) => {
   const { maxDevices, planName } = await resolveUserMaxDevices(user);
-  const { replaceSessionId, logoutAllOtp } = req.body || {};
+  const { replaceSessionId, logoutAllOtp, deviceOtp } = req.body || {};
 
   const activeLogs = await LoginLog.find({
     $or: [
@@ -136,9 +136,18 @@ const enforceDeviceLimitForLogin = async ({ req, res, user, clientDeviceId }) =>
     return { allowed: true };
   }
 
-  // Option 1: Logout ALL other devices (requires Email OTP)
-  if (logoutAllOtp !== undefined && logoutAllOtp !== null && String(logoutAllOtp).trim() !== "") {
-    const submittedOtp = String(logoutAllOtp).trim();
+  // Require & verify Email OTP for either signing out a single device or logging out all devices
+  const submittedOtp = String(logoutAllOtp || deviceOtp || "").trim();
+  if (submittedOtp !== "" || replaceSessionId) {
+    if (!submittedOtp) {
+      res.status(400).json({
+        success: false,
+        code: "DEVICE_OTP_REQUIRED",
+        message: "Email OTP verification is required to sign out an active device."
+      });
+      return { allowed: false };
+    }
+
     const db = mongoose.connection?.db;
     const freshUser = db
       ? await db.collection("users").findOne({ _id: user._id })
@@ -163,23 +172,23 @@ const enforceDeviceLimitForLogin = async ({ req, res, user, clientDeviceId }) =>
       ).catch(() => {});
     }
 
-    await revokeSessionsEverywhere(activeLogs.map((l) => l.sessionId));
-    return { allowed: true };
-  }
+    if (replaceSessionId) {
+      const targetLog = activeLogs.find((l) => String(l.sessionId) === String(replaceSessionId));
+      if (targetLog) {
+        const sameDeviceSessionIds = activeLogs
+          .filter((l) => (l.deviceId && targetLog.deviceId ? l.deviceId === targetLog.deviceId : l.sessionId === targetLog.sessionId))
+          .map((l) => l.sessionId);
 
-  // Option 2: Replace a single selected device session
-  if (replaceSessionId) {
-    const targetLog = activeLogs.find((l) => String(l.sessionId) === String(replaceSessionId));
-    if (targetLog) {
-      const sameDeviceSessionIds = activeLogs
-        .filter((l) => (l.deviceId && targetLog.deviceId ? l.deviceId === targetLog.deviceId : l.sessionId === targetLog.sessionId))
-        .map((l) => l.sessionId);
-
-      await revokeSessionsEverywhere(sameDeviceSessionIds);
-      const remaining = otherDevices.filter((d) => String(d.sessionId) !== String(replaceSessionId) && d.deviceId !== targetLog.deviceId);
-      if (remaining.length < maxDevices) {
-        return { allowed: true };
+        await revokeSessionsEverywhere(sameDeviceSessionIds);
+        const remaining = otherDevices.filter((d) => String(d.sessionId) !== String(replaceSessionId) && d.deviceId !== targetLog.deviceId);
+        if (remaining.length < maxDevices) {
+          return { allowed: true };
+        }
+        otherDevices.splice(0, otherDevices.length, ...remaining);
       }
+    } else {
+      await revokeSessionsEverywhere(activeLogs.map((l) => l.sessionId));
+      return { allowed: true };
     }
   }
 

@@ -308,8 +308,8 @@ const BookZoomContainer = ({
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       style={{
-        width: '100%',
-        height: '100%',
+        width: singlePage ? width : width * 2,
+        height: height,
         transform:
           safeZoom !== 1 || activePan.x !== 0 || activePan.y !== 0
             ? `translate3d(${activePan.x}px, ${activePan.y}px, 0) scale(${safeZoom})`

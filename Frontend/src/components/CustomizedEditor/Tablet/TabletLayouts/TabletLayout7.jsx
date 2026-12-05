@@ -6,7 +6,7 @@ import TabletGalleryPopup from './TabletGalleryPopup';
 import { AnimatePresence, motion } from 'framer-motion';
 import BrandLogo from '../../common/BrandLogo';
 import PageThumbnail from '../../common/PageThumbnail';
-import useTabletThumbnailSize from './useTabletThumbnailSize';
+import useTabletThumbnailSize, { isPdfBook } from './useTabletThumbnailSize';
 
 const getLayoutColor = (id, defaultColor) => `var(--${id}, ${defaultColor})`;
 
@@ -54,6 +54,7 @@ const TabletLayout7 = ({
     handleQuickSearch
 }) => {
     const { containerRef: tabletContainerRef, pageWidth, pageHeight, isLandscapeBook, getSpreadMetrics } = useTabletThumbnailSize(children);
+    const isPdfProject = isPdfBook({ currentBook, settings, pages });
     const textFont = settings?.navigation?.addTextToIconsSettings?.font || settings?.addTextToIconsSettings?.font || settings?.toolbar?.textProperties?.font || 'Arial';
     const [isShareOpen, setIsShareOpen] = useState(false);
     const [showTOC, setShowTOC] = useState(false);
@@ -143,7 +144,7 @@ const TabletLayout7 = ({
                 {/* Left Controls (Search & Zoom) */}
                 <div className="pointer-events-auto flex items-center gap-[1cqw]">
                     {/* Search Bar */}
-                    {(settings?.interaction?.search ?? true) && (
+                    {(settings?.interaction?.search ?? true) && !isPdfProject && (
                         <div className="flex items-center bg-white rounded-full px-[1cqw] py-[0.5cqw] w-[18cqw] shadow-sm">
                             <Icon icon="lucide:search" className="text-[#8986B3] w-[1.4cqw] h-[1.4cqw]" />
                             <input
@@ -203,7 +204,7 @@ const TabletLayout7 = ({
             </div>
 
             {/* Middle Content Area */}
-            <div className="flex-1 min-h-0 w-full relative flex items-center justify-center overflow-hidden">
+            <div className="flex-1 min-h-0 w-full relative flex items-center justify-center overflow-hidden pt-[3.5cqw]">
                 {/* Left Chevron */}
                 {(settings?.navigation?.nextPrevButtons ?? true) && (
                     <button

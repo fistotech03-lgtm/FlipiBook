@@ -6,7 +6,7 @@ import TabletProfilePopup from './TabletProfilePopup';
 import ShareModal from '../../../ShareModal';
 import BrandLogo from '../../common/BrandLogo';
 import PageThumbnail from '../../common/PageThumbnail';
-import useTabletThumbnailSize from './useTabletThumbnailSize';
+import useTabletThumbnailSize, { isPdfBook } from './useTabletThumbnailSize';
 
 const hexToRgb = (hex) => {
     if (!hex || typeof hex !== 'string' || !hex.startsWith('#')) return '255, 255, 255';
@@ -90,6 +90,7 @@ const TabletLayout5 = ({
 }) => {
     const textFont = settings?.navigation?.addTextToIconsSettings?.font || settings?.addTextToIconsSettings?.font || settings?.toolbar?.textProperties?.font || 'Arial';
     const { containerRef: tabletContainerRef, pageWidth, pageHeight, getSpreadMetrics } = useTabletThumbnailSize(children);
+    const isPdfProject = isPdfBook({ currentBook, settings, pages });
     const [localSearchQuery, setLocalSearchQuery] = useState(searchQuery || '');
     const [isShareOpen, setIsShareOpen] = useState(false);
     const [recommendations, setRecommendations] = useState([]);
@@ -198,7 +199,7 @@ const TabletLayout5 = ({
 
                 {/* Search Pill */}
                 <div className="w-[25cqw] pointer-events-auto">
-                    {(settings?.interaction?.search ?? true) && (
+                    {(settings?.interaction?.search ?? true) && !isPdfProject && (
                         <div
                             className="flex items-center px-[1.5cqw] py-[1cqh] rounded-[1cqw] shadow-md transition-all relative"
                             style={{ backgroundColor: currentPage === 0 ? '#FFFFFF' : getLayoutColorRgba('search-bg-v2', '221, 224, 244', '1') }}
@@ -323,7 +324,7 @@ const TabletLayout5 = ({
             </div>
 
             {/* Main Content Area */}
-            <div className="flex-1 flex items-center justify-center relative p-[4cqw] pt-[8cqh] pb-[10cqh] overflow-hidden">
+            <div className="flex-1 min-h-0 flex items-center justify-center relative p-[4cqw] pt-[8cqh] pb-[10cqh] overflow-hidden">
 
                 {/* Popups */}
                 {showTOC && (
@@ -360,8 +361,8 @@ const TabletLayout5 = ({
 
                 {/* The Actual Book Content */}
                 <div 
-                    className="w-full h-full flex items-center justify-center z-0 relative"
-                    style={{ translate: `${offset}px 0`, transition: 'translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.5s ease-out' }}
+                    className="flex items-center justify-center shrink-0 z-0 relative"
+                    style={{ translate: `${offset}px 0`, transition: 'translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.5s ease-out', transformOrigin: 'center center' }}
                 >
                     {children}
                 </div>

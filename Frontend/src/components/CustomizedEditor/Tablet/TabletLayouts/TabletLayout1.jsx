@@ -4,10 +4,11 @@ import TabletTableOfContentsPopup from './TabletTableOfContentsPopup';
 import ShareModal from '../../../ShareModal';
 import BrandLogo from '../../common/BrandLogo';
 import PageThumbnail from '../../common/PageThumbnail';
-import useTabletThumbnailSize from './useTabletThumbnailSize';
+import useTabletThumbnailSize, { isPdfBook } from './useTabletThumbnailSize';
 
 const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, settings, logoSettings, showTOC, setShowTOCMemo, showThumbnailBar, setShowThumbnailBarMemo, onPageClick, showSoundPopup, setShowSoundPopupMemo, showProfilePopup, setShowProfilePopupMemo, showGalleryPopup, setShowGalleryPopupMemo, currentBook, activeLayout, handleFullScreen, currentZoom = 1, setCurrentZoom, handleZoomIn, handleZoomOut, resetZoom, maxZoom = 2, handleDownload, searchQuery, setSearchQuery, handleQuickSearch, bookName, isAutoFlipping, setIsPlaying, layoutColors: propLayoutColors }) => {
     const { containerRef: tabletContainerRef, pageWidth, pageHeight, getSpreadMetrics } = useTabletThumbnailSize(children);
+    const isPdfProject = isPdfBook({ currentBook, settings, pages });
     const scrollRef = useRef(null);
     const sliderRef = useRef(null);
     const effectiveMaxZoom = Math.min(2, Math.max(1, Number(maxZoom ?? settings?.viewing?.zoomSettings?.maximumZoom ?? settings?.toolbar?.maximumZoom ?? 2) || 2));
@@ -341,7 +342,7 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
             {/* Top Bar */}
             <div className="w-full h-[8%] flex items-center justify-between px-[2cqw] flex-shrink-0 z-10 shadow-md" style={{ backgroundColor: getLayoutColorRgba('toolbar-bg', '87, 92, 156', 1), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>
                 {/* Search Bar */}
-                {(settings?.interaction?.search ?? true) ? (
+                {(settings?.interaction?.search ?? true) && !isPdfProject ? (
                     <div className="relative z-50 w-[25cqw] h-full flex items-center">
                         <div className="relative w-full h-[60%] rounded-full flex items-center px-[1cqw] border" style={{ backgroundColor: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.08), borderColor: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.4) }}>
                             <Icon icon="lucide:search" className="opacity-70 w-[1.8cqw] h-[1.8cqw]" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }} />

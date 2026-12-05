@@ -11,6 +11,7 @@ import Export from '../../popups/Export';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
 import BrandLogo from '../../common/BrandLogo';
+import { isPdfBook } from '../../Tablet/TabletLayouts/useTabletThumbnailSize';
 
 const getLayoutColor = (id, defaultColor) => {
     return `var(--${id}, ${defaultColor})`;
@@ -267,7 +268,8 @@ const MobileLayout8 = (props) => {
     const showFirstLast = settings?.navigation?.startEndNav !== false && settings?.navigation?.firstLastButtons !== false && settings?.navigation?.firstLastPageButtons !== false;
     const showNextPrev = settings?.navigation?.nextPrevButtons !== false;
     const showPageQuickAccess = settings?.navigation?.pageQuickAccess !== false;
-    const showSearch = settings?.interaction?.search !== false;
+    const isPdfProject = isPdfBook({ currentBook: props.currentBook, settings, pages });
+    const showSearch = settings?.interaction?.search !== false && !isPdfProject;
     const showFullscreen = settings?.viewing?.fullScreen !== false;
 
     const visibleToolbarButtons = useMemo(() => {
@@ -487,6 +489,7 @@ const MobileLayout8 = (props) => {
                 
                 {/* Floating Header */}
                 <header className="absolute top-2 left-14 right-14 z-50 h-8 flex items-center justify-between shadow-lg rounded-full px-4 pointer-events-auto border border-white/20 backdrop-blur-md" style={{ backgroundColor: getLayoutColorRgba('toolbar-bg', '85, 85, 85', 0.9) }}>
+                    {showSearch ? (
                     <div className={`flex-1 max-w-[150px] relative ${showSuggestions && recommendations.length > 0 ? 'z-20' : ''}`}>
                         <div className="bg-white/10 rounded-full px-2 py-1 flex items-center gap-1 backdrop-blur-sm border border-white/10">
                             <Icon icon="lucide:search" className="text-white/60 w-3 h-3" />
@@ -563,6 +566,7 @@ const MobileLayout8 = (props) => {
                             )}
                         </AnimatePresence>
                     </div>
+                    ) : <div className="flex-1" />}
                     <div className="absolute left-1/2 -translate-x-1/2 text-center pointer-events-none w-full max-w-[30%]">
                         <span className="text-white text-[10px] font-bold opacity-90 truncate block">{/* {bookName} */}</span>
                     </div>
@@ -845,7 +849,7 @@ const MobileLayout8 = (props) => {
             {/* Main Area: Flipbook */}
             <div className="flex-1 relative overflow-hidden flex flex-col items-center justify-center px-4">
                 <div className="relative">
-                    <div className="transition-transform duration-300" style={{ transformOrigin: 'center center' }}>
+                    <div className="transition-transform duration-300" style={{ transform: 'scale(1.2)', transformOrigin: 'center center' }}>
                         {children}
                     </div>
                 </div>

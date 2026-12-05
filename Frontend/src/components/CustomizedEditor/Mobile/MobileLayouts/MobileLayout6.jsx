@@ -10,6 +10,8 @@ import Sound from '../../popups/Sound';
 import Export from '../../popups/Export';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
+import BrandLogo from '../../common/BrandLogo';
+import { isPdfBook } from '../../Tablet/TabletLayouts/useTabletThumbnailSize';
 
 const PageThumbnail = React.memo(({ html, index, scale = 0.15 }) => {
     const cleanHtml = (html || '')
@@ -163,7 +165,8 @@ const MobileLayout6 = (props) => {
     const showFirstLast = settings?.navigation?.startEndNav !== false && settings?.navigation?.firstLastButtons !== false && settings?.navigation?.firstLastPageButtons !== false;
     const showNextPrev = settings?.navigation?.nextPrevButtons !== false;
     const showPageQuickAccess = settings?.navigation?.pageQuickAccess !== false;
-    const showSearch = settings?.interaction?.search !== false;
+    const isPdfProject = isPdfBook({ currentBook: props.currentBook, settings, pages });
+    const showSearch = settings?.interaction?.search !== false && !isPdfProject;
     const showFullscreen = settings?.viewing?.fullScreen !== false;
     const showAutoFlip = settings?.media?.autoFlip !== false;
     const showSound = settings?.media?.backgroundAudio !== false && settings?.media?.audio !== false;
@@ -286,14 +289,12 @@ const MobileLayout6 = (props) => {
                 <div className="flex items-center justify-between px-1 mt-1">
                     <span className="text-[13px] font-medium opacity-90 truncate flex-1 pointer-events-auto" style={{ color: getLayoutColor('toolbar-text', '#333333') }}>{/* {bookName} */}</span>
                     <div className="flex items-center pointer-events-auto">
-                        {settings?.brandingProfile?.logo && logoSettings?.src && (
-                            <img
-                                src={logoSettings.src}
-                                alt="Logo"
-                                className="h-4.5 w-auto transition-all mix-blend-screen"
-                                style={{ opacity: (logoSettings.opacity ?? 100) / 100 }}
-                            />
-                        )}
+                        <BrandLogo
+                            logoSettings={logoSettings}
+                            settings={settings}
+                            isTablet={true}
+                            theme="gray"
+                        />
                     </div>
                 </div>
 
@@ -495,8 +496,8 @@ const MobileLayout6 = (props) => {
 
                     {/* Flipbook Canvas */}
                     <div className="flex-1 flex items-center justify-center relative overflow-hidden bg-transparent pt-10 pb-20">
-                        <div className="relative shadow-2xl">
-                            <div className="transition-transform duration-300" style={{ transformOrigin: 'center center' }}>
+                        <div className="relative">
+                            <div className="transition-transform duration-300 shadow-2xl" style={{ transform: 'scale(1.2)', transformOrigin: 'center center' }}>
                                 {children}
                             </div>
                         </div>

@@ -10,6 +10,7 @@ import Export from '../../popups/Export';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
 import BrandLogo from '../../common/BrandLogo';
+import { isPdfBook } from '../../Tablet/TabletLayouts/useTabletThumbnailSize';
 
 
 
@@ -301,7 +302,8 @@ const MobileLayout1 = (props) => {
     const showFirstLast = settings?.navigation?.startEndNav !== false && settings?.navigation?.firstLastButtons !== false && settings?.navigation?.firstLastPageButtons !== false;
     const showNextPrev = settings?.navigation?.nextPrevButtons !== false;
     const showPageQuickAccess = settings?.navigation?.pageQuickAccess !== false;
-    const showSearch = settings?.interaction?.search !== false;
+    const isPdfProject = isPdfBook({ currentBook: props.currentBook, settings, pages });
+    const showSearch = settings?.interaction?.search !== false && !isPdfProject;
     const showFullscreen = settings?.viewing?.fullScreen !== false;
     const showAutoFlip = settings?.media?.autoFlip !== false;
     const showSound = settings?.media?.backgroundAudio !== false && settings?.media?.audio !== false;
@@ -367,7 +369,6 @@ const MobileLayout1 = (props) => {
         }
     };
 
-    const isPdfProject = pages?.some(p => p.html && p.html.includes('data-name="PDF Background"'));
     const progressPercentage = pages.length > 1 ? (currentPage / (pages.length - 1)) * 100 : 0;
 
     const togglePopup = (type) => {

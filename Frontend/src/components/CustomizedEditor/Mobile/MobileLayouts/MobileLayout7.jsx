@@ -3,6 +3,8 @@ import { Icon } from '@iconify/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
+import BrandLogo from '../../common/BrandLogo';
+import { isPdfBook } from '../../Tablet/TabletLayouts/useTabletThumbnailSize';
 
 
 
@@ -123,7 +125,8 @@ const MobileLayout7 = (props) => {
     const showFirstLast = settings?.navigation?.startEndNav !== false && settings?.navigation?.firstLastButtons !== false && settings?.navigation?.firstLastPageButtons !== false;
     const showNextPrev = settings?.navigation?.nextPrevButtons !== false;
     const showPageQuickAccess = settings?.navigation?.pageQuickAccess !== false;
-    const showSearch = settings?.interaction?.search !== false;
+    const isPdfProject = isPdfBook({ currentBook: props.currentBook, settings, pages });
+    const showSearch = settings?.interaction?.search !== false && !isPdfProject;
     const showFullscreen = settings?.viewing?.fullScreen !== false;
     const showAutoFlip = settings?.media?.autoFlip !== false;
     const showSound = settings?.media?.backgroundAudio !== false && settings?.media?.audio !== false;
@@ -277,15 +280,13 @@ const MobileLayout7 = (props) => {
             <header className={`absolute ${!isPhysicalMobile ? 'top-12' : 'top-4'} left-4 right-4 z-50 flex items-center justify-center pointer-events-none`}>
                 <div className="flex w-full items-center justify-between absolute left-0 right-0 top-0">
                     <span className="text-[15px] font-bold truncate flex-1 pointer-events-auto shadow-sm" style={{ color: getLayoutColor('toolbar-text', '#333333') }}></span>
-                    <div className="flex items-center pointer-events-auto shadow-sm">
-                        {(settings?.brandingProfile?.logo !== false) && logoSettings?.src && (
-                            <img
-                                src={logoSettings.src}
-                                alt="Logo"
-                                className="h-5 w-auto mix-blend-screen"
-                                style={{ opacity: (logoSettings.opacity ?? 100) / 100 }}
-                            />
-                        )}
+                    <div className="flex items-center pointer-events-auto">
+                        <BrandLogo
+                            logoSettings={logoSettings}
+                            settings={settings}
+                            isTablet={true}
+                            theme="gray"
+                        />
                     </div>
                 </div>
 
@@ -384,8 +385,8 @@ const MobileLayout7 = (props) => {
 
                 {/* Flipbook Area */}
                 <div className="flex-1 flex items-center justify-center relative overflow-hidden bg-transparent pt-10 pb-20">
-                    <div className="relative shadow-2xl">
-                        <div className="transition-transform duration-300" style={{ transformOrigin: 'center center' }}>
+                    <div className="relative">
+                        <div className="transition-transform duration-300 shadow-2xl" style={{ transform: 'scale(1.2)', transformOrigin: 'center center' }}>
                             {children}
                         </div>
                     </div>

@@ -6,10 +6,11 @@ import TabletLayoutSound from './TabletLayoutSound';
 import ShareModal from '../../../ShareModal';
 import BrandLogo from '../../common/BrandLogo';
 import PageThumbnail from '../../common/PageThumbnail';
-import useTabletThumbnailSize from './useTabletThumbnailSize';
+import useTabletThumbnailSize, { isPdfBook } from './useTabletThumbnailSize';
 
 const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPageClick, settings, logoSettings, bookName = "Name of the Book", showSoundPopup, setShowSoundPopupMemo, showProfilePopup, setShowProfilePopupMemo, showGalleryPopup, setShowGalleryPopupMemo, handleDownload, handleFullScreen, currentBook, activeLayout, searchQuery, setSearchQuery, handleQuickSearch, isAutoFlipping, setIsPlaying, currentZoom = 1, setCurrentZoom, handleZoomIn, handleZoomOut, resetZoom: propResetZoom, maxZoom = 2 }) => {
   const { containerRef: tabletContainerRef, pageWidth, pageHeight, getSpreadMetrics } = useTabletThumbnailSize(children);
+  const isPdfProject = isPdfBook({ currentBook, settings, pages });
   const [localZoom, setLocalZoom] = useState(1);
   const activeZoom = currentZoom !== undefined ? currentZoom : localZoom;
   const effectiveMaxZoom = Math.min(2, Math.max(1, Number(maxZoom ?? settings?.viewing?.zoomSettings?.maximumZoom ?? settings?.toolbar?.maximumZoom ?? 2) || 2));
@@ -203,7 +204,7 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
         
         {/* Left: Search Bar */}
         <div className="flex-1 flex justify-start h-full items-center relative">
-          {(settings?.interaction?.search ?? true) && (
+          {(settings?.interaction?.search ?? true) && !isPdfProject && (
           <div className="relative w-[22cqw] h-[55%] rounded-[1.5cqw] flex items-center px-[1cqw] group border border-transparent transition-all duration-300 z-20" style={{ backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>
             <style>{`
                 #quick-search-tablet-${activeLayout}::placeholder {
@@ -225,7 +226,6 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
                       const results = [];
                       const lowerQuery = val.toLowerCase();
                       const uniqueMatches = new Set();
-                      const isPdfProject = settings?.isPdfProject || false;
 
                       if (!isPdfProject && Array.isArray(pages)) {
                           pages.forEach((page, index) => {
@@ -593,9 +593,10 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
            <div 
               style={{ 
                 translate: `${offset}px 0`, 
-                transition: 'translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.3s ease-out' 
+                transition: 'translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.3s ease-out',
+                transformOrigin: 'center center'
               }} 
-              className="flex items-center justify-center w-full h-full"
+              className={children ? "flex items-center justify-center shrink-0" : "flex items-center justify-center w-full h-full"}
            >
              {children ? (
                children

@@ -18,7 +18,8 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
     const toBookIndex = React.useContext(PageNumberingContext);
     const onNavigate = onNavigateEditorPage ? (editorIndex) => onNavigateEditorPage(toBookIndex(editorIndex)) : undefined;
 
-    const layoutColorsArray = Array.isArray(layoutColors) ? layoutColors : (layoutColors?.[1] || []);
+    const variantLayoutNum = parseInt(String(variant || '').replace(/\D/g, ''), 10) || 1;
+    const layoutColorsArray = Array.isArray(layoutColors) ? layoutColors : (layoutColors?.[variantLayoutNum] || layoutColors?.[1] || []);
     const toolbarP = layoutColors?.toolbarColor?.primary;
     const toolbarS = layoutColors?.toolbarColor?.secondary;
     const popupP = layoutColors?.popupColor?.primary;
@@ -335,9 +336,31 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
     }
 
     if (isLayout7) {
-        const headerBg = getLayoutColor('toolbar-bg', '#555555');
-        const headerTextColor = getLayoutColor('toolbar-text-main', '#FFFFFF');
-        const textColor = getLayoutColor('toc-text', '#555555');
+        const dropdownBgHex = layoutColorsArray.find(c => c && c.id === 'dropdown-bg')?.hex
+            || layoutColors?.popupColor?.primary
+            || '#555555';
+        const dropdownTextHex = layoutColorsArray.find(c => c && c.id === 'dropdown-text')?.hex
+            || layoutColors?.popupColor?.secondary
+            || '#FFFFFF';
+
+        const isLightHex = (hex) => {
+            if (!hex || typeof hex !== 'string' || !hex.startsWith('#')) return false;
+            let c = hex.substring(1).toUpperCase();
+            if (c.length === 3) c = c.split('').map(x => x + x).join('');
+            if (c.length !== 6) return false;
+            const r = parseInt(c.substring(0, 2), 16);
+            const g = parseInt(c.substring(2, 4), 16);
+            const b = parseInt(c.substring(4, 6), 16);
+            return ((0.299 * r + 0.587 * g + 0.114 * b) / 255) > 0.7;
+        };
+
+        let bodyTextColor = isLightHex(dropdownBgHex) ? dropdownTextHex : dropdownBgHex;
+        if (isLightHex(bodyTextColor)) {
+            bodyTextColor = '#333333';
+        }
+
+        const headerBg = getLayoutColor('dropdown-bg', '#555555');
+        const headerTextColor = getLayoutColor('dropdown-text', '#FFFFFF');
 
         return (
             <div className="absolute inset-0 z-50 pointer-events-none flex items-end justify-start pb-[9%] pl-[24%]">
@@ -360,14 +383,14 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                     <div className="flex flex-col w-full px-[1.5cqw] pt-[1.5cqw] pb-[1cqw] min-h-0 overflow-hidden">
                         {addSearch && (
                             <div className="relative mb-[1.5cqw] w-full flex-none">
-                                <Icon icon="lucide:search" className="absolute left-[1cqw] top-1/2 -translate-y-1/2 w-[1.1cqw] h-[1.1cqw]" style={{ color: textColor, opacity: 0.6 }} />
+                                <Icon icon="lucide:search" className="absolute left-[1cqw] top-1/2 -translate-y-1/2 w-[1.1cqw] h-[1.1cqw]" style={{ color: bodyTextColor, opacity: 0.6 }} />
                                 <input
                                     type="text"
                                     placeholder="Search..."
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
-                                    className="w-full rounded-[0.4cqw] pl-[2.6cqw] pr-[1cqw] py-[0.6cqw] text-[1.1cqw] outline-none border transition-colors bg-white"
-                                    style={{ borderColor: getLayoutColorAlpha('toc-text', '85,85,85', 0.2), color: textColor }}
+                                    className="w-full rounded-[0.4cqw] pl-[2.6cqw] pr-[1cqw] py-[0.6cqw] text-[1.1cqw] outline-none border transition-colors bg-white placeholder:text-current placeholder:opacity-50"
+                                    style={{ borderColor: `rgba(${hexToRgb(bodyTextColor)}, 0.25)`, color: bodyTextColor }}
                                 />
                             </div>
                         )}
@@ -377,29 +400,29 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                                     <React.Fragment key={heading.id || hIdx}>
                                         <div className="flex items-center justify-between px-[1cqw] py-[0.8cqw] hover:bg-black/5 rounded-[0.5cqw] transition-colors cursor-pointer group" onClick={() => { speakText(heading.title || heading.label); onNavigate(heading.page - 1); onClose(); }}>
                                             <div className="flex items-center gap-[1cqw] truncate flex-1 min-w-0">
-                                                <span className="text-[1.2cqw] font-bold truncate" style={{ color: textColor }}>
+                                                <span className="text-[1.2cqw] font-bold truncate" style={{ color: bodyTextColor }}>
                                                     {addSerialNumberHeading && <span className="mr-[0.5cqw]">{hIdx + 1}.</span>}
                                                     {heading.title || heading.label}
                                                 </span>
                                             </div>
-                                            {addPageNumber && <span className="text-[1.1cqw] font-bold flex-shrink-0 ml-[1cqw] tabular-nums opacity-80" style={{ color: textColor }}>{heading.page < 10 ? `0${heading.page}` : heading.page}</span>}
+                                            {addPageNumber && <span className="text-[1.1cqw] font-bold flex-shrink-0 ml-[1cqw] tabular-nums opacity-80" style={{ color: bodyTextColor }}>{heading.page < 10 ? `0${heading.page}` : heading.page}</span>}
                                         </div>
                                         {heading.subheadings?.map((sub, sIdx) => (
                                             <div key={sub.id || sIdx} className="flex items-center justify-between px-[1cqw] py-[0.6cqw] ml-[1.5cqw] hover:bg-black/5 rounded-[0.5cqw] transition-colors cursor-pointer group" onClick={(e) => { e.stopPropagation(); speakText(sub.title || sub.label); onNavigate(sub.page - 1); onClose(); }}>
                                                 <div className="flex items-center gap-[1cqw] truncate flex-1 min-w-0">
-                                                    <span className="text-[1.1cqw] font-normal truncate opacity-90" style={{ color: textColor }}>
+                                                    <span className="text-[1.1cqw] font-normal truncate opacity-90" style={{ color: bodyTextColor }}>
                                                         {addSerialNumberSubheading && <span className="mr-[0.5cqw]">{hIdx + 1}.{sIdx + 1}</span>}
                                                         {sub.title || sub.label}
                                                     </span>
                                                 </div>
-                                                {addPageNumber && <span className="text-[1cqw] font-medium flex-shrink-0 ml-[1cqw] tabular-nums opacity-70" style={{ color: textColor }}>{sub.page < 10 ? `0${sub.page}` : sub.page}</span>}
+                                                {addPageNumber && <span className="text-[1cqw] font-medium flex-shrink-0 ml-[1cqw] tabular-nums opacity-70" style={{ color: bodyTextColor }}>{sub.page < 10 ? `0${sub.page}` : sub.page}</span>}
                                             </div>
                                         ))}
                                     </React.Fragment>
                                 ))
                             ) : (
                                 <div className="flex flex-col items-center justify-center py-[2cqw] select-none font-semibold">
-                                    <span className="text-[1.2cqw]" style={{ color: textColor, opacity: 0.6 }}>No Table Of Content Found</span>
+                                    <span className="text-[1.2cqw]" style={{ color: bodyTextColor, opacity: 0.7 }}>No Table Of Content Found</span>
                                 </div>
                             )}
                         </div>
@@ -420,7 +443,7 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
 
             {/* Click outside to close */}
             <div
-                className={`absolute inset-0 ${(isLayout2 || isLayout4 || isLayout5 || isLayout6 || isLayout6) ? 'pointer-events-auto' : ''}`}
+                className={`absolute inset-0 ${(isLayout2 || isLayout3 || isLayout4 || isLayout5 || isLayout6) ? 'pointer-events-auto' : ''}`}
                 onClick={(e) => { e.stopPropagation(); onClose(); }}
             />
 
@@ -437,7 +460,7 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                                     : "relative w-[26cqw] max-h-[34cqw] rounded-[1.5cqw] shadow-[0_1cqw_4cqw_rgba(0,0,0,0.2)] overflow-hidden flex flex-col z-10"
                 }
                 style={(isLayout3 || isLayout4 || isLayout5 || isLayout6)
-                    ? { backgroundColor: isLayout6 ? getLayoutColorAlpha('toc-bg', '85, 85, 85', 0.6) : isLayout5 ? getLayoutColor('toc-bg', '#FFFFFF') : getLayoutColor('toolbar-bg', '#555555') }
+                    ? { backgroundColor: isLayout6 ? getLayoutColorAlpha('toc-bg', '85, 85, 85', 0.6) : getLayoutColor('toc-bg', '#FFFFFF') }
                     : isLayout2
                         ? { backgroundColor: 'rgba(var(--toc-bg-rgb, 98, 95, 162), 0.95)', backdropFilter: 'blur(12px)' }
                         : { backgroundColor: getLayoutColorRgba('toc-bg', '87, 92, 156', 0.8), backdropFilter: 'blur(10px)', border: '1px solid rgba(255, 255, 255, 0.15)' }
@@ -477,7 +500,13 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                 {(isLayout4 || isLayout6 || isLayout6) && <div className="h-[1px] w-full mb-[1.5cqw]" style={{ backgroundColor: isLayout6 ? 'rgba(255, 255, 255, 0.15)' : getLayoutColorAlpha('toc-text', '85,85,85', 0.1) }}></div>}
 
                 {addSearch && (
-                    <div className={isLayout5 ? "relative mb-[2cqw] w-full flex-none" : (isLayout4 || isLayout6 || isLayout6) ? "relative mb-[2cqw] px-[2cqw] flex-none" : isLayout3 ? "flex items-center mb-[1.5cqw] w-full" : isLayout2 ? "relative mb-[2cqw]" : "relative mb-[2cqw] px-[2cqw] flex-none"}>
+                    <div
+                        className={isLayout5 ? "relative mb-[2cqw] w-full flex-none" : (isLayout4 || isLayout6) ? "relative mb-[2cqw] px-[2cqw] flex-none" : isLayout3 ? "flex items-center mb-[1.5cqw] w-full rounded-[0.5cqw] px-[0.8cqw] border" : isLayout2 ? "relative mb-[2cqw]" : "relative mb-[2cqw] px-[2cqw] flex-none"}
+                        style={isLayout3 ? {
+                            backgroundColor: getLayoutColorAlpha('toc-text', '85, 85, 85', 0.12),
+                            borderColor: getLayoutColorAlpha('toc-text', '85, 85, 85', 0.2)
+                        } : undefined}
+                    >
                         <Icon
                             icon="lucide:search"
                             className={isLayout5 ? "absolute left-[1.2cqw] top-1/2 -translate-y-1/2 w-[1.2cqw] h-[1.2cqw]" : (isLayout4 || isLayout6 || isLayout6) ? "absolute left-[2.8cqw] top-1/2 -translate-y-1/2 w-[1.4cqw] h-[1.4cqw]" : isLayout3 ? "flex-shrink-0 w-[1.1cqw] h-[1.1cqw] ml-[0.2cqw]" : isLayout2 ? "absolute left-[0.8cqw] top-1/2 -translate-y-1/2 w-[1.1cqw] h-[1.1cqw] text-white/70" : "absolute left-[3.2cqw] top-1/2 -translate-y-1/2 w-[1.5cqw] h-[1.5cqw]"}

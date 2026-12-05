@@ -4,7 +4,7 @@ import ShareModal from '../../../ShareModal';
 import TabletTableOfContentsPopup from './TabletTableOfContentsPopup';
 import BrandLogo from '../../common/BrandLogo';
 import PageThumbnail from '../../common/PageThumbnail';
-import useTabletThumbnailSize from './useTabletThumbnailSize';
+import useTabletThumbnailSize, { isPdfBook } from './useTabletThumbnailSize';
 
 const TabletLayout6 = ({ 
     children, 
@@ -40,6 +40,7 @@ const TabletLayout6 = ({
     handleQuickSearch
 }) => {
     const { containerRef: tabletContainerRef, pageWidth, pageHeight, pageRatio, isLandscapeBook, getSpreadMetrics } = useTabletThumbnailSize(children);
+    const isPdfProject = isPdfBook({ currentBook, settings, pages });
     const layoutColors = propLayoutColors || settings?.Layouts?.layoutColors || settings?.layoutColors;
     const layoutColorsArray = Array.isArray(layoutColors) ? layoutColors : (layoutColors?.[activeLayout || 6] || []);
 
@@ -469,50 +470,52 @@ const TabletLayout6 = ({
             )}
             
             {/* Top Bar - Floating/Transparent */}
-            {(settings?.interaction?.search ?? true) && (
-                <div className="absolute top-[2cqw] left-[2cqw] right-[2cqw] flex items-center justify-between z-20 pointer-events-none">
-                    {/* Search Bar */}
+            <div className="absolute top-[2cqw] left-[2cqw] right-[2cqw] flex items-center justify-between z-20 pointer-events-none">
+                {/* Search Bar */}
+                {(settings?.interaction?.search ?? true) && !isPdfProject ? (
                     <div 
                         className="pointer-events-auto flex items-center border rounded-[0.5cqw] px-[1cqw] py-[0.6cqw] w-[20cqw] backdrop-blur-md shadow-sm"
                         style={{
-                            backgroundColor: getLayoutColorAlpha('search-bg-v2', '102, 102, 102', 0.6),
-                            borderColor: 'rgba(255, 255, 255, 0.2)'
+                            backgroundColor: getLayoutColorAlpha('search-bg-v2', '102, 102, 102', 0.8),
+                            borderColor: getLayoutColorAlpha('search-text-v1', '255, 255, 255', 0.25)
                         }}
                     >
-                        <Icon icon="lucide:search" className="w-[1.5cqw] h-[1.5cqw]" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF'), opacity: 0.7 }} />
+                        <Icon icon="lucide:search" className="w-[1.5cqw] h-[1.5cqw] shrink-0" style={{ color: getLayoutColor('search-text-v1', '#FFFFFF'), opacity: 0.75 }} />
                         <input 
                             type="text" 
                             placeholder="Quick Search..." 
                             value={searchQuery}
                             onChange={(e) => setSearchQuery?.(e.target.value)}
                             onKeyDown={(e) => e.key === 'Enter' && handleQuickSearch?.(searchQuery)}
-                            className={`bg-transparent outline-none border-none text-[1.2cqw] ml-[0.5cqw] w-full ${getLayoutColor('toolbar-text-main', '#FFFFFF')?.toLowerCase() === '#ffffff' ? 'placeholder:text-white/60' : 'placeholder:text-black/50'} font-medium`} 
-                            style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                            className="bg-transparent outline-none border-none text-[1.2cqw] ml-[0.5cqw] w-full placeholder:text-current placeholder:opacity-70 font-medium" 
+                            style={{ color: getLayoutColor('search-text-v1', '#FFFFFF') }}
                         />
                     </div>
-                    {/* Title */}
-                    <div className="text-white font-bold text-[1.8cqw] tracking-wide filter drop-shadow-[0_2px_4px_rgba(0,0,0,0.1)]">
-                        {/* bookName hidden */}
-                    </div>
-                    {/* Right: Brand Logo */}
-                    <div className="w-[20cqw] flex justify-end items-center pointer-events-auto">
-                        <BrandLogo
-                            logoSettings={logoSettings}
-                            settings={settings}
-                            isTablet={true}
-                            theme="gray"
-                        />
-                    </div>
+                ) : (
+                    <div className="w-[20cqw]" />
+                )}
+                {/* Title */}
+                <div className="text-white font-bold text-[1.8cqw] tracking-wide filter drop-shadow-[0_2px_4px_rgba(0,0,0,0.1)]">
+                    {/* bookName hidden */}
                 </div>
-            )}
+                {/* Right: Brand Logo */}
+                <div className="w-[20cqw] flex justify-end items-center pointer-events-auto">
+                    <BrandLogo
+                        logoSettings={logoSettings}
+                        settings={settings}
+                        isTablet={true}
+                        theme="gray"
+                    />
+                </div>
+            </div>
 
             {/* Middle Content Area */}
-            <div className="flex-1 min-h-0 w-full relative flex items-center justify-center overflow-hidden pt-[6cqw]">
+            <div className="flex-1 min-h-0 w-full relative flex items-center justify-center overflow-hidden">
                 {/* Left Chevron */}
                 {(settings?.navigation?.nextPrevButtons ?? true) && (
                     <button 
                         onClick={() => bookRef?.current?.pageFlip()?.flipPrev()}
-                        className="absolute left-[3cqw] z-10 p-[1cqw] transition-colors"
+                        className="absolute left-[8cqw] z-10 p-[1cqw] transition-colors"
                         style={{ color: getLayoutColor('bottom-toolbar-bg', '#555555') }}
                     >
                         <Icon icon="lucide:chevron-left" className="w-[3cqw] h-[4cqw]" />

@@ -4,7 +4,7 @@ import TabletTableOfContentsPopup from './TabletTableOfContentsPopup';
 import ShareModal from '../../../ShareModal';
 import BrandLogo from '../../common/BrandLogo';
 import PageThumbnail from '../../common/PageThumbnail';
-import useTabletThumbnailSize from './useTabletThumbnailSize';
+import useTabletThumbnailSize, { isPdfBook } from './useTabletThumbnailSize';
 
 const getLayoutColor = (id, defaultColor) => `var(--${id}, ${defaultColor})`;
 const getLayoutColorRgba = (id, defaultRgb, defaultOpacity) =>
@@ -16,6 +16,7 @@ const getLayoutColorAlpha = (id, defaultRgb, alpha) => {
 
 const TabletLayout3 = ({ children, bookRef, currentPage, pages, offset = 0, onPageClick, settings, logoSettings, bookName = "Name of the Book", showTOC, setShowTOCMemo, showThumbnailBar, setShowThumbnailBarMemo, showGalleryPopup, setShowGalleryPopupMemo, showSoundPopup, setShowSoundPopupMemo, showProfilePopup, setShowProfilePopupMemo, showExportPopup, setShowExportPopupMemo, currentBook, activeLayout, handleFullScreen }) => {
     const { containerRef: tabletContainerRef, pageWidth, pageHeight, getSpreadMetrics } = useTabletThumbnailSize(children);
+    const isPdfProject = isPdfBook({ currentBook, settings, pages });
     const textFont = settings?.navigation?.addTextToIconsSettings?.font || settings?.addTextToIconsSettings?.font || settings?.toolbar?.textProperties?.font || 'Arial';
     const totalPages = Array.isArray(pages) ? pages.length : pages || 12;
     const displayPage = currentPage === 0 ? 1 : (currentPage || 1);
@@ -139,7 +140,7 @@ const TabletLayout3 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
             <div className="w-full h-[7.5%] flex items-center px-[2cqw] flex-shrink-0 z-20 shadow-sm relative justify-between" style={{ backgroundColor: getLayoutColorRgba('toolbar-bg', '87, 92, 156', '1') }}>
 
                 {/* Left: Search Bar */}
-                {(settings?.interaction?.search ?? true) && (
+                {(settings?.interaction?.search ?? true) && !isPdfProject ? (
                     <div className="flex-none flex items-center h-full py-[1.2cqw]">
                         <div className="relative w-[18cqw] h-[70%] rounded-full flex items-center px-[1cqw]" style={{ backgroundColor: getLayoutColorRgba('search-bg-v2', '255, 255, 255', '1') }}>
                             <Icon icon="lucide:search" className="w-[1.2cqw] h-[1.2cqw]" style={{ color: getLayoutColor('search-text-v1', '#555555'), opacity: 'var(--search-text-v1-opacity, 1)' }} />
@@ -157,6 +158,8 @@ const TabletLayout3 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
                             />
                         </div>
                     </div>
+                ) : (
+                    <div className="w-[18cqw]" />
                 )}
 
                 {/* Center: Icons */}
@@ -475,10 +478,11 @@ const TabletLayout3 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
                 )}
 
                 <div
-                    className="w-[90%] h-[90%] relative flex items-center justify-center transition-transform duration-500 ease-in-out"
+                    className="flex items-center justify-center shrink-0 max-w-[calc(100%-14cqw)]"
                     style={{
-                        transform: currentPage <= 1 ? 'translateX(-25%)' :
-                            (currentPage >= totalPages - 1 && totalPages % 2 === 0) ? 'translateX(25%)' : 'translateX(0)'
+                        translate: `${offset}px 0`,
+                        transition: 'translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.5s ease-out',
+                        transformOrigin: 'center center'
                     }}
                 >
                     {children}

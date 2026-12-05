@@ -580,6 +580,7 @@ const setAuthCookies = (res, accessToken, refreshToken = null, req = null, user 
   // 4. Non-sensitive client user display info for instant UI hydration without localStorage
   if (user) {
     const safeUserData = {
+      userID: user.userID || "",
       name: user.name || "",
       emailId: user.emailId || user.email || "",
       email: user.emailId || user.email || "",
@@ -1086,6 +1087,7 @@ const login = async (req, res) => {
       success: true,
       message: "Login successful",
       user: {
+        userID: user.userID || "",
         name: user.name,
         picture: user.picture,
         emailId: user.emailId,
@@ -1297,6 +1299,7 @@ const googleLogin = async (req, res) => {
       success: true,
       message: "Google login successful",
       user: {
+        userID: user.userID || "",
         name: user.name,
         picture: user.picture,
         emailId: user.emailId,
@@ -2072,6 +2075,7 @@ const verifySession = async (req, res) => {
       success: true,
       isAuthenticated: true,
       user: {
+        userID: user.userID || "",
         name: user.name,
         picture: user.picture,
         emailId: user.emailId,

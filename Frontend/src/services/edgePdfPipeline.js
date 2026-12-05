@@ -287,32 +287,48 @@ async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI00
 
     // Stream-upload WebP blob to backend disk storage inside pages/webp_page/
     let serverWebpUrl = `/storage/${userId}/books/${resolvedFolder}/${resolvedBookName}/pages/webp_page/${currentGlobalPageNum}.webp`;
-    try {
-      const formData = new FormData();
-      formData.append('file', blob, `${currentGlobalPageNum}.webp`);
-      formData.append('userId', userId);
-      formData.append('bookId', resolvedBookId);
-      formData.append('folderName', resolvedFolder);
-      formData.append('bookName', resolvedBookName);
-      formData.append('pageNumber', currentGlobalPageNum);
-      formData.append('width', widthMm);
-      formData.append('height', heightMm);
+    const formData = new FormData();
+    formData.append('file', blob, `${currentGlobalPageNum}.webp`);
+    formData.append('userId', userId);
+    formData.append('bookId', resolvedBookId);
+    formData.append('folderName', resolvedFolder);
+    formData.append('bookName', resolvedBookName);
+    formData.append('pageNumber', currentGlobalPageNum);
+    formData.append('width', widthMm);
+    formData.append('height', heightMm);
 
-      const uploadUrl = `${backendUrl || ''}/api/customized-editor/upload-page-image`;
-      const upRes = await fetch(uploadUrl, {
-        method: 'POST',
-        body: formData,
-        signal
-      });
-      if (upRes.ok) {
-        const upData = await upRes.json();
-        if (upData?.url) {
-          serverWebpUrl = upData.url;
+    const uploadUrl = `${backendUrl || ''}/api/customized-editor/upload-page-image`;
+    let uploadedOk = false;
+    let lastUploadErr = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const upRes = await fetch(uploadUrl, {
+          method: 'POST',
+          body: formData,
+          credentials: 'include',
+          signal
+        });
+        if (upRes.ok) {
+          const upData = await upRes.json();
+          if (upData?.url) {
+            serverWebpUrl = upData.url;
+          }
+          uploadedOk = true;
+          break;
         }
+        const errText = await upRes.text().catch(() => '');
+        lastUploadErr = new Error(`HTTP ${upRes.status}: ${errText || upRes.statusText}`);
+        // Do not retry auth errors unnecessarily
+        if (upRes.status === 401 || upRes.status === 403) break;
+      } catch (upErr) {
+        if (upErr.name === 'AbortError' || signal?.aborted) throw upErr;
+        lastUploadErr = upErr;
       }
-    } catch (upErr) {
-      if (upErr.name === 'AbortError' || signal?.aborted) throw upErr;
-      console.warn(`[EdgePipeline] Upload page ${currentGlobalPageNum} sync warning:`, upErr.message);
+    }
+    if (!uploadedOk) {
+      throw new Error(
+        `[EdgePipeline] Failed to save page ${currentGlobalPageNum} WebP to storage: ${lastUploadErr?.message || 'Unknown upload error'}`
+      );
     }
 
     // Standard lightweight 1KB SVG pointing to physical server WebP file (exact same as server-side MuPDF!)
@@ -356,9 +372,10 @@ async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI00
 
   // Finalize manifest.json on disk (matches server-side manifest for instant manifest loads)
   try {
-    await fetch(`${backendUrl || ''}/api/customized-editor/finalize-edge-book`, {
+    const finRes = await fetch(`${backendUrl || ''}/api/customized-editor/finalize-edge-book`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify({
         userId,
         bookId: resolvedBookId,
@@ -371,6 +388,9 @@ async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI00
       }),
       signal
     });
+    if (!finRes.ok) {
+      console.warn(`[EdgePipeline] Finalize manifest returned HTTP ${finRes.status}`);
+    }
   } catch (finErr) {
     if (finErr.name === 'AbortError' || signal?.aborted) throw finErr;
     console.warn('[EdgePipeline] Finalize manifest warning:', finErr.message);

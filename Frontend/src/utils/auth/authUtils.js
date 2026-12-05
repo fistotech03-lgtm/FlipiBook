@@ -58,6 +58,7 @@ export const setClientUserCookie = (user) => {
   try {
     if (!user || typeof user !== "object") return;
     const safeData = {
+      userID: user.userID || user.userId || "",
       name: user.name || user.displayName || user.userName || "",
       displayName: user.displayName || user.name || "",
       emailId: user.emailId || user.email || "",

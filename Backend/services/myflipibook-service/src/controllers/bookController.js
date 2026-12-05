@@ -2142,11 +2142,13 @@ exports.saveBook = async (req, res) => {
 
         svgContent = cleanSvgMarkup(svgContent);
 
-        // Normalize WebP page image URLs to point strictly to the book's pages/webp_page/ subfolder
+        // Normalize WebP page image URLs to point strictly to the book's own userFolder/targetSubfolder/finalFlipbookName/pages/webp_page/ subfolder
         const targetWebpBase = `/storage/${userFolder}/books/${targetSubfolder}/${finalFlipbookName}/pages/webp_page/`;
+        const escapedVId = resolvedVId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const escapedBookName = finalFlipbookName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         svgContent = svgContent
-          .replace(new RegExp(`/storage/[^/]+/books/(?:${resolvedVId}|default/${resolvedVId})/pages/(?:webp_page/)?`, 'g'), targetWebpBase)
-          .replace(new RegExp(`/storage/${userFolder}/books/${targetSubfolder}/${finalFlipbookName}/pages/(\\d+\\.webp)`, 'g'), `${targetWebpBase}$1`);
+          .replace(new RegExp(`/storage/[^/]+/books/(?:${escapedVId}|default/${escapedVId}|[^/]+/${escapedBookName})/pages/(?:webp_page/)?`, 'g'), targetWebpBase)
+          .replace(new RegExp(`/storage/${userFolder}/books/${targetSubfolder}/${escapedBookName}/pages/(\\d+\\.webp)`, 'g'), `${targetWebpBase}$1`);
 
         await fs.promises.writeFile(
           path.join(pagesDir, targetFileName),

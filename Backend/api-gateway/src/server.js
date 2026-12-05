@@ -13,15 +13,21 @@ const { gatewayAuthMiddleware, injectGatewayAuthHeaders } = require('./middlewar
 
 // Express app initialization and reverse-proxy trust setting
 const app = express();
-app.disable('x-powered-by');
-app.set('trust proxy', true);
+app.disable('x-powered-by');  //Hide framework information
+app.set('trust proxy', 'loopback, linklocal, uniquelocal');  //Handle reverse proxy information
 
 app.use((req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  res.removeHeader('X-Powered-By');
+  res.setHeader('X-Content-Type-Options', 'nosniff');  //Helps prevent certain XSS attacks
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');  //Protect clickjacking attacks
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');  //Improve security by controlling referrer header
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');  //Enforce HTTPS
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');  //Isolate window while allowing Google OAuth popups
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');  //Allow cross-origin loading for /storage, /uploads, /textures, /hdri
+  res.setHeader('Origin-Agent-Cluster', '?1');  //Enable origin-keyed agent clustering
+  res.setHeader('X-DNS-Prefetch-Control', 'off');  //Disable speculative DNS prefetching
+  res.setHeader('X-Download-Options', 'noopen');  //Prevent IE/legacy clients from executing downloads in site context
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');  //Block Flash/PDF cross-domain policy files
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=(self)');  //Restrict unused hardware APIs while keeping same-origin AR camera
   next();
 });
 

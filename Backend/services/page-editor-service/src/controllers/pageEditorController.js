@@ -546,11 +546,22 @@ const getPageData = async (req, res) => {
   }
 };
 
+const {
+  getAiImageStatus,
+  generateAiImage,
+  editAiImage,
+  getAiImageHistory
+} = require('./aiImageController');
+
 module.exports = {
   getServiceStatus,
   getPageData,
   resolveMapUrl,
   geocodeMapQuery,
   getMapTile,
-  searchPixabay
+  searchPixabay,
+  getAiImageStatus,
+  generateAiImage,
+  editAiImage,
+  getAiImageHistory
 };

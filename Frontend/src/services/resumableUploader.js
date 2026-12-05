@@ -57,6 +57,7 @@ export async function uploadAndExtractDocument({
         }
         const xhr = new XMLHttpRequest();
         activeXhrs.add(xhr);
+        xhr.withCredentials = true;
         xhr.timeout = 35000;
         xhr.open('POST', `${resolvedBackend}/api/customized-editor/upload-chunk-binary`);
         xhr.setRequestHeader('Content-Type', 'application/octet-stream');
@@ -159,6 +160,7 @@ export async function uploadAndExtractDocument({
               const chunkBlob = file.slice(start, end);
 
               const xhr = new XMLHttpRequest();
+              xhr.withCredentials = true;
               xhr.timeout = 35000;
               xhr.open('POST', `${resolvedBackend}/api/customized-editor/upload-chunk-binary`);
               xhr.setRequestHeader('Content-Type', 'application/octet-stream');
@@ -301,7 +303,9 @@ export async function uploadAndExtractDocument({
 
     // 1. Primary: Server-Sent Events (SSE) with 0ms live latency
     try {
-      eventSource = new EventSource(`${resolvedBackend}/api/customized-editor/extract-stream/${jobId}`);
+      eventSource = new EventSource(`${resolvedBackend}/api/customized-editor/extract-stream/${jobId}`, {
+        withCredentials: true
+      });
       eventSource.onmessage = (event) => {
         try {
           const job = JSON.parse(event.data);
@@ -320,7 +324,9 @@ export async function uploadAndExtractDocument({
     // 2. Secondary: Resilient 1-second Polling fallback
     pollInterval = setInterval(async () => {
       try {
-        const res = await fetch(`${resolvedBackend}/api/customized-editor/job-status/${jobId}`);
+        const res = await fetch(`${resolvedBackend}/api/customized-editor/job-status/${jobId}`, {
+          credentials: 'include'
+        });
         if (!res.ok) return;
         const data = await res.json();
         if (data.job) {

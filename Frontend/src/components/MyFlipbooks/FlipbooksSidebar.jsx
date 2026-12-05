@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { BookOpen, Heart, Trash2, Plus, Folder, MoreVertical, X, ArrowRight, ArrowLeft, Box, RotateCcw, Edit2, Library, Images } from 'lucide-react';
 import CustomScrollbar from '../CustomScrollbar';
 import { FolderSkeleton } from './FlipbookSkeleton';
+import { formatStorageSize } from '../../utils/storage/storageValidation';
 
 const DEFAULT_FOLDER_COLORS = [
     '#f59e0b', // Yellow / Amber
@@ -295,21 +296,11 @@ export default function FlipbooksSidebar({
         (typeof storage?.used === 'number' && !isNaN(storage.used)) ? storage.used : 0,
         liveBooksSize
     );
-    const effectiveTotal = storage?.total > 0 ? storage.total : (300 * 1000 * 1000);
+    const effectiveTotal = typeof storage?.total === 'number' && storage.total >= 0 ? storage.total : (100 * 1024 * 1024);
 
-    const formatMB = (bytes) => {
-        if (!bytes || bytes <= 0) return '0 MB';
-        const mb = bytes / 1000000;
-        if (mb < 0.1) return '0.1 MB';
-        if (mb < 100) return `${parseFloat(mb.toFixed(1))} MB`;
-        return `${Math.round(mb)} MB`;
-    };
-
-    const usedFormatted = formatMB(effectiveUsed);
-    const totalFormatted = effectiveTotal >= 1000000000
-        ? `${Math.round(effectiveTotal / 1000000000)} GB`
-        : `${Math.round(effectiveTotal / 1000000)} MB`;
-    const storagePercent = effectiveTotal > 0 ? Math.min(100, Math.round((effectiveUsed / effectiveTotal) * 100)) : 0;
+    const usedFormatted = formatStorageSize(effectiveUsed);
+    const totalFormatted = formatStorageSize(effectiveTotal);
+    const storagePercent = effectiveTotal > 0 ? Math.min(100, Math.round((effectiveUsed / effectiveTotal) * 100)) : 100;
 
     // Dynamic storage gradient flow and theme
     // <= 50%: Clean white flow
@@ -925,7 +916,7 @@ export default function FlipbooksSidebar({
                                         </svg>
                                         <div className="absolute -top-[0.08vw] -right-[0.1vw] w-[0.32vw] h-[0.32vw] bg-[#ea543a] rounded-full ring-2 ring-white"></div>
                                     </div>
-                                    <span className="text-[0.82vw] font-semibold text-[#374151]">Storage</span>
+                                    <span className="text-[0.82vw] font-semibold text-[#374151]">Book Assets</span>
                                 </div>
 
                                 <button
@@ -994,7 +985,7 @@ export default function FlipbooksSidebar({
                         className={`relative flex items-center justify-center p-[0.2vw] rounded-full transition-all duration-200 cursor-pointer focus:outline-none group ${
                             isStorageBoxOpen ? 'scale-105' : 'hover:scale-105'
                         }`}
-                        title={`Storage: ${storagePercent}% used (${usedFormatted} of ${totalFormatted}) - Click to toggle details`}
+                        title={`Book Assets: ${storagePercent}% used (${usedFormatted} of ${totalFormatted}) - Click to toggle details`}
                         aria-expanded={isStorageBoxOpen}
                         aria-label="Toggle storage usage details"
                     >

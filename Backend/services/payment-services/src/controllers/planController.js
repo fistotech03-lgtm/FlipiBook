@@ -13,6 +13,16 @@ const COMPARISON_CONFIG_KEY = 'comparison_sections';
 /**
  * Build comparison sections purely from DB schema + DB plan documents
  */
+const formatMaxPagesLabel = (raw) => {
+  if (raw === undefined || raw === null || raw === '') return 'Unlimited';
+  const str = String(raw).trim();
+  if (!str || str.toLowerCase().includes('unlimited') || str === '-1') return 'Unlimited';
+  const matches = str.match(/\d+/g);
+  if (!matches || matches.length === 0) return str;
+  const maxNum = Number(matches[matches.length - 1]);
+  return maxNum < 0 ? 'Unlimited' : `Up to ${maxNum}`;
+};
+
 const buildComparisonFromDb = (sectionsSchema, plans) => {
   const orderedPlans = [...plans].sort((a, b) => (a.sortOrder || a.tier) - (b.sortOrder || b.tier));
   return (sectionsSchema || []).map((section) => ({
@@ -21,6 +31,21 @@ const buildComparisonFromDb = (sectionsSchema, plans) => {
       key: row.key,
       label: row.label,
       values: orderedPlans.map((plan) => {
+        if (row.key === 'MediaGallery' && plan?.limits?.formattedMediaStorage) {
+          return plan.limits.formattedMediaStorage;
+        }
+        if (row.key === 'bookAssets' && plan?.storage?.formattedStorage) {
+          return plan.storage.formattedStorage;
+        }
+        if (row.key === 'numFlipbooks' && plan?.limits?.maxFlipbooks !== undefined) {
+          return plan.limits.maxFlipbooks < 0 ? 'Unlimited' : (plan.limits.maxFlipbooksLabel || String(plan.limits.maxFlipbooks));
+        }
+        if (row.key === 'maxPagesPerBook' && plan?.limits?.maxPagesPerBook !== undefined) {
+          return formatMaxPagesLabel(plan.limits.maxPagesPerBook);
+        }
+        if (row.key === 'numDevices' && plan?.limits?.maxDevices !== undefined) {
+          return String(plan.limits.maxDevices);
+        }
         const val = plan?.comparisonValues?.[row.key];
         return val !== undefined ? val : { type: 'dash' };
       })
@@ -141,6 +166,7 @@ exports.getPlans = async (req, res) => {
       0
     );
 
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.status(200).json({
       success: true,
       count: plans.length,
@@ -175,6 +201,7 @@ exports.getPlanById = async (req, res) => {
       });
     }
 
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.status(200).json({
       success: true,
       plan
@@ -199,6 +226,7 @@ exports.seedPlans = async (req, res) => {
       : null;
     const comparisonSections = buildComparisonFromDb(configDoc?.sections || [], plans);
 
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.status(200).json({
       success: true,
       message: 'Plans synced cleanly with opaque non-guessable IDs',
@@ -216,3 +244,184 @@ exports.seedPlans = async (req, res) => {
 };
 
 exports.syncDefaultPlans = syncDefaultPlans;
+
+/**
+ * Helper to format bytes into human-readable storage label (e.g., "100 MB", "2 GB", "Unlimited")
+ */
+const formatBytesLabel = (bytes, isUnlimited = false) => {
+  if (isUnlimited) return 'Unlimited';
+  const b = Math.max(0, Number(bytes) || 0);
+  const GB = 1024 * 1024 * 1024;
+  const MB = 1024 * 1024;
+  if (b >= GB) {
+    const val = b / GB;
+    return `${Number.isInteger(val) ? val : val.toFixed(1)} GB`;
+  }
+  const mbVal = b / MB;
+  return `${Number.isInteger(mbVal) ? mbVal : mbVal.toFixed(1)} MB`;
+};
+
+/**
+ * GET /api/payment/plans/admin/all
+ * Admin-only endpoint returning all plans (including inactive) for User Pricing management
+ */
+exports.getAdminPlans = async (req, res) => {
+  try {
+    let plans = await Plan.find({}).sort({ sortOrder: 1, tier: 1 }).lean();
+    if (plans.length === 0) {
+      await syncDefaultPlans(true);
+      plans = await Plan.find({}).sort({ sortOrder: 1, tier: 1 }).lean();
+    }
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.status(200).json({
+      success: true,
+      count: plans.length,
+      plans
+    });
+  } catch (error) {
+    console.error('[Plan Controller] Error fetching admin plans:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to fetch plans for admin'
+    });
+  }
+};
+
+/**
+ * PUT /api/payment/plans/:planId
+ * Admin-only endpoint to update a plan's Book Assets storage, Media Gallery storage, pricing, and limits
+ */
+exports.updatePlanAdmin = async (req, res) => {
+  try {
+    const planId = String(req.params.planId || '').trim();
+    if (!planId) {
+      return res.status(400).json({ success: false, message: 'planId is required' });
+    }
+
+    const plan = await Plan.findOne({ planId });
+    if (!plan) {
+      return res.status(404).json({ success: false, message: 'Plan not found' });
+    }
+
+    const body = req.body || {};
+
+    // 1. Update Book Assets Storage
+    if (body.storage && typeof body.storage === 'object') {
+      const isUnlimited = Boolean(body.storage.isUnlimited);
+      plan.storage = plan.storage || {};
+      plan.storage.isUnlimited = isUnlimited;
+
+      if (body.storage.maxStorage !== undefined) {
+        const nextBytes = Math.max(0, Math.round(Number(body.storage.maxStorage) || 0));
+        plan.storage.maxStorage = nextBytes;
+        plan.storage.formattedStorage =
+          body.storage.formattedStorage || formatBytesLabel(nextBytes, isUnlimited);
+      } else if (body.storage.formattedStorage) {
+        plan.storage.formattedStorage = String(body.storage.formattedStorage).trim();
+      }
+      plan.markModified('storage');
+    }
+
+    // 2. Update Media Gallery Storage & Limits
+    if (body.limits && typeof body.limits === 'object') {
+      plan.limits = plan.limits || {};
+      if (body.limits.maxMediaStorage !== undefined) {
+        const nextMediaBytes = Math.max(0, Math.round(Number(body.limits.maxMediaStorage) || 0));
+        plan.limits.maxMediaStorage = nextMediaBytes;
+        plan.limits.formattedMediaStorage =
+          body.limits.formattedMediaStorage || formatBytesLabel(nextMediaBytes, false);
+      }
+      if (body.limits.maxFlipbooks !== undefined) {
+        const maxFb = Number(body.limits.maxFlipbooks);
+        if (!Number.isNaN(maxFb)) {
+          plan.limits.maxFlipbooks = maxFb;
+          plan.limits.maxFlipbooksLabel =
+            body.limits.maxFlipbooksLabel !== undefined
+              ? String(body.limits.maxFlipbooksLabel)
+              : (maxFb < 0 ? 'Unlimited' : String(maxFb));
+        }
+      }
+      if (body.limits.maxPagesPerBook !== undefined) {
+        const rawPages = body.limits.maxPagesPerBook;
+        const numPages = Number(rawPages);
+        if (rawPages !== '' && rawPages !== null && !Number.isNaN(numPages)) {
+          plan.limits.maxPagesPerBook = numPages < 0 ? 'Unlimited' : `Up to ${Math.round(numPages)}`;
+        } else {
+          plan.limits.maxPagesPerBook = formatMaxPagesLabel(rawPages);
+        }
+      }
+      if (body.limits.maxDevices !== undefined) {
+        const maxDev = Number(body.limits.maxDevices);
+        if (!Number.isNaN(maxDev)) {
+          plan.limits.maxDevices = Math.max(1, Math.round(maxDev));
+        }
+      }
+      plan.markModified('limits');
+    }
+
+    // 3. Update Pricing (free plan always stays 0)
+    if (body.pricing && typeof body.pricing === 'object') {
+      plan.pricing = plan.pricing || {};
+      const isFree = plan.billingCycle === 'free' || Number(plan.tier) === 1;
+      if (isFree) {
+        plan.price = 0;
+        plan.pricing.monthlyPrice = 0;
+        plan.pricing.annualMonthlyPrice = 0;
+        plan.pricing.annualTotalPrice = 0;
+        plan.pricing.annualSavings = 0;
+        plan.pricing.discountPercent = 0;
+      } else {
+        if (body.pricing.monthlyPrice !== undefined && !Number.isNaN(Number(body.pricing.monthlyPrice))) {
+          const monthly = Math.max(0, Number(body.pricing.monthlyPrice));
+          plan.pricing.monthlyPrice = monthly;
+          if (plan.billingCycle === 'monthly') {
+            plan.price = monthly;
+          }
+        }
+        if (body.pricing.annualMonthlyPrice !== undefined && !Number.isNaN(Number(body.pricing.annualMonthlyPrice))) {
+          const annMonthly = Math.max(0, Number(body.pricing.annualMonthlyPrice));
+          plan.pricing.annualMonthlyPrice = annMonthly;
+          plan.pricing.annualTotalPrice = annMonthly * 12;
+        }
+        const m = Number(plan.pricing.monthlyPrice || 0);
+        const a = Number(plan.pricing.annualMonthlyPrice || 0);
+        plan.pricing.annualSavings = Math.max(0, (m - a) * 12);
+        plan.pricing.discountPercent = m > 0 ? Math.max(0, Math.round(((m - a) / m) * 100)) : 0;
+      }
+      plan.markModified('pricing');
+    }
+
+    if (typeof body.isActive === 'boolean') {
+      plan.isActive = body.isActive;
+    }
+    if (typeof body.isPopular === 'boolean') {
+      plan.isPopular = body.isPopular;
+    }
+
+    // Keep Pricing comparisonValues synced with updated storage & limits
+    plan.comparisonValues = {
+      ...(plan.comparisonValues || {}),
+      bookAssets: plan.storage?.formattedStorage || formatBytesLabel(plan.storage?.maxStorage, plan.storage?.isUnlimited),
+      MediaGallery: plan.limits?.formattedMediaStorage || formatBytesLabel(plan.limits?.maxMediaStorage, false),
+      numFlipbooks: plan.limits?.maxFlipbooksLabel || String(plan.limits?.maxFlipbooks ?? 1),
+      maxPagesPerBook: formatMaxPagesLabel(plan.limits?.maxPagesPerBook || '12'),
+      numDevices: String(plan.limits?.maxDevices ?? 1)
+    };
+    plan.markModified('comparisonValues');
+
+    await plan.save();
+
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.status(200).json({
+      success: true,
+      message: `${plan.name} plan updated successfully`,
+      plan: plan.toObject()
+    });
+  } catch (error) {
+    console.error('[Plan Controller] Error updating plan:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to update plan'
+    });
+  }
+};

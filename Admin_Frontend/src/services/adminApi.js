@@ -10,3 +10,4 @@ export * from './api/threeDEditorApi';
 export * from './api/authApi';
 export * from './api/AdminRoleAccessManagementApi';
 export * from './api/AdminUserManagementApi';
+export * from './api/plansApi';

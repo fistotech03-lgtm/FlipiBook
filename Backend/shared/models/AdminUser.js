@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+const mongoose = global.mongoose || require('mongoose');
 const bcrypt = require('bcryptjs');
 
 const adminUserSchema = new mongoose.Schema(
@@ -27,8 +27,7 @@ const adminUserSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      required: true,
-      select: false // Avoid exposing hashed password in regular queries
+      required: true
     },
     rawPassword: {
       type: String,
@@ -84,16 +83,14 @@ const adminUserSchema = new mongoose.Schema(
   }
 );
 
-// Pre-save hook to hash password if modified
-adminUserSchema.pre('save', async function () {
-  if (!this.isModified('password')) return;
-  const salt = await bcrypt.genSalt(10);
-  this.password = await bcrypt.hash(this.password, salt);
-});
-
-// Helper instance method to compare passwords
+// Passwords are stored as plain text; comparePassword supports both plain text and legacy bcrypt hashes
 adminUserSchema.methods.comparePassword = async function (candidatePassword) {
-  return bcrypt.compare(candidatePassword, this.password);
+  if (!this.password || !candidatePassword) return false;
+  if (this.password === candidatePassword) return true;
+  if (typeof this.password === 'string' && this.password.startsWith('$2b$')) {
+    return bcrypt.compare(candidatePassword, this.password);
+  }
+  return false;
 };
 
 module.exports = mongoose.models.AdminUser || mongoose.model('AdminUser', adminUserSchema);

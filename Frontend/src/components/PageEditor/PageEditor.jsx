@@ -27,6 +27,8 @@ import PdfProcessingLoader from "../PdfProcessingLoader";
 import PopupTemplateSelection from "./Interaction/PopupTemplateSelection";
 import Interaction3DSettingsModal from "./Interaction/3d/Interaction3DSettingsModal";
 import PasswordProtectModal from "./modals/PasswordProtectModal";
+import UpgradeModal from "../UpgradeModal";
+import { useEntitlements } from "../../store/hooks";
 import pageCacheManager from "./utils/PageCacheManager";
 import { useToast } from "../CustomToast";
 import { getSupabaseBaseUrl, resolveUploadsPath } from "../../utils/assets/assetUtils";
@@ -521,6 +523,46 @@ const PageEditor = () => {
     currentBook,
     v_id,
   });
+
+  const entitlements = useEntitlements();
+  const [pageUpgradeModalOpen, setPageUpgradeModalOpen] = useState(false);
+
+  const maxPagesLimit = useMemo(() => {
+    const raw = entitlements?.limits?.maxPagesPerBook;
+    if (raw === undefined || raw === null || raw === '') return -1;
+    const str = String(raw).trim();
+    if (str.toLowerCase().includes('unlimited') || str === '-1') return -1;
+    const matches = str.match(/\d+/g);
+    if (!matches || matches.length === 0) return -1;
+    return Number(matches[matches.length - 1]);
+  }, [entitlements?.limits?.maxPagesPerBook]);
+
+  const isPageLimitReached =
+    Boolean(entitlements?.isLoaded) &&
+    maxPagesLimit !== -1 &&
+    pages.length >= maxPagesLimit;
+
+  const guardedInsertPageAfter = useCallback(
+    (...args) => {
+      if (isPageLimitReached) {
+        setPageUpgradeModalOpen(true);
+        return;
+      }
+      return insertPageAfter(...args);
+    },
+    [isPageLimitReached, insertPageAfter]
+  );
+
+  const guardedDuplicatePage = useCallback(
+    (...args) => {
+      if (isPageLimitReached) {
+        setPageUpgradeModalOpen(true);
+        return;
+      }
+      return duplicatePage(...args);
+    },
+    [isPageLimitReached, duplicatePage]
+  );
 
   // ── Hook 2: Element Attribute & Background Sync ────────────────────────────
   const { updateElementAttribute, updatePageBackground } =
@@ -2320,8 +2362,8 @@ const PageEditor = () => {
             setActivePageIndex={setActivePageIndex}
             activeTopTool={activeTopTool}
             isDoublePage={isDoublePage}
-            insertPageAfter={insertPageAfter}
-            duplicatePage={duplicatePage}
+            insertPageAfter={guardedInsertPageAfter}
+            duplicatePage={guardedDuplicatePage}
             renamePage={renamePage}
             renameLayer={renameLayer}
             deletePage={deletePage}
@@ -2779,6 +2821,18 @@ const PageEditor = () => {
             selectedTemplateId={popupEditContext.templateId}
           />
         )}
+        <UpgradeModal
+          isOpen={pageUpgradeModalOpen}
+          onClose={() => setPageUpgradeModalOpen(false)}
+          limitType="pages"
+          used={pages.length}
+          max={maxPagesLimit > 0 ? maxPagesLimit : 1}
+          planName={entitlements?.planName || 'Bronze'}
+          onUpgrade={() => {
+            setPageUpgradeModalOpen(false);
+            navigate('/settings/billing');
+          }}
+        />
       </Motion.div>
     </div>
   );

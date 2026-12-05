@@ -93,14 +93,14 @@ const resolveEntitlementsForRequest = async (req) => {
     : await Plan.findOne({ price: 0, billingCycle: 'free', isActive: true }).lean().catch(() => null);
 
   const limits =
-    subPlain?.limitsSnapshot && Object.keys(subPlain.limitsSnapshot).length > 0
-      ? subPlain.limitsSnapshot
-      : planDoc?.limits || { maxFlipbooks: 1 };
+    planDoc?.limits && Object.keys(planDoc.limits).length > 0
+      ? { ...(subPlain?.limitsSnapshot || {}), ...planDoc.limits }
+      : subPlain?.limitsSnapshot || { maxFlipbooks: 1 };
 
   const features =
-    subPlain?.featuresSnapshot && Object.keys(subPlain.featuresSnapshot).length > 0
-      ? subPlain.featuresSnapshot
-      : planDoc?.features || {};
+    planDoc?.features && Object.keys(planDoc.features).length > 0
+      ? { ...(subPlain?.featuresSnapshot || {}), ...planDoc.features }
+      : subPlain?.featuresSnapshot || {};
 
   return {
     identity: { userObjectID, userID, emailId },
@@ -179,13 +179,19 @@ const requireFeature = (featureKey, { requiredPlanName, featureLabel } = {}) => 
   };
 };
 
+const parseMaxPagesLimit = (raw) => {
+  if (raw === undefined || raw === null || raw === '') return -1;
+  const str = String(raw).trim();
+  if (str.toLowerCase().includes('unlimited') || str === '-1') return -1;
+  const matches = str.match(/\d+/g);
+  if (!matches || matches.length === 0) return -1;
+  return Number(matches[matches.length - 1]);
+};
+
 /**
  * Server-side flipbook creation quota check (only called when creating a new flipbook).
  */
 const enforceFlipbookCreationQuota = async (req, fallbackBookQuery = null) => {
-  if (HOLD_PLAN_RESTRICTIONS) {
-    return { allowed: true, ctx: null };
-  }
   const ctx = await resolveEntitlementsForRequest(req);
   if (!ctx) {
     return {
@@ -249,9 +255,66 @@ const enforceFlipbookCreationQuota = async (req, fallbackBookQuery = null) => {
   return { allowed: true, ctx, currentCount, maxFlipbooks };
 };
 
+/**
+ * Server-side pages-per-flipbook quota check against live Plan.limits.maxPagesPerBook.
+ */
+const enforcePageCountQuota = async (req, targetPageCount = 0) => {
+  const ctx = await resolveEntitlementsForRequest(req);
+  if (!ctx) {
+    return {
+      allowed: false,
+      status: 401,
+      body: { success: false, message: 'Authentication required' }
+    };
+  }
+
+  if (ctx.flags.isAccountBlocked || ctx.flags.isBlocked) {
+    return {
+      allowed: false,
+      status: 403,
+      body: {
+        success: false,
+        code: ctx.flags.isAccountBlocked ? 'ACCOUNT_BLOCKED' : 'PLAN_EXPIRED',
+        expired: ctx.flags.isExpired,
+        blocked: true,
+        planName: ctx.planName,
+        endDate: ctx.subscription?.endDate || null,
+        message: ctx.flags.isAccountBlocked
+          ? 'Your account has been suspended.'
+          : `Your ${ctx.planName} plan has expired. Please renew or switch to Bronze (Free).`
+      }
+    };
+  }
+
+  const maxPages = parseMaxPagesLimit(ctx.limits?.maxPagesPerBook);
+  if (maxPages === -1) {
+    return { allowed: true, ctx, maxPages: -1 };
+  }
+
+  if (Number(targetPageCount) > maxPages) {
+    return {
+      allowed: false,
+      status: 403,
+      body: {
+        success: false,
+        code: 'PAGE_LIMIT_REACHED',
+        upgradeRequired: true,
+        maxPages,
+        requestedPages: Number(targetPageCount),
+        currentPlan: ctx.planName,
+        message: `Your ${ctx.planName} plan allows up to ${maxPages} pages per flipbook. Upgrade your plan to add more pages.`
+      }
+    };
+  }
+
+  return { allowed: true, ctx, maxPages };
+};
+
 module.exports = {
   resolveEntitlementsForRequest,
   requireFeature,
   enforceFlipbookCreationQuota,
+  enforcePageCountQuota,
+  parseMaxPagesLimit,
   FEATURE_REQUIRED_PLAN_MAP
 };

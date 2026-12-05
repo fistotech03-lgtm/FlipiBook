@@ -9,9 +9,11 @@ import AlertModal from '../components/AlertModal';
 import CreateBookLayout from '../Layouts/CreateBookLayout';
 import { convertPdfToImages, convertPdfWithInkscape, getPdfPageCount, getDocumentDetails, generatePdfPageSvg, generateSkeletonPageSvg, getOfficeDocType, svgToDataUrl } from '../utils/pdf/pdfUtils';
 import StorageLimitModal from '../components/StorageLimitModal';
+import UpgradeModal from '../components/UpgradeModal';
 import LegacyFormatModal from '../components/LegacyFormatModal';
 import { validateStorageBeforeUpload } from '../utils/storage/storageValidation';
 import { saveCustomizedEditorState, savePageEditorState, deleteBookEditorState } from '../utils/storage/dbUtils';
+import { useEntitlements } from '../store/hooks';
 import { useDocumentUpload } from '../context/DocumentUploadContext';
 import { saveAllPagesToIDB } from '../utils/customizedEditor/pageWindowStore';
 import { backgroundSyncManager } from '../utils/customizedEditor/backgroundSyncManager';
@@ -453,6 +455,40 @@ export default function MyFlipbooks() {
         requiredSize: 0,
         isFull: false
     });
+    const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
+    const [upgradeModalState, setUpgradeModalState] = useState({
+        limitType: 'flipbooks',
+        used: 0,
+        max: 1
+    });
+
+    const entitlements = useEntitlements();
+    const maxFlipbooksLimit = Number(entitlements?.usage?.maxFlipbooks ?? entitlements?.limits?.maxFlipbooks ?? -1);
+    const maxPagesLimit = React.useMemo(() => {
+        const raw = entitlements?.limits?.maxPagesPerBook;
+        if (raw === undefined || raw === null || raw === '') return -1;
+        const str = String(raw).trim();
+        if (str.toLowerCase().includes('unlimited') || str === '-1') return -1;
+        const matches = str.match(/\d+/g);
+        if (!matches || matches.length === 0) return -1;
+        return Number(matches[matches.length - 1]);
+    }, [entitlements?.limits?.maxPagesPerBook]);
+
+    const activeBooksCount = books.filter((b) => !b.isDeleted).length;
+    const effectiveBooksCount = Math.max(activeBooksCount, Number(entitlements?.usage?.flipbooksCreated || 0));
+    const isFlipbookLimitReached =
+        Boolean(entitlements?.isLoaded) &&
+        maxFlipbooksLimit !== -1 &&
+        effectiveBooksCount >= maxFlipbooksLimit;
+
+    const handleFlipbookLimitReached = useCallback(() => {
+        setUpgradeModalState({
+            limitType: 'flipbooks',
+            used: effectiveBooksCount,
+            max: maxFlipbooksLimit > 0 ? maxFlipbooksLimit : 1
+        });
+        setIsUpgradeModalOpen(true);
+    }, [effectiveBooksCount, maxFlipbooksLimit]);
 
     const [legacyModal, setLegacyModal] = useState({
         isOpen: false,
@@ -549,6 +585,19 @@ export default function MyFlipbooks() {
             fileName: files.length > 1 ? `${firstFile.name} (1 of ${files.length})` : firstFile.name,
             stage: 'uploading'
         });
+
+        // Validate page count limit against plan's maxPagesPerBook BEFORE storage/upload
+        if (entitlements?.isLoaded && maxPagesLimit !== -1 && totalPagesAllFiles > maxPagesLimit) {
+            setIsLoading(false);
+            setProcessingProgress(null);
+            setUpgradeModalState({
+                limitType: 'pages',
+                used: totalPagesAllFiles,
+                max: maxPagesLimit > 0 ? maxPagesLimit : 1
+            });
+            setIsUpgradeModalOpen(true);
+            return;
+        }
 
         // Validate actual storage space occupied by user BEFORE network transmission
         const validation = await validateStorageBeforeUpload(emailId, totalPdfSize, storage);
@@ -2266,6 +2315,8 @@ export default function MyFlipbooks() {
                     handleUploadBoxDrop={handleUploadBoxDrop}
                     setSelectedTemplateIdForModal={setSelectedTemplateIdForModal}
                     navigate={navigate}
+                    isFlipbookLimitReached={isFlipbookLimitReached}
+                    onFlipbookLimitReached={handleFlipbookLimitReached}
                 />
 
                 {/* Title & Filters Row */}
@@ -2561,6 +2612,24 @@ export default function MyFlipbooks() {
                         sessionStorage.removeItem('hide_upgrade_card');
                     } catch (e) {}
                     navigate('/settings/profile');
+                }}
+            />
+
+            {/* Flipbook / Page Limit Upgrade Modal */}
+            <UpgradeModal
+                isOpen={isUpgradeModalOpen}
+                onClose={() => setIsUpgradeModalOpen(false)}
+                limitType={upgradeModalState.limitType}
+                used={upgradeModalState.used}
+                max={upgradeModalState.max}
+                planName={entitlements?.planName || 'Bronze'}
+                onUpgrade={() => {
+                    setIsUpgradeModalOpen(false);
+                    try {
+                        localStorage.removeItem('hide_upgrade_card');
+                        sessionStorage.removeItem('hide_upgrade_card');
+                    } catch (e) {}
+                    navigate('/settings/billing');
                 }}
             />
 

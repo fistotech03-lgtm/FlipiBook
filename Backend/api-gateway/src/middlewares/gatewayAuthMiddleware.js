@@ -193,6 +193,7 @@ const isPublicApiRequest = (req) => {
 
   // Auth service endpoints (auth-service manages per-route auth on /logs, /sessions, /recent-activity)
   if (rawPath.startsWith('/api/auth/')) return true;
+  if (rawPath === '/api/realtime/events' && method === 'GET') return true;
 
   // Admin auth endpoints (login/logout)
   if (rawPath.startsWith('/api/admin/auth/')) return true;
@@ -247,8 +248,8 @@ const isPublicApiRequest = (req) => {
   if (method === 'GET' && /^\/api\/users?\/(by-id|by-email|search)(\/|$)/i.test(rawPath)) return true;
   if (method === 'GET' && /^\/api\/forum(\/|$)/i.test(rawPath)) return true;
 
-  // Map tiles & public Pixabay helper
-  if (method === 'GET' && /^\/api\/page-editor\/(map-geocode|map-tile|pixabay)(\/|$)/i.test(rawPath)) return true;
+  // Map tiles, public Pixabay helper & AI image readiness status
+  if (method === 'GET' && /^\/api\/page-editor\/(map-geocode|map-tile|pixabay|ai-image\/status)(\/|$)/i.test(rawPath)) return true;
 
   return false;
 };

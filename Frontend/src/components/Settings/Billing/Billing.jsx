@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { Icon, addIcon } from '@iconify/react';
 import { paymentApi } from '../../../api/paymentApi';
@@ -49,59 +49,63 @@ const Billing = () => {
   const [invoices, setInvoices] = useState([]);
   const [isLoadingBilling, setIsLoadingBilling] = useState(true);
 
+  const loadBillingData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setIsLoadingBilling(true);
+    try {
+      const [subRes, plansRes, txRes] = await Promise.allSettled([
+        paymentApi.getMySubscription(),
+        paymentApi.getPlans(),
+        paymentApi.getMyTransactions()
+      ]);
+
+      const sub = subRes.status === 'fulfilled' ? subRes.value?.data?.subscription : null;
+      const dbPlans = plansRes.status === 'fulfilled' ? (plansRes.value?.data?.plans || []) : [];
+      const txs = txRes.status === 'fulfilled' ? (txRes.value?.data?.transactions || []) : [];
+
+      if (sub) {
+        setSubscription(sub);
+        setAutoRenew(Boolean(sub.autoRenew));
+        const matchedPlan = dbPlans.find((p) => p.planId === sub.planId);
+        setActivePlanDoc(matchedPlan || null);
+      }
+
+      if (Array.isArray(txs)) {
+        setInvoices(
+          txs.map((tx) => {
+            const dt = tx.createdAt ? new Date(tx.createdAt) : null;
+            const cycleLabel = tx.billingCycle === 'yearly' ? 'Yearly' : tx.billingCycle === 'free' ? 'Free' : 'Monthly';
+            return {
+              id: tx.invoiceNumber || tx.gatewayTransactionId || tx.gatewayOrderId || String(tx._id),
+              date: dt ? dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—',
+              plan: `${tx.planName || tx.planId} (${cycleLabel})`,
+              amount: `₹ ${Number(tx.amount || 0).toLocaleString('en-IN')}`,
+              status: tx.status || 'pending',
+              raw: tx
+            };
+          })
+        );
+      }
+    } catch (err) {
+      console.warn('[Billing] Failed to load live subscription/invoices:', err);
+    } finally {
+      if (!silent) setIsLoadingBilling(false);
+    }
+  }, []);
+
   useEffect(() => {
-    let cancelled = false;
+    loadBillingData();
+  }, [loadBillingData]);
 
-    const loadBillingData = async () => {
-      setIsLoadingBilling(true);
-      try {
-        const [subRes, plansRes, txRes] = await Promise.allSettled([
-          paymentApi.getMySubscription(),
-          paymentApi.getPlans(),
-          paymentApi.getMyTransactions()
-        ]);
-
-        if (cancelled) return;
-
-        const sub = subRes.status === 'fulfilled' ? subRes.value?.data?.subscription : null;
-        const dbPlans = plansRes.status === 'fulfilled' ? (plansRes.value?.data?.plans || []) : [];
-        const txs = txRes.status === 'fulfilled' ? (txRes.value?.data?.transactions || []) : [];
-
-        if (sub) {
-          setSubscription(sub);
-          setAutoRenew(Boolean(sub.autoRenew));
-          const matchedPlan = dbPlans.find((p) => p.planId === sub.planId);
-          setActivePlanDoc(matchedPlan || null);
-        }
-
-        if (Array.isArray(txs)) {
-          setInvoices(
-            txs.map((tx) => {
-              const dt = tx.createdAt ? new Date(tx.createdAt) : null;
-              const cycleLabel = tx.billingCycle === 'yearly' ? 'Yearly' : tx.billingCycle === 'free' ? 'Free' : 'Monthly';
-              return {
-                id: tx.invoiceNumber || tx.gatewayTransactionId || tx.gatewayOrderId || String(tx._id),
-                date: dt ? dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—',
-                plan: `${tx.planName || tx.planId} (${cycleLabel})`,
-                amount: `₹ ${Number(tx.amount || 0).toLocaleString('en-IN')}`,
-                status: tx.status || 'pending',
-                raw: tx
-              };
-            })
-          );
-        }
-      } catch (err) {
-        console.warn('[Billing] Failed to load live subscription/invoices:', err);
-      } finally {
-        if (!cancelled) setIsLoadingBilling(false);
+  useEffect(() => {
+    const handleLiveSync = (e) => {
+      const resource = e?.detail?.resource;
+      if (resource === 'plan' || resource === 'focus') {
+        loadBillingData({ silent: true });
       }
     };
-
-    loadBillingData();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    window.addEventListener('flipibook:sync', handleLiveSync);
+    return () => window.removeEventListener('flipibook:sync', handleLiveSync);
+  }, [loadBillingData]);
 
   // CustomToast notification
   const { showToast: triggerToast } = useToast();

@@ -1,0 +1,16 @@
+# AI Model weights & large binaries
+models/
+bin/
+venv/
+__pycache__/
+*.py[cod]
+test_outputs/
+*.safetensors
+*.gguf
+*.ckpt
+*.pt
+*.pth
+*.bin
+.env
+.env.*
+.DS_Store

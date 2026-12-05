@@ -19,8 +19,8 @@ services:
 
   admin-frontend:
     build:
-      context: ./Admin_Frontend
-      dockerfile: dockerfile
+      context: .
+      dockerfile: ./Admin_Frontend/dockerfile
     expose:
       - "80"
     depends_on:

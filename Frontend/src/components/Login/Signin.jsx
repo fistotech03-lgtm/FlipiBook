@@ -23,6 +23,7 @@ export default function Signin({ onSwitchToSignup, onSwitchToForgotPassword }) {
   // Device Limit Challenge state
   const [deviceLimitChallenge, setDeviceLimitChallenge] = useState(null);
   const [showLogoutAllOtp, setShowLogoutAllOtp] = useState(false);
+  const [pendingReplaceDevice, setPendingReplaceDevice] = useState(null);
   const [logoutAllOtp, setLogoutAllOtp] = useState("");
   const [isSendingDeviceOtp, setIsSendingDeviceOtp] = useState(false);
   const [isResolvingDevice, setIsResolvingDevice] = useState(false);
@@ -291,6 +292,7 @@ export default function Signin({ onSwitchToSignup, onSwitchToForgotPassword }) {
         toast.success("Login successful!");
         setDeviceLimitChallenge(null);
         setShowLogoutAllOtp(false);
+        setPendingReplaceDevice(null);
         setLogoutAllOtp('');
         closeAuthModal?.();
         if (authRedirectPath) navigate(authRedirectPath);
@@ -302,6 +304,9 @@ export default function Signin({ onSwitchToSignup, onSwitchToForgotPassword }) {
           activeDevices: err.response.data.activeDevices || [],
           maxDevices: err.response.data.maxDevices || prev?.maxDevices || 1,
         }));
+        setShowLogoutAllOtp(false);
+        setPendingReplaceDevice(null);
+        setLogoutAllOtp('');
         toast.info("Device signed out. Sign out remaining devices or log out all.");
       } else {
         toast.error(getErrorMessage(err, "Failed to complete sign in"));
@@ -311,7 +316,7 @@ export default function Signin({ onSwitchToSignup, onSwitchToForgotPassword }) {
     }
   };
 
-  const handleSendLogoutAllOtp = async () => {
+  const handleSendLogoutAllOtp = async (targetDevice = null) => {
     if (!deviceLimitChallenge?.emailId) return;
     setIsSendingDeviceOtp(true);
     try {
@@ -320,6 +325,7 @@ export default function Signin({ onSwitchToSignup, onSwitchToForgotPassword }) {
         emailId: deviceLimitChallenge.emailId,
       });
       if (res.data?.success) {
+        setPendingReplaceDevice(targetDevice);
         setShowLogoutAllOtp(true);
         setLogoutAllOtp('');
         toast.success(res.data.message || "OTP sent to your email!");
@@ -337,7 +343,10 @@ export default function Signin({ onSwitchToSignup, onSwitchToForgotPassword }) {
       toast.error("Please enter the 6-digit OTP");
       return;
     }
-    await executeChallengeRetry({ logoutAllOtp: logoutAllOtp.trim() });
+    const payload = pendingReplaceDevice
+      ? { replaceSessionId: pendingReplaceDevice.sessionId, logoutAllOtp: logoutAllOtp.trim() }
+      : { logoutAllOtp: logoutAllOtp.trim() };
+    await executeChallengeRetry(payload);
   };
 
   if (deviceLimitChallenge) {
@@ -352,7 +361,9 @@ export default function Signin({ onSwitchToSignup, onSwitchToForgotPassword }) {
               <>
                 Enter the 6-digit OTP sent to{" "}
                 <span className="font-semibold text-gray-800">{deviceLimitChallenge.emailId}</span>{" "}
-                to sign out all active devices.
+                {pendingReplaceDevice
+                  ? `to sign out ${pendingReplaceDevice.browser} on ${pendingReplaceDevice.operatingSystem}.`
+                  : "to sign out all active devices."}
               </>
             ) : (
               <>
@@ -382,20 +393,27 @@ export default function Signin({ onSwitchToSignup, onSwitchToForgotPassword }) {
               className="w-full py-[0.7vw] rounded-[0.65vw] bg-[#EC5137] hover:bg-[#d9442b] text-white font-semibold text-[0.82vw] flex items-center justify-center gap-[0.4vw] cursor-pointer disabled:opacity-60"
             >
               {isResolvingDevice ? <Loader2 className="w-[1vw] h-[1vw] animate-spin" /> : <ShieldCheck className="w-[1vw] h-[1vw]" />}
-              <span>{isResolvingDevice ? "Signing out all devices..." : "Verify OTP & Log Out All"}</span>
+              <span>
+                {isResolvingDevice
+                  ? (pendingReplaceDevice ? "Signing out device..." : "Signing out all devices...")
+                  : (pendingReplaceDevice ? "Verify OTP & Sign Out Device" : "Verify OTP & Log Out All")}
+              </span>
             </button>
             <div className="flex items-center justify-between text-[0.75vw] pt-[0.2vw]">
               <button
                 type="button"
                 disabled={isSendingDeviceOtp}
-                onClick={handleSendLogoutAllOtp}
+                onClick={() => handleSendLogoutAllOtp(pendingReplaceDevice)}
                 className="text-[#EC5137] font-medium hover:underline cursor-pointer disabled:opacity-50"
               >
                 {isSendingDeviceOtp ? "Sending..." : "Resend OTP"}
               </button>
               <button
                 type="button"
-                onClick={() => setShowLogoutAllOtp(false)}
+                onClick={() => {
+                  setShowLogoutAllOtp(false);
+                  setPendingReplaceDevice(null);
+                }}
                 className="text-gray-500 hover:text-gray-800 inline-flex items-center gap-[0.25vw] cursor-pointer"
               >
                 <ArrowLeft className="w-[0.85vw] h-[0.85vw]" />
@@ -428,8 +446,8 @@ export default function Signin({ onSwitchToSignup, onSwitchToForgotPassword }) {
                     </div>
                     <button
                       type="button"
-                      disabled={isResolvingDevice}
-                      onClick={() => executeChallengeRetry({ replaceSessionId: dev.sessionId })}
+                      disabled={isSendingDeviceOtp || isResolvingDevice}
+                      onClick={() => handleSendLogoutAllOtp(dev)}
                       className="px-[0.65vw] py-[0.32vw] rounded-[0.45vw] text-[0.7vw] font-semibold text-[#EC5137] bg-orange-50 hover:bg-orange-100 border border-orange-200/80 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
                     >
                       Sign Out
@@ -443,7 +461,7 @@ export default function Signin({ onSwitchToSignup, onSwitchToForgotPassword }) {
               <button
                 type="button"
                 disabled={isSendingDeviceOtp || isResolvingDevice}
-                onClick={handleSendLogoutAllOtp}
+                onClick={() => handleSendLogoutAllOtp(null)}
                 className="w-full py-[0.65vw] rounded-[0.65vw] bg-[#EC5137] hover:bg-[#d9442b] text-white font-semibold text-[0.8vw] flex items-center justify-center gap-[0.4vw] cursor-pointer disabled:opacity-60"
               >
                 {isSendingDeviceOtp ? <Loader2 className="w-[0.95vw] h-[0.95vw] animate-spin" /> : <LogOut className="w-[0.95vw] h-[0.95vw]" />}

@@ -21,7 +21,7 @@ const BottomToolbar = ({
     zoomValue,
     onZoomIn,
     onZoomOut,
-    maxZoom = 4,
+    maxZoom = 2,
     onFullScreen,
     onShare,
     onDownload

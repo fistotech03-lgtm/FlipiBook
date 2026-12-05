@@ -1,7 +1,11 @@
 const PAPER_SIZE_MAP = {
   'A4 (210 × 297 mm)': { templateId: 'corporate', width: 210, height: 297 },
+  'A3 (297 × 420 mm)': { templateId: 'large_catalogue', width: 297, height: 420 },
   'A5 (148 × 210 mm)': { templateId: 'mini', width: 148, height: 210 },
+  'Letter (216 × 279 mm)': { templateId: 'letter', width: 216, height: 279 },
   'US Letter (216 × 279 mm)': { templateId: 'letter', width: 216, height: 279 },
+  'Legal (216 × 356 mm)': { templateId: 'legal', width: 216, height: 356 },
+  'DL (99 × 210 mm)': { templateId: 'dl', width: 99, height: 210 },
   'Square (210 × 210 mm)': { templateId: 'square', width: 210, height: 210 },
 };
 

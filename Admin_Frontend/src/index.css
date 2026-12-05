@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@source "../../Frontend/src";
 
 :root {
   --admin-accent: #EC5137;

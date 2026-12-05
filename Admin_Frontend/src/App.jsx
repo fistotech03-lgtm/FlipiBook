@@ -23,7 +23,7 @@ import DesignerEditorRoute from './pages/Designer/DesignerEditorRoute';
 import DesignerPreviewRoute from './pages/Designer/DesignerPreviewRoute';
 import AdminLoginPage from './pages/AdminLoginPage';
 
-const PageEditor = lazy(() => import('@frontend/components/PageEditor/PageEditor'));
+const PageEditor = lazy(() => import('./editor/components/PageEditor/PageEditor'));
 
 function ProtectedLayout() {
   const { adminUser, isValidatingSession } = useAdmin();

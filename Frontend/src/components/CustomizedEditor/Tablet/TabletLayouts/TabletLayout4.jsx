@@ -92,8 +92,12 @@ const TabletLayout4 = ({
     pages,
     bookRef,
     showThumbnailBar,
-    currentZoom,
+    currentZoom = 1,
     setCurrentZoom,
+    handleZoomIn,
+    handleZoomOut,
+    resetZoom,
+    maxZoom = 2,
     onPageClick,
     handleDownload,
     handleFullScreen,
@@ -300,7 +304,7 @@ const TabletLayout4 = ({
                 </div>
 
                 {/* Main Content Area */}
-                <div className="flex-1 flex items-center justify-center relative p-[4cqw]">
+                <div className="flex-1 flex items-center justify-center relative p-[4cqw] overflow-hidden">
                     {showTOC && (
                         <TabletTableOfContentsPopup
                             onClose={() => setShowTOCMemo(false)}
@@ -455,11 +459,13 @@ const TabletLayout4 = ({
                     </div>
                 </div>
 
-                {(settings?.viewing?.zoom ?? settings?.toolbar?.zoom ?? true) && (
+                {(settings?.viewing?.zoom ?? settings?.toolbar?.zoom ?? true) && (() => {
+                    const effectiveMaxZoom = Math.min(2, Math.max(1, Number(maxZoom ?? settings?.viewing?.zoomSettings?.maximumZoom ?? settings?.toolbar?.maximumZoom ?? 2) || 2));
+                    return (
                     <div className="flex items-center justify-end w-[25cqw]">
                         <div className="flex items-center rounded-[0.8cqw] overflow-hidden" style={{ backgroundColor: getLayoutColor('reset-bg', '#E5E7EB'), color: getLayoutColor('reset-text', '#555555') }}>
                             <button 
-                                onClick={() => setCurrentZoom?.(Math.max(0.5, (currentZoom || 1) - 0.1))} 
+                                onClick={() => handleZoomOut ? handleZoomOut() : setCurrentZoom?.(Math.max(0.5, Math.round(((currentZoom || 1) - 0.1) * 100) / 100))} 
                                 className="p-[0.5cqw] transition-colors hover:opacity-80 relative group"
                             >
                                 <Icon icon="lucide:zoom-out" className="w-[2cqw] h-[2cqw]" />
@@ -472,7 +478,7 @@ const TabletLayout4 = ({
                                 {Math.round((currentZoom || 1) * 100)}%
                             </span>
                             <button 
-                                onClick={() => setCurrentZoom?.(Math.min(3, (currentZoom || 1) + 0.1))}
+                                onClick={() => handleZoomIn ? handleZoomIn() : setCurrentZoom?.(Math.min(effectiveMaxZoom, Math.round(((currentZoom || 1) + 0.1) * 100) / 100))}
                                 className="p-[0.5cqw] transition-colors hover:opacity-80 relative group"
                             >
                                 <Icon icon="lucide:zoom-in" className="w-[2cqw] h-[2cqw]" />
@@ -482,7 +488,7 @@ const TabletLayout4 = ({
                                 </div>
                             </button>
                             <button 
-                                onClick={() => setCurrentZoom?.(1)}
+                                onClick={() => resetZoom ? resetZoom() : setCurrentZoom?.(1)}
                                 className="px-[1cqw] py-[0.5cqh] text-[1.6cqw] transition-colors font-medium relative group"
                                 style={{ borderLeft: `1px solid ${getLayoutColorAlpha('reset-text', '85,85,85', 0.2)}` }}
                             >
@@ -494,7 +500,8 @@ const TabletLayout4 = ({
                             </button>
                         </div>
                     </div>
-                )}
+                    );
+                })()}
             </div>
             
             {/* Page Number absolute positioned on canvas as shown in screenshot */}

@@ -218,10 +218,11 @@ const MobileLayout1 = (props) => {
         children,
         settings,
         bookName,
-        currentZoom,
+        currentZoom = 1,
         setCurrentZoom,
         handleZoomIn,
         handleZoomOut,
+        resetZoom,
         searchQuery,
         setSearchQuery,
         handleQuickSearch,
@@ -814,7 +815,7 @@ const MobileLayout1 = (props) => {
                             <Icon icon="material-symbols-light:zoom-out" className="w-[18px] h-[18px]" />
                         </button>
                         <span className="text-white text-[10px] font-bold min-w-[24px] text-center">
-                            {Math.round((currentZoom || 0.85) * 100)}%
+                            {Math.round((currentZoom || 1) * 100)}%
                         </span>
                         <button
                             onClick={() => handleZoomIn?.()}
@@ -823,7 +824,7 @@ const MobileLayout1 = (props) => {
                             <Icon icon="material-symbols-light:zoom-in" className="w-[18px] h-[18px]" />
                         </button>
                         <button
-                            onClick={() => setCurrentZoom?.(0.85)}
+                            onClick={() => resetZoom ? resetZoom() : setCurrentZoom?.(1)}
                             className="bg-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-[4px] active:scale-95 transition-all ml-0.5"
                             style={{ color: resolveColor('toolbar-bg', '#575C9C') }}
                         >

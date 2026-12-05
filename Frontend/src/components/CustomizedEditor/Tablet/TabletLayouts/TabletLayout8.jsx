@@ -45,9 +45,8 @@ const ToolbarBtn = ({ id, icon, label, onClick, bg, color, addTextBelowIcons = f
         </button>
         {label && (
             <span
-                className={`text-[0.8cqw] font-semibold leading-tight text-center whitespace-nowrap mt-[0.2cqw] ${
-                    addTextBelowIcons ? 'opacity-100' : 'opacity-0 pointer-events-none'
-                }`}
+                className={`text-[0.8cqw] font-semibold leading-tight text-center whitespace-nowrap mt-[0.2cqw] ${addTextBelowIcons ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                    }`}
                 style={{ color: textColor || bg || '#555555', fontFamily: textFont }}
             >
                 {label}
@@ -97,8 +96,15 @@ const TabletLayout8 = ({
     pages,
     bookRef,
     showThumbnailBar,
-    currentZoom,
+    currentZoom = 1,
     setCurrentZoom,
+    handleZoomIn,
+    handleZoomOut,
+    resetZoom,
+    maxZoom = 2,
+    twoClickToZoom = true,
+    zoomPan = { x: 0, y: 0 },
+    setZoomPan,
     onPageClick,
     handleDownload,
     handleFullScreen,
@@ -223,9 +229,9 @@ const TabletLayout8 = ({
 
             {/* Click-away Overlay for Search Suggestions */}
             {showSuggestions && recommendations.length > 0 && (
-                <div 
-                    className="absolute inset-0 z-[45] pointer-events-auto" 
-                    onClick={() => setShowSuggestions(false)} 
+                <div
+                    className="absolute inset-0 z-[45] pointer-events-auto"
+                    onClick={() => setShowSuggestions(false)}
                 />
             )}
 
@@ -299,10 +305,10 @@ const TabletLayout8 = ({
                             />
                             <AnimatePresence>
                                 {showSuggestions && recommendations.length > 0 && (
-                                    <motion.div 
-                                        initial={{ opacity: 0, y: -5 }} 
-                                        animate={{ opacity: 1, y: 0 }} 
-                                        exit={{ opacity: 0, y: -5 }} 
+                                    <motion.div
+                                        initial={{ opacity: 0, y: -5 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, y: -5 }}
                                         className="absolute top-full mt-[1cqw] left-0 w-full bg-white rounded-[1cqw] shadow-lg border border-black/10 z-[100] overflow-hidden pointer-events-auto"
                                     >
                                         <div className="flex flex-col py-[1cqw]">
@@ -310,15 +316,15 @@ const TabletLayout8 = ({
                                                 <span className="text-black/60 font-medium text-[1.2cqw]">Suggestions</span>
                                             </div>
                                             {recommendations.map((rec, idx) => (
-                                                <button 
-                                                    key={idx} 
-                                                    className="flex items-center justify-between px-[1.5cqw] py-[0.8cqw] hover:bg-black/5 transition-colors text-left" 
-                                                    onClick={(e) => { 
+                                                <button
+                                                    key={idx}
+                                                    className="flex items-center justify-between px-[1.5cqw] py-[0.8cqw] hover:bg-black/5 transition-colors text-left"
+                                                    onClick={(e) => {
                                                         e.stopPropagation();
-                                                        onPageClick(rec.pageNumber - 1); 
-                                                        setRecommendations([]); 
-                                                        setShowSuggestions(false); 
-                                                        setLocalSearchQuery(rec.boldPart); 
+                                                        onPageClick(rec.pageNumber - 1);
+                                                        setRecommendations([]);
+                                                        setShowSuggestions(false);
+                                                        setLocalSearchQuery(rec.boldPart);
                                                     }}
                                                 >
                                                     <div className="flex-1 truncate mr-[1cqw]">
@@ -338,15 +344,15 @@ const TabletLayout8 = ({
 
                 {/* Center: Tools Container */}
                 <div className="absolute left-[51%] -translate-x-1/2 flex items-center gap-[1.2cqw] pointer-events-auto">
-                    
+
                     {/* Block 1: Navigation & Media */}
                     <div className="flex items-center gap-[1.35cqw]">
                         {(settings?.navigation?.tableOfContents ?? true) && (
-                            <ToolbarBtn 
+                            <ToolbarBtn
                                 id="layout8-tablet-toc-btn"
-                                icon="fluent:text-bullet-list-24-filled" 
+                                icon="fluent:text-bullet-list-24-filled"
                                 label="TOC"
-                                onClick={() => { setIsShareOpen(false); setShowTOCMemo?.(!showTOC); }} 
+                                onClick={() => { setIsShareOpen(false); setShowTOCMemo?.(!showTOC); }}
                                 bg={showTOC ? secondaryColor : primaryColor}
                                 color={showTOC ? primaryColor : secondaryColor}
                                 addTextBelowIcons={addTextBelowIcons}
@@ -355,11 +361,11 @@ const TabletLayout8 = ({
                             />
                         )}
                         {(settings?.navigation?.pageThumbnails ?? true) && (
-                            <ToolbarBtn 
+                            <ToolbarBtn
                                 id="layout8-tablet-thumbnails-btn"
-                                icon="ph:squares-four-fill" 
+                                icon="ph:squares-four-fill"
                                 label="Thumbnails"
-                                onClick={() => { setIsShareOpen(false); setShowThumbnailBarMemo?.(!showThumbnailBar); }} 
+                                onClick={() => { setIsShareOpen(false); setShowThumbnailBarMemo?.(!showThumbnailBar); }}
                                 bg={showThumbnailBar ? secondaryColor : primaryColor}
                                 color={showThumbnailBar ? primaryColor : secondaryColor}
                                 addTextBelowIcons={addTextBelowIcons}
@@ -368,22 +374,22 @@ const TabletLayout8 = ({
                             />
                         )}
                         {(settings?.media?.autoFlip ?? true) && (
-                            <ToolbarBtn 
-                                icon={isAutoFlipping ? 'ph:pause-fill' : 'ph:play-fill'} 
+                            <ToolbarBtn
+                                icon={isAutoFlipping ? 'ph:pause-fill' : 'ph:play-fill'}
                                 label={isAutoFlipping ? 'Pause' : 'Play'}
-                                onClick={() => setIsPlaying?.(!isAutoFlipping)} 
-                                bg={primaryColor} 
+                                onClick={() => setIsPlaying?.(!isAutoFlipping)}
+                                bg={primaryColor}
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
                                 textColor={labelColor}
                             />
                         )}
                         {(settings?.toolbar?.gallery ?? settings?.interaction?.gallery ?? true) && (
-                            <ToolbarBtn 
-                                icon="clarity:image-gallery-solid" 
+                            <ToolbarBtn
+                                icon="clarity:image-gallery-solid"
                                 label="Gallery"
-                                onClick={() => { setIsShareOpen(false); setShowGalleryPopupMemo?.(!showGalleryPopup); }} 
-                                bg={primaryColor} 
+                                onClick={() => { setIsShareOpen(false); setShowGalleryPopupMemo?.(!showGalleryPopup); }}
+                                bg={primaryColor}
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
                                 textColor={labelColor}
@@ -391,11 +397,11 @@ const TabletLayout8 = ({
                         )}
                         <div className="relative" id="layout8-sound-icon-anchor">
                             {(settings?.audio?.backgroundAudio ?? settings?.audio?.audio ?? settings?.media?.backgroundAudio ?? settings?.media?.audio ?? true) && (
-                                <ToolbarBtn 
+                                <ToolbarBtn
                                     id="layout8-tablet-sound-btn"
-                                    icon={isMuted ? "solar:music-notes-bold-duotone" : "solar:music-notes-bold"} 
+                                    icon={isMuted ? "solar:music-notes-bold-duotone" : "solar:music-notes-bold"}
                                     label="Sound"
-                                    onClick={(e) => { e.stopPropagation(); setIsShareOpen(false); setShowSoundPopupMemo?.(!showSoundPopup); }} 
+                                    onClick={(e) => { e.stopPropagation(); setIsShareOpen(false); setShowSoundPopupMemo?.(!showSoundPopup); }}
                                     bg={showSoundPopup ? secondaryColor : primaryColor}
                                     color={showSoundPopup ? primaryColor : secondaryColor}
                                     addTextBelowIcons={addTextBelowIcons}
@@ -420,7 +426,7 @@ const TabletLayout8 = ({
                             >
                                 <div className="relative group flex items-center justify-center">
                                     <button
-                                        onClick={() => setCurrentZoom?.(Math.max(0.5, (currentZoom || 1) - 0.1))}
+                                        onClick={() => handleZoomOut ? handleZoomOut() : setCurrentZoom?.(Math.max(0.5, Math.round(((currentZoom || 1) - 0.1) * 100) / 100))}
                                         className="w-[2.4cqw] h-[2.4cqw] rounded-full flex items-center justify-center transition-transform hover:scale-110 active:scale-95 shadow-sm"
                                         style={{ backgroundColor: primaryColor, color: secondaryColor }}
                                         aria-label="Zoom Out"
@@ -442,7 +448,7 @@ const TabletLayout8 = ({
                                 </span>
                                 <div className="relative group flex items-center justify-center">
                                     <button
-                                        onClick={() => setCurrentZoom?.(Math.min(3, (currentZoom || 1) + 0.1))}
+                                        onClick={() => handleZoomIn ? handleZoomIn() : setCurrentZoom?.(Math.min(Math.min(2, Math.max(1, Number(maxZoom ?? settings?.viewing?.zoomSettings?.maximumZoom ?? settings?.toolbar?.maximumZoom ?? 2) || 2)), Math.round(((currentZoom || 1) + 0.1) * 100) / 100))}
                                         className="w-[2.4cqw] h-[2.4cqw] rounded-full flex items-center justify-center transition-transform hover:scale-110 active:scale-95 shadow-sm"
                                         style={{ backgroundColor: primaryColor, color: secondaryColor }}
                                         aria-label="Zoom In"
@@ -460,7 +466,7 @@ const TabletLayout8 = ({
                                     )}
                                 </div>
                                 <button
-                                    onClick={() => setCurrentZoom?.(1)}
+                                    onClick={() => resetZoom ? resetZoom() : setCurrentZoom?.(1)}
                                     className="px-[0.95cqw] h-[2.4cqw] flex items-center justify-center rounded-full shadow-sm text-[1.15cqw] font-bold leading-none transition-transform hover:scale-105 active:scale-95"
                                     style={{ backgroundColor: secondaryColor, color: primaryColor }}
                                 >
@@ -485,8 +491,8 @@ const TabletLayout8 = ({
                     <div className="flex items-center gap-[1.35cqw]">
 
                         {(settings?.interaction?.share ?? settings?.shareExport?.share ?? true) && (
-                            <ToolbarBtn 
-                                icon="mage:share-fill" 
+                            <ToolbarBtn
+                                icon="mage:share-fill"
                                 label="Share"
                                 onClick={() => {
                                     setShowTOCMemo?.(false);
@@ -496,30 +502,30 @@ const TabletLayout8 = ({
                                     setShowProfilePopup?.(false);
                                     setShowExportPopupMemo?.(false);
                                     setIsShareOpen(true);
-                                }} 
-                                bg={primaryColor} 
+                                }}
+                                bg={primaryColor}
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
                                 textColor={labelColor}
                             />
                         )}
                         {(settings?.interaction?.download ?? settings?.shareExport?.download ?? true) && (
-                            <ToolbarBtn 
-                                icon="meteor-icons:download" 
+                            <ToolbarBtn
+                                icon="meteor-icons:download"
                                 label="Download"
-                                onClick={() => { setIsShareOpen(false); setShowExportPopupMemo?.(true); }} 
-                                bg={primaryColor} 
+                                onClick={() => { setIsShareOpen(false); setShowExportPopupMemo?.(true); }}
+                                bg={primaryColor}
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
                                 textColor={labelColor}
                             />
                         )}
                         {(settings?.interaction?.fullScreen ?? settings?.viewing?.fullScreen ?? true) && (
-                            <ToolbarBtn 
-                                icon={isFullscreen ? "mingcute:fullscreen-exit-fill" : "lucide:fullscreen"} 
+                            <ToolbarBtn
+                                icon={isFullscreen ? "mingcute:fullscreen-exit-fill" : "lucide:fullscreen"}
                                 label={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
-                                onClick={handleFullScreen} 
-                                bg={primaryColor} 
+                                onClick={handleFullScreen}
+                                bg={primaryColor}
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
                                 textColor={labelColor}
@@ -541,7 +547,7 @@ const TabletLayout8 = ({
             </div>
 
             {/* Main Content Area */}
-            <div className="flex-1 flex items-center justify-center relative p-[4cqw] pt-[8cqh] pb-[10cqh]">
+            <div className="flex-1 flex items-center justify-center relative p-[4cqw] pt-[8cqh] pb-[10cqh] overflow-hidden">
 
                 {showProfilePopup && (
                     <TabletProfilePopup
@@ -555,7 +561,7 @@ const TabletLayout8 = ({
                 )}
 
                 {/* The Actual Book Content */}
-                <div 
+                <div
                     className="w-full h-full flex items-center justify-center z-0 relative"
                     style={{ translate: `${offset}px 0`, transition: 'translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.5s ease-out' }}
                 >
@@ -565,7 +571,7 @@ const TabletLayout8 = ({
 
             {/* Bottom Bar: Page Controls & Book Name */}
             <div className="absolute bottom-[3cqh] left-[2cqw] right-[2cqw] flex items-center justify-between z-50 pointer-events-none">
-                
+
                 {/* Left: Book Name */}
                 <div className="flex-1 flex justify-start pointer-events-auto">
                     <span className="text-[1.5cqw] font-bold tracking-wide" style={{ color: primaryColor }}>
@@ -575,43 +581,43 @@ const TabletLayout8 = ({
 
                 {/* Center: Page Controls */}
                 <div className="flex items-center justify-center gap-[1.5cqw] pointer-events-auto shrink-0">
-                    
+
                     {/* First Page */}
                     {(settings?.navigation?.startEndNav ?? true) && (
-                        <ToolbarBtn 
-                            icon="ph:skip-back-fill" 
+                        <ToolbarBtn
+                            icon="ph:skip-back-fill"
                             label="First"
-                            onClick={() => onPageClick(0)} 
-                            bg={primaryColor} 
+                            onClick={() => onPageClick(0)}
+                            bg={primaryColor}
                             addTextBelowIcons={addTextBelowIcons}
                             textFont={textFont}
                             textColor={labelColor}
                         />
                     )}
-                    
+
                     {/* Previous Page */}
                     {(settings?.navigation?.nextPrevButtons ?? true) && (
-                        <ToolbarBtn 
-                            icon="ph:caret-left-fill" 
+                        <ToolbarBtn
+                            icon="ph:caret-left-fill"
                             label="Prev"
-                            onClick={() => bookRef?.current?.pageFlip()?.flipPrev()} 
-                            bg={primaryColor} 
+                            onClick={() => bookRef?.current?.pageFlip()?.flipPrev()}
+                            bg={primaryColor}
                             addTextBelowIcons={addTextBelowIcons}
                             textFont={textFont}
                             textColor={labelColor}
                         />
                     )}
-                    
+
                     {/* Page Indicator Pill */}
                     {(settings?.navigation?.pageQuickAccess ?? true) && (
                         <div className="flex flex-col items-center justify-center">
-                            <div 
+                            <div
                                 className="px-[2cqw] py-[0.8cqh] rounded-full shadow-md flex items-center justify-center min-w-[12cqw]"
                                 style={{ backgroundColor: primaryColor }}
                             >
                                 <span className="text-[1.4cqw] font-semibold flex items-center" style={{ color: secondaryColor }}>
-                                    Page - 
-                                    <input 
+                                    Page -
+                                    <input
                                         type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
                                         value={inputPage}
                                         onChange={(e) => setInputPage(e.target.value)}
@@ -631,7 +637,7 @@ const TabletLayout8 = ({
                                         }}
                                         className="mx-[0.5cqw] w-[3cqw] text-center bg-transparent outline-none border-none"
                                         style={{ color: secondaryColor }}
-                                    /> 
+                                    />
                                     / {totalPages}
                                 </span>
                             </div>
@@ -642,33 +648,33 @@ const TabletLayout8 = ({
                             )}
                         </div>
                     )}
-                    
+
                     {/* Next Page */}
                     {(settings?.navigation?.nextPrevButtons ?? true) && (
-                        <ToolbarBtn 
-                            icon="ph:caret-right-fill" 
+                        <ToolbarBtn
+                            icon="ph:caret-right-fill"
                             label="Next"
-                            onClick={() => bookRef?.current?.pageFlip()?.flipNext()} 
-                            bg={primaryColor} 
+                            onClick={() => bookRef?.current?.pageFlip()?.flipNext()}
+                            bg={primaryColor}
                             addTextBelowIcons={addTextBelowIcons}
                             textFont={textFont}
                             textColor={labelColor}
                         />
                     )}
-                    
+
                     {/* Last Page */}
                     {(settings?.navigation?.startEndNav ?? true) && (
-                        <ToolbarBtn 
-                            icon="ph:skip-forward-fill" 
+                        <ToolbarBtn
+                            icon="ph:skip-forward-fill"
                             label="Last"
-                            onClick={() => onPageClick(pagesCount - 1)} 
-                            bg={primaryColor} 
+                            onClick={() => onPageClick(pagesCount - 1)}
+                            bg={primaryColor}
                             addTextBelowIcons={addTextBelowIcons}
                             textFont={textFont}
                             textColor={labelColor}
                         />
                     )}
-                    
+
                 </div>
 
                 {/* Right Spacer for balance */}
@@ -679,8 +685,8 @@ const TabletLayout8 = ({
             {showTOC && (
                 <TabletTableOfContentsPopup
                     variant="layout8"
-                    onClose={() => setShowTOCMemo?.(false)} 
-                    onNavigate={onPageClick} 
+                    onClose={() => setShowTOCMemo?.(false)}
+                    onNavigate={onPageClick}
                     settings={settings}
                     layoutColors={settings?.layoutColors}
                 />
@@ -721,9 +727,9 @@ const TabletLayout8 = ({
                         {/* Content Layer */}
                         <div
                             className="relative z-10 w-full h-full flex items-center pt-[5.6cqw] pb-[0.4cqw] px-[1.5cqw]"
-                            style={{ 
-                                clipPath: 'url(#tablet-thumb-shape-clip)', 
-                                WebkitClipPath: 'url(#tablet-thumb-shape-clip)' 
+                            style={{
+                                clipPath: 'url(#tablet-thumb-shape-clip)',
+                                WebkitClipPath: 'url(#tablet-thumb-shape-clip)'
                             }}
                         >
                             {/* Left Arrow */}

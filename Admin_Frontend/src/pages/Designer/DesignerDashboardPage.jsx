@@ -234,19 +234,19 @@ export default function DesignerDashboardPage() {
                     </td>
                     <td className="py-[1.05vw] px-[1.2vw] text-center">
                       {item.hasCorrections ? (
-                        <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#fee2e2] text-[#ef4444]">
+                        <span className="inline-block whitespace-nowrap px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#fee2e2] text-[#ef4444]">
                           Corrections
                         </span>
                       ) : item.status === 'Approved' ? (
-                        <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#ecfdf5] text-[#10b981]">
+                        <span className="inline-block whitespace-nowrap px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#ecfdf5] text-[#10b981]">
                           Approved
                         </span>
                       ) : item.status === 'Under Review' ? (
-                        <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#e6f3ff] text-[#2196f3]">
+                        <span className="inline-block whitespace-nowrap px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#e6f3ff] text-[#2196f3]">
                           Under Review
                         </span>
                       ) : (
-                        <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#f3f4f6] text-[#6b7280]">
+                        <span className="inline-block whitespace-nowrap px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#f3f4f6] text-[#6b7280]">
                           {item.status || 'Draft'}
                         </span>
                       )}

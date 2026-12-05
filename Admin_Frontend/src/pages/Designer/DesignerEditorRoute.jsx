@@ -1,26 +1,23 @@
 import React, { Suspense, lazy, useEffect, useMemo } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
-import { QueryClientProvider } from '@tanstack/react-query';
 import 'swiper/css/bundle';
-import '@frontend/index.css';
-import { injectFonts } from '@frontend/config/fonts';
-import { queryClient } from '@frontend/queryClient';
-import { ToastProvider } from '@frontend/components/CustomToast';
-import { ModernToastProvider } from '@frontend/components/ModernToast';
-import { ConfirmationProvider } from '@frontend/context/ConfirmationContext';
-import { TranslationProvider } from '@frontend/context/TranslationContext';
-import { toggleAutoSave } from '@frontend/store/slices/activeBookSlice';
+import '../../editor/index.css';
+import { injectFonts } from '../../editor/config/fonts';
+import { ToastProvider } from '../../editor/components/CustomToast';
+import { ModernToastProvider } from '../../editor/components/ModernToast';
+import { ConfirmationProvider } from '../../editor/context/ConfirmationContext';
+import { toggleAutoSave } from '../../editor/store/slices/activeBookSlice';
 import { useAdmin } from '../../context/AdminContext';
 import { useDesignerTemplates } from '../../context/DesignerTemplatesContext';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
 
-const EditorLayout = lazy(() => import('@frontend/Layouts/EditorLayout'));
+const EditorLayout = lazy(() => import('../../editor/Layouts/EditorLayout'));
 
 let fontsInjected = false;
 
 /**
- * Hosts Frontend's EditorLayout & PageEditor directly on Admin_Frontend (port 5174)
+ * Hosts the standalone PageEditor inside Admin_Frontend (port 5174)
  * with Designer-specific top navigation and local IndexedDB/context state.
  */
 export default function DesignerEditorRoute() {
@@ -91,27 +88,23 @@ export default function DesignerEditorRoute() {
   }
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <ToastProvider>
-        <ModernToastProvider>
-          <ConfirmationProvider>
-            <TranslationProvider>
-              <Suspense
-                fallback={
-                  <div className="w-screen h-screen flex items-center justify-center bg-white">
-                    <div className="w-8 h-8 border-4 border-[#EC5137] border-t-transparent rounded-full animate-spin" />
-                  </div>
-                }
-              >
-                <EditorLayout
-                  designerMode={designerMode}
-                  customRightActions={<AdminHeaderActions showNotificationBell={false} />}
-                />
-              </Suspense>
-            </TranslationProvider>
-          </ConfirmationProvider>
-        </ModernToastProvider>
-      </ToastProvider>
-    </QueryClientProvider>
+    <ToastProvider>
+      <ModernToastProvider>
+        <ConfirmationProvider>
+          <Suspense
+            fallback={
+              <div className="w-screen h-screen flex items-center justify-center bg-white">
+                <div className="w-8 h-8 border-4 border-[#EC5137] border-t-transparent rounded-full animate-spin" />
+              </div>
+            }
+          >
+            <EditorLayout
+              designerMode={designerMode}
+              customRightActions={<AdminHeaderActions showNotificationBell={false} />}
+            />
+          </Suspense>
+        </ConfirmationProvider>
+      </ModernToastProvider>
+    </ToastProvider>
   );
 }

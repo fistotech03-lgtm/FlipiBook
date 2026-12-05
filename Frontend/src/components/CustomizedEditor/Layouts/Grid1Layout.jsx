@@ -193,9 +193,12 @@ const Grid1Layout = React.memo((props) => {
         showProfilePopup,
         setIsPlaying,
         isAutoFlipping,
-        currentZoom,
+        currentZoom = 1,
+        setCurrentZoom,
         handleZoomIn,
         handleZoomOut,
+        resetZoom,
+        maxZoom = 2,
         handleFullScreen,
         handleShare,
         handleDownload,
@@ -321,33 +324,26 @@ const Grid1Layout = React.memo((props) => {
     }, [isMobileLandscape, isTablet, initialWidth, initialHeight]);
 
     const zoomSliderRef = React.useRef(null);
+    const effectiveMaxZoom = Math.min(2, Math.max(1, Number(maxZoom ?? settings?.viewing?.zoomSettings?.maximumZoom ?? settings?.toolbar?.maximumZoom ?? 2) || 2));
+    const activeZoomValue = currentZoom || 1;
 
     const handleZoomDrag = (e) => {
-        if (!zoomSliderRef.current) return;
+        if (!zoomSliderRef.current || !setCurrentZoom) return;
         const rect = zoomSliderRef.current.getBoundingClientRect();
         const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
-        const percentage = x / rect.width;
-        setDimWidth(prev => {
-            const nextWidth = initialWidth * 0.5 + percentage * initialWidth;
-            setDimHeight(nextWidth * aspectRatio);
-            return nextWidth;
-        });
+        const percentage = rect.width > 0 ? x / rect.width : 0.5;
+        const nextZoom = Math.round((0.5 + percentage * (effectiveMaxZoom - 0.5)) * 100) / 100;
+        setCurrentZoom(nextZoom);
     };
 
     const zoomIn = () => {
-        setDimWidth(prev => {
-            const nextWidth = Math.min(prev + (initialWidth * 0.01), initialWidth * 1.3);
-            setDimHeight(nextWidth * aspectRatio);
-            return nextWidth;
-        });
+        if (handleZoomIn) handleZoomIn();
+        else setCurrentZoom?.(prev => Math.min(Math.round(((prev || 1) + 0.1) * 100) / 100, effectiveMaxZoom));
     };
 
     const zoomOut = () => {
-        setDimWidth(prev => {
-            const nextWidth = Math.max(prev - (initialWidth * 0.01), initialWidth * 0.5);
-            setDimHeight(nextWidth * aspectRatio);
-            return nextWidth;
-        });
+        if (handleZoomOut) handleZoomOut();
+        else setCurrentZoom?.(prev => Math.max(Math.round(((prev || 1) - 0.1) * 100) / 100, 0.5));
     };
 
     const localOffset = React.useMemo(() => {
@@ -1328,7 +1324,7 @@ const Grid1Layout = React.memo((props) => {
                                             className={`absolute left-0 ${isMobileLandscape ? 'h-[0.15vw]' : isTablet ? 'h-[0.2vw]' : 'h-[0.25vw]'} rounded-full transition-all duration-75 z-10`}
                                             style={{
                                                 backgroundColor: getLayoutColor('toolbar-icon', '#FFFFFF'),
-                                                width: `${Math.max(0, Math.min(100, ((dimWidth - initialWidth * 0.5) / (initialWidth * 1.5 - initialWidth * 0.5)) * 100))}%`
+                                                width: `${effectiveMaxZoom > 0.5 ? Math.max(0, Math.min(100, ((activeZoomValue - 0.5) / (effectiveMaxZoom - 0.5)) * 100)) : 0}%`
                                             }}
                                         />
                                         {/* Thumb */}
@@ -1336,15 +1332,23 @@ const Grid1Layout = React.memo((props) => {
                                             className="absolute top-1/2 -translate-y-1/2 w-[0.8vw] h-[0.8vw] rounded-full shadow-md transition-all duration-75 z-20"
                                             style={{
                                                 backgroundColor: getLayoutColor('toolbar-icon', '#FFFFFF'),
-                                                left: `calc(${Math.max(0, Math.min(100, ((dimWidth - initialWidth * 0.5) / (initialWidth * 1.5 - initialWidth * 0.5)) * 100))}% - 0.4vw)`
+                                                left: `calc(${effectiveMaxZoom > 0.5 ? Math.max(0, Math.min(100, ((activeZoomValue - 0.5) / (effectiveMaxZoom - 0.5)) * 100)) : 0}% - 0.4vw)`
                                             }}
                                         />
                                     </div>
                                     <span
-                                        className={`${isMobileLandscape ? 'text-[0.65vw]' : isTablet ? 'text-[0.7vw]' : 'text-[0.75vw]'} font-semibold min-w-[2.5vw] text-center whitespace-nowrap select-none`}
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            if (Math.abs(activeZoomValue - 1) > 0.01) {
+                                                if (resetZoom) resetZoom();
+                                                else setCurrentZoom?.(1);
+                                            }
+                                        }}
+                                        title="Click to reset zoom to 100%"
+                                        className={`${isMobileLandscape ? 'text-[0.65vw]' : isTablet ? 'text-[0.7vw]' : 'text-[0.75vw]'} font-semibold min-w-[2.5vw] text-center whitespace-nowrap select-none cursor-pointer`}
                                         style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF') }}
                                     >
-                                        {Math.round((dimWidth / initialWidth) * 100)}%
+                                        {Math.round(activeZoomValue * 100)}%
                                     </span>
                                 </div>
                             </div>

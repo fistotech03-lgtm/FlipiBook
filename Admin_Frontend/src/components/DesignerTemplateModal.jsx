@@ -12,11 +12,107 @@ const TEMPLATE_CATEGORIES = [
 ];
 
 const PAGE_SIZES = [
-  'A4 (210 × 297 mm)',
-  'A5 (148 × 210 mm)',
-  'US Letter (216 × 279 mm)',
-  'Square (210 × 210 mm)',
+  { value: 'A4 (210 × 297 mm)', label: 'A4', dims: '210 × 297 mm' },
+  { value: 'A3 (297 × 420 mm)', label: 'A3', dims: '297 × 420 mm' },
+  { value: 'A5 (148 × 210 mm)', label: 'A5', dims: '148 × 210 mm' },
+  { value: 'Letter (216 × 279 mm)', label: 'Letter', dims: '216 × 279 mm' },
+  { value: 'Legal (216 × 356 mm)', label: 'Legal', dims: '216 × 356 mm' },
+  { value: 'DL (99 × 210 mm)', label: 'DL', dims: '99 × 210 mm' },
 ];
+
+/**
+ * Custom rounded dropdown matching the Create/Edit Template modal styling.
+ */
+function ModalDropdown({ value, options, onChange, formatOption }) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [open]);
+
+  const normalized = options.map((opt) =>
+    typeof opt === 'string' ? { value: opt, label: opt, dims: '' } : opt
+  );
+  const selected = normalized.find((o) => o.value === value) || normalized[0];
+  const displayText = formatOption
+    ? formatOption(selected)
+    : selected?.dims
+    ? `${selected.label} (${selected.dims})`
+    : selected?.label || value;
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg border text-xs text-gray-800 bg-white transition cursor-pointer ${
+          open
+            ? 'border-[#EB4B36] ring-2 ring-[#EB4B36]/15'
+            : 'border-gray-200 hover:border-gray-300'
+        }`}
+      >
+        <span className="truncate font-medium text-gray-800">{displayText}</span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 text-gray-400 shrink-0 ml-2 transition-transform duration-150 ${
+            open ? 'rotate-180 text-[#EB4B36]' : ''
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-[60] bg-white rounded-xl border border-gray-200 shadow-[0_10px_28px_rgba(17,24,39,0.12)] py-1 max-h-[210px] overflow-y-auto">
+          {normalized.map((opt) => {
+            const isSelected = opt.value === value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                className={`w-full flex items-center justify-between px-3 py-1.5 text-xs transition cursor-pointer text-left ${
+                  isSelected
+                    ? 'bg-[#FEF2F2] text-[#EB4B36] font-semibold'
+                    : 'text-gray-700 hover:bg-gray-50'
+                }`}
+              >
+                <span className="flex items-center gap-2 truncate">
+                  <span>{opt.label}</span>
+                  {opt.dims && (
+                    <span
+                      className={`text-[11px] font-normal ${
+                        isSelected ? 'text-[#EB4B36]/80' : 'text-gray-400'
+                      }`}
+                    >
+                      ({opt.dims})
+                    </span>
+                  )}
+                </span>
+                {isSelected && <Check className="w-3.5 h-3.5 text-[#EB4B36] shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /**
  * Create / Edit Template modal matching the Designer Create New Template UI:
@@ -49,7 +145,11 @@ export default function DesignerTemplateModal({
       setTemplateCode(initialTemplate.templateCode || defaultTemplateCode);
       setCategory(initialTemplate.category || 'Product Based');
       setDescription(initialTemplate.description || '');
-      setPageSize(initialTemplate.pageSize || 'A4 (210 × 297 mm)');
+      setPageSize(
+        initialTemplate.pageSize === 'US Letter (216 × 279 mm)'
+          ? 'Letter (216 × 279 mm)'
+          : initialTemplate.pageSize || 'A4 (210 × 297 mm)'
+      );
       setOrientation(initialTemplate.orientation || 'Portrait');
       setPages(initialTemplate.pages || 20);
       setThumbnailUrl(initialTemplate.thumbnailUrl || '');
@@ -110,10 +210,10 @@ export default function DesignerTemplateModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-3">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-[590px] bg-white rounded-2xl shadow-2xl border border-gray-200/90 overflow-hidden"
+        className="w-full max-w-[590px] bg-white rounded-2xl shadow-2xl border border-gray-200/90"
       >
         {/* Modal Header */}
-        <div className="flex items-start justify-between px-5 pt-3.5 pb-3 border-b border-gray-100">
+        <div className="flex items-start justify-between px-5 pt-3.5 pb-3 border-b border-gray-100 rounded-t-2xl bg-white">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-[#FEF2F2] border border-[#FECACA]/70 flex items-center justify-center text-[#EB4B36] shrink-0">
               <svg
@@ -202,20 +302,11 @@ export default function DesignerTemplateModal({
               <label className="block text-[11.5px] font-medium text-gray-800 mb-1">
                 Template Category <span className="text-[#EB4B36]">*</span>
               </label>
-              <div className="relative">
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="w-full appearance-none px-3 py-1.5 pr-8 rounded-lg border border-gray-200 text-xs text-gray-800 bg-white focus:outline-none focus:border-[#EB4B36] transition cursor-pointer"
-                >
-                  {TEMPLATE_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="w-3.5 h-3.5 text-gray-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
-              </div>
+              <ModalDropdown
+                value={category}
+                options={TEMPLATE_CATEGORIES}
+                onChange={setCategory}
+              />
             </div>
 
             <div>
@@ -245,20 +336,11 @@ export default function DesignerTemplateModal({
                 <label className="block text-[11.5px] font-medium text-gray-800 mb-1">
                   Page Size <span className="text-[#EB4B36]">*</span>
                 </label>
-                <div className="relative">
-                  <select
-                    value={pageSize}
-                    onChange={(e) => setPageSize(e.target.value)}
-                    className="w-full appearance-none px-3 py-1.5 pr-8 rounded-lg border border-gray-200 text-xs text-gray-800 bg-white focus:outline-none focus:border-[#EB4B36] transition cursor-pointer"
-                  >
-                    {PAGE_SIZES.map((sz) => (
-                      <option key={sz} value={sz}>
-                        {sz}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-gray-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
-                </div>
+                <ModalDropdown
+                  value={pageSize}
+                  options={PAGE_SIZES}
+                  onChange={setPageSize}
+                />
               </div>
 
               <div>
@@ -390,7 +472,7 @@ export default function DesignerTemplateModal({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-2.5 px-5 py-3 border-t border-gray-100 bg-white">
+        <div className="flex items-center justify-end gap-2.5 px-5 py-3 border-t border-gray-100 bg-white rounded-b-2xl">
           <button
             type="button"
             onClick={onClose}

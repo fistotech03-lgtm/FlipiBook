@@ -61,8 +61,12 @@ const TabletLayout5 = ({
     pages,
     bookRef,
     showThumbnailBar,
-    currentZoom,
+    currentZoom = 1,
     setCurrentZoom,
+    handleZoomIn,
+    handleZoomOut,
+    resetZoom,
+    maxZoom = 2,
     onPageClick,
     handleDownload,
     handleFullScreen,
@@ -319,7 +323,7 @@ const TabletLayout5 = ({
             </div>
 
             {/* Main Content Area */}
-            <div className="flex-1 flex items-center justify-center relative p-[4cqw] pt-[8cqh] pb-[10cqh]">
+            <div className="flex-1 flex items-center justify-center relative p-[4cqw] pt-[8cqh] pb-[10cqh] overflow-hidden">
 
                 {/* Popups */}
                 {showTOC && (
@@ -483,12 +487,14 @@ const TabletLayout5 = ({
 
                 {/* Zoom Box */}
                 <div className="pointer-events-auto">
-                    {(settings?.viewing?.zoom ?? settings?.toolbar?.zoom ?? true) && (
+                    {(settings?.viewing?.zoom ?? settings?.toolbar?.zoom ?? true) && (() => {
+                        const effectiveMaxZoom = Math.min(2, Math.max(1, Number(maxZoom ?? settings?.viewing?.zoomSettings?.maximumZoom ?? settings?.toolbar?.maximumZoom ?? 2) || 2));
+                        return (
                         <div
                             className="rounded-full flex items-center gap-[1cqw] px-[1.5cqw] py-[0.8cqh] shadow-md border border-white/10"
                             style={{ backgroundColor: pillBgColor }}
                         >
-                            <button onClick={() => setCurrentZoom?.(Math.max(0.5, (currentZoom || 1) - 0.1))} className="hover:scale-110 active:scale-95 relative group">
+                            <button onClick={() => handleZoomOut ? handleZoomOut() : setCurrentZoom?.(Math.max(0.5, Math.round(((currentZoom || 1) - 0.1) * 100) / 100))} className="hover:scale-110 active:scale-95 relative group">
                                 <Icon icon="ph:magnifying-glass-minus-bold" className="w-[1.6cqw] h-[1.6cqw]" style={{ color: iconColor }} />
                                 <div className="absolute bottom-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
                                     Zoom Out
@@ -498,7 +504,7 @@ const TabletLayout5 = ({
                             <span className="text-[1.5cqw] font-bold select-none min-w-[4cqw] text-center" style={{ color: iconColor }}>
                                 {Math.round((currentZoom || 1) * 100)}%
                             </span>
-                            <button onClick={() => setCurrentZoom?.(Math.min(3, (currentZoom || 1) + 0.1))} className="hover:scale-110 active:scale-95 relative group">
+                            <button onClick={() => handleZoomIn ? handleZoomIn() : setCurrentZoom?.(Math.min(effectiveMaxZoom, Math.round(((currentZoom || 1) + 0.1) * 100) / 100))} className="hover:scale-110 active:scale-95 relative group">
                                 <Icon icon="ph:magnifying-glass-plus-bold" className="w-[1.6cqw] h-[1.6cqw]" style={{ color: iconColor }} />
                                 <div className="absolute bottom-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
                                     Zoom In
@@ -506,7 +512,7 @@ const TabletLayout5 = ({
                                 </div>
                             </button>
                             <button
-                                onClick={() => setCurrentZoom?.(1)}
+                                onClick={() => resetZoom ? resetZoom() : setCurrentZoom?.(1)}
                                 className="text-[1.4cqw] font-bold px-[1cqw] py-[0.5cqh] rounded-full shadow-sm relative group"
                                 style={{
                                     backgroundColor: getLayoutColor('toolbar-bg', '#555555'),
@@ -520,7 +526,8 @@ const TabletLayout5 = ({
                                 </div>
                             </button>
                         </div>
-                    )}
+                        );
+                    })()}
                 </div>
             </div>
 

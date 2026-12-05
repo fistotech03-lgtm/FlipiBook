@@ -4,6 +4,7 @@ import { AnimatePresence } from 'framer-motion';
 import FlipBookEngine from '../../FlipBookEngine/index';
 import BookmarkTab from './BookmarkTab';
 import TooltipOverlay from './TooltipOverlay';
+import BookZoomContainer from '../../common/BookZoomContainer';
 
 const TurnJsBookRenderer = React.memo(({
     augmentedPages,
@@ -42,6 +43,14 @@ const TurnJsBookRenderer = React.memo(({
     physicalZoom,
     watermarkSettings,
     onBookReady,
+    currentZoom = 1,
+    setCurrentZoom,
+    maxZoom = 2,
+    twoClickToZoom = true,
+    isZoomEnabled = true,
+    zoomPan = { x: 0, y: 0 },
+    setZoomPan,
+    offset = 0,
 }) => {
     const turnOnFlip = useCallback((evt) => {
         const logicalIndex = typeof evt === 'object' && evt !== null ? evt.data : evt;
@@ -76,6 +85,22 @@ const TurnJsBookRenderer = React.memo(({
 
 
     return (
+        <BookZoomContainer
+            zoom={currentZoom}
+            setZoom={setCurrentZoom}
+            maxZoom={maxZoom}
+            twoClickToZoom={twoClickToZoom}
+            isZoomEnabled={isZoomEnabled}
+            pan={zoomPan}
+            setPan={setZoomPan}
+            width={WIDTH}
+            height={HEIGHT}
+            singlePage={singlePage}
+            currentPage={currentPage}
+            pagesCount={pagesCount}
+            offset={offset}
+            className="relative"
+        >
         <div
             className="relative"
             style={{
@@ -83,8 +108,8 @@ const TurnJsBookRenderer = React.memo(({
                 height: HEIGHT,
                 opacity: pageOpacity ?? 1,
                 ...zoomStyle,
-                transform: zoomStyle?.transform ? `${zoomStyle.transform} translateZ(0)` : 'translateZ(0)',
-                willChange: 'transform',
+                transform: zoomStyle?.transform ? `${zoomStyle.transform} translateZ(0)` : undefined,
+                willChange: isZoomedIn ? 'transform' : undefined,
                 backfaceVisibility: 'hidden',
                 WebkitBackfaceVisibility: 'hidden',
                 zIndex: isZoomedIn ? 50 : 1,
@@ -180,6 +205,7 @@ const TurnJsBookRenderer = React.memo(({
                 document.fullscreenElement || document.body
             )}
         </div>
+        </BookZoomContainer>
     );
 });
 

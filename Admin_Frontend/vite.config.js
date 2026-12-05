@@ -1,4 +1,3 @@
-import path from 'path';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -13,36 +12,25 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss()],
+    optimizeDeps: {
+      include: ['gifuct-js'],
+    },
+    worker: {
+      format: 'es',
+    },
     resolve: {
-      alias: {
-        '@frontend': path.resolve(import.meta.dirname, '../Frontend/src'),
-        react: path.resolve(import.meta.dirname, 'node_modules/react'),
-        'react-dom': path.resolve(import.meta.dirname, 'node_modules/react-dom'),
-        'react-redux': path.resolve(import.meta.dirname, 'node_modules/react-redux'),
-        'react-router-dom': path.resolve(import.meta.dirname, 'node_modules/react-router-dom'),
-        '@reduxjs/toolkit': path.resolve(import.meta.dirname, 'node_modules/@reduxjs/toolkit'),
-        'lucide-react': path.resolve(import.meta.dirname, 'node_modules/lucide-react'),
-        axios: path.resolve(import.meta.dirname, 'node_modules/axios'),
-        '@tanstack/react-query': path.resolve(import.meta.dirname, '../Frontend/node_modules/@tanstack/react-query'),
-        'swiper/css/bundle': path.resolve(import.meta.dirname, '../Frontend/node_modules/swiper/swiper-bundle.css'),
-        'swiper/bundle': path.resolve(import.meta.dirname, '../Frontend/node_modules/swiper/swiper-bundle.mjs'),
-      },
       dedupe: [
         'react',
         'react-dom',
         'react-redux',
         'react-router-dom',
         '@reduxjs/toolkit',
-        '@tanstack/react-query',
       ],
     },
     server: {
       port: 5174,
       host: '0.0.0.0',
       allowedHosts: true,
-      fs: {
-        allow: ['..'],
-      },
       proxy: {
         '/api': {
           target: backendTarget,

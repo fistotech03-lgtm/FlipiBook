@@ -1,26 +1,18 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { QueryClientProvider } from '@tanstack/react-query';
 import 'swiper/css/bundle';
-import '@frontend/index.css';
-import { injectFonts } from '@frontend/config/fonts';
-import { queryClient } from '@frontend/queryClient';
-import { ToastProvider } from '@frontend/components/CustomToast';
-import { ModernToastProvider } from '@frontend/components/ModernToast';
-import { ConfirmationProvider } from '@frontend/context/ConfirmationContext';
-import { TranslationProvider } from '@frontend/context/TranslationContext';
-import { getPageEditorState } from '@frontend/utils/storage/dbUtils';
+import '../../editor/index.css';
+import { injectFonts } from '../../editor/config/fonts';
+import { getPageEditorState } from '../../editor/utils/storage/dbUtils';
 import { useAdmin } from '../../context/AdminContext';
 
-const PreviewPage = lazy(() => import('@frontend/pages/PreviewPage'));
-const FlipbookPreview = lazy(() => import('@frontend/components/PageEditor/modals/FlipbookPreview'));
+const FlipbookPreview = lazy(() => import('../../editor/components/PageEditor/modals/FlipbookPreview'));
 
 let previewFontsInjected = false;
 
 /**
  * Handles /preview on port 5174 when opened from Designer PageEditor.
- * Reads unsaved pages from IndexedDB first (for UI-only mode), falling back to
- * Frontend's PreviewPage when no local cache exists.
+ * Reads saved/unsaved template pages from IndexedDB and renders FlipbookPreview.
  */
 export default function DesignerPreviewRoute() {
   const { adminUser, isValidatingSession } = useAdmin();
@@ -108,46 +100,42 @@ export default function DesignerPreviewRoute() {
   };
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <ToastProvider>
-        <ModernToastProvider>
-          <ConfirmationProvider>
-            <TranslationProvider>
-              <Suspense
-                fallback={
-                  <div className="w-screen h-screen flex items-center justify-center bg-[#22252A]">
-                    <div className="w-8 h-8 border-4 border-[#EC5137] border-t-transparent rounded-full animate-spin" />
-                  </div>
-                }
-              >
-                {localPreview ? (
-                  <div style={{ width: '100vw', height: '100vh', margin: 0, padding: 0 }}>
-                    <FlipbookPreview
-                      pages={localPreview.pages}
-                      pageName={localPreview.pageName}
-                      onClose={handleClosePreview}
-                      isMobile={false}
-                      isDoublePage={false}
-                      targetPage={localPreview.activePageIndex}
-                      settings={{}}
-                      baseUrl=""
-                      v_id={localPreview.v_id}
-                      isPublishedPreview={false}
-                      isLoadingParent={false}
-                      currentBook={{
-                        v_id: localPreview.v_id,
-                        flipbookName: localPreview.pageName,
-                      }}
-                    />
-                  </div>
-                ) : (
-                  <PreviewPage />
-                )}
-              </Suspense>
-            </TranslationProvider>
-          </ConfirmationProvider>
-        </ModernToastProvider>
-      </ToastProvider>
-    </QueryClientProvider>
+    <Suspense
+      fallback={
+        <div className="w-screen h-screen flex items-center justify-center bg-[#22252A]">
+          <div className="w-8 h-8 border-4 border-[#EC5137] border-t-transparent rounded-full animate-spin" />
+        </div>
+      }
+    >
+      {localPreview ? (
+        <div style={{ width: '100vw', height: '100vh', margin: 0, padding: 0 }}>
+          <FlipbookPreview
+            pages={localPreview.pages}
+            pageName={localPreview.pageName}
+            onClose={handleClosePreview}
+            isMobile={false}
+            isDoublePage={false}
+            targetPage={localPreview.activePageIndex}
+            settings={{}}
+            v_id={localPreview.v_id}
+            currentBook={{
+              v_id: localPreview.v_id,
+              flipbookName: localPreview.pageName,
+            }}
+          />
+        </div>
+      ) : (
+        <div className="w-screen h-screen flex flex-col items-center justify-center bg-[#1e222a] text-white gap-4 p-6 text-center">
+          <p className="text-sm text-gray-300">No saved preview pages found for this template.</p>
+          <button
+            type="button"
+            onClick={handleClosePreview}
+            className="px-4 py-2 rounded-lg bg-[#EC5137] hover:bg-[#d8442c] text-xs font-semibold text-white cursor-pointer"
+          >
+            Back to Templates
+          </button>
+        </div>
+      )}
+    </Suspense>
   );
 }

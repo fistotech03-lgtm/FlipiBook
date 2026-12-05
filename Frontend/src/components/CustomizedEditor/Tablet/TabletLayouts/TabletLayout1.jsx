@@ -6,17 +6,18 @@ import BrandLogo from '../../common/BrandLogo';
 import PageThumbnail from '../../common/PageThumbnail';
 import useTabletThumbnailSize from './useTabletThumbnailSize';
 
-const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, settings, logoSettings, showTOC, setShowTOCMemo, showThumbnailBar, setShowThumbnailBarMemo, onPageClick, showSoundPopup, setShowSoundPopupMemo, showProfilePopup, setShowProfilePopupMemo, showGalleryPopup, setShowGalleryPopupMemo, currentBook, activeLayout, handleFullScreen, currentZoom = 1, setCurrentZoom, handleZoomIn, handleZoomOut, handleDownload, searchQuery, setSearchQuery, handleQuickSearch, bookName, isAutoFlipping, setIsPlaying, layoutColors: propLayoutColors }) => {
+const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, settings, logoSettings, showTOC, setShowTOCMemo, showThumbnailBar, setShowThumbnailBarMemo, onPageClick, showSoundPopup, setShowSoundPopupMemo, showProfilePopup, setShowProfilePopupMemo, showGalleryPopup, setShowGalleryPopupMemo, currentBook, activeLayout, handleFullScreen, currentZoom = 1, setCurrentZoom, handleZoomIn, handleZoomOut, resetZoom, maxZoom = 2, handleDownload, searchQuery, setSearchQuery, handleQuickSearch, bookName, isAutoFlipping, setIsPlaying, layoutColors: propLayoutColors }) => {
     const { containerRef: tabletContainerRef, pageWidth, pageHeight, getSpreadMetrics } = useTabletThumbnailSize(children);
     const scrollRef = useRef(null);
     const sliderRef = useRef(null);
+    const effectiveMaxZoom = Math.min(2, Math.max(1, Number(maxZoom ?? settings?.viewing?.zoomSettings?.maximumZoom ?? settings?.toolbar?.maximumZoom ?? 2) || 2));
 
     const handleZoomDrag = (e) => {
         if (!sliderRef.current || !setCurrentZoom) return;
         const rect = sliderRef.current.getBoundingClientRect();
         const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
-        const percentage = x / rect.width;
-        setCurrentZoom(0.2 + percentage * 1.6);
+        const percentage = rect.width > 0 ? x / rect.width : 0.5;
+        setCurrentZoom(Math.round((0.5 + percentage * (effectiveMaxZoom - 0.5)) * 100) / 100);
     };
     const [canScrollLeft, setCanScrollLeft] = useState(false);
     const [canScrollRight, setCanScrollRight] = useState(false);
@@ -477,7 +478,7 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
 
                     {/* The Book (Placeholder or Children) */}
                     <div
-                        style={{ translate: `${offset}px 0`, transform: `scale(${currentZoom})`, transition: 'translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.5s ease-out', transformOrigin: 'center center' }}
+                        style={{ translate: `${offset}px 0`, transition: 'translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.5s ease-out', transformOrigin: 'center center' }}
                         className="flex items-center justify-center shrink-0 max-w-[calc(100%-14cqw)]"
                     >
                         {children ? (
@@ -908,7 +909,7 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
                                     className="absolute left-0 h-[0.3cqw] rounded-full transition-all duration-75 z-10"
                                     style={{
                                         backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                                        width: `${Math.max(0, Math.min(100, ((currentZoom - 0.2) / 1.6) * 100))}%`
+                                        width: `${effectiveMaxZoom > 0.5 ? Math.max(0, Math.min(100, (((currentZoom || 1) - 0.5) / (effectiveMaxZoom - 0.5)) * 100)) : 0}%`
                                     }}
                                 />
                                 {/* Thumb (Pointer) */}
@@ -916,13 +917,21 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
                                     className="absolute top-1/2 -translate-y-1/2 w-[1cqw] h-[1cqw] rounded-full shadow-md transition-all duration-75 z-20"
                                     style={{
                                         backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                                        left: `calc(${Math.max(0, Math.min(100, ((currentZoom - 0.2) / 1.6) * 100))}% - 0.5cqw)`
+                                        left: `calc(${effectiveMaxZoom > 0.5 ? Math.max(0, Math.min(100, (((currentZoom || 1) - 0.5) / (effectiveMaxZoom - 0.5)) * 100)) : 0}% - 0.5cqw)`
                                     }}
                                 />
                             </div>
 
                             <span
-                                className="text-[1.1cqw] font-semibold min-w-[2.8cqw] text-center whitespace-nowrap select-none"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (Math.abs((currentZoom || 1) - 1) > 0.01) {
+                                        if (resetZoom) resetZoom();
+                                        else setCurrentZoom?.(1);
+                                    }
+                                }}
+                                title="Click to reset zoom to 100%"
+                                className="text-[1.1cqw] font-semibold min-w-[2.8cqw] text-center whitespace-nowrap select-none cursor-pointer"
                                 style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
                             >
                                 {Math.round((currentZoom || 1) * 100)}%

@@ -146,7 +146,7 @@ export default function DesignerMyTemplatesPage() {
             e.stopPropagation();
             setCorrectionPreview(item);
           }}
-          className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#fee2e2] text-[#ef4444] hover:bg-[#fecaca] transition cursor-pointer"
+          className="inline-block whitespace-nowrap px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#fee2e2] text-[#ef4444] hover:bg-[#fecaca] transition cursor-pointer"
           title="Click to view correction note"
         >
           Corrections
@@ -155,13 +155,13 @@ export default function DesignerMyTemplatesPage() {
     }
     if (item.status === 'Under Review') {
       return (
-        <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#e6f3ff] text-[#2196f3]">
+        <span className="inline-block whitespace-nowrap px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#e6f3ff] text-[#2196f3]">
           Under Review
         </span>
       );
     }
     return (
-      <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#f3f4f6] text-[#6b7280]">
+      <span className="inline-block whitespace-nowrap px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#f3f4f6] text-[#6b7280]">
         {item.status || 'Draft'}
       </span>
     );
@@ -397,8 +397,8 @@ export default function DesignerMyTemplatesPage() {
               <col className="w-[11%]" />
               <col className="w-[13%]" />
               <col className="w-[9%]" />
-              <col className="w-[12%]" />
-              <col className="w-[20%]" />
+              <col className="w-[14%]" />
+              <col className="w-[18%]" />
               <col className="w-[9%]" />
             </colgroup>
             <thead className="bg-slate-50">
@@ -422,8 +422,8 @@ export default function DesignerMyTemplatesPage() {
                 <col className="w-[11%]" />
                 <col className="w-[13%]" />
                 <col className="w-[9%]" />
-                <col className="w-[12%]" />
-                <col className="w-[20%]" />
+                <col className="w-[14%]" />
+                <col className="w-[18%]" />
                 <col className="w-[9%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">

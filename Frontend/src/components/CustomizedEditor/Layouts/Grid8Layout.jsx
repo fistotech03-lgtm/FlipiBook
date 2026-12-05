@@ -77,8 +77,12 @@ const Grid8Layout = ({
     logoSettings,
     currentPage,
     pagesCount,
-    currentZoom,
+    currentZoom = 1,
     setCurrentZoom,
+    handleZoomIn,
+    handleZoomOut,
+    resetZoom,
+    maxZoom = 2,
     onPageClick,
     bookmarks,
     notes,
@@ -123,20 +127,16 @@ const Grid8Layout = ({
         setDimHeight(isTablet ? initialHeight * 0.7 : initialHeight);
     }, [isTablet, initialWidth, initialHeight]);
 
+    const effectiveMaxZoom = Math.min(2, Math.max(1, Number(maxZoom ?? settings?.viewing?.zoomSettings?.maximumZoom ?? settings?.toolbar?.maximumZoom ?? 2) || 2));
+
     const zoomIn = () => {
-        setDimWidth(prev => {
-            const nextWidth = Math.min(prev + (initialWidth * 0.01), initialWidth * 1.3);
-            setDimHeight(nextWidth * aspectRatio);
-            return nextWidth;
-        });
+        if (handleZoomIn) handleZoomIn();
+        else setCurrentZoom?.(prev => Math.min(Math.round(((prev || 1) + 0.1) * 100) / 100, effectiveMaxZoom));
     };
 
     const zoomOut = () => {
-        setDimWidth(prev => {
-            const nextWidth = Math.max(prev - (initialWidth * 0.01), initialWidth * 0.5);
-            setDimHeight(nextWidth * aspectRatio);
-            return nextWidth;
-        });
+        if (handleZoomOut) handleZoomOut();
+        else setCurrentZoom?.(prev => Math.max(Math.round(((prev || 1) - 0.1) * 100) / 100, 0.5));
     };
 
     // Keyboard and Mouse Wheel Actions
@@ -720,7 +720,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                     </div>
                                 </div>
                                 <span className={`${isSidebarOpen ? 'text-[0.65vw]' : 'text-[0.8vw]'} font-bold ${isSidebarOpen ? 'min-w-[2vw]' : 'min-w-[2.5vw]'} text-center`} style={{ color: getLayoutColor('toolbar-bg', primaryColor) }}>
-                                    {Math.round((dimWidth / initialWidth) * 100)}%
+                                    {Math.round((currentZoom || 1) * 100)}%
                                 </span>
                                 <div className="group relative flex items-center justify-center h-full">
                                     <button
@@ -751,8 +751,8 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                 <div className="group relative flex items-center justify-center h-full">
                                     <button
                                         onClick={() => {
-                                            setDimWidth(isTablet ? initialWidth * 0.7 : initialWidth);
-                                            setDimHeight(isTablet ? initialHeight * 0.7 : initialHeight);
+                                            if (resetZoom) resetZoom();
+                                            else setCurrentZoom?.(1);
                                         }}
                                         className={`text-[0.7vw] font-bold px-[0.8vw] ${isSidebarOpen ? (isTablet ? 'h-[1.3vw]' : 'h-[1.45vw]') : (isTablet ? 'h-[1.7vw]' : 'h-[1.9vw]')} rounded-full flex items-center justify-center transition-all shadow-sm`}
                                         style={{ backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'), color: getLayoutColor('toolbar-bg', primaryColor) }}
@@ -824,7 +824,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
 
 
             {/* â•â•â•â•â•â•â•â•â•â•â• Main Book Canvas â•â•â•â•â•â•â•â•â•â•â• */}
-            <div className="flex-1 flex justify-center items-center w-full z-10 pt-[8vh] pb-[12vh]"
+            <div className="flex-1 flex justify-center items-center w-full z-10 pt-[8vh] pb-[12vh] overflow-hidden"
                 onMouseMove={(e) => {
                     if (!isFullscreen) return;
                     const rect = e.currentTarget.getBoundingClientRect();

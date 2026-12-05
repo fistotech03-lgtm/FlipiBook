@@ -118,6 +118,11 @@ const MobileLayout8 = (props) => {
         onDeleteBookmark,
         onUpdateBookmark,
         setShowProfilePopup,
+        currentZoom = 1,
+        setCurrentZoom,
+        handleZoomIn,
+        handleZoomOut,
+        resetZoom,
         showProfilePopup,
         profileSettings,
         isAutoFlipping,
@@ -828,9 +833,11 @@ const MobileLayout8 = (props) => {
                 </span>
                 {settings?.viewing?.zoom !== false && (
                     <div className="flex items-center gap-1.5 bg-white/60 rounded-full px-2 py-0.5 border border-[#E0E0E0]" style={{ color: getLayoutColor('toolbar-bg', '#555555') }}>
-                        <Icon icon="ph:magnifying-glass-plus-bold" className="w-3.5 h-3.5" />
-                        <span className="text-[10px] font-bold">50%</span>
-                        <button className="text-[9px] font-bold border rounded-full px-1.5 leading-tight py-0.5 ml-0.5 hover:opacity-80 transition-opacity" style={{ borderColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-bg', '#555555') }}>Reset</button>
+                        <button onClick={() => handleZoomIn?.()} className="active:scale-90 transition-transform flex items-center" title="Zoom In">
+                            <Icon icon="ph:magnifying-glass-plus-bold" className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="text-[10px] font-bold">{Math.round((currentZoom || 1) * 100)}%</span>
+                        <button onClick={() => resetZoom ? resetZoom() : setCurrentZoom?.(1)} className="text-[9px] font-bold border rounded-full px-1.5 leading-tight py-0.5 ml-0.5 hover:opacity-80 transition-opacity" style={{ borderColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-bg', '#555555') }}>Reset</button>
                     </div>
                 )}
             </div>

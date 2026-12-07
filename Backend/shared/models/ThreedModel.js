@@ -44,10 +44,6 @@ const threedModelSchema = new mongoose.Schema({
     type: String,
     default: null
   },
-  hotspots: {
-    type: Array,
-    default: []
-  },
   materialSettings: {
     type: Object,
     default: null
@@ -70,11 +66,33 @@ const threedModelSchema = new mongoose.Schema({
   }
 });
 
+const toRelativeStoragePath = (rawUrl) => {
+  if (typeof rawUrl !== 'string') return rawUrl;
+  const trimmed = rawUrl.trim();
+  const match = trimmed.match(/^https?:\/\/[^/]+(\/(?:storage|uploads)\/[^?#]*)/i);
+  if (match && match[1]) return match[1];
+  if (/^\/(?:storage|uploads)\//i.test(trimmed)) return trimmed.split(/[?#]/)[0];
+  return rawUrl;
+};
+
 threedModelSchema.pre('save', function (next) {
   if (this.userEmail && !this.emailId) {
     this.emailId = this.userEmail;
   } else if (this.emailId && !this.userEmail) {
     this.userEmail = this.emailId;
+  }
+  if (this.url) this.url = toRelativeStoragePath(this.url);
+  if (this.thumbnailUrl) this.thumbnailUrl = toRelativeStoragePath(this.thumbnailUrl);
+  if (Array.isArray(this.sceneModels)) {
+    this.sceneModels = this.sceneModels.map((m) =>
+      m && typeof m === 'object'
+        ? {
+            ...m,
+            ...(m.url ? { url: toRelativeStoragePath(m.url) } : {}),
+            ...(m.thumbnailUrl ? { thumbnailUrl: toRelativeStoragePath(m.thumbnailUrl) } : {})
+          }
+        : m
+    );
   }
   this.updatedAt = new Date();
   if (typeof next === 'function') next();

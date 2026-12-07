@@ -523,6 +523,22 @@ export const useSaveEngine = ({
                       /* ignore */
                     }
                   }
+                } else if (dataVal.startsWith("{")) {
+                  try {
+                    const existingJson = JSON.parse(dataVal);
+                    if (existingJson.v_id && Array.isArray(existingJson.hotspots)) {
+                      await axios.post(
+                        `${backendUrl}/api/3d-models/save-hotspots`,
+                        {
+                          modelId: existingJson.v_id,
+                          hotspots: existingJson.hotspots,
+                        },
+                        { withCredentials: true },
+                      ).catch(() => {});
+                    }
+                  } catch {
+                    /* ignore */
+                  }
                 }
               }
 

@@ -10,6 +10,8 @@ import SmoothOrbitControls from "./SmoothOrbitControls";
 import AnimatedGizmo from "./AnimatedGizmo";
 import Hotspot3DOverlay from "./Hotspot3DOverlay";
 import { builtInHdris, getRegisteredHdris } from "../../../data/hdriData";
+import { useEntitlements } from "../../../store/hooks";
+import { get3dPlanAccess } from "../../../utils/threedEntitlements";
 
 class ModelErrorBoundary extends React.Component {
   constructor(props) {
@@ -120,6 +122,8 @@ export default function ThreedCanvasViewport({
   cameraBgColor = "#F3F3F3",
   onSelectTexture
 }) {
+  const entitlements = useEntitlements();
+  const plan3d = React.useMemo(() => get3dPlanAccess(entitlements), [entitlements]);
   const rawX = materialSettings.lightPosition?.x ?? 10;
   const rawY = materialSettings.lightPosition?.y ?? 10;
   const rawZ = materialSettings.lightPosition?.z ?? 10;
@@ -617,7 +621,11 @@ export default function ThreedCanvasViewport({
                   softness={light.shadowSoftness ?? 50}
                   color={light.color || "#ffffff"}
                   intensity={effectiveIntensity}
-                  shadowDensity={lIdx === 0 || light.castShadow ? (light.shadowDensity ?? 100) * lightOpacityMultiplier : 0}
+                  shadowDensity={
+                    plan3d.canUseRealisticShadows && (lIdx === 0 || light.castShadow)
+                      ? (light.shadowDensity ?? 100) * lightOpacityMultiplier
+                      : 0
+                  }
                 />
 
                 {/* Soft auxiliary fill bounce per active light */}

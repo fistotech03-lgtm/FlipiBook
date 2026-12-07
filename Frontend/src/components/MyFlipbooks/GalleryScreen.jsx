@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import CustomScrollbar from '../CustomScrollbar';
 import StorageLimitModal from '../StorageLimitModal';
+import AlertModal from '../AlertModal';
+import { useToast } from '../CustomToast';
 import { resolveUploadsPath } from '../../utils/assets/assetUtils';
 import { validateStorageBeforeUpload } from '../../utils/storage/storageValidation';
 
@@ -51,7 +53,7 @@ export default function GalleryScreen({
     // Delete Modal State
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [isDeleting, setIsDeleting] = useState(false);
-    const [toastMessage, setToastMessage] = useState(null);
+    const toast = useToast();
 
     // Upload State
     const [isUploading, setIsUploading] = useState(false);
@@ -80,12 +82,6 @@ export default function GalleryScreen({
         window.addEventListener('flipibook_storage_updated', handleStorageSync);
         return () => window.removeEventListener('flipibook_storage_updated', handleStorageSync);
     }, [propEmailId, user?.emailId, user?.email]);
-
-    // Show temporary toast notification
-    const showToast = (msg) => {
-        setToastMessage(msg);
-        setTimeout(() => setToastMessage(null), 3000);
-    };
 
     // Close sort dropdown on outside click
     useEffect(() => {
@@ -251,7 +247,7 @@ export default function GalleryScreen({
     const handleCopyUrl = (url, name) => {
         const full = resolveUploadsPath(url);
         navigator.clipboard.writeText(full || url);
-        showToast(`Copied link for "${name}"`);
+        toast.success(`Copied link for "${name}"`);
     };
 
     // Download asset
@@ -298,11 +294,11 @@ export default function GalleryScreen({
 
             setAssets((prev) => prev.filter((a) => a.id !== deleteTarget.id && a.url !== deleteTarget.url));
             window.dispatchEvent(new CustomEvent('flipibook_storage_updated'));
-            showToast('Asset deleted successfully');
+            toast.success('Asset deleted successfully');
             setDeleteTarget(null);
         } catch (err) {
             console.error('[GalleryScreen] Error deleting asset:', err);
-            showToast('Failed to delete asset. Please try again.');
+            toast.error('Failed to delete asset. Please try again.');
         } finally {
             setIsDeleting(false);
         }
@@ -377,12 +373,12 @@ export default function GalleryScreen({
         if (fileInputRef.current) fileInputRef.current.value = '';
 
         if (successCount > 0) {
-            showToast(`Successfully uploaded ${successCount} asset${successCount > 1 ? 's' : ''}`);
+            toast.success(`Successfully uploaded ${successCount} asset${successCount > 1 ? 's' : ''}`);
             await fetchAssets();
             await refreshMediaStorage();
             window.dispatchEvent(new CustomEvent('flipibook_storage_updated'));
         } else {
-            showToast('Failed to upload selected file(s)');
+            toast.error('Failed to upload selected file(s)');
         }
     };
 
@@ -451,14 +447,6 @@ export default function GalleryScreen({
                             {uploadProgress.current} of {uploadProgress.total} file(s) processed
                         </p>
                     </div>
-                </div>
-            )}
-
-            {/* Toast Notification */}
-            {toastMessage && (
-                <div className="fixed bottom-6 right-6 z-50 bg-[#1e293b] text-white px-4 py-2.5 rounded-lg shadow-xl text-sm flex items-center gap-2 border border-gray-700 animate-fade-in">
-                    <Check size={16} className="text-[#059669]" />
-                    <span>{toastMessage}</span>
                 </div>
             )}
 
@@ -877,42 +865,18 @@ export default function GalleryScreen({
             )}
 
             {/* DELETE CONFIRMATION MODAL */}
-            {deleteTarget && (
-                <div
-                    className="fixed inset-0 z-50 bg-black/60 backdrop-blur-2xs flex items-center justify-center p-4 animate-fade-in"
-                    onClick={() => !isDeleting && setDeleteTarget(null)}
-                >
-                    <div
-                        className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-gray-200 text-center animate-scale-in"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="w-12 h-12 rounded-full bg-red-50 text-red-600 flex items-center justify-center mx-auto mb-3 border border-red-100">
-                            <Trash2 size={22} />
-                        </div>
-                        <h3 className="text-base font-bold text-gray-900 mb-1">Delete Asset?</h3>
-                        <p className="text-xs text-gray-500 mb-4 px-2">
-                            Are you sure you want to delete <span className="font-semibold text-gray-800">"{deleteTarget.name}"</span>?
-                            This action cannot be undone.
-                        </p>
-                        <div className="flex items-center gap-2">
-                            <button
-                                disabled={isDeleting}
-                                onClick={() => setDeleteTarget(null)}
-                                className="flex-1 py-2 rounded-lg border border-gray-300 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                disabled={isDeleting}
-                                onClick={handleConfirmDelete}
-                                className="flex-1 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-xs font-semibold text-white shadow-xs transition-colors flex items-center justify-center gap-1.5"
-                            >
-                                {isDeleting ? 'Deleting...' : 'Yes, Delete'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <AlertModal
+                isOpen={Boolean(deleteTarget)}
+                onClose={() => !isDeleting && setDeleteTarget(null)}
+                onConfirm={handleConfirmDelete}
+                type="danger"
+                title="Delete Asset?"
+                message={deleteTarget ? `Are you sure you want to delete "${deleteTarget.name}"? This action cannot be undone.` : ''}
+                showCancel={true}
+                confirmText={isDeleting ? 'Deleting...' : 'Yes, Delete'}
+                cancelText="Cancel"
+                isLoading={isDeleting}
+            />
 
             <StorageLimitModal
                 isOpen={storageLimitModal.isOpen}

@@ -552,8 +552,16 @@ export default function Storage() {
         ) : (
           <div className="divide-y divide-gray-100 border border-gray-200/70 rounded-[0.65vw] overflow-hidden">
             {bookBreakdown.slice(0, 5).map((book) => {
+              const rawPct =
+                bookStorage.total > 0 ? Math.min(100, (book.totalSize / bookStorage.total) * 100) : 0;
               const pctOfQuota =
-                bookStorage.total > 0 ? Math.min(100, Math.round((book.totalSize / bookStorage.total) * 100)) : 0;
+                rawPct === 0
+                  ? 0
+                  : rawPct < 0.01
+                    ? '< 0.01'
+                    : rawPct < 10
+                      ? Number(rawPct.toFixed(2))
+                      : Number(rawPct.toFixed(1));
               return (
                 <div
                   key={book.v_id}

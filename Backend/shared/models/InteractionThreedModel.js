@@ -3,6 +3,21 @@ const crypto = require('crypto');
 
 const generateId = () => crypto.randomBytes(10).toString('hex');
 
+const HotspotSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true },
+    label: { type: String, default: '' },
+    description: { type: String, default: '' },
+    color: { type: String, default: '#EC5137' },
+    position: { type: [Number], default: [0, 0, 0] },
+    normal: { type: [Number], default: null },
+    meshUuid: { type: String, default: '' },
+    meshName: { type: String, default: '' },
+    createdAt: { type: Number, default: Date.now }
+  },
+  { _id: false }
+);
+
 const InteractionThreedModelSchema = new mongoose.Schema({
   v_id: {
     type: String,
@@ -49,7 +64,7 @@ const InteractionThreedModelSchema = new mongoose.Schema({
     default: 'glb'
   },
   hotspots: {
-    type: Array,
+    type: [HotspotSchema],
     default: []
   },
   materialSettings: {

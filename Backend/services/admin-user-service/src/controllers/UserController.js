@@ -134,6 +134,8 @@ const listUsers = async (req, res) => {
                     accountType: resolvedAccountType,
                     profileType: resolvedAccountType,
                     picture: profile?.picture || u.picture || null,
+                    // framing matches whichever picture is used (Profile first)
+                    pictureCrop: profile?.picture ? (profile?.pictureCrop ?? null) : (u.pictureCrop ?? null),
                     avatarBgColor: profile?.avatarBgColor || u.avatarBgColor || '#E8D4C8',
                     plan: resolvedPlanName,
                     planId: resolvedPlanId,
@@ -268,6 +270,8 @@ const getUserDetails = async (req, res) => {
                 accountType: resolvedAccountType,
                 profileType: resolvedAccountType,
                 picture: profile?.picture || user.picture || null,
+                // framing matches whichever picture is used (Profile first)
+                pictureCrop: profile?.picture ? (profile?.pictureCrop ?? null) : (user.pictureCrop ?? null),
                 avatarBgColor: profile?.avatarBgColor || user.avatarBgColor || '#E8D4C8',
                 plan: resolvedPlanName,
                 planId: resolvedPlanId,

@@ -22,6 +22,9 @@ router.post('/ai-image/edit', authenticateUser, pageEditorController.editAiImage
 
 // Protected routes (requires authenticated user)
 router.get('/data', authenticateUser, pageEditorController.getPageData);
+router.get('/recent-elements', authenticateUser, pageEditorController.getRecentElements);
+router.post('/recent-elements', authenticateUser, pageEditorController.saveRecentElement);
+router.delete('/recent-elements', authenticateUser, pageEditorController.clearRecentElements);
 
 // Sub-routes for page operations and asset operations (all strictly auth-checked)
 router.use('/', pageRoutes);

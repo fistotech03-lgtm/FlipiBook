@@ -8,8 +8,9 @@ const { authenticateUser, optionalAuth } = require('../middlewares/authMiddlewar
 
 const router = express.Router();
 
-// Converted model asset read (may be fetched by 3D viewer)
+// Converted model asset read & public model metadata read (used by 3D viewer / share page)
 router.get('/converted/:filename', optionalAuth, threedModelController.getConvertedFile);
+router.get('/get-model/:modelId', optionalAuth, threedModelController.getModelById);
 
 // All 3D model mutations and user model operations require authentication
 router.use(authenticateUser);
@@ -19,9 +20,8 @@ const upload = multer({
   limits: { fileSize: 500 * 1024 * 1024 }
 });
 
-// Models Listing and Details
+// Models Listing
 router.get('/get-models', threedModelController.getModels);
-router.get('/get-model/:modelId', threedModelController.getModelById);
 
 // Chunked and Direct Uploads
 router.post('/upload-chunk', upload.single('chunk'), threedModelController.uploadChunk);

@@ -23,6 +23,12 @@ const addTexture = async (req, res) => {
       return res.status(400).json({ message: 'Missing required fields' });
     }
 
+    const { enforce3dComparisonFeature } = require('../../../../shared/middlewares/entitlementGuard');
+    const featureCheck = await enforce3dComparisonFeature(req, 'customTextureUpload', 'Custom Texture Upload');
+    if (!featureCheck.allowed) {
+      return res.status(featureCheck.status).json(featureCheck.body);
+    }
+
     let mappedUrls = {
       preview: null,
       base: null,

@@ -1,22 +1,15 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import axios from 'axios';
 import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { Icon } from '@iconify/react';
 import { X, Search } from 'lucide-react';
 import { ELEMENT_CATEGORIES, searchElementCatalog, getElementItemById } from './elementCatalog';
 import { useRulerState, useElementInsertion, useCanvasDropListener } from './hooks';
 import { CategorySidebarList, ElementGridCard } from './components';
+import { useAuth } from '../../../../context/AuthContext';
 
-const RECENT_ELEMENTS_STORAGE_KEY = 'flipibook_recent_elements';
+const LEGACY_RECENT_ELEMENTS_STORAGE_KEY = 'flipibook_recent_elements';
 const MAX_RECENT_ELEMENTS = 24;
-
-const getStoredRecentElementIds = () => {
-  try {
-    const raw = localStorage.getItem(RECENT_ELEMENTS_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-};
 
 export const AddElementsModal = ({
   isOpen = false,
@@ -38,21 +31,43 @@ export const AddElementsModal = ({
 }) => {
   const dragControls = useDragControls();
   const modalRef = useRef(null);
+  const { user } = useAuth();
+  const userID = user?.userID || user?.userId || user?.id || '';
   const [selectedCategory, setSelectedCategory] = useState('shapes');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Synchronized ruler state custom hook
   const [rulerActive] = useRulerState(isRulerEnabled);
 
-  const [recentElementIds, setRecentElementIds] = useState(getStoredRecentElementIds);
+  const [recentElementIds, setRecentElementIds] = useState([]);
   const [isDraggingElement, setIsDraggingElement] = useState(false);
 
-  // Sync recent elements whenever the modal opens
+  // Clean up any legacy localStorage key once
   useEffect(() => {
-    if (isOpen) {
-      setRecentElementIds(getStoredRecentElementIds());
-    }
-  }, [isOpen]);
+    try {
+      localStorage.removeItem(LEGACY_RECENT_ELEMENTS_STORAGE_KEY);
+    } catch { /* ignore */ }
+  }, []);
+
+  // Fetch recent elements from DB whenever the modal opens
+  useEffect(() => {
+    if (!isOpen || !userID) return;
+    let cancelled = false;
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+    axios.get(`${backendUrl}/api/page-editor/recent-elements`, {
+      params: { userID },
+      withCredentials: true
+    })
+      .then((res) => {
+        if (!cancelled && res.data?.success && Array.isArray(res.data.elements)) {
+          setRecentElementIds(res.data.elements);
+        }
+      })
+      .catch((err) => {
+        console.warn('[AddElementsModal] Failed to fetch recent elements:', err?.message || err);
+      });
+    return () => { cancelled = true; };
+  }, [isOpen, userID]);
 
   // Listen for element drag start & end to hide modal while dragging onto canvas
   useEffect(() => {
@@ -107,25 +122,30 @@ export const AddElementsModal = ({
 
   const recordRecentElement = useCallback((item) => {
     if (!item || !item.id) return;
-    try {
-      const existing = getStoredRecentElementIds();
-      const updated = [item.id, ...existing.filter((id) => id !== item.id)].slice(0, MAX_RECENT_ELEMENTS);
-      localStorage.setItem(RECENT_ELEMENTS_STORAGE_KEY, JSON.stringify(updated));
-      setRecentElementIds(updated);
-    } catch (e) {
-      console.warn('[AddElementsModal] Failed to record recent element:', e);
-    }
-  }, []);
+    setRecentElementIds((prev) => [item.id, ...prev.filter((id) => id !== item.id)].slice(0, MAX_RECENT_ELEMENTS));
+    if (!userID) return;
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+    axios.post(
+      `${backendUrl}/api/page-editor/recent-elements`,
+      { userID, elementId: item.id },
+      { withCredentials: true }
+    ).catch((e) => {
+      console.warn('[AddElementsModal] Failed to record recent element:', e?.message || e);
+    });
+  }, [userID]);
 
   const handleClearRecent = useCallback((e) => {
     e?.stopPropagation();
-    try {
-      localStorage.removeItem(RECENT_ELEMENTS_STORAGE_KEY);
-      setRecentElementIds([]);
-    } catch (e) {
-      console.warn('[AddElementsModal] Failed to clear recent elements:', e);
-    }
-  }, []);
+    setRecentElementIds([]);
+    if (!userID) return;
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+    axios.delete(`${backendUrl}/api/page-editor/recent-elements`, {
+      params: { userID },
+      withCredentials: true
+    }).catch((err) => {
+      console.warn('[AddElementsModal] Failed to clear recent elements:', err?.message || err);
+    });
+  }, [userID]);
 
   // Element insertion workflow custom hook
   const { handleInsert: baseHandleInsert } = useElementInsertion({

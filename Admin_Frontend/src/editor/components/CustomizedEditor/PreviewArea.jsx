@@ -247,6 +247,8 @@ const PreviewArea = React.memo(({
             v_id: resolvedVId,
             profileImg: picture,
             picture,
+            // Non-destructive avatar framing (only valid for the profile's own picture)
+            pictureCrop: creatorProfileSettings?.picture ? (creatorProfileSettings?.pictureCrop || null) : null,
             avatarBgColor,
             bannerBg,
             about: creatorProfileSettings?.about || '',

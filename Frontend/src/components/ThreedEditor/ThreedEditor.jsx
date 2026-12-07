@@ -41,12 +41,16 @@ import { useThreedMaterialSettings } from "./hooks/useThreedMaterialSettings";
 import { useThreedModelLoader } from "./hooks/useThreedModelLoader";
 import { CAMERA_FRAME_OPTIONS } from "./panels/CameraTab/CameraPanel";
 import { useAuth } from "../../context/AuthContext";
+import { useEntitlements } from "../../store/hooks";
+import { get3dPlanAccess } from "../../utils/threedEntitlements";
 
 export default function ThreedEditor() {
   // ==========================================================================
   // SECTION 1: ROUTER & GLOBAL CONTEXT BINDINGS
   // ==========================================================================
   const { user } = useAuth();
+  const entitlements = useEntitlements();
+  const plan3d = useMemo(() => get3dPlanAccess(entitlements), [entitlements]);
   const { modelId: urlModelId } = useParams();
   const navigate = useNavigate();
 
@@ -1313,7 +1317,9 @@ export default function ThreedEditor() {
     startModelLoading,
     defaultTransform,
     backendUrl,
-    toast
+    toast,
+    maxModelsInScene: plan3d.maxFreePresets,
+    planName: plan3d.planName
   });
 
   // ==========================================================================
@@ -1640,6 +1646,10 @@ export default function ThreedEditor() {
   };
 
   const handleCaptureSnapshot = useCallback(async (opts) => {
+    if (!plan3d.canExportRender) {
+      toast.error(`Render export (PNG, JPG, PDF, GIF) requires the Gold plan or above (current: ${plan3d.planName}).`);
+      return null;
+    }
     return await captureCameraSnapshot({
       gl: glInstanceRef.current,
       camera: cameraInstanceRef.current,
@@ -1647,7 +1657,7 @@ export default function ThreedEditor() {
       ...opts,
       setIsCapturing
     });
-  }, []);
+  }, [plan3d.canExportRender, plan3d.planName, toast]);
 
   useEffect(() => {
     if (setSaveHandler) {
@@ -1662,16 +1672,26 @@ export default function ThreedEditor() {
   }, [handleSave, setSaveHandler]);
 
   useEffect(() => {
+    const openExportGuarded = () => {
+      if (!plan3d.canExportModel) {
+        toast.error(
+          plan3d.exportMode === 'render-only'
+            ? `Your ${plan3d.planName} plan includes Render export only (PNG, JPG, PDF, GIF). Upgrade to Diamond for 3D model export.`
+            : `3D Export requires Gold (Render export) or Diamond (3D model + Render export).`
+        );
+        return;
+      }
+      setShowExportModal(true);
+    };
     if (setExportHandler) {
-      setExportHandler(() => () => setShowExportModal(true));
+      setExportHandler(() => openExportGuarded);
     }
-    const onCustomExport = () => setShowExportModal(true);
-    window.addEventListener('editor-export-3d', onCustomExport);
+    window.addEventListener('editor-export-3d', openExportGuarded);
     return () => {
       if (setExportHandler) setExportHandler(null);
-      window.removeEventListener('editor-export-3d', onCustomExport);
+      window.removeEventListener('editor-export-3d', openExportGuarded);
     };
-  }, [setExportHandler]);
+  }, [setExportHandler, plan3d.canExportModel, plan3d.exportMode, plan3d.planName, toast]);
 
   useEffect(() => {
     if (setSaveAsHandler) {
@@ -1696,6 +1716,16 @@ export default function ThreedEditor() {
   // ==========================================================================
   const handleAddModel = async (file) => {
     if (!file) return;
+    if (plan3d.maxFreePresets !== -1 && models.length >= plan3d.maxFreePresets) {
+      window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
+        detail: {
+          featureLabel: 'Multiple 3D Models',
+          requiredPlan: 'Silver',
+          message: `Your ${plan3d.planName} plan allows only 1 3D model at a time. Upgrade to Silver or above to use multiple models.`
+        }
+      }));
+      return;
+    }
 
     const legacyFbxVer = await checkFbxLegacyVersion(file);
     if (legacyFbxVer) {

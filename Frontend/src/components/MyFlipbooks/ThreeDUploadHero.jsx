@@ -38,7 +38,7 @@ export default function ThreeDUploadHero({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`w-full h-[23vw] min-h-[55vh] relative overflow-hidden select-none cursor-pointer transition-all duration-300 flex flex-col items-center justify-center flex-shrink-0 ${
+      className={`w-full h-[16vw] min-h-[34vh] relative overflow-hidden select-none cursor-pointer transition-all duration-300 flex flex-col items-center justify-center flex-shrink-0 ${
         isDragging
           ? 'ring-2 ring-[#EA4724]'
           : ''
@@ -60,7 +60,7 @@ export default function ThreeDUploadHero({
       {/* Main Content Area */}
       <div className="relative z-10 flex flex-col items-center text-center px-[2vw]">
         {/* Top Prompt: #FFFFFF & #EA4724 */}
-        <p className="text-[1.15vw] font-normal text-[#FFFFFF] tracking-wide mb-[2vw]">
+        <p className="text-[1.05vw] font-normal text-[#FFFFFF] tracking-wide mb-[1.1vw]">
           Drag & Drop or Click to{' '}
           <span className="text-[#EA4724] font-medium underline underline-offset-4 hover:brightness-110 transition-all">
             Upload
@@ -68,7 +68,7 @@ export default function ThreeDUploadHero({
         </p>
 
         {/* Central 3D Coordinate / Cube Icon: gis:cube-3d */}
-        <div className="w-[3.6vw] h-[3.6vw] flex items-center justify-center text-white transition-transform duration-300 hover:scale-110 mb-[2vw]">
+        <div className="w-[3vw] h-[3vw] flex items-center justify-center text-white transition-transform duration-300 hover:scale-110 mb-[1.1vw]">
           <Icon icon="gis:cube-3d" className="w-full h-full drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)]" />
         </div>
 

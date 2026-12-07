@@ -19,6 +19,7 @@ import { getDashboardOverview, getMicroservicesHealth } from '../services/api/da
 import { getUsers } from '../services/api/usersApi';
 import { getAdminTickets } from '../services/api/ticketsApi';
 import { getForumDiscussions, getForumStats } from '../services/api/forumApi';
+import { ProfileAvatarImage } from '../components/profile/ProfileMedia';
 
 const formatRelativeTime = (dateString) => {
   if (!dateString) return 'Just now';
@@ -274,6 +275,7 @@ export default function DashboardPage() {
                 const reqName = ticket.requester?.name || 'Customer';
                 const initials = reqName.trim().slice(0, 2).toUpperCase();
                 const reqPic = ticket.userPicture || ticket.requester?.picture || null;
+                const reqPicCrop = ticket.userPicture ? (ticket.userPictureCrop || null) : null;
                 return (
                   <div
                     key={ticket.id}
@@ -282,7 +284,7 @@ export default function DashboardPage() {
                   >
                     <div className="flex items-center gap-[0.65vw] min-w-0 flex-1">
                       {reqPic ? (
-                        <img src={reqPic} alt={reqName} className="w-[1.9vw] h-[1.9vw] rounded-full object-cover border border-slate-100 shrink-0" />
+                        <div className="w-[1.9vw] h-[1.9vw] rounded-full overflow-hidden border border-slate-100 shrink-0"><ProfileAvatarImage picture={reqPic} crop={reqPicCrop} alt={reqName} /></div>
                       ) : (
                         <div className="w-[1.9vw] h-[1.9vw] rounded-full bg-[#201c58] text-white flex items-center justify-center text-[0.62vw] font-bold uppercase shrink-0">
                           {initials}
@@ -345,6 +347,7 @@ export default function DashboardPage() {
                 const authorName = post.author?.name || 'User';
                 const initials = post.author?.initials || authorName.trim().slice(0, 2).toUpperCase();
                 const authorPic = post.author?.picture || null;
+                const authorPicCrop = post.author?.pictureCrop || null;
                 const isAnswered = post.status === 'answered';
                 return (
                   <div
@@ -354,7 +357,7 @@ export default function DashboardPage() {
                   >
                     <div className="flex items-center gap-[0.65vw] min-w-0 flex-1">
                       {authorPic ? (
-                        <img src={authorPic} alt={authorName} className="w-[1.9vw] h-[1.9vw] rounded-full object-cover border border-slate-100 shrink-0" />
+                        <div className="w-[1.9vw] h-[1.9vw] rounded-full overflow-hidden border border-slate-100 shrink-0"><ProfileAvatarImage picture={authorPic} crop={authorPicCrop} alt={authorName} /></div>
                       ) : (
                         <div className="w-[1.9vw] h-[1.9vw] rounded-full bg-[#201c58] text-white flex items-center justify-center text-[0.62vw] font-bold uppercase shrink-0">
                           {initials}
@@ -458,7 +461,7 @@ export default function DashboardPage() {
                   >
                     <div className="flex items-center gap-[0.6vw] min-w-0">
                       {u.picture ? (
-                        <img src={u.picture} alt={name} className="w-[1.75vw] h-[1.75vw] rounded-full object-cover border border-slate-100 shrink-0" />
+                        <div className="w-[1.75vw] h-[1.75vw] rounded-full overflow-hidden border border-slate-100 shrink-0"><ProfileAvatarImage picture={u.picture} crop={u.pictureCrop} alt={name} /></div>
                       ) : (
                         <div className="w-[1.75vw] h-[1.75vw] rounded-full bg-[#201c58] text-white flex items-center justify-center text-[0.6vw] font-bold uppercase shrink-0">
                           {initials}

@@ -8,6 +8,7 @@ import ColorPicker from '../../../Color';
 import Hotspot3DOverlay from '../../../ThreedEditor/Components/Hotspot3DOverlay';
 import axios from 'axios';
 import { resolveUploadsPath } from '../../../../utils/assets/assetUtils';
+import { buildHotspotAnchor, collectMeshes, resolveHotspotWorld } from '../../../../utils/threedHotspotAnchors';
 
 const ModelScene = ({ 
   url, 
@@ -33,7 +34,9 @@ const ModelScene = ({
   modelScale = 1,
   hotspots = [], 
   activeHotspotId = null, 
-  onHotspotClick 
+  onHotspotClick,
+  isPlacingHotspot = false,
+  onSurfaceClick
 }) => {
   const { scene, animations } = useGLTF(url);
   const { camera, controls } = useThree();
@@ -76,8 +79,10 @@ const ModelScene = ({
     box.getCenter(center);
 
     const maxDim = Math.max(size.x, size.y, size.z);
-    // Target size 3.5 units for clear, large, prominent framing in the viewport
-    const TARGET_SIZE = 3.5;
+    // MUST match GenericModel (ThreedEditor) TARGET_SIZE so hotspot coordinates saved
+    // in the editor land on the exact same surface point here. Camera framing scales
+    // with radius, so the on-screen model size is unaffected.
+    const TARGET_SIZE = 4.2;
     const targetScale = maxDim > 0 ? (TARGET_SIZE / maxDim) : 1;
 
     // Center on X and Z, and place the bottom at exactly Y = 0 on the base grid (no floating)
@@ -107,7 +112,71 @@ const ModelScene = ({
     }
   }, [scene]);
 
-  // Smooth front-facing camera focus on a hotspot
+  // Hotspots are stored in "editor space" (normalized model, no extra scale/rotation).
+  // The preview applies modelScale + initialRotation on top, so map between the two spaces.
+  const rotX = Number(initialRotation?.x) || 0;
+  const rotY = Number(initialRotation?.y) || 0;
+  const rotZ = Number(initialRotation?.z) || 0;
+  const numModelScale = Number(modelScale) || 1;
+
+  const spaceXform = React.useMemo(() => {
+    const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(
+      THREE.MathUtils.degToRad(rotX),
+      THREE.MathUtils.degToRad(rotY),
+      THREE.MathUtils.degToRad(rotZ)
+    ));
+    const pos = new THREE.Vector3(...normTransform.position);
+    const wrapperMatrix = new THREE.Matrix4().compose(
+      pos, quat, new THREE.Vector3().setScalar(normTransform.scale * numModelScale)
+    );
+    const baseMatrix = new THREE.Matrix4().compose(
+      pos, new THREE.Quaternion(), new THREE.Vector3().setScalar(normTransform.scale)
+    );
+    const toPreview = wrapperMatrix.clone().multiply(baseMatrix.clone().invert());
+    const toEditor = toPreview.clone().invert();
+    return { quat, toPreview, toEditor };
+  }, [normTransform, rotX, rotY, rotZ, numModelScale]);
+
+  const fallbackHotspots = React.useMemo(() => {
+    if (!Array.isArray(hotspots)) return [];
+    return hotspots.map((hs) => {
+      const p = Array.isArray(hs.position)
+        ? hs.position
+        : (hs.position && typeof hs.position === 'object')
+        ? [hs.position.x || 0, hs.position.y || 0, hs.position.z || 0]
+        : [0, 0, 0];
+      const wp = new THREE.Vector3(Number(p[0]) || 0, Number(p[1]) || 0, Number(p[2]) || 0)
+        .applyMatrix4(spaceXform.toPreview);
+      let normal = hs.normal;
+      if (Array.isArray(hs.normal)) {
+        const n = new THREE.Vector3(Number(hs.normal[0]) || 0, Number(hs.normal[1]) || 0, Number(hs.normal[2]) || 0);
+        if (n.lengthSq() > 1e-6) {
+          n.normalize().applyQuaternion(spaceXform.quat);
+          normal = [n.x, n.y, n.z];
+        }
+      }
+      return { ...hs, position: [wp.x, wp.y, wp.z], normal };
+    });
+  }, [hotspots, spaceXform]);
+
+  // Preferred: resolve each pin from its mesh-local anchor, so it sits on the exact
+  // surface point regardless of normalization, scale, rotation or zoom.
+  const [displayHotspots, setDisplayHotspots] = useState(fallbackHotspots);
+  React.useLayoutEffect(() => {
+    const root = sceneWrapperRef.current;
+    if (!root) { setDisplayHotspots(fallbackHotspots); return; }
+    root.updateMatrixWorld(true);
+    const meshes = collectMeshes(root);
+    setDisplayHotspots(fallbackHotspots.map((fb, i) => {
+      const resolved = resolveHotspotWorld(root, hotspots[i], meshes);
+      return resolved
+        ? { ...fb, position: resolved.position, normal: resolved.normal || fb.normal }
+        : fb;
+    }));
+  }, [fallbackHotspots, hotspots, scene]);
+
+  // Smooth front-facing camera focus on a hotspot (driven from useFrame so it stays
+  // in sync with the render loop and OrbitControls — no rAF/frame-order jitter)
   const focusHotspot = React.useCallback((hs) => {
     if (!hs) return;
     const activeControls = controlsRef.current || controls;
@@ -126,8 +195,15 @@ const ModelScene = ({
     );
 
     const targetCenter = normTransform.modelCenter.clone();
+    if (sceneWrapperRef.current) {
+      sceneWrapperRef.current.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(sceneWrapperRef.current);
+      if (!box.isEmpty() && isFinite(box.min.x)) {
+        box.getCenter(targetCenter);
+      }
+    }
 
-    // Compute front view direction
+    // Compute front view direction (hs.normal is already in world coordinates)
     let frontDir = new THREE.Vector3();
     if (hs.normal && Array.isArray(hs.normal) && (Math.abs(hs.normal[0]) > 0.001 || Math.abs(hs.normal[1]) > 0.001 || Math.abs(hs.normal[2]) > 0.001)) {
       frontDir.set(Number(hs.normal[0]) || 0, Number(hs.normal[1]) || 0, Number(hs.normal[2]) || 0).normalize();
@@ -149,59 +225,116 @@ const ModelScene = ({
       frontDir.normalize();
     }
 
-    const framingDistance = Math.max(1.2, normTransform.radius * 1.4);
-    const lookTarget = targetCenter.clone().lerp(hsPos, 0.45);
+    const minAllowedDist = Math.max(0.35, activeControls.minDistance || 0.35);
+    const maxAllowedDist = Number.isFinite(activeControls.maxDistance) ? activeControls.maxDistance : Infinity;
+    const framingDistance = Math.min(maxAllowedDist, Math.max(minAllowedDist, normTransform.radius * 1.35));
+    const lookTarget = targetCenter.clone().lerp(hsPos, 0.7);
     const endCamPos = lookTarget.clone().add(frontDir.clone().multiplyScalar(framingDistance));
 
     const startCamPos = camera.position.clone();
     const startTarget = activeControls.target.clone();
-    const startTime = performance.now();
-    const duration = 500;
 
-    if (cameraAnimRef.current) {
-      cancelAnimationFrame(cameraAnimRef.current);
-      cameraAnimRef.current = null;
+    // Orbit smoothly around the model instead of cutting straight through it
+    const vStart = startCamPos.clone().sub(startTarget);
+    const distStart = vStart.length() || framingDistance;
+    const dirStart = vStart.lengthSq() > 0.0001 ? vStart.clone().normalize() : new THREE.Vector3(0, 0, 1);
+
+    const vEnd = endCamPos.clone().sub(lookTarget);
+    const distEnd = vEnd.length() || framingDistance;
+    const dirEnd = vEnd.lengthSq() > 0.0001 ? vEnd.clone().normalize() : frontDir.clone();
+
+    const dot = Math.max(-1, Math.min(1, dirStart.dot(dirEnd)));
+    const angle = Math.acos(dot);
+    let rotationAxis = new THREE.Vector3();
+
+    if (dot < -0.9999) {
+      rotationAxis.set(0, 1, 0).cross(dirStart);
+      if (rotationAxis.lengthSq() < 0.001) rotationAxis.set(1, 0, 0).cross(dirStart);
+      rotationAxis.normalize();
+    } else if (dot > 0.9999) {
+      rotationAxis.set(0, 1, 0);
+    } else {
+      rotationAxis.crossVectors(dirStart, dirEnd).normalize();
     }
 
-    const animateStep = (now) => {
-      const elapsed = now - startTime;
-      const progress = Math.min(1, elapsed / duration);
-      const ease = 1 - Math.pow(1 - progress, 3);
+    // If an animation is already running, keep the controls' original enabled state
+    const prevAnim = cameraAnimRef.current;
+    const wasControlsEnabled = prevAnim ? prevAnim.wasControlsEnabled : activeControls.enabled;
+    activeControls.enabled = false;
 
-      camera.position.lerpVectors(startCamPos, endCamPos, ease);
-      activeControls.target.lerpVectors(startTarget, lookTarget, ease);
-      activeControls.update();
-
-      if (progress < 1) {
-        cameraAnimRef.current = requestAnimationFrame(animateStep);
-      } else {
-        cameraAnimRef.current = null;
-      }
+    cameraAnimRef.current = {
+      elapsed: 0,
+      duration: (700 + (angle / Math.PI) * 400) / 1000,
+      dirStart, rotationAxis, angle,
+      distStart, distEnd,
+      startTarget, lookTarget, endCamPos,
+      controls: activeControls,
+      wasControlsEnabled
     };
-    cameraAnimRef.current = requestAnimationFrame(animateStep);
   }, [camera, controls, normTransform]);
 
+  // Drive the camera animation inside the R3F render loop
+  useFrame((_, delta) => {
+    const anim = cameraAnimRef.current;
+    if (!anim) return;
+    anim.elapsed += Math.min(delta, 1 / 30);
+    const progress = Math.min(1, anim.elapsed / anim.duration);
+    // easeInOutSine: gentle start & stop, no abrupt mid-way acceleration
+    const ease = -(Math.cos(Math.PI * progress) - 1) / 2;
+
+    const curDir = anim.dirStart.clone().applyAxisAngle(anim.rotationAxis, anim.angle * ease).normalize();
+    const curDist = THREE.MathUtils.lerp(anim.distStart, anim.distEnd, ease);
+    const curTarget = new THREE.Vector3().lerpVectors(anim.startTarget, anim.lookTarget, ease);
+
+    camera.position.copy(curTarget).addScaledVector(curDir, curDist);
+    anim.controls.target.copy(curTarget);
+    camera.lookAt(curTarget);
+
+    if (progress >= 1) {
+      cameraAnimRef.current = null;
+      camera.position.copy(anim.endCamPos);
+      anim.controls.target.copy(anim.lookTarget);
+      camera.lookAt(anim.lookTarget);
+      anim.controls.enabled = anim.wasControlsEnabled;
+      // Sync OrbitControls' internal spherical state so it doesn't drift/jump on release
+      const prevDamping = anim.controls.enableDamping;
+      anim.controls.enableDamping = false;
+      anim.controls.update();
+      anim.controls.enableDamping = prevDamping;
+    }
+  });
+
+  // Pass the ORIGINAL (editor-space) hotspot to callers, not the transformed display copy
   const handleHotspotClick = (hs, index) => {
+    const original = (Array.isArray(hotspots) && hotspots[index]) || hs;
     if (typeof onHotspotClick === 'function') {
-      onHotspotClick(hs, index);
+      onHotspotClick(original, index);
     } else {
       focusHotspot(hs);
     }
   };
 
+  // Focus only when the active hotspot actually changes (not on every parent re-render,
+  // which used to restart the animation and make it stutter)
+  const lastFocusedIdRef = useRef(null);
   useEffect(() => {
-    if (!activeHotspotId || !hotspots || hotspots.length === 0) return;
-    const targetHs = hotspots.find(h => String(h.id) === String(activeHotspotId));
+    if (!activeHotspotId) {
+      lastFocusedIdRef.current = null;
+      return;
+    }
+    if (lastFocusedIdRef.current === String(activeHotspotId)) return;
+    const targetHs = displayHotspots.find(h => String(h.id) === String(activeHotspotId));
     if (targetHs) {
+      lastFocusedIdRef.current = String(activeHotspotId);
       focusHotspot(targetHs);
     }
-  }, [activeHotspotId, hotspots, focusHotspot]);
+  }, [activeHotspotId, displayHotspots, focusHotspot]);
 
   useEffect(() => {
     return () => {
-      if (cameraAnimRef.current) {
-        cancelAnimationFrame(cameraAnimRef.current);
-      }
+      const anim = cameraAnimRef.current;
+      if (anim?.controls) anim.controls.enabled = anim.wasControlsEnabled;
+      cameraAnimRef.current = null;
     };
   }, []);
 
@@ -353,13 +486,55 @@ const ModelScene = ({
           ((Number(initialRotation?.z) || 0) * Math.PI) / 180,
         ]}
       >
-        <primitive object={scene} />
+        <primitive
+          object={scene}
+          onClick={(e) => {
+            if (!isPlacingHotspot || typeof onSurfaceClick !== 'function') return;
+            e.stopPropagation();
+            // Convert the preview-world hit back to editor space so it is stored
+            // in the same coordinate system as hotspots created in ThreedEditor
+            const hitPoint = e.point ? e.point.clone() : new THREE.Vector3(0, 0, 0);
+            hitPoint.applyMatrix4(spaceXform.toEditor);
+            const normalVec = e.face?.normal ? e.face.normal.clone() : null;
+            if (normalVec && e.object) {
+              e.object.updateMatrixWorld(true);
+              const normalMatrix = new THREE.Matrix3().getNormalMatrix(e.object.matrixWorld);
+              normalVec.applyMatrix3(normalMatrix).normalize();
+              normalVec.applyQuaternion(spaceXform.quat.clone().invert()).normalize();
+            }
+            // Mesh-local anchor computed from the true world hit (before conversion)
+            let anchor = {};
+            if (e.point && e.object && sceneWrapperRef.current) {
+              const worldN = e.face?.normal && e.object
+                ? e.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(e.object.matrixWorld)).normalize()
+                : null;
+              anchor = buildHotspotAnchor(sceneWrapperRef.current, e.object, e.point, worldN);
+            }
+            onSurfaceClick({
+              ...anchor,
+              position: [
+                parseFloat(hitPoint.x.toFixed(4)),
+                parseFloat(hitPoint.y.toFixed(4)),
+                parseFloat(hitPoint.z.toFixed(4))
+              ],
+              normal: normalVec
+                ? [
+                    parseFloat(normalVec.x.toFixed(4)),
+                    parseFloat(normalVec.y.toFixed(4)),
+                    parseFloat(normalVec.z.toFixed(4))
+                  ]
+                : null,
+              meshUuid: e.object?.uuid || '',
+              meshName: e.object?.name || 'Mesh'
+            });
+          }}
+        />
       </group>
 
       {/* 3D Hotspots overlay at exact world coordinates */}
-      {hotspots && hotspots.length > 0 && (
+      {displayHotspots.length > 0 && (
         <Hotspot3DOverlay
-          hotspots={hotspots}
+          hotspots={displayHotspots}
           activeHotspotId={activeHotspotId}
           onHotspotClick={handleHotspotClick}
           sceneWrapperRef={sceneWrapperRef}
@@ -420,7 +595,9 @@ const GlbModelViewer = React.memo(({
   modelScale = 1,
   hotspots = [],
   activeHotspotId = null,
-  onHotspotClick
+  onHotspotClick,
+  isPlacingHotspot = false,
+  onSurfaceClick
 }) => {
   const [timestamp, setTimestamp] = useState('');
 
@@ -483,6 +660,8 @@ const GlbModelViewer = React.memo(({
           hotspots={hotspots}
           activeHotspotId={activeHotspotId}
           onHotspotClick={onHotspotClick}
+          isPlacingHotspot={isPlacingHotspot}
+          onSurfaceClick={onSurfaceClick}
         />
       </React.Suspense>
     </Canvas>
@@ -554,11 +733,17 @@ const Model3DPreviewModal = (props) => {
     }
   };
 
+  // Parent-controlled hotspots (settings modal) are the single source of truth
+  const isHotspotsControlled = props.hotspots !== undefined;
+  const prevInitialHotspotsLenRef = useRef(Array.isArray(initialHotspots) ? initialHotspots.length : 0);
   React.useEffect(() => {
-    if (Array.isArray(initialHotspots) && initialHotspots.length > 0) {
-      setLocalHotspots(initialHotspots);
+    if (Array.isArray(initialHotspots)) {
+      if (isHotspotsControlled || initialHotspots.length > 0 || prevInitialHotspotsLenRef.current > 0) {
+        setLocalHotspots(initialHotspots);
+      }
+      prevInitialHotspotsLenRef.current = initialHotspots.length;
     }
-  }, [initialHotspots]);
+  }, [initialHotspots, isHotspotsControlled]);
 
   React.useEffect(() => {
     setBottomText(initialBottomText);
@@ -568,7 +753,7 @@ const Model3DPreviewModal = (props) => {
     if (typeof dataUrl === 'string' && dataUrl.startsWith('{')) {
       try {
         const parsed = JSON.parse(dataUrl);
-        if (Array.isArray(parsed.hotspots) && parsed.hotspots.length > 0) {
+        if (!isHotspotsControlled && Array.isArray(parsed.hotspots) && parsed.hotspots.length > 0) {
           setLocalHotspots(parsed.hotspots);
         }
         if (parsed.displayName || parsed.name) {
@@ -591,14 +776,14 @@ const Model3DPreviewModal = (props) => {
   React.useEffect(() => {
     if (isOpen && targetVId) {
       const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-      axios.get(`${backendUrl}/api/3d-models/get-model/${targetVId}`)
+      axios.get(`${backendUrl}/api/3d-models/get-model/${targetVId}`, { withCredentials: true })
         .then(res => {
            if (res.data && res.data.displayName) {
                setBottomText(res.data.displayName);
            } else if (res.data && res.data.name) {
                setBottomText(res.data.name);
            }
-           if (res.data && Array.isArray(res.data.hotspots) && res.data.hotspots.length > 0) {
+           if (!isHotspotsControlled && res.data && Array.isArray(res.data.hotspots) && res.data.hotspots.length > 0) {
                setLocalHotspots(res.data.hotspots);
            }
         })
@@ -682,7 +867,25 @@ const Model3DPreviewModal = (props) => {
         </div>
 
         {/* Canvas Area */}
-        <div className="flex-1 w-full h-full relative" style={{ backgroundColor: bgType === 'Solid' ? bgColor : 'transparent' }}>
+        <div
+          className={`flex-1 w-full h-full relative ${props.isPlacingHotspot ? 'cursor-crosshair' : ''}`}
+          style={{ backgroundColor: bgType === 'Solid' ? bgColor : 'transparent' }}
+        >
+          {props.isPlacingHotspot && (
+            <div className="absolute top-[1.2vw] left-1/2 -translate-x-1/2 z-30 flex items-center gap-[0.6vw] px-[0.9vw] py-[0.4vw] rounded-full bg-gray-900/90 text-white text-[0.74vw] font-medium shadow-lg backdrop-blur-xs">
+              <span className="w-[0.5vw] h-[0.5vw] rounded-full bg-[#EC5137] animate-pulse" />
+              <span>Click anywhere on the 3D model to place a hotspot pin</span>
+              {typeof props.onCancelPlaceHotspot === 'function' && (
+                <button
+                  type="button"
+                  onClick={props.onCancelPlaceHotspot}
+                  className="ml-[0.3vw] px-[0.5vw] py-[0.12vw] rounded-full bg-white/15 hover:bg-white/25 text-white text-[0.68vw] font-semibold cursor-pointer transition-colors"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          )}
           {resolvedModelUrl ? (
             <GlbModelViewer 
               url={resolvedModelUrl} 
@@ -709,6 +912,8 @@ const Model3DPreviewModal = (props) => {
               hotspots={localHotspots}
               activeHotspotId={activeHotspotId}
               onHotspotClick={handleHotspotClick}
+              isPlacingHotspot={props.isPlacingHotspot}
+              onSurfaceClick={props.onSurfaceClick}
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center">

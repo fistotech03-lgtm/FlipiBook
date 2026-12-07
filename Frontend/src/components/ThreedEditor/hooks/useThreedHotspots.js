@@ -1,5 +1,6 @@
-import React, { useCallback, useRef } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import * as THREE from "three";
+import { buildHotspotAnchor, migrateHotspotAnchors } from "../../../utils/threedHotspotAnchors";
 
 export function useThreedHotspots({
   hotspots,
@@ -28,6 +29,31 @@ export function useThreedHotspots({
   const isHotspotFocusingRef = useRef(false);
   const lastHotspotClickTimeRef = useRef(0);
   const cameraAnimFrameRef = useRef(null);
+
+  // Mesh-local anchor so the pin stays on the exact surface point in every viewer
+  const getAnchorFor = useCallback((meshUuid, clickPoint, clickNormal) => {
+    const root = sceneWrapperRef.current;
+    if (!root || !meshUuid || !clickPoint) return {};
+    let mesh = null;
+    root.traverse((child) => { if (!mesh && child.uuid === meshUuid) mesh = child; });
+    if (!mesh) return {};
+    root.updateMatrixWorld(true);
+    return buildHotspotAnchor(root, mesh, clickPoint, clickNormal);
+  }, [sceneWrapperRef]);
+
+  // Auto-upgrade legacy (world-only) hotspots once the model is in the scene
+  useEffect(() => {
+    if (!Array.isArray(hotspots) || !hotspots.some(h => h && !Array.isArray(h.localPosition))) return;
+    // Poll briefly: the model may still be loading when hotspots arrive
+    let tries = 0;
+    const t = setInterval(() => {
+      tries += 1;
+      const { hotspots: next, changed } = migrateHotspotAnchors(sceneWrapperRef.current, hotspots);
+      if (changed) setHotspots(next);
+      if (changed || tries >= 30) clearInterval(t);
+    }, 500);
+    return () => clearInterval(t);
+  }, [hotspots, sceneWrapperRef, setHotspots]);
 
   const getMeshSurfacePosition = useCallback((meshUuid, clickPoint) => {
     if (clickPoint && typeof clickPoint.x === "number") {
@@ -266,6 +292,7 @@ export function useThreedHotspots({
           color: color || "#5d5efc",
           position: newPos,
           normal: clickNormalArr || existing.normal || null,
+          ...(targetMesh?.clickPoint ? getAnchorFor(targetMesh.meshUuid || targetMesh.uuid, targetMesh.clickPoint, targetMesh.clickNormal) : {}),
           meshUuid: targetMesh?.meshUuid || targetMesh?.uuid || existing.meshUuid,
           meshName: targetMesh?.name || targetMesh?.meshName || existing.meshName
         };
@@ -289,6 +316,7 @@ export function useThreedHotspots({
         color: color || "#5d5efc",
         position: pos,
         normal: clickNormalArr,
+        ...getAnchorFor(targetMesh?.meshUuid || targetMesh?.uuid, targetMesh?.clickPoint, targetMesh?.clickNormal),
         meshUuid: targetMesh?.meshUuid || targetMesh?.uuid || "",
         meshName: targetMesh?.name || targetMesh?.meshName || "Mesh",
         createdAt: Date.now()
@@ -304,7 +332,7 @@ export function useThreedHotspots({
     }
     setShowHotspotModal(false);
     setEditingHotspot(null);
-  }, [editingHotspot, hotspots, selectedMaterial, getMeshSurfacePosition, commitHistoryNow, buildSnapshot, toast, handleHotspotClick, setHotspots, setShowHotspotModal, setEditingHotspot]);
+  }, [editingHotspot, hotspots, selectedMaterial, getMeshSurfacePosition, getAnchorFor, commitHistoryNow, buildSnapshot, toast, handleHotspotClick, setHotspots, setShowHotspotModal, setEditingHotspot]);
 
   const handleDeleteHotspot = useCallback((hotspotId) => {
     const nextHotspots = hotspots.filter(h => h.id !== hotspotId);

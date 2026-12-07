@@ -14,8 +14,9 @@ const formatBytes = (bytes) => {
 const toStorageUrl = (fullPath) => {
   if (!fullPath) return null;
   if (fullPath.startsWith('http://') || fullPath.startsWith('https://')) return fullPath;
+  if (fullPath.startsWith('/storage/')) return fullPath;
   const rel = path.relative(storageRoot, fullPath).replace(/\\/g, '/');
-  return `/storage/${rel}`;
+  return `/storage/${rel.replace(/^(\.\.\/)+storage\//, '')}`;
 };
 
 // Helper to delete a folder recursively if empty or when deleting asset

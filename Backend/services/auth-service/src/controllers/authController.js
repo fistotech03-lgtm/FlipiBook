@@ -272,6 +272,7 @@ const setCachedUserProfile = async (userId, userDoc, ttlSeconds = 300) => {
       _id: userDoc._id ? String(userDoc._id) : undefined,
       name: userDoc.name || "",
       picture: userDoc.picture || "",
+      pictureCrop: userDoc.pictureCrop ?? null,
       emailId: userDoc.emailId || "",
       userID: userDoc.userID || ""
     };
@@ -618,6 +619,7 @@ const setAuthCookies = (res, accessToken, refreshToken = null, req = null, user 
       emailId: user.emailId || user.email || "",
       email: user.emailId || user.email || "",
       picture: user.picture || "",
+      pictureCrop: user.pictureCrop ?? null,
     };
     res.cookie("flipibook_user", encodeURIComponent(JSON.stringify(safeUserData)), {
       ...cookieOptions,
@@ -870,6 +872,7 @@ const verifySignupOtp = async (req, res) => {
       user: {
         name: user.name,
         picture: user.picture,
+        pictureCrop: user.pictureCrop ?? null,
       },
     });
   } catch (error) {
@@ -1123,6 +1126,7 @@ const login = async (req, res) => {
         userID: user.userID || "",
         name: user.name,
         picture: user.picture,
+        pictureCrop: user.pictureCrop ?? null,
         emailId: user.emailId,
         email: user.emailId,
       },
@@ -1206,6 +1210,7 @@ const googleLogin = async (req, res) => {
       }
     } else if (verifiedPicture && (!user.picture || user.picture !== verifiedPicture)) {
       user.picture = verifiedPicture;
+      user.pictureCrop = null; // framing belonged to the previous image
       if (verifiedName && !user.name) user.name = verifiedName;
       await user.save();
     }
@@ -1335,6 +1340,7 @@ const googleLogin = async (req, res) => {
         userID: user.userID || "",
         name: user.name,
         picture: user.picture,
+        pictureCrop: user.pictureCrop ?? null,
         emailId: user.emailId,
         email: user.emailId,
       },
@@ -2111,6 +2117,7 @@ const verifySession = async (req, res) => {
         userID: user.userID || "",
         name: user.name,
         picture: user.picture,
+        pictureCrop: user.pictureCrop ?? null,
         emailId: user.emailId,
         email: user.emailId,
       },

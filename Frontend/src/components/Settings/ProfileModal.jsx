@@ -11,6 +11,7 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { clearSession } from "../../utils/auth/authUtils";
 import { resolveUploadsPath } from "../../utils/assets/assetUtils";
+import { ProfileAvatarImage } from './ProfileMedia';
 import { formatStorageSize } from "../../utils/storage/storageValidation";
 
 const defaultColors = [
@@ -113,6 +114,7 @@ export default function ProfileModal({
           authUser.name || (email ? email.split("@")[0] : prev.name || "User"),
         email: email || prev.email || "No Email",
         picture: authUser.picture || prev.picture || null,
+        pictureCrop: authUser.pictureCrop !== undefined ? authUser.pictureCrop : (prev.pictureCrop || null),
         avatarBgColor:
           authUser.avatarBgColor || prev.avatarBgColor || "#E8D4C8",
       }));
@@ -169,6 +171,7 @@ export default function ProfileModal({
                 (emailToFetch ? emailToFetch.split("@")[0] : "User"),
               email: p.emailId || emailToFetch,
               picture: p.picture || prev.picture || null,
+              pictureCrop: p.pictureCrop !== undefined ? p.pictureCrop : (prev.pictureCrop || null),
               avatarBgColor: p.avatarBgColor || prev.avatarBgColor || "#E8D4C8",
             }));
           }
@@ -243,10 +246,19 @@ export default function ProfileModal({
 
   const usedFormatted = formatStorageSize(storage.used);
   const totalFormatted = formatStorageSize(storage.total);
-  const percentage =
+  const rawPercentage =
     storage.total > 0
-      ? Math.min(100, Math.round((storage.used / storage.total) * 100))
+      ? Math.min(100, (storage.used / storage.total) * 100)
       : 0;
+  const percentage =
+    rawPercentage === 0
+      ? 0
+      : rawPercentage < 0.01
+        ? '< 0.01'
+        : rawPercentage < 10
+          ? Number(rawPercentage.toFixed(2))
+          : Number(rawPercentage.toFixed(1));
+  const barWidth = rawPercentage > 0 ? Math.max(rawPercentage, 1.5) : 0;
 
   if (!isOpen) return null;
 
@@ -305,23 +317,10 @@ export default function ProfileModal({
             }}
           >
             {user.picture && user.picture !== "color_only" ? (
-              <img
-                src={
-                  user.picture.startsWith("blob:") ||
-                  user.picture.startsWith("data:")
-                    ? user.picture
-                    : resolveUploadsPath(user.picture)
-                }
-                alt={user.name}
-                className="w-full h-full object-cover"
-                referrerPolicy="no-referrer"
-                onError={(e) => {
-                  e.target.style.display = "none";
-                }}
-              />
+              <ProfileAvatarImage picture={user.picture} crop={user.pictureCrop} alt={user.name} />
             ) : (
               <span className="text-[1.15vw] font-bold text-white drop-shadow-sm select-none">
-                {(user.displayName || user.name) ? (user.displayName || user.name).trim().charAt(0).toUpperCase() : "U"}
+                {(user.name || user.fullName || user.displayName) ? (user.name || user.fullName || user.displayName).trim().charAt(0).toUpperCase() : "U"}
               </span>
             )}
           </div>
@@ -329,7 +328,7 @@ export default function ProfileModal({
           {/* User Details */}
           <div className="flex flex-col min-w-0 pr-[3.5vw]">
             <h3 className="text-[0.88vw] font-bold text-gray-900 truncate leading-snug group-hover:text-indigo-600 transition-colors">
-              {user.displayName || user.name || "User"}
+              {user.name || user.fullName || user.displayName || "User"}
             </h3>
             <p className="text-[0.68vw] text-gray-500 font-normal truncate mt-[0.05vw]">
               {user.email}
@@ -342,7 +341,13 @@ export default function ProfileModal({
         </div>
 
         {/* Storage Progress Section */}
-        <div className="bg-gray-50/70 border border-gray-100 rounded-[0.85vw] p-[0.75vw] mb-[0.85vw]">
+        <div
+          onClick={() => {
+            navigate("/settings/storage");
+            onClose();
+          }}
+          className="bg-gray-50/70 hover:bg-gray-100/80 border border-gray-100 hover:border-gray-200 rounded-[0.85vw] p-[0.75vw] mb-[0.85vw] cursor-pointer transition-colors"
+        >
           <div className="flex justify-between items-center mb-[0.35vw]">
             <div className="flex items-center gap-[0.35vw]">
               <Database size="0.75vw" className="text-gray-500" />
@@ -357,14 +362,15 @@ export default function ProfileModal({
           <div className="w-full h-[0.35vw] bg-gray-200/70 rounded-full overflow-hidden mb-[0.25vw]">
             <div
               className="h-full bg-gradient-to-r from-indigo-500 to-[#4c5add] transition-all duration-500 ease-out rounded-full"
-              style={{ width: `${percentage}%` }}
+              style={{ width: `${barWidth}%` }}
             />
           </div>
           <div className="flex justify-between items-center text-[0.62vw] text-gray-400 font-medium">
             <span>{percentage}% used</span>
             <button
               type="button"
-              onClick={() => {
+              onClick={(e) => {
+                e.stopPropagation();
                 navigate("/settings/billing");
                 onClose();
               }}

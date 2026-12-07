@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowRight, MoreVertical, Heart, Info, Edit2, Trash2 } from 'lucide-react';
 import { Icon } from '@iconify/react';
+import { useEntitlements } from '../../store/hooks';
+import { get3dPlanAccess } from '../../utils/threedEntitlements';
 
 export default function ThreeDRecentPresets({
   models = [],
+  presets = [],
   favorites = new Set(),
   toggleFavorite,
   onViewPreset,
@@ -16,6 +19,18 @@ export default function ThreeDRecentPresets({
   ModelCardPreview
 }) {
   const [activeMenuId, setActiveMenuId] = useState(null);
+  const entitlements = useEntitlements();
+  const plan3d = React.useMemo(() => get3dPlanAccess(entitlements), [entitlements]);
+  const [activeTab, setActiveTab] = useState(() =>
+    (!models || models.length === 0) && presets && presets.length > 0 ? 'presets' : 'recent'
+  );
+
+  // Auto-switch to Free Presets if user has 0 recent models and presets arrive async
+  useEffect(() => {
+    if ((!models || models.length === 0) && presets && presets.length > 0) {
+      setActiveTab('presets');
+    }
+  }, [models?.length, presets?.length]);
 
   // Close menu on click outside
   useEffect(() => {
@@ -28,20 +43,53 @@ export default function ThreeDRecentPresets({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
-  const hasModels = Array.isArray(models) && models.length > 0;
-  const displayModels = hasModels ? models.slice(0, 5) : [];
+  const currentList = activeTab === 'presets' ? presets : models;
+  const hasItems = Array.isArray(currentList) && currentList.length > 0;
+  const displayModels = hasItems ? currentList.slice(0, 5) : [];
 
   return (
-    <div className="w-full bg-white py-[0.75vw] px-[1.5vw] shadow-[0_2px_12px_rgba(15,23,42,0.04)] border border-slate-100 flex-shrink-0 select-none">
-      {/* Header Row */}
-      <div className="flex items-center justify-between mb-[0.9vw]">
-        <h2 className="text-[1.15vw] font-bold text-slate-900 tracking-tight">
-          Recent 3D Models
-        </h2>
-        {hasModels && (
+    <div className="w-full min-w-0 flex-1 bg-white py-[1vw] px-[1.5vw] shadow-[0_2px_12px_rgba(15,23,42,0.04)] border-t border-slate-100 flex flex-col select-none overflow-hidden">
+      {/* Header Row with Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-[0.8vw] mb-[0.9vw]">
+        <div className="flex items-center gap-[0.45vw] bg-slate-100/90 p-[0.25vw] rounded-[0.55vw] border border-slate-200/70">
+          <button
+            type="button"
+            onClick={() => setActiveTab('recent')}
+            className={`px-[0.85vw] py-[0.35vw] rounded-[0.42vw] text-[0.78vw] font-semibold transition-all cursor-pointer flex items-center gap-[0.35vw] ${
+              activeTab === 'recent'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <span>Recent 3D Models</span>
+            <span className={`px-[0.4vw] py-[0.04vw] rounded-full text-[0.65vw] tabular-nums ${
+              activeTab === 'recent' ? 'bg-orange-50 text-[#ec5137]' : 'bg-slate-200/70 text-slate-600'
+            }`}>
+              {models.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('presets')}
+            className={`px-[0.85vw] py-[0.35vw] rounded-[0.42vw] text-[0.78vw] font-semibold transition-all cursor-pointer flex items-center gap-[0.35vw] ${
+              activeTab === 'presets'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <span>Free Presets</span>
+            <span className={`px-[0.4vw] py-[0.04vw] rounded-full text-[0.65vw] tabular-nums ${
+              activeTab === 'presets' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200/70 text-slate-600'
+            }`}>
+              {presets.length}
+            </span>
+          </button>
+        </div>
+
+        {(models.length > 0 || presets.length > 0) && (
           <button
             onClick={onViewAll}
-            className="flex items-center gap-[0.35vw] text-[0.82vw] font-bold text-[#ec5137] hover:text-[#d4432c] cursor-pointer transition-colors group"
+            className="flex items-center gap-[0.35vw] text-[0.8vw] font-bold text-[#ec5137] hover:text-[#d4432c] cursor-pointer transition-colors group"
           >
             <span>View All</span>
             <ArrowRight size="0.9vw" className="group-hover:translate-x-0.5 transition-transform" />
@@ -49,22 +97,30 @@ export default function ThreeDRecentPresets({
         )}
       </div>
 
-      {!hasModels ? (
+      {!hasItems ? (
         /* Empty State */
-        <div className="w-full py-[2.2vw] flex flex-col items-center justify-center text-center rounded-[0.75vw] border border-dashed border-gray-200 bg-slate-50/60">
-          <div className="w-[2.8vw] h-[2.8vw] rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center mb-[0.6vw] text-[#ea543a]">
-            <Icon icon="ph:cube-light" className="w-[1.6vw] h-[1.6vw]" />
+        <div className="w-full flex-1 min-h-[11vw] py-[2vw] flex flex-col items-center justify-center text-center rounded-[0.75vw] border border-dashed border-gray-200 bg-slate-50/60">
+          <div className="w-[2.6vw] h-[2.6vw] rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center mb-[0.55vw] text-[#ea543a]">
+            <Icon icon="ph:cube-light" className="w-[1.5vw] h-[1.5vw]" />
           </div>
-          <p className="text-[0.9vw] font-bold text-slate-700">No Recent 3D Models</p>
-          <p className="text-[0.74vw] text-slate-400 mt-[0.2vw] max-w-[24vw]">
-            Your recent models will appear here once you upload or import a 3D asset.
+          <p className="text-[0.88vw] font-bold text-slate-700">
+            {activeTab === 'presets' ? 'No Free Presets Available' : 'No Recent 3D Models'}
+          </p>
+          <p className="text-[0.73vw] text-slate-400 mt-[0.2vw] max-w-[24vw]">
+            {activeTab === 'presets'
+              ? 'Admin-uploaded 3D preset models will appear here automatically.'
+              : 'Your recent models will appear here once you upload a 3D asset, or switch to Free Presets.'}
           </p>
         </div>
       ) : (
         /* Cards Grid */
-        <div className="grid grid-cols-5 gap-[0.7vw]">
+        <div className="grid grid-cols-5 gap-[0.8vw]">
           {displayModels.map((model) => {
             const id = model.modelId || model.id;
+            const isPresetLocked =
+              Boolean(model.isPreset) &&
+              plan3d.maxFreePresets !== -1 &&
+              models.length >= plan3d.maxFreePresets;
             const title = model.displayName || model.name || 'Untitled 3D Model';
             const fileType = (model.type || model.name?.split('.').pop() || 'glb').toUpperCase();
             const sizeMB = formatModelSize ? formatModelSize(model.size) : model.size;
@@ -102,9 +158,16 @@ export default function ThreeDRecentPresets({
                   )}
 
                   {/* Format Badge Top Left (e.g. GLB) */}
-                  <span className="absolute top-[0.38vw] left-[0.38vw] bg-black/65 backdrop-blur-xs text-white text-[0.52vw] font-bold px-[0.32vw] py-[0.1vw] rounded-[0.22vw] pointer-events-none z-10 uppercase">
-                    {fileType}
-                  </span>
+                  <div className="absolute top-[0.38vw] left-[0.38vw] flex items-center gap-[0.25vw] pointer-events-none z-10">
+                    <span className="bg-black/65 backdrop-blur-xs text-white text-[0.52vw] font-bold px-[0.32vw] py-[0.1vw] rounded-[0.22vw] uppercase">
+                      {fileType}
+                    </span>
+                    {model.isPreset && (
+                      <span className="bg-emerald-600/90 backdrop-blur-xs text-white text-[0.52vw] font-bold px-[0.35vw] py-[0.1vw] rounded-[0.22vw] uppercase">
+                        Free
+                      </span>
+                    )}
+                  </div>
 
                   {/* Favorite Heart Top Right */}
                   <button
@@ -126,7 +189,19 @@ export default function ThreeDRecentPresets({
                     <div className="flex items-start justify-between gap-[0.35vw]">
                       <h3
                         className="text-[0.76vw] font-bold text-gray-800 line-clamp-1 hover:text-[#ea543a] cursor-pointer transition-colors"
-                        onClick={() => onLaunchEditor && onLaunchEditor(id)}
+                        onClick={() => {
+                          if (isPresetLocked) {
+                            window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
+                              detail: {
+                                featureLabel: 'More 3D Models',
+                                requiredPlan: 'Silver',
+                                message: `Your ${plan3d.planName} plan allows 1 3D model, which you have already used. Upgrade to Silver or above to use more models.`
+                              }
+                            }));
+                            return;
+                          }
+                          onLaunchEditor && onLaunchEditor(id);
+                        }}
                         title={title}
                       >
                         {title}
@@ -162,8 +237,8 @@ export default function ThreeDRecentPresets({
                               <span>File info</span>
                             </button>
 
-                            {/* 2. Rename */}
-                            {onRename && (
+                            {/* 2. Rename (only for user's own models) */}
+                            {onRename && !model.isPreset && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -178,7 +253,8 @@ export default function ThreeDRecentPresets({
                               </button>
                             )}
 
-                            {/* 3. Delete */}
+                            {/* 3. Delete (only for user's own models) */}
+                            {!model.isPreset && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -191,6 +267,7 @@ export default function ThreeDRecentPresets({
                               <Trash2 className="w-[0.8vw] h-[0.8vw]" />
                               <span>Delete</span>
                             </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -205,8 +282,20 @@ export default function ThreeDRecentPresets({
                   {/* Bottom Action Button: Open 3D Editor */}
                   <button
                     type="button"
-                    onClick={() => onLaunchEditor && onLaunchEditor(id)}
-                    className="w-full py-[0.38vw] bg-[#fff5f3] hover:bg-[#ea543a] text-[#ea543a] hover:text-white rounded-[0.45vw] text-[0.74vw] font-semibold transition-all flex items-center justify-center gap-[0.3vw] cursor-pointer"
+                    onClick={() => {
+                      if (isPresetLocked) {
+                        window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
+                          detail: {
+                            featureLabel: 'More 3D Models',
+                            requiredPlan: 'Silver',
+                            message: `Your ${plan3d.planName} plan allows 1 3D model, which you have already used. Upgrade to Silver or above to use more models.`
+                          }
+                        }));
+                        return;
+                      }
+                      onLaunchEditor && onLaunchEditor(id);
+                    }}
+                    className="w-full py-[0.38vw] rounded-[0.45vw] bg-[#fff5f3] hover:bg-[#ea543a] text-[#ea543a] hover:text-white text-[0.74vw] font-semibold transition-all flex items-center justify-center gap-[0.3vw] cursor-pointer"
                   >
                     <Icon icon="ph:cube-bold" className="w-[0.8vw] h-[0.8vw]" />
                     <span>Open 3D Editor</span>

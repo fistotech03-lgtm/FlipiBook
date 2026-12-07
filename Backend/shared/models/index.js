@@ -21,6 +21,7 @@ module.exports = {
   FavoriteBook: require('./FavoriteBook'),
   Template: require('./Template'),
   Plan: require('./Plan'),
+  RecentElement: require('./RecentElement'),
   UserSubscription: require('./UserSubscription'),
   PaymentTransaction: require('./PaymentTransaction'),
   SubscriptionEvent: require('./SubscriptionEvent')

@@ -110,7 +110,8 @@ const resolveEntitlementsForRequest = async (req) => {
     planId: subPlain?.planId || planDoc?.planId || null,
     planName: subPlain?.planName || planDoc?.name || 'Bronze',
     limits,
-    features
+    features,
+    comparisonValues: planDoc?.comparisonValues || {}
   };
 };
 
@@ -310,11 +311,167 @@ const enforcePageCountQuota = async (req, targetPageCount = 0) => {
   return { allowed: true, ctx, maxPages };
 };
 
+const parseMax3dModels = (raw) => {
+  if (raw === undefined || raw === null || raw === '') return 0;
+  const str = String(raw).trim().toLowerCase();
+  if (str.includes('unlimited') || str === '-1') return -1;
+  if (str.includes('default') || str.includes('preset') || str === '0') return 0;
+  const matches = str.match(/\d+/g);
+  if (!matches || matches.length === 0) return 0;
+  return Number(matches[matches.length - 1]);
+};
+
+const parseUploadSizeBytes = (raw) => {
+  if (!raw || (typeof raw === 'object' && raw.type === 'dash')) return 0;
+  if (typeof raw === 'object' && raw.type === 'check') return -1; // unlimited
+  const str = String(raw).trim().toLowerCase();
+  if (!str || str === 'none' || str === '0') return 0;
+  if (str.includes('unlimited') || str === '-1') return -1;
+  const numMatch = str.match(/[\d.]+/);
+  if (!numMatch) return 0;
+  const val = parseFloat(numMatch[0]);
+  if (Number.isNaN(val)) return 0;
+  if (str.includes('gb')) return Math.round(val * 1024 * 1024 * 1024);
+  if (str.includes('kb')) return Math.round(val * 1024);
+  return Math.round(val * 1024 * 1024); // default MB
+};
+
+const isComparisonFeatureEnabled = (val) => {
+  if (!val) return false;
+  if (typeof val === 'object') return val.type === 'check';
+  const s = String(val).trim().toLowerCase();
+  return Boolean(s && s !== 'none' && s !== 'false' && s !== '0' && s !== '-');
+};
+
+/**
+ * Server-side 3D model upload count & file-size quota check.
+ */
+const enforce3dModelQuota = async (req, incomingFileBytes = 0) => {
+  const ctx = await resolveEntitlementsForRequest(req);
+  if (!ctx) {
+    return { allowed: false, status: 401, body: { success: false, message: 'Authentication required' } };
+  }
+  if (ctx.flags.isAccountBlocked || ctx.flags.isBlocked) {
+    return {
+      allowed: false,
+      status: 403,
+      body: {
+        success: false,
+        code: ctx.flags.isAccountBlocked ? 'ACCOUNT_BLOCKED' : 'PLAN_EXPIRED',
+        blocked: true,
+        planName: ctx.planName,
+        message: ctx.flags.isAccountBlocked ? 'Your account has been suspended.' : `Your ${ctx.planName} plan has expired.`
+      }
+    };
+  }
+
+  const maxModels = parseMax3dModels(ctx.limits?.max3dModels ?? ctx.comparisonValues?.num3dModelUploads);
+  const maxBytes = parseUploadSizeBytes(ctx.comparisonValues?.modelUploadSize);
+
+  if (maxModels === 0 || maxBytes === 0) {
+    return {
+      allowed: false,
+      status: 403,
+      body: {
+        success: false,
+        code: 'MODEL_UPLOAD_LOCKED',
+        upgradeRequired: true,
+        currentPlan: ctx.planName,
+        message: `3D model uploads are not included in your ${ctx.planName} plan (Default presets only). Upgrade to Silver or above to upload custom 3D models.`
+      }
+    };
+  }
+
+  if (maxBytes > 0 && Number(incomingFileBytes) > maxBytes) {
+    const mbLabel = Math.round(maxBytes / (1024 * 1024));
+    return {
+      allowed: false,
+      status: 403,
+      body: {
+        success: false,
+        code: 'MODEL_SIZE_LIMIT_REACHED',
+        upgradeRequired: true,
+        maxBytes,
+        currentPlan: ctx.planName,
+        message: `File exceeds the upload limit of ${mbLabel} MB per 3D model.`
+      }
+    };
+  }
+
+  if (maxModels !== -1) {
+    const { userObjectID, userID, emailId } = ctx.identity;
+    const conds = [];
+    if (userObjectID) conds.push({ userObjectID });
+    if (userID) conds.push({ userID });
+    if (emailId) conds.push({ userEmail: emailId });
+    const ThreedModel = require('../models/ThreedModel');
+    const currentCount = conds.length ? await ThreedModel.countDocuments({ $or: conds }) : 0;
+    if (currentCount >= maxModels) {
+      return {
+        allowed: false,
+        status: 403,
+        body: {
+          success: false,
+          code: 'MODEL_LIMIT_REACHED',
+          upgradeRequired: true,
+          currentCount,
+          maxModels,
+          currentPlan: ctx.planName,
+          message: `You have reached your ${ctx.planName} plan limit of ${maxModels} uploaded 3D model${maxModels === 1 ? '' : 's'}. Upgrade your plan to upload more.`
+        }
+      };
+    }
+  }
+
+  return { allowed: true, ctx };
+};
+
+/**
+ * Server-side 3D comparison-matrix feature check (e.g. 'customTextureUpload').
+ */
+const enforce3dComparisonFeature = async (req, comparisonKey, featureLabel) => {
+  const ctx = await resolveEntitlementsForRequest(req);
+  if (!ctx) {
+    return { allowed: false, status: 401, body: { success: false, message: 'Authentication required' } };
+  }
+  if (ctx.flags.isAccountBlocked || ctx.flags.isBlocked) {
+    return {
+      allowed: false,
+      status: 403,
+      body: {
+        success: false,
+        code: ctx.flags.isAccountBlocked ? 'ACCOUNT_BLOCKED' : 'PLAN_EXPIRED',
+        blocked: true,
+        planName: ctx.planName,
+        message: `Your ${ctx.planName} plan has expired.`
+      }
+    };
+  }
+  const val = ctx.comparisonValues?.[comparisonKey];
+  if (!isComparisonFeatureEnabled(val)) {
+    return {
+      allowed: false,
+      status: 403,
+      body: {
+        success: false,
+        code: 'FEATURE_LOCKED',
+        feature: comparisonKey,
+        upgradeRequired: true,
+        currentPlan: ctx.planName,
+        message: `${featureLabel || comparisonKey} is not available on your ${ctx.planName} plan. Please upgrade to unlock.`
+      }
+    };
+  }
+  return { allowed: true, ctx };
+};
+
 module.exports = {
   resolveEntitlementsForRequest,
   requireFeature,
   enforceFlipbookCreationQuota,
   enforcePageCountQuota,
+  enforce3dModelQuota,
+  enforce3dComparisonFeature,
   parseMaxPagesLimit,
   FEATURE_REQUIRED_PLAN_MAP
 };

@@ -770,6 +770,7 @@ const PageEditor = () => {
     bottomText,
     setBottomText,
     current3DHotspots,
+    setCurrent3DHotspots,
     active3DHotspotId,
     setActive3DHotspotId,
     current3DVId,
@@ -2474,6 +2475,7 @@ const PageEditor = () => {
           dataUrl={preview3DDataUrl}
           vId={current3DVId}
           hotspots={current3DHotspots}
+          setHotspots={setCurrent3DHotspots}
           activeHotspotId={active3DHotspotId}
           onHotspotClick={(hs) =>
             setActive3DHotspotId((prev) =>
@@ -2660,6 +2662,7 @@ const PageEditor = () => {
           setBottomText={setBottomText}
           current3DVId={current3DVId}
           hotspots={current3DHotspots}
+          setHotspots={setCurrent3DHotspots}
           activeHotspotId={active3DHotspotId}
           onHotspotClick={(hs) => setActive3DHotspotId(hs?.id || null)}
           v_id={v_id || currentBook?.v_id}

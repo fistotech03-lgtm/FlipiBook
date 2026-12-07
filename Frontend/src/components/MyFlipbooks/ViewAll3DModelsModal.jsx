@@ -9,6 +9,8 @@ import RenderModel from "../ThreedEditor/Components/ModelLoaders";
 import { resolveUploadsPath } from "../../utils/assets/assetUtils";
 import { useAuth } from "../../context/AuthContext";
 import { RECENT_3D_PRESETS } from "./recent3dPresets";
+import { useEntitlements } from "../../store/hooks";
+import { get3dPlanAccess } from "../../utils/threedEntitlements";
 
 class ThumbnailErrorBoundary extends React.Component {
   constructor(props) {
@@ -99,6 +101,8 @@ export default function ViewAll3DModelsModal({
   onViewInfo
 }) {
   const { user } = useAuth();
+  const entitlements = useEntitlements();
+  const plan3d = useMemo(() => get3dPlanAccess(entitlements), [entitlements]);
   const [activeTab, setActiveTab] = useState("all"); // 'all' | 'presets' | 'uploaded'
   const [searchQuery, setSearchQuery] = useState("");
   const [dbPresets, setDbPresets] = useState([]);
@@ -262,7 +266,12 @@ export default function ViewAll3DModelsModal({
             </div>
           ) : (
             <div className="grid grid-cols-4 gap-[0.9vw]">
-              {filteredItems.map((item) => (
+              {filteredItems.map((item) => {
+                const isPresetLocked =
+                  Boolean(item.isPreset) &&
+                  plan3d.maxFreePresets !== -1 &&
+                  uploadedModels.length >= plan3d.maxFreePresets;
+                return (
                 <div
                   key={item.id || item.modelId || item.name}
                   className="group bg-white rounded-[0.85vw] p-[0.75vw] border border-slate-200/90 hover:border-slate-300 shadow-[0_2px_8px_rgba(15,23,42,0.03)] hover:shadow-[0_8px_20px_rgba(15,23,42,0.08)] hover:-translate-y-[2px] transition-all duration-200 flex flex-col justify-between"
@@ -325,6 +334,16 @@ export default function ViewAll3DModelsModal({
                     <button
                       type="button"
                       onClick={() => {
+                        if (isPresetLocked) {
+                          window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
+                            detail: {
+                              featureLabel: 'More 3D Models',
+                              requiredPlan: 'Silver',
+                              message: `Your ${plan3d.planName} plan allows 1 3D model, which you have already used. Upgrade to Silver or above to use more models.`
+                            }
+                          }));
+                          return;
+                        }
                         onOpenInEditor && onOpenInEditor(item.id || item.modelId || null);
                       }}
                       className="w-full mt-[0.4vw] py-[0.38vw] bg-[#fff5f3] hover:bg-[#ea543a] text-[#ea543a] hover:text-white rounded-[0.45vw] text-[0.74vw] font-semibold transition-all flex items-center justify-center gap-[0.3vw] cursor-pointer"
@@ -334,7 +353,8 @@ export default function ViewAll3DModelsModal({
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

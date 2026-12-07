@@ -273,12 +273,17 @@ const Model3DEditor = (props) => {
   const [localHotspots, setLocalHotspots] = useState(hotspots || []);
 
   useEffect(() => {
-    if (Array.isArray(hotspots) && hotspots.length > 0) {
+    if (Array.isArray(hotspots)) {
       setLocalHotspots(hotspots);
     }
   }, [hotspots]);
 
+  // When the parent controls hotspots (settings modal), it is the single source of
+  // truth — don't let independent fetches overwrite newly added/deleted hotspots.
+  const isHotspotsControlled = props.hotspots !== undefined;
+
   useEffect(() => {
+    if (isHotspotsControlled) return;
     if (typeof dataUrl === 'string' && dataUrl.startsWith('{')) {
       try {
         const parsed = JSON.parse(dataUrl);
@@ -290,9 +295,10 @@ const Model3DEditor = (props) => {
   }, [dataUrl]);
 
   useEffect(() => {
+    if (isHotspotsControlled) return;
     if (vId) {
       const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-      axios.get(`${backendUrl}/api/3d-models/get-model/${vId}`)
+      axios.get(`${backendUrl}/api/3d-models/get-model/${vId}`, { withCredentials: true })
         .then(res => {
           if (res.data && Array.isArray(res.data.hotspots) && res.data.hotspots.length > 0) {
             setLocalHotspots(res.data.hotspots);
@@ -604,6 +610,10 @@ const Model3DEditor = (props) => {
             localHotspots={localHotspots}
             activeHotspotId={activeHotspotId}
             onHotspotClick={onHotspotClick}
+            isPlacingHotspot={props.isPlacingHotspot}
+            onAddHotspot={props.onAddHotspot}
+            onEditHotspot={props.onEditHotspot}
+            onDeleteHotspot={props.onDeleteHotspot}
           />
         )}
 

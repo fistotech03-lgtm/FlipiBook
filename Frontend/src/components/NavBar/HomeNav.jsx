@@ -7,6 +7,7 @@ import { Bell, ArrowRight, ChevronDown, Menu, X, Monitor, Laptop } from 'lucide-
 import { useAuth } from '../../context/AuthContext';
 import { verifyToken, getInitialUser } from '../../utils/auth/authUtils';
 import { resolveUploadsPath } from '../../utils/assets/assetUtils';
+import { ProfileAvatarImage } from '../Settings/ProfileMedia';
 
 const FlipibookLogo = '/Login/logo.svg';
 
@@ -99,6 +100,8 @@ export default function HomeNav() {
             name: p.name || p.displayName || activeUser?.name || currentEmail.split('@')[0],
             displayName: p.displayName || p.name || activeUser?.displayName || '',
             picture: p.picture || activeUser?.picture || null,
+            // framing must match the picture actually used
+            pictureCrop: p.picture ? (p.pictureCrop ?? null) : (activeUser?.pictureCrop ?? null),
             avatarBgColor: p.avatarBgColor || activeUser?.avatarBgColor || '#E8D4C8',
           };
           if (setAuthUser) {
@@ -110,7 +113,8 @@ export default function HomeNav() {
       }
     };
 
-    if (!activeUser?.picture || !activeUser?.name) {
+    // Also fetch when the avatar framing (pictureCrop) hasn't been loaded yet
+    if (!activeUser?.picture || !activeUser?.name || activeUser?.pictureCrop === undefined) {
       fetchLatestProfile();
     }
 
@@ -198,8 +202,9 @@ export default function HomeNav() {
 
   const userInitial = useMemo(() => {
     const candidate = (
-      activeUser?.displayName ||
       activeUser?.name ||
+      activeUser?.fullName ||
+      activeUser?.displayName ||
       activeUser?.userName ||
       activeUser?.emailId ||
       activeUser?.email ||
@@ -230,7 +235,7 @@ export default function HomeNav() {
     if (hasValidPicture) return '#ffffff';
     return (activeUser?.avatarBgColor && activeUser?.avatarBgColor !== '#E8D4C8' && activeUser?.avatarBgColor !== '#ffffff') 
       ? activeUser.avatarBgColor 
-      : getAvatarColor(activeUser?.displayName || activeUser?.name || activeUser?.emailId || activeUser?.email || 'User');
+      : getAvatarColor(activeUser?.name || activeUser?.fullName || activeUser?.displayName || activeUser?.emailId || activeUser?.email || 'User');
   }, [activeUser, hasValidPicture, isLoggedIn]);
 
   return (
@@ -329,13 +334,14 @@ export default function HomeNav() {
                       </svg>
                     </div>
                   ) : hasValidPicture && resolvedPictureUrl ? (
-                    <img 
-                      src={resolvedPictureUrl} 
-                      alt={activeUser.displayName || activeUser.name || 'User avatar'} 
-                      className="w-full h-full object-cover rounded-full transition-all duration-300" 
-                      referrerPolicy="no-referrer"
-                      onError={() => setImageLoadError(true)}
-                    />
+                    <div className="w-full h-full rounded-full overflow-hidden">
+                      <ProfileAvatarImage
+                        picture={pictureCandidate}
+                        crop={activeUser?.pictureCrop}
+                        alt={activeUser.displayName || activeUser.name || 'User avatar'}
+                        onError={() => setImageLoadError(true)}
+                      />
+                    </div>
                   ) : (
                     <div
                       className="w-full h-full rounded-full flex items-center justify-center text-white font-bold text-xs sm:text-sm lg:text-[0.9vw] transition-all duration-300 select-none"
@@ -422,14 +428,14 @@ export default function HomeNav() {
                     style={{ backgroundColor: avatarBgColor }}
                   >
                     {hasValidPicture && resolvedPictureUrl ? (
-                      <img src={resolvedPictureUrl} alt="Avatar" className="w-full h-full object-cover" />
+                      <ProfileAvatarImage picture={pictureCandidate} crop={activeUser?.pictureCrop} alt="Avatar" onError={() => setImageLoadError(true)} />
                     ) : (
                       userInitial
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold text-gray-900 text-sm truncate">
-                      {activeUser?.displayName || activeUser?.name || 'Creator'}
+                      {activeUser?.name || activeUser?.fullName || activeUser?.displayName || 'Creator'}
                     </div>
                     <div className="text-gray-500 text-xs truncate">
                       {currentEmail || 'Account settings'}

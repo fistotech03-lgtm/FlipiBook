@@ -148,16 +148,17 @@ export default function FavoritesScreen({
         const bytes = book?.fileSize || book?.sizeBytes || 0;
         const num = Number(bytes);
         if (!isNaN(num) && num > 0) {
-            if (num >= 1000000000) {
-                const gb = num / 1000000000;
+            if (num >= 1024 * 1024 * 1024) {
+                const gb = num / (1024 * 1024 * 1024);
                 return `${parseFloat(gb.toFixed(gb >= 10 ? 1 : 2))} GB`;
             }
-            if (num >= 1000000) {
-                const mb = num / 1000000;
-                return `${parseFloat(mb.toFixed(mb >= 10 ? 1 : 2))} MB`;
+            if (num >= 1024 * 1024) {
+                const mb = num / (1024 * 1024);
+                if (mb < 10) return `${parseFloat(mb.toFixed(1))} MB`;
+                return `${Math.round(mb)} MB`;
             }
-            if (num >= 1000) {
-                return `${Math.round(num / 1000)} KB`;
+            if (num >= 1024) {
+                return `${Math.round(num / 1024)} KB`;
             }
             return `${num} B`;
         }

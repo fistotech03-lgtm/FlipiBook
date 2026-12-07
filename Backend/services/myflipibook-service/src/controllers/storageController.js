@@ -281,37 +281,88 @@ exports.getStorageDetails = async (req, res) => {
       .select('v_id book_v_id flipbookName folderName fileSize pages size sizeBytes updatedAt createdAt')
       .lean();
 
-    // 2. Fetch FlipbookAsset documents per book
+    // 2. Fetch FlipbookAsset & InteractionThreedModel documents per book
     const FlipbookAsset = require('../../../../shared/models/FlipbookAsset');
+    const InteractionThreedModel = require('../../../../shared/models/InteractionThreedModel');
+    const bookVIds = userBooks
+      .map((b) => String(b.v_id || b.book_v_id || ''))
+      .filter(Boolean);
+
     const assetConds = [];
     if (objectId) assetConds.push({ userObjectID: objectId });
     if (customUserId) assetConds.push({ userID: String(customUserId) });
     if (rawId && rawId !== customUserId) assetConds.push({ userID: String(rawId) });
+    if (emailId) assetConds.push({ userEmail: String(emailId).toLowerCase() });
+    if (bookVIds.length > 0) {
+      assetConds.push({ flipbook_v_id: { $in: bookVIds } });
+      assetConds.push({ book_v_id: { $in: bookVIds } });
+    }
 
     const flipbookAssetDocs = assetConds.length > 0
       ? await FlipbookAsset.find({ $or: assetConds }).lean().catch(() => [])
       : [];
 
     const assetsByBookId = new Map();
+    const counted3DModelsByBook = new Map(); // bookId -> Set of fileName/url to avoid double-counting
+
     for (const doc of flipbookAssetDocs) {
-      const bId = String(doc.book_v_id || doc.v_id || '');
+      const bId = String(doc.flipbook_v_id || doc.book_v_id || doc.v_id || '');
       if (!bId) continue;
       let bytes = 0;
       let itemCount = 0;
       const groups = doc.assets || {};
-      ['images', 'video', 'gif', 'audio'].forEach((k) => {
+      let hasGroupedAssets = false;
+      ['images', 'video', 'gif', 'audio', '3d', 'models'].forEach((k) => {
         if (Array.isArray(groups[k])) {
+          hasGroupedAssets = true;
           groups[k].forEach((item) => {
             itemCount++;
             bytes += parseSizeToBytes(item?.size || item?.fileSize || 0);
           });
         }
       });
+
+      // Flat FlipbookAsset document (e.g. assetType: '3D_Model' with root `size`)
+      if (!hasGroupedAssets && (doc.assetType || doc.url || doc.fileName || doc.size)) {
+        itemCount += 1;
+        bytes += parseSizeToBytes(doc.size || doc.fileSize || 0);
+        if (doc.assetType === '3D_Model' || /\.glb$|\.gltf$/i.test(String(doc.fileName || doc.url || ''))) {
+          if (!counted3DModelsByBook.has(bId)) counted3DModelsByBook.set(bId, new Set());
+          if (doc.fileName) counted3DModelsByBook.get(bId).add(String(doc.fileName));
+          if (doc.url) counted3DModelsByBook.get(bId).add(String(doc.url));
+        }
+      }
+
       const prev = assetsByBookId.get(bId) || { assetsSize: 0, assetCount: 0 };
       assetsByBookId.set(bId, {
         assetsSize: prev.assetsSize + bytes,
         assetCount: prev.assetCount + itemCount
       });
+    }
+
+    // Include any InteractionThreedModel records not already counted via FlipbookAsset
+    if (bookVIds.length > 0) {
+      const interactionModels = await InteractionThreedModel.find({
+        flipbook_v_id: { $in: bookVIds }
+      })
+        .select('flipbook_v_id fileName url size')
+        .lean()
+        .catch(() => []);
+
+      for (const im of interactionModels) {
+        const bId = String(im.flipbook_v_id || '');
+        if (!bId) continue;
+        const seen3d = counted3DModelsByBook.get(bId);
+        if (seen3d && ((im.fileName && seen3d.has(String(im.fileName))) || (im.url && seen3d.has(String(im.url))))) {
+          continue;
+        }
+        const imBytes = parseSizeToBytes(im.size || 0);
+        const prev = assetsByBookId.get(bId) || { assetsSize: 0, assetCount: 0 };
+        assetsByBookId.set(bId, {
+          assetsSize: prev.assetsSize + imBytes,
+          assetCount: prev.assetCount + 1
+        });
+      }
     }
 
     const bookBreakdown = userBooks.map((book) => {

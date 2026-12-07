@@ -59,6 +59,7 @@ const initialState = {
     maxFlipbooks: 0,
   },
   features: { ...LOCKED_FEATURES },
+  comparisonValues: {},
   lastFetchedAt: 0,
   error: null,
 };
@@ -150,6 +151,7 @@ const subscriptionSlice = createSlice({
         state.features = blocked
           ? { ...LOCKED_FEATURES }
           : { ...LOCKED_FEATURES, ...(ent.features || {}) };
+        state.comparisonValues = blocked ? {} : (ent.comparisonValues || {});
         state.lastFetchedAt = Date.now();
         state.error = null;
       })

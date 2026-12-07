@@ -85,6 +85,33 @@ const getModelById = async (req, res) => {
     const DefaultModel = require('../models/defaultModel');
     const defaultModel = await DefaultModel.findOne({ $or: [{ id: modelId }, { _id: modelId.match(/^[0-9a-fA-F]{24}$/) ? modelId : null }] });
     if (defaultModel) {
+      // Enforce 1-model limit for Bronze/Free users (max3dModels === 0) if they already have >= 1 model
+      try {
+        const { resolveEntitlementsForRequest } = require('../../../../shared/middlewares/entitlementGuard');
+        const ctx = await resolveEntitlementsForRequest(req);
+        if (ctx) {
+          const rawMax3d = String(ctx.limits?.max3dModels ?? ctx.comparisonValues?.num3dModelUploads ?? '').trim().toLowerCase();
+          const isFreePresetOnly = rawMax3d === '' || rawMax3d === '0' || rawMax3d.includes('default') || rawMax3d.includes('preset');
+          if (isFreePresetOnly) {
+            const rawEmail = (req.user && (req.user.emailId || req.user.email)) || req.query.emailId || '';
+            const cleanEmail = String(rawEmail).trim().toLowerCase();
+            if (cleanEmail) {
+              const userModelCount = await ThreedModel.countDocuments({
+                $or: [{ userEmail: cleanEmail }, { emailId: cleanEmail }, { userEmail: rawEmail }, { emailId: rawEmail }]
+              });
+              if (userModelCount >= 1) {
+                return res.status(403).json({
+                  success: false,
+                  code: 'PRESET_LIMIT_REACHED',
+                  upgradeRequired: true,
+                  currentPlan: ctx.planName,
+                  message: `Your ${ctx.planName} plan allows 1 3D model, which you have already used. Upgrade to Silver or above to use more models.`
+                });
+              }
+            }
+          }
+        }
+      } catch (_) {}
       const { resolveUrl } = require('../utils/storageHelper');
       const defObj = defaultModel.toObject ? defaultModel.toObject() : defaultModel;
       const fullUrl = resolveUrl(req, defObj.url);
@@ -201,6 +228,13 @@ const uploadChunk = async (req, res) => {
 
     const curIndex = parseInt(chunkIndex, 10);
     const total = parseInt(totalChunks, 10);
+    if (curIndex === 0 && !modelId) {
+      const { enforce3dModelQuota } = require('../../../../shared/middlewares/entitlementGuard');
+      const quotaCheck = await enforce3dModelQuota(req, Number(req.body.totalSize || req.file?.size || 0));
+      if (!quotaCheck.allowed) {
+        return res.status(quotaCheck.status).json(quotaCheck.body);
+      }
+    }
     const userIdentifier = userID || req.user?.userId || req.user?.userID || emailId;
     const tempDir = await getTempChunkDir(uploadId, userIdentifier, req);
 
@@ -249,6 +283,16 @@ const uploadChunk = async (req, res) => {
 
       const tempMergedPath = path.join(tempDir, `${candidateBase}_merged${ext}`);
       await assembleChunks(tempDir, tempMergedPath, total);
+
+      if (!modelId) {
+        const mergedSize = fs.statSync(tempMergedPath).size;
+        const { enforce3dModelQuota } = require('../../../../shared/middlewares/entitlementGuard');
+        const finalQuotaCheck = await enforce3dModelQuota(req, mergedSize);
+        if (!finalQuotaCheck.allowed) {
+          try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch (_) {}
+          return res.status(finalQuotaCheck.status).json(finalQuotaCheck.body);
+        }
+      }
 
       let finalFilePath = tempMergedPath;
       let finalFileName = `${candidateBase}${ext}`;
@@ -431,6 +475,15 @@ const getConvertedFile = (req, res) => {
   res.status(404).json({ message: 'Converted file not found' });
 };
 
+const toRelativeStoragePath = (rawUrl) => {
+  if (typeof rawUrl !== 'string') return rawUrl;
+  const trimmed = rawUrl.trim();
+  const match = trimmed.match(/^https?:\/\/[^/]+(\/(?:storage|uploads)\/[^?#]*)/i);
+  if (match && match[1]) return match[1];
+  if (/^\/(?:storage|uploads)\//i.test(trimmed)) return trimmed.split(/[?#]/)[0];
+  return rawUrl;
+};
+
 /**
  * POST /api/3d-models/save-settings
  * Save materialSettings, transformValues, hotspots, sceneModels
@@ -442,12 +495,24 @@ const saveSettings = async (req, res) => {
       return res.status(400).json({ message: 'modelId is required' });
     }
 
+    const rawSceneModels = sceneModels !== undefined ? sceneModels : models;
+    const sanitizedSceneModels = Array.isArray(rawSceneModels)
+      ? rawSceneModels.map((m) =>
+          m && typeof m === 'object'
+            ? {
+                ...m,
+                ...(m.url ? { url: toRelativeStoragePath(m.url) } : {}),
+                ...(m.thumbnailUrl ? { thumbnailUrl: toRelativeStoragePath(m.thumbnailUrl) } : {})
+              }
+            : m
+        )
+      : undefined;
+
     const update = { updatedAt: new Date() };
     if (materialSettings !== undefined) update.materialSettings = materialSettings;
     if (transformValues !== undefined) update.transformValues = transformValues;
     if (hotspots !== undefined) update.hotspots = Array.isArray(hotspots) ? hotspots : [];
-    if (sceneModels !== undefined) update.sceneModels = Array.isArray(sceneModels) ? sceneModels : [];
-    else if (models !== undefined) update.sceneModels = Array.isArray(models) ? models : [];
+    if (sanitizedSceneModels !== undefined) update.sceneModels = sanitizedSceneModels;
 
     let updated = await ThreedModel.findOneAndUpdate({ modelId }, { $set: update }, { new: true });
     if (!updated) {
@@ -472,21 +537,46 @@ const saveHotspots = async (req, res) => {
       return res.status(400).json({ message: 'modelId is required' });
     }
 
-    const cleanHotspots = Array.isArray(hotspots) ? hotspots : [];
+    const cleanHotspots = Array.isArray(hotspots)
+      ? hotspots.map((h) => ({
+          id: String(h?.id || `hs_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`),
+          label: String(h?.label || ''),
+          description: String(h?.description || ''),
+          color: String(h?.color || '#EC5137'),
+          position: Array.isArray(h?.position) ? h.position.map(Number) : [0, 0, 0],
+          normal: Array.isArray(h?.normal) ? h.normal.map(Number) : null,
+          meshUuid: String(h?.meshUuid || ''),
+          meshName: String(h?.meshName || ''),
+          // Mesh-local anchor (keeps the pin on the exact surface point in every viewer)
+          anchorMeshName: h?.anchorMeshName != null ? String(h.anchorMeshName) : undefined,
+          meshIndex: Number.isInteger(h?.meshIndex) ? h.meshIndex : undefined,
+          localPosition: Array.isArray(h?.localPosition) ? h.localPosition.map(Number) : undefined,
+          localNormal: Array.isArray(h?.localNormal) ? h.localNormal.map(Number) : undefined,
+          createdAt: Number(h?.createdAt) || Date.now()
+        }))
+      : [];
+
     let updated = await ThreedModel.findOneAndUpdate(
       { modelId },
       { $set: { hotspots: cleanHotspots, updatedAt: new Date() } },
       { new: true }
     );
     if (!updated) {
+      const interactionQuery = /^[0-9a-fA-F]{24}$/.test(String(modelId))
+        ? { $or: [{ v_id: modelId }, { _id: modelId }] }
+        : { v_id: modelId };
       updated = await InteractionThreedModel.findOneAndUpdate(
-        { v_id: modelId },
+        interactionQuery,
         { $set: { hotspots: cleanHotspots, updatedAt: new Date() } },
         { new: true }
       );
     }
 
-    res.status(200).json({ success: true, modelId, hotspots: cleanHotspots });
+    if (!updated) {
+      return res.status(404).json({ success: false, message: '3D model not found for hotspot update' });
+    }
+
+    res.status(200).json({ success: true, modelId, hotspots: updated.hotspots || cleanHotspots });
   } catch (error) {
     console.error('[3D Models] Save hotspots error:', error);
     res.status(500).json({ success: false, message: error.message || 'Failed to save hotspots' });

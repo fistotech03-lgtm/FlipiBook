@@ -221,45 +221,50 @@ const ProfilePhoneField = ({ value, countryCode, onChange, onBlur, placeholder =
   );
 };
 
+// Build the editable form state from a user profile (single source for init / sync / cancel)
+const buildFormUser = (user) => {
+  const services = Array.isArray(user?.services)
+    ? user.services
+    : (Array.isArray(user?.skills) ? user.skills : []);
+  return {
+    ...user,
+    email: user?.emailId || user?.email || '',
+    emailId: user?.emailId || user?.email || '',
+    profileType: user?.profileType || (user?.accountType ? user.accountType.charAt(0).toUpperCase() + user.accountType.slice(1) : ''),
+    contact1: user?.contact1 !== undefined ? user.contact1 : (user?.mobile || ''),
+    contact1CountryCode: user?.contact1CountryCode || user?.countryCode || '+91',
+    contact1Label: user?.contact1Label || 'Contact 1',
+    contact2: user?.contact2 || '',
+    contact2CountryCode: user?.contact2CountryCode || '+91',
+    contact2Label: user?.contact2Label || 'Contact 2',
+    contact3: user?.contact3 || '',
+    contact3CountryCode: user?.contact3CountryCode || '+91',
+    contact3Label: user?.contact3Label || 'Contact 3',
+    contactCount: user?.contactCount !== undefined ? user.contactCount : 2,
+    experience: user?.experience || user?.experienceOrTeamSize || '',
+    teamSize: user?.teamSize || user?.experienceOrTeamSize || '',
+    companySize: user?.companySize || user?.experienceOrTeamSize || '',
+    businessName: user?.businessName || user?.companyName || user?.agencyName || '',
+    companyName: user?.companyName || user?.businessName || '',
+    businessEmail: user?.businessEmail || user?.companyEmail || '',
+    companyEmail: user?.companyEmail || user?.businessEmail || '',
+    services,
+    skills: services,
+    visibilitySettings: {
+      showInExplore: true,
+      showContact: true,
+      showAddress: true,
+      showSocial: true,
+      ...(user?.visibilitySettings || {})
+    }
+  };
+};
+
 const EditProfile = ({ user, setUser, onActionReady, onPreviewChange }) => {
   const { setUser: setAuthUser } = useAuth();
-  const [editedUser, setEditedUser] = useState(() => {
-    const rawServices = Array.isArray(user?.services)
-      ? user.services
-      : (Array.isArray(user?.skills) ? user.skills : []);
-
-    const initialServices = rawServices;
-
-    return {
-      ...user,
-      contact1: user?.contact1 !== undefined ? user.contact1 : (user?.mobile || ''),
-      contact1CountryCode: user?.contact1CountryCode || user?.countryCode || '+91',
-      contact1Label: user?.contact1Label || 'Contact 1',
-      contact2: user?.contact2 || '',
-      contact2CountryCode: user?.contact2CountryCode || '+91',
-      contact2Label: user?.contact2Label || 'Contact 2',
-      contact3: user?.contact3 || '',
-      contact3CountryCode: user?.contact3CountryCode || '+91',
-      contact3Label: user?.contact3Label || 'Contact 3',
-      contactCount: user?.contactCount !== undefined ? user.contactCount : 2,
-      experience: user?.experience || user?.experienceOrTeamSize || '',
-      teamSize: user?.teamSize || user?.experienceOrTeamSize || '',
-      companySize: user?.companySize || user?.experienceOrTeamSize || '',
-      businessName: user?.businessName || user?.companyName || user?.agencyName || '',
-      companyName: user?.companyName || user?.businessName || '',
-      businessEmail: user?.businessEmail || user?.companyEmail || '',
-      companyEmail: user?.companyEmail || user?.businessEmail || '',
-      services: initialServices,
-      skills: initialServices,
-      visibilitySettings: {
-        showInExplore: true,
-        showContact: true,
-        showAddress: true,
-        showSocial: true,
-        ...(user?.visibilitySettings || {})
-      }
-    };
-  });
+  const [editedUser, setEditedUser] = useState(() => buildFormUser(user));
+  // Snapshot of the form as loaded from the profile; "edited" means differs from this
+  const [baselineUser, setBaselineUser] = useState(() => buildFormUser(user));
   const [errors, setErrors] = useState({});
   const [isSaving, setIsSaving] = useState(false);
 
@@ -327,52 +332,17 @@ const EditProfile = ({ user, setUser, onActionReady, onPreviewChange }) => {
 
   const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
 
-  // Only update from parent when user identifier or persisted profile fields change, not on every re-render
-  const userKey = `${user?.emailId || user?.email || ''}-${user?.name || ''}-${user?.about || ''}-${user?.updatedAt || ''}`;
-  const prevUserKeyRef = useRef(userKey);
-
+  // Follow every profile update (async fetch, stats, save) while the user has NOT
+  // edited the form. Once they start typing, keep their edits untouched.
+  const formDirtyRef = useRef(false);
   useEffect(() => {
-    if (prevUserKeyRef.current !== userKey) {
-      prevUserKeyRef.current = userKey;
-      const nextServices = Array.isArray(user?.services)
-        ? user.services
-        : (Array.isArray(user?.skills) ? user.skills : []);
-
-      setEditedUser({
-        ...user,
-        email: user?.emailId || user?.email || '',
-        emailId: user?.emailId || user?.email || '',
-        profileType: user?.profileType || (user?.accountType ? user.accountType.charAt(0).toUpperCase() + user.accountType.slice(1) : ''),
-        experience: user?.experience || user?.experienceOrTeamSize || '',
-        teamSize: user?.teamSize || user?.experienceOrTeamSize || '',
-        companySize: user?.companySize || user?.experienceOrTeamSize || '',
-        businessEmail: user?.businessEmail || user?.companyEmail || '',
-        companyEmail: user?.companyEmail || user?.businessEmail || '',
-        businessName: user?.businessName || user?.companyName || user?.agencyName || '',
-        companyName: user?.companyName || user?.businessName || '',
-        services: nextServices,
-        skills: nextServices,
-        contact1: user?.contact1 !== undefined ? user.contact1 : (user?.mobile || ''),
-        contact1CountryCode: user?.contact1CountryCode || user?.countryCode || '+91',
-        contact1Label: user?.contact1Label || 'Contact 1',
-        contact2: user?.contact2 || '',
-        contact2CountryCode: user?.contact2CountryCode || '+91',
-        contact2Label: user?.contact2Label || 'Contact 2',
-        contact3: user?.contact3 || '',
-        contact3CountryCode: user?.contact3CountryCode || '+91',
-        contact3Label: user?.contact3Label || 'Contact 3',
-        contactCount: user?.contactCount !== undefined ? user.contactCount : 2,
-        visibilitySettings: {
-          showInExplore: true,
-          showContact: true,
-          showAddress: true,
-          showSocial: true,
-          ...(user?.visibilitySettings || {})
-        }
-      });
+    const next = buildFormUser(user);
+    setBaselineUser(next);
+    if (!formDirtyRef.current) {
+      setEditedUser(next);
       setErrors({});
     }
-  }, [user, userKey]);
+  }, [user]);
 
   const getComparableUser = (u) => {
     if (!u) return {};
@@ -392,16 +362,17 @@ const EditProfile = ({ user, setUser, onActionReady, onPreviewChange }) => {
       contact3CountryCode: (u.contact3CountryCode || '+91').trim(),
       contact3Label: (u.contact3Label || 'Contact 3').trim(),
       contactCount: u.contactCount !== undefined ? u.contactCount : 2,
-      companyName: (u.companyName || u.agencyName || u.businessName || '').trim(),
-      profileType: (u.profileType || '').trim(),
+      companyName: (u.companyName || u.businessName || u.agencyName || '').trim(),
+      // Same fallbacks as the form's initial state, so an untouched form is never "dirty"
+      profileType: (u.profileType || (u.accountType ? u.accountType.charAt(0).toUpperCase() + u.accountType.slice(1) : '')).trim(),
       professionalTitle: (u.professionalTitle || u.title || '').trim(),
       industryType: (u.industryType || u.industry || 'Software Development').trim(),
-      experience: (u.experience || '').trim(),
-      teamSize: (u.teamSize || '').trim(),
-      companySize: (u.companySize || '').trim(),
+      experience: (u.experience || u.experienceOrTeamSize || '').trim(),
+      teamSize: (u.teamSize || u.experienceOrTeamSize || '').trim(),
+      companySize: (u.companySize || u.experienceOrTeamSize || '').trim(),
       companyEmail: (u.companyEmail || u.businessEmail || '').trim(),
       website: (u.website || '').trim(),
-      services: Array.isArray(u.services) ? [...u.services].sort() : [],
+      services: Array.isArray(u.services) ? [...u.services].sort() : (Array.isArray(u.skills) ? [...u.skills].sort() : []),
       specialization: Array.isArray(u.specialization) ? [...u.specialization].sort() : [],
       companyLogo: (u.company_logo_url || u.companyLogo || '').trim(),
       address1: (u.address1 || '').trim(),
@@ -447,8 +418,9 @@ const EditProfile = ({ user, setUser, onActionReady, onPreviewChange }) => {
   }, [user, hasSavedInSession]);
 
   const isEdited = useMemo(() => {
-    return JSON.stringify(getComparableUser(user)) !== JSON.stringify(getComparableUser(editedUser));
-  }, [user, editedUser]);
+    return JSON.stringify(getComparableUser(baselineUser)) !== JSON.stringify(getComparableUser(editedUser));
+  }, [baselineUser, editedUser]);
+  formDirtyRef.current = isEdited;
 
   const validate = () => {
     let newErrors = {};
@@ -590,7 +562,9 @@ const EditProfile = ({ user, setUser, onActionReady, onPreviewChange }) => {
         socials: sanitizedSocials
       };
 
-      setEditedUser(merged);
+      formDirtyRef.current = false;
+      setEditedUser(buildFormUser(merged));
+      setBaselineUser(buildFormUser(merged));
       if (onPreviewChange) onPreviewChange(null);
       if (setUser) setUser(merged);
       if (setAuthUser) setAuthUser(merged);
@@ -608,26 +582,10 @@ const EditProfile = ({ user, setUser, onActionReady, onPreviewChange }) => {
   };
 
   const handleCancel = () => {
-    setEditedUser({
-      ...user,
-      contact1: user?.contact1 !== undefined ? user.contact1 : (user?.mobile || ''),
-      contact1CountryCode: user?.contact1CountryCode || user?.countryCode || '+91',
-      contact1Label: user?.contact1Label || 'Contact 1',
-      contact2: user?.contact2 || '',
-      contact2CountryCode: user?.contact2CountryCode || '+91',
-      contact2Label: user?.contact2Label || 'Contact 2',
-      contact3: user?.contact3 || '',
-      contact3CountryCode: user?.contact3CountryCode || '+91',
-      contact3Label: user?.contact3Label || 'Contact 3',
-      contactCount: user?.contactCount !== undefined ? user.contactCount : 2,
-      visibilitySettings: {
-        showInExplore: true,
-        showContact: true,
-        showAddress: true,
-        showSocial: true,
-        ...(user?.visibilitySettings || {})
-      }
-    });
+    formDirtyRef.current = false;
+    const reset = buildFormUser(user);
+    setEditedUser(reset);
+    setBaselineUser(reset);
     if (onPreviewChange) onPreviewChange(null);
     setActiveSocialKeys(getFilledSocialKeys(user?.socials));
     setErrors({});

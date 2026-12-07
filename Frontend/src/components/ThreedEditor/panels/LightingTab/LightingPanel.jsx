@@ -3,6 +3,10 @@ import { Icon } from "@iconify/react";
 import ColorPicker from "../../../Color";
 import { AxisInput, ToggleSwitch, SCRUB_HOVER_CURSOR, FloatingColorPicker } from "../common/PanelInputs";
 import { builtInHdris, fetchHdris } from "../../../../data/hdriData";
+import HdriSelectorModal from "../../Components/HdriSelectorModal";
+import { useEntitlements } from "../../../../store/hooks";
+import { get3dPlanAccess } from "../../../../utils/threedEntitlements";
+import PlanLockBanner from "../../Components/PlanLockBanner";
 import FloorPresetSelector from "../../Components/FloorPresetSelector";
 import { ElementSlider } from "../../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls";
 import { handleScrubHelper } from "../../../PageEditor/utils/scrubValue";
@@ -170,6 +174,8 @@ export function LightingPanel({
 }) {
   const currentControls = materialSettings || controls || {};
   const handleUpdate = onUpdateMaterialSetting || updateControl || (() => {});
+  const entitlements = useEntitlements();
+  const plan3d = useMemo(() => get3dPlanAccess(entitlements), [entitlements]);
 
   // State for See All environments dropdown / expansion
   const [showAllEnvironments, setShowAllEnvironments] = useState(false);
@@ -179,9 +185,10 @@ export function LightingPanel({
   const [isColorPickerOpen, setIsColorPickerOpen] = useState(false);
   const envDropdownRef = useRef(null);
 
-  // Close environment dropdown when clicking outside
+  // Close environment modal when clicking outside both trigger and portal modal
   useEffect(() => {
     const handleClickOutside = (e) => {
+      if (e.target.closest?.('[data-hdri-modal="true"]')) return;
       if (envDropdownRef.current && !envDropdownRef.current.contains(e.target)) {
         setShowAllEnvironments(false);
       }
@@ -198,11 +205,23 @@ export function LightingPanel({
   const [dynamicHdris, setDynamicHdris] = useState([]);
 
   useEffect(() => {
-    fetchHdris().then((loaded) => {
-      if (Array.isArray(loaded) && loaded.length > 0) {
-        setDynamicHdris([...loaded]);
+    const loadHdris = () => {
+      fetchHdris().then((loaded) => {
+        if (Array.isArray(loaded)) {
+          setDynamicHdris([...loaded]);
+        }
+      });
+    };
+    loadHdris();
+
+    const handleLiveSync = (e) => {
+      const r = e?.detail?.resource;
+      if (r === 'assets3d' || r === 'focus') {
+        loadHdris();
       }
-    });
+    };
+    window.addEventListener('flipibook:sync', handleLiveSync);
+    return () => window.removeEventListener('flipibook:sync', handleLiveSync);
   }, []);
 
   const environmentOptions = useMemo(() => [
@@ -469,6 +488,16 @@ export function LightingPanel({
     };
   }, [isDraggingHeight, lightPos]);
 
+  if (!plan3d.canEditLighting) {
+    return (
+      <PlanLockBanner
+        featureName="Lighting & Environment Settings"
+        requiredPlan="Gold"
+        currentPlan={plan3d.planName}
+      />
+    );
+  }
+
   return (
     <div className="flex flex-col gap-[1.1vw] select-none">
       {/* ── 1. SECTION: ENVIRONMENT ── */}
@@ -522,95 +551,18 @@ export function LightingPanel({
             </div>
           </button>
 
-          {/* Expanded Dropdown Menu with Categories & Grid */}
-          {showAllEnvironments && (
-            <div className="absolute top-[calc(100%+0.3vw)] left-0 right-0 z-50 bg-white rounded-[0.55vw] border border-gray-200 shadow-xl p-[0.6vw] flex flex-col gap-[0.45vw] animate-in fade-in slide-in-from-top-1 duration-150">
-              {/* Category Filter Tabs */}
-              <div className="grid grid-cols-4 gap-[0.2vw] bg-gray-100/90 p-[0.15vw] rounded-[0.35vw]">
-                {["all", "Studio", "Outdoor", "Night"].map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setEnvFilterCategory(cat)}
-                    className={`py-[0.16vw] rounded-[0.28vw] text-[0.62vw] font-semibold capitalize text-center transition-all cursor-pointer ${
-                      envFilterCategory === cat
-                        ? "bg-white text-gray-900 shadow-2xs font-bold"
-                        : "text-gray-500 hover:text-gray-800"
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-
-              {/* Scrollable Environments Grid (3 Columns) */}
-              <div className="grid grid-cols-3 gap-[0.4vw] max-h-[16vw] overflow-y-auto pr-[0.15vw] [scrollbar-width:thin] [scrollbar-color:#d1d5db_transparent]">
-                {filteredEnvironments.map((item) => {
-                  const isSelected = activeEnv === item.envValue || (item.id === "studio" && activeEnv === "studio");
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        handleUpdate("environment", item.envValue);
-                        if (item.file) {
-                          handleUpdate("customEnvMap", item.file);
-                        } else {
-                          handleUpdate("customEnvMap", null);
-                        }
-                        setShowAllEnvironments(false);
-                      }}
-                      className={`flex flex-col items-center gap-[0.2vw] p-[0.2vw] rounded-[0.38vw] group cursor-pointer text-left transition-all ${
-                        isSelected ? "bg-orange-50/70" : "hover:bg-gray-50"
-                      }`}
-                    >
-                      <div
-                        className={`relative w-full aspect-16/10 rounded-[0.35vw] overflow-hidden border transition-all duration-200 shadow-2xs ${
-                          isSelected
-                            ? "border-[#ea543a] ring-2 ring-[#ea543a]/30 scale-[1.02]"
-                            : "border-gray-200 group-hover:border-gray-300"
-                        }`}
-                      >
-                        <img
-                          src={item.preview}
-                          alt={item.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                          loading="lazy"
-                        />
-                        {isSelected && (
-                          <div className="absolute top-[0.2vw] right-[0.2vw] w-[0.75vw] h-[0.75vw] bg-[#ea543a] rounded-full flex items-center justify-center shadow-xs">
-                            <Icon icon="heroicons:check-20-solid" className="w-[0.5vw] h-[0.5vw] text-white" />
-                          </div>
-                        )}
-                      </div>
-                      <span
-                        className={`text-[0.63vw] font-medium tracking-tight truncate w-full text-center transition-colors ${
-                          isSelected ? "text-[#ea543a] font-bold" : "text-gray-700 group-hover:text-gray-900"
-                        }`}
-                        title={item.name}
-                      >
-                        {item.name}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Close Helper Footer */}
-              <div className="flex items-center justify-between pt-[0.25vw] border-t border-gray-100">
-                <span className="text-[0.58vw] text-gray-500">
-                  {filteredEnvironments.length} environments
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowAllEnvironments(false)}
-                  className="text-[0.62vw] font-bold text-[#ea543a] hover:text-[#d43f26] px-[0.35vw] py-[0.08vw] rounded hover:bg-orange-50/60 transition-colors cursor-pointer"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          )}
+          {/* Draggable HDRI Chooser Modal (styled like Materials Modal) */}
+          <HdriSelectorModal
+            isOpen={showAllEnvironments}
+            onClose={() => setShowAllEnvironments(false)}
+            environments={environmentOptions}
+            activeEnv={activeEnv}
+            onSelectEnv={(item) => {
+              handleUpdate("environment", item.envValue);
+              handleUpdate("customEnvMap", item.file || null);
+              setShowAllEnvironments(false);
+            }}
+          />
         </div>
 
         {/* Environment Adjustment Sliders */}
@@ -895,18 +847,29 @@ export function LightingPanel({
             onChange={(val) => updateActiveLight("intensity", val)}
             unit="%"
           />
-          <LightingSlider
-            label="Shadow Density"
-            value={shadowDensity}
-            onChange={(val) => updateActiveLight("shadowDensity", val)}
-            unit="%"
-          />
-          <LightingSlider
-            label="Shadow Softness"
-            value={shadowSoftness}
-            onChange={(val) => updateActiveLight("shadowSoftness", val)}
-            unit="%"
-          />
+          {plan3d.canUseRealisticShadows ? (
+            <>
+              <LightingSlider
+                label="Shadow Density"
+                value={shadowDensity}
+                onChange={(val) => updateActiveLight("shadowDensity", val)}
+                unit="%"
+              />
+              <LightingSlider
+                label="Shadow Softness"
+                value={shadowSoftness}
+                onChange={(val) => updateActiveLight("shadowSoftness", val)}
+                unit="%"
+              />
+            </>
+          ) : (
+            <PlanLockBanner
+              compact
+              featureName="Realistic Shadow Rendering"
+              requiredPlan="Gold"
+              currentPlan={plan3d.planName}
+            />
+          )}
         </div>
       </div>
 

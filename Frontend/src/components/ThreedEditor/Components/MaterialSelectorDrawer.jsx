@@ -7,6 +7,9 @@ import { resolveUploadsPath } from "../../../utils/assets/assetUtils";
 import AddMaterial from "./AddMaterial";
 import AlertModal from "../../../components/AlertModal";
 import { useAuth } from "../../../context/AuthContext";
+import { useEntitlements } from "../../../store/hooks";
+import { get3dPlanAccess } from "../../../utils/threedEntitlements";
+import { Lock } from "lucide-react";
 
 export default function MaterialSelectorDrawer({
   isOpen = false,
@@ -20,6 +23,8 @@ export default function MaterialSelectorDrawer({
 }) {
   const [activeTab, setActiveTab] = useState("predefined"); // "predefined" | "uploaded"
   const { user } = useAuth();
+  const entitlements = useEntitlements();
+  const plan3d = useMemo(() => get3dPlanAccess(entitlements), [entitlements]);
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [uploadedTextures, setUploadedTextures] = useState([]);
@@ -60,13 +65,34 @@ export default function MaterialSelectorDrawer({
     return ["All", ...dynamicCats, "X-Ray"];
   }, [presetMaterialsList]);
 
-  useEffect(() => {
-    fetchMaterials().then((loaded) => {
+  const loadPresetMaterials = useCallback((force = false) => {
+    fetchMaterials({ force }).then((loaded) => {
       if (Array.isArray(loaded) && loaded.length > 0) {
         setPresetMaterialsList([...loaded]);
       }
     });
   }, []);
+
+  useEffect(() => {
+    loadPresetMaterials(true);
+  }, [loadPresetMaterials]);
+
+  useEffect(() => {
+    if (isOpen) {
+      loadPresetMaterials(true);
+    }
+  }, [isOpen, loadPresetMaterials]);
+
+  useEffect(() => {
+    const handleLiveSync = (e) => {
+      const r = e?.detail?.resource;
+      if (r === 'assets3d' || r === 'focus') {
+        loadPresetMaterials(true);
+      }
+    };
+    window.addEventListener('flipibook:sync', handleLiveSync);
+    return () => window.removeEventListener('flipibook:sync', handleLiveSync);
+  }, [loadPresetMaterials]);
 
   // Set default category when activeTab changes
   useEffect(() => {
@@ -480,14 +506,27 @@ export default function MaterialSelectorDrawer({
             </button>
 
             <button
-              onClick={() => setActiveTab("uploaded")}
-              className={`relative flex-1 py-[0.5vw] text-center text-[0.82vw] font-medium transition-colors cursor-pointer ${
+              onClick={() => {
+                if (!plan3d.canUploadCustomTexture) {
+                  window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
+                    detail: {
+                      featureLabel: 'Custom Texture Upload',
+                      requiredPlan: 'Gold',
+                      message: `Custom texture uploads are included on Gold and Diamond plans (current plan: ${plan3d.planName}).`
+                    }
+                  }));
+                  return;
+                }
+                setActiveTab("uploaded");
+              }}
+              className={`relative flex-1 py-[0.5vw] text-center text-[0.82vw] font-medium transition-colors cursor-pointer inline-flex items-center justify-center gap-[0.3vw] ${
                 activeTab === "uploaded"
                   ? "text-[#ea543a] font-semibold"
                   : "text-gray-500 hover:text-gray-800"
               }`}
             >
-              Uploaded Materials
+              <span>Uploaded Materials</span>
+              {!plan3d.canUploadCustomTexture && <Lock className="w-[0.75vw] h-[0.75vw] text-gray-400" />}
               {activeTab === "uploaded" && (
                 <span className="absolute bottom-0 left-0 right-0 h-[0.14vw] bg-[#ea543a] rounded-t-full" />
               )}

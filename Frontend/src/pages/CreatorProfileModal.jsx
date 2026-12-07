@@ -9,6 +9,7 @@ import { useAuth } from '../context/AuthContext';
 import { getInitialUser } from '../utils/auth/authUtils';
 import { useToast } from '../components/CustomToast';
 import { LazyPreview as SharedLazyPreview } from '../components/MyFlipbooks/LazyPreview';
+import { ProfileAvatarImage, ProfileBannerImage } from '../components/Settings/ProfileMedia';
 import p1 from '../assets/Explore/p1.png';
 import cover1 from '../assets/Explore/c-bg1.png';
 import cover2 from '../assets/Explore/c-bg2.png';
@@ -667,6 +668,7 @@ export default function CreatorProfileModal({
             email: targetEmail,
             emailId: targetEmail,
             picture: creator?.picture || creator?.profileImg || null,
+            pictureCrop: creator?.pictureCrop || null,
             avatarBgColor: creator?.avatarBgColor || '#E8D4C8',
             about: creator?.about || '',
             mobile: creator?.mobile || '',
@@ -924,14 +926,16 @@ export default function CreatorProfileModal({
                                             className="absolute inset-0 rounded-t-xl overflow-hidden"
                                             style={{
                                                 background: profileUser?.bannerBg?.type === 'solid' ? profileUser?.bannerBg?.value : undefined,
-                                                backgroundImage: (profileUser?.bannerBg?.type === 'gradient' || profileUser?.bannerBg?.type === 'media')
+                                                backgroundImage: profileUser?.bannerBg?.type === 'gradient'
                                                     ? profileUser?.bannerBg?.value
+                                                    : profileUser?.bannerBg?.type === 'media' ? undefined
                                                     : (profileUser?.bannerBg?.value || 'linear-gradient(120deg, #9fe6cb 0%, #72ceaf 50%, #9fe6cb 100%)'),
                                                 backgroundSize: profileUser?.bannerBg?.type === 'media' ? 'cover' : undefined,
                                                 backgroundPosition: 'center'
                                             }}
                                         >
-                                            <div className="absolute inset-0 opacity-30 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 30% 150%, rgba(255,255,255,0.4) 0%, transparent 50%), radial-gradient(circle at 70% -50%, rgba(255,255,255,0.4) 0%, transparent 50%)' }}></div>
+                                            <ProfileBannerImage bannerBg={profileUser?.bannerBg} />
+                                        <div className="absolute inset-0 opacity-30 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 30% 150%, rgba(255,255,255,0.4) 0%, transparent 50%), radial-gradient(circle at 70% -50%, rgba(255,255,255,0.4) 0%, transparent 50%)' }}></div>
                                         </div>
                                     )}
                                     {/* Close Button */}
@@ -956,10 +960,10 @@ export default function CreatorProfileModal({
                                                     style={{ backgroundColor: (profileUser?.picture && profileUser?.picture !== 'color_only') ? '#ffffff' : getAvatarColor(profileUser?.name || profileUser?.email, profileUser?.avatarBgColor) }}
                                                 >
                                                     {(profileUser?.picture && profileUser?.picture !== 'color_only') ? (
-                                                        <img src={profileUser?.picture.startsWith('blob:') || profileUser?.picture.startsWith('data:') ? profileUser?.picture : resolveUploadsPath(profileUser?.picture)} alt={profileUser?.name || "Profile Avatar"} className="w-full h-full object-cover" />
+                                                        <ProfileAvatarImage picture={profileUser?.picture} crop={profileUser?.pictureCrop} alt={profileUser?.name || "Profile Avatar"} />
                                                     ) : (
                                                         <span className="text-white text-3xl font-bold drop-shadow-md">
-                                                            {profileUser?.name ? profileUser?.name.charAt(0).toUpperCase() : 'U'}
+                                                            {(profileUser?.displayName || profileUser?.name || profileUser?.fullName) ? (profileUser?.displayName || profileUser?.name || profileUser?.fullName).charAt(0).toUpperCase() : 'U'}
                                                         </span>
                                                     )}
                                                 </div>
@@ -1135,13 +1139,15 @@ export default function CreatorProfileModal({
                                         className="absolute inset-0 rounded-[1vw] overflow-hidden"
                                         style={{
                                             background: profileUser?.bannerBg?.type === 'solid' ? profileUser?.bannerBg?.value : undefined,
-                                            backgroundImage: (profileUser?.bannerBg?.type === 'gradient' || profileUser?.bannerBg?.type === 'media')
+                                            backgroundImage: profileUser?.bannerBg?.type === 'gradient'
                                                 ? profileUser?.bannerBg?.value
+                                                    : profileUser?.bannerBg?.type === 'media' ? undefined
                                                 : (profileUser?.bannerBg?.value || 'linear-gradient(120deg, #9fe6cb 0%, #72ceaf 50%, #9fe6cb 100%)'),
                                             backgroundSize: profileUser?.bannerBg?.type === 'media' ? 'cover' : undefined,
                                             backgroundPosition: 'center'
                                         }}
                                     >
+                                        <ProfileBannerImage bannerBg={profileUser?.bannerBg} />
                                         <div className="absolute inset-0 opacity-30 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 30% 150%, rgba(255,255,255,0.4) 0%, transparent 50%), radial-gradient(circle at 70% -50%, rgba(255,255,255,0.4) 0%, transparent 50%)' }}></div>
                                     </div>
                                 )}
@@ -1189,15 +1195,10 @@ export default function CreatorProfileModal({
                                                     style={{ backgroundColor: (profileUser?.picture && profileUser?.picture !== 'color_only') ? '#ffffff' : getAvatarColor(profileUser?.name || profileUser?.email, profileUser?.avatarBgColor) }}
                                                 >
                                                     {(profileUser?.picture && profileUser?.picture !== 'color_only') ? (
-                                                        <img
-                                                            src={profileUser?.picture.startsWith('blob:') || profileUser?.picture.startsWith('data:') ? profileUser?.picture : resolveUploadsPath(profileUser?.picture)}
-                                                            alt={profileUser?.name || "Profile Avatar"}
-                                                            className="w-full h-full object-cover"
-                                                            referrerPolicy="no-referrer"
-                                                        />
+                                                        <ProfileAvatarImage picture={profileUser?.picture} crop={profileUser?.pictureCrop} alt={profileUser?.name || "Profile Avatar"} />
                                                     ) : (
                                                         <span className="text-white text-[3.6vw] font-bold drop-shadow-md">
-                                                            {profileUser?.name ? profileUser?.name.charAt(0).toUpperCase() : 'U'}
+                                                            {(profileUser?.displayName || profileUser?.name || profileUser?.fullName) ? (profileUser?.displayName || profileUser?.name || profileUser?.fullName).charAt(0).toUpperCase() : 'U'}
                                                         </span>
                                                     )}
                                                 </div>
@@ -1210,7 +1211,7 @@ export default function CreatorProfileModal({
                                         <div className="h-[1.5vw] w-[10vw] bg-gray-200 rounded animate-pulse mt-[0.6vw] mx-auto" />
                                     ) : (
                                         <h2 className="text-[1.3vw] font-bold text-gray-900 mt-[0.6vw] text-center truncate max-w-full">
-                                            {profileUser?.displayName || profileUser?.name || 'Creator'}
+                                            {profileUser?.displayName || profileUser?.name || profileUser?.fullName || 'Creator'}
                                         </h2>
                                     )}
 

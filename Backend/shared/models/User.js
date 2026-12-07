@@ -24,6 +24,11 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: ''
     },
+    // Non-destructive avatar crop { zoom, rotation, x, y } (synced from Profile on avatar update)
+    pictureCrop: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null
+    },
     userID: {
       type: String,
       default: '',

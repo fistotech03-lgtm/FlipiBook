@@ -18,6 +18,10 @@ const ModelTab = ({
   localHotspots,
   activeHotspotId,
   onHotspotClick,
+  isPlacingHotspot,
+  onAddHotspot,
+  onEditHotspot,
+  onDeleteHotspot,
 }) => {
   return (
     <div className="space-y-[1.1vw]">
@@ -153,6 +157,21 @@ const ModelTab = ({
             </span>
           )}
           <div className="h-[0.08vw] bg-gray-200 flex-1" />
+          {typeof onAddHotspot === 'function' && (
+            <button
+              type="button"
+              onClick={onAddHotspot}
+              className={`px-[0.55vw] py-[0.22vw] rounded-[0.35vw] text-[0.7vw] font-semibold flex items-center gap-[0.25vw] transition-colors cursor-pointer shrink-0 ${
+                isPlacingHotspot
+                  ? 'bg-gray-900 text-white'
+                  : 'bg-orange-50 hover:bg-[#EC5137] text-[#EC5137] hover:text-white border border-[#EC5137]/30'
+              }`}
+              title={isPlacingHotspot ? 'Cancel hotspot placement' : 'Click on 3D model to place hotspot'}
+            >
+              <Icon icon={isPlacingHotspot ? 'lucide:x' : 'lucide:plus'} className="w-[0.78vw] h-[0.78vw]" />
+              <span>{isPlacingHotspot ? 'Cancel' : 'Add Hotspot'}</span>
+            </button>
+          )}
         </div>
 
         {(!localHotspots || localHotspots.length === 0) ? (
@@ -187,11 +206,39 @@ const ModelTab = ({
                       {hs.label || `Hotspot ${i + 1}`}
                     </span>
                   </div>
-                  {hs.description && (
-                    <span className="text-[0.7vw] text-gray-400 truncate max-w-[8vw] shrink-0 ml-[0.5vw]">
-                      {hs.description}
-                    </span>
-                  )}
+                  <div className="flex items-center gap-[0.25vw] shrink-0 ml-[0.4vw]">
+                    {hs.description && (
+                      <span className="text-[0.68vw] text-gray-400 truncate max-w-[6vw] mr-[0.2vw]">
+                        {hs.description}
+                      </span>
+                    )}
+                    {typeof onEditHotspot === 'function' && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEditHotspot(hs);
+                        }}
+                        className="p-[0.25vw] rounded-[0.3vw] text-gray-400 hover:text-gray-800 hover:bg-gray-100 transition-colors cursor-pointer"
+                        title="Edit hotspot"
+                      >
+                        <Icon icon="lucide:pencil" className="w-[0.78vw] h-[0.78vw]" />
+                      </button>
+                    )}
+                    {typeof onDeleteHotspot === 'function' && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteHotspot(hs.id);
+                        }}
+                        className="p-[0.25vw] rounded-[0.3vw] text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                        title="Delete hotspot"
+                      >
+                        <Icon icon="lucide:trash-2" className="w-[0.78vw] h-[0.78vw]" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}

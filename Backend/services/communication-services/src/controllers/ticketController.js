@@ -8,45 +8,37 @@ const {
 } = require('../utils/ticketStorageHelper');
 
 const User = require('../../../../shared/models/User');
+const { buildAvatarResolver } = require('../../../../shared/utils/profileAvatar');
 
 const enrichTicketsWithPictures = async (tickets = []) => {
   if (!Array.isArray(tickets) || tickets.length === 0) return tickets;
-  const emailSet = new Set();
+  const emails = [];
   tickets.forEach((t) => {
-    if (t?.requester?.email) emailSet.add(String(t.requester.email).trim().toLowerCase());
-    if (Array.isArray(t?.messages)) {
-      t.messages.forEach((m) => {
-        if (m?.authorEmail) emailSet.add(String(m.authorEmail).trim().toLowerCase());
-      });
-    }
+    if (t?.requester?.email) emails.push(t.requester.email);
+    (Array.isArray(t?.messages) ? t.messages : []).forEach((m) => { if (m?.authorEmail) emails.push(m.authorEmail); });
   });
-
-  const emails = Array.from(emailSet).filter(Boolean);
   if (emails.length === 0) return tickets;
 
   try {
-    const users = await User.find({
-      $or: [{ emailId: { $in: emails } }, { email: { $in: emails } }]
-    }).select('email emailId picture').lean();
-
-    const picMap = new Map();
-    users.forEach((u) => {
-      if (!u?.picture) return;
-      if (u.emailId) picMap.set(String(u.emailId).trim().toLowerCase(), u.picture);
-      if (u.email) picMap.set(String(u.email).trim().toLowerCase(), u.picture);
-    });
-
+    // Live profile avatar + non-destructive crop (shared helper)
+    const resolveAvatar = await buildAvatarResolver(emails);
     return tickets.map((t) => {
-      const reqEmail = t?.requester?.email ? String(t.requester.email).trim().toLowerCase() : '';
-      const userPic = t?.userPicture || (reqEmail ? picMap.get(reqEmail) : null) || null;
+      const reqEmail = t?.requester?.email || '';
+      const reqAv = resolveAvatar(reqEmail, t?.userPicture);
       return {
         ...t,
-        userPicture: userPic,
+        userPicture: reqAv.picture,
+        userPictureCrop: reqAv.pictureCrop,
         messages: Array.isArray(t.messages)
           ? t.messages.map((m) => {
-              const mEmail = m?.authorEmail ? String(m.authorEmail).trim().toLowerCase() : reqEmail;
-              const mPic = m?.authorPicture || (mEmail ? picMap.get(mEmail) : null) || userPic || null;
-              return { ...m, authorPicture: mPic };
+              const mEmail = m?.authorEmail || reqEmail;
+              const av = resolveAvatar(mEmail, m?.authorPicture);
+              const useReq = !av.picture;
+              return {
+                ...m,
+                authorPicture: useReq ? reqAv.picture : av.picture,
+                authorPictureCrop: useReq ? reqAv.pictureCrop : av.pictureCrop
+              };
             })
           : t.messages
       };

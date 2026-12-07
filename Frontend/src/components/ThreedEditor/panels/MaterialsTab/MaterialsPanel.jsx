@@ -1,10 +1,13 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import { Icon } from "@iconify/react";
 import { resolveUploadsPath } from "../../../../utils/assets/assetUtils";
 import { textureData } from "../../../../data/textureData";
 import ColorPicker from "../../../Color";
 import { SliderRow, DualAxisInput, FloatingColorPicker } from "../common/PanelInputs";
 import HexColorInput from '../../../Color/HexColorInput';
+import { useEntitlements } from "../../../../store/hooks";
+import { get3dPlanAccess } from "../../../../utils/threedEntitlements";
+import PlanLockBanner from "../../Components/PlanLockBanner";
 
 // Helper to extract all selectable parts and materials recursively
 const extractSelectableItems = (rawList) => {
@@ -145,6 +148,8 @@ export function MaterialsPanel({
   const [isColorPickerOpen, setIsColorPickerOpen] = useState(false);
   const colorPickerContainerRef = useRef(null);
   const partMenuRef = useRef(null);
+  const entitlements = useEntitlements();
+  const plan3d = useMemo(() => get3dPlanAccess(entitlements), [entitlements]);
 
   useEffect(() => {
     const handleColorPickerOutside = (e) => {
@@ -211,6 +216,16 @@ export function MaterialsPanel({
     }
     return null;
   })();
+
+  if (!plan3d.canCustomizeMaterial) {
+    return (
+      <PlanLockBanner
+        featureName="3D Material Customization"
+        requiredPlan="Silver"
+        currentPlan={plan3d.planName}
+      />
+    );
+  }
 
   return (
     <div className="flex flex-col gap-[1.1vw]">

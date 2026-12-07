@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 import { Icon } from '@iconify/react';
 import { formatForumDate } from './utils';
+import { ProfileAvatarImage } from '../../components/Settings/ProfileMedia';
+import { resolveAuthorAvatar } from '../../utils/profile/profileMedia';
 import forumAdminLogo from '../../assets/forum/forum_admin_logo.webp';
 
 export default function PostCard({ 
@@ -31,7 +33,7 @@ export default function PostCard({
   const authorName = author?.name || 'Pradeepa S';
   const authorInitials = author?.initials || (authorName ? authorName.trim().slice(0, 2).toUpperCase() : 'PS');
   const isCurrentUserAuthor = normalizedUserId && (author?.email || '').trim().toLowerCase() === normalizedUserId;
-  const authorPicture = author?.picture || (isCurrentUserAuthor ? currentUser?.picture : null);
+  const { picture: authorPicture, pictureCrop: authorPictureCrop } = resolveAuthorAvatar(author, currentUser, isCurrentUserAuthor);
   const isSuggestion = (group ? group.postType : primaryPost.postType) === 'suggestion';
 
   // Collect replies chronologically (including continuous messages[]) and show the latest one by default
@@ -43,12 +45,13 @@ export default function PostCard({
         const isAdm = m.senderRole === 'admin' || m.author?.isAdmin;
         const name = m.author?.name || (isAdm ? 'FlipBook Admin' : 'User');
         const isCurrentUserReply = normalizedUserId && (m.author?.email || '').trim().toLowerCase() === normalizedUserId;
-        const replyPic = isAdm ? null : (m.author?.picture || (isCurrentUserReply ? currentUser?.picture : null));
+        const replyAv = isAdm ? { picture: null, pictureCrop: null } : resolveAuthorAvatar(m.author, currentUser, isCurrentUserReply);
         replyMap.set(key, {
           id: key,
           author: name,
           initials: m.author?.initials || name.trim().slice(0, 2).toUpperCase(),
-          picture: replyPic,
+          picture: replyAv.picture,
+          pictureCrop: replyAv.pictureCrop,
           content: m.content,
           createdAt: m.createdAt,
           isAdmin: isAdm
@@ -87,12 +90,13 @@ export default function PostCard({
         if (!replyMap.has(key)) {
           const name = c.author?.name || 'User';
           const isCurrentUserComment = normalizedUserId && (c.author?.email || '').trim().toLowerCase() === normalizedUserId;
-          const commentPic = c.author?.isAdmin ? null : (c.author?.picture || (isCurrentUserComment ? currentUser?.picture : null));
+          const commentAv = c.author?.isAdmin ? { picture: null, pictureCrop: null } : resolveAuthorAvatar(c.author, currentUser, isCurrentUserComment);
           replyMap.set(key, {
             id: key,
             author: name,
             initials: name.trim().slice(0, 2).toUpperCase(),
-            picture: commentPic,
+            picture: commentAv.picture,
+            pictureCrop: commentAv.pictureCrop,
             content: c.content,
             createdAt: c.createdAt,
             isAdmin: Boolean(c.author?.isAdmin)
@@ -120,11 +124,9 @@ export default function PostCard({
         <div className="flex items-start gap-3 md:gap-[0.75vw] min-w-0 flex-1">
           {/* Author Profile Pic or Initials Circle */}
           {authorPicture ? (
-            <img
-              src={authorPicture}
-              alt={authorName}
-              className="w-8 h-8 md:w-[2.1vw] md:h-[2.1vw] rounded-full object-cover shrink-0 mt-0.5 md:mt-[0.1vw] border border-stone-200"
-            />
+            <div className="w-8 h-8 md:w-[2.1vw] md:h-[2.1vw] rounded-full overflow-hidden shrink-0 mt-0.5 md:mt-[0.1vw] border border-stone-200">
+              <ProfileAvatarImage picture={authorPicture} crop={authorPictureCrop} alt={authorName} />
+            </div>
           ) : (
             <div className="w-8 h-8 md:w-[2.1vw] md:h-[2.1vw] rounded-full bg-[#201c58] text-white flex items-center justify-center font-bold text-xs md:text-[0.76vw] shrink-0 mt-0.5 md:mt-[0.1vw]">
               {authorInitials}
@@ -215,11 +217,9 @@ export default function PostCard({
                   className="w-7 h-7 md:w-[1.85vw] md:h-[1.85vw] rounded-full object-cover shrink-0 mt-0.5"
                 />
               ) : reply.picture ? (
-                <img
-                  src={reply.picture}
-                  alt={reply.author || 'User'}
-                  className="w-7 h-7 md:w-[1.85vw] md:h-[1.85vw] rounded-full object-cover shrink-0 mt-0.5 border border-stone-200"
-                />
+                <div className="w-7 h-7 md:w-[1.85vw] md:h-[1.85vw] rounded-full overflow-hidden shrink-0 mt-0.5 border border-stone-200">
+                  <ProfileAvatarImage picture={reply.picture} crop={reply.pictureCrop} alt={reply.author || 'User'} />
+                </div>
               ) : (
                 <div className="w-7 h-7 md:w-[1.85vw] md:h-[1.85vw] rounded-full bg-[#201c58] text-white flex items-center justify-center font-bold text-[10px] md:text-[0.7vw] shrink-0 mt-0.5">
                   {reply.initials}

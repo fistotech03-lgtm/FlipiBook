@@ -1,7 +1,9 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
+import axios from 'axios';
 import { Icon } from '@iconify/react';
 import Model3DPreviewModal from './Interaction3DPreview';
 import Model3DEditor from './Model3DEditor';
+import HotspotModal from '../../../ThreedEditor/Components/HotspotModal';
 
 const DEFAULT_3D_SETTINGS = {
   shadowStrength: 80,
@@ -53,6 +55,7 @@ const Interaction3DSettingsModal = ({
   dataUrl,
   vId,
   hotspots,
+  setHotspots,
   activeHotspotId,
   onHotspotClick,
   shadowStrength, setShadowStrength,
@@ -94,9 +97,17 @@ const Interaction3DSettingsModal = ({
   bottomText, setBottomText,
 }) => {
   const snapshotRef = useRef(null);
+  const [isPlacingHotspot, setIsPlacingHotspot] = useState(false);
+  const [hotspotModalState, setHotspotModalState] = useState({
+    isOpen: false,
+    editingHotspot: null,
+    pendingPoint: null
+  });
 
   useEffect(() => {
     if (isOpen) {
+      setIsPlacingHotspot(false);
+      setHotspotModalState({ isOpen: false, editingHotspot: null, pendingPoint: null });
       snapshotRef.current = {
         shadowStrength,
         shadowSoftness,
@@ -135,6 +146,7 @@ const Interaction3DSettingsModal = ({
         qrLogo,
         topText,
         bottomText,
+        hotspots: Array.isArray(hotspots) ? hotspots.map((h) => ({ ...h })) : [],
       };
     }
     // Capture snapshot only when modal opens
@@ -183,6 +195,9 @@ const Interaction3DSettingsModal = ({
     if (vals.bottomText !== undefined) {
       setBottomText(vals.bottomText);
     }
+    if (vals.hotspots !== undefined) {
+      setHotspots?.(vals.hotspots);
+    }
   };
 
   const handleReset = () => {
@@ -190,10 +205,93 @@ const Interaction3DSettingsModal = ({
   };
 
   const handleCancel = () => {
+    setIsPlacingHotspot(false);
+    setHotspotModalState({ isOpen: false, editingHotspot: null, pendingPoint: null });
     if (snapshotRef.current) {
       applyValues(snapshotRef.current);
     }
     onClose();
+  };
+
+  const handleSaveChanges = async () => {
+    setIsPlacingHotspot(false);
+    setHotspotModalState({ isOpen: false, editingHotspot: null, pendingPoint: null });
+    let resolvedVId = vId;
+    if (!resolvedVId && typeof dataUrl === 'string' && dataUrl.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(dataUrl);
+        resolvedVId = parsed.v_id || parsed.modelId || parsed.sourceModelId || null;
+      } catch (_) {}
+    }
+    if (resolvedVId && Array.isArray(hotspots)) {
+      try {
+        const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+        await axios.post(
+          `${backendUrl}/api/3d-models/save-hotspots`,
+          {
+            modelId: resolvedVId,
+            hotspots
+          },
+          { withCredentials: true }
+        );
+      } catch (err) {
+        console.warn('Failed to persist 3D hotspots to backend:', err);
+      }
+    }
+    onClose();
+  };
+
+  const handleSurfaceClick = (pointInfo) => {
+    setIsPlacingHotspot(false);
+    setHotspotModalState({
+      isOpen: true,
+      editingHotspot: null,
+      pendingPoint: pointInfo
+    });
+  };
+
+  const handleSaveHotspotModal = ({ label, description, color }) => {
+    const currentList = Array.isArray(hotspots) ? hotspots : [];
+    const { editingHotspot, pendingPoint } = hotspotModalState;
+
+    if (editingHotspot) {
+      const nextHotspots = currentList.map((hs) =>
+        hs.id === editingHotspot.id
+          ? {
+              ...hs,
+              label,
+              description,
+              color: color || '#EC5137'
+            }
+          : hs
+      );
+      setHotspots?.(nextHotspots);
+    } else if (pendingPoint) {
+      const newHs = {
+        id: `hs_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        label,
+        description,
+        color: color || '#EC5137',
+        position: pendingPoint.position,
+        normal: pendingPoint.normal || null,
+        meshUuid: pendingPoint.meshUuid || '',
+        meshName: pendingPoint.meshName || 'Mesh',
+        anchorMeshName: pendingPoint.anchorMeshName,
+        meshIndex: pendingPoint.meshIndex,
+        localPosition: pendingPoint.localPosition,
+        localNormal: pendingPoint.localNormal,
+        createdAt: Date.now()
+      };
+      setHotspots?.([...currentList, newHs]);
+      onHotspotClick?.(newHs);
+    }
+
+    setHotspotModalState({ isOpen: false, editingHotspot: null, pendingPoint: null });
+  };
+
+  const handleDeleteHotspot = (hotspotId) => {
+    const currentList = Array.isArray(hotspots) ? hotspots : [];
+    setHotspots?.(currentList.filter((h) => h.id !== hotspotId));
   };
 
   return (
@@ -269,6 +367,9 @@ const Interaction3DSettingsModal = ({
                 hotspots={hotspots}
                 activeHotspotId={activeHotspotId}
                 onHotspotClick={onHotspotClick}
+                isPlacingHotspot={isPlacingHotspot}
+                onCancelPlaceHotspot={() => setIsPlacingHotspot(false)}
+                onSurfaceClick={handleSurfaceClick}
               />
             </div>
           </div>
@@ -321,6 +422,16 @@ const Interaction3DSettingsModal = ({
               hotspots={hotspots}
               activeHotspotId={activeHotspotId}
               onHotspotClick={onHotspotClick}
+              isPlacingHotspot={isPlacingHotspot}
+              onAddHotspot={() => setIsPlacingHotspot((prev) => !prev)}
+              onEditHotspot={(hs) =>
+                setHotspotModalState({
+                  isOpen: true,
+                  editingHotspot: hs,
+                  pendingPoint: null
+                })
+              }
+              onDeleteHotspot={handleDeleteHotspot}
             />
           </div>
         </div>
@@ -347,7 +458,7 @@ const Interaction3DSettingsModal = ({
             </button>
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleSaveChanges}
               className="px-[1.2vw] py-[0.45vw] rounded-[0.45vw] bg-gray-900 hover:bg-black text-white text-[0.78vw] font-medium flex items-center gap-[0.35vw] transition-colors shadow-xs cursor-pointer"
             >
               <Icon icon="lucide:check" className="w-[0.9vw] h-[0.9vw]" />
@@ -356,6 +467,16 @@ const Interaction3DSettingsModal = ({
           </div>
         </div>
       </div>
+
+      {hotspotModalState.isOpen && (
+        <HotspotModal
+          isOpen={hotspotModalState.isOpen}
+          onClose={() => setHotspotModalState({ isOpen: false, editingHotspot: null, pendingPoint: null })}
+          onSave={handleSaveHotspotModal}
+          initialData={hotspotModalState.editingHotspot}
+          meshName={hotspotModalState.editingHotspot?.meshName || hotspotModalState.pendingPoint?.meshName || '3D Model'}
+        />
+      )}
     </div>
   );
 };

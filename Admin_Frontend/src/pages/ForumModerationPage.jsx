@@ -27,6 +27,7 @@ import {
 import { useAdmin } from '../context/AdminContext';
 import AdminHeaderActions from '../components/AdminHeaderActions';
 import AlertModal from '../components/AlertModal';
+import { ProfileAvatarImage } from '../components/profile/ProfileMedia';
 
 export default function ForumModerationPage() {
   const { adminUser, showToast } = useAdmin();
@@ -456,6 +457,7 @@ export default function ForumModerationPage() {
                         : (msg.author?.name || post.author?.name || 'User');
                       const initials = msg.author?.initials || (senderName ? senderName.trim().slice(0, 2).toUpperCase() : 'AU');
                       const userPicture = msg.author?.picture || post.author?.picture || null;
+                      const userPictureCrop = msg.author?.picture ? (msg.author?.pictureCrop || null) : (post.author?.pictureCrop || null);
 
                       return (
                         <React.Fragment key={msg.id || mIdx}>
@@ -496,7 +498,7 @@ export default function ForumModerationPage() {
                               {isGroupStart && (
                                 <div className="flex items-center gap-[0.5vw] text-[0.75vw] text-gray-400 mb-[0.35vw]">
                                   {userPicture ? (
-                                    <img src={userPicture} alt={senderName} className="w-[1.6vw] h-[1.6vw] rounded-full object-cover border border-gray-100 shrink-0" />
+                                    <div className="w-[1.6vw] h-[1.6vw] rounded-full overflow-hidden border border-gray-100 shrink-0"><ProfileAvatarImage picture={userPicture} crop={userPictureCrop} alt={senderName} /></div>
                                   ) : (
                                     <div
                                       className="w-[1.6vw] h-[1.6vw] rounded-full text-white flex items-center justify-center text-[0.62vw] font-bold uppercase shrink-0"
@@ -581,10 +583,12 @@ export default function ForumModerationPage() {
             const authorName = post.author?.name || 'User';
             const authorInitials = post.author?.initials || authorName.trim().slice(0, 2).toUpperCase();
             const authorPicture = post.author?.picture || null;
+            const authorPictureCrop = post.author?.pictureCrop || null;
             const lastIsAdmin = lastMsg ? (lastMsg.senderRole === 'admin' || lastMsg.author?.isAdmin) : false;
             const lastSenderName = lastMsg?.author?.name || (lastIsAdmin ? 'Flipibook Admin' : authorName);
             const lastInitials = lastMsg?.author?.initials || (lastSenderName ? lastSenderName.trim().slice(0, 2).toUpperCase() : 'AD');
             const lastPicture = lastIsAdmin ? null : (lastMsg?.author?.picture || null);
+            const lastPictureCrop = lastIsAdmin ? null : (lastMsg?.author?.pictureCrop || null);
 
             return (
               <div
@@ -599,11 +603,7 @@ export default function ForumModerationPage() {
                 <div className="flex items-start justify-between gap-[0.8vw]">
                   <div className="flex items-start gap-[0.75vw] min-w-0 flex-1">
                     {authorPicture ? (
-                      <img
-                        src={authorPicture}
-                        alt={authorName}
-                        className="w-[2.1vw] h-[2.1vw] rounded-full object-cover border border-gray-100 shrink-0 mt-[0.1vw]"
-                      />
+                      <div className="w-[2.1vw] h-[2.1vw] rounded-full overflow-hidden border border-gray-100 shrink-0 mt-[0.1vw]"><ProfileAvatarImage picture={authorPicture} crop={authorPictureCrop} alt={authorName} /></div>
                     ) : (
                       <div className="w-[2.1vw] h-[2.1vw] rounded-full bg-[#201c58] text-white flex items-center justify-center font-bold text-[0.76vw] shrink-0 mt-[0.1vw]">
                         {authorInitials}
@@ -679,11 +679,7 @@ export default function ForumModerationPage() {
                         className="w-[1.7vw] h-[1.7vw] rounded-full object-cover shrink-0 mt-[0.05vw]"
                       />
                     ) : lastPicture ? (
-                      <img
-                        src={lastPicture}
-                        alt={lastSenderName}
-                        className="w-[1.7vw] h-[1.7vw] rounded-full object-cover border border-gray-100 shrink-0 mt-[0.05vw]"
-                      />
+                      <div className="w-[1.7vw] h-[1.7vw] rounded-full overflow-hidden border border-gray-100 shrink-0 mt-[0.05vw]"><ProfileAvatarImage picture={lastPicture} crop={lastPictureCrop} alt={lastSenderName} /></div>
                     ) : (
                       <div
                         className="w-[1.7vw] h-[1.7vw] rounded-full bg-[#201c58] text-white flex items-center justify-center font-bold text-[0.65vw] shrink-0 mt-[0.05vw]"

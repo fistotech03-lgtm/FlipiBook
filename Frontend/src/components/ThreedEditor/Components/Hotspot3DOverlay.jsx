@@ -199,19 +199,22 @@ export default function Hotspot3DOverlay({
             </mesh>
 
             {/* Fixed-size 2D HTML Screen Overlay */}
+            {/* Not using `center`: that centers the whole circle+label row on the point,
+                pushing the pin off the surface. Instead offset by half the 24px circle so
+                the numbered circle sits exactly on the hotspot and the label extends right. */}
             <Html
-              center
               zIndexRange={[100, 0]}
               style={{
                 pointerEvents: "auto",
                 userSelect: "none",
                 opacity: labelOpacity,
-                transition: "opacity 0.25s ease, transform 0.25s ease",
-                willChange: "opacity, transform",
+                transform: "translate3d(-12px, -12px, 0)",
+                transition: "opacity 0.25s ease",
+                willChange: "opacity",
               }}
             >
               <div
-                className="flex items-center gap-1.5 cursor-pointer"
+                className="flex items-start gap-1.5 cursor-pointer"
                 onMouseEnter={() => setHoveredId(hsId)}
                 onMouseLeave={() => setHoveredId(null)}
                 onPointerDown={(e) => {

@@ -546,6 +546,86 @@ const getPageData = async (req, res) => {
   }
 };
 
+const RecentElement = require('../../../../shared/models/RecentElement');
+
+const resolveRecentUserId = (req) =>
+  String(
+    req.user?.userID ||
+    req.user?.userId ||
+    req.user?.id ||
+    req.body?.userID ||
+    req.query?.userID ||
+    ''
+  ).trim();
+
+const getRecentElements = async (req, res) => {
+  try {
+    const userID = resolveRecentUserId(req);
+    if (!userID) {
+      return res.status(400).json({ success: false, message: 'userID is required' });
+    }
+    const doc = await RecentElement.findOne({ userID }).lean();
+    return res.status(200).json({
+      success: true,
+      userID,
+      elements: Array.isArray(doc?.elements) ? doc.elements : []
+    });
+  } catch (error) {
+    console.error('[Page Editor Controller] Error getting recent elements:', error);
+    return res.status(500).json({ success: false, message: error.message || 'Server error' });
+  }
+};
+
+const saveRecentElement = async (req, res) => {
+  try {
+    const userID = resolveRecentUserId(req);
+    const { elementId, elements } = req.body || {};
+    if (!userID) {
+      return res.status(400).json({ success: false, message: 'userID is required' });
+    }
+
+    let nextElements;
+    if (Array.isArray(elements)) {
+      nextElements = elements.filter((id) => typeof id === 'string' && id.trim()).slice(0, 24);
+    } else if (typeof elementId === 'string' && elementId.trim()) {
+      const existing = await RecentElement.findOne({ userID }).lean();
+      const prevList = Array.isArray(existing?.elements) ? existing.elements : [];
+      nextElements = [elementId.trim(), ...prevList.filter((id) => id !== elementId.trim())].slice(0, 24);
+    } else {
+      return res.status(400).json({ success: false, message: 'elementId or elements array is required' });
+    }
+
+    const updated = await RecentElement.findOneAndUpdate(
+      { userID },
+      { $set: { userID, elements: nextElements, updatedAt: new Date() } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+
+    return res.status(200).json({
+      success: true,
+      userID,
+      elements: updated.elements || nextElements
+    });
+  } catch (error) {
+    console.error('[Page Editor Controller] Error saving recent elements:', error);
+    return res.status(500).json({ success: false, message: error.message || 'Server error' });
+  }
+};
+
+const clearRecentElements = async (req, res) => {
+  try {
+    const userID = resolveRecentUserId(req);
+    if (!userID) {
+      return res.status(400).json({ success: false, message: 'userID is required' });
+    }
+    await RecentElement.deleteOne({ userID });
+    return res.status(200).json({ success: true, userID, elements: [] });
+  } catch (error) {
+    console.error('[Page Editor Controller] Error clearing recent elements:', error);
+    return res.status(500).json({ success: false, message: error.message || 'Server error' });
+  }
+};
+
 const {
   getAiImageStatus,
   generateAiImage,
@@ -560,6 +640,9 @@ module.exports = {
   geocodeMapQuery,
   getMapTile,
   searchPixabay,
+  getRecentElements,
+  saveRecentElement,
+  clearRecentElements,
   getAiImageStatus,
   generateAiImage,
   editAiImage,

@@ -27,6 +27,17 @@ const profileSchema = new mongoose.Schema(
       type: String,
       default: null
     },
+    // Non-destructive avatar crop: original image kept in `picture`, framing stored here
+    // { zoom: Number, rotation: Number, x: Number, y: Number } (x/y = fraction of box size)
+    pictureCrop: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null
+    },
+    // Banner background { type, value, crop? } — crop has the same shape as pictureCrop
+    bannerBg: {
+      type: mongoose.Schema.Types.Mixed,
+      default: undefined
+    },
     about: {
       type: String,
       default: ''

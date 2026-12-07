@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { Check, Minus } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 
 const formatInr = (value) => Number(value || 0).toLocaleString('en-IN');
 
@@ -66,7 +66,7 @@ const PricingComparisonTable = ({
         return <Check className="w-[1vw] h-[1vw] text-[#16A34A] mx-auto stroke-[2.5]" />;
       }
       if (val.type === 'dash') {
-        return <Minus className="w-[0.9vw] h-[0.9vw] text-gray-300 mx-auto" />;
+        return <X className="w-[0.95vw] h-[0.95vw] text-red-400 mx-auto stroke-[2.5]" />;
       }
     }
     const textTone =

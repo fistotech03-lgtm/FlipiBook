@@ -9,6 +9,8 @@ const generateId = (prefix) => `${prefix}-${crypto.randomBytes(5).toString('hex'
 const AuthorSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true },
   email: { type: String, required: true, trim: true, index: true },
+  // Author's User.userID (e.g. FLIPI0002) — stable identity for ownership
+  userID: { type: String, trim: true, default: '' },
   initials: { type: String, default: '' },
   avatarColor: { type: String, default: '#ec5137' },
   role: { type: String, default: 'User' },
@@ -178,6 +180,7 @@ const forumPostSchema = new mongoose.Schema({
 
 forumPostSchema.index({ moduleId: 1, createdAt: -1 });
 forumPostSchema.index({ 'author.email': 1, createdAt: -1 });
+forumPostSchema.index({ 'author.userID': 1, createdAt: -1 });
 forumPostSchema.index({ status: 1, createdAt: -1 });
 forumPostSchema.index({ postType: 1, createdAt: -1 });
 forumPostSchema.index({ title: 'text', description: 'text' });

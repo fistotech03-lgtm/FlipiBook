@@ -233,23 +233,22 @@ export default function Tickets() {
 
           {/* Module Category Filter */}
           <div className="relative">
-            <select
+            <CustomDropdown
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="h-[2.15vw] appearance-none pl-[2vw] pr-[1.8vw] bg-white border border-gray-200 rounded-[0.55vw] text-[0.78vw] font-medium text-gray-700 focus:outline-none focus:border-[#FF5733] shadow-xs cursor-pointer"
-            >
-              <option value="all">Recent First</option>
-              {TICKET_MODULES.filter(m => m.id !== 'all').map(mod => (
-                <option key={mod.id} value={mod.id}>{mod.name}</option>
-              ))}
-            </select>
-            <Icon
-              icon="iconoir:sort"
-              className="w-[0.8vw] h-[0.8vw] text-gray-500 absolute left-[0.7vw] top-1/2 -translate-y-1/2 pointer-events-none"
+              onChange={(val) => setCategoryFilter(val)}
+              options={[
+                { value: 'all', label: 'Recent First' },
+                ...TICKET_MODULES.filter(m => m.id !== 'all').map(mod => ({ value: mod.id, label: mod.name }))
+              ]}
+              width="11vw"
+              align="right"
+              buttonClassName="!h-[2.15vw] !py-0 !pl-[2vw] !pr-[0.7vw] !rounded-[0.55vw] !border-gray-200 hover:!border-gray-300 [&_span]:!text-[0.78vw] [&_span]:!text-gray-700"
+              menuClassName="!rounded-[0.6vw]"
+              itemClassName="!text-[0.76vw] !py-[0.45vw] !px-[0.7vw]"
             />
             <Icon
-              icon="lucide:chevron-down"
-              className="w-[0.8vw] h-[0.8vw] text-gray-400 absolute right-[0.6vw] top-1/2 -translate-y-1/2 pointer-events-none"
+              icon="iconoir:sort"
+              className="w-[0.8vw] h-[0.8vw] text-gray-500 absolute left-[0.7vw] top-1/2 -translate-y-1/2 pointer-events-none z-[1002]"
             />
           </div>
         </div>

@@ -8,6 +8,8 @@ const mongoose = require('mongoose');
 let User = require('../../../../shared/models/User');
 const { buildAvatarResolver } = require('../../../../shared/utils/profileAvatar');
 
+const { getCaller, ownerFilter, isOwner: isRecordOwner, getAdminSession } = require('../utils/requestIdentity');
+
 const enrichForumPostsWithPictures = async (posts = []) => {
   if (!Array.isArray(posts) || posts.length === 0) return posts;
   const emails = [];
@@ -21,7 +23,12 @@ const enrichForumPostsWithPictures = async (posts = []) => {
   try {
     // Live profile avatar + non-destructive crop (shared helper)
     const resolveAvatar = await buildAvatarResolver(emails);
-    const withAvatar = (author) => (author ? { ...author, ...resolveAvatar(author.email, author.picture) } : author);
+    // Real Profile colour for users (stored per-post colours were client-chosen and inconsistent)
+    const withAvatar = (author) => {
+      if (!author) return author;
+      const av = resolveAvatar(author.email, author.picture);
+      return { ...author, ...av, avatarColor: author.isAdmin ? author.avatarColor : av.avatarBgColor };
+    };
     return posts.map((p) => ({
       ...p,
       author: withAvatar(p.author),
@@ -117,12 +124,11 @@ const getForumPosts = async (req, res) => {
     }
 
     // Filter by user's own posts if area === 'my_posts' or status === 'my_posts'
+    const andConds = [];
     if (area === 'my_posts' || status === 'my_posts') {
-      if (emailRegex) {
-        filter['author.email'] = emailRegex;
-      } else {
-        filter._id = null;
-      }
+      // Own posts by the logged-in user's userID (legacy posts by email)
+      const caller = await getCaller(req);
+      andConds.push(ownerFilter(caller, 'author.userID', 'author.email'));
     }
 
     // Filter by saved/bookmarked posts if area === 'favourites' or area === 'saved'
@@ -153,13 +159,14 @@ const getForumPosts = async (req, res) => {
     // Filter by search keyword
     if (search && search.trim()) {
       const q = search.trim();
-      filter.$or = [
+      andConds.push({ $or: [
         { title: { $regex: q, $options: 'i' } },
         { description: { $regex: q, $options: 'i' } },
         { moduleName: { $regex: q, $options: 'i' } },
         { 'author.name': { $regex: q, $options: 'i' } }
-      ];
+      ] });
     }
+    if (andConds.length) filter.$and = andConds;
 
     // Sorting
     let sortOptions = { isPinned: -1 };
@@ -338,9 +345,15 @@ const createForumPost = async (req, res) => {
     const resolvedModule = FORUM_MODULES.find(m => m.id === moduleId);
     const resolvedModuleName = moduleName || resolvedModule?.name || 'General';
 
+    // Author identity always comes from the logged-in user (userID + email), never the client
+    const caller = await getCaller(req);
+    if (!caller.userID && !caller.email) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
+    }
     const authorData = {
-      name: author?.name || author?.email?.split('@')[0] || 'Community Member',
-      email: author?.email || req.user?.email || 'anonymous@flipibook.com',
+      name: caller.name || author?.name || caller.email.split('@')[0] || 'Community Member',
+      email: caller.email,
+      userID: caller.userID,
       initials: author?.initials || (author?.name ? author.name.slice(0, 2).toUpperCase() : 'U'),
       avatarColor: author?.avatarColor || author?.avatarBgColor || '#ec5137',
       role: author?.role || 'User',
@@ -508,8 +521,8 @@ const addUserComment = async (req, res) => {
       return res.status(403).json({ success: false, message: 'This discussion is locked' });
     }
 
-    const postAuthorEmail = String(post.author?.email || '').trim().toLowerCase();
-    const isOwner = Boolean(postAuthorEmail && callerEmail === postAuthorEmail);
+    const caller = await getCaller(req);
+    const isOwner = isRecordOwner(caller, post.author?.userID, post.author?.email);
     const callerIsAdmin = await isUserAdmin(callerEmail);
 
     if (!isOwner && !callerIsAdmin) {
@@ -524,6 +537,7 @@ const addUserComment = async (req, res) => {
     const authorData = {
       name: displayName,
       email: callerEmail,
+      userID: callerIsAdmin ? '' : (caller.userID || ''),
       initials: author?.initials || displayName.slice(0, 2).toUpperCase(),
       avatarColor: callerIsAdmin ? '#2563eb' : (author?.avatarColor || post.author?.avatarColor || '#ec5137'),
       role: callerIsAdmin ? 'Official Reply' : 'Author',
@@ -604,8 +618,8 @@ const addAuthorFollowUp = async (req, res) => {
       return res.status(403).json({ success: false, message: 'This discussion is locked' });
     }
 
-    const postAuthorEmail = String(post.author?.email || '').trim().toLowerCase();
-    const isOwner = Boolean(postAuthorEmail && callerEmail === postAuthorEmail);
+    const caller = await getCaller(req);
+    const isOwner = isRecordOwner(caller, post.author?.userID, post.author?.email);
     const callerIsAdmin = await isUserAdmin(callerEmail);
     if (!isOwner && !callerIsAdmin) {
       return res.status(403).json({
@@ -619,6 +633,7 @@ const addAuthorFollowUp = async (req, res) => {
     const authorData = {
       name: displayName,
       email: callerEmail,
+      userID: callerIsAdmin ? '' : (caller.userID || ''),
       initials: author?.initials || post.author?.initials || displayName.slice(0, 2).toUpperCase(),
       avatarColor: author?.avatarColor || post.author?.avatarColor || '#ec5137',
       role: callerIsAdmin ? 'Official Reply' : 'Author',
@@ -786,12 +801,10 @@ const updatePostStatus = async (req, res) => {
     const { id } = req.params;
     const { status, userEmail } = req.body;
 
-    const requesterEmail = userEmail || req.headers['x-user-email'];
-    if (requesterEmail) {
-      const user = await User.findOne({ emailId: requesterEmail.trim().toLowerCase() });
-      if (user && user.role !== 'admin') {
-        return res.status(403).json({ success: false, message: 'Forbidden: Admin access required' });
-      }
+    const caller = await getCaller(req);
+    const callerIsAdmin = Boolean(getAdminSession(req)) || (await isUserAdmin(caller.email));
+    if (!callerIsAdmin) {
+      return res.status(403).json({ success: false, message: 'Forbidden: Admin access required' });
     }
 
     const validStatuses = [
@@ -830,14 +843,14 @@ const updatePostStatus = async (req, res) => {
 const deleteForumPost = async (req, res) => {
   try {
     const { id } = req.params;
-    const requesterEmail = req.headers['x-user-email'] || req.query.userEmail;
-
-    if (requesterEmail) {
-      const user = await User.findOne({ emailId: requesterEmail.trim().toLowerCase() });
-      const post = await ForumPost.findOne({ id });
-      if (post && user && user.role !== 'admin' && post.author?.email !== requesterEmail.toLowerCase()) {
-        return res.status(403).json({ success: false, message: 'Forbidden: Cannot delete other users posts' });
-      }
+    const caller = await getCaller(req);
+    const post = await ForumPost.findOne({ id });
+    if (!post) {
+      return res.status(404).json({ success: false, message: 'Post not found or already deleted' });
+    }
+    const callerIsAdmin = Boolean(getAdminSession(req)) || (await isUserAdmin(caller.email));
+    if (!callerIsAdmin && !isRecordOwner(caller, post.author?.userID, post.author?.email)) {
+      return res.status(403).json({ success: false, message: 'Forbidden: Cannot delete other users posts' });
     }
 
     const deleted = await ForumPost.findOneAndDelete({ id });

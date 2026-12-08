@@ -6,6 +6,8 @@ import DetailPanelContainer from './components/DetailPanelContainer';
 import PreloaderOverlay from './components/PreloaderOverlay';
 import { ensureCleanBook } from '../../utils/storage/dbUtils';
 import { useAuth } from '../../context/AuthContext';
+import { useEntitlements } from '../../store/hooks';
+import { getFeaturePlanAccess } from '../../utils/featureEntitlements';
 import { useLayoutColorVars } from './hooks/useLayoutColorVars';
 import { useDynamicLayoutColors } from './hooks/useDynamicLayoutColors';
 import { useCustomizedAutoSave } from './hooks/useCustomizedAutoSave';
@@ -92,6 +94,8 @@ const CustomizedEditor = () => {
     setExportContext
   } = useOutletContext() || {};
   const { user } = useAuth();
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
 
   // Core Editor States
   const [bookName, setBookName] = useState(() => location.state?.flipbookName || currentBook?.flipbookName || 'Name of the Book');
@@ -224,6 +228,18 @@ const CustomizedEditor = () => {
       if (e.key === 'Escape') setTranslateContextMenu(null);
     };
     const handleTriggerInlineTranslate = async (e) => {
+      if (featureAccess.isLoaded && !featureAccess.canUseSelectedTextTranslation) {
+        window.dispatchEvent(
+          new CustomEvent('entitlement-upgrade-prompt', {
+            detail: {
+              featureLabel: 'Selected Text Translation',
+              requiredPlan: 'Gold',
+              message: `Selected Text Translation is included on the Gold plan and above (current plan: ${featureAccess.planName}).`,
+            },
+          })
+        );
+        return;
+      }
       const { targetLang = 'tam_Taml' } = e?.detail || {};
       await executeInlineTranslation({ targetLang });
     };
@@ -243,7 +259,7 @@ const CustomizedEditor = () => {
       document.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('trigger-inline-translate', handleTriggerInlineTranslate);
     };
-  }, []);
+  }, [featureAccess.isLoaded, featureAccess.canUseSelectedTextTranslation, featureAccess.planName]);
 
   // Panel state synchronization
   useEffect(() => {

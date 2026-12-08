@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   MessageSquare,
   Search,
@@ -28,6 +28,9 @@ import { useAdmin } from '../context/AdminContext';
 import AdminHeaderActions from '../components/AdminHeaderActions';
 import AlertModal from '../components/AlertModal';
 import { ProfileAvatarImage } from '../components/profile/ProfileMedia';
+import { getAvatarColor } from '../utils/profile/profileMedia';
+import TypingBubble from '../components/TypingBubble';
+import { useTypingIndicator } from '../hooks/useTypingIndicator';
 
 export default function ForumModerationPage() {
   const { adminUser, showToast } = useAdmin();
@@ -46,6 +49,20 @@ export default function ForumModerationPage() {
   const [isSubmittingReply, setIsSubmittingReply] = useState(false);
 
   const selectedPost = discussions.find((d) => d.id === selectedPostId) || null;
+
+  // Live "author is typing" bubble; admin keystrokes ping only the post author
+  const typingEndRef = useRef(null);
+  const { isOtherTyping, notifyTyping, stopTyping, hideTyping } = useTypingIndicator({
+    kind: 'forum',
+    id: selectedPost?.id,
+    toUserID: selectedPost?.author?.userID || '',
+    toEmail: selectedPost?.author?.email || ''
+  });
+  const selectedThreadLength = (selectedPost?.messages?.length || 0) + (selectedPost?.comments?.length || 0);
+  useEffect(() => { hideTyping(); }, [selectedThreadLength]);
+  useEffect(() => {
+    if (isOtherTyping) typingEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [isOtherTyping]);
 
   const getThreadMessages = (postItem) => {
     if (!postItem) return [];
@@ -502,7 +519,7 @@ export default function ForumModerationPage() {
                                   ) : (
                                     <div
                                       className="w-[1.6vw] h-[1.6vw] rounded-full text-white flex items-center justify-center text-[0.62vw] font-bold uppercase shrink-0"
-                                      style={{ backgroundColor: msg.author?.avatarColor || '#201c58' }}
+                                      style={{ backgroundColor: getAvatarColor(msg.author?.name || msg.author?.email, msg.author?.avatarColor) }}
                                     >
                                       {initials}
                                     </div>
@@ -528,6 +545,22 @@ export default function ForumModerationPage() {
                       );
                     })
                   )}
+                  {isOtherTyping && !post.isLocked && (
+                    <TypingBubble
+                      label={`${post.author?.name || 'User'} is typing`}
+                      className="pt-[0.5vw]"
+                      avatar={
+                        post.author?.picture ? (
+                          <ProfileAvatarImage picture={post.author.picture} crop={post.author.pictureCrop || null} alt={post.author?.name || 'User'} />
+                        ) : (
+                          <div className="w-full h-full text-white flex items-center justify-center text-[0.62vw] font-bold uppercase" style={{ backgroundColor: getAvatarColor(post.author?.name || post.author?.email, post.author?.avatarColor) }}>
+                            {(post.author?.name || 'U').trim().slice(0, 2).toUpperCase()}
+                          </div>
+                        )
+                      }
+                    />
+                  )}
+                  <div ref={typingEndRef} />
                 </div>
 
                 {/* Bottom Chat Composer or Ended Banner */}
@@ -542,14 +575,18 @@ export default function ForumModerationPage() {
                       value={replyText}
                       onChange={(e) => {
                         setReplyText(e.target.value);
+                        if (e.target.value.trim()) notifyTyping();
+                        else stopTyping();
                         e.target.style.height = 'auto';
                         e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
                       }}
+                      onBlur={stopTyping}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
                           e.preventDefault();
                           if (replyText.trim() && !isSubmittingReply) {
                             e.currentTarget.style.height = 'auto';
+                            stopTyping();
                             handleSendReply(post);
                           }
                         }
@@ -559,7 +596,7 @@ export default function ForumModerationPage() {
                     />
                     <button
                       type="button"
-                      onClick={() => handleSendReply(post)}
+                      onClick={() => { stopTyping(); handleSendReply(post); }}
                       disabled={!replyText.trim() || isSubmittingReply}
                       className="p-[0.5vw] rounded-[0.55vw] text-[#ec5137] hover:bg-orange-100/70 transition cursor-pointer disabled:opacity-40 shrink-0"
                       title="Send reply (Enter) • New line (Shift+Enter)"
@@ -605,7 +642,7 @@ export default function ForumModerationPage() {
                     {authorPicture ? (
                       <div className="w-[2.1vw] h-[2.1vw] rounded-full overflow-hidden border border-gray-100 shrink-0 mt-[0.1vw]"><ProfileAvatarImage picture={authorPicture} crop={authorPictureCrop} alt={authorName} /></div>
                     ) : (
-                      <div className="w-[2.1vw] h-[2.1vw] rounded-full bg-[#201c58] text-white flex items-center justify-center font-bold text-[0.76vw] shrink-0 mt-[0.1vw]">
+                      <div className="w-[2.1vw] h-[2.1vw] rounded-full text-white flex items-center justify-center font-bold text-[0.76vw] shrink-0 mt-[0.1vw]" style={{ backgroundColor: getAvatarColor(authorName || post.author?.email, post.author?.avatarColor) }}>
                         {authorInitials}
                       </div>
                     )}
@@ -682,7 +719,8 @@ export default function ForumModerationPage() {
                       <div className="w-[1.7vw] h-[1.7vw] rounded-full overflow-hidden border border-gray-100 shrink-0 mt-[0.05vw]"><ProfileAvatarImage picture={lastPicture} crop={lastPictureCrop} alt={lastSenderName} /></div>
                     ) : (
                       <div
-                        className="w-[1.7vw] h-[1.7vw] rounded-full bg-[#201c58] text-white flex items-center justify-center font-bold text-[0.65vw] shrink-0 mt-[0.05vw]"
+                        className="w-[1.7vw] h-[1.7vw] rounded-full text-white flex items-center justify-center font-bold text-[0.65vw] shrink-0 mt-[0.05vw]"
+                        style={{ backgroundColor: getAvatarColor(lastSenderName, lastMsg?.author?.avatarColor || post.author?.avatarColor) }}
                       >
                         {lastInitials}
                       </div>

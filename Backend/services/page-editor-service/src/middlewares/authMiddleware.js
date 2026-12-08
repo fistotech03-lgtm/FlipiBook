@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken');
 const { verifyToken } = require('../utils/jwtHelper');
 const User = require('../../../../shared/models/User');
-const AdminUser = require('../../../admin-user-service/src/models/AdminUser');
+const AdminUser = require('../../../../shared/models/AdminUser');
 
 const ADMIN_JWT_SECRET =
   process.env.ADMIN_JWT_SECRET ||

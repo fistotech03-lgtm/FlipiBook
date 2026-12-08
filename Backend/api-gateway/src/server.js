@@ -9,7 +9,7 @@ require('dotenv').config({ path: path.resolve(process.cwd(), '.env') });
 const express = require('express');
 const cors = require('cors');
 const { createProxyMiddleware } = require('http-proxy-middleware');
-const { gatewayAuthMiddleware, injectGatewayAuthHeaders } = require('./middlewares/gatewayAuthMiddleware');
+const { gatewayAuthMiddleware, injectGatewayAuthHeaders, resolveGatewayIdentity, parseCookies, verifyAdminToken } = require('./middlewares/gatewayAuthMiddleware');
 
 // Express app initialization and reverse-proxy trust setting
 const app = express();
@@ -309,12 +309,13 @@ app.get('/health/instance', (req, res) => {
 // ============================================================================
 // 3.5 REALTIME LIVE-SYNC SSE STREAM (No notification-service dependency)
 // ============================================================================
-const realtimeClients = new Set();
+// SSE client response -> identity ({ isAdmin, userId, email } or null for anonymous)
+const realtimeClients = new Map();
 
 const broadcastRealtimeSync = (resource) => {
   if (!resource || realtimeClients.size === 0) return;
   const payload = `data: ${JSON.stringify({ resource, ts: Date.now() })}\n\n`;
-  for (const clientRes of realtimeClients) {
+  for (const clientRes of realtimeClients.keys()) {
     try {
       clientRes.write(payload);
     } catch (_) {
@@ -351,7 +352,11 @@ app.get('/api/realtime/events', (req, res) => {
   if (typeof res.flushHeaders === 'function') res.flushHeaders();
 
   res.write(`data: ${JSON.stringify({ resource: 'connected', ts: Date.now() })}\n\n`);
-  realtimeClients.add(res);
+  realtimeClients.set(res, null);
+  // Remember who is connected so targeted events (typing) reach only the right party
+  resolveRealtimeIdentity(req)
+    .then((identity) => { if (realtimeClients.has(res)) realtimeClients.set(res, identity); })
+    .catch(() => {});
 
   const heartbeat = setInterval(() => {
     try {
@@ -366,6 +371,54 @@ app.get('/api/realtime/events', (req, res) => {
     clearInterval(heartbeat);
     realtimeClients.delete(res);
   });
+});
+
+// ---------------------------------------------------------------------------
+// Typing indicator (tickets + forum): "X is typing" delivered only to the other party.
+//   User typing  -> admin sessions only.
+//   Admin typing -> the ticket/post owner only (toUserID, or toEmail for legacy records).
+// Payload carries no message content, just { kind, id, typing, fromAdmin }.
+// ---------------------------------------------------------------------------
+async function resolveRealtimeIdentity(req) {
+  const wantsAdmin = String(req.query?.app || '') === 'admin';
+  if (wantsAdmin) {
+    const cookies = parseCookies(req.headers.cookie);
+    const admin = verifyAdminToken(cookies.adminSessionToken);
+    if (admin) return { isAdmin: true, userId: String(admin.userId || ''), email: String(admin.email || '').toLowerCase() };
+    return null;
+  }
+  const identity = await resolveGatewayIdentity(req).catch(() => null);
+  if (!identity || identity.revoked || identity.isAdminSession) return null;
+  return { isAdmin: false, userId: String(identity.userId || ''), email: String(identity.email || '').toLowerCase() };
+}
+
+app.post('/api/realtime/typing', express.json({ limit: '2kb' }), async (req, res) => {
+  const sender = await resolveRealtimeIdentity(req);
+  if (!sender) return res.status(401).json({ success: false });
+
+  const { kind, id, typing, toUserID, toEmail } = req.body || {};
+  if (!['ticket', 'forum'].includes(kind) || !id) return res.status(400).json({ success: false });
+
+  const payload = `data: ${JSON.stringify({
+    resource: 'typing',
+    kind,
+    id: String(id),
+    typing: typing !== false,
+    fromAdmin: sender.isAdmin,
+    ts: Date.now()
+  })}\n\n`;
+
+  const targetId = String(toUserID || '').trim();
+  const targetEmail = String(toEmail || '').trim().toLowerCase();
+  for (const [clientRes, ident] of realtimeClients.entries()) {
+    if (!ident) continue;
+    const deliver = sender.isAdmin
+      ? !ident.isAdmin && ((targetId && ident.userId === targetId) || (!targetId && targetEmail && ident.email === targetEmail))
+      : ident.isAdmin;
+    if (!deliver) continue;
+    try { clientRes.write(payload); } catch (_) { realtimeClients.delete(clientRes); }
+  }
+  res.json({ success: true });
 });
 
 app.use('/api', (req, res, next) => {

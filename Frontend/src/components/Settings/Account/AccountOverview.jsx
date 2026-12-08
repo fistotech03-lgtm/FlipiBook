@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { Icon } from '@iconify/react';
 import { resolveUploadsPath } from '../../../utils/assets/assetUtils';
-import { getAvatarColor } from '../SettingsLayout';
+import { getAvatarColor } from '../../../utils/profile/profileMedia';
 import { getClientDeviceInfo, getPublicClientIpAndLocation, isIPv4 } from '../../../utils/auth/deviceUtils';
 import { useConfirm } from '../../../context/ConfirmationContext';
 import { useAuth } from '../../../context/AuthContext';
@@ -317,7 +317,7 @@ const AccountOverview = ({
               style={{
                 backgroundColor: avatarSrc
                   ? '#ffffff'
-                  : contextUser?.avatarBgColor || getAvatarColor(userName || userEmail || 'User'),
+                  : getAvatarColor(userName || userEmail || 'User', contextUser?.avatarBgColor),
               }}
             >
               {avatarSrc ? (
@@ -806,7 +806,7 @@ const AccountOverview = ({
                 style={{
                   backgroundColor: avatarSrc
                     ? '#ffffff'
-                    : contextUser?.avatarBgColor || getAvatarColor(userName || userEmail || 'User'),
+                    : getAvatarColor(userName || userEmail || 'User', contextUser?.avatarBgColor),
                 }}
               >
                 {avatarSrc ? (

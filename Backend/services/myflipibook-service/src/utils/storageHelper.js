@@ -129,8 +129,48 @@ const calculateFlipbookAssetsSize = (assetDocs = []) => {
 /**
  * Calculate user's separated storage usage in bytes:
  * - usedBookStorage: Flipbook main files, SVG pages, flipbookAssets, and non-gallery workspace files
- * - usedMediaStorage: User Gallery media assets (UserGallery + gallery disk directory)
+ * - usedMediaStorage: User Gallery media assets (UserGallery + gallery disk directory) + the user's 3D editor models (ThreedModel)
  */
+/**
+ * The user's own 3D models (3D editor: created from a preset or uploaded) — ThreedModel records.
+ * They belong to the Media Gallery quota (category '3d'). Size comes from the record,
+ * falling back to the file on disk.
+ */
+const getUserThreedModels = async (emailId) => {
+  if (!emailId) return [];
+  try {
+    const ThreedModel = require('../../../../shared/models/ThreedModel');
+    const emails = Array.from(new Set([String(emailId), String(emailId).toLowerCase()]));
+    const docs = await ThreedModel.find({
+      $or: [{ userEmail: { $in: emails } }, { emailId: { $in: emails } }]
+    })
+      .select('modelId name displayName url size createdAt updatedAt')
+      .lean();
+
+    const storageRoot = getStorageRoot();
+    const seen = new Set();
+    const models = [];
+    for (const m of docs) {
+      const key = m.url || m.modelId;
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      let bytes = parseSizeToBytes(m.size || 0);
+      if (!bytes && typeof m.url === 'string') {
+        const rel = m.url.replace(/^https?:\/\/[^/]+/i, '').split(/[?#]/)[0].replace(/^\/?(storage|uploads)\//, '');
+        try {
+          const filePath = path.join(storageRoot, decodeURIComponent(rel));
+          if (filePath.startsWith(storageRoot) && fs.existsSync(filePath)) bytes = fs.statSync(filePath).size;
+        } catch (_) {}
+      }
+      models.push({ ...m, bytes });
+    }
+    return models;
+  } catch (e) {
+    console.warn('[Storage Helper] Warning querying 3D models:', e.message);
+    return [];
+  }
+};
+
 const calculateUserStorageBreakdown = async (userId, emailId, userBooks = [], userObjectId = null) => {
   try {
     const storageRoot = getStorageRoot();
@@ -271,7 +311,10 @@ const calculateUserStorageBreakdown = async (userId, emailId, userBooks = [], us
     // Use active DB book + embedded asset sizes so orphaned/duplicate files on disk don't inflate quota
     const dbBookTotal = booksSize + flipbookAssetsSize;
     const usedBookStorage = dbBookTotal > 0 ? dbBookTotal : (Array.isArray(userBooks) && userBooks.length > 0 ? bookDiskSize : 0);
-    const usedMediaStorage = hasGalleryDirOnDisk ? galleryDiskSize : Math.max(galleryDiskSize, gallerySize);
+    const threedModels = await getUserThreedModels(emailId);
+    const threedModelsSize = threedModels.reduce((acc, m) => acc + m.bytes, 0);
+    const usedMediaStorage =
+      (hasGalleryDirOnDisk ? galleryDiskSize : Math.max(galleryDiskSize, gallerySize)) + threedModelsSize;
 
     return { usedBookStorage, usedMediaStorage };
   } catch (err) {
@@ -526,6 +569,7 @@ module.exports = {
   calculateFlipbookAssetsSize,
   calculateUserStorage,
   calculateUserStorageBreakdown,
+  getUserThreedModels,
   deleteBookStorage,
   deleteFolderStorage,
   initFlipbookStorage,

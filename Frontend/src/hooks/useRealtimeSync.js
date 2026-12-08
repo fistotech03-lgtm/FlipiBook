@@ -38,6 +38,12 @@ export const useRealtimeSync = () => {
           const resource = data?.resource;
           if (!resource || resource === 'connected') return;
 
+          // Typing indicator pings: separate event so screens don't refetch data on every keystroke
+          if (resource === 'typing') {
+            window.dispatchEvent(new CustomEvent('flipibook:typing', { detail: data }));
+            return;
+          }
+
           if (resource === 'plan' || resource === 'storage' || resource === 'user') {
             syncStorageAndEntitlements();
           }

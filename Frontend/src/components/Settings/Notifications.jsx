@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { Icon } from '@iconify/react';
 import { 
   Bell, 
@@ -18,7 +18,8 @@ import {
   Sliders,
   ShieldCheck,
   ChevronDown,
-  ListFilter
+  ListFilter,
+  Check
 } from 'lucide-react';
 import { useToast } from '../CustomToast';
 
@@ -84,6 +85,45 @@ const defaultNotificationItems = [
     essential: true,
   },
 ];
+
+/**
+ * Opens a dropdown menu downward, or upward when there isn't enough room below it
+ * inside the visible area (nearest scrolling container or the window).
+ */
+const useMenuPlacement = (isOpen, anchorRef, menuRef) => {
+  const [placement, setPlacement] = useState('bottom');
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      setPlacement('bottom');
+      return;
+    }
+    const anchor = anchorRef.current;
+    const menu = menuRef.current;
+    if (!anchor || !menu) return;
+
+    // Visible bounds: nearest scrollable ancestor, clipped to the viewport
+    let boundTop = 0;
+    let boundBottom = window.innerHeight;
+    let el = anchor.parentElement;
+    while (el && el !== document.body) {
+      const oy = window.getComputedStyle(el).overflowY;
+      if (oy === 'auto' || oy === 'scroll' || oy === 'hidden') {
+        const r = el.getBoundingClientRect();
+        boundTop = Math.max(boundTop, r.top);
+        boundBottom = Math.min(boundBottom, r.bottom);
+        break;
+      }
+      el = el.parentElement;
+    }
+
+    const a = anchor.getBoundingClientRect();
+    const needed = menu.offsetHeight + 8;
+    const spaceBelow = boundBottom - a.bottom;
+    const spaceAbove = a.top - boundTop;
+    setPlacement(spaceBelow < needed && spaceAbove > spaceBelow ? 'top' : 'bottom');
+  }, [isOpen, anchorRef, menuRef]);
+  return placement;
+};
 
 const frequencyOptions = [
   'Instantly',
@@ -166,6 +206,10 @@ const Notifications = () => {
 
   const freqRef = useRef(null);
   const contentRef = useRef(null);
+  const freqMenuRef = useRef(null);
+  const contentMenuRef = useRef(null);
+  const freqPlacement = useMenuPlacement(isFrequencyOpen, freqRef, freqMenuRef);
+  const contentPlacement = useMenuPlacement(isContentOpen, contentRef, contentMenuRef);
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -627,8 +671,8 @@ const Notifications = () => {
               </div>
             </div>
 
-            {/* Card 2: Email Preferences */}
-            <div className="border border-gray-200/80 rounded-[0.8vw] bg-white overflow-hidden shadow-xs">
+            {/* Card 2: Email Preferences (no overflow-hidden so dropdown menus aren't clipped) */}
+            <div className="border border-gray-200/80 rounded-[0.8vw] bg-white shadow-xs">
               <div className="p-[1.1vw] pb-[0.8vw]">
                 <h3 className="text-[0.92vw] font-bold text-gray-900 leading-tight">
                   Email Preferences
@@ -640,7 +684,7 @@ const Notifications = () => {
 
               <div className="divide-y divide-gray-100 border-t border-gray-100">
                 {/* Row 1: Email Frequency */}
-                <div className="p-[1.1vw] flex items-center justify-between hover:bg-gray-50/50 transition-colors relative">
+                <div className={`p-[1.1vw] flex items-center justify-between hover:bg-gray-50/50 transition-colors relative ${isFrequencyOpen ? 'z-20' : ''}`}>
                   <div className="flex items-center gap-[0.9vw]">
                     <div className="w-[2.4vw] h-[2.4vw] rounded-[0.55vw] bg-[#EEF2FF] text-[#6366F1] border border-[#C7D2FE]/40 flex items-center justify-center shrink-0">
                       <Icon icon="lucide:mail" className="w-[1.2vw] h-[1.2vw]" />
@@ -671,7 +715,10 @@ const Notifications = () => {
 
                     {/* Floating Dropdown Menu */}
                     {isFrequencyOpen && (
-                      <div className="absolute right-0 top-[calc(100%+0.35vw)] w-[9.5vw] bg-white border border-gray-100 rounded-[0.7vw] shadow-xl py-[0.4vw] z-50 animate-in fade-in zoom-in-95 duration-100 text-center">
+                      <div
+                        ref={freqMenuRef}
+                        className={`absolute right-0 ${freqPlacement === 'top' ? 'bottom-[calc(100%+0.35vw)] origin-bottom' : 'top-[calc(100%+0.35vw)] origin-top'} min-w-full w-[9.5vw] bg-white border border-gray-100 rounded-[0.7vw] shadow-xl p-[0.3vw] z-50 animate-in fade-in zoom-in-95 duration-100 text-left`}
+                      >
                         {frequencyOptions.map((opt) => (
                           <div
                             key={opt}
@@ -680,13 +727,14 @@ const Notifications = () => {
                               setIsFrequencyOpen(false);
                               toast.success(`Email frequency set to ${opt}`);
                             }}
-                            className={`px-[1.2vw] py-[0.45vw] text-[0.78vw] cursor-pointer transition-colors ${
+                            className={`px-[0.8vw] py-[0.45vw] rounded-[0.45vw] text-[0.78vw] cursor-pointer transition-colors flex items-center justify-between gap-[0.6vw] whitespace-nowrap ${
                               emailFrequency === opt
                                 ? 'bg-[#FFF2EE] text-[#EC5137] font-medium'
                                 : 'text-gray-700 hover:bg-gray-50'
                             }`}
                           >
                             <span>{opt}</span>
+                            {emailFrequency === opt && <Check className="w-[0.85vw] h-[0.85vw] shrink-0" />}
                           </div>
                         ))}
                       </div>
@@ -695,7 +743,7 @@ const Notifications = () => {
                 </div>
 
                 {/* Row 2: Email Content */}
-                <div className="p-[1.1vw] flex items-center justify-between hover:bg-gray-50/50 transition-colors relative">
+                <div className={`p-[1.1vw] flex items-center justify-between hover:bg-gray-50/50 transition-colors relative rounded-b-[0.8vw] ${isContentOpen ? 'z-20' : ''}`}>
                   <div className="flex items-center gap-[0.9vw]">
                     <div className="w-[2.4vw] h-[2.4vw] rounded-[0.55vw] bg-[#EEF2FF] text-[#6366F1] border border-[#C7D2FE]/40 flex items-center justify-center shrink-0">
                       <ListFilter className="w-[1.2vw] h-[1.2vw]" />
@@ -726,7 +774,10 @@ const Notifications = () => {
 
                     {/* Floating Dropdown Menu */}
                     {isContentOpen && (
-                      <div className="absolute right-0 top-[calc(100%+0.35vw)] w-[11vw] bg-white border border-gray-100 rounded-[0.7vw] shadow-xl py-[0.4vw] z-50 animate-in fade-in zoom-in-95 duration-100 text-center">
+                      <div
+                        ref={contentMenuRef}
+                        className={`absolute right-0 ${contentPlacement === 'top' ? 'bottom-[calc(100%+0.35vw)] origin-bottom' : 'top-[calc(100%+0.35vw)] origin-top'} min-w-full w-[11vw] bg-white border border-gray-100 rounded-[0.7vw] shadow-xl p-[0.3vw] z-50 animate-in fade-in zoom-in-95 duration-100 text-left`}
+                      >
                         {contentOptions.map((opt) => (
                           <div
                             key={opt}
@@ -735,13 +786,14 @@ const Notifications = () => {
                               setIsContentOpen(false);
                               toast.success(`Email content set to ${opt}`);
                             }}
-                            className={`px-[1.2vw] py-[0.45vw] text-[0.78vw] cursor-pointer transition-colors ${
+                            className={`px-[0.8vw] py-[0.45vw] rounded-[0.45vw] text-[0.78vw] cursor-pointer transition-colors flex items-center justify-between gap-[0.6vw] whitespace-nowrap ${
                               emailContent === opt
                                 ? 'bg-[#FFF2EE] text-[#EC5137] font-medium'
                                 : 'text-gray-700 hover:bg-gray-50'
                             }`}
                           >
                             <span>{opt}</span>
+                            {emailContent === opt && <Check className="w-[0.85vw] h-[0.85vw] shrink-0" />}
                           </div>
                         ))}
                       </div>

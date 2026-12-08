@@ -13,10 +13,12 @@ import {
 import { Icon } from '@iconify/react';
 import { useTicketDetails } from './hooks';
 import { ProfileAvatarImage } from '../ProfileMedia';
-import { hasAvatarImage } from '../../../utils/profile/profileMedia';
+import { hasAvatarImage, getAvatarColor } from '../../../utils/profile/profileMedia';
 import { formatDateTime, formatFileSize } from './utils';
 import { resolveUploadsPath } from '../../../utils/assets/assetUtils';
 import CustomScrollbar from '../../CustomScrollbar';
+import TypingBubble from '../../common/TypingBubble';
+import { useTypingIndicator } from '../../../hooks/useTypingIndicator';
 
 const formatDayLabel = (dateValue) => {
   if (!dateValue) return 'TODAY';
@@ -86,6 +88,19 @@ export default function TicketDetailsPage() {
   const chatEndRef = useRef(null);
   const messageCount = currentTicket?.messages?.length || 0;
 
+  // Live "admin is typing" bubble; our own keystrokes ping the admins
+  const { isOtherTyping, notifyTyping, stopTyping, hideTyping } = useTypingIndicator({
+    kind: 'ticket',
+    id: currentTicket?.id
+  });
+
+  // A new message replaces the typing bubble
+  useEffect(() => { hideTyping(); }, [messageCount]);
+
+  useEffect(() => {
+    if (isOtherTyping) chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [isOtherTyping]);
+
   useEffect(() => {
     if (!isLoadingTicket && currentTicket) {
       chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -140,8 +155,11 @@ export default function TicketDetailsPage() {
   const categoryName = ticket.department || ticket.moduleName || 'Technical Issue';
   const createdDateStr = formatDateTime(ticket.createdAt || ticket.submittedAt);
   const lastUpdatedStr = formatDateTime(ticket.updatedAt || ticket.lastUpdated || ticket.createdAt || ticket.submittedAt);
-  const requesterName = ticket.requester?.name || currentUser?.name || 'Luffy';
-  const requesterEmail = ticket.requester?.email || currentUser?.email || currentUser?.emailId || 'luffyonepiece@gmail.com';
+  // Always the ticket owner's details (never the logged-in user's)
+  const requesterName = ticket.requester?.name || 'User';
+  const requesterEmail = ticket.requester?.email || '';
+  const requesterPicture = ticket.userPicture || null;
+  const requesterPictureCrop = ticket.userPictureCrop || null;
 
   const allMessages = ticket.messages && ticket.messages.length > 0
     ? ticket.messages
@@ -301,10 +319,17 @@ export default function TicketDetailsPage() {
                             <span className="font-semibold text-gray-800">{msg.authorName || requesterName}</span>
                             {/* User Avatar */}
                             <div className="w-[1.6vw] h-[1.6vw] rounded-full overflow-hidden bg-gray-200 border border-gray-100 flex-shrink-0">
-                              {hasAvatarImage(currentUser?.picture) ? (
-                                <ProfileAvatarImage picture={currentUser.picture} crop={currentUser.pictureCrop} alt="Avatar" />
+                              {hasAvatarImage(msg.authorPicture || requesterPicture) ? (
+                                <ProfileAvatarImage
+                                  picture={msg.authorPicture || requesterPicture}
+                                  crop={msg.authorPicture ? msg.authorPictureCrop : requesterPictureCrop}
+                                  alt="Avatar"
+                                />
                               ) : (
-                                <div className="w-full h-full flex items-center justify-center bg-[#201c58] text-white text-[0.62vw] font-bold uppercase">
+                                <div
+                                  className="w-full h-full flex items-center justify-center text-white text-[0.62vw] font-bold uppercase"
+                                  style={{ backgroundColor: getAvatarColor(requesterName || requesterEmail, ticket.userAvatarColor) }}
+                                >
                                   {(msg.authorName || requesterName || 'U').trim().slice(0, 2).toUpperCase()}
                                 </div>
                               )}
@@ -380,20 +405,33 @@ export default function TicketDetailsPage() {
                   </React.Fragment>
                 );
               })}
+              {isOtherTyping && ticket.status !== 'closed' && (
+                <TypingBubble
+                  label="Flipibook Admin is typing"
+                  className="pt-[0.5vw]"
+                  avatar={<img src="/Login/relicon.svg" alt="Flipibook Admin" className="w-full h-full object-cover" />}
+                />
+              )}
               <div ref={chatEndRef} />
           </CustomScrollbar>
 
           {/* Bottom Chat Reply Input Box */}
-          <form onSubmit={handleAddReply} className="border-t border-[#ec5137]/15 bg-[#fff5f2] px-[1.1vw] py-[0.75vw] shrink-0">
+          <form onSubmit={(e) => { stopTyping(); handleAddReply(e); }} className="border-t border-[#ec5137]/15 bg-[#fff5f2] px-[1.1vw] py-[0.75vw] shrink-0">
             <div className="w-full bg-white border border-[#ec5137]/20 rounded-[0.65vw] p-[0.75vw] focus-within:border-[#ec5137] transition-colors">
               <textarea
                 rows={2}
                 value={replyText}
-                onChange={(e) => setReplyText(e.target.value)}
+                onChange={(e) => {
+                  setReplyText(e.target.value);
+                  if (e.target.value.trim()) notifyTyping();
+                  else stopTyping();
+                }}
+                onBlur={stopTyping}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
                     e.preventDefault();
                     if ((replyText.trim() || replyAttachments.length > 0) && !isSubmitting && !isCompressingReply) {
+                      stopTyping();
                       handleAddReply(e);
                     }
                   }
@@ -485,8 +523,8 @@ export default function TicketDetailsPage() {
               {/* User Participant */}
               <div className="flex items-center gap-[0.7vw]">
                 <div className="w-[2vw] h-[2vw] rounded-full bg-emerald-100 overflow-hidden flex items-center justify-center flex-shrink-0">
-                  {hasAvatarImage(currentUser?.picture) ? (
-                    <ProfileAvatarImage picture={currentUser.picture} crop={currentUser.pictureCrop} alt="Avatar" />
+                  {hasAvatarImage(requesterPicture) ? (
+                    <ProfileAvatarImage picture={requesterPicture} crop={requesterPictureCrop} alt="Avatar" />
                   ) : (
                     <Icon icon="lucide:user" className="w-[1vw] h-[1vw] text-emerald-700" />
                   )}

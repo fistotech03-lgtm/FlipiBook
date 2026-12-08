@@ -409,5 +409,7 @@ module.exports = {
   gatewayAuthMiddleware,
   injectGatewayAuthHeaders,
   isPublicApiRequest,
-  resolveGatewayIdentity
+  resolveGatewayIdentity,
+  parseCookies,
+  verifyAdminToken
 };

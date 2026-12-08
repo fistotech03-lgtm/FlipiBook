@@ -2,6 +2,20 @@ const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const mongoose = require("mongoose");
 const User = require("../../../../shared/models/User");
+const Profile = require("../../../../shared/models/Profile");
+
+// The user's saved avatar colour lives on their Profile; include it in auth responses so
+// every screen (navbars, modals) renders the same real colour. '' = not chosen.
+const getProfileAvatarColor = async (email) => {
+  if (!email) return "";
+  try {
+    const p = await Profile.findOne({ emailId: String(email).toLowerCase() }).select("avatarBgColor").lean();
+    const c = String(p?.avatarBgColor || "").trim();
+    return c && !["#e8d4c8", "#ffffff", "transparent"].includes(c.toLowerCase()) ? c : "";
+  } catch (_) {
+    return "";
+  }
+};
 const RefreshToken = require("../../../../shared/models/RefreshToken");
 const LoginLog = require("../models/loginLog");
 const SignupOtp = require("../models/signupOtp");
@@ -873,6 +887,7 @@ const verifySignupOtp = async (req, res) => {
         name: user.name,
         picture: user.picture,
         pictureCrop: user.pictureCrop ?? null,
+        avatarBgColor: await getProfileAvatarColor(user.emailId || user.email),
       },
     });
   } catch (error) {
@@ -1127,6 +1142,7 @@ const login = async (req, res) => {
         name: user.name,
         picture: user.picture,
         pictureCrop: user.pictureCrop ?? null,
+        avatarBgColor: await getProfileAvatarColor(user.emailId || user.email),
         emailId: user.emailId,
         email: user.emailId,
       },
@@ -1208,7 +1224,12 @@ const googleLogin = async (req, res) => {
       } catch (wsErr) {
         console.warn("[Workspace Creation Warning]:", wsErr.message);
       }
-    } else if (verifiedPicture && (!user.picture || user.picture !== verifiedPicture)) {
+    } else if (
+      verifiedPicture &&
+      user.picture !== verifiedPicture &&
+      // Only refresh Google-sourced avatars; never replace a custom uploaded one
+      (!user.picture || /googleusercontent\.com/i.test(user.picture))
+    ) {
       user.picture = verifiedPicture;
       user.pictureCrop = null; // framing belonged to the previous image
       if (verifiedName && !user.name) user.name = verifiedName;
@@ -1341,6 +1362,7 @@ const googleLogin = async (req, res) => {
         name: user.name,
         picture: user.picture,
         pictureCrop: user.pictureCrop ?? null,
+        avatarBgColor: await getProfileAvatarColor(user.emailId || user.email),
         emailId: user.emailId,
         email: user.emailId,
       },
@@ -2118,6 +2140,7 @@ const verifySession = async (req, res) => {
         name: user.name,
         picture: user.picture,
         pictureCrop: user.pictureCrop ?? null,
+        avatarBgColor: await getProfileAvatarColor(user.emailId || user.email),
         emailId: user.emailId,
         email: user.emailId,
       },

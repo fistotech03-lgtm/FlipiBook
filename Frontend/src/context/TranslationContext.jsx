@@ -3,6 +3,8 @@ import TranslateBookModal from '../components/Translation/TranslateBookModal';
 import TranslationTaskWidget from '../components/Translation/TranslationTaskWidget';
 import { useModernToast } from '../components/ModernToast';
 import { queryClient } from '../queryClient';
+import { useEntitlements } from '../store/hooks';
+import { getFeaturePlanAccess } from '../utils/featureEntitlements';
 
 // Preserve context identity across Vite HMR updates so consumers stay linked to the mounted provider.
 const TranslationContext =
@@ -24,6 +26,8 @@ export function TranslationProvider({ children }) {
   const [isMinimized, setIsMinimized] = useState(false);
   const pollIntervalRef = useRef(null);
   const toast = useModernToast();
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
 
   const backendUrl = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/+$/, '');
 
@@ -152,9 +156,21 @@ export function TranslationProvider({ children }) {
   }, []);
 
   const openTranslateModal = useCallback((book) => {
+    if (featureAccess.isLoaded && !featureAccess.canUseEntireBookTranslation) {
+      window.dispatchEvent(
+        new CustomEvent('entitlement-upgrade-prompt', {
+          detail: {
+            featureLabel: 'Entire Book Translation',
+            requiredPlan: 'Gold',
+            message: `Entire Book Translation is included on the Gold plan and above (current plan: ${featureAccess.planName}).`,
+          },
+        })
+      );
+      return;
+    }
     setSelectedBook(book);
     setIsModalOpen(true);
-  }, []);
+  }, [featureAccess.isLoaded, featureAccess.canUseEntireBookTranslation, featureAccess.planName]);
 
   const closeTranslateModal = useCallback(() => {
     setIsModalOpen(false);

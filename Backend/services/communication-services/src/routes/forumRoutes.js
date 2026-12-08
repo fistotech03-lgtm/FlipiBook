@@ -1,5 +1,5 @@
 const express = require('express');
-const { authenticateUser } = require('../middlewares/authMiddleware');
+const { authenticateUser, optionalAuth } = require('../middlewares/authMiddleware');
 const {
   getForumPosts,
   getPostById,
@@ -22,7 +22,7 @@ const router = express.Router();
  * Public & Community Discussion Endpoints
  */
 // GET /api/forum - List all discussions with filtering, search & sorting
-router.get('/', getForumPosts);
+router.get('/', optionalAuth, getForumPosts);
 
 // POST /api/forum/seed - Seed sample discussions if collection empty
 router.post('/seed', authenticateUser, seedInitialForumPosts);

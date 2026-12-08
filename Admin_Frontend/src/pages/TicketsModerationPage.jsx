@@ -24,6 +24,9 @@ import {
 import { useAdmin } from '../context/AdminContext';
 import AdminHeaderActions from '../components/AdminHeaderActions';
 import { ProfileAvatarImage } from '../components/profile/ProfileMedia';
+import { getAvatarColor } from '../utils/profile/profileMedia';
+import TypingBubble from '../components/TypingBubble';
+import { useTypingIndicator } from '../hooks/useTypingIndicator';
 
 const formatRelativeTime = (dateValue) => {
   if (!dateValue) return 'Just now';
@@ -95,6 +98,18 @@ export default function TicketsModerationPage() {
   const chatEndRef = useRef(null);
 
   const selectedTicket = tickets.find((t) => t.id === selectedTicketId) || null;
+
+  // Live "user is typing" bubble; admin keystrokes ping only the ticket owner
+  const { isOtherTyping, notifyTyping, stopTyping, hideTyping } = useTypingIndicator({
+    kind: 'ticket',
+    id: selectedTicket?.id,
+    toUserID: selectedTicket?.requester?.userID || '',
+    toEmail: selectedTicket?.requester?.email || ''
+  });
+  useEffect(() => { hideTyping(); }, [selectedTicket?.messages?.length]);
+  useEffect(() => {
+    if (isOtherTyping) chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [isOtherTyping]);
 
   const fetchTicketsList = async () => {
     try {
@@ -422,7 +437,7 @@ export default function TicketsModerationPage() {
                           {requesterPicture ? (
                             <div className="w-[1.8vw] h-[1.8vw] rounded-full overflow-hidden border border-gray-100 shrink-0"><ProfileAvatarImage picture={requesterPicture} crop={requesterPictureCrop} alt={requesterName} /></div>
                           ) : (
-                            <div className="w-[1.8vw] h-[1.8vw] rounded-full bg-[#201c58] text-white flex items-center justify-center text-[0.62vw] font-bold uppercase shrink-0">
+                            <div className="w-[1.8vw] h-[1.8vw] rounded-full text-white flex items-center justify-center text-[0.62vw] font-bold uppercase shrink-0" style={{ backgroundColor: getAvatarColor(requesterName || ticket.requester?.email, ticket.userAvatarColor) }}>
                               {requesterInitials}
                             </div>
                           )}
@@ -729,7 +744,7 @@ export default function TicketsModerationPage() {
                                 {userPicture ? (
                                   <div className="w-[1.6vw] h-[1.6vw] rounded-full overflow-hidden border border-gray-100 shrink-0"><ProfileAvatarImage picture={userPicture} crop={userPictureCrop} alt={senderName} /></div>
                                 ) : (
-                                  <div className="w-[1.6vw] h-[1.6vw] rounded-full bg-[#201c58] text-white flex items-center justify-center text-[0.62vw] font-bold uppercase shrink-0">
+                                  <div className="w-[1.6vw] h-[1.6vw] rounded-full text-white flex items-center justify-center text-[0.62vw] font-bold uppercase shrink-0" style={{ backgroundColor: getAvatarColor(requesterName || ticket.requester?.email, ticket.userAvatarColor) }}>
                                     {initials}
                                   </div>
                                 )}
@@ -754,6 +769,21 @@ export default function TicketsModerationPage() {
                     );
                   })
                 )}
+                {isOtherTyping && !isClosed && (
+                  <TypingBubble
+                    label={`${requesterName} is typing`}
+                    className="pt-[0.5vw]"
+                    avatar={
+                      selectedTicket?.userPicture ? (
+                        <ProfileAvatarImage picture={selectedTicket.userPicture} crop={selectedTicket.userPictureCrop || null} alt={requesterName} />
+                      ) : (
+                        <div className="w-full h-full text-white flex items-center justify-center text-[0.62vw] font-bold uppercase" style={{ backgroundColor: getAvatarColor(requesterName || selectedTicket?.requester?.email, selectedTicket?.userAvatarColor) }}>
+                          {(requesterName || 'U').trim().slice(0, 2).toUpperCase()}
+                        </div>
+                      )
+                    }
+                  />
+                )}
                 <div ref={chatEndRef} />
               </div>
 
@@ -769,14 +799,18 @@ export default function TicketsModerationPage() {
                     value={replyText}
                     onChange={(e) => {
                       setReplyText(e.target.value);
+                      if (e.target.value.trim()) notifyTyping();
+                      else stopTyping();
                       e.target.style.height = 'auto';
                       e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
                     }}
+                    onBlur={stopTyping}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
                         e.preventDefault();
                         if (replyText.trim() && !isSubmittingReply) {
                           e.currentTarget.style.height = 'auto';
+                          stopTyping();
                           handleSendReply(ticket);
                         }
                       }
@@ -786,7 +820,7 @@ export default function TicketsModerationPage() {
                   />
                   <button
                     type="button"
-                    onClick={() => handleSendReply(ticket)}
+                    onClick={() => { stopTyping(); handleSendReply(ticket); }}
                     disabled={!replyText.trim() || isSubmittingReply}
                     className="p-[0.5vw] rounded-[0.55vw] text-[#ec5137] hover:bg-orange-100/70 transition cursor-pointer disabled:opacity-40 shrink-0"
                     title="Send reply (Enter) • New line (Shift+Enter)"

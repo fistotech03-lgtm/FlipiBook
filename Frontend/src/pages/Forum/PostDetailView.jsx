@@ -7,9 +7,11 @@ import {
 } from 'lucide-react';
 import { formatForumDate } from './utils';
 import { ProfileAvatarImage } from '../../components/Settings/ProfileMedia';
-import { resolveAuthorAvatar } from '../../utils/profile/profileMedia';
+import { resolveAuthorAvatar, isSameUser, getAvatarColor, getUserAvatarColor } from '../../utils/profile/profileMedia';
 import { useToast } from '../../components/CustomToast';
 import CustomScrollbar from '../../components/CustomScrollbar';
+import TypingBubble from '../../components/common/TypingBubble';
+import { useTypingIndicator } from '../../hooks/useTypingIndicator';
 import forumAdminLogo from '../../assets/forum/forum_admin_logo.webp';
 
 const formatDayLabel = (dateValue) => {
@@ -55,6 +57,17 @@ export default function PostDetailView({
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   const chatEndRef = useRef(null);
 
+  // Live "admin is typing" bubble; the author's keystrokes ping the admins
+  const { isOtherTyping, notifyTyping, stopTyping, hideTyping } = useTypingIndicator({
+    kind: 'forum',
+    id: post?.id
+  });
+  const threadLength = (post?.messages?.length || 0) + (post?.comments?.length || 0);
+  useEffect(() => { hideTyping(); }, [threadLength]);
+  useEffect(() => {
+    if (isOtherTyping) chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [isOtherTyping]);
+
   const normalizedUserId = (currentUserId || '').trim().toLowerCase();
   const isSaved = Array.isArray(post?.savedBy)
     ? post.savedBy.some((e) => (e || '').trim().toLowerCase() === normalizedUserId)
@@ -89,7 +102,8 @@ export default function PostDetailView({
 
   const normalizedCallerEmail = String(currentUser?.emailId || currentUser?.email || currentUserId || '').trim().toLowerCase();
   const normalizedAuthorEmail = String(post.author?.email || '').trim().toLowerCase();
-  const isPostAuthor = Boolean(normalizedCallerEmail && normalizedAuthorEmail && normalizedCallerEmail === normalizedAuthorEmail);
+  const isPostAuthor = isSameUser(post.author, currentUser) ||
+    Boolean(!post.author?.userID && normalizedCallerEmail && normalizedAuthorEmail && normalizedCallerEmail === normalizedAuthorEmail);
   const isAdminUser = Boolean(currentUser?.isAdmin || currentUser?.role === 'admin');
   const canReply = (isPostAuthor || isAdminUser) && !post.isLocked;
 
@@ -166,7 +180,7 @@ export default function PostDetailView({
           name: currentUser?.name || currentUser?.email?.split('@')[0] || 'Community Member',
           email: currentUserId,
           initials: currentUser?.name ? currentUser.name.slice(0, 2).toUpperCase() : 'ME',
-          avatarColor: '#0a6674'
+          avatarColor: getUserAvatarColor(currentUser)
         }
       };
 
@@ -238,13 +252,13 @@ export default function PostDetailView({
         ) : (
           threadMessages.map((msg, mIdx) => {
             const isMsgAdmin = msg.senderRole === 'admin' || msg.author?.isAdmin;
-            const isMine = isAdminUser ? isMsgAdmin : !isMsgAdmin;
+            const isMine = isAdminUser ? isMsgAdmin : (!isMsgAdmin && isSameUser(msg.author, currentUser));
             const dayLabel = formatDayLabel(msg.createdAt);
             const prevMsg = mIdx > 0 ? threadMessages[mIdx - 1] : null;
             const prevDayLabel = prevMsg ? formatDayLabel(prevMsg.createdAt) : null;
             const showDayPill = mIdx === 0 || dayLabel !== prevDayLabel;
             const prevIsAdmin = prevMsg ? (prevMsg.senderRole === 'admin' || prevMsg.author?.isAdmin) : null;
-            const prevIsMine = prevMsg ? (isAdminUser ? prevIsAdmin : !prevIsAdmin) : null;
+            const prevIsMine = prevMsg ? (isAdminUser ? prevIsAdmin : (!prevIsAdmin && isSameUser(prevMsg.author, currentUser))) : null;
             const isGroupStart = mIdx === 0 || prevIsMine !== isMine || showDayPill;
             const parsedDate = msg.createdAt ? new Date(msg.createdAt) : null;
             const timeStr =
@@ -253,7 +267,7 @@ export default function PostDetailView({
                 : '';
             const senderDisplayName = isMsgAdmin
               ? (msg.author?.name || 'Flipibook Admin')
-              : (msg.author?.name || currentUser?.name || 'You');
+              : (msg.author?.name || 'User');
             const senderInitials = msg.author?.initials || (senderDisplayName ? senderDisplayName.trim().slice(0, 2).toUpperCase() : 'U');
             const { picture: senderPicture, pictureCrop: senderPictureCrop } = isMsgAdmin
               ? { picture: null, pictureCrop: null }
@@ -281,7 +295,7 @@ export default function PostDetailView({
                           ) : (
                             <div
                               className="w-full h-full flex items-center justify-center text-white text-[0.62vw] font-bold uppercase"
-                              style={{ backgroundColor: msg.author?.avatarColor || '#201c58' }}
+                              style={{ backgroundColor: getAvatarColor(msg.author?.name || msg.author?.email, msg.author?.avatarColor) }}
                             >
                               {senderInitials}
                             </div>
@@ -319,7 +333,7 @@ export default function PostDetailView({
                         ) : (
                           <div
                             className="w-[1.6vw] h-[1.6vw] rounded-full text-white flex items-center justify-center text-[0.62vw] font-bold uppercase flex-shrink-0"
-                            style={{ backgroundColor: msg.author?.avatarColor || '#201c58' }}
+                            style={{ backgroundColor: getAvatarColor(msg.author?.name || msg.author?.email, msg.author?.avatarColor) }}
                           >
                             {senderInitials}
                           </div>
@@ -345,19 +359,28 @@ export default function PostDetailView({
             );
           })
         )}
+        {isOtherTyping && !post.isLocked && (
+          <TypingBubble
+            label="Flipibook Admin is typing"
+            className="pt-[0.5vw]"
+            avatar={<img src={forumAdminLogo} alt="Flipibook Admin" className="w-full h-full object-cover" />}
+          />
+        )}
         <div ref={chatEndRef} />
       </CustomScrollbar>
 
       {/* Bottom Chat Input Bar or Read-Only / Ended Banner */}
       {canReply ? (
         <form
-          onSubmit={handleCommentSubmit}
+          onSubmit={(e) => { stopTyping(); handleCommentSubmit(e); }}
           className="bg-[#fff5f2] border-t border-[#ec5137]/15 px-4 py-2.5 flex items-end gap-3 shrink-0"
         >
           <textarea
             value={commentText}
             onChange={(e) => {
               setCommentText(e.target.value);
+              if (e.target.value.trim()) notifyTyping();
+              else stopTyping();
               e.target.style.height = 'auto';
               e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
             }}
@@ -365,11 +388,13 @@ export default function PostDetailView({
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
                 e.preventDefault();
                 if (commentText.trim() && !isSubmittingComment) {
+                  stopTyping();
                   e.currentTarget.style.height = 'auto';
                   handleCommentSubmit(e);
                 }
               }
             }}
+            onBlur={stopTyping}
             placeholder="Type your message here"
             rows={1}
             className="flex-1 bg-transparent text-xs sm:text-sm leading-snug text-stone-800 placeholder-stone-400 focus:outline-none resize-none py-1.5 max-h-[120px] overflow-y-auto"

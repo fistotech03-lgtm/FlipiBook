@@ -5,6 +5,7 @@ import { Icon, addIcon } from "@iconify/react";
 import axios from "axios";
 import { useAuth } from "../../../context/AuthContext";
 import { useEntitlements } from "../../../store/hooks";
+import { getFeaturePlanAccess } from "../../../utils/featureEntitlements";
 import { useConfirm } from "../../../context/ConfirmationContext";
 import SidebarItem from "./SidebarItem";
 import FlipbookInfoModal from "../../FlipbookInfoModal";
@@ -63,7 +64,9 @@ const Sidebar = ({
   isLoading = false,
 }) => {
   const { user } = useAuth();
-  const { canUse, isLoaded: entitlementsLoaded, planName } = useEntitlements();
+  const entitlements = useEntitlements();
+  const { isLoaded: entitlementsLoaded, planName } = entitlements;
+  const featureAccess = getFeaturePlanAccess(entitlements);
   const navigate = useNavigate();
 
   const promptFeatureUpgrade = (featureLabel, requiredPlan) => {
@@ -469,12 +472,12 @@ const Sidebar = ({
             <SidebarItem
               id="section-leadform"
               icon="fluent:form-multiple-24-regular"
-              label={entitlementsLoaded && !canUse('leadForm') ? "Lead Form (Silver+)" : "Lead Form"}
+              label={entitlementsLoaded && !featureAccess.canUseLeadGeneration ? "Lead Form (Silver+)" : "Lead Form"}
               isActive={activeSubView === "leadform"}
               onClick={() => {
                 if (!entitlementsLoaded) return;
-                if (!canUse('leadForm')) {
-                  promptFeatureUpgrade('Customizable Lead Capture Forms', 'Silver');
+                if (!featureAccess.canUseLeadGeneration) {
+                  promptFeatureUpgrade('Leads from Customers', 'Silver');
                   return;
                 }
                 setActiveSubView("leadform");

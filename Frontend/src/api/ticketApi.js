@@ -24,19 +24,7 @@ const getAuthHeaders = (currentUser) => {
     headers['x-user-email'] = email;
   }
 
-  const role = (currentUser?.role || '').toLowerCase();
-  const isAdmin = Boolean(
-    currentUser?.isAdmin === true || 
-    role === 'admin' || 
-    role === 'staff' ||
-    email.includes('admin') ||
-    email.includes('fisto')
-  );
-
-  if (isAdmin) {
-    headers['x-is-admin'] = 'true';
-  }
-
+  // Identity/admin access is decided server-side from the login session
   return headers;
 };
 
@@ -49,7 +37,6 @@ export const fetchTickets = async (params = {}, currentUser = null) => {
   if (params.category && params.category !== 'all') query.append('category', params.category);
   if (params.search) query.append('search', params.search);
   if (params.email) query.append('email', params.email);
-  if (params.isAdmin) query.append('isAdmin', 'true');
   if (params.page) query.append('page', params.page);
   if (params.limit) query.append('limit', params.limit);
 

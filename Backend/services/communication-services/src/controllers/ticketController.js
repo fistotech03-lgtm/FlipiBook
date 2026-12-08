@@ -29,6 +29,7 @@ const enrichTicketsWithPictures = async (tickets = []) => {
         ...t,
         userPicture: reqAv.picture,
         userPictureCrop: reqAv.pictureCrop,
+        userAvatarColor: reqAv.avatarBgColor || '',
         messages: Array.isArray(t.messages)
           ? t.messages.map((m) => {
               const mEmail = m?.authorEmail || reqEmail;
@@ -49,6 +50,37 @@ const enrichTicketsWithPictures = async (tickets = []) => {
   }
 };
 const { notifyTicketReply } = require('../utils/ticketNotificationHelper');
+const { isAdminRequest, getCaller, ownerFilter, isOwner } = require('../utils/requestIdentity');
+
+const ticketIdQuery = (id) => {
+  const isObjectId = mongoose.Types.ObjectId.isValid(id);
+  return { $or: [{ id }, ...(isObjectId ? [{ _id: id }] : [])], isDeleted: false };
+};
+
+/**
+ * Load a ticket the caller may access: admins (verified admin session) see any ticket,
+ * users only their own (matched by userID; legacy tickets by email).
+ * Sends the error response and returns null when not allowed.
+ */
+const loadAccessibleTicket = async (req, res) => {
+  const ticket = await SupportTicket.findOne(ticketIdQuery(req.params.id));
+  if (!ticket) {
+    res.status(404).json({ success: false, message: 'Ticket not found' });
+    return null;
+  }
+  const isAdmin = isAdminRequest(req);
+  const caller = await getCaller(req);
+  if (!isAdmin && !isOwner(caller, ticket.requester?.userID, ticket.requester?.email)) {
+    res.status(404).json({ success: false, message: 'Ticket not found' });
+    return null;
+  }
+  // Backfill userID on legacy tickets owned by the caller
+  if (!isAdmin && caller.userID && !ticket.requester?.userID) {
+    ticket.requester.userID = caller.userID;
+    await ticket.save().catch(() => {});
+  }
+  return { ticket, isAdmin, caller };
+};
 
 /**
  * Check if the user is an admin
@@ -88,22 +120,13 @@ const getTickets = async (req, res) => {
     } = req.query;
 
     const query = { isDeleted: false };
+    const and = [];
 
-    // Resolve caller identity and administrative privileges
-    const headerEmail = req.headers['x-user-email'];
-    const effectiveEmail = (email || headerEmail || '').toLowerCase().trim();
-    const headerIsAdmin = req.headers['x-is-admin'] === 'true';
-    const queryIsAdmin = isAdmin === 'true';
-
-    let isAdminUser = headerIsAdmin || queryIsAdmin;
-    if (!isAdminUser && effectiveEmail) {
-      isAdminUser = await isUserAdmin(effectiveEmail);
-    }
-
-    // If not admin and email provided, scope tickets to the user
-    if (!isAdminUser && effectiveEmail) {
-      query['requester.email'] = effectiveEmail;
-    }
+    // Identity comes from the verified login; admin only with a verified admin session
+    const isAdminUser = isAdminRequest(req);
+    const caller = isAdminUser ? null : await getCaller(req);
+    const scope = isAdminUser ? {} : ownerFilter(caller, 'requester.userID', 'requester.email');
+    if (!isAdminUser) and.push(scope);
 
     // Status filter: 'open' | 'closed'
     if (status && status !== 'all') {
@@ -118,24 +141,22 @@ const getTickets = async (req, res) => {
     // Search query
     if (search && search.trim()) {
       const q = search.trim();
-      query.$or = [
+      and.push({ $or: [
         { id: { $regex: q, $options: 'i' } },
         { subject: { $regex: q, $options: 'i' } },
         { description: { $regex: q, $options: 'i' } },
         { 'requester.name': { $regex: q, $options: 'i' } },
         { 'requester.email': { $regex: q, $options: 'i' } }
-      ];
+      ] });
     }
+    if (and.length) query.$and = and;
 
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
     const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 8));
     const skip = (pageNum - 1) * limitNum;
 
-    // Build base filter for count scoping
-    const countScope = { isDeleted: false };
-    if (!isAdminUser && effectiveEmail) {
-      countScope['requester.email'] = effectiveEmail;
-    }
+    // Base filter for count scoping
+    const countScope = { isDeleted: false, ...(isAdminUser ? {} : { $and: [scope] }) };
 
     // Fetch tickets and counts in parallel
     const [rawTickets, totalCount, openCount, closedCount] = await Promise.all([
@@ -177,21 +198,9 @@ const getTickets = async (req, res) => {
  */
 const getTicketById = async (req, res) => {
   try {
-    const { id } = req.params;
-    const isObjectId = mongoose.Types.ObjectId.isValid(id);
-    const query = {
-      $or: [
-        { id: id },
-        ...(isObjectId ? [{ _id: id }] : [])
-      ],
-      isDeleted: false
-    };
-
-    const ticket = await SupportTicket.findOne(query);
-
-    if (!ticket) {
-      return res.status(404).json({ success: false, message: 'Ticket not found' });
-    }
+    const access = await loadAccessibleTicket(req, res);
+    if (!access) return;
+    const { ticket } = access;
 
     const ticketObj = typeof ticket.toObject === 'function' ? ticket.toObject() : ticket;
     const [enrichedTicket] = await enrichTicketsWithPictures([ticketObj]);
@@ -229,12 +238,17 @@ const createTicket = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Description is required' });
     }
 
+    // Requester is always the logged-in user (identified by userID), never client-supplied
+    const caller = await getCaller(req);
+    if (!caller.userID && !caller.email) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
+    }
     const effectiveRequester = {
-      name: requester?.name || 'Support User',
-      email: (requester?.email || req.headers['x-user-email'] || 'user@example.com').toLowerCase().trim(),
+      name: caller.name || requester?.name || 'Support User',
+      email: caller.email,
+      userID: caller.userID,
       role: requester?.role || 'User',
-      avatarColor: requester?.avatarColor || '#ec5137',
-      userID: requester?.userID || req.headers['x-user-id'] || ''
+      avatarColor: requester?.avatarColor || '#ec5137'
     };
 
     // 1. Resolve user storage folder (e.g. 'FLIPI0001')
@@ -266,6 +280,7 @@ const createTicket = async (req, res) => {
           sender: 'user',
           authorName: effectiveRequester.name,
           authorEmail: effectiveRequester.email,
+          authorUserID: effectiveRequester.userID,
           content: description.trim(),
           attachments: processedAttachments,
           createdAt: new Date()
@@ -294,20 +309,9 @@ const updateTicketStatus = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Status must be either "open" or "closed"' });
     }
 
-    const isObjectId = mongoose.Types.ObjectId.isValid(id);
-    const query = {
-      $or: [
-        { id: id },
-        ...(isObjectId ? [{ _id: id }] : [])
-      ],
-      isDeleted: false
-    };
-
-    const ticket = await SupportTicket.findOne(query);
-
-    if (!ticket) {
-      return res.status(404).json({ success: false, message: 'Ticket not found' });
-    }
+    const access = await loadAccessibleTicket(req, res);
+    if (!access) return;
+    const { ticket } = access;
 
     ticket.status = status;
     await ticket.save();
@@ -343,20 +347,9 @@ const addTicketMessage = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Message content or attachment is required' });
     }
 
-    const isObjectId = mongoose.Types.ObjectId.isValid(id);
-    const query = {
-      $or: [
-        { id: id },
-        ...(isObjectId ? [{ _id: id }] : [])
-      ],
-      isDeleted: false
-    };
-
-    const ticket = await SupportTicket.findOne(query);
-
-    if (!ticket) {
-      return res.status(404).json({ success: false, message: 'Ticket not found' });
-    }
+    const access = await loadAccessibleTicket(req, res);
+    if (!access) return;
+    const { ticket, isAdmin, caller } = access;
 
     // Resolve user storage folder for ticket requester
     const userFolder = await resolveUserFolder(
@@ -367,14 +360,22 @@ const addTicketMessage = async (req, res) => {
     // Save attachments to Backend/storage/<userFolder>/tickets/
     const processedAttachments = processTicketAttachments(userFolder, attachments, ticket.id);
 
-    const effectiveSender = senderRole || sender || 'user';
-    const effectiveAuthorName = authorName || senderName || (effectiveSender === 'admin' ? 'Support Admin' : ticket.requester?.name);
-    const effectiveAuthorEmail = authorEmail || senderEmail || (effectiveSender === 'admin' ? 'admin@flipibook.com' : ticket.requester?.email);
+    // Only a verified admin session may post as admin; users always post as themselves
+    const requestedSender = String(senderRole || sender || 'user').toLowerCase();
+    const effectiveSender = isAdmin && ['admin', 'agent', 'staff'].includes(requestedSender) ? requestedSender : 'user';
+    const isUserSender = effectiveSender === 'user';
+    const effectiveAuthorName = isUserSender
+      ? (caller.name || ticket.requester?.name)
+      : (authorName || senderName || 'Support Admin');
+    const effectiveAuthorEmail = isUserSender
+      ? (caller.email || ticket.requester?.email)
+      : (authorEmail || senderEmail || 'admin@flipibook.com');
 
     const newMessage = {
       sender: effectiveSender,
       authorName: effectiveAuthorName,
       authorEmail: effectiveAuthorEmail,
+      authorUserID: isUserSender ? (caller.userID || ticket.requester?.userID || '') : '',
       content: messageContent,
       attachments: processedAttachments,
       createdAt: new Date()
@@ -411,20 +412,9 @@ const cancelTicket = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const isObjectId = mongoose.Types.ObjectId.isValid(id);
-    const query = {
-      $or: [
-        { id: id },
-        ...(isObjectId ? [{ _id: id }] : [])
-      ],
-      isDeleted: false
-    };
-
-    const ticket = await SupportTicket.findOne(query);
-
-    if (!ticket) {
-      return res.status(404).json({ success: false, message: 'Ticket not found' });
-    }
+    const access = await loadAccessibleTicket(req, res);
+    if (!access) return;
+    const { ticket } = access;
 
     // 1. Resolve user storage folder and remove all attachment files from disk
     const userFolder = await resolveUserFolder(

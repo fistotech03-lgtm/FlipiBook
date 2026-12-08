@@ -11,6 +11,7 @@ import {
 } from '../../../api/forumApi';
 import { useToast } from '../../../components/CustomToast';
 import { useAuth } from '../../../context/AuthContext';
+import { getUserAvatarColor } from '../../../utils/profile/profileMedia';
 
 export function useForum() {
   const [posts, setPosts] = useState([]);
@@ -181,7 +182,7 @@ export function useForum() {
         author: {
           name: currentUser?.name || 'User',
           email: currentUserId,
-          avatarColor: currentUser?.avatarBgColor || '#ec5137'
+          avatarColor: getUserAvatarColor(currentUser)
         }
       });
       if (created) {
@@ -268,7 +269,7 @@ export function useForum() {
         (typeof commentPayload === 'object' && commentPayload?.author) || {
           name: currentUser?.name || currentUser?.email?.split('@')[0] || 'User',
           email: currentUserId,
-          avatarColor: currentUser?.avatarBgColor || '#ec5137'
+          avatarColor: getUserAvatarColor(currentUser)
         };
 
       const res = await addCommentApi(postId, {

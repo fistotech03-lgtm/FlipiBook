@@ -13,36 +13,9 @@ import { clearSession } from "../../utils/auth/authUtils";
 import { resolveUploadsPath } from "../../utils/assets/assetUtils";
 import { ProfileAvatarImage } from './ProfileMedia';
 import { formatStorageSize } from "../../utils/storage/storageValidation";
+import { getAvatarColor, getUserAvatarColor } from '../../utils/profile/profileMedia';
 
-const defaultColors = [
-  "#4c5add",
-  "#2563eb",
-  "#059669",
-  "#d97706",
-  "#dc2626",
-  "#7c3aed",
-  "#db2777",
-  "#0891b2",
-  "#8a4419",
-  "#597810",
-];
 
-const getAvatarColor = (identifier, customColor) => {
-  if (
-    customColor &&
-    customColor !== "#E8D4C8" &&
-    customColor !== "#ffffff" &&
-    customColor !== "transparent"
-  ) {
-    return customColor;
-  }
-  if (!identifier) return defaultColors[0];
-  let hash = 0;
-  for (let i = 0; i < identifier.length; i++) {
-    hash = identifier.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  return defaultColors[Math.abs(hash) % defaultColors.length];
-};
 
 export default function ProfileModal({
   isOpen,
@@ -309,11 +282,7 @@ export default function ProfileModal({
               backgroundColor:
                 user.picture && user.picture !== "color_only"
                   ? "#ffffff"
-                  : user.avatarBgColor &&
-                      user.avatarBgColor !== "#E8D4C8" &&
-                      user.avatarBgColor !== "#ffffff"
-                    ? user.avatarBgColor
-                    : getAvatarColor(user.name || user.email || "User"),
+                  : getUserAvatarColor(user),
             }}
           >
             {user.picture && user.picture !== "color_only" ? (

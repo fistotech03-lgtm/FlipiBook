@@ -1,4 +1,5 @@
 const { verifyToken } = require('../utils/jwtHelper');
+const { getAdminSession } = require('../utils/requestIdentity');
 
 /**
  * Middleware to authenticate requests via HttpOnly cookie or Bearer token
@@ -21,6 +22,13 @@ const authenticateUser = (req, res, next) => {
 
   if (decoded && (decoded.userId || decoded.id || decoded.emailId)) {
     req.user = decoded;
+    return next();
+  }
+
+  // Admin app requests (verified admin session cookie)
+  const adminSession = getAdminSession(req);
+  if (adminSession) {
+    req.user = { ...adminSession, isAdminSession: true };
     return next();
   }
 

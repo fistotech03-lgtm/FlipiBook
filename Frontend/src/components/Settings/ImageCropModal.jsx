@@ -15,7 +15,8 @@ const ImageCropModal = ({
   cropType = 'avatar', // 'avatar' | 'banner'
   onCropComplete,
   title = 'Crop Image',
-  aspectRatio: customAspectRatio
+  aspectRatio: customAspectRatio,
+  initialCrop = null // { zoom, rotation, x, y } — previously saved crop to resume editing
 }) => {
   const [image, setImage] = useState(null);
   const [isLoadingImage, setIsLoadingImage] = useState(false);
@@ -36,6 +37,19 @@ const ImageCropModal = ({
   // Viewport dimensions for crop box (compact height tailored to fit the 9.5vw profile banner)
   const cropBoxWidth = isAvatar ? 320 : 660;
   const cropBoxHeight = Math.round(cropBoxWidth / aspectRatio);
+
+  // Restore the saved crop (non-destructive: the original image is always what we edit)
+  const initialCropRef = useRef(initialCrop);
+  initialCropRef.current = initialCrop;
+  const applyInitialCrop = () => {
+    const c = initialCropRef.current;
+    setZoom(c && Number(c.zoom) ? Number(c.zoom) : 1);
+    setRotation(c && Number(c.rotation) ? ((Number(c.rotation) % 360) + 360) % 360 : 0);
+    setPosition({
+      x: c ? (Number(c.x) || 0) * cropBoxWidth : 0,
+      y: c ? (Number(c.y) || 0) * cropBoxHeight : 0
+    });
+  };
 
   // Load image when imageSrc changes using multi-strategy loader
   useEffect(() => {
@@ -60,9 +74,7 @@ const ImageCropModal = ({
             if (!isCancelled) {
               setImage(img);
               setIsLoadingImage(false);
-              setZoom(1);
-              setRotation(0);
-              setPosition({ x: 0, y: 0 });
+              applyInitialCrop();
             }
           };
           img.onerror = (err) => {
@@ -96,9 +108,7 @@ const ImageCropModal = ({
               if (!isCancelled) {
                 setImage(img);
                 setIsLoadingImage(false);
-                setZoom(1);
-                setRotation(0);
-                setPosition({ x: 0, y: 0 });
+                applyInitialCrop();
               }
             };
             img.onerror = (err) => {
@@ -113,9 +123,7 @@ const ImageCropModal = ({
             if (!isCancelled) {
               setImage(imgEl);
               setIsLoadingImage(false);
-              setZoom(1);
-              setRotation(0);
-              setPosition({ x: 0, y: 0 });
+              applyInitialCrop();
             }
           };
 
@@ -230,107 +238,18 @@ const ImageCropModal = ({
     setPosition({ x: 0, y: 0 });
   };
 
-  // Generate cropped output on high-res Canvas
-  const handleApplyCrop = async () => {
+  // Non-destructive crop: keep the original image and only return the framing.
+  // x / y are stored as fractions of the crop box so they render at any size.
+  const handleApplyCrop = () => {
     if (!image) return;
-    setIsExporting(true);
-
-    try {
-      // Output canvas dimension
-      const outputWidth = isAvatar ? 800 : 1920;
-      const outputHeight = Math.round(outputWidth / aspectRatio);
-
-      const canvas = document.createElement('canvas');
-      canvas.width = outputWidth;
-      canvas.height = outputHeight;
-      const ctx = canvas.getContext('2d');
-
-      // Clear
-      ctx.clearRect(0, 0, outputWidth, outputHeight);
-
-      // Save context
-      ctx.save();
-
-      // If avatar, clip to circle for output
-      if (isAvatar) {
-        ctx.beginPath();
-        ctx.arc(outputWidth / 2, outputHeight / 2, outputWidth / 2, 0, Math.PI * 2, true);
-        ctx.closePath();
-        ctx.clip();
-      }
-
-      // Move origin to center of output canvas
-      ctx.translate(outputWidth / 2, outputHeight / 2);
-
-      // Apply rotation
-      ctx.rotate((rotation * Math.PI) / 180);
-
-      // Compute scale factor between crop box on screen and high-res output canvas
-      const scaleMultiplier = outputWidth / cropBoxWidth;
-
-      // Position offset scaled
-      const adjustedPosX = position.x * scaleMultiplier;
-      const adjustedPosY = position.y * scaleMultiplier;
-
-      // Fit image base size into crop box
-      const isRotated90or270 = rotation % 180 !== 0;
-      const naturalW = isRotated90or270 ? image.naturalHeight : image.naturalWidth;
-      const naturalH = isRotated90or270 ? image.naturalWidth : image.naturalHeight;
-
-      // Calculate initial base scale to cover the crop box
-      const scaleX = cropBoxWidth / naturalW;
-      const scaleY = cropBoxHeight / naturalH;
-      const baseScale = Math.max(scaleX, scaleY);
-
-      const renderW = image.naturalWidth * baseScale * zoom * scaleMultiplier;
-      const renderH = image.naturalHeight * baseScale * zoom * scaleMultiplier;
-
-      // Draw centered
-      ctx.drawImage(
-        image,
-        -renderW / 2 + (isRotated90or270 ? adjustedPosY : adjustedPosX),
-        -renderH / 2 + (isRotated90or270 ? -adjustedPosX : adjustedPosY),
-        renderW,
-        renderH
-      );
-
-      ctx.restore();
-
-      // Export as Blob & DataURL
-      const mimeType = isAvatar ? 'image/png' : 'image/jpeg';
-      const quality = isAvatar ? 1.0 : 0.92;
-
-      try {
-        canvas.toBlob((blob) => {
-          if (!blob) {
-            setIsExporting(false);
-            return;
-          }
-
-          const fileName = `${cropType}_cropped_${Date.now()}.${isAvatar ? 'png' : 'jpg'}`;
-          const croppedFile = new File([blob], fileName, { type: mimeType });
-          let croppedDataUrl = '';
-          try {
-            croppedDataUrl = canvas.toDataURL(mimeType, quality);
-          } catch (e) {
-            croppedDataUrl = URL.createObjectURL(blob);
-          }
-
-          onCropComplete?.(croppedFile, croppedDataUrl);
-          setIsExporting(false);
-          onClose?.();
-        }, mimeType, quality);
-      } catch (taintErr) {
-        console.warn('Canvas export failed due to taint, using fallback:', taintErr);
-        setIsExporting(false);
-        // Fallback: don't crash or freeze; pass original image to complete crop gracefully
-        onCropComplete?.(imageSrc instanceof File ? imageSrc : null, typeof imageSrc === 'string' ? imageSrc : image.src);
-        onClose?.();
-      }
-    } catch (err) {
-      console.error('Error generating cropped image:', err);
-      setIsExporting(false);
-    }
+    const crop = {
+      zoom: Math.round(zoom * 1000) / 1000,
+      rotation,
+      x: Math.round((position.x / cropBoxWidth) * 10000) / 10000,
+      y: Math.round((position.y / cropBoxHeight) * 10000) / 10000
+    };
+    onCropComplete?.(crop);
+    onClose?.();
   };
 
   if (!isOpen) return null;

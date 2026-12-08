@@ -11,7 +11,10 @@ export const getRegisteredHdris = () => {
 
 export const fetchHdris = async () => {
   try {
-    const res = await fetch(`${BACKEND_URL}/api/presets/hdri`);
+    const res = await fetch(`${BACKEND_URL}/api/presets/hdri?_t=${Date.now()}`, {
+      credentials: 'include',
+      cache: 'no-store'
+    });
     if (res.ok) {
       const data = await res.json();
       if (data && Array.isArray(data.hdris)) {

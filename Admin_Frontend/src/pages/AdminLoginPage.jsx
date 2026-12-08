@@ -1,5 +1,21 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  User,
+  Lock,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  Loader2,
+  Users,
+  LifeBuoy,
+  MessageSquare,
+  Layers,
+  Box,
+  ShieldCheck,
+  Activity,
+  FileCheck2
+} from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
 
 export default function AdminLoginPage() {
@@ -46,214 +62,183 @@ export default function AdminLoginPage() {
     }
   };
 
-  return (
-    <div className="min-h-screen w-screen bg-gradient-to-br from-slate-50 via-orange-50/40 to-stone-100 flex items-center justify-center p-4 relative overflow-hidden font-sans text-neutral-800">
-      {/* Decorative ambient gradient orbs */}
-      <div className="absolute -top-32 -right-32 w-96 h-96 bg-gradient-to-br from-[#EC5137]/15 to-orange-200/20 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-32 -left-32 w-96 h-96 bg-gradient-to-tr from-[#EC5137]/10 to-amber-100/30 rounded-full blur-3xl pointer-events-none" />
+  const modules = [
+    { icon: Users, label: 'Users' },
+    { icon: LifeBuoy, label: 'Tickets' },
+    { icon: MessageSquare, label: 'Forum' },
+    { icon: Layers, label: 'Templates' },
+    { icon: Box, label: '3D Studio' },
+    { icon: ShieldCheck, label: 'Role Access' },
+    { icon: Activity, label: 'Health' },
+    { icon: FileCheck2, label: 'Moderation' }
+  ];
 
-      {/* Main Login Card */}
-      <div className="w-full max-w-[400px] bg-white/95 backdrop-blur-md rounded-2xl shadow-xl shadow-slate-200/70 border border-slate-200/80 p-8 sm:p-9 relative z-10 animate-in fade-in zoom-in-95 duration-200">
-        {/* Brand / Logo Section */}
-        <div className="flex flex-col items-center text-center mb-8">
-          <div className="w-12 h-12 rounded-xl bg-[#EC5137]/10 border border-[#EC5137]/20 flex items-center justify-center text-[#EC5137] mb-3.5 shadow-sm">
-            <svg
-              className="w-6 h-6"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+  return (
+    <div className="min-h-screen w-screen bg-white flex flex-col lg:flex-row-reverse font-sans text-slate-900 antialiased">
+      {/* Left Form Column (50%) */}
+      <div className="w-full lg:w-1/2 flex flex-col justify-between p-8 sm:p-12 lg:p-16 bg-white">
+        {/* Top-Left Brand Lockup */}
+        <div className="flex items-center gap-2.5 select-none">
+          <img src="/Logo/flipibook.svg" alt="FlipiBook" className="w-8 h-8 rounded-lg" />
+          <span className="text-lg font-bold tracking-tight text-slate-900">
+            FlipiBook
+          </span>
+        </div>
+
+        {/* Centered Form */}
+        <div className="w-full max-w-[380px] mx-auto my-auto py-10">
+          <h1 className="text-[28px] font-bold text-slate-900 tracking-tight leading-tight">
+            Welcome Back!
+          </h1>
+          <p className="text-sm text-slate-500 mt-2 leading-relaxed">
+            Sign in to access your dashboard and manage FlipiBook platform operations.
+          </p>
+
+          {/* Error Alert */}
+          {errorMsg && (
+            <div className="mt-5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+              <span className="leading-relaxed font-medium">{errorMsg}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="mt-7 space-y-4">
+            {/* User ID / Email */}
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                User ID or Email
+              </label>
+              <div className="relative flex items-center">
+                <User className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+                <input
+                  type="text"
+                  value={userId}
+                  onChange={(e) => setUserId(e.target.value)}
+                  placeholder="Enter your User ID or email"
+                  autoComplete="username"
+                  disabled={isLoading}
+                  className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#151c28] focus:ring-2 focus:ring-[#151c28]/10 transition disabled:opacity-60"
+                />
+              </div>
+            </div>
+
+            {/* Password */}
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                Password
+              </label>
+              <div className="relative flex items-center">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  autoComplete="current-password"
+                  disabled={isLoading}
+                  className="w-full pl-10 pr-10 py-2.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#151c28] focus:ring-2 focus:ring-[#151c28]/10 transition disabled:opacity-60"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  tabIndex={-1}
+                  className="absolute right-3.5 text-slate-400 hover:text-slate-600 transition focus:outline-none cursor-pointer"
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            {/* Sign In Button */}
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full mt-2 py-2.5 px-4 rounded-lg bg-[#151c28] hover:bg-[#1e2738] active:bg-[#0f141d] text-white font-medium text-sm shadow-xs transition duration-150 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              <path d="M9 12l2 2 4-4" />
-            </svg>
-          </div>
-          <h1 className="text-xl font-bold text-neutral-900 tracking-tight">Admin Portal</h1>
-          <p className="text-xs text-neutral-500 mt-1 font-normal">
-            Sign in to access the FlipiBook Super Admin console
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Signing In...</span>
+                </>
+              ) : (
+                <span>Sign In</span>
+              )}
+            </button>
+          </form>
+
+          <p className="text-center text-xs text-slate-400 mt-6">
+            Protected area. Authorized FlipiBook admin personnel only.
           </p>
         </div>
 
-        {/* Error Alert Box */}
-        {errorMsg && (
-          <div className="mb-6 p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs flex items-start gap-2.5">
-            <svg
-              className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" y1="8" x2="12" y2="12" />
-              <line x1="12" y1="16" x2="12.01" y2="16" />
-            </svg>
-            <span className="leading-relaxed font-medium">{errorMsg}</span>
-          </div>
-        )}
+        {/* Bottom Spacer */}
+        <div className="text-xs text-slate-400">
+          © {new Date().getFullYear()} FlipiBook Admin Console
+        </div>
+      </div>
 
-        {/* Login Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* User ID / Email Input */}
-          <div>
-            <label className="block text-xs font-semibold text-neutral-700 mb-1.5 uppercase tracking-wider">
-              User ID
-            </label>
-            <div className="relative flex items-center">
-              <span className="absolute left-3.5 text-neutral-400 pointer-events-none">
-                <svg
-                  className="w-4 h-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                  <circle cx="12" cy="7" r="4" />
-                </svg>
-              </span>
-              <input
-                type="text"
-                value={userId}
-                onChange={(e) => setUserId(e.target.value)}
-                placeholder="User Id"
-                autoComplete="username"
-                disabled={isLoading}
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-neutral-900 placeholder-neutral-400 focus:outline-none focus:bg-white focus:border-[#EC5137] focus:ring-2 focus:ring-[#EC5137]/15 transition disabled:opacity-60"
-              />
-            </div>
+      {/* Right Dark Showcase Column (50%) */}
+      <div
+        className="hidden lg:flex lg:w-1/2 bg-[#151c28] text-white relative overflow-hidden flex-col justify-between p-14 xl:p-20 select-none"
+        style={{
+          backgroundImage:
+            'radial-gradient(circle at 12% 16%, rgba(240, 83, 56, 0.16) 0%, rgba(44, 55, 73, 0.35) 35%, rgba(21, 28, 40, 0) 70%)'
+        }}
+      >
+        <div />
+
+        {/* Center Editorial Headline & Quote */}
+        <div className="relative z-10 max-w-lg space-y-6 my-auto">
+          <h2 className="text-4xl xl:text-[42px] font-semibold tracking-tight text-white leading-[1.16]">
+            Streamline Publishing with Smarter Moderation
+          </h2>
+
+          <div className="relative pl-5 pt-1">
+            <span className="absolute left-0 top-0 text-3xl font-serif text-white/75 leading-none select-none">
+              “
+            </span>
+            <p className="text-[15px] text-slate-200/90 leading-relaxed">
+              FlipiBook Admin brings user management, live support tickets, community discussions, and 3D template curation together in one reliable workspace.
+            </p>
           </div>
 
-          {/* Password Input */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-semibold text-neutral-700 uppercase tracking-wider">
-                Password
-              </label>
-            </div>
-            <div className="relative flex items-center">
-              <span className="absolute left-3.5 text-neutral-400 pointer-events-none">
-                <svg
-                  className="w-4 h-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                </svg>
-              </span>
-              <input
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••••••"
-                autoComplete="current-password"
-                disabled={isLoading}
-                className="w-full pl-10 pr-11 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-neutral-900 placeholder-neutral-400 focus:outline-none focus:bg-white focus:border-[#EC5137] focus:ring-2 focus:ring-[#EC5137]/15 transition disabled:opacity-60"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                tabIndex={-1}
-                className="absolute right-3.5 text-neutral-400 hover:text-neutral-600 transition focus:outline-none cursor-pointer"
-                title={showPassword ? 'Hide password' : 'Show password'}
-              >
-                {showPassword ? (
-                  <svg
-                    className="w-4 h-4"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                    <line x1="1" y1="1" x2="23" y2="23" />
-                  </svg>
-                ) : (
-                  <svg
-                    className="w-4 h-4"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                )}
-              </button>
+          <div className="flex items-center gap-3.5 pt-1">
+            <img
+              src="/Logo/flipibook.svg"
+              alt="FlipiBook Team"
+              className="w-10 h-10 rounded-full object-cover ring-2 ring-white/15"
+            />
+            <div>
+              <p className="text-sm font-semibold text-white leading-snug">
+                FlipiBook Operations
+              </p>
+              <p className="text-xs text-slate-400">
+                Super Admin &amp; Support Console
+              </p>
             </div>
           </div>
+        </div>
 
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full mt-3 py-2.5 px-4 rounded-xl bg-[#EC5137] hover:bg-[#d9442b] active:bg-[#c63a23] text-white font-medium text-sm shadow-md shadow-[#EC5137]/25 hover:shadow-lg hover:shadow-[#EC5137]/30 transition duration-150 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            {isLoading ? (
-              <>
-                <svg
-                  className="animate-spin w-4 h-4 text-white"
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                >
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                  />
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                  />
-                </svg>
-                <span>Signing In...</span>
-              </>
-            ) : (
-              <>
-                <span>Sign In to Admin</span>
-                <svg
-                  className="w-4 h-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                  <polyline points="12 5 19 12 12 19" />
-                </svg>
-              </>
-            )}
-          </button>
-        </form>
-
-        {/* Bottom Hint */}
-        <div className="mt-7 pt-5 border-t border-slate-100 text-center">
-          <p className="text-[11px] text-neutral-400">
-            Protected area. Authorized admin personnel only.
+        {/* Bottom Module Grid */}
+        <div className="relative z-10 max-w-lg pt-8 border-t border-white/10">
+          <p className="text-[11px] font-semibold tracking-widest text-slate-400 uppercase mb-4">
+            Core Console Modules
           </p>
+          <div className="grid grid-cols-4 gap-y-3.5 gap-x-4">
+            {modules.map((mod) => {
+              const IconComp = mod.icon;
+              return (
+                <div
+                  key={mod.label}
+                  className="flex items-center gap-2 text-slate-300/90 text-xs font-medium"
+                >
+                  <IconComp className="w-4 h-4 text-slate-300 shrink-0" />
+                  <span className="truncate">{mod.label}</span>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>

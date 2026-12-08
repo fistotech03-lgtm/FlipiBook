@@ -6,13 +6,13 @@ import { Monitor, Laptop, Home } from 'lucide-react';
 const ExportModal = React.lazy(() => import('../components/ExportModal'));
 const PublishModal = React.lazy(() => import('../components/PublishModal'));
 import axios from 'axios';
-import { getFromDB, saveToDB } from '../utils/storage/dbUtils';
+import { getFromDB, saveToDB, savePageEditorState } from '../utils/storage/dbUtils';
 import { useAuth, useActiveBook, useUIModals, useEntitlements } from '../store/hooks';
 import { queryClient } from '../queryClient';
 
 const STATE_KEY = 'threed_editor_state';
 
-const EditorLayout = () => {
+const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) => {
   // Block Mobile and Tablet Devices from Application
   const isMobileOrTablet = typeof window !== 'undefined' && (
     window.innerWidth < 1024 ||
@@ -183,6 +183,31 @@ const EditorLayout = () => {
   };
 
   const handleSave = async (isManual = true) => {
+    if (designerMode) {
+      try {
+        setIsSaving(true);
+        window.__flushPendingPageSaves?.({ sync: false });
+        const pathParts = window.location.pathname.split('/');
+        const activeVId = currentBook?.v_id || pathParts[pathParts.length - 1];
+        const pagesToSave = exportContext?.pages || [];
+        if (activeVId && pagesToSave.length > 0) {
+          await savePageEditorState({
+            v_id: activeVId,
+            pages: pagesToSave,
+            activePageIndex: exportContext?.activePageIndex || 0,
+            pageName: currentBook?.flipbookName || 'Untitled Template',
+            timestamp: Date.now(),
+          });
+        }
+        setHasUnsavedChanges(false);
+        handleSaveSuccess({ timestamp: Date.now() });
+        designerMode.onSaveTemplate?.({ pagesCount: pagesToSave.length });
+      } finally {
+        setIsSaving(false);
+      }
+      return;
+    }
+
     triggerSave();
     if (saveHandlerRef.current) {
       return await saveHandlerRef.current(isManual);
@@ -198,7 +223,13 @@ const EditorLayout = () => {
 
   const [isUnpublishing, setIsUnpublishing] = useState(false);
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
+    if (designerMode) {
+      await handleSave(true);
+      designerMode.onSubmitForReview?.({ pagesCount: exportContext?.pages?.length });
+      return;
+    }
+
     const isBookPublished = Boolean(
       currentBook?.isPublished || 
       currentBook?.published || 
@@ -289,6 +320,11 @@ const EditorLayout = () => {
   const confirmDelete = async () => {
     setIsDeleting(true);
     try {
+      if (designerMode) {
+        designerMode.onDeleteTemplate?.();
+        return;
+      }
+
       const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
       const emailId = user?.emailId || user?.email || currentBook?.userEmail;
 
@@ -468,6 +504,8 @@ const EditorLayout = () => {
         isSaving={isSaving}
         activeDevice={activeDevice}
         setActiveDevice={setActiveDevice}
+        customRightActions={customRightActions}
+        designerMode={designerMode}
       />
       <div className="flex-1 overflow-hidden">
         <Outlet context={contextValue} />

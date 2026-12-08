@@ -310,7 +310,7 @@ router.get('/creator', async (req, res) => {
     } else {
       if (!profile.name && user?.name) profile.name = user.name;
       if (!profile.displayName && (profile.name || user?.name)) profile.displayName = profile.name || user.name;
-      if ((!profile.picture || profile.picture === 'null' || profile.picture === 'color_only') && user?.picture) profile.picture = user.picture;
+      if ((!profile.picture || profile.picture === 'null' || profile.picture === 'color_only') && user?.picture) { profile.picture = user.picture; profile.pictureCrop = null; }
       if (!profile.avatarBgColor && user?.avatarBgColor) profile.avatarBgColor = user.avatarBgColor;
     }
 

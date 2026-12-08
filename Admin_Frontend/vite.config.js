@@ -12,6 +12,21 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss()],
+    optimizeDeps: {
+      include: ['gifuct-js'],
+    },
+    worker: {
+      format: 'es',
+    },
+    resolve: {
+      dedupe: [
+        'react',
+        'react-dom',
+        'react-redux',
+        'react-router-dom',
+        '@reduxjs/toolkit',
+      ],
+    },
     server: {
       port: 5174,
       host: '0.0.0.0',
@@ -25,6 +40,22 @@ export default defineConfig(({ mode }) => {
         '/storage': {
           target: backendTarget,
           changeOrigin: true,
+          secure: false,
+        },
+        '/hdri': {
+          target: backendTarget,
+          changeOrigin: true,
+          secure: false,
+        },
+        '/textures': {
+          target: backendTarget,
+          changeOrigin: true,
+          secure: false,
+        },
+        '/socket.io': {
+          target: backendTarget,
+          changeOrigin: true,
+          ws: true,
           secure: false,
         },
       },

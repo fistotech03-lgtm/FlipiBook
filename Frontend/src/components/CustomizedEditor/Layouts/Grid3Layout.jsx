@@ -140,8 +140,15 @@ const Grid3Layout = ({
     logoSettings,
     currentPage,
     pagesCount,
-    currentZoom,
+    currentZoom = 1,
     setCurrentZoom,
+    handleZoomIn,
+    handleZoomOut,
+    resetZoom,
+    maxZoom = 2,
+    twoClickToZoom = true,
+    zoomPan = { x: 0, y: 0 },
+    setZoomPan,
     onPageClick,
     bookmarks,
     onDeleteBookmark,
@@ -193,7 +200,7 @@ const Grid3Layout = ({
     const aspectRatio = initialHeight / initialWidth;
 
     // --- Fullscreen toolbar hide/show (mirrors Grid1Layout) ---
-    const isCanvasHovered = false; const setIsCanvasHovered = () => {};
+    const isCanvasHovered = false; const setIsCanvasHovered = () => { };
     const savedZoomRef = useRef(null);
     const zoomTimerRef = useRef(null);
     const dimWidthRef = useRef(dimWidth);
@@ -346,21 +353,25 @@ const Grid3Layout = ({
     }, [spreads, showThumbnails]);
 
 
+    const effectiveMaxZoom = Math.min(2, Math.max(1, Number(maxZoom ?? settings?.viewing?.zoomSettings?.maximumZoom ?? settings?.toolbar?.maximumZoom ?? 2) || 2));
+
     const zoomIn = () => {
-        setDimWidth(prev => {
-            const nextWidth = Math.min(prev + (initialWidth * 0.01), initialWidth * 1.3);
-            setDimHeight(nextWidth * aspectRatio);
-            return nextWidth;
-        });
+        if (handleZoomIn) handleZoomIn();
+        else setCurrentZoom?.(prev => Math.min(Math.round(((prev || 1) + 0.1) * 100) / 100, effectiveMaxZoom));
     };
 
     const zoomOut = () => {
-        setDimWidth(prev => {
-            const nextWidth = Math.max(prev - (initialWidth * 0.01), initialWidth * 0.5);
-            setDimHeight(nextWidth * aspectRatio);
-            return nextWidth;
-        });
+        if (handleZoomOut) handleZoomOut();
+        else setCurrentZoom?.(prev => Math.max(Math.round(((prev || 1) - 0.1) * 100) / 100, 0.5));
     };
+
+    const handleResetZoom = React.useCallback(() => {
+        if (resetZoom) resetZoom();
+        else {
+            setCurrentZoom?.(1);
+            setZoomPan?.({ x: 0, y: 0 });
+        }
+    }, [resetZoom, setCurrentZoom, setZoomPan]);
 
     const localOffset = useMemo(() => {
         if (offset === 0) return 0; // Use offset prop to respect single page mode
@@ -375,25 +386,13 @@ const Grid3Layout = ({
         return 0;
     }, [currentPage, pages.length, dimWidth, offset]);
 
-    const originalBuildPageDoc = children && children.props && children.props.buildPageDoc;
-    const localBuildPageDoc = React.useCallback((html, pageNum) => {
-        const content = originalBuildPageDoc ? originalBuildPageDoc(html, pageNum) : html;
-        const zoomFactor = dimWidth / initialWidth;
-        // Inject zoom into the body style to ensure fixed-pixel templates scale with the container resolution
-        if (typeof content === 'string' && content.includes('<body')) {
-            return content.replace('<body', `<body style="zoom: ${zoomFactor};"`);
-        }
-        return content;
-    }, [dimWidth, initialWidth, originalBuildPageDoc]);
-
     const modifiedChildren = useMemo(() => {
         if (!children) return null;
         return React.cloneElement(children, {
             WIDTH: dimWidth,
             HEIGHT: dimHeight,
-            buildPageDoc: localBuildPageDoc
         });
-    }, [children, dimWidth, dimHeight, localBuildPageDoc]);
+    }, [children, dimWidth, dimHeight]);
 
     // Keyboard and Mouse Wheel Actions
     useEffect(() => {
@@ -425,10 +424,12 @@ const Grid3Layout = ({
                     break;
                 case 'ArrowUp':
                 case '+':
+                    if (e.ctrlKey || e.metaKey) return;
                     zoomIn();
                     break;
                 case 'ArrowDown':
                 case '-':
+                    if (e.ctrlKey || e.metaKey) return;
                     zoomOut();
                     break;
                 default:
@@ -444,13 +445,13 @@ const Grid3Layout = ({
                 else zoomOut();
             } else if (settings?.navigation?.mouseWheel) {
                 // Allow wheel events in the whole canvas container to make scrolling on single pages work
-if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto') || e.target.closest('.thumbnail-bar-container') || e.target.closest('input')) {
+                if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto') || e.target.closest('.thumbnail-bar-container') || e.target.closest('input')) {
                     return;
                 }
-                
+
                 const now = Date.now();
                 if (now - lastWheelTime < 400 || bookRef.current?.pageFlip()?.isAnimating?.()) return;
-                
+
                 if (e.deltaY > 0) {
                     bookRef.current?.pageFlip()?.flipNext();
                     lastWheelTime = now;
@@ -462,7 +463,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
         };
 
         window.addEventListener('keydown', handleKeyDown);
-        
+
         const container = containerRef.current;
         if (container) {
             container.addEventListener('wheel', handleWheel, { passive: false });
@@ -800,7 +801,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
 
                 <div
                     ref={containerRef}
-                    className="flex-1 min-h-0 w-full relative flex flex-col items-center justify-center overflow-hidden bg-transparent"
+                    className={`flex-1 min-h-0 w-full relative flex flex-col items-center justify-center overflow-hidden bg-transparent ${isFullscreen ? '' : 'my-[0.8vh]'}`}
                     onClick={() => {
                         setShowBookmarkMenu(false);
                         setShowNotesMenu(false);
@@ -818,7 +819,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                 >
 
 
-                    <div className="flex-1 w-full flex items-center justify-center relative min-h-0">
+                    <div className="flex-1 w-full flex items-center justify-center relative min-h-0 overflow-hidden">
 
                         {/* Side Navigation Arrows */}
                         <style>{`
@@ -862,7 +863,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                                 opacity: hasPrev ? 'var(--toolbar-icon-opacity, 1)' : 0,
                                                 pointerEvents: hasPrev ? 'auto' : 'none',
                                                 translate: `calc(${arrowShift}px - var(--fbe-arrow-nudge, 0px)) -50%`,
-                                        transition: 'translate var(--fbe-nudge-dur, 0.85s) cubic-bezier(0.45, 0, 0.2, 1), opacity 0.35s ease, transform 0.2s ease'
+                                                transition: 'translate var(--fbe-nudge-dur, 0.85s) cubic-bezier(0.45, 0, 0.2, 1), opacity 0.35s ease, transform 0.2s ease'
                                             }}
                                             onClick={() => {
                                                 if (!hasPrev) return;
@@ -882,7 +883,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                                 opacity: hasNext ? 'var(--toolbar-icon-opacity, 1)' : 0,
                                                 pointerEvents: hasNext ? 'auto' : 'none',
                                                 translate: `calc(var(--fbe-arrow-nudge, 0px) - ${arrowShift}px) -50%`,
-                                        transition: 'translate var(--fbe-nudge-dur, 0.85s) cubic-bezier(0.45, 0, 0.2, 1), opacity 0.35s ease, transform 0.2s ease'
+                                                transition: 'translate var(--fbe-nudge-dur, 0.85s) cubic-bezier(0.45, 0, 0.2, 1), opacity 0.35s ease, transform 0.2s ease'
                                             }}
                                             onClick={() => {
                                                 if (!hasNext) return;
@@ -964,12 +965,12 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                             e.target.style.borderColor = getLayoutColorAlpha('search-text-v1', '87, 92, 156', 0.4);
                                         }}
                                         onMouseOver={(e) => {
-                                            if(document.activeElement !== e.target) {
+                                            if (document.activeElement !== e.target) {
                                                 e.target.style.backgroundColor = getLayoutColorAlpha('search-text-v1', '87, 92, 156', 0.15);
                                             }
                                         }}
                                         onMouseOut={(e) => {
-                                            if(document.activeElement !== e.target) {
+                                            if (document.activeElement !== e.target) {
                                                 e.target.style.backgroundColor = getLayoutColorAlpha('search-text-v1', '87, 92, 156', 0.1);
                                             }
                                         }}
@@ -1018,206 +1019,208 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
 
                         {/* Right: Zoom Pill with Reset Button */}
                         <div className="flex items-center" style={{ visibility: (settings?.viewing?.zoom ?? true) ? 'visible' : 'hidden' }}>
-                                <div className={`flex items-center ${!isBigBars ? 'px-[0.35vw] py-[0.15vw] pl-[0.45vw] rounded-[0.45vw]' : 'px-[0.3vw] py-[0.2vw] pl-[0.5vw] rounded-[0.4vw]'} border shadow-sm ${(settings?.viewing?.zoom ?? true) ? 'transition-all duration-300' : ''} ${!isBigBars ? 'gap-[0.2vw]' : (isSidebarOpen ? 'gap-[0.4vw]' : isTablet ? 'gap-[0.4vw]' : 'gap-[0.6vw]')}`}
+                            <div className={`flex items-center ${!isBigBars ? 'px-[0.35vw] py-[0.15vw] pl-[0.45vw] rounded-[0.45vw]' : 'px-[0.3vw] py-[0.2vw] pl-[0.5vw] rounded-[0.4vw]'} border shadow-sm ${(settings?.viewing?.zoom ?? true) ? 'transition-all duration-300' : ''} ${!isBigBars ? 'gap-[0.2vw]' : (isSidebarOpen ? 'gap-[0.4vw]' : isTablet ? 'gap-[0.4vw]' : 'gap-[0.6vw]')}`}
+                                style={{
+                                    backgroundColor: getLayoutColorRgba('search-bg-v2', '255, 255, 255', '1'),
+                                    borderColor: getLayoutColorRgba('search-bg-v2', '255, 255, 255', '1')
+                                }}
+                            >
+                                <div className={`flex items-center ${(settings?.viewing?.zoom ?? true) ? 'transition-all duration-300' : ''} ${!isBigBars ? 'gap-[0.2vw]' : (isSidebarOpen ? 'gap-[0.4vw]' : isTablet ? 'gap-[0.5vw]' : 'gap-[0.8vw]')}`}>
+                                    {renderToolbarBtn(
+                                        <Icon icon="lucide:zoom-out" className={`${isMobileLandscape ? 'w-[0.9vw] h-[0.9vw]' : isTablet ? 'w-[0.7vw] h-[0.7vw]' : 'w-[1.1vw] h-[1.1vw]'}`} />,
+                                        'Zoom Out',
+                                        () => zoomOut(),
+                                        { color: getLayoutColor('search-text-v1', '#555555'), opacity: 'var(--search-text-v1-opacity, 1)' },
+                                        '',
+                                        false,
+                                        true,
+                                        'top'
+                                    )}
+                                    <span className={`font-bold ${!isBigBars ? (isTablet ? 'text-[0.55vw]' : 'text-[0.75vw]') : (isTablet ? 'text-[0.65vw]' : 'text-[0.7vw]')} tracking-tight tabular-nums select-none min-w-[2.0vw]`}
+                                        style={{ color: getLayoutColor('search-text-v1', '#555555'), opacity: 'var(--search-text-v1-opacity, 1)' }}
+                                    >
+                                        {Math.round((currentZoom || 1) * 100)}%
+                                    </span>
+                                    {renderToolbarBtn(
+                                        <Icon icon="lucide:zoom-in" className={`${isMobileLandscape ? 'w-[0.9vw] h-[0.9vw]' : isTablet ? 'w-[0.7vw] h-[0.7vw]' : 'w-[1.1vw] h-[1.1vw]'}`} />,
+                                        'Zoom In',
+                                        () => zoomIn(),
+                                        { color: getLayoutColor('search-text-v1', '#555555'), opacity: 'var(--search-text-v1-opacity, 1)' },
+                                        '',
+                                        false,
+                                        true,
+                                        'top'
+                                    )}
+                                </div>
+                                <button
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (resetZoom) resetZoom();
+                                        else setCurrentZoom?.(1);
+                                    }}
+                                    className={`${!isBigBars ? (isMobileLandscape ? 'text-[0.65vw] px-[0.4vw] py-[0.1vw]' : isTablet ? 'text-[0.45vw] px-[0.3vw] py-[0.1vw]' : 'text-[0.65vw] px-[0.5vw] py-[0.2vw]') : (isMobileLandscape ? 'text-[0.85vw] px-[0.8vw] py-[0.2vw]' : isTablet ? 'text-[0.55vw] px-[0.5vw] py-[0.2vw]' : 'text-[0.65vw] px-[0.5vw] py-[0.2vw]')} font-bold rounded-[0.25vw] transition-all shadow-sm active:scale-95`}
                                     style={{
-                                        backgroundColor: getLayoutColorRgba('search-bg-v2', '255, 255, 255', '1'),
-                                        borderColor: getLayoutColorRgba('search-bg-v2', '255, 255, 255', '1')
+                                        backgroundColor: getLayoutColorRgba('toolbar-bg', '87, 92, 156', '1'),
+                                        color: getLayoutColor('toolbar-icon', '#FFFFFF'),
+                                        opacity: 'var(--toolbar-icon-opacity, 1)'
                                     }}
                                 >
-                                    <div className={`flex items-center ${(settings?.viewing?.zoom ?? true) ? 'transition-all duration-300' : ''} ${!isBigBars ? 'gap-[0.2vw]' : (isSidebarOpen ? 'gap-[0.4vw]' : isTablet ? 'gap-[0.5vw]' : 'gap-[0.8vw]')}`}>
-                                        {renderToolbarBtn(
-                                            <Icon icon="lucide:zoom-out" className={`${isMobileLandscape ? 'w-[0.9vw] h-[0.9vw]' : isTablet ? 'w-[0.7vw] h-[0.7vw]' : 'w-[1.1vw] h-[1.1vw]'}`} />,
-                                            'Zoom Out',
-                                            () => zoomOut(),
-                                            { color: getLayoutColor('search-text-v1', '#555555'), opacity: 'var(--search-text-v1-opacity, 1)' },
-                                            '',
-                                            false,
-                                            true,
-                                            'top'
-                                        )}
-                                        <span className={`font-bold ${!isBigBars ? (isTablet ? 'text-[0.55vw]' : 'text-[0.75vw]') : (isTablet ? 'text-[0.65vw]' : 'text-[0.7vw]')} tracking-tight tabular-nums select-none min-w-[2.0vw]`}
-                                            style={{ color: getLayoutColor('search-text-v1', '#555555'), opacity: 'var(--search-text-v1-opacity, 1)' }}
-                                        >
-                                            {Math.round((dimWidth / initialWidth) * 100)}%
-                                        </span>
-                                        {renderToolbarBtn(
-                                            <Icon icon="lucide:zoom-in" className={`${isMobileLandscape ? 'w-[0.9vw] h-[0.9vw]' : isTablet ? 'w-[0.7vw] h-[0.7vw]' : 'w-[1.1vw] h-[1.1vw]'}`} />,
-                                            'Zoom In',
-                                            () => zoomIn(),
-                                            { color: getLayoutColor('search-text-v1', '#555555'), opacity: 'var(--search-text-v1-opacity, 1)' },
-                                            '',
-                                            false,
-                                            true,
-                                            'top'
-                                        )}
-                                    </div>
-                                    <button
-                                        onClick={() => {
-                                            setDimWidth(isMobileLandscape ? initialWidth * 0.95 : isTablet ? initialWidth * 0.7 : initialWidth);
-                                            setDimHeight(isMobileLandscape ? initialHeight * 0.9 : isTablet ? initialHeight * 0.7 : initialHeight);
-                                        }}
-                                        className={`${!isBigBars ? (isMobileLandscape ? 'text-[0.65vw] px-[0.4vw] py-[0.1vw]' : isTablet ? 'text-[0.45vw] px-[0.3vw] py-[0.1vw]' : 'text-[0.65vw] px-[0.5vw] py-[0.2vw]') : (isMobileLandscape ? 'text-[0.85vw] px-[0.8vw] py-[0.2vw]' : isTablet ? 'text-[0.55vw] px-[0.5vw] py-[0.2vw]' : 'text-[0.65vw] px-[0.5vw] py-[0.2vw]')} font-bold rounded-[0.25vw] transition-all shadow-sm active:scale-95`}
-                                        style={{
-                                            backgroundColor: getLayoutColorRgba('toolbar-bg', '87, 92, 156', '1'),
-                                            color: getLayoutColor('toolbar-icon', '#FFFFFF'),
-                                            opacity: 'var(--toolbar-icon-opacity, 1)'
-                                        }}
-                                    >
-                                        Reset
-                                    </button>
-                                </div>
+                                    Reset
+                                </button>
                             </div>
-
-                        <div
-                            ref={progressRef}
-                            className="absolute -bottom-[0.4vh] left-[15vw] right-[15vw] pt-[1.1vh] pb-[1.1vh] cursor-pointer group pointer-events-auto"
-                            onClick={handleProgressClick}
-                            onMouseMove={(e) => {
-                                if (!progressRef.current || pages.length <= 1) return;
-                                const rect = progressRef.current.getBoundingClientRect();
-                                const x = e.clientX - rect.left;
-
-                                if (progressHoverRef.current) cancelAnimationFrame(progressHoverRef.current);
-                                progressHoverRef.current = requestAnimationFrame(() => {
-                                    const boundedX = Math.max(0, Math.min(x, rect.width));
-                                    const percentage = boundedX / rect.width;
-                                    let targetIdx = Math.round(percentage * (pages.length - 1));
-
-                                    const activeSpread = spreads.find(s => s.indices.includes(targetIdx)) || spreads[0];
-
-                                    setProgressHover({
-                                        visible: true,
-                                        x: boundedX,
-                                        percentage,
-                                        pageIndex: targetIdx,
-                                        spread: activeSpread,
-                                        rectWidth: rect.width
-                                    });
-                                });
-                            }}
-                            onMouseLeave={() => {
-                                if (progressHoverRef.current) cancelAnimationFrame(progressHoverRef.current);
-                                setProgressHover(prev => ({ ...prev, visible: false }));
-                            }}
-                        >
-                            <div className="h-[0.35vh] overflow-hidden rounded-full relative">
-                                {/* Track Underlay (before fill) */}
-                                <div
-                                    className="absolute inset-0 transition-colors duration-300"
-                                    style={{ backgroundColor: getLayoutColor('toolbar-icon', '#FFFFFF'), opacity: isTablet ? 0.4 : 0.3 }}
-                                />
-                                {/* Progress Fill (after fill) */}
-                                <div
-                                    className="h-full transition-all duration-300 ease-out relative z-10"
-                                    style={{
-                                        width: `${progressPercentage}%`,
-                                        backgroundColor: getLayoutColor('toolbar-icon', '#FFFFFF'),
-                                        opacity: isTablet ? 1 : 'var(--toolbar-icon-opacity, 1)'
-                                    }}
-                                />
-                            </div>
-
-                            {/* Hover Popup - Matching Screenshot 1 UI */}
-                            <AnimatePresence>
-                                {progressHover.visible && progressHover.spread && (
-                                    <motion.div
-                                        initial={{ opacity: 0, scale: 0.9, y: 10 }}
-                                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                                        exit={{ opacity: 0, scale: 0.9, y: 10 }}
-                                        transition={{ duration: 0.2, ease: "easeOut" }}
-                                        className="absolute z-[100] bottom-[calc(100%+1vw)] pointer-events-none"
-                                        style={{ left: `${progressHover.x}px` }}
-                                    >
-                                        <div
-                                            className={`relative flex flex-col items-center ${isTablet ? 'p-[0.5vw] rounded-[0.3vw]' : 'p-[0.7vw] rounded-[0.5vw]'} shadow-[0_1vw_3vw_rgba(0,0,0,0.2)] border border-white/10`}
-                                            style={{
-                                                transform: `translateX(${(progressHover.x / progressHover.rectWidth) < 0.1
-                                                    ? -(progressHover.x / (progressHover.rectWidth * 0.1)) * 50
-                                                    : (progressHover.x / progressHover.rectWidth) > 0.9
-                                                        ? -50 - (((progressHover.x / progressHover.rectWidth) - 0.9) / 0.1) * 50
-                                                        : -50}%)`,
-                                                minWidth: isTablet ? '6vw' : '9vw',
-                                                backgroundColor: getLayoutColorRgba('dropdown-bg', '255, 255, 255', '1'),
-                                                fontFamily: "'Poppins', sans-serif"
-                                            }}
-                                        >
-                                            {/* Label at Top (Screenshot 1 Style) */}
-                                            <div className={`w-full ${isTablet ? 'mb-[0.35vw]' : 'mb-[0.5vw]'} text-center`}>
-                                                <span className={`${isTablet ? 'text-[0.65vw]' : 'text-[0.9vw]'} font-medium`} style={{ color: getLayoutColor('dropdown-text', '#555555'), opacity: 'var(--dropdown-text-opacity, 1)', fontFamily: "'Poppins', sans-serif" }}>
-                                                    {progressHover.spread.label}
-                                                </span>
-                                            </div>
-
-                                            {/* Preview Spread */}
-                                            <div className={`relative overflow-hidden ${isTablet ? 'rounded-[0.15vw]' : 'rounded-[0.3vw]'} shadow-inner border border-gray-100`}>
-                                                <div className="flex gap-0 bg-gray-200">
-                                                    {progressHover.spread.pages.map((page, pIdx) => {
-                                                        const boxHeight = isTablet ? 45 : 85;
-                                                        const scale = boxHeight / dimHeight;
-                                                        const boxWidth = dimWidth * scale;
-                                                        return (
-                                                            <div
-                                                                key={`${progressHover.spread.indices[0]}-${pIdx}`}
-                                                                className="bg-white overflow-hidden relative flex items-center justify-center shadow-sm"
-                                                                style={{ width: `${boxWidth}px`, height: `${boxHeight}px` }}
-                                                            >
-                                                                <PageThumbnail
-                                                                    html={page.html || page.content}
-                                                                    index={progressHover.spread.indices[pIdx]}
-                                                                    scale={scale}
-                                                                    baseWidth={dimWidth}
-                                                                    baseHeight={dimHeight}
-                                                                />
-                                                            </div>
-                                                        );
-                                                    })}
-                                                </div>
-                                            </div>
-
-                                        </div>
-                                    </motion.div>
-                                )}
-                            </AnimatePresence>
                         </div>
                     </div>
-                </div>
 
-                {/* In-Layout Thumbnails Bar overlay matching the exact Layout 3 spec */}
-                {(settings?.navigation?.pageThumbnails ?? true) && showThumbnails && (() => {
-                    let pageWidth = initialWidth || 400;
-                    let pageHeight = initialHeight || 566;
-                    let pageRatio = pageWidth / pageHeight;
-                    let isLandscapeBook = pageWidth > pageHeight;
-                    let maxItems = isLandscapeBook ? 4 : 6;
-                    let actualMaxItems = Math.min(maxItems, spreads.length);
-                    let baseHeightVw = isTablet ? 2.5 : 4;
-                    let maxDoubleWidthVw = isTablet ? 6.5 : 9.6;
-                    let availableHeightVw = Math.min(baseHeightVw, maxDoubleWidthVw / (pageRatio * 2));
-                    let singlePageWidthVw = availableHeightVw * pageRatio;
-                    let thumbnailPaddingVw = isTablet ? 0.3 : 0.6;
-                    
-                    let totalItemsWidthVw = 0;
-                    for (let i = 0; i < actualMaxItems; i++) {
-                        let pagesInCard = spreads[i]?.pages?.length || 2;
-                        totalItemsWidthVw += (singlePageWidthVw * pagesInCard) + thumbnailPaddingVw;
-                    }
-                    let gapWidthVw = isTablet ? 0.5 : 0.8;
-                    let totalGapsVw = actualMaxItems > 1 ? (actualMaxItems - 1) * gapWidthVw : 0;
-                    let scrollPaddingVw = isTablet ? 1.4 : 2.0;
-                    let buttonsVw = spreads.length > maxItems ? (isTablet ? 2.6 : 3.2) : 0;
-                    
-                    let dynamicMaxWidthVw = totalItemsWidthVw + totalGapsVw + scrollPaddingVw + buttonsVw + 1.5;
-                    
-                    return (
-                        <>
-                            <div className="absolute inset-0 z-[100] bg-transparent" onClick={() => setShowThumbnails(false)} />
+                    <div
+                        ref={progressRef}
+                        className="absolute -bottom-[0.4vh] left-[15vw] right-[15vw] pt-[1.1vh] pb-[1.1vh] cursor-pointer group pointer-events-auto"
+                        onClick={handleProgressClick}
+                        onMouseMove={(e) => {
+                            if (!progressRef.current || pages.length <= 1) return;
+                            const rect = progressRef.current.getBoundingClientRect();
+                            const x = e.clientX - rect.left;
+
+                            if (progressHoverRef.current) cancelAnimationFrame(progressHoverRef.current);
+                            progressHoverRef.current = requestAnimationFrame(() => {
+                                const boundedX = Math.max(0, Math.min(x, rect.width));
+                                const percentage = boundedX / rect.width;
+                                let targetIdx = Math.round(percentage * (pages.length - 1));
+
+                                const activeSpread = spreads.find(s => s.indices.includes(targetIdx)) || spreads[0];
+
+                                setProgressHover({
+                                    visible: true,
+                                    x: boundedX,
+                                    percentage,
+                                    pageIndex: targetIdx,
+                                    spread: activeSpread,
+                                    rectWidth: rect.width
+                                });
+                            });
+                        }}
+                        onMouseLeave={() => {
+                            if (progressHoverRef.current) cancelAnimationFrame(progressHoverRef.current);
+                            setProgressHover(prev => ({ ...prev, visible: false }));
+                        }}
+                    >
+                        <div className="h-[0.35vh] overflow-hidden rounded-full relative">
+                            {/* Track Underlay (before fill) */}
                             <div
-                                className={`absolute z-[150] flex items-center pointer-events-auto transition-all ${isTablet ? 'top-[calc(6.5vh+0.4vw)] h-[4.5vw]' : 'top-[calc(7.5vh+0.4vw)] h-[6.5vw]'} left-1/2 -translate-x-1/2 rounded-[0.5vw] shadow-[0_0.2vw_1vw_rgba(0,0,0,0.15)] px-[0.4vw]`}
+                                className="absolute inset-0 transition-colors duration-300"
+                                style={{ backgroundColor: getLayoutColor('toolbar-icon', '#FFFFFF'), opacity: isTablet ? 0.4 : 0.3 }}
+                            />
+                            {/* Progress Fill (after fill) */}
+                            <div
+                                className="h-full transition-all duration-300 ease-out relative z-10"
                                 style={{
-                                    width: 'fit-content',
-                                    maxWidth: `min(90%, ${dynamicMaxWidthVw}vw)`,
-                                    backgroundColor: getLayoutColor('dropdown-bg', '#555555')
+                                    width: `${progressPercentage}%`,
+                                    backgroundColor: getLayoutColor('toolbar-icon', '#FFFFFF'),
+                                    opacity: isTablet ? 1 : 'var(--toolbar-icon-opacity, 1)'
                                 }}
+                            />
+                        </div>
+
+                        {/* Hover Popup - Matching Screenshot 1 UI */}
+                        <AnimatePresence>
+                            {progressHover.visible && progressHover.spread && (
+                                <motion.div
+                                    initial={{ opacity: 0, scale: 0.9, y: 10 }}
+                                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                                    exit={{ opacity: 0, scale: 0.9, y: 10 }}
+                                    transition={{ duration: 0.2, ease: "easeOut" }}
+                                    className="absolute z-[100] bottom-[calc(100%+1vw)] pointer-events-none"
+                                    style={{ left: `${progressHover.x}px` }}
+                                >
+                                    <div
+                                        className={`relative flex flex-col items-center ${isTablet ? 'p-[0.5vw] rounded-[0.3vw]' : 'p-[0.7vw] rounded-[0.5vw]'} shadow-[0_1vw_3vw_rgba(0,0,0,0.2)] border border-white/10`}
+                                        style={{
+                                            transform: `translateX(${(progressHover.x / progressHover.rectWidth) < 0.1
+                                                ? -(progressHover.x / (progressHover.rectWidth * 0.1)) * 50
+                                                : (progressHover.x / progressHover.rectWidth) > 0.9
+                                                    ? -50 - (((progressHover.x / progressHover.rectWidth) - 0.9) / 0.1) * 50
+                                                    : -50}%)`,
+                                            minWidth: isTablet ? '6vw' : '9vw',
+                                            backgroundColor: getLayoutColorRgba('dropdown-bg', '255, 255, 255', '1'),
+                                            fontFamily: "'Poppins', sans-serif"
+                                        }}
+                                    >
+                                        {/* Label at Top (Screenshot 1 Style) */}
+                                        <div className={`w-full ${isTablet ? 'mb-[0.35vw]' : 'mb-[0.5vw]'} text-center`}>
+                                            <span className={`${isTablet ? 'text-[0.65vw]' : 'text-[0.9vw]'} font-medium`} style={{ color: getLayoutColor('dropdown-text', '#555555'), opacity: 'var(--dropdown-text-opacity, 1)', fontFamily: "'Poppins', sans-serif" }}>
+                                                {progressHover.spread.label}
+                                            </span>
+                                        </div>
+
+                                        {/* Preview Spread */}
+                                        <div className={`relative overflow-hidden ${isTablet ? 'rounded-[0.15vw]' : 'rounded-[0.3vw]'} shadow-inner border border-gray-100`}>
+                                            <div className="flex gap-0 bg-gray-200">
+                                                {progressHover.spread.pages.map((page, pIdx) => {
+                                                    const boxHeight = isTablet ? 45 : 85;
+                                                    const scale = boxHeight / dimHeight;
+                                                    const boxWidth = dimWidth * scale;
+                                                    return (
+                                                        <div
+                                                            key={`${progressHover.spread.indices[0]}-${pIdx}`}
+                                                            className="bg-white overflow-hidden relative flex items-center justify-center shadow-sm"
+                                                            style={{ width: `${boxWidth}px`, height: `${boxHeight}px` }}
+                                                        >
+                                                            <PageThumbnail
+                                                                html={page.html || page.content}
+                                                                index={progressHover.spread.indices[pIdx]}
+                                                                scale={scale}
+                                                                baseWidth={dimWidth}
+                                                                baseHeight={dimHeight}
+                                                            />
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+
+                                    </div>
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
+                    </div>
+                </div>
+            </div>
+
+            {/* In-Layout Thumbnails Bar overlay matching the exact Layout 3 spec */}
+            {(settings?.navigation?.pageThumbnails ?? true) && showThumbnails && (() => {
+                let pageWidth = initialWidth || 400;
+                let pageHeight = initialHeight || 566;
+                let pageRatio = pageWidth / pageHeight;
+                let isLandscapeBook = pageWidth > pageHeight;
+                let maxItems = isLandscapeBook ? 4 : 6;
+                let actualMaxItems = Math.min(maxItems, spreads.length);
+                let baseHeightVw = isTablet ? 2.5 : 4;
+                let maxDoubleWidthVw = isTablet ? 6.5 : 9.6;
+                let availableHeightVw = Math.min(baseHeightVw, maxDoubleWidthVw / (pageRatio * 2));
+                let singlePageWidthVw = availableHeightVw * pageRatio;
+                let thumbnailPaddingVw = isTablet ? 0.3 : 0.6;
+
+                let totalItemsWidthVw = 0;
+                for (let i = 0; i < actualMaxItems; i++) {
+                    let pagesInCard = spreads[i]?.pages?.length || 2;
+                    totalItemsWidthVw += (singlePageWidthVw * pagesInCard) + thumbnailPaddingVw;
+                }
+                let gapWidthVw = isTablet ? 0.5 : 0.8;
+                let totalGapsVw = actualMaxItems > 1 ? (actualMaxItems - 1) * gapWidthVw : 0;
+                let scrollPaddingVw = isTablet ? 1.4 : 2.0;
+                let buttonsVw = spreads.length > maxItems ? (isTablet ? 2.6 : 3.2) : 0;
+
+                let dynamicMaxWidthVw = totalItemsWidthVw + totalGapsVw + scrollPaddingVw + buttonsVw + 1.5;
+
+                return (
+                    <>
+                        <div className="absolute inset-0 z-[100] bg-transparent" onClick={() => setShowThumbnails(false)} />
+                        <div
+                            className={`absolute z-[150] flex items-center pointer-events-auto transition-all ${isTablet ? 'top-[calc(6.5vh+0.4vw)] h-[4.5vw]' : 'top-[calc(7.5vh+0.4vw)] h-[6.5vw]'} left-1/2 -translate-x-1/2 rounded-[0.5vw] shadow-[0_0.2vw_1vw_rgba(0,0,0,0.15)] px-[0.4vw]`}
+                            style={{
+                                width: 'fit-content',
+                                maxWidth: `min(90%, ${dynamicMaxWidthVw}vw)`,
+                                backgroundColor: getLayoutColor('dropdown-bg', '#555555')
+                            }}
                             onClick={(e) => e.stopPropagation()}
                         >
                             {spreads.length > maxItems && (
@@ -1291,12 +1294,12 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                             )}
                         </div>
                     </>
-                ); })()}
+                );
+            })()}
 
 
 
 
-            </div>
         </div>
     );
 };

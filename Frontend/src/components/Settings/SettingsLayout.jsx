@@ -228,6 +228,12 @@ const SettingsLayout = () => {
           label: "Notifications",
           icon: "basil:notification-on-outline",
         },
+        {
+          path: "storage",
+          id: "storage",
+          label: "Storage",
+          icon: "lucide:hard-drive",
+        },
       ],
     },
     {

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { 
   ArrowLeft, 
   Download,
@@ -12,8 +12,53 @@ import {
 } from 'lucide-react';
 import { Icon } from '@iconify/react';
 import { useTicketDetails } from './hooks';
+import { ProfileAvatarImage } from '../ProfileMedia';
+import { hasAvatarImage } from '../../../utils/profile/profileMedia';
 import { formatDateTime, formatFileSize } from './utils';
 import { resolveUploadsPath } from '../../../utils/assets/assetUtils';
+import CustomScrollbar from '../../CustomScrollbar';
+
+const formatDayLabel = (dateValue) => {
+  if (!dateValue) return 'TODAY';
+  const d = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return 'TODAY';
+  const now = new Date();
+  const isSameDay = (a, b) =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+
+  if (isSameDay(d, now)) return 'TODAY';
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (isSameDay(d, yesterday)) return 'YESTERDAY';
+  return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase();
+};
+
+const formatBubbleTime = (dateValue) => {
+  if (!dateValue) return '';
+  const d = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return '';
+  const now = new Date();
+  const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate()
+  ) {
+    return `Today at ${timeStr}`;
+  }
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (
+    d.getFullYear() === yesterday.getFullYear() &&
+    d.getMonth() === yesterday.getMonth() &&
+    d.getDate() === yesterday.getDate()
+  ) {
+    return `Yesterday at ${timeStr}`;
+  }
+  return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${timeStr}`;
+};
 
 export default function TicketDetailsPage() {
   const {
@@ -37,6 +82,15 @@ export default function TicketDetailsPage() {
     handleAddReply,
     handleToggleStatus
   } = useTicketDetails();
+
+  const chatEndRef = useRef(null);
+  const messageCount = currentTicket?.messages?.length || 0;
+
+  useEffect(() => {
+    if (!isLoadingTicket && currentTicket) {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [ticketId, messageCount, isLoadingTicket, Boolean(currentTicket)]);
 
   if (isLoadingTicket) {
     return (
@@ -120,9 +174,9 @@ export default function TicketDetailsPage() {
   });
 
   return (
-    <div className="w-full flex-1 bg-white min-h-full p-[1.5vw] overflow-y-auto select-none font-sans">
+    <div className="w-full h-full min-h-0 bg-white p-[0.6vw] flex flex-col overflow-hidden select-none font-sans">
       {/* Top Breadcrumb Navigation */}
-      <div className="flex items-center gap-[0.4vw] text-[0.74vw] text-gray-400 mb-[1.2vw]">
+      <div className="flex items-center gap-[0.4vw] text-[0.74vw] text-gray-400 mb-[0.9vw] shrink-0">
         <button 
           type="button"
           onClick={handleBack}
@@ -135,13 +189,13 @@ export default function TicketDetailsPage() {
       </div>
 
       {/* Main 2-Column Content Grid matching Screenshot 2 */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-[1.6vw] items-start">
-        {/* Left / Center Section: Messages and Chat Feed */}
-        <div className="xl:col-span-9 bg-white rounded-[0.9vw] border border-gray-100 shadow-xs p-[1.4vw] flex flex-col justify-between min-h-[75vh]">
+      <div className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-12 gap-[1.6vw] items-stretch">
+        {/* Left / Center Section: Fixed-height Messages and Chat Feed */}
+        <div className="xl:col-span-9 bg-white rounded-[0.85vw] border border-gray-200 shadow-xs flex flex-col h-full min-h-0 overflow-hidden">
           {/* Top Banner Row inside Card */}
-          <div>
+          <div className="px-[1.3vw] pt-[1vw] pb-[0.85vw] border-b border-gray-100 bg-[#fafafa] shrink-0">
             {/* Top Navigation Row: Back to Requests & Status Badge */}
-            <div className="flex items-center justify-between mb-[0.6vw]">
+            <div className="flex items-center justify-between mb-[0.55vw]">
               <button
                 type="button"
                 onClick={handleBack}
@@ -169,135 +223,182 @@ export default function TicketDetailsPage() {
               </div>
             </div>
 
-            {/* Ticket Title Header with Message Icon (Just below Back to Requests, above the horizontal line) */}
-            <div className="flex items-start gap-[0.65vw] pb-[0.8vw] mb-[1.2vw] border-b border-gray-100">
+            {/* Ticket Title Header with Message Icon */}
+            <div className="flex items-start gap-[0.65vw]">
               <div className="w-[2.15vw] h-[2.15vw] rounded-[0.55vw] bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0 mt-[0.1vw]">
                 <Icon icon="lucide:message-square" className="w-[1vw] h-[1vw]" />
               </div>
               <div>
-                <h1 className="text-[1.15vw] font-bold text-gray-900 leading-snug">
+                <h1 className="text-[1.1vw] font-bold text-gray-900 leading-snug">
                   {ticket.subject}
                 </h1>
-                <p className="text-[0.72vw] text-gray-400 mt-[0.15vw] font-normal">
+                <p className="text-[0.72vw] text-gray-400 mt-[0.1vw] font-normal">
                   {ticketIdStr} Created on {createdDateStr}
                 </p>
               </div>
             </div>
+          </div>
 
-            {/* Messages Thread: User bubbles on right, Admin/Support bubbles on left */}
-            <div className="space-y-[1.6vw] mb-[2vw]">
+          {/* Scrollable Messages Thread: User bubbles on right, Admin/Support bubbles on left */}
+          <CustomScrollbar width="5px" className="flex-1 min-h-0 p-[1.2vw] bg-white space-y-[0.45vw]">
               {allMessages.map((msg, index) => {
                 const isAgent = msg.sender === 'agent' || msg.sender === 'staff' || msg.sender === 'admin';
                 const messageAttachments = msg.attachments || (index === 0 ? ticket.attachments : null);
-                const timeStr = formatDateTime(msg.createdAt || msg.timestamp);
+                const msgDate = msg.createdAt || msg.timestamp;
+                const dayLabel = formatDayLabel(msgDate);
+                const prevMsg = index > 0 ? allMessages[index - 1] : null;
+                const prevDayLabel = prevMsg ? formatDayLabel(prevMsg.createdAt || prevMsg.timestamp) : null;
+                const showDayPill = index === 0 || dayLabel !== prevDayLabel;
+                const prevIsAgent = prevMsg
+                  ? (prevMsg.sender === 'agent' || prevMsg.sender === 'staff' || prevMsg.sender === 'admin')
+                  : null;
+                const isGroupStart = index === 0 || prevIsAgent !== isAgent || showDayPill;
+                const parsedDate = msgDate ? new Date(msgDate) : null;
+                const timeStr =
+                  parsedDate && !Number.isNaN(parsedDate.getTime())
+                    ? parsedDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
+                    : formatDateTime(msgDate);
 
-                if (isAgent) {
-                  {/* Support / Admin Message on the Left */}
-                  return (
-                    <div key={msg.id || index} className="flex items-start gap-[0.8vw] max-w-[85%]">
-                      {/* Red Logo Avatar */}
-                      <div className="w-[2.2vw] h-[2.2vw] rounded-[0.45vw] bg-[#FF5733] flex items-center justify-center text-white font-bold text-[0.8vw] flex-shrink-0 shadow-xs">
-                        F
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-[0.6vw] text-[0.75vw] text-gray-400 mb-[0.4vw]">
-                          <span className="font-semibold text-gray-800">Flipibook Admin</span>
-                          <span>{timeStr}</span>
-                        </div>
-                        <div className="bg-[#FFF5F3] border border-red-50 text-gray-800 text-[0.8vw] p-[1vw] rounded-[0.75vw] rounded-tl-none leading-relaxed font-normal whitespace-pre-line shadow-2xs">
-                          {msg.content}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                }
-
-                {/* User Message on the Right */}
                 return (
-                  <div key={msg.id || index} className="flex flex-col items-end">
-                    <div className="flex items-center gap-[0.5vw] text-[0.75vw] text-gray-400 mb-[0.4vw]">
-                      <span>{timeStr}</span>
-                      <span className="font-semibold text-gray-800">{msg.authorName || requesterName}</span>
-                      {/* User Avatar */}
-                      <div className="w-[1.6vw] h-[1.6vw] rounded-full overflow-hidden bg-gray-200 border border-gray-100 flex-shrink-0">
-                        {currentUser?.picture ? (
-                          <img src={currentUser.picture} alt="Avatar" className="w-full h-full object-cover" />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center bg-emerald-700 text-white text-[0.65vw] font-bold">
-                            {(msg.authorName || requesterName)[0]?.toUpperCase()}
+                  <React.Fragment key={msg.id || index}>
+                    {showDayPill && (
+                      <div className="flex justify-center my-[0.55vw]">
+                        <span className="px-[0.75vw] py-[0.15vw] rounded-full bg-gray-200/70 text-[0.62vw] font-semibold tracking-wider text-gray-500">
+                          {dayLabel}
+                        </span>
+                      </div>
+                    )}
+
+                    {isAgent ? (
+                      <div className={`flex flex-col items-start max-w-[85%] ${isGroupStart && !showDayPill ? 'mt-[0.85vw]' : ''}`}>
+                        {isGroupStart && (
+                          <div className="flex items-center gap-[0.5vw] text-[0.75vw] text-gray-400 mb-[0.35vw]">
+                            <img
+                              src="/Login/relicon.svg"
+                              alt="Flipibook Admin"
+                              className="w-[1.6vw] h-[1.6vw] rounded-full object-cover flex-shrink-0 shadow-xs"
+                            />
+                            <span className="font-semibold text-gray-800">Flipibook Admin</span>
+                          </div>
+                        )}
+                        <div
+                          className={`bg-[#FFF5F3] border border-red-50 text-gray-800 text-[0.8vw] px-[1vw] pt-[0.8vw] pb-[0.55vw] rounded-[0.75vw] ${
+                            isGroupStart ? 'rounded-tl-none' : ''
+                          } leading-relaxed font-normal whitespace-pre-line shadow-2xs inline-block min-w-[7vw] max-w-full`}
+                        >
+                          <div>{msg.content}</div>
+                          {timeStr && (
+                            <div className="text-[0.62vw] text-gray-400 text-right mt-[0.2vw] leading-none">
+                              {timeStr}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className={`flex flex-col items-end ${isGroupStart && !showDayPill ? 'mt-[0.85vw]' : ''}`}>
+                        {isGroupStart && (
+                          <div className="flex items-center gap-[0.5vw] text-[0.75vw] text-gray-400 mb-[0.35vw]">
+                            <span className="font-semibold text-gray-800">{msg.authorName || requesterName}</span>
+                            {/* User Avatar */}
+                            <div className="w-[1.6vw] h-[1.6vw] rounded-full overflow-hidden bg-gray-200 border border-gray-100 flex-shrink-0">
+                              {hasAvatarImage(currentUser?.picture) ? (
+                                <ProfileAvatarImage picture={currentUser.picture} crop={currentUser.pictureCrop} alt="Avatar" />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center bg-[#201c58] text-white text-[0.62vw] font-bold uppercase">
+                                  {(msg.authorName || requesterName || 'U').trim().slice(0, 2).toUpperCase()}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        <div
+                          className={`max-w-[75%] min-w-[7vw] bg-[#F5F5F7] text-gray-800 text-[0.8vw] px-[1vw] pt-[0.8vw] pb-[0.55vw] rounded-[0.75vw] ${
+                            isGroupStart ? 'rounded-tr-none' : ''
+                          } leading-relaxed font-normal whitespace-pre-line shadow-2xs`}
+                        >
+                          <div>{msg.content}</div>
+                          {timeStr && (
+                            <div className="text-[0.62vw] text-gray-400 text-right mt-[0.2vw] leading-none">
+                              {timeStr}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Inline Attachment Cards below message bubble */}
+                        {messageAttachments && messageAttachments.length > 0 && (
+                          <div className="flex flex-wrap justify-end gap-[0.6vw] max-w-[75%]">
+                            {messageAttachments.map((att, attIdx) => {
+                              const isObj = typeof att === 'object';
+                              const name = isObj ? att.name : att;
+                              const url = isObj ? att.url : (att.dataUrl || null);
+                              const size = isObj ? formatFileSize(att.size) : null;
+                              const resolvedUrl = url ? resolveUploadsPath(url) : null;
+                              const isPdf = name?.toLowerCase().endsWith('.pdf');
+
+                              return (
+                                <div 
+                                  key={attIdx}
+                                  className="flex items-center gap-[0.6vw] bg-white border border-gray-200 rounded-[0.5vw] p-[0.4vw] pl-[0.5vw] pr-[0.8vw] shadow-2xs max-w-[13vw]"
+                                >
+                                  {resolvedUrl && !isPdf ? (
+                                    <img 
+                                      src={resolvedUrl} 
+                                      alt={name} 
+                                      className="w-[2.2vw] h-[2.2vw] rounded-[0.35vw] object-cover border border-gray-100 flex-shrink-0" 
+                                    />
+                                  ) : (
+                                    <div className="w-[2.2vw] h-[2.2vw] rounded-[0.35vw] bg-red-50 text-red-500 flex items-center justify-center flex-shrink-0">
+                                      <Icon icon={isPdf ? "lucide:file-text" : "lucide:image"} className="w-[1.1vw] h-[1.1vw]" />
+                                    </div>
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <span className="text-[0.72vw] font-medium text-gray-800 truncate block" title={name}>
+                                      {name}
+                                    </span>
+                                    <span className="text-[0.62vw] text-gray-400 block">{size || 'Ready'}</span>
+                                  </div>
+                                  {resolvedUrl && (
+                                    <a 
+                                      href={resolvedUrl} 
+                                      download={name}
+                                      target="_blank" 
+                                      rel="noopener noreferrer"
+                                      className="text-gray-400 hover:text-gray-700 p-[0.15vw] rounded transition-colors"
+                                      title="Download attachment"
+                                    >
+                                      <Download className="w-[0.8vw] h-[0.8vw]" />
+                                    </a>
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
                         )}
                       </div>
-                    </div>
-
-                    <div className="max-w-[75%] bg-[#F5F5F7] text-gray-800 text-[0.8vw] p-[1vw] rounded-[0.75vw] rounded-tr-none leading-relaxed font-normal whitespace-pre-line shadow-2xs mb-[0.6vw]">
-                      {msg.content}
-                    </div>
-
-                    {/* Inline Attachment Cards below message bubble */}
-                    {messageAttachments && messageAttachments.length > 0 && (
-                      <div className="flex flex-wrap justify-end gap-[0.6vw] max-w-[75%]">
-                        {messageAttachments.map((att, attIdx) => {
-                          const isObj = typeof att === 'object';
-                          const name = isObj ? att.name : att;
-                          const url = isObj ? att.url : (att.dataUrl || null);
-                          const size = isObj ? formatFileSize(att.size) : null;
-                          const resolvedUrl = url ? resolveUploadsPath(url) : null;
-                          const isPdf = name?.toLowerCase().endsWith('.pdf');
-
-                          return (
-                            <div 
-                              key={attIdx}
-                              className="flex items-center gap-[0.6vw] bg-white border border-gray-200 rounded-[0.5vw] p-[0.4vw] pl-[0.5vw] pr-[0.8vw] shadow-2xs max-w-[13vw]"
-                            >
-                              {resolvedUrl && !isPdf ? (
-                                <img 
-                                  src={resolvedUrl} 
-                                  alt={name} 
-                                  className="w-[2.2vw] h-[2.2vw] rounded-[0.35vw] object-cover border border-gray-100 flex-shrink-0" 
-                                />
-                              ) : (
-                                <div className="w-[2.2vw] h-[2.2vw] rounded-[0.35vw] bg-red-50 text-red-500 flex items-center justify-center flex-shrink-0">
-                                  <Icon icon={isPdf ? "lucide:file-text" : "lucide:image"} className="w-[1.1vw] h-[1.1vw]" />
-                                </div>
-                              )}
-                              <div className="min-w-0 flex-1">
-                                <span className="text-[0.72vw] font-medium text-gray-800 truncate block" title={name}>
-                                  {name}
-                                </span>
-                                <span className="text-[0.62vw] text-gray-400 block">{size || 'Ready'}</span>
-                              </div>
-                              {resolvedUrl && (
-                                <a 
-                                  href={resolvedUrl} 
-                                  download={name}
-                                  target="_blank" 
-                                  rel="noopener noreferrer"
-                                  className="text-gray-400 hover:text-gray-700 p-[0.15vw] rounded transition-colors"
-                                  title="Download attachment"
-                                >
-                                  <Download className="w-[0.8vw] h-[0.8vw]" />
-                                </a>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
                     )}
-                  </div>
+                  </React.Fragment>
                 );
               })}
-            </div>
-          </div>
+              <div ref={chatEndRef} />
+          </CustomScrollbar>
 
-          {/* Bottom Chat Reply Input Box matching Screenshot 2 */}
-          <form onSubmit={handleAddReply} className="border-t border-gray-100 pt-[1.2vw]">
-            <div className="w-full bg-white border border-gray-200 rounded-[0.8vw] shadow-xs p-[0.9vw] focus-within:border-[#FF5733] transition-colors">
+          {/* Bottom Chat Reply Input Box */}
+          <form onSubmit={handleAddReply} className="border-t border-[#ec5137]/15 bg-[#fff5f2] px-[1.1vw] py-[0.75vw] shrink-0">
+            <div className="w-full bg-white border border-[#ec5137]/20 rounded-[0.65vw] p-[0.75vw] focus-within:border-[#ec5137] transition-colors">
               <textarea
-                rows={3}
+                rows={2}
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
-                placeholder="Type your replay here..."
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
+                    e.preventDefault();
+                    if ((replyText.trim() || replyAttachments.length > 0) && !isSubmitting && !isCompressingReply) {
+                      handleAddReply(e);
+                    }
+                  }
+                }}
+                placeholder="Type your reply here... (Enter to send, Shift+Enter for new line)"
                 className="w-full text-[0.8vw] text-gray-800 placeholder-gray-400 focus:outline-none resize-none bg-transparent"
               />
 
@@ -384,8 +485,8 @@ export default function TicketDetailsPage() {
               {/* User Participant */}
               <div className="flex items-center gap-[0.7vw]">
                 <div className="w-[2vw] h-[2vw] rounded-full bg-emerald-100 overflow-hidden flex items-center justify-center flex-shrink-0">
-                  {currentUser?.picture ? (
-                    <img src={currentUser.picture} alt="Avatar" className="w-full h-full object-cover" />
+                  {hasAvatarImage(currentUser?.picture) ? (
+                    <ProfileAvatarImage picture={currentUser.picture} crop={currentUser.pictureCrop} alt="Avatar" />
                   ) : (
                     <Icon icon="lucide:user" className="w-[1vw] h-[1vw] text-emerald-700" />
                   )}
@@ -402,9 +503,11 @@ export default function TicketDetailsPage() {
 
               {/* Support Staff Participant */}
               <div className="flex items-center gap-[0.7vw]">
-                <div className="w-[2vw] h-[2vw] rounded-[0.45vw] bg-[#FF5733] text-white flex items-center justify-center font-bold text-[0.85vw] flex-shrink-0 shadow-2xs">
-                  F
-                </div>
+                <img
+                  src="/Login/relicon.svg"
+                  alt="Flipibook Support"
+                  className="w-[2vw] h-[2vw] rounded-full object-cover flex-shrink-0 shadow-2xs"
+                />
                 <div className="min-w-0">
                   <p className="text-[0.78vw] font-semibold text-gray-800 leading-tight">
                     Flipibook Support

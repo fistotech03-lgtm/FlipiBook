@@ -11,6 +11,7 @@ import { getUserDetails, getUsers, deleteUser } from '../../../services/adminApi
 import { useAdmin } from '../../../context/AdminContext';
 import AdminHeaderActions from '../../../components/AdminHeaderActions';
 import AlertModal from '../../../components/AlertModal';
+import CroppedImage from '../../../components/profile/CroppedImage';
 
 // Import Tab Components
 import OverviewTab from './Overview/OverviewTab';
@@ -123,6 +124,10 @@ export default function UserDetailPage() {
 
   // Resolve user picture URL
   const rawPicture = userData?.picture || userData?.avatar || userData?.profilePic || profileData?.picture || null;
+  // Non-destructive avatar crop — taken from the same record as the picture
+  const pictureCrop = (profileData?.picture && rawPicture === profileData.picture)
+    ? (profileData?.pictureCrop || null)
+    : (userData?.pictureCrop || null);
   const avatarSrc = rawPicture && rawPicture !== 'color_only' && rawPicture !== 'null'
     ? (rawPicture.startsWith('http://') || rawPicture.startsWith('https://') || rawPicture.startsWith('blob:') || rawPicture.startsWith('data:')
       ? rawPicture
@@ -188,17 +193,21 @@ export default function UserDetailPage() {
                   style={{ backgroundColor: avatarSrc ? 'transparent' : avatarBgColor }}
                 >
                   {avatarSrc ? (
-                    <img
-                      src={avatarSrc}
-                      alt={name}
-                      className="w-full h-full object-cover"
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none';
-                        if (e.currentTarget.nextElementSibling) {
-                          e.currentTarget.nextElementSibling.style.display = 'flex';
-                        }
-                      }}
-                    />
+                    <div data-avatar-box className="w-full h-full">
+                      <CroppedImage
+                        src={avatarSrc}
+                        crop={pictureCrop}
+                        alt={name}
+                        onError={(e) => {
+                          // Hide the image box and reveal the initial-letter fallback
+                          const box = e.currentTarget.closest('[data-avatar-box]');
+                          if (box) {
+                            box.style.display = 'none';
+                            if (box.nextElementSibling) box.nextElementSibling.style.display = 'flex';
+                          }
+                        }}
+                      />
+                    </div>
                   ) : null}
                   <div
                     className={`w-full h-full flex items-center justify-center text-white ${avatarSrc ? 'hidden' : 'flex'}`}

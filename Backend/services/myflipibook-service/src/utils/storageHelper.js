@@ -106,32 +106,39 @@ const calculateFlipbookAssetsSize = (assetDocs = []) => {
   if (!Array.isArray(assetDocs)) return 0;
   let total = 0;
   for (const doc of assetDocs) {
-    if (!doc || !doc.assets) continue;
-    const assets = doc.assets;
-    ['images', 'video', 'gif', 'audio', 'threed'].forEach(type => {
-      if (Array.isArray(assets[type])) {
-        for (const item of assets[type]) {
-          total += parseSizeToBytes(item.size || item.fileSize || 0);
+    if (!doc) continue;
+    let hasGroupedAssets = false;
+    if (doc.assets && typeof doc.assets === 'object') {
+      const assets = doc.assets;
+      ['images', 'video', 'gif', 'audio', 'threed', '3d', 'models'].forEach(type => {
+        if (Array.isArray(assets[type])) {
+          hasGroupedAssets = true;
+          for (const item of assets[type]) {
+            total += parseSizeToBytes(item?.size || item?.fileSize || 0);
+          }
         }
-      }
-    });
+      });
+    }
+    if (!hasGroupedAssets && (doc.assetType || doc.url || doc.fileName || doc.size || doc.fileSize)) {
+      total += parseSizeToBytes(doc.size || doc.fileSize || 0);
+    }
   }
   return total;
 };
 
 /**
- * Calculate user's active disk and database storage usage in bytes:
- * - Flipbook main files and SVG pages
- * - Flipbook attached media resources (flipbookAssets)
- * - User Gallery media assets (images, videos, gifs, audio, 3D models)
- * - Physical workspace files on disk
+ * Calculate user's separated storage usage in bytes:
+ * - usedBookStorage: Flipbook main files, SVG pages, flipbookAssets, and non-gallery workspace files
+ * - usedMediaStorage: User Gallery media assets (UserGallery + gallery disk directory)
  */
-const calculateUserStorage = async (userId, emailId, userBooks = [], userObjectId = null) => {
+const calculateUserStorageBreakdown = async (userId, emailId, userBooks = [], userObjectId = null) => {
   try {
     const storageRoot = getStorageRoot();
-    let diskSize = 0;
+    let totalDiskSize = 0;
+    let galleryDiskSize = 0;
+    const GALLERY_DIR_NAMES = ['gallery', 'Gallery', 'media-gallery', 'My Gallery'];
 
-    // 1. Measure physical files on disk for this user (excluding hidden files)
+    // 1. Measure physical files on disk for this user, isolating gallery directories
     const userDirs = new Set([
       userId ? path.join(storageRoot, String(userId)) : null,
       userId ? path.join(storageRoot, 'flipbooks', String(userId)) : null,
@@ -140,11 +147,33 @@ const calculateUserStorage = async (userId, emailId, userBooks = [], userObjectI
       userObjectId ? path.join(storageRoot, String(userObjectId)) : null
     ]);
 
+    let hasGalleryDirOnDisk = false;
+    const seenUserDirs = new Set();
+    const seenGalleryDirs = new Set();
+
     for (const dir of userDirs) {
       if (dir && fs.existsSync(dir)) {
-        diskSize += getDirSize(dir);
+        let realUserDir = dir;
+        try { realUserDir = fs.realpathSync.native(dir); } catch (_) {}
+        if (seenUserDirs.has(realUserDir)) continue;
+        seenUserDirs.add(realUserDir);
+
+        totalDiskSize += getDirSize(realUserDir);
+        for (const gName of GALLERY_DIR_NAMES) {
+          const gPath = path.join(realUserDir, gName);
+          if (fs.existsSync(gPath)) {
+            let realGPath = gPath;
+            try { realGPath = fs.realpathSync.native(gPath); } catch (_) {}
+            if (seenGalleryDirs.has(realGPath)) continue;
+            seenGalleryDirs.add(realGPath);
+
+            hasGalleryDirOnDisk = true;
+            galleryDiskSize += getDirSize(realGPath);
+          }
+        }
       }
     }
+    const bookDiskSize = Math.max(0, totalDiskSize - galleryDiskSize);
 
     // 2. Calculate Total Flipbooks & Pages Size from DB
     let booksSize = 0;
@@ -158,16 +187,65 @@ const calculateUserStorage = async (userId, emailId, userBooks = [], userObjectI
       }
     }
 
-    // 3. Calculate Flipbook Resources (flipbookAssets)
+    // 3. Calculate Flipbook Resources (FlipbookAsset + InteractionThreedModel)
     let flipbookAssetsSize = 0;
     try {
       const FlipbookAsset = require('../../../../shared/models/FlipbookAsset');
+      const InteractionThreedModel = require('../../../../shared/models/InteractionThreedModel');
+      const bookVIds = Array.isArray(userBooks)
+        ? userBooks.map((b) => String(b.v_id || b.book_v_id || '')).filter(Boolean)
+        : [];
+
       const assetConds = [];
       if (userObjectId) assetConds.push({ userObjectID: userObjectId });
       if (userId) assetConds.push({ userID: String(userId) });
+      if (emailId) assetConds.push({ userEmail: String(emailId).toLowerCase() });
+      if (bookVIds.length > 0) {
+        assetConds.push({ flipbook_v_id: { $in: bookVIds } });
+        assetConds.push({ book_v_id: { $in: bookVIds } });
+      }
+
+      const counted3DModelsByBook = new Map();
       if (assetConds.length > 0) {
         const assets = await FlipbookAsset.find({ $or: assetConds }).lean();
-        flipbookAssetsSize = calculateFlipbookAssetsSize(assets);
+        const activeBookSet = new Set(bookVIds);
+        const filteredAssets = bookVIds.length > 0
+          ? assets.filter((doc) => {
+              const bId = String(doc.flipbook_v_id || doc.book_v_id || doc.v_id || '');
+              return !bId || activeBookSet.has(bId);
+            })
+          : assets;
+
+        flipbookAssetsSize = calculateFlipbookAssetsSize(filteredAssets);
+
+        for (const doc of filteredAssets) {
+          const bId = String(doc.flipbook_v_id || doc.book_v_id || doc.v_id || '');
+          if (!bId) continue;
+          if (doc.assetType === '3D_Model' || /\.glb$|\.gltf$/i.test(String(doc.fileName || doc.url || ''))) {
+            if (!counted3DModelsByBook.has(bId)) counted3DModelsByBook.set(bId, new Set());
+            if (doc.fileName) counted3DModelsByBook.get(bId).add(String(doc.fileName));
+            if (doc.url) counted3DModelsByBook.get(bId).add(String(doc.url));
+          }
+        }
+      }
+
+      if (bookVIds.length > 0) {
+        const interactionModels = await InteractionThreedModel.find({
+          flipbook_v_id: { $in: bookVIds }
+        })
+          .select('flipbook_v_id fileName url size')
+          .lean()
+          .catch(() => []);
+
+        for (const im of interactionModels) {
+          const bId = String(im.flipbook_v_id || '');
+          if (!bId) continue;
+          const seen3d = counted3DModelsByBook.get(bId);
+          if (seen3d && ((im.fileName && seen3d.has(String(im.fileName))) || (im.url && seen3d.has(String(im.url))))) {
+            continue;
+          }
+          flipbookAssetsSize += parseSizeToBytes(im.size || 0);
+        }
       }
     } catch (e) {
       console.warn('[Storage Helper] Warning querying flipbookAssets:', e.message);
@@ -190,17 +268,21 @@ const calculateUserStorage = async (userId, emailId, userBooks = [], userObjectI
       console.warn('[Storage Helper] Warning querying userGallery:', e.message);
     }
 
-    // Total database-tracked usage
-    const dbTotal = booksSize + flipbookAssetsSize + gallerySize;
+    // Use active DB book + embedded asset sizes so orphaned/duplicate files on disk don't inflate quota
+    const dbBookTotal = booksSize + flipbookAssetsSize;
+    const usedBookStorage = dbBookTotal > 0 ? dbBookTotal : (Array.isArray(userBooks) && userBooks.length > 0 ? bookDiskSize : 0);
+    const usedMediaStorage = hasGalleryDirOnDisk ? galleryDiskSize : Math.max(galleryDiskSize, gallerySize);
 
-    // Reconciliation: If disk has physical files, take the greater of disk vs DB to ensure nothing is missed
-    const finalUsed = Math.max(diskSize, dbTotal);
-
-    return finalUsed;
+    return { usedBookStorage, usedMediaStorage };
   } catch (err) {
     console.error('[Storage Helper] Error calculating storage:', err);
-    return 0;
+    return { usedBookStorage: 0, usedMediaStorage: 0 };
   }
+};
+
+const calculateUserStorage = async (userId, emailId, userBooks = [], userObjectId = null) => {
+  const { usedBookStorage } = await calculateUserStorageBreakdown(userId, emailId, userBooks, userObjectId);
+  return usedBookStorage;
 };
 
 /**
@@ -443,6 +525,7 @@ module.exports = {
   calculateGallerySize,
   calculateFlipbookAssetsSize,
   calculateUserStorage,
+  calculateUserStorageBreakdown,
   deleteBookStorage,
   deleteFolderStorage,
   initFlipbookStorage,

@@ -131,6 +131,12 @@ const MobileLayout5 = (props) => {
         setShowSharePopup,
         isLandscape,
         offset = 0,
+        currentZoom: propCurrentZoom,
+        setCurrentZoom: propSetCurrentZoom,
+        handleZoomIn: propHandleZoomIn,
+        handleZoomOut: propHandleZoomOut,
+        resetZoom: propResetZoom,
+        maxZoom = 2,
     } = props;
 
     const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
@@ -149,7 +155,10 @@ const MobileLayout5 = (props) => {
     const [showSuggestions, setShowSuggestions] = useState(false);
     const progressRef = useRef(null);
     const scrollRef = useRef(null);
-    const [currentZoom, setCurrentZoom] = useState(0.5);
+    const [localZoom, setLocalZoom] = useState(1);
+    const currentZoom = propCurrentZoom !== undefined ? propCurrentZoom : localZoom;
+    const setCurrentZoom = propSetCurrentZoom || setLocalZoom;
+    const effectiveMaxZoom = Math.min(2, Math.max(1, Number(maxZoom ?? settings?.viewing?.zoomSettings?.maximumZoom ?? settings?.toolbar?.maximumZoom ?? 2) || 2));
 
     const isPhysicalMobile = typeof navigator !== 'undefined' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
 
@@ -513,6 +522,7 @@ const MobileLayout5 = (props) => {
                         props.currentBook?.meta?.isPublished
                     )}
                     currentBook={props.currentBook}
+                    activeLayout={activeLayout}
                     isMobile={true}
                     isLandscape={isLandscape}
                 />}
@@ -679,7 +689,7 @@ const MobileLayout5 = (props) => {
                             >
                                 <div className="flex items-center gap-1.5 px-1.5 py-1">
                                     <button
-                                        onClick={() => setCurrentZoom(prev => Math.max(0.1, prev - 0.05))}
+                                        onClick={() => propHandleZoomOut ? propHandleZoomOut() : setCurrentZoom(prev => Math.max(0.5, Math.round(((prev || 1) - 0.1) * 100) / 100))}
                                         className="active:scale-90 transition-transform"
                                         style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
                                     >
@@ -689,10 +699,10 @@ const MobileLayout5 = (props) => {
                                         className="text-[9px] font-bold min-w-[22px] text-center"
                                         style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
                                     >
-                                        {Math.round((currentZoom / 0.5) * 100)}%
+                                        {Math.round((currentZoom || 1) * 100)}%
                                     </span>
                                     <button
-                                        onClick={() => setCurrentZoom(prev => Math.min(1.5, prev + 0.05))}
+                                        onClick={() => propHandleZoomIn ? propHandleZoomIn() : setCurrentZoom(prev => Math.min(effectiveMaxZoom, Math.round(((prev || 1) + 0.1) * 100) / 100))}
                                         className="active:scale-90 transition-transform"
                                         style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
                                     >
@@ -700,7 +710,7 @@ const MobileLayout5 = (props) => {
                                     </button>
                                 </div>
                                 <button
-                                    onClick={() => setCurrentZoom(0.5)}
+                                    onClick={() => propResetZoom ? propResetZoom() : setCurrentZoom(1)}
                                     className="text-[9px] font-bold px-1.5 py-1 rounded-full shadow-sm active:scale-95 transition-all"
                                     style={{
                                         backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'),
@@ -720,7 +730,7 @@ const MobileLayout5 = (props) => {
                     <div className="flex-1 relative flex items-center justify-center" style={{ marginBottom: '100px' }}>
                         <div className="relative mt-0">
                             {/* Book Render */}
-                            <div className="transition-transform duration-500 ease-out" style={{ transform: `scale(${currentZoom / 0.5 * 1.2})`, transformOrigin: 'center center' }}>
+                            <div className="transition-transform duration-500 ease-out" style={{ transform: 'scale(1.2)', transformOrigin: 'center center' }}>
                                 <div className="relative">
                                     {children}
                                 </div>

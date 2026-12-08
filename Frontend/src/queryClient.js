@@ -125,7 +125,7 @@ export const prefetchMyFlipbooks = (emailId) => {
       const res = await flipbookApi.getStorageSettings();
       return {
         used: typeof res.data?.usedStorage === 'number' ? res.data.usedStorage : 0,
-        total: typeof res.data?.maxStorage === 'number' ? res.data.maxStorage : 300 * 1024 * 1024,
+        total: typeof res.data?.maxStorage === 'number' ? res.data.maxStorage : 100 * 1024 * 1024,
       };
     },
     staleTime: 1000 * 60 * 3,

@@ -188,16 +188,22 @@ export default function AdminNotificationDrawer({
 
       if (ticketRes.status === 'fulfilled' && Array.isArray(ticketRes.value?.data)) {
         ticketRes.value.data.forEach((ticket) => {
-          const ts = ticket.createdAt || ticket.updatedAt || new Date().toISOString();
+          const messages = Array.isArray(ticket.messages) ? ticket.messages : [];
+          const lastMsg = messages.length > 0 ? messages[messages.length - 1] : null;
+          const isLastFromAdmin = lastMsg && ['admin', 'agent', 'staff'].includes(String(lastMsg.sender || '').toLowerCase());
+          if (isLastFromAdmin) return;
+
+          const ticketKey = ticket.id || ticket._id;
+          const ts = lastMsg?.createdAt || ticket.updatedAt || ticket.createdAt || new Date().toISOString();
           combined.push({
-            id: `ticket-${ticket.id || ticket._id}`,
+            id: `ticket-${ticketKey}-${new Date(ts).getTime()}`,
             type: 'ticket',
             title: ticket.subject || `Support Ticket #${ticket.id}`,
-            detail: `${ticket.requester?.name || ticket.requester?.email || 'User'} • ${ticket.module || 'Support'}`,
+            detail: `${ticket.requester?.name || ticket.requester?.email || 'User'} • ${ticket.department || ticket.moduleName || ticket.module || 'Support'}`,
             time: formatRelativeTime(ts),
             timestamp: new Date(ts).getTime() || Date.now(),
             group: isTodayDate(ts) ? 'Today' : 'Earlier',
-            route: '/tickets',
+            route: `/tickets?ticket=${encodeURIComponent(String(ticketKey))}`,
           });
         });
       }
@@ -211,8 +217,11 @@ export default function AdminNotificationDrawer({
         const newlyArrived = combined.filter((item) => !knownIdsRef.current.has(item.id));
         newlyArrived.forEach((item) => knownIdsRef.current.add(item.id));
         const activeForumId = typeof window !== 'undefined' ? window.__ACTIVE_FORUM_POST_ID__ : null;
+        const activeTicketId = typeof window !== 'undefined' ? window.__ACTIVE_ADMIN_TICKET_ID__ : null;
         const alertable = newlyArrived.filter(
-          (item) => !(activeForumId && item.type === 'forum' && item.id.startsWith(`forum-${activeForumId}-`))
+          (item) =>
+            !(activeForumId && item.type === 'forum' && item.id.startsWith(`forum-${activeForumId}-`)) &&
+            !(activeTicketId && item.type === 'ticket' && item.id.startsWith(`ticket-${activeTicketId}-`))
         );
         if (alertable.length > 0) {
           playAdminNotificationSound(alertable[0].id);

@@ -44,8 +44,9 @@ export default function ProfileModal({ isOpen, onClose, user }) {
   };
 
   const avatarUrl =
-    user?.avatar ||
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80';
+    user?.avatar && !user.avatar.includes('images.unsplash.com') && user.avatar !== '/relicon.svg' && user.avatar !== '/Logo/relicon.svg'
+      ? user.avatar
+      : '/Logo/flipibook.svg';
 
   const name = user?.name || 'Super Administrator';
   const initials = user?.initials || name.slice(0, 2).toUpperCase();
@@ -124,10 +125,6 @@ export default function ProfileModal({ isOpen, onClose, user }) {
             <p className="text-[0.68vw] text-gray-500 font-normal truncate mt-[0.05vw]">
               {email}
             </p>
-            <span className="text-[0.62vw] text-indigo-600/85 font-medium mt-[0.2vw] flex items-center gap-[0.2vw] font-mono">
-              <IdCard className="w-[0.72vw] h-[0.72vw]" />
-              <span>{userId}</span>
-            </span>
           </div>
         </div>
 

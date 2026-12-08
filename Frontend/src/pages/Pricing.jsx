@@ -88,6 +88,17 @@ const Pricing = () => {
   }, []);
 
   useEffect(() => {
+    const handleLiveSync = (e) => {
+      const resource = e?.detail?.resource;
+      if (resource === 'plan' || resource === 'focus') {
+        fetchPlansData();
+      }
+    };
+    window.addEventListener('flipibook:sync', handleLiveSync);
+    return () => window.removeEventListener('flipibook:sync', handleLiveSync);
+  }, [fetchPlansData]);
+
+  useEffect(() => {
     fetchPlansData();
   }, [fetchPlansData]);
 
@@ -213,7 +224,7 @@ const Pricing = () => {
   };
 
   return (
-    <div className="h-screen overflow-y-auto overflow-x-clip bg-white text-gray-800 font-sans selection:bg-[#ec5137] selection:text-white w-full">
+    <div className="min-h-full overflow-x-clip bg-white text-gray-800 font-sans selection:bg-[#ec5137] selection:text-white w-full">
       {/* 1. HERO SECTION */}
       <PricingHero
         setBillingCycle={setBillingCycle}

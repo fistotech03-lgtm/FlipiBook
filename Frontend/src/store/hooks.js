@@ -267,6 +267,9 @@ export const useCustomizerState = () => {
   };
 };
 
+// Temporary hold on plan feature & flipbook-count restrictions (set to false to re-enable)
+export const HOLD_PLAN_RESTRICTIONS = true;
+
 // ── Subscription & Entitlements Hook (Memory-Only, Fail-Closed) ─────────────
 export const useEntitlements = () => {
   const dispatch = useDispatch();
@@ -274,6 +277,9 @@ export const useEntitlements = () => {
 
   const canUse = useCallback(
     (featureKey) => {
+      if (HOLD_PLAN_RESTRICTIONS) {
+        return true;
+      }
       if (
         subscription.status !== 'succeeded' ||
         !subscription.isLoaded ||
@@ -289,12 +295,13 @@ export const useEntitlements = () => {
   );
 
   const canCreateFlipbook =
-    subscription.status === 'succeeded' &&
-    subscription.isLoaded &&
-    !subscription.isBlocked &&
-    !subscription.isExpired &&
-    !subscription.isAccountBlocked &&
-    Boolean(subscription.usage?.canCreateFlipbook);
+    HOLD_PLAN_RESTRICTIONS ||
+    (subscription.status === 'succeeded' &&
+      subscription.isLoaded &&
+      !subscription.isBlocked &&
+      !subscription.isExpired &&
+      !subscription.isAccountBlocked &&
+      Boolean(subscription.usage?.canCreateFlipbook));
 
   return {
     ...subscription,

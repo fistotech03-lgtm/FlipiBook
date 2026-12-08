@@ -3,6 +3,17 @@ import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { X, Search } from 'lucide-react';
 import { Icon } from '@iconify/react';
 import PixabayImagesPanel, { FILTER_OPTIONS } from './PixabayImagesPanel';
+import AiImagePanel from './AiImagePanel';
+
+const MODAL_TABS = [
+  { id: 'generate', label: 'Generate', icon: 'lucide:sparkles' },
+  { id: 'stock', label: 'Stock', icon: 'lucide:images' },
+];
+
+const TAB_SUBTITLES = {
+  generate: 'AI image chat & visual editing',
+  stock: 'Free stock photos',
+};
 
 export const ImagesModal = ({
   isOpen = false,
@@ -11,10 +22,12 @@ export const ImagesModal = ({
   activePageIndex = 0,
   dragConstraintsRef,
 }) => {
+  const [activeTab, setActiveTab] = useState('generate');
   const [searchQuery, setSearchQuery] = useState('');
   const [orientation, setOrientation] = useState('all');
   const [isDraggingImage, setIsDraggingImage] = useState(false);
   const [rulerActive, setRulerActive] = useState(isRulerEnabled);
+  const [aiEditSource, setAiEditSource] = useState(null);
 
   const modalRef = useRef(null);
   const dragControls = useDragControls();
@@ -161,7 +174,7 @@ export const ImagesModal = ({
                 <Icon icon="lucide:image" className="w-[1.15vw] h-[1.15vw] text-gray-900" />
                 <h2 className="text-[1.1vw] font-bold text-gray-900 leading-tight">Images</h2>
               </div>
-              <p className="text-[0.68vw] text-gray-400 mt-[0.2vh]">Free stock photos</p>
+              <p className="text-[0.68vw] text-gray-400 mt-[0.2vh]">{TAB_SUBTITLES[activeTab]}</p>
             </div>
 
             <button
@@ -174,64 +187,105 @@ export const ImagesModal = ({
             </button>
           </div>
 
-          {/* Search Bar */}
-          <div className="mt-[0.9vh] pointer-events-auto">
-            <div className="relative flex items-center">
-              <Search size="0.9vw" className="absolute left-[0.75vw] text-gray-400 pointer-events-none" />
-              <input
-                type="text"
-                placeholder="Search free images..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onPointerDown={(e) => e.stopPropagation()}
-                className="w-full pl-[2.2vw] pr-[2vw] py-[0.7vh] text-[0.78vw] bg-[#F4F5F6] rounded-[0.45vw] border border-transparent hover:border-gray-200 focus:border-gray-400 focus:bg-white outline-none transition-all text-gray-800 placeholder-gray-400 cursor-text"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-[0.6vw] text-gray-400 hover:text-gray-600 text-[0.7vw] cursor-pointer"
-                  title="Clear search"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Orientation Filter Tabs (Permanently pinned in header above scroll) */}
+          {/* Top Mode Tabs: Generate AI | Upload | Stock (Pixabay) */}
           <div
             onPointerDown={(e) => e.stopPropagation()}
-            className="flex items-center gap-[0.25vw] mt-[0.8vh] p-[0.15vw] bg-gray-100 rounded-[0.45vw] pointer-events-auto"
+            className="flex items-center gap-[0.25vw] mt-[0.85vh] p-[0.18vw] bg-gray-100 rounded-[0.45vw] pointer-events-auto"
           >
-            {FILTER_OPTIONS.map((opt) => {
-              const isActive = orientation === opt.id;
+            {MODAL_TABS.map((tab) => {
+              const isActive = activeTab === tab.id;
               return (
                 <button
-                  key={opt.id}
+                  key={tab.id}
                   type="button"
-                  onClick={() => setOrientation(opt.id)}
-                  className={`flex-1 flex items-center justify-center gap-[0.2vw] py-[0.4vh] px-[0.3vw] rounded-[0.35vw] text-[0.66vw] font-medium transition-all cursor-pointer ${
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex-1 flex items-center justify-center gap-[0.25vw] py-[0.5vh] px-[0.35vw] rounded-[0.35vw] text-[0.68vw] font-medium transition-all cursor-pointer ${
                     isActive
                       ? 'bg-white text-gray-900 shadow-2xs font-semibold'
                       : 'text-gray-500 hover:text-gray-800'
                   }`}
                 >
-                  <Icon icon={opt.icon} className="w-[0.72vw] h-[0.72vw]" />
-                  <span>{opt.label}</span>
+                  <Icon icon={tab.icon} className="w-[0.76vw] h-[0.76vw]" />
+                  <span>{tab.label}</span>
                 </button>
               );
             })}
           </div>
+
+          {/* Search Bar & Orientation Filters (Stock / Pixabay tab only) */}
+          {activeTab === 'stock' && (
+            <>
+              <div className="mt-[0.8vh] pointer-events-auto">
+                <div className="relative flex items-center">
+                  <Search size="0.9vw" className="absolute left-[0.75vw] text-gray-400 pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder="Search free images..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    className="w-full pl-[2.2vw] pr-[2vw] py-[0.7vh] text-[0.78vw] bg-[#F4F5F6] rounded-[0.45vw] border border-transparent hover:border-gray-200 focus:border-gray-400 focus:bg-white outline-none transition-all text-gray-800 placeholder-gray-400 cursor-text"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-[0.6vw] text-gray-400 hover:text-gray-600 text-[0.7vw] cursor-pointer"
+                      title="Clear search"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                className="flex items-center gap-[0.25vw] mt-[0.75vh] p-[0.15vw] bg-gray-100 rounded-[0.45vw] pointer-events-auto"
+              >
+                {FILTER_OPTIONS.map((opt) => {
+                  const isActive = orientation === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setOrientation(opt.id)}
+                      className={`flex-1 flex items-center justify-center gap-[0.2vw] py-[0.4vh] px-[0.3vw] rounded-[0.35vw] text-[0.66vw] font-medium transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-white text-gray-900 shadow-2xs font-semibold'
+                          : 'text-gray-500 hover:text-gray-800'
+                      }`}
+                    >
+                      <Icon icon={opt.icon} className="w-[0.72vw] h-[0.72vw]" />
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </div>
 
         {/* Content Area */}
         <div
-          data-scrollable="true"
+          data-scrollable={activeTab === 'stock' ? 'true' : undefined}
           onWheel={(e) => e.stopPropagation()}
-          className="flex-1 min-h-0 overflow-y-auto px-[0.9vw] py-[0.6vh] border-t border-gray-100 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden hover:[scrollbar-width:thin] hover:[&::-webkit-scrollbar]:block custom-scrollbar transition-all duration-200"
+          className={`flex-1 min-h-0 border-t border-gray-100 transition-all duration-200 ${
+            activeTab === 'generate'
+              ? 'flex flex-col overflow-hidden'
+              : 'overflow-y-auto px-[0.9vw] py-[0.6vh] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden hover:[scrollbar-width:thin] hover:[&::-webkit-scrollbar]:block custom-scrollbar'
+          }`}
         >
-          <PixabayImagesPanel query={searchQuery} orientation={orientation} pageIndex={activePageIndex} />
+          {activeTab === 'generate' && (
+            <AiImagePanel
+              pageIndex={activePageIndex}
+              initialEditSource={aiEditSource}
+              onClearInitialEditSource={() => setAiEditSource(null)}
+            />
+          )}
+          {activeTab === 'stock' && (
+            <PixabayImagesPanel query={searchQuery} orientation={orientation} pageIndex={activePageIndex} />
+          )}
         </div>
       </motion.div>
     </AnimatePresence>

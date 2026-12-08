@@ -8,6 +8,7 @@ import AlertModal from './AlertModal';
 import { validateStorageBeforeUpload } from '../utils/storage/storageValidation';
 import { checkIsLegacyOfficeDocument } from './PageEditor/PageEditorModule/extractor/officeExtractor';
 import LegacyFormatModal from './LegacyFormatModal';
+import { useEntitlements } from '../store/hooks';
 
 const CreateFlipbookModal = ({
   isOpen,
@@ -27,6 +28,17 @@ const CreateFlipbookModal = ({
   const [view, setView] = useState(initialView);
   const [alertState, setAlertState] = useState({ isOpen: false, title: '', message: '', type: 'info', onConfirm: null, showCancel: false, confirmText: 'Okay' });
   const [legacyModalState, setLegacyModalState] = useState({ isOpen: false, file: null, legacyType: 'doc' });
+
+  const entitlements = useEntitlements();
+  const maxPagesLimit = React.useMemo(() => {
+    const raw = entitlements?.limits?.maxPagesPerBook;
+    if (raw === undefined || raw === null || raw === '') return -1;
+    const str = String(raw).trim();
+    if (str.toLowerCase().includes('unlimited') || str === '-1') return -1;
+    const matches = str.match(/\d+/g);
+    if (!matches || matches.length === 0) return -1;
+    return Number(matches[matches.length - 1]);
+  }, [entitlements?.limits?.maxPagesPerBook]);
 
   // Template View State
   const [selectedTemplateId, setSelectedTemplateId] = useState(initialTemplateId);
@@ -508,6 +520,11 @@ const CreateFlipbookModal = ({
       toast.error('This name already exists in this folder.');
       return;
     }
+    if (maxPagesLimit !== -1 && pageCount > maxPagesLimit) {
+      toast.error(`Your ${entitlements?.planName || 'current'} plan allows up to ${maxPagesLimit} pages per flipbook.`);
+      setPageCount(maxPagesLimit);
+      return;
+    }
     const template = templates.find(t => t.id === selectedTemplateId) || templates[0];
     const dims = getTemplateDimensions(selectedTemplateId, orientation);
     console.log("Creating from template:", template, "Pages:", pageCount, "Orientation:", orientation, "Dims:", dims);
@@ -781,6 +798,11 @@ const CreateFlipbookModal = ({
 
   // Render Template View
   const renderTemplateView = () => {
+    if (maxPagesLimit !== -1 && pageCount > maxPagesLimit) {
+      toast.error(`Your ${entitlements?.planName || 'current'} plan allows up to ${maxPagesLimit} pages per flipbook.`);
+      setPageCount(maxPagesLimit);
+      return;
+    }
     const template = templates.find(t => t.id === selectedTemplateId) || templates[0];
     const isSquare = template.id === 'square';
     const isLandscape = !isSquare && orientation === 'landscape';
@@ -967,7 +989,10 @@ const CreateFlipbookModal = ({
             <div>
               <div className="flex items-center gap-[0.4vw] mb-[0.35vw]">
                 <span className="text-[0.75vw] font-bold text-gray-900">Number of Pages</span>
-                <span className="text-[0.6vw] text-gray-500 font-normal">Minimum 4 Pages<span className="text-[#ea543a]">*</span></span>
+                <span className="text-[0.6vw] text-gray-500 font-normal">
+                  Minimum 4 Pages<span className="text-[#ea543a]">*</span>
+                  {maxPagesLimit !== -1 && ` • Max ${maxPagesLimit} (${entitlements?.planName || 'Free'})`}
+                </span>
               </div>
               <div className="flex items-center gap-[0.3vw]">
                 <button
@@ -980,14 +1005,20 @@ const CreateFlipbookModal = ({
                 </button>
                 <input
                   type="number"
+                  min={4}
+                  max={maxPagesLimit !== -1 ? maxPagesLimit : undefined}
                   value={pageCount}
-                  onChange={(e) => setPageCount(Math.max(4, parseInt(e.target.value) || 4))}
+                  onChange={(e) => {
+                    const parsed = Math.max(4, parseInt(e.target.value, 10) || 4);
+                    setPageCount(maxPagesLimit !== -1 ? Math.min(maxPagesLimit, parsed) : parsed);
+                  }}
                   className="w-[6vw] h-[2vw] rounded-[0.3vw] border border-gray-200 text-center text-[0.75vw] font-semibold text-gray-800 outline-none focus:border-[#ea543a] bg-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
                 <button
                   type="button"
-                  onClick={() => setPageCount(pageCount + 1)}
-                  className="w-[2vw] h-[2vw] rounded-[0.3vw] border border-gray-200 flex items-center justify-center text-gray-400 hover:text-gray-700 cursor-pointer bg-white transition-colors"
+                  disabled={maxPagesLimit !== -1 && pageCount >= maxPagesLimit}
+                  onClick={() => setPageCount(maxPagesLimit !== -1 ? Math.min(maxPagesLimit, pageCount + 1) : pageCount + 1)}
+                  className="w-[2vw] h-[2vw] rounded-[0.3vw] border border-gray-200 flex items-center justify-center text-gray-400 hover:text-gray-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer bg-white transition-colors"
                 >
                   <Plus size="0.8vw" />
                 </button>

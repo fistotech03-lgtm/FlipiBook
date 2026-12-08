@@ -14,8 +14,17 @@ router.get('/map-geocode', pageEditorController.geocodeMapQuery);
 router.get('/map-tile', pageEditorController.getMapTile);
 router.get('/pixabay', pageEditorController.searchPixabay);
 
+// AI Image Generation, Correction & Day-by-Day History routes (proxies to FLUX.2-klein-4B microservice)
+router.get('/ai-image/status', pageEditorController.getAiImageStatus);
+router.get('/ai-image/history', authenticateUser, pageEditorController.getAiImageHistory);
+router.post('/ai-image/generate', authenticateUser, pageEditorController.generateAiImage);
+router.post('/ai-image/edit', authenticateUser, pageEditorController.editAiImage);
+
 // Protected routes (requires authenticated user)
 router.get('/data', authenticateUser, pageEditorController.getPageData);
+router.get('/recent-elements', authenticateUser, pageEditorController.getRecentElements);
+router.post('/recent-elements', authenticateUser, pageEditorController.saveRecentElement);
+router.delete('/recent-elements', authenticateUser, pageEditorController.clearRecentElements);
 
 // Sub-routes for page operations and asset operations (all strictly auth-checked)
 router.use('/', pageRoutes);

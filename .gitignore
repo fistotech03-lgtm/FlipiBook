@@ -32,10 +32,23 @@ __pycache__/
 storage/
 */storage/
 !Frontend/src/utils/storage/
+!Admin_Frontend/src/editor/utils/storage/
 uploads/
 */uploads/
 temp_uploads/
 */temp_uploads/
+
+# Local AI Model Weights & Python Virtualenvs
+image_convert/models/
+image_convert/bin/
+image_convert/test_outputs/
+*.safetensors
+*.gguf
+*.ckpt
+*.pt
+*.pth
+venv/
+*/venv/
 
 # Logs
 logs/

@@ -480,16 +480,37 @@ const PreviewArea = React.memo(({
     }, []);
 
     // Responsive scaling logic
+    const rawMaxZoom = settings?.viewing?.zoomSettings?.maximumZoom ?? settings?.toolbar?.maximumZoom ?? 2;
+    const maxZoom = Math.min(2, Math.max(1, Number(rawMaxZoom) || 2));
+    const twoClickToZoom = settings?.viewing?.zoomSettings?.twoClickToZoom ?? settings?.toolbar?.twoClickToZoom ?? true;
+    const isZoomEnabled = settings?.viewing?.zoom ?? settings?.toolbar?.zoom ?? true;
+    const maxZoomRef = useRef(maxZoom);
+    useEffect(() => { maxZoomRef.current = maxZoom; }, [maxZoom]);
+
     const [deviceZoom, setDeviceZoom] = useState({ Desktop: zoom, Tablet: zoom, Mobile: zoom });
-    const manualZoom = deviceZoom[activeDevice] ?? zoom;
+    const [zoomPan, setZoomPan] = useState({ x: 0, y: 0 });
+    const manualZoom = Math.min(maxZoom, Math.max(0.5, deviceZoom[activeDevice] ?? zoom));
     const setManualZoom = useCallback((val) => {
         setDeviceZoom(prev => {
-            let newZoom = typeof val === 'function' ? val(prev[activeDevice] ?? zoom) : val;
+            const currentVal = prev[activeDevice] ?? zoom;
+            let newZoom = typeof val === 'function' ? val(currentVal) : val;
+            newZoom = Math.max(0.5, Math.min(maxZoomRef.current, Number(newZoom) || 1));
+            newZoom = Math.round(newZoom * 100) / 100;
             return { ...prev, [activeDevice]: newZoom };
         });
     }, [activeDevice, zoom]);
     const manualZoomRef = useRef(manualZoom);
     useEffect(() => { manualZoomRef.current = manualZoom; }, [manualZoom]);
+    useEffect(() => {
+        setDeviceZoom(prev => {
+            const cur = prev[activeDevice] ?? 1;
+            if (cur > maxZoom) return { ...prev, [activeDevice]: maxZoom };
+            return prev;
+        });
+    }, [maxZoom, activeDevice]);
+    useEffect(() => {
+        setZoomPan({ x: 0, y: 0 });
+    }, [activeDevice, activeLayout]);
     const [interactionZoom, setInteractionZoom] = useState(null);
     const [activeTooltip, setActiveTooltip] = useState(null);
     const [fitScale, setFitScale] = useState(1);
@@ -581,9 +602,12 @@ const PreviewArea = React.memo(({
             if (e.ctrlKey && (e.key === '=' || e.key === '+' || e.key === '-' || e.key === '0')) {
                 e.preventDefault();
                 setManualZoom(prev => {
-                    if (e.key === '0') return 1; // Ctrl+0 reset
-                    const newZoom = (e.key === '=' || e.key === '+') ? prev + 0.05 : prev - 0.05;
-                    return Math.max(0.5, Math.min(newZoom, 4));
+                    if (e.key === '0') {
+                        setZoomPan({ x: 0, y: 0 });
+                        return 1; // Ctrl+0 reset
+                    }
+                    const newZoom = (e.key === '=' || e.key === '+') ? prev + 0.1 : prev - 0.1;
+                    return Math.max(0.5, Math.min(newZoom, maxZoomRef.current));
                 });
             }
         };
@@ -614,7 +638,7 @@ const PreviewArea = React.memo(({
                 e.preventDefault();
                 const dist = getPinchDist(e.touches);
                 const ratio = dist / pinchStartDist;
-                const newZoom = Math.max(0.5, Math.min(pinchStartZoom * ratio, 4));
+                const newZoom = Math.max(0.5, Math.min(pinchStartZoom * ratio, maxZoomRef.current));
                 setManualZoom(newZoom);
             }
         };
@@ -679,11 +703,12 @@ const PreviewArea = React.memo(({
             const scaleY = availablePageH / baseH;
             const scale = Math.min(scaleX, scaleY);
 
-            const physicalZoom = Number.isFinite(baseZoom) && baseZoom > 0 ? baseZoom : 1;
+            // Keep base Turn.js dimensions fitted to the layout; visual zoom is applied via CSS transform in BookZoomContainer
+            const physicalZoom = 1;
 
             if (Number.isFinite(scale) && scale > 0) {
-                const newW = Math.round(baseW * scale * physicalZoom);
-                const newH = Math.round(baseH * scale * physicalZoom);
+                const newW = Math.round(baseW * scale);
+                const newH = Math.round(baseH * scale);
                 if (newW > 10 && newH > 10) {
                     setWIDTH(prev => (Math.abs(prev - newW) >= 2 ? newW : prev));
                     setHEIGHT(prev => (Math.abs(prev - newH) >= 2 ? newH : prev));
@@ -715,7 +740,7 @@ const PreviewArea = React.memo(({
             document.removeEventListener('fullscreenchange', onFSChange);
             document.removeEventListener('webkitfullscreenchange', onFSChange);
         };
-    }, [activeDevice, isSidebarOpen, isFullscreen, zoom, manualZoom, interactionZoom, baseDimensions?.width, baseDimensions?.height, isTurnJs]);
+    }, [activeDevice, isSidebarOpen, isFullscreen, zoom, interactionZoom, baseDimensions?.width, baseDimensions?.height, isTurnJs]);
 
     const setCurrentZoom = useCallback((val) => {
         if (typeof val === 'function') {
@@ -1356,8 +1381,12 @@ const PreviewArea = React.memo(({
         };
     }, [pages, onPageClick, toBookIndex, setShowTOCMemo, setShowProfilePopup]);
 
-    const handleZoomIn = useCallback(() => setManualZoom(prev => Math.min(prev + 0.05, 2)), []);
-    const handleZoomOut = useCallback(() => setManualZoom(prev => Math.max(prev - 0.05, 0.5)), []);
+    const handleZoomIn = useCallback(() => setManualZoom(prev => Math.min(Math.round((prev + 0.1) * 100) / 100, maxZoomRef.current)), [setManualZoom]);
+    const handleZoomOut = useCallback(() => setManualZoom(prev => Math.max(Math.round((prev - 0.1) * 100) / 100, 0.5)), [setManualZoom]);
+    const resetZoom = useCallback(() => {
+        setManualZoom(1);
+        setZoomPan({ x: 0, y: 0 });
+    }, [setManualZoom]);
     const handleFullScreen = useCallback(() => {
         if (!isFullscreen) {
             if (
@@ -1927,6 +1956,14 @@ const PreviewArea = React.memo(({
         watermarkSettings,
         style: interactionZoomStyle,
         onBookReady: handleBookReady,
+        currentZoom,
+        setCurrentZoom,
+        maxZoom,
+        twoClickToZoom,
+        isZoomEnabled,
+        zoomPan,
+        setZoomPan,
+        offset: isSinglePage ? 0 : offset,
     }), [
         augmentedPages, incomingVId, incomingVIdProp, currentBook?.v_id,
         WIDTH, HEIGHT, baseDimensions, flipTime, flipStyle, useHardCover,
@@ -1936,7 +1973,8 @@ const PreviewArea = React.memo(({
         isSinglePage, onPageClick, settings, setShowViewBookmarkPopup,
         memoizedBuildPageDoc, activeLayout, interactionZoom, activeTooltip,
         isTurnJs, actualPhysicalZoom, watermarkSettings, interactionZoomStyle,
-        handleBookReady
+        handleBookReady, currentZoom, setCurrentZoom, maxZoom, twoClickToZoom,
+        isZoomEnabled, zoomPan, offset
     ]);
 
 
@@ -2653,6 +2691,11 @@ const PreviewArea = React.memo(({
         setCurrentZoom,
         handleZoomIn,
         handleZoomOut,
+        resetZoom,
+        maxZoom,
+        twoClickToZoom,
+        zoomPan,
+        setZoomPan,
         handleFullScreen,
         handleShare,
         handleDownload,
@@ -2733,7 +2776,7 @@ const PreviewArea = React.memo(({
                 width: activeDevice !== 'Desktop' ? '100%' : 'auto',
                 height: activeDevice !== 'Desktop' ? '100%' : 'auto',
                 backgroundColor: '#ffffff',
-                touchAction: settings.toolbar?.twoClickToZoom ? 'manipulation' : 'auto',
+                touchAction: twoClickToZoom ? 'manipulation' : 'auto',
                 ...(layoutColorVars ? Object.fromEntries(layoutColorVars.split(';').filter(v => v.trim()).map(v => {
                     const i = v.indexOf(':');
                     return [v.slice(0, i).trim(), v.slice(i + 1).trim()];

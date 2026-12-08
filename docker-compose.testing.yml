@@ -64,6 +64,11 @@ services:
       - STORAGE_PATH=/app/storage
       - REDIS_URL=${REDIS_URL:-redis://default:Flipibook123@flipibook-redis-vatxsj:6379}
       - TRANSLATION_SERVICE_URL=${TRANSLATION_SERVICE_URL:-http://flipibook-translate:8010/translate/page}
+      - IMAGE_GEN_SERVICE_URL=${IMAGE_GEN_SERVICE_URL:-http://flipibook-image:8020}
+      - IMAGE_GEN_PROVIDER=${IMAGE_GEN_PROVIDER:-auto}
+      - CLOUDFLARE_ACCOUNT_ID=${CLOUDFLARE_ACCOUNT_ID:-}
+      - CLOUDFLARE_API_TOKEN=${CLOUDFLARE_API_TOKEN:-}
+      - CLOUDFLARE_FLUX_MODEL=${CLOUDFLARE_FLUX_MODEL:-@cf/black-forest-labs/flux-2-klein-4b}
     env_file:
       - path: ./Backend/.env
         required: false

@@ -40,6 +40,9 @@ import AddToFlipbookModal from './AddToFlipbookModal';
 import ViewAll3DModelsModal from './ViewAll3DModelsModal';
 import CustomScrollbar from '../CustomScrollbar';
 import { useAuth } from '../../context/AuthContext';
+import { useEntitlements } from '../../store/hooks';
+import { get3dPlanAccess } from '../../utils/threedEntitlements';
+import UpgradeModal from '../UpgradeModal';
 
 // Helper to construct cache-busting URLs for 3D models and thumbnails
 const buildVersionedUrl = (rawPath, updatedAt, uploadedAt) => {
@@ -156,7 +159,7 @@ const AutoFitModel = ({ children, targetSize = 1.9 }) => {
 };
 
 // 3D Model Card Preview with auto-fit centering and static 3/4 perspective
-const ModelCardPreview = ({ model }) => {
+const ModelCardPreview = React.memo(({ model }) => {
   const containerRef = useRef(null);
   const [isInView, setIsInView] = useState(true);
   const fullThumbnailUrl = buildVersionedUrl(model.thumbnailUrl, model.updatedAt, model.uploadedAt);
@@ -239,7 +242,13 @@ const ModelCardPreview = ({ model }) => {
       )}
     </div>
   );
-};
+}, (prev, next) =>
+  (prev.model?.modelId || prev.model?.id) === (next.model?.modelId || next.model?.id) &&
+  prev.model?.url === next.model?.url &&
+  prev.model?.thumbnailUrl === next.model?.thumbnailUrl &&
+  prev.model?.updatedAt === next.model?.updatedAt &&
+  prev.model?.uploadedAt === next.model?.uploadedAt
+);
 
 export default function ThreeDDashboard({
   navigate: propNavigate,
@@ -252,7 +261,16 @@ export default function ThreeDDashboard({
   const internalNavigate = useNavigate();
   const navigate = propNavigate || internalNavigate;
   const { user } = useAuth();
+  const entitlements = useEntitlements();
+  const plan3d = useMemo(() => get3dPlanAccess(entitlements), [entitlements]);
+  const [upgradeModal, setUpgradeModal] = useState({
+    isOpen: false,
+    featureName: '',
+    message: '',
+    requiredPlan: 'Silver'
+  });
   const [models, setModels] = useState([]);
+  const [presets, setPresets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('all'); // 'all', 'recent', 'favorites', 'trash'
   const [isDraggingHero, setIsDraggingHero] = useState(false);
@@ -336,6 +354,53 @@ export default function ThreeDDashboard({
     }
   }, []);
 
+  // Open ThreeDDashboard's UpgradeModal when child 3D preset components dispatch entitlement-upgrade-prompt
+  useEffect(() => {
+    const handleUpgradePrompt = (e) => {
+      const detail = e?.detail || {};
+      setUpgradeModal({
+        isOpen: true,
+        featureName: detail.featureLabel || 'More 3D Models',
+        requiredPlan: detail.requiredPlan || 'Silver',
+        message: detail.message || 'Upgrade your plan to unlock this feature.'
+      });
+    };
+    window.addEventListener('entitlement-upgrade-prompt', handleUpgradePrompt);
+    return () => window.removeEventListener('entitlement-upgrade-prompt', handleUpgradePrompt);
+  }, []);
+
+  const check3dUploadAllowed = useCallback((file = null) => {
+    if (!plan3d.canUploadModels) {
+      setUpgradeModal({
+        isOpen: true,
+        featureName: '3D Model Uploads',
+        requiredPlan: 'Silver',
+        message: `Your ${plan3d.planName} plan includes Default Presets only. Upgrade to Silver or above to upload your own 3D models.`
+      });
+      return false;
+    }
+    if (plan3d.max3dModels !== -1 && models.length >= plan3d.max3dModels) {
+      setUpgradeModal({
+        isOpen: true,
+        featureName: '3D Model Upload Limit',
+        requiredPlan: 'Gold',
+        message: `You have reached your ${plan3d.planName} plan limit of ${plan3d.max3dModels} uploaded 3D model${plan3d.max3dModels === 1 ? '' : 's'}. Upgrade your plan to upload more.`
+      });
+      return false;
+    }
+    if (file && plan3d.maxUploadSizeBytes > 0 && file.size > plan3d.maxUploadSizeBytes) {
+      const maxMb = Math.round(plan3d.maxUploadSizeBytes / (1024 * 1024));
+      setUpgradeModal({
+        isOpen: true,
+        featureName: '3D Upload Size Limit',
+        requiredPlan: 'Gold',
+        message: `This file (${(file.size / (1024 * 1024)).toFixed(1)} MB) exceeds the upload limit of ${maxMb} MB per 3D model.`
+      });
+      return false;
+    }
+    return true;
+  }, [plan3d, models.length]);
+
   // Close menus on click outside
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -374,8 +439,43 @@ export default function ThreeDDashboard({
     }
   }, [backendUrl, user]);
 
+  const fetchPresets = useCallback(async () => {
+    try {
+      const res = await axios.get(`${backendUrl}/api/presets/models`, { params: { _t: Date.now() } });
+      const list = Array.isArray(res.data?.models) ? res.data.models : [];
+      const next = list.map((m) => ({
+        ...m,
+        isPreset: true,
+        modelId: m.id || m.modelId,
+        displayName: m.name || m.displayName || 'Preset Model',
+        type: (m.type || m.url?.split('.').pop() || 'glb').toLowerCase(),
+      }));
+      setPresets((prev) => {
+        if (
+          prev.length === next.length &&
+          prev.every((p, idx) => p.modelId === next[idx].modelId && p.url === next[idx].url)
+        ) {
+          return prev;
+        }
+        return next;
+      });
+    } catch (err) {
+      console.error('Error fetching 3D presets:', err);
+    }
+  }, [backendUrl]);
+
   useEffect(() => {
     fetchModels();
+    fetchPresets();
+
+    const handleLiveSync = (e) => {
+      const r = e?.detail?.resource;
+      if (r === 'assets3d' || r === 'focus') {
+        fetchPresets();
+        fetchModels();
+      }
+    };
+    window.addEventListener('flipibook:sync', handleLiveSync);
 
     // Listen for model saves broadcast from ThreedEditor across tabs or views
     let bc;
@@ -383,32 +483,24 @@ export default function ThreeDDashboard({
       bc = new BroadcastChannel('threed_model_updates');
       bc.onmessage = (event) => {
         if (event.data?.type === 'model-saved') {
-          // Clear useGLTF cache for models to free stale buffers
           try {
             if (typeof useGLTF?.clear === 'function') {
               useGLTF.clear();
             }
           } catch (_) {}
           fetchModels();
-      window.dispatchEvent(new CustomEvent('flipibook_storage_updated'));
+          window.dispatchEvent(new CustomEvent('flipibook_storage_updated'));
         }
       };
     } catch (e) {
       console.warn('BroadcastChannel not supported:', e);
     }
 
-    // Also re-fetch when returning to the dashboard tab/window to ensure fresh data
-    const handleFocus = () => {
-      fetchModels();
-      window.dispatchEvent(new CustomEvent('flipibook_storage_updated'));
-    };
-    window.addEventListener('focus', handleFocus);
-
     return () => {
       if (bc) bc.close();
-      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('flipibook:sync', handleLiveSync);
     };
-  }, [fetchModels]);
+  }, [fetchModels, fetchPresets]);
 
   // Favorite toggle
   const toggleFavorite = (modelId) => {
@@ -802,10 +894,11 @@ export default function ThreeDDashboard({
   };
 
   return (
-    <div className="w-full h-full flex flex-col select-none text-slate-800 min-h-0">
+    <div className="w-full h-full flex flex-col select-none text-slate-800 min-h-0 min-w-0 overflow-x-hidden">
       {/* 3D DARK UPLOAD HERO DROPZONE (Matching Screenshot 1) */}
       <ThreeDUploadHero
         onFileSelect={(file) => {
+          if (!check3dUploadAllowed(file)) return;
           setUploadFile(file);
           setModelNameInput(file.name.replace(/\.[^/.]+$/, ''));
           setIsUploadModalOpen(true);
@@ -813,6 +906,7 @@ export default function ThreeDDashboard({
         isDragging={isDraggingHero}
         setIsDragging={setIsDraggingHero}
         onClick={() => {
+          if (!check3dUploadAllowed(null)) return;
           if (fileInputRef.current) {
             fileInputRef.current.click();
           } else {
@@ -825,6 +919,7 @@ export default function ThreeDDashboard({
       <div className="w-full flex-1 min-h-0 flex flex-col">
         <ThreeDRecentPresets
           models={models}
+          presets={presets}
           favorites={favorites}
           toggleFavorite={toggleFavorite}
           formatModelSize={formatModelSize}
@@ -1262,6 +1357,14 @@ export default function ThreeDDashboard({
           }}
         />
       )}
+      <UpgradeModal
+        isOpen={upgradeModal.isOpen}
+        onClose={() => setUpgradeModal((p) => ({ ...p, isOpen: false }))}
+        planName={plan3d.planName}
+        requiredPlan={upgradeModal.requiredPlan}
+        featureName={upgradeModal.featureName}
+        message={upgradeModal.message}
+      />
     </div>
   );
 }

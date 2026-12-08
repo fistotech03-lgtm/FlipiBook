@@ -1,6 +1,38 @@
 const ForumPost = require('../../../../shared/models/ForumPost');
+const User = require('../../../../shared/models/User');
+const { buildAvatarResolver } = require('../../../../shared/utils/profileAvatar');
 const crypto = require('crypto');
 const nanoid = (n = 8) => crypto.randomBytes(Math.ceil(n / 2)).toString('hex').slice(0, n);
+
+const enrichPostsWithPictures = async (posts = []) => {
+  if (!Array.isArray(posts) || posts.length === 0) return posts;
+  const emails = [];
+  posts.forEach((p) => {
+    if (p?.author?.email) emails.push(p.author.email);
+    (Array.isArray(p?.messages) ? p.messages : []).forEach((m) => { if (m?.author?.email) emails.push(m.author.email); });
+    (Array.isArray(p?.comments) ? p.comments : []).forEach((c) => { if (c?.author?.email) emails.push(c.author.email); });
+  });
+  if (emails.length === 0) return posts;
+
+  try {
+    // Live profile avatar + non-destructive crop (shared helper)
+    const resolveAvatar = await buildAvatarResolver(emails);
+    const withAvatar = (author) => (author ? { ...author, ...resolveAvatar(author.email, author.picture) } : author);
+    return posts.map((p) => ({
+      ...p,
+      author: withAvatar(p.author),
+      messages: Array.isArray(p.messages)
+        ? p.messages.map((m) => (m?.author ? { ...m, author: withAvatar(m.author) } : m))
+        : p.messages,
+      comments: Array.isArray(p.comments)
+        ? p.comments.map((c) => (c?.author ? { ...c, author: withAvatar(c.author) } : c))
+        : p.comments
+    }));
+  } catch (err) {
+    console.warn('[AdminForumController] Failed to enrich author pictures:', err.message);
+    return posts;
+  }
+};
 
 /**
  * 1. List Forum Discussions (Admin view)
@@ -60,7 +92,7 @@ const listDiscussions = async (req, res) => {
 
     const skip = (Number(page) - 1) * Number(limit);
 
-    const [posts, total] = await Promise.all([
+    const [rawPosts, total] = await Promise.all([
       ForumPost.find(filter)
         .sort(sortOptions)
         .skip(skip)
@@ -68,6 +100,8 @@ const listDiscussions = async (req, res) => {
         .lean(),
       ForumPost.countDocuments(filter)
     ]);
+
+    const posts = await enrichPostsWithPictures(rawPosts);
 
     res.json({
       success: true,

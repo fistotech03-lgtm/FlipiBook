@@ -38,6 +38,221 @@ const markSessionRevokedInRedis = async (sessionId, ttlSeconds = 7 * 24 * 60 * 6
   } catch (_) {}
 };
 
+/**
+ * Resolve user's live maxDevices limit from UserSubscription -> Plan (default 1)
+ */
+const resolveUserMaxDevices = async (user) => {
+  try {
+    const db = mongoose.connection?.db;
+    if (!db || !user) return { maxDevices: 1, planName: "Bronze" };
+
+    const subConds = [];
+    if (user._id) subConds.push({ userObjectID: user._id });
+    if (user.userID) subConds.push({ userID: user.userID });
+    if (user.emailId) subConds.push({ emailId: user.emailId.toLowerCase() });
+
+    const sub = subConds.length
+      ? await db.collection("usersubscriptions").findOne(
+          subConds.length === 1 ? subConds[0] : { $or: subConds },
+          { sort: { updatedAt: -1, createdAt: -1 } }
+        )
+      : null;
+
+    let planDoc = null;
+    if (sub?.planId) {
+      planDoc = await db.collection("plans").findOne({ planId: sub.planId });
+    }
+    if (!planDoc && sub?.planName) {
+      planDoc = await db.collection("plans").findOne({ name: new RegExp(`^${sub.planName}$`, "i") });
+    }
+    if (!planDoc) {
+      planDoc = await db.collection("plans").findOne(
+        { $or: [{ tierKey: "free" }, { tier: 1 }] },
+        { sort: { sortOrder: 1 } }
+      );
+    }
+
+    const maxDevices = Math.max(1, Number(planDoc?.limits?.maxDevices ?? sub?.limitsSnapshot?.maxDevices ?? 1));
+    const planName = planDoc?.name || sub?.planName || "Bronze";
+    return { maxDevices, planName };
+  } catch (err) {
+    console.warn("[Device Limit] Error resolving maxDevices:", err.message);
+    return { maxDevices: 1, planName: "Bronze" };
+  }
+};
+
+/**
+ * Revoke a list of sessionIds across LoginLog, RefreshToken, and Redis
+ */
+const revokeSessionsEverywhere = async (sessionIds = []) => {
+  const cleanIds = sessionIds.filter(Boolean).map(String);
+  if (cleanIds.length === 0) return;
+
+  await Promise.all([
+    LoginLog.updateMany(
+      { sessionId: { $in: cleanIds } },
+      { $set: { status: "REVOKED", isRevoked: true, revokedAt: new Date() } }
+    ).catch(() => {}),
+    RefreshToken.updateMany(
+      { sessionId: { $in: cleanIds } },
+      { $set: { isRevoked: true, revokedAt: new Date() } }
+    ).catch(() => {}),
+    ...cleanIds.map((sid) => markSessionRevokedInRedis(sid))
+  ]);
+};
+
+/**
+ * Enforce plan maxDevices limit on login.
+ * Returns { allowed: true } or sends HTTP 403/400 response and returns { allowed: false }.
+ */
+const enforceDeviceLimitForLogin = async ({ req, res, user, clientDeviceId }) => {
+  const { maxDevices, planName } = await resolveUserMaxDevices(user);
+  const { replaceSessionId, logoutAllOtp, deviceOtp } = req.body || {};
+
+  const activeLogs = await LoginLog.find({
+    $or: [
+      ...(user.userID ? [{ userId: user.userID }] : []),
+      ...(user._id ? [{ userObjectId: user._id }] : []),
+      ...(user.emailId ? [{ emailId: user.emailId.toLowerCase() }] : [])
+    ],
+    deviceId: { $ne: clientDeviceId },
+    status: "ACTIVE",
+    isRevoked: { $ne: true }
+  })
+    .sort({ lastActiveAt: -1, loginTime: -1 })
+    .lean();
+
+  // Deduplicate by deviceId (keep most recent session per distinct device)
+  const deviceMap = new Map();
+  for (const log of activeLogs) {
+    const key = log.deviceId || log.sessionId;
+    if (!deviceMap.has(key)) {
+      deviceMap.set(key, log);
+    }
+  }
+  const otherDevices = Array.from(deviceMap.values());
+
+  if (otherDevices.length < maxDevices) {
+    return { allowed: true };
+  }
+
+  // Require & verify Email OTP for either signing out a single device or logging out all devices
+  const submittedOtp = String(logoutAllOtp || deviceOtp || "").trim();
+  if (submittedOtp !== "" || replaceSessionId) {
+    if (!submittedOtp) {
+      res.status(400).json({
+        success: false,
+        code: "DEVICE_OTP_REQUIRED",
+        message: "Email OTP verification is required to sign out an active device."
+      });
+      return { allowed: false };
+    }
+
+    const db = mongoose.connection?.db;
+    const freshUser = db
+      ? await db.collection("users").findOne({ _id: user._id })
+      : null;
+
+    const storedOtp = freshUser?.deviceLogoutOtp || user.deviceLogoutOtp;
+    const storedExpiry = freshUser?.deviceLogoutOtpExpiry || user.deviceLogoutOtpExpiry;
+
+    if (!storedOtp || String(storedOtp) !== submittedOtp || !storedExpiry || new Date(storedExpiry) < new Date()) {
+      res.status(400).json({
+        success: false,
+        code: "INVALID_DEVICE_OTP",
+        message: "Invalid or expired verification OTP. Please check your email and try again."
+      });
+      return { allowed: false };
+    }
+
+    if (db) {
+      await db.collection("users").updateOne(
+        { _id: user._id },
+        { $unset: { deviceLogoutOtp: "", deviceLogoutOtpExpiry: "" } }
+      ).catch(() => {});
+    }
+
+    if (replaceSessionId) {
+      const targetLog = activeLogs.find((l) => String(l.sessionId) === String(replaceSessionId));
+      if (targetLog) {
+        const sameDeviceSessionIds = activeLogs
+          .filter((l) => (l.deviceId && targetLog.deviceId ? l.deviceId === targetLog.deviceId : l.sessionId === targetLog.sessionId))
+          .map((l) => l.sessionId);
+
+        await revokeSessionsEverywhere(sameDeviceSessionIds);
+        const remaining = otherDevices.filter((d) => String(d.sessionId) !== String(replaceSessionId) && d.deviceId !== targetLog.deviceId);
+        if (remaining.length < maxDevices) {
+          return { allowed: true };
+        }
+        otherDevices.splice(0, otherDevices.length, ...remaining);
+      }
+    } else {
+      await revokeSessionsEverywhere(activeLogs.map((l) => l.sessionId));
+      return { allowed: true };
+    }
+  }
+
+  res.status(403).json({
+    success: false,
+    code: "DEVICE_LIMIT_REACHED",
+    message: `You have reached your ${planName} plan limit of ${maxDevices} active ${maxDevices === 1 ? "device" : "devices"}. Sign out a device or log out all devices via Email OTP.`,
+    emailId: user.emailId,
+    planName,
+    maxDevices,
+    activeDevices: otherDevices.map((d) => ({
+      sessionId: d.sessionId,
+      deviceId: d.deviceId,
+      browser: d.browser || "Browser",
+      operatingSystem: d.operatingSystem || "Unknown OS",
+      deviceType: d.deviceType || "desktop",
+      location: d.location || "Unknown Location",
+      lastActiveAt: d.lastActiveAt || d.loginTime
+    }))
+  });
+  return { allowed: false };
+};
+
+/**
+ * POST /api/auth/device-limit/send-otp
+ * Sends a 6-digit email OTP before logging out all active devices
+ */
+const sendDeviceLogoutOtp = async (req, res) => {
+  try {
+    const emailId = String(req.body?.emailId || "").trim().toLowerCase();
+    if (!emailId) {
+      return res.status(400).json({ success: false, message: "Email is required." });
+    }
+
+    const user = await User.findOne({ emailId }).lean();
+    if (!user) {
+      return res.status(404).json({ success: false, message: "Account not found." });
+    }
+
+    const otp = crypto.randomInt(100000, 999999).toString();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    if (mongoose.connection?.db) {
+      await mongoose.connection.db.collection("users").updateOne(
+        { _id: user._id },
+        { $set: { deviceLogoutOtp: otp, deviceLogoutOtpExpiry: expiresAt } }
+      );
+    }
+
+    await sendOtpEmail(user.emailId, otp);
+
+    return res.status(200).json({
+      success: true,
+      message: `Verification OTP sent to ${user.emailId}`
+    });
+  } catch (err) {
+    console.error("[Send Device Logout OTP Error]:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to send verification OTP. Please try again."
+    });
+  }
+};
+
 const getCachedUserProfile = async (userId) => {
   const redis = getRedis();
   if (!isAvailable() || !redis || !userId) return null;
@@ -57,6 +272,7 @@ const setCachedUserProfile = async (userId, userDoc, ttlSeconds = 300) => {
       _id: userDoc._id ? String(userDoc._id) : undefined,
       name: userDoc.name || "",
       picture: userDoc.picture || "",
+      pictureCrop: userDoc.pictureCrop ?? null,
       emailId: userDoc.emailId || "",
       userID: userDoc.userID || ""
     };
@@ -339,11 +555,26 @@ const isSecureConnection = (req) => {
   return false;
 };
 
+const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60 * 1000; // 1 year
+
 /**
- * Helper to securely attach HttpOnly cookies for Access Token and Refresh Token (7 days)
- * and a non-sensitive cookie indicator for client UI routing
+ * Resolves the authoritative client device ID from the server-managed HttpOnly cookie
+ * (never trusting client-editable localStorage/headers when assigning a device ID).
  */
-const setAuthCookies = (res, accessToken, refreshToken = null, req = null, user = null) => {
+const resolveClientDeviceId = (req, browser = "device") => {
+  const cookieDeviceId = String(req?.cookies?.flipibook_device_id || "").trim();
+  if (cookieDeviceId && /^dev_[a-z0-9_-]{8,64}$/i.test(cookieDeviceId)) {
+    return cookieDeviceId;
+  }
+  const slug = String(browser || "device").toLowerCase().replace(/[^a-z0-9]/g, "") || "device";
+  return `dev_${slug}_${crypto.randomBytes(10).toString("hex")}`;
+};
+
+/**
+ * Helper to securely attach HttpOnly cookies for Access Token and Refresh Token (7 days),
+ * an HttpOnly device identifier cookie, and a non-sensitive cookie indicator for client UI routing
+ */
+const setAuthCookies = (res, accessToken, refreshToken = null, req = null, user = null, deviceId = null) => {
   const isSecure = isSecureConnection(req);
   const SEVEN_DAYS = 7 * 24 * 60 * 60 * 1000;
 
@@ -365,6 +596,15 @@ const setAuthCookies = (res, accessToken, refreshToken = null, req = null, user 
     res.cookie("refreshToken", refreshToken, cookieOptions);
   }
 
+  // 2b. HttpOnly persistent device identifier cookie (prevents client-side tampering via localStorage)
+  const effectiveDeviceId = deviceId || req?.cookies?.flipibook_device_id || null;
+  if (effectiveDeviceId) {
+    res.cookie("flipibook_device_id", effectiveDeviceId, {
+      ...cookieOptions,
+      maxAge: DEVICE_COOKIE_MAX_AGE,
+    });
+  }
+
   // 3. Non-sensitive client indicator (zero credentials, zero user IDs)
   res.cookie("flipibook_logged_in", "true", {
     ...cookieOptions,
@@ -374,10 +614,12 @@ const setAuthCookies = (res, accessToken, refreshToken = null, req = null, user 
   // 4. Non-sensitive client user display info for instant UI hydration without localStorage
   if (user) {
     const safeUserData = {
+      userID: user.userID || "",
       name: user.name || "",
       emailId: user.emailId || user.email || "",
       email: user.emailId || user.email || "",
       picture: user.picture || "",
+      pictureCrop: user.pictureCrop ?? null,
     };
     res.cookie("flipibook_user", encodeURIComponent(JSON.stringify(safeUserData)), {
       ...cookieOptions,
@@ -565,7 +807,7 @@ const verifySignupOtp = async (req, res) => {
     const operatingSystem = req.body?.operatingSystem || parsed.operatingSystem;
     const deviceType = req.body?.deviceType || parsed.deviceType;
     const location = resolveLocation(req, ipAddress);
-    const clientDeviceId = req.body?.deviceId || req.headers["x-device-id"] || `dev_${crypto.randomBytes(12).toString("hex")}`;
+    const clientDeviceId = resolveClientDeviceId(req, browser);
     const sessionObjectId = new mongoose.Types.ObjectId();
     const sessionId = sessionObjectId.toString();
 
@@ -621,7 +863,7 @@ const verifySignupOtp = async (req, res) => {
       req,
     });
 
-    setAuthCookies(res, token, refreshToken, req, user);
+    setAuthCookies(res, token, refreshToken, req, user, clientDeviceId);
 
     return res.status(201).json({
       success: true,
@@ -630,6 +872,7 @@ const verifySignupOtp = async (req, res) => {
       user: {
         name: user.name,
         picture: user.picture,
+        pictureCrop: user.pictureCrop ?? null,
       },
     });
   } catch (error) {
@@ -731,7 +974,7 @@ const login = async (req, res) => {
     const operatingSystem = req.body?.operatingSystem || parsed.operatingSystem;
     const deviceType = req.body?.deviceType || parsed.deviceType;
     const location = resolveLocation(req, ipAddress);
-    const clientDeviceId = req.body?.deviceId || req.headers["x-device-id"] || `dev_${crypto.randomBytes(12).toString("hex")}`;
+    const clientDeviceId = resolveClientDeviceId(req, browser);
     const sessionObjectId = new mongoose.Types.ObjectId();
     const sessionId = sessionObjectId.toString();
 
@@ -787,6 +1030,10 @@ const login = async (req, res) => {
     } catch (checkErr) {
       console.warn("[Device Check Warning]:", checkErr.message);
     }
+
+    // Enforce plan maxDevices limit before issuing a new session
+    const deviceCheck = await enforceDeviceLimitForLogin({ req, res, user, clientDeviceId });
+    if (!deviceCheck.allowed) return;
 
     // Close any previous active session on this exact same device for this user
     try {
@@ -863,7 +1110,7 @@ const login = async (req, res) => {
       req,
     });
 
-    setAuthCookies(res, token, refreshToken, req, user);
+    setAuthCookies(res, token, refreshToken, req, user, clientDeviceId);
 
     // Ensure user storage workspace & subfolders exist
     try {
@@ -876,8 +1123,10 @@ const login = async (req, res) => {
       success: true,
       message: "Login successful",
       user: {
+        userID: user.userID || "",
         name: user.name,
         picture: user.picture,
+        pictureCrop: user.pictureCrop ?? null,
         emailId: user.emailId,
         email: user.emailId,
       },
@@ -961,6 +1210,7 @@ const googleLogin = async (req, res) => {
       }
     } else if (verifiedPicture && (!user.picture || user.picture !== verifiedPicture)) {
       user.picture = verifiedPicture;
+      user.pictureCrop = null; // framing belonged to the previous image
       if (verifiedName && !user.name) user.name = verifiedName;
       await user.save();
     }
@@ -973,7 +1223,7 @@ const googleLogin = async (req, res) => {
     const operatingSystem = req.body?.operatingSystem || parsed.operatingSystem;
     const deviceType = req.body?.deviceType || parsed.deviceType;
     const location = resolveLocation(req, ipAddress);
-    const clientDeviceId = req.body?.deviceId || req.headers["x-device-id"] || `dev_${crypto.randomBytes(12).toString("hex")}`;
+    const clientDeviceId = resolveClientDeviceId(req, browser);
     const sessionObjectId = new mongoose.Types.ObjectId();
     const sessionId = sessionObjectId.toString();
 
@@ -994,6 +1244,10 @@ const googleLogin = async (req, res) => {
     } catch (checkErr) {
       console.warn("[Google Device Check Warning]:", checkErr.message);
     }
+
+    // Enforce plan maxDevices limit before issuing a new session
+    const deviceCheck = await enforceDeviceLimitForLogin({ req, res, user, clientDeviceId });
+    if (!deviceCheck.allowed) return;
 
     // Close any previous active session on this exact same device for this user
     try {
@@ -1070,7 +1324,7 @@ const googleLogin = async (req, res) => {
       req,
     });
 
-    setAuthCookies(res, token, refreshToken, req, user);
+    setAuthCookies(res, token, refreshToken, req, user, clientDeviceId);
 
     // Ensure user storage workspace & subfolders exist
     try {
@@ -1083,8 +1337,10 @@ const googleLogin = async (req, res) => {
       success: true,
       message: "Google login successful",
       user: {
+        userID: user.userID || "",
         name: user.name,
         picture: user.picture,
+        pictureCrop: user.pictureCrop ?? null,
         emailId: user.emailId,
         email: user.emailId,
       },
@@ -1440,7 +1696,7 @@ const logout = async (req, res) => {
 
     try {
       const dbUpdatePromise = (async () => {
-        const targetDeviceId = decoded?.deviceId || req.headers["x-device-id"] || req.cookies?.flipibook_device_id || null;
+        const targetDeviceId = decoded?.deviceId || req.cookies?.flipibook_device_id || null;
 
         const sessionMatches = [
           targetSessionId ? { sessionId: String(targetSessionId) } : null,
@@ -1845,7 +2101,7 @@ const verifySession = async (req, res) => {
     }
 
     // Refresh cookies with user display info for instant client hydration
-    setAuthCookies(res, activeToken, refreshToken, req, user);
+    setAuthCookies(res, activeToken, refreshToken, req, user, req.user?.deviceId || req.cookies?.flipibook_device_id || null);
 
     // Ensure user storage workspace & subfolders exist on session verification
     try {
@@ -1858,8 +2114,10 @@ const verifySession = async (req, res) => {
       success: true,
       isAuthenticated: true,
       user: {
+        userID: user.userID || "",
         name: user.name,
         picture: user.picture,
+        pictureCrop: user.pictureCrop ?? null,
         emailId: user.emailId,
         email: user.emailId,
       },
@@ -1896,7 +2154,7 @@ const getActiveSessions = async (req, res) => {
     const parsed = parseUserAgent(userAgent);
     const callerBrowser = req.headers["x-client-browser"] || parsed.browser;
     const callerOS = req.headers["x-client-os"] || parsed.operatingSystem;
-    const callerDeviceId = req.headers["x-device-id"] || req.user.deviceId || req.cookies?.flipibook_device_id || null;
+    const callerDeviceId = req.user.deviceId || req.cookies?.flipibook_device_id || null;
     const callerSessionId = req.user.sessionId ? String(req.user.sessionId) : null;
 
     // 2. Fetch all ACTIVE sessions for this user (safely matches isRevoked: false, null, or undefined)
@@ -2130,7 +2388,7 @@ const revokeOtherSessions = async (req, res) => {
     }
 
     const currentSessionId = req.user.sessionId ? String(req.user.sessionId) : null;
-    const currentDeviceId = req.headers["x-device-id"] || req.user.deviceId || req.cookies?.flipibook_device_id || null;
+    const currentDeviceId = req.user.deviceId || req.cookies?.flipibook_device_id || null;
 
     const { userQueries } = await getUserIdentityQueries(req.user);
     if (userQueries.length === 0) {
@@ -2242,7 +2500,7 @@ const getRecentActivities = async (req, res) => {
           const parsed = parseUserAgent(userAgent);
           const callerBrowser = req.headers["x-client-browser"] || parsed.browser;
           const callerOS = req.headers["x-client-os"] || parsed.operatingSystem;
-          const callerDeviceId = req.headers["x-device-id"] || req.user.deviceId || req.cookies?.flipibook_device_id || `dev_${callerBrowser.toLowerCase()}_${crypto.randomBytes(8).toString("hex")}`;
+          const callerDeviceId = req.user.deviceId || req.cookies?.flipibook_device_id || `dev_${callerBrowser.toLowerCase()}_${crypto.randomBytes(8).toString("hex")}`;
           const sessionObjectId = new mongoose.Types.ObjectId();
           const ipAddress = getClientIp(req);
           const location = resolveLocation(req, ipAddress);
@@ -2278,7 +2536,7 @@ const getRecentActivities = async (req, res) => {
     }
 
     const currentSessionId = req.user.sessionId ? String(req.user.sessionId) : null;
-    const callerDeviceId = req.headers["x-device-id"] || req.user.deviceId || null;
+    const callerDeviceId = req.user.deviceId || req.cookies?.flipibook_device_id || null;
     const detectedPublicIp = req.headers["x-client-ip"] || getClientIp(req);
 
     const activities = logs.map((log) => {
@@ -2348,4 +2606,5 @@ module.exports = {
   revokeSession,
   revokeOtherSessions,
   getRecentActivities,
+  sendDeviceLogoutOtp,
 };

@@ -29,7 +29,7 @@ const PricingHero = ({
         </p>
 
         {/* Billing Switcher Toggle */}
-        <div className="pt-[0.8vw] pb-[0.4vw] flex justify-center items-center">
+        <div className="pt-[1.25vw] pb-[0.4vw] flex justify-center items-center">
           <div className="bg-[#f1f3f7] p-[0.25vw] rounded-[0.6vw] inline-flex items-center gap-[0.25vw] border border-gray-200/80 shadow-inner">
             <button
               type="button"
@@ -43,20 +43,22 @@ const PricingHero = ({
               Monthly billing
             </button>
 
-            <button
-              type="button"
-              onClick={() => setBillingCycle('annual')}
-              className={`px-[1.2vw] py-[0.42vw] rounded-[0.45vw] text-[0.78vw] font-medium transition-all duration-200 flex items-center gap-[0.4vw] cursor-pointer ${
-                isAnnual
-                  ? 'bg-white text-gray-900 shadow-xs'
-                  : 'text-gray-500 hover:text-gray-800 bg-transparent'
-              }`}
-            >
-              <span>Annual billing</span>
-              <span className="bg-[#ec5137] text-white text-[0.62vw] font-semibold px-[0.45vw] py-[0.1vw] rounded-full uppercase tracking-wider">
+            <div className="relative">
+              <span className="absolute -top-[0.9vw] left-1/2 -translate-x-1/2 whitespace-nowrap bg-[#ec5137] text-white text-[0.58vw] font-semibold px-[0.5vw] py-[0.12vw] rounded-full uppercase tracking-wider shadow-xs pointer-events-none">
                 Save up to ₹{formattedMaxSavings}
               </span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setBillingCycle('annual')}
+                className={`px-[1.2vw] py-[0.42vw] rounded-[0.45vw] text-[0.78vw] font-medium transition-all duration-200 cursor-pointer ${
+                  isAnnual
+                    ? 'bg-white text-gray-900 shadow-xs'
+                    : 'text-gray-500 hover:text-gray-800 bg-transparent'
+                }`}
+              >
+                <span>Annual billing</span>
+              </button>
+            </div>
           </div>
         </div>
 

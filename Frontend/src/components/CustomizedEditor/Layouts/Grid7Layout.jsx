@@ -119,8 +119,12 @@ const Grid7Layout = ({
     logoSettings,
     currentPage,
     pagesCount,
-    currentZoom,
+    currentZoom = 1,
     setCurrentZoom,
+    handleZoomIn,
+    handleZoomOut,
+    resetZoom,
+    maxZoom = 2,
     onPageClick,
     bookmarks,
     notes,
@@ -165,20 +169,16 @@ const Grid7Layout = ({
         setDimHeight(isTablet ? initialHeight * 0.7 : initialHeight);
     }, [isTablet, initialWidth, initialHeight]);
 
+    const effectiveMaxZoom = Math.min(2, Math.max(1, Number(maxZoom ?? settings?.viewing?.zoomSettings?.maximumZoom ?? settings?.toolbar?.maximumZoom ?? 2) || 2));
+
     const zoomIn = () => {
-        setDimWidth(prev => {
-            const nextWidth = Math.min(prev + (initialWidth * 0.01), initialWidth * 1.3);
-            setDimHeight(nextWidth * aspectRatio);
-            return nextWidth;
-        });
+        if (handleZoomIn) handleZoomIn();
+        else setCurrentZoom?.(prev => Math.min(Math.round(((prev || 1) + 0.1) * 100) / 100, effectiveMaxZoom));
     };
 
     const zoomOut = () => {
-        setDimWidth(prev => {
-            const nextWidth = Math.max(prev - (initialWidth * 0.01), initialWidth * 0.5);
-            setDimHeight(nextWidth * aspectRatio);
-            return nextWidth;
-        });
+        if (handleZoomOut) handleZoomOut();
+        else setCurrentZoom?.(prev => Math.max(Math.round(((prev || 1) - 0.1) * 100) / 100, 0.5));
     };
 
     // Keyboard and Mouse Wheel Actions
@@ -635,7 +635,7 @@ const Grid7Layout = ({
                                 <Icon icon="lucide:zoom-out" className={`${isTablet ? 'w-[0.75vw] h-[0.75vw]' : 'w-[0.8vw] h-[0.8vw]'}`} />
                             </button>
                             <span className={`font-medium ${isTablet ? 'text-[0.7vw]' : 'text-[0.85vw]'} min-w-[3vw] text-center pt-[0.1vh]`} style={{ color: getLayoutColor('search-text-v1', primaryColor) }}>
-                                {Math.round((dimWidth / initialWidth) * 100)}%
+                                {Math.round((currentZoom || 1) * 100)}%
                             </span>
                             <button
                                 onClick={(e) => { e.stopPropagation(); zoomIn(); }}
@@ -646,8 +646,8 @@ const Grid7Layout = ({
                             </button>
                             <button
                                 onClick={() => {
-                                    setDimWidth(isTablet ? initialWidth * 0.7 : initialWidth);
-                                    setDimHeight(isTablet ? initialHeight * 0.7 : initialHeight);
+                                    if (resetZoom) resetZoom();
+                                    else setCurrentZoom?.(1);
                                 }}
                                 className={`bg-white ${isTablet ? 'text-[0.65vw] px-[0.6vw]' : 'text-[0.8vw] px-[0.8vw]'} font-bold ${isTablet ? 'h-[2.4vh]' : 'h-[3vh]'} rounded-full flex items-center justify-center hover:bg-gray-50 transition-all shadow-sm`}
                                 style={{ color: getLayoutColor('search-text-v1', primaryColor) }}
@@ -678,7 +678,7 @@ const Grid7Layout = ({
 
 
             {/* Main Canvas */}
-            <div className="absolute inset-0 flex justify-center items-center z-10 pt-[8vh] pb-[9vh]"
+            <div className="absolute inset-0 flex justify-center items-center z-10 pt-[8vh] pb-[9vh] overflow-hidden"
                 onMouseMove={(e) => {
                     if (!isFullscreen) return;
                     const rect = e.currentTarget.getBoundingClientRect();

@@ -6,6 +6,8 @@ import { Icon } from '@iconify/react';
 import ThumbnailPopup from '../Thumbnail_Popup';
 import AvatarPopup from '../AvatarPopup';
 import ImageCropModal from '../ImageCropModal';
+import { ProfileAvatarImage, ProfileBannerImage } from '../ProfileMedia';
+import { getBannerSrc, isLocalFile, toSerializableBanner } from '../../../utils/profile/profileMedia';
 import EditProfile from './EditProfile';
 import Activity from '../Activity';
 import { useAuth } from '../../../context/AuthContext';
@@ -256,13 +258,16 @@ const Profile = () => {
   const [isAvatarPopupOpen, setIsAvatarPopupOpen] = useState(false);
   const bannerPopupRef = useRef(null);
   const avatarPopupRef = useRef(null);
+  const avatarPopupLayerRef = useRef(null);
 
   useEffect(() => {
     const handleOutsideClick = (e) => {
       if (bannerPopupRef.current && !bannerPopupRef.current.contains(e.target)) {
         setIsColorPickerOpen(false);
       }
-      if (avatarPopupRef.current && !avatarPopupRef.current.contains(e.target)) {
+      const inAvatarButton = avatarPopupRef.current && avatarPopupRef.current.contains(e.target);
+      const inAvatarPopup = avatarPopupLayerRef.current && avatarPopupLayerRef.current.contains(e.target);
+      if (avatarPopupRef.current && !inAvatarButton && !inAvatarPopup) {
         setIsAvatarPopupOpen(false);
       }
     };
@@ -279,31 +284,48 @@ const Profile = () => {
     isOpen: false,
     imageSrc: null,
     cropType: 'avatar', // 'avatar' | 'banner'
-    title: ''
+    title: '',
+    initialCrop: null
   });
 
   const handleStartCrop = (fileOrSrc, cropType = 'avatar') => {
     setIsAvatarPopupOpen(false);
     setIsColorPickerOpen(false);
+    // Re-cropping an existing image resumes from its saved framing; a new file starts fresh
+    const isNewFile = isLocalFile(fileOrSrc);
+    const savedCrop = cropType === 'avatar' ? user?.pictureCrop : bannerBg?.crop;
     setCropModal({
       isOpen: true,
       imageSrc: fileOrSrc,
       cropType,
-      title: cropType === 'avatar' ? 'Crop Profile Avatar' : 'Crop Banner Image'
+      title: cropType === 'avatar' ? 'Crop Profile Avatar' : 'Crop Banner Image',
+      initialCrop: isNewFile ? null : (savedCrop || null)
     });
   };
 
-  const handleCropComplete = (croppedFile, croppedDataUrl) => {
+  // Non-destructive crop: the ORIGINAL image is kept; only { zoom, rotation, x, y } is saved
+  const handleCropComplete = (crop) => {
+    const src = cropModal.imageSrc;
+    const isNewFile = isLocalFile(src);
     if (cropModal.cropType === 'avatar') {
-      handleSelectAvatar(croppedFile);
+      if (isNewFile) {
+        handleSelectAvatar(src, crop);
+      } else {
+        handleSaveAvatarCrop(crop);
+      }
     } else if (cropModal.cropType === 'banner') {
-      handleBannerBgChange({
-        type: 'media',
-        file: croppedFile,
-        value: `url(${croppedDataUrl})`
-      });
+      if (isNewFile) {
+        handleBannerBgChange({
+          type: 'media',
+          file: src,
+          value: `url(${URL.createObjectURL(src)})`,
+          crop
+        });
+      } else {
+        handleBannerBgChange({ ...toSerializableBanner(bannerBg), crop });
+      }
     }
-    setCropModal(prev => ({ ...prev, isOpen: false, imageSrc: null }));
+    setCropModal(prev => ({ ...prev, isOpen: false, imageSrc: null, initialCrop: null }));
   };
 
   const [isChildScrollable, setIsChildScrollable] = useState(true);
@@ -394,6 +416,7 @@ const Profile = () => {
             emailId: p.emailId || effectiveEmail,
             name: p.name || user.name || (effectiveEmail.split('@')[0]),
             picture: p.picture || user.picture || null,
+            pictureCrop: p.pictureCrop !== undefined ? p.pictureCrop : (user.pictureCrop || null),
             company_logo_url: p.company_logo_url || p.companyLogo || user.company_logo_url || user.companyLogo || '',
             companyLogo: p.company_logo_url || p.companyLogo || user.company_logo_url || user.companyLogo || '',
             avatarBgColor: p.avatarBgColor || user.avatarBgColor || '#E8D4C8',
@@ -440,6 +463,7 @@ const Profile = () => {
         const formData = new FormData();
         formData.append('emailId', effectiveEmail);
         formData.append('banner', newBanner.file);
+        if (newBanner.crop) formData.append('crop', JSON.stringify(newBanner.crop));
         const res = await axios.post(`${backendUrl}/api/profile/banner`, formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
           withCredentials: true
@@ -458,7 +482,7 @@ const Profile = () => {
           `${backendUrl}/api/profile/banner`,
           {
             emailId: effectiveEmail,
-            bannerBg: newBanner
+            bannerBg: toSerializableBanner(newBanner)
           },
           { withCredentials: true }
         );
@@ -472,12 +496,12 @@ const Profile = () => {
   };
 
   // 3. Avatar update handlers connected to backend
-  const handleSelectAvatar = async (avatarOrFile) => {
+  const handleSelectAvatar = async (avatarOrFile, crop = null) => {
     if (avatarOrFile instanceof File) {
-      // Local preview immediately
+      // Local preview immediately (original image + framing)
       const objectUrl = URL.createObjectURL(avatarOrFile);
       setUser(prev => {
-        const updated = { ...prev, picture: objectUrl };
+        const updated = { ...prev, picture: objectUrl, pictureCrop: crop };
         return updated;
       });
       if (!effectiveEmail) return;
@@ -485,6 +509,7 @@ const Profile = () => {
         const formData = new FormData();
         formData.append('emailId', effectiveEmail);
         formData.append('avatar', avatarOrFile);
+        if (crop) formData.append('pictureCrop', JSON.stringify(crop));
         const res = await axios.post(`${backendUrl}/api/profile/avatar`, formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
           withCredentials: true
@@ -492,7 +517,7 @@ const Profile = () => {
         if (res.data?.success) {
           const newPic = res.data.picture || null;
           setUser(prev => {
-            const updated = { ...prev, picture: newPic };
+            const updated = { ...prev, picture: newPic, pictureCrop: res.data.pictureCrop !== undefined ? res.data.pictureCrop : crop };
             return updated;
           });
         }
@@ -506,7 +531,7 @@ const Profile = () => {
         : (user.avatarBgColor || '#E8D4C8');
 
       setUser(prev => {
-        const updated = { ...prev, picture: isDeleting ? null : avatarOrFile, avatarBgColor: targetColor };
+        const updated = { ...prev, picture: isDeleting ? null : avatarOrFile, pictureCrop: null, avatarBgColor: targetColor };
         return updated;
       });
       if (!effectiveEmail) return;
@@ -531,6 +556,21 @@ const Profile = () => {
       } catch (err) {
         console.error("Error saving avatar in backend:", err);
       }
+    }
+  };
+
+  // Save only the framing for the existing avatar (image file untouched)
+  const handleSaveAvatarCrop = async (crop) => {
+    setUser(prev => ({ ...prev, pictureCrop: crop }));
+    if (!effectiveEmail) return;
+    try {
+      await axios.post(
+        `${backendUrl}/api/profile/avatar`,
+        { emailId: effectiveEmail, pictureCrop: crop },
+        { withCredentials: true }
+      );
+    } catch (err) {
+      console.error("Error saving avatar crop in backend:", err);
     }
   };
 
@@ -640,8 +680,8 @@ const Profile = () => {
             {(bannerBg.type === 'image' || bannerBg.type === 'media') && bannerBg.value && (
               <button
                 onClick={() => {
-                  const rawSrc = bannerBg.file || bannerBg.value.replace(/^url\(['"]?/, '').replace(/['"]?\)$/, '');
-                  handleStartCrop(rawSrc, 'banner');
+                  // Always re-crop the current image by URL (not the File) so the saved framing is resumed
+                  handleStartCrop(getBannerSrc(bannerBg), 'banner');
                 }}
                 className="bg-white/80 hover:bg-white text-gray-800 px-[0.6vw] py-[0.35vw] rounded-[0.4vw] transition-colors relative z-50 shadow-sm flex items-center gap-[0.3vw] text-[0.75vw] font-medium cursor-pointer"
                 title="Crop Banner"
@@ -684,14 +724,7 @@ const Profile = () => {
         >
           {/* Static Image Banner */}
           {(bannerBg.type === 'image' || bannerBg.type === 'media') && (
-            <div
-              className="absolute inset-0 w-full h-full"
-              style={{
-                backgroundImage: bannerBg.value ? `url(${resolveUploadsPath(bannerBg.value.replace(/^url\(['"]?/, '').replace(/['"]?\)$/, ''))})` : undefined,
-                backgroundSize: 'cover',
-                backgroundPosition: 'center',
-              }}
-            ></div>
+            <ProfileBannerImage bannerBg={bannerBg} />
           )}
           
           <div className="absolute inset-0 opacity-30 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 30% 150%, rgba(255,255,255,0.4) 0%, transparent 50%), radial-gradient(circle at 70% -50%, rgba(255,255,255,0.4) 0%, transparent 50%)' }}></div>
@@ -736,19 +769,11 @@ const Profile = () => {
                     style={{ backgroundColor: (displayUser.picture && displayUser.picture !== 'color_only') ? '#ffffff' : ((displayUser.avatarBgColor && displayUser.avatarBgColor !== '#E8D4C8' && displayUser.avatarBgColor !== '#ffffff') ? displayUser.avatarBgColor : getAvatarColor(displayUser.name || displayUser.email || 'User')) }}
                   >
                     {displayUser.picture && displayUser.picture !== 'color_only' ? (
-                      <img
-                        src={displayUser.picture.startsWith('blob:') || displayUser.picture.startsWith('data:') ? displayUser.picture : resolveUploadsPath(displayUser.picture)}
-                        alt="Profile Avatar"
-                        className="w-full h-full object-cover"
-                        referrerPolicy="no-referrer"
-                        onError={(e) => {
-                          e.target.style.display = 'none';
-                        }}
-                      />
+                      <ProfileAvatarImage picture={displayUser.picture} crop={displayUser.pictureCrop} />
                     ) : (
                       <span className="text-white text-[3.9vw] font-semibold drop-shadow-md">
                         {(() => {
-                          const activeName = (displayUser.displayName && displayUser.displayName.trim() !== '') ? displayUser.displayName.trim() : (displayUser.name || displayUser.email || 'U');
+                          const activeName = (displayUser.name && displayUser.name.trim() !== '') ? displayUser.name.trim() : (displayUser.fullName && displayUser.fullName.trim() !== '' ? displayUser.fullName.trim() : (displayUser.displayName || displayUser.email || 'U'));
                           return activeName.charAt(0).toUpperCase();
                         })()}
                       </span>
@@ -767,6 +792,18 @@ const Profile = () => {
                   >
                     <Icon icon="solar:camera-bold" className="w-[0.95vw] h-[0.95vw] text-gray-700" />
                   </button>
+                </div>
+              </div>
+
+              {/* Avatar popup layer: a sibling ABOVE the notch SVG (z-75), anchored to the same
+                  spot as the camera button. Kept out of the avatar wrapper so the avatar and its
+                  notch stroke keep their normal stacking (stroke stays visible). */}
+              <div className="relative z-[90] w-[10.5vw] h-0 pointer-events-none">
+                <div
+                  ref={avatarPopupLayerRef}
+                  className="absolute right-[0.5vw] pointer-events-auto"
+                  style={{ top: 'calc(-10.5vw + 1.1vw)' }}
+                >
                   <div className="absolute top-0 left-0">
                     <AvatarPopup
                       isOpen={isAvatarPopupOpen}
@@ -783,7 +820,7 @@ const Profile = () => {
               {/* Name and Email */}
               <div className="flex flex-col items-center w-full">
                 <h1 className="text-[1.25vw] font-semibold text-gray-900 mt-[0.3vw] truncate max-w-[18vw]">
-                  {displayUser.displayName && displayUser.displayName.trim() !== '' ? displayUser.displayName.trim() : (displayUser.name || '')}
+                  {displayUser.name && displayUser.name.trim() !== '' ? displayUser.name.trim() : (displayUser.fullName && displayUser.fullName.trim() !== '' ? displayUser.fullName.trim() : (displayUser.displayName || ''))}
                 </h1>
                 {displayUser.visibilitySettings?.showContact !== false && (
                   <div className="flex items-center gap-[0.4vw] text-[0.75vw] text-gray-500 mt-[0.2vw] truncate max-w-[18vw]">
@@ -1473,6 +1510,7 @@ const Profile = () => {
         title={cropModal.title}
         aspectRatio={cropModal.cropType === 'banner' ? 8.38 : 1}
         onCropComplete={handleCropComplete}
+        initialCrop={cropModal.initialCrop}
       />
     </div>
   );

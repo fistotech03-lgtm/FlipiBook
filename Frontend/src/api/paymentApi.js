@@ -17,9 +17,9 @@ const api = axios.create({
 });
 
 export const paymentApi = {
-  // Public plans & comparison matrix from database
-  getPlans: () => api.get('/api/payment/plans'),
-  getPlanById: (planId) => api.get(`/api/payment/plans/${encodeURIComponent(planId)}`),
+  // Public plans & comparison matrix from database (bypass browser/ETag cache for live-sync)
+  getPlans: () => api.get('/api/payment/plans', { params: { _t: Date.now() }, headers: { 'Cache-Control': 'no-cache' } }),
+  getPlanById: (planId) => api.get(`/api/payment/plans/${encodeURIComponent(planId)}`, { params: { _t: Date.now() } }),
 
   // Razorpay / Sandbox checkout readiness & orders
   getCheckoutConfig: () => api.get('/api/payment/checkout/config'),
@@ -36,8 +36,8 @@ export const paymentApi = {
   getMyTransactions: () => api.get('/api/payment/checkout/transactions'),
 
   // Subscription & Entitlement management
-  getMySubscription: () => api.get('/api/payment/subscription/my-subscription'),
-  getEntitlements: () => api.get('/api/payment/subscription/entitlements'),
+  getMySubscription: () => api.get('/api/payment/subscription/my-subscription', { params: { _t: Date.now() }, headers: { 'Cache-Control': 'no-cache' } }),
+  getEntitlements: () => api.get('/api/payment/subscription/entitlements', { params: { _t: Date.now() }, headers: { 'Cache-Control': 'no-cache' } }),
   subscribeFreePlan: (planId = null) =>
     api.post('/api/payment/subscription/subscribe', {
       ...(planId ? { planId } : {}),

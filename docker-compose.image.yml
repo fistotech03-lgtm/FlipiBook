@@ -1,0 +1,63 @@
+# Standalone Docker Compose configuration for FlipiBook FLUX.2-klein-4B Image Microservice
+# Runs completely independently from language_convert (docker-compose.translate.yml) and Backend/Frontend.
+#
+# Pre-requisites before first run:
+#   1. Download the model locally into ./image_convert/models/FLUX.2-klein-4B:
+#        python3 image_convert/download_model.py
+#   2. Ensure Docker network exists (if connecting with FlipiBook backend):
+#        docker network create dokploy-network
+
+services:
+  image-gen:
+    build:
+      context: ./image_convert
+      dockerfile: Dockerfile
+      args:
+        # Local/CPU default; set TORCH_INDEX_URL=https://download.pytorch.org/whl/cu124 on NVIDIA GPU VPS
+        - TORCH_INDEX_URL=${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+    container_name: flipibook-image-gen
+    restart: unless-stopped
+    ports:
+      - "${IMAGE_GEN_PORT:-8020}:8020"
+    volumes:
+      # Mount locally downloaded FLUX.2-klein-4B weights (offline execution)
+      - ./image_convert/models:/app/models:ro
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8020
+      - MODEL_ID=black-forest-labs/FLUX.2-klein-4B
+      - MODEL_PATH=/app/models/FLUX.2-klein-4B
+      - LOCAL_FILES_ONLY=true
+      - BACKEND_MODE=${IMAGE_BACKEND_MODE:-auto}
+      - CLOUDFLARE_ACCOUNT_ID=${CLOUDFLARE_ACCOUNT_ID:-}
+      - CLOUDFLARE_API_TOKEN=${CLOUDFLARE_API_TOKEN:-}
+      - CLOUDFLARE_FLUX_MODEL=${CLOUDFLARE_FLUX_MODEL:-@cf/black-forest-labs/flux-2-klein-4b}
+      - DEVICE=${IMAGE_GEN_DEVICE:-}
+      - ENABLE_CPU_OFFLOAD=${ENABLE_CPU_OFFLOAD:-true}
+      - PRELOAD_MODEL=${PRELOAD_MODEL:-false}
+      - DEFAULT_STEPS=${DEFAULT_STEPS:-4}
+      - DEFAULT_GUIDANCE_SCALE=${DEFAULT_GUIDANCE_SCALE:-1.0}
+      - MAX_CONCURRENT_INFERENCE=1
+    # Uncomment on NVIDIA GPU hosts (requires nvidia-container-toolkit):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8020/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      dokploy-network:
+        aliases:
+          - flipibook-image
+
+networks:
+  dokploy-network:
+    name: dokploy-network
+    external: true

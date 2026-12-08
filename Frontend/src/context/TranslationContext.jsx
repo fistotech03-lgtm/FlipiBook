@@ -4,7 +4,10 @@ import TranslationTaskWidget from '../components/Translation/TranslationTaskWidg
 import { useModernToast } from '../components/ModernToast';
 import { queryClient } from '../queryClient';
 
-const TranslationContext = createContext(null);
+// Preserve context identity across Vite HMR updates so consumers stay linked to the mounted provider.
+const TranslationContext =
+  globalThis.__FLIPIBOOK_TRANSLATION_CONTEXT__ ||
+  (globalThis.__FLIPIBOOK_TRANSLATION_CONTEXT__ = createContext(null));
 const ACTIVE_TASK_STORAGE_KEY = 'flipibook_active_translation_task';
 
 export function TranslationProvider({ children }) {

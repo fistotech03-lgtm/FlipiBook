@@ -1,6 +1,7 @@
 module.exports = {
   User: require('./User'),
   Flipbook: require('./Flipbook'),
+  AiImageHistory: require('./AiImageHistory'),
   UserGallery: require('./UserGallery'),
   Profile: require('./Profile'),
   ShelfCustomizations: require('./ShelfCustomizations'),
@@ -20,6 +21,7 @@ module.exports = {
   FavoriteBook: require('./FavoriteBook'),
   Template: require('./Template'),
   Plan: require('./Plan'),
+  RecentElement: require('./RecentElement'),
   UserSubscription: require('./UserSubscription'),
   PaymentTransaction: require('./PaymentTransaction'),
   SubscriptionEvent: require('./SubscriptionEvent')

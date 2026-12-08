@@ -16,40 +16,48 @@ const SectionHeader = ({ title }) => (
   </div>
 );
 
-const Stepper = ({ value, onChange, unit = 's', min = 1, max = 20 }) => (
-  <div className="flex items-center gap-[0.4vw]">
-    <button
-      onClick={(e) => { e.stopPropagation(); onChange(Math.max(min, value - 1)); }}
-      className="text-gray-400 hover:text-gray-700 transition-colors"
-    >
-      <Icon icon="lucide:chevron-left" className="w-[1vw] h-[1vw]" />
-    </button>
-    <div
-      className="w-[3.2vw] h-[2vw] border border-gray-200 rounded-[0.4vw] flex items-center justify-center bg-white cursor-ew-resize select-none text-[0.85vw] text-gray-800 font-semibold shadow-2xs"
-      onMouseDown={(e) => {
-        e.preventDefault();
-        const startX = e.clientX;
-        const startVal = value;
-        const handleMove = (moveEvent) => {
-          const dx = moveEvent.clientX - startX;
-          const newVal = Math.max(min, Math.min(max, startVal + Math.round(dx)));
-          onChange(newVal);
-        };
-        const handleUp = () => { window.removeEventListener('mousemove', handleMove); window.removeEventListener('mouseup', handleUp); };
-        window.addEventListener('mousemove', handleMove);
-        window.addEventListener('mouseup', handleUp);
-      }}
-    >
-      {value}{unit}
+const Stepper = ({ value, onChange, unit = 's', min = 1, max = 20, step = 1 }) => {
+  const clampStep = (val) => {
+    const stepped = Math.round(val / step) * step;
+    const rounded = Number(stepped.toFixed(2));
+    return Math.max(min, Math.min(max, rounded));
+  };
+  return (
+    <div className="flex items-center gap-[0.4vw]">
+      <button
+        onClick={(e) => { e.stopPropagation(); onChange(clampStep(value - step)); }}
+        className="text-gray-400 hover:text-gray-700 transition-colors"
+      >
+        <Icon icon="lucide:chevron-left" className="w-[1vw] h-[1vw]" />
+      </button>
+      <div
+        className="w-[3.2vw] h-[2vw] border border-gray-200 rounded-[0.4vw] flex items-center justify-center bg-white cursor-ew-resize select-none text-[0.85vw] text-gray-800 font-semibold shadow-2xs"
+        onMouseDown={(e) => {
+          e.preventDefault();
+          const startX = e.clientX;
+          const startVal = value;
+          const pxPerStep = step < 1 ? 15 : 1;
+          const handleMove = (moveEvent) => {
+            const dx = moveEvent.clientX - startX;
+            const newVal = clampStep(startVal + Math.round(dx / pxPerStep) * step);
+            onChange(newVal);
+          };
+          const handleUp = () => { window.removeEventListener('mousemove', handleMove); window.removeEventListener('mouseup', handleUp); };
+          window.addEventListener('mousemove', handleMove);
+          window.addEventListener('mouseup', handleUp);
+        }}
+      >
+        {value}{unit}
+      </div>
+      <button
+        onClick={(e) => { e.stopPropagation(); onChange(clampStep(value + step)); }}
+        className="text-gray-400 hover:text-gray-700 transition-colors"
+      >
+        <Icon icon="lucide:chevron-right" className="w-[1vw] h-[1vw]" />
+      </button>
     </div>
-    <button
-      onClick={(e) => { e.stopPropagation(); onChange(Math.min(max, value + 1)); }}
-      className="text-gray-400 hover:text-gray-700 transition-colors"
-    >
-      <Icon icon="lucide:chevron-right" className="w-[1vw] h-[1vw]" />
-    </button>
-  </div>
-);
+  );
+};
 
 const SettingRow = ({ label, children, className = "" }) => (
   <div className={`flex items-center justify-between gap-[1vw] ${className}`}>
@@ -189,17 +197,15 @@ const TocItem = ({ item, index, isEditing, onUpdate, onDelete, activeTOCItem, se
                   {isLast ? (
                     /* Last item: corner rounded-bl connector matching screenshot 2 */
                     <div
-                      className={`absolute left-[-1.0vw] w-[1.0vw] border-l-[1.5px] border-b-[1.5px] border-dashed border-[#F27A54] rounded-bl-[0.35vw] pointer-events-none ${
-                        isFirst ? 'top-[-0.4vw] h-[calc(50%+0.4vw)]' : 'top-[-0.6vw] h-[calc(50%+0.6vw)]'
-                      }`}
+                      className={`absolute left-[-1.0vw] w-[1.0vw] border-l-[1.5px] border-b-[1.5px] border-dashed border-[#F27A54] rounded-bl-[0.35vw] pointer-events-none ${isFirst ? 'top-[-0.4vw] h-[calc(50%+0.4vw)]' : 'top-[-0.6vw] h-[calc(50%+0.6vw)]'
+                        }`}
                     />
                   ) : (
                     /* Non-last items: T-junction line continuing downward */
                     <>
                       <div
-                        className={`absolute left-[-1.0vw] border-l-[1.5px] border-dashed border-[#F27A54] pointer-events-none ${
-                          isFirst ? 'top-[-0.4vw] bottom-[-0.4vw]' : 'top-[-0.6vw] bottom-[-0.4vw]'
-                        }`}
+                        className={`absolute left-[-1.0vw] border-l-[1.5px] border-dashed border-[#F27A54] pointer-events-none ${isFirst ? 'top-[-0.4vw] bottom-[-0.4vw]' : 'top-[-0.6vw] bottom-[-0.4vw]'
+                          }`}
                       />
                       <div className="absolute left-[-1.0vw] top-[50%] w-[1.0vw] border-t-[1.5px] border-dashed border-[#F27A54] pointer-events-none" />
                     </>
@@ -207,11 +213,10 @@ const TocItem = ({ item, index, isEditing, onUpdate, onDelete, activeTOCItem, se
 
                   {/* Subheading row: outer container highlights both title & page box with soft pink/peach fill color (no stroke border) */}
                   <div
-                    className={`flex-1 flex items-center gap-[0.35vw] p-[0.2vw] rounded-[0.6vw] transition-all ${
-                      isSubActive
-                        ? 'bg-[#FEECE7]'
-                        : 'bg-transparent'
-                    }`}
+                    className={`flex-1 flex items-center gap-[0.35vw] p-[0.2vw] rounded-[0.6vw] transition-all ${isSubActive
+                      ? 'bg-[#FEECE7]'
+                      : 'bg-transparent'
+                      }`}
                   >
                     <div className="flex-1 relative flex items-center rounded-[0.45vw] border border-[#D5D8DE] bg-white shadow-2xs">
                       <input
@@ -324,7 +329,7 @@ const TocItem = ({ item, index, isEditing, onUpdate, onDelete, activeTOCItem, se
 const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, bookAppearanceSettings, pages = [], folderName, bookName, onTocSettingsClick }) => {
   const [expandedSection, setExpandedSection] = useState(null);
   const [activeTOCItem, setActiveTOCItem] = useState(null); // { type: 'head'|'sub', index, sIdx }
-  
+
   const isPdfProject = pages?.some(p => p.html && p.html.includes('data-name="PDF Background"'));
   const activeTocSettings = settings?.tocSettings || settings?.navigation?.tocSettings || {};
   const [editingTOCIndex, setEditingTOCIndex] = useState((activeTocSettings.content?.length || 0) > 0 ? 0 : null);
@@ -379,12 +384,12 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
     if (rootKey === 'tocSettings' && onTocSettingsClick) {
       onTocSettingsClick();
     }
-    
+
     onUpdate(prev => {
       const currentRoot = prev[rootKey] || (prev.navigation && prev.navigation[rootKey]) || {};
       const newRoot = { ...currentRoot, [field]: value };
       const currentNav = prev.navigation || {};
-      
+
       let updatedNav = {
         ...currentNav,
         [rootKey]: newRoot
@@ -393,7 +398,7 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
       if (rootKey === 'tocSettings') {
         updatedNav.tableOfContents = true;
       }
-      
+
       return {
         ...prev,
         [rootKey]: newRoot,
@@ -459,8 +464,8 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
               {expandedSection === 'addTextToIcons' && (
                 <motion.div
                   initial={{ height: 0, opacity: 0, overflow: 'hidden' }}
-                  animate={{ 
-                    height: 'auto', 
+                  animate={{
+                    height: 'auto',
                     opacity: 1,
                     transitionEnd: { overflow: 'visible' }
                   }}
@@ -771,8 +776,8 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
               {expandedSection === 'sound' && (
                 <motion.div
                   initial={{ height: 0, opacity: 0, overflow: 'hidden' }}
-                  animate={{ 
-                    height: 'auto', 
+                  animate={{
+                    height: 'auto',
                     opacity: 1,
                     transitionEnd: { overflow: 'visible' }
                   }}
@@ -781,13 +786,13 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
                   className="bg-gray-50/50 rounded-b-[0.8vw] relative z-10 !overflow-visible"
                 >
                   <div className="border-t border-gray-50">
-                    <OtherSetup 
-                      inlineMode="sound" 
-                      settings={otherSettings} 
-                      onUpdate={onUpdateOther} 
+                    <OtherSetup
+                      inlineMode="sound"
+                      settings={otherSettings}
+                      onUpdate={onUpdateOther}
                       bookAppearanceSettings={bookAppearanceSettings}
-                      folderName={folderName} 
-                      bookName={bookName} 
+                      folderName={folderName}
+                      bookName={bookName}
                     />
                   </div>
                 </motion.div>
@@ -823,17 +828,25 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
                     <div className="space-y-[0.85vw]">
                       <SettingRow label="Set Maximum Zoom">
                         <Stepper
-                          value={settings.toolbar?.maximumZoom || 4}
+                          value={Math.min(2, Math.max(1, Number(settings.toolbar?.maximumZoom ?? settings.viewing?.zoomSettings?.maximumZoom ?? 2) || 2))}
                           unit="x"
                           min={1}
-                          max={3}
-                          onChange={(val) => updateRootSetting('toolbar', 'maximumZoom', val)}
+                          max={2}
+                          step={0.5}
+                          onChange={(val) => {
+                            const clamped = Math.min(2, Math.max(1, Number(val) || 2));
+                            updateRootSetting('toolbar', 'maximumZoom', clamped);
+                            updateNestedSetting('viewing', 'zoomSettings', 'maximumZoom', clamped);
+                          }}
                         />
                       </SettingRow>
                       <SettingRow label="Double tap to Zoom at Max">
                         <Switch
-                          enabled={settings.toolbar?.twoClickToZoom ?? true}
-                          onChange={(val) => updateRootSetting('toolbar', 'twoClickToZoom', val)}
+                          enabled={settings.toolbar?.twoClickToZoom ?? settings.viewing?.zoomSettings?.twoClickToZoom ?? true}
+                          onChange={(val) => {
+                            updateRootSetting('toolbar', 'twoClickToZoom', val);
+                            updateNestedSetting('viewing', 'zoomSettings', 'twoClickToZoom', val);
+                          }}
                           variant="secondary"
                         />
                       </SettingRow>
@@ -873,8 +886,8 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
               {expandedSection === 'gallery' && (
                 <motion.div
                   initial={{ height: 0, opacity: 0, overflow: 'hidden' }}
-                  animate={{ 
-                    height: 'auto', 
+                  animate={{
+                    height: 'auto',
                     opacity: 1,
                     transitionEnd: { overflow: 'visible' }
                   }}
@@ -883,12 +896,12 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
                   className="bg-gray-50/50 rounded-b-[0.8vw] relative z-10 !overflow-visible"
                 >
                   <div className="border-t border-gray-50">
-                    <OtherSetup 
-                      inlineMode="gallery" 
-                      settings={otherSettings} 
-                      onUpdate={onUpdateOther} 
-                      folderName={folderName} 
-                      bookName={bookName} 
+                    <OtherSetup
+                      inlineMode="gallery"
+                      settings={otherSettings}
+                      onUpdate={onUpdateOther}
+                      folderName={folderName}
+                      bookName={bookName}
                     />
                   </div>
                 </motion.div>
@@ -909,8 +922,8 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
               {expandedSection === 'bookmark' && (
                 <motion.div
                   initial={{ height: 0, opacity: 0, overflow: 'hidden' }}
-                  animate={{ 
-                    height: 'auto', 
+                  animate={{
+                    height: 'auto',
                     opacity: 1,
                     transitionEnd: { overflow: 'visible' }
                   }}

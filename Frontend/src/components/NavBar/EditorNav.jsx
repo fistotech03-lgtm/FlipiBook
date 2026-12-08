@@ -17,6 +17,8 @@ import {
   CloudOff,
   Bell,
   Languages,
+  FileText,
+  FileUp,
 } from "lucide-react";
 import { Icon } from "@iconify/react";
 import ProfileModal from "../Settings/ProfileModal";
@@ -24,6 +26,7 @@ import ShareModal from "../ShareModal";
 import NotificationDrawer from "../Notification/NotificationDrawer";
 
 import { useAuth, useActiveBook, useUIModals } from "../../store/hooks";
+import { ProfileAvatarImage } from "../Settings/ProfileMedia";
 import { queryClient } from "../../queryClient";
 import { useConfirm } from "../../context/ConfirmationContext";
 import { useTranslation } from "../../context/TranslationContext";
@@ -44,6 +47,8 @@ const EditorNavbar = ({
   activeDevice: activeDeviceProp,
   setActiveDevice: setActiveDeviceProp,
   currentBook: currentBookProp,
+  customRightActions = null,
+  designerMode = null,
 }) => {
   const {
     currentBook: currentBookRedux,
@@ -98,6 +103,7 @@ const EditorNavbar = ({
   const userProfile = {
     name: user?.name || "User",
     picture: user?.picture || null,
+    pictureCrop: user?.pictureCrop || null,
     avatarBgColor: "#f97316",
   };
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -112,6 +118,8 @@ const EditorNavbar = ({
   const deviceMenuRef = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
+  const isDesignerEditor = Boolean(designerMode) || location.pathname.startsWith("/designer/editor");
+  const designerHomePath = designerMode?.backTo || "/designer/my-templates";
   useEffect(() => {
     if (
       location.pathname.startsWith("/editor") &&
@@ -197,6 +205,21 @@ const EditorNavbar = ({
   const confirm = useConfirm();
 
   const handleNavigateWithConfirm = async (to) => {
+    if (isDesignerEditor) {
+      if (hasUnsavedChanges) {
+        const result = await confirm({
+          title: "Leave Editor?",
+          message: "Return to My Templates?",
+          confirmText: "Leave",
+          cancelText: "Stay",
+          type: "danger",
+        });
+        if (!result) return;
+      }
+      navigate(to);
+      return;
+    }
+
     queryClient.invalidateQueries({ queryKey: ["flipbook-books"] });
     queryClient.invalidateQueries({ queryKey: ["flipbook-folders"] });
     if (hasUnsavedChanges) {
@@ -247,11 +270,11 @@ const EditorNavbar = ({
         {/* Left Section - Logo & Workspace Switcher */}
         <div className="flex items-center gap-[0.9vw] min-w-0">
           <Link
-            to="/"
+            to={isDesignerEditor ? designerHomePath : "/"}
             className="flex-shrink-0"
             onClick={(e) => {
               e.preventDefault();
-              handleNavigateWithConfirm("/");
+              handleNavigateWithConfirm(isDesignerEditor ? designerHomePath : "/");
             }}
           >
             <img
@@ -261,75 +284,93 @@ const EditorNavbar = ({
             />
           </Link>
 
-          <div className="w-[1px] h-[1.6vw] bg-gray-200 flex-shrink-0" />
+          {isDesignerEditor ? (
+            <Link
+              to={designerHomePath}
+              onClick={(e) => {
+                e.preventDefault();
+                handleNavigateWithConfirm(designerHomePath);
+              }}
+              className="h-[2.3vw] flex items-center gap-[0.45vw] px-[0.95vw] rounded-full bg-white border border-gray-200 hover:bg-gray-50 hover:border-gray-300 text-gray-700 hover:text-gray-900 transition-all shadow-2xs flex-shrink-0"
+            >
+              <FileText className="w-[0.95vw] h-[0.95vw] text-[#EC5137] flex-shrink-0" />
+              <span className="font-medium text-[0.78vw] whitespace-nowrap">
+                {designerMode?.backLabel || "Go back to Templates"}
+              </span>
+            </Link>
+          ) : (
+            <>
+              <div className="w-[1px] h-[1.6vw] bg-gray-200 flex-shrink-0" />
 
-          {/* Meaningful Compact Workspace Navigation */}
-          <div className="flex items-center bg-gray-100/80 p-[0.2vw] rounded-[0.55vw] border border-gray-200/70 gap-[0.2vw]">
-            <div className="relative group/tooltip flex items-center">
-              <Link
-                to="/my-flipbooks"
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleNavigateWithConfirm("/my-flipbooks");
-                }}
-                className="h-[2vw] flex items-center gap-[0.35vw] px-[0.7vw] rounded-[0.42vw] text-gray-700 hover:bg-white hover:text-gray-900 hover:shadow-xs transition-all"
-              >
-                <Icon
-                  icon="boxicons:home-alt"
-                  className="w-[1vw] h-[1vw] text-[#EC5137] flex-shrink-0"
-                />
-                <span className="font-medium text-[0.78vw] whitespace-nowrap">
-                  My Flipbooks
-                </span>
-              </Link>
-              <div className="absolute left-1/2 -translate-x-1/2 top-full mt-[0.4vw] hidden group-hover/tooltip:flex flex-col items-center pointer-events-none z-50 whitespace-nowrap">
-                <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />
-                <div className="bg-gray-900/90 text-white text-[0.65vw] font-medium px-[0.5vw] py-[0.25vw] rounded-[0.3vw] shadow-md backdrop-blur-xs">
-                  Go to My Flipbooks
-                </div>
-              </div>
-            </div>
-
-            <div className="relative group/tooltip flex items-center">
-              <button
-                onClick={() => {
-                  handleNavigateWithConfirm(
-                    isThreedEditor
-                      ? localStorage.getItem("lastEditorPath") || "/editor"
-                      : "/editor/threed_editor"
-                  );
-                }}
-                className="h-[2vw] flex items-center gap-[0.35vw] px-[0.7vw] rounded-[0.42vw] text-gray-700 hover:bg-white hover:text-gray-900 hover:shadow-xs transition-all cursor-pointer"
-              >
-                {isThreedEditor ? (
-                  <Icon
-                    icon="lucide:layout"
-                    className="w-[1vw] h-[1vw] text-[#4A3AFF] flex-shrink-0"
-                  />
-                ) : (
-                  <svg
-                    className="w-[1vw] h-[1vw] flex-shrink-0"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
+              {/* Meaningful Compact Workspace Navigation */}
+              <div className="flex items-center bg-gray-100/80 p-[0.2vw] rounded-[0.55vw] border border-gray-200/70 gap-[0.2vw]">
+                <div className="relative group/tooltip flex items-center">
+                  <Link
+                    to="/my-flipbooks"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleNavigateWithConfirm("/my-flipbooks");
+                    }}
+                    className="h-[2vw] flex items-center gap-[0.35vw] px-[0.7vw] rounded-[0.42vw] text-gray-700 hover:bg-white hover:text-gray-900 hover:shadow-xs transition-all"
                   >
-                    <path d="M12 2L21.5 7.5L12 13L2.5 7.5L12 2Z" fill="#EC5137" />
-                    <path d="M2.5 7.5L12 13V24L2.5 18.5V7.5Z" fill="#4A3AFF" />
-                    <path d="M21.5 7.5L12 13V24L21.5 18.5V7.5Z" fill="#22C55E" />
-                  </svg>
-                )}
-                <span className="font-medium text-[0.78vw] whitespace-nowrap">
-                  {isThreedEditor ? "Page Editor" : "3D Editor"}
-                </span>
-              </button>
-              <div className="absolute left-1/2 -translate-x-1/2 top-full mt-[0.4vw] hidden group-hover/tooltip:flex flex-col items-center pointer-events-none z-50 whitespace-nowrap">
-                <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />
-                <div className="bg-gray-900/90 text-white text-[0.65vw] font-medium px-[0.5vw] py-[0.25vw] rounded-[0.3vw] shadow-md backdrop-blur-xs">
-                  {isThreedEditor ? "Switch to Page Editor" : "Switch to 3D Editor"}
+                    <Icon
+                      icon="boxicons:home-alt"
+                      className="w-[1vw] h-[1vw] text-[#EC5137] flex-shrink-0"
+                    />
+                    <span className="font-medium text-[0.78vw] whitespace-nowrap">
+                      My Flipbooks
+                    </span>
+                  </Link>
+                  <div className="absolute left-1/2 -translate-x-1/2 top-full mt-[0.4vw] hidden group-hover/tooltip:flex flex-col items-center pointer-events-none z-50 whitespace-nowrap">
+                    <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />
+                    <div className="bg-gray-900/90 text-white text-[0.65vw] font-medium px-[0.5vw] py-[0.25vw] rounded-[0.3vw] shadow-md backdrop-blur-xs">
+                      Go to My Flipbooks
+                    </div>
+                  </div>
+                </div>
+
+                <div className="relative group/tooltip flex items-center">
+                  <button
+                    onClick={() => {
+                      handleNavigateWithConfirm(
+                        isThreedEditor
+                          ? localStorage.getItem("lastEditorPath") || "/editor"
+                          : "/editor/threed_editor"
+                      );
+                    }}
+                    className="h-[2vw] flex items-center gap-[0.35vw] px-[0.7vw] rounded-[0.42vw] text-gray-700 hover:bg-white hover:text-gray-900 hover:shadow-xs transition-all cursor-pointer"
+                  >
+                    {isThreedEditor ? (
+                      <Icon
+                        icon="lucide:layout"
+                        className="w-[1vw] h-[1vw] text-[#4A3AFF] flex-shrink-0"
+                      />
+                    ) : (
+                      <svg
+                        className="w-[1vw] h-[1vw] flex-shrink-0"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        xmlns="http://www.w3.org/2000/svg"
+                      >
+                        <path d="M12 2L21.5 7.5L12 13L2.5 7.5L12 2Z" fill="#EC5137" />
+                        <path d="M2.5 7.5L12 13V24L2.5 18.5V7.5Z" fill="#4A3AFF" />
+                        <path d="M21.5 7.5L12 13V24L21.5 18.5V7.5Z" fill="#22C55E" />
+                      </svg>
+                    )}
+                    <span className="font-medium text-[0.78vw] whitespace-nowrap">
+                      {isThreedEditor ? "Page Editor" : "3D Editor"}
+                    </span>
+                  </button>
+                  <div className="absolute left-1/2 -translate-x-1/2 top-full mt-[0.4vw] hidden group-hover/tooltip:flex flex-col items-center pointer-events-none z-50 whitespace-nowrap">
+                    <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />
+                    <div className="bg-gray-900/90 text-white text-[0.65vw] font-medium px-[0.5vw] py-[0.25vw] rounded-[0.3vw] shadow-md backdrop-blur-xs">
+                      {isThreedEditor ? "Switch to Page Editor" : "Switch to 3D Editor"}
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
+            </>
+          )}
         </div>
 
         {/* Center Section - Device Switcher (Customized Editor) or Book Name Badge */}
@@ -448,7 +489,9 @@ const EditorNavbar = ({
                   <button
                     onClick={() => onSave && onSave(true)}
                     disabled={isSaving || !hasUnsavedChanges}
-                    className={`h-[2.3vw] transition-all relative flex items-center gap-[0.35vw] px-[0.85vw] rounded-[0.5vw] flex-shrink-0 ${
+                    className={`h-[2.3vw] transition-all relative flex items-center gap-[0.35vw] px-[0.85vw] flex-shrink-0 ${
+                      isDesignerEditor ? "rounded-full" : "rounded-[0.5vw]"
+                    } ${
                       isSaving
                         ? "bg-gray-100 border border-gray-200 text-gray-500 cursor-not-allowed"
                         : hasUnsavedChanges
@@ -496,7 +539,9 @@ const EditorNavbar = ({
             <div className="relative group/tooltip flex items-center">
               <button
                 onClick={onPreview}
-                className="h-[2.3vw] flex items-center gap-[0.35vw] px-[0.85vw] bg-white border border-gray-200 rounded-[0.5vw] text-gray-700 hover:bg-gray-50 hover:border-gray-300 transition-colors flex-shrink-0 cursor-pointer"
+                className={`h-[2.3vw] flex items-center gap-[0.35vw] px-[0.95vw] bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 hover:border-gray-300 transition-colors flex-shrink-0 cursor-pointer ${
+                  isDesignerEditor ? "rounded-full" : "rounded-[0.5vw]"
+                }`}
               >
                 <Icon icon="carbon:view" className="w-[1.05vw] h-[1.05vw]" />
                 <span className="font-medium text-[0.8vw]">Preview</span>
@@ -587,36 +632,50 @@ const EditorNavbar = ({
             </div>
           )}
 
-          {/* Publish Split Button - Hidden inside 3D Editor */}
+          {/* Publish / Submit For Review Split Button - Hidden inside 3D Editor */}
           {!isThreedEditor && (
             <div className="relative flex items-center">
-              <div className="h-[2.3vw] flex items-center bg-[#EC5137] text-white rounded-[0.5vw] shadow-xs">
+              <div
+                className={`h-[2.3vw] flex items-center bg-[#EC5137] text-white shadow-xs ${
+                  isDesignerEditor ? "rounded-full" : "rounded-[0.5vw]"
+                }`}
+              >
                 <div className="relative group/publish-tooltip flex items-center h-full">
                   <button
                     onClick={onPublish}
-                    className="h-full flex items-center gap-[0.35vw] px-[0.85vw] hover:bg-[#D5452E] transition-all duration-200 active:scale-95 cursor-pointer rounded-l-[0.5vw]"
+                    className={`h-full flex items-center gap-[0.4vw] px-[0.95vw] hover:bg-[#D5452E] transition-all duration-200 active:scale-95 cursor-pointer ${
+                      isDesignerEditor ? "rounded-l-full" : "rounded-l-[0.5vw]"
+                    }`}
                   >
-                    <Icon icon="entypo:publish" className="w-[1vw] h-[1vw]" />
+                    {isDesignerEditor ? (
+                      <FileUp className="w-[0.95vw] h-[0.95vw]" />
+                    ) : (
+                      <Icon icon="entypo:publish" className="w-[1vw] h-[1vw]" />
+                    )}
                     <span className="font-medium text-[0.8vw] whitespace-nowrap">
-                      {currentBook?.isPublished ||
-                      currentBook?.published ||
-                      currentBook?.is_published ||
-                      currentBook?.status === "publish" ||
-                      currentBook?.meta?.isPublished
-                        ? "Unpublish"
-                        : "Publish"}
+                      {isDesignerEditor
+                        ? "Submit For Review"
+                        : currentBook?.isPublished ||
+                          currentBook?.published ||
+                          currentBook?.is_published ||
+                          currentBook?.status === "publish" ||
+                          currentBook?.meta?.isPublished
+                          ? "Unpublish"
+                          : "Publish"}
                     </span>
                   </button>
                   <div className="absolute left-1/2 -translate-x-1/2 top-full mt-[0.4vw] hidden group-hover/publish-tooltip:flex flex-col items-center pointer-events-none z-50 whitespace-nowrap">
                     <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />
                     <div className="bg-gray-900/90 text-white text-[0.65vw] font-medium px-[0.5vw] py-[0.25vw] rounded-[0.3vw] shadow-md backdrop-blur-xs">
-                      {currentBook?.isPublished ||
-                      currentBook?.published ||
-                      currentBook?.is_published ||
-                      currentBook?.status === "publish" ||
-                      currentBook?.meta?.isPublished
-                        ? "Unpublish Project"
-                        : "Publish Project"}
+                      {isDesignerEditor
+                        ? "Submit Template For Review"
+                        : currentBook?.isPublished ||
+                          currentBook?.published ||
+                          currentBook?.is_published ||
+                          currentBook?.status === "publish" ||
+                          currentBook?.meta?.isPublished
+                          ? "Unpublish Project"
+                          : "Publish Project"}
                     </div>
                   </div>
                 </div>
@@ -626,7 +685,9 @@ const EditorNavbar = ({
                 <div className="relative group/chevron-tooltip flex items-center h-full">
                   <button
                     onClick={() => setIsPublishMenuOpen(!isPublishMenuOpen)}
-                    className="h-full px-[0.4vw] hover:bg-[#D5452E] transition-all duration-200 active:scale-95 flex items-center justify-center cursor-pointer rounded-r-[0.5vw]"
+                    className={`h-full px-[0.5vw] hover:bg-[#D5452E] transition-all duration-200 active:scale-95 flex items-center justify-center cursor-pointer ${
+                      isDesignerEditor ? "rounded-r-full" : "rounded-r-[0.5vw]"
+                    }`}
                   >
                     <ChevronDown
                       size="1vw"
@@ -637,7 +698,7 @@ const EditorNavbar = ({
                     <div className="absolute right-0 top-full mt-[0.4vw] hidden group-hover/chevron-tooltip:flex flex-col items-end pointer-events-none z-50 whitespace-nowrap">
                       <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90 mr-[0.4vw]" />
                       <div className="bg-gray-900/90 text-white text-[0.65vw] font-medium px-[0.5vw] py-[0.25vw] rounded-[0.3vw] shadow-md backdrop-blur-xs">
-                        Share, Export & Manage
+                        {isDesignerEditor ? "Manage Template" : "Share, Export & Manage"}
                       </div>
                     </div>
                   )}
@@ -651,28 +712,32 @@ const EditorNavbar = ({
                     onClick={() => setIsPublishMenuOpen(false)}
                   />
                   <div className="absolute right-0 top-full mt-[0.6vw] bg-white border-[0.12vw] border-[#EC5137] shadow-xl rounded-[0.8vw] w-[11vw] z-50 overflow-hidden py-[0.4vw] animate-in fade-in slide-in-from-top-2 duration-200">
-                    <button
-                      onClick={() => {
-                        setIsPublishMenuOpen(false);
-                        setIsShareOpen(true);
-                      }}
-                      disabled={isThreedEditor}
-                      className={`w-full px-[1vw] py-[0.6vw] flex items-center justify-center gap-[0.5vw] text-gray-700 hover:bg-gray-50 transition-colors font-medium text-[0.8vw] cursor-pointer ${isThreedEditor ? "opacity-50 cursor-not-allowed" : ""}`}
-                    >
-                      <Share2 size="1vw" />
-                      <span>Share</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        setIsPublishMenuOpen(false);
-                        if (onExport) onExport();
-                      }}
-                      disabled={isThreedEditor}
-                      className={`w-full px-[1vw] py-[0.6vw] flex items-center justify-center gap-[0.5vw] text-gray-700 hover:bg-gray-50 transition-colors font-medium text-[0.8vw] cursor-pointer ${isThreedEditor ? "opacity-50 cursor-not-allowed" : ""}`}
-                    >
-                      <Download size="1vw" />
-                      <span>Export</span>
-                    </button>
+                    {!isDesignerEditor && (
+                      <>
+                        <button
+                          onClick={() => {
+                            setIsPublishMenuOpen(false);
+                            setIsShareOpen(true);
+                          }}
+                          disabled={isThreedEditor}
+                          className={`w-full px-[1vw] py-[0.6vw] flex items-center justify-center gap-[0.5vw] text-gray-700 hover:bg-gray-50 transition-colors font-medium text-[0.8vw] cursor-pointer ${isThreedEditor ? "opacity-50 cursor-not-allowed" : ""}`}
+                        >
+                          <Share2 size="1vw" />
+                          <span>Share</span>
+                        </button>
+                        <button
+                          onClick={() => {
+                            setIsPublishMenuOpen(false);
+                            if (onExport) onExport();
+                          }}
+                          disabled={isThreedEditor}
+                          className={`w-full px-[1vw] py-[0.6vw] flex items-center justify-center gap-[0.5vw] text-gray-700 hover:bg-gray-50 transition-colors font-medium text-[0.8vw] cursor-pointer ${isThreedEditor ? "opacity-50 cursor-not-allowed" : ""}`}
+                        >
+                          <Download size="1vw" />
+                          <span>Export</span>
+                        </button>
+                      </>
+                    )}
                     <button
                       onClick={() => {
                         setIsPublishMenuOpen(false);
@@ -680,7 +745,7 @@ const EditorNavbar = ({
                       }}
                       className="w-full px-[1vw] py-[0.6vw] text-center text-gray-700 hover:bg-gray-50 transition-colors font-medium text-[0.8vw] cursor-pointer"
                     >
-                      Clear Flipbook
+                      {isDesignerEditor ? "Clear Template" : "Clear Flipbook"}
                     </button>
                     <button
                       onClick={() => {
@@ -689,7 +754,7 @@ const EditorNavbar = ({
                       }}
                       className="w-full px-[1vw] py-[0.6vw] text-center text-red-500 hover:bg-red-50 transition-colors font-bold text-[0.8vw] cursor-pointer"
                     >
-                      Delete Flipbook
+                      {isDesignerEditor ? "Delete Template" : "Delete Flipbook"}
                     </button>
                   </div>
                 </>
@@ -697,89 +762,100 @@ const EditorNavbar = ({
             </div>
           )}
 
-          {/* Separator between Document Actions & Account/Settings Utilities */}
-          <div className="w-[1px] h-[1.5vw] bg-gray-200 mx-[0.2vw] flex-shrink-0" />
+          {/* Separator & Account/Settings Utilities */}
+          {(customRightActions || !isDesignerEditor) && (
+            <>
+              <div className="w-[1px] h-[1.5vw] bg-gray-200 mx-[0.2vw] flex-shrink-0" />
 
-          {/* Notification Button */}
-          <div className="relative group/tooltip flex items-center">
-            <button
-              onClick={() => setIsNotificationOpen((prev) => !prev)}
-              aria-label="Notifications"
-              className={`w-[2.3vw] h-[2.3vw] rounded-full border transition-all duration-200 flex items-center justify-center cursor-pointer flex-shrink-0 relative ${
-                isNotificationOpen
-                  ? "bg-[#EC5137] border-[#EC5137] text-white shadow-sm ring-2 ring-[#EC5137]/20"
-                  : "bg-gray-50 hover:bg-gray-100 border-gray-200 text-gray-600 hover:text-gray-900"
-              }`}
-            >
-              <Bell
-                className={`w-[1.05vw] h-[1.05vw] transition-colors ${
-                  isNotificationOpen ? "text-white" : "text-gray-600"
-                }`}
-              />
-              {unreadNotifCount > 0 && !isNotificationOpen && (
-                <span className="absolute top-1.5 right-1.5 w-[0.45vw] h-[0.45vw] min-w-[7px] min-h-[7px] rounded-full bg-[#EC5137] ring-2 ring-white" />
-              )}
-            </button>
-            {!isNotificationOpen && (
-              <div className="absolute left-1/2 -translate-x-1/2 top-full mt-[0.4vw] hidden group-hover/tooltip:flex flex-col items-center pointer-events-none z-50 whitespace-nowrap">
-                <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />
-                <div className="bg-gray-900/90 text-white text-[0.65vw] font-medium px-[0.5vw] py-[0.25vw] rounded-[0.3vw] shadow-md backdrop-blur-xs">
-                  Notifications
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Profile Avatar */}
-          <div className="relative group/tooltip flex items-center">
-            <button
-              onClick={() => setIsProfileOpen(true)}
-              aria-label="Profile"
-              className="w-[2.3vw] h-[2.3vw] rounded-full overflow-hidden border border-gray-200 hover:border-gray-300 transition-colors flex items-center justify-center cursor-pointer flex-shrink-0 relative"
-              style={{
-                backgroundColor: !user
-                  ? "#f3f4f6"
-                  : userProfile.picture
-                    ? "transparent"
-                    : userProfile.avatarBgColor,
-              }}
-            >
-              {!user ? (
-                <div className="w-full h-full rounded-full flex items-center justify-center bg-gray-100 animate-pulse">
-                  <div className="w-[1.1vw] h-[1.1vw] rounded-full bg-gray-300/80" />
-                </div>
-              ) : userProfile.picture ? (
-                <img
-                  src={userProfile.picture}
-                  alt="Profile"
-                  className="w-full h-full object-cover transition-opacity duration-300"
-                  referrerPolicy="no-referrer"
-                />
+              {customRightActions ? (
+                customRightActions
               ) : (
-                <span className="text-white font-semibold text-[1vw] transition-all duration-300">
-                  {userProfile.name
-                    ? userProfile.name.charAt(0).toUpperCase()
-                    : ""}
-                </span>
-              )}
-            </button>
-            <div className="absolute left-1/2 -translate-x-1/2 top-full mt-[0.4vw] hidden group-hover/tooltip:flex flex-col items-center pointer-events-none z-50 whitespace-nowrap">
-              <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />
-              <div className="bg-gray-900/90 text-white text-[0.65vw] font-medium px-[0.5vw] py-[0.25vw] rounded-[0.3vw] shadow-md backdrop-blur-xs">
-                Profile & Auto-Save
+            <>
+              {/* Notification Button */}
+              <div className="relative group/tooltip flex items-center">
+                <button
+                  onClick={() => setIsNotificationOpen((prev) => !prev)}
+                  aria-label="Notifications"
+                  className={`w-[2.3vw] h-[2.3vw] rounded-full border transition-all duration-200 flex items-center justify-center cursor-pointer flex-shrink-0 relative ${
+                    isNotificationOpen
+                      ? "bg-[#EC5137] border-[#EC5137] text-white shadow-sm ring-2 ring-[#EC5137]/20"
+                      : "bg-gray-50 hover:bg-gray-100 border-gray-200 text-gray-600 hover:text-gray-900"
+                  }`}
+                >
+                  <Bell
+                    className={`w-[1.05vw] h-[1.05vw] transition-colors ${
+                      isNotificationOpen ? "text-white" : "text-gray-600"
+                    }`}
+                  />
+                  {unreadNotifCount > 0 && !isNotificationOpen && (
+                    <span className="absolute top-1.5 right-1.5 w-[0.45vw] h-[0.45vw] min-w-[7px] min-h-[7px] rounded-full bg-[#EC5137] ring-2 ring-white" />
+                  )}
+                </button>
+                {!isNotificationOpen && (
+                  <div className="absolute left-1/2 -translate-x-1/2 top-full mt-[0.4vw] hidden group-hover/tooltip:flex flex-col items-center pointer-events-none z-50 whitespace-nowrap">
+                    <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />
+                    <div className="bg-gray-900/90 text-white text-[0.65vw] font-medium px-[0.5vw] py-[0.25vw] rounded-[0.3vw] shadow-md backdrop-blur-xs">
+                      Notifications
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          </div>
+
+              {/* Profile Avatar */}
+              <div className="relative group/tooltip flex items-center">
+                <button
+                  onClick={() => setIsProfileOpen(true)}
+                  aria-label="Profile"
+                  className="w-[2.3vw] h-[2.3vw] rounded-full overflow-hidden border border-gray-200 hover:border-gray-300 transition-colors flex items-center justify-center cursor-pointer flex-shrink-0 relative"
+                  style={{
+                    backgroundColor: !user
+                      ? "#f3f4f6"
+                      : userProfile.picture
+                        ? "transparent"
+                        : userProfile.avatarBgColor,
+                  }}
+                >
+                  {!user ? (
+                    <div className="w-full h-full rounded-full flex items-center justify-center bg-gray-100 animate-pulse">
+                      <div className="w-[1.1vw] h-[1.1vw] rounded-full bg-gray-300/80" />
+                    </div>
+                  ) : userProfile.picture ? (
+                    <ProfileAvatarImage
+                      picture={userProfile.picture}
+                      crop={userProfile.pictureCrop}
+                      alt="Profile"
+                    />
+                  ) : (
+                    <span className="text-white font-semibold text-[1vw] transition-all duration-300">
+                      {userProfile.name
+                        ? userProfile.name.charAt(0).toUpperCase()
+                        : ""}
+                    </span>
+                  )}
+                </button>
+                <div className="absolute left-1/2 -translate-x-1/2 top-full mt-[0.4vw] hidden group-hover/tooltip:flex flex-col items-center pointer-events-none z-50 whitespace-nowrap">
+                  <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />
+                  <div className="bg-gray-900/90 text-white text-[0.65vw] font-medium px-[0.5vw] py-[0.25vw] rounded-[0.3vw] shadow-md backdrop-blur-xs">
+                    Profile & Auto-Save
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+            </>
+          )}
         </div>
       </nav>
 
       {/* Render Profile Modal */}
-      <ProfileModal
-        isOpen={isProfileOpen}
-        onClose={() => setIsProfileOpen(false)}
-        isAutoSaveEnabled={isAutoSaveEnabled}
-        onToggleAutoSave={onToggleAutoSave}
-      />
+      {!customRightActions && (
+        <ProfileModal
+          isOpen={isProfileOpen}
+          onClose={() => setIsProfileOpen(false)}
+          isAutoSaveEnabled={isAutoSaveEnabled}
+          onToggleAutoSave={onToggleAutoSave}
+        />
+      )}
       {/* Render Share Modal */}
       <ShareModal
         isOpen={isShareOpen}
@@ -790,7 +866,7 @@ const EditorNavbar = ({
         isMobileLayout={activeDevice === "Mobile"}
       />
       {/* Render Notification Drawer */}
-      {user && (
+      {!customRightActions && user && (
         <NotificationDrawer
           isOpen={isNotificationOpen}
           onOpen={() => setIsNotificationOpen(true)}

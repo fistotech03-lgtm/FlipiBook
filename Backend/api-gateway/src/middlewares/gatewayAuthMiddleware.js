@@ -3,6 +3,8 @@ const path = require('path');
 const jwt = require('jsonwebtoken');
 const { getRedis, isAvailable } = require('../../../shared/redisClient');
 
+// Normalizes PEM keys from environment variables by converting escaped newlines
+// or decoding base64-encoded PEM strings into raw UTF-8 certificate text.
 const parseKey = (keyString) => {
   if (!keyString) return null;
   const trimmed = keyString.trim();
@@ -16,6 +18,8 @@ const parseKey = (keyString) => {
   return trimmed.replace(/\\n/g, '\n');
 };
 
+// Loads the RS256 public key from RSA_PUBLIC_KEY env var or falls back to
+// auth-service's local certs/public.pem file for JWT signature verification.
 const loadRsaPublicKey = () => {
   let pub = parseKey(process.env.RSA_PUBLIC_KEY);
   if (!pub) {
@@ -45,12 +49,8 @@ const ADMIN_JWT_SECRET =
 
 const PAYMENT_SERVICE_URL = process.env.PAYMENT_SERVICE_URL || 'http://127.0.0.1:5007';
 
-/**
- * Determines whether an authenticated request performs an editing, uploading,
- * converting, or publishing mutation that requires an active (non-expired) plan.
- * Always leaves /api/auth/*, /api/payment/*, /api/tickets/*, /api/admin/*, and reads accessible
- * so users with an expired plan can still sign out, view books, pay to renew, or switch to Free.
- */
+// Checks whether a non-GET request is a content/editor/upload mutation that needs an active plan.
+// Auth, payment, ticket, admin, analytics, and read-only routes always bypass this write check.
 const requiresActivePlanForWrite = (req) => {
   const method = (req.method || 'GET').toUpperCase();
   const rawPath = (req.path || req.originalUrl?.split('?')[0] || '').toLowerCase();
@@ -71,9 +71,8 @@ const requiresActivePlanForWrite = (req) => {
   );
 };
 
-/**
- * Queries Redis guard cache or payment-services /guard-check (fail-open only on timeout/network blip)
- */
+// Fetches the user's subscription guard state from Redis cache (15s TTL) or payment-services.
+// Uses a 1.5s abort timeout and fails open (returns null) if payment-services is unreachable.
 const fetchSubscriptionGuard = async (identity, req) => {
   const cacheKey =
     identity.objectId || identity.userId || identity.email
@@ -122,9 +121,8 @@ const fetchSubscriptionGuard = async (identity, req) => {
   }
 };
 
-/**
- * Lightweight cookie header parser that avoids mutating request streams prior to HTTP proxying
- */
+// Parses the raw Cookie header into a key/value map without touching the request body stream,
+// keeping the incoming request intact for downstream HTTP proxying.
 const parseCookies = (cookieHeader = '') => {
   const cookies = {};
   if (!cookieHeader || typeof cookieHeader !== 'string') return cookies;
@@ -144,6 +142,8 @@ const parseCookies = (cookieHeader = '') => {
   return cookies;
 };
 
+// Verifies standard user access/refresh JWTs signed with the RS256 public key.
+// Returns the decoded payload on success or null if missing, expired, or invalid.
 const verifyRsaToken = (token) => {
   if (!token) return null;
   const key = cachedPublicKey || (cachedPublicKey = loadRsaPublicKey());
@@ -155,6 +155,8 @@ const verifyRsaToken = (token) => {
   }
 };
 
+// Verifies admin session JWTs signed with HS256 using ADMIN_JWT_SECRET.
+// Returns the decoded admin payload on success or null if verification fails.
 const verifyAdminToken = (token) => {
   if (!token) return null;
   try {
@@ -164,6 +166,8 @@ const verifyAdminToken = (token) => {
   }
 };
 
+// Checks Redis to see if a sessionId was explicitly revoked (e.g. logout or remote sign-out).
+// Returns false safely when Redis is unavailable so valid sessions are not locked out.
 const isSessionRevoked = async (sessionId) => {
   if (!sessionId) return false;
   const redis = getRedis();
@@ -176,12 +180,8 @@ const isSessionRevoked = async (sessionId) => {
   }
 };
 
-/**
- * Explicit allowlist of API routes that are legitimately public (auth handshake,
- * public flipbook/shelf/explore viewers, Razorpay webhook, public plans list,
- * and anonymous analytics event beacons).
- * Everything else under /api/* MUST authenticate before reaching downstream microservices.
- */
+// Explicit allowlist of public endpoints (auth handshakes, public viewers, webhooks, plans, beacons).
+// Any /api/* route not matched here must pass authentication before reaching downstream services.
 const isPublicApiRequest = (req) => {
   const method = (req.method || 'GET').toUpperCase();
   const rawPath = req.path || req.originalUrl?.split('?')[0] || '';
@@ -193,6 +193,7 @@ const isPublicApiRequest = (req) => {
 
   // Auth service endpoints (auth-service manages per-route auth on /logs, /sessions, /recent-activity)
   if (rawPath.startsWith('/api/auth/')) return true;
+  if (rawPath === '/api/realtime/events' && method === 'GET') return true;
 
   // Admin auth endpoints (login/logout)
   if (rawPath.startsWith('/api/admin/auth/')) return true;
@@ -201,7 +202,11 @@ const isPublicApiRequest = (req) => {
   if (rawPath === '/api/payment/checkout/config' && method === 'GET') return true;
   if (rawPath === '/api/payment/checkout/webhook' && method === 'POST') return true;
   if (rawPath === '/api/payment/plans' && method === 'GET') return true;
-  if (/^\/api\/payment\/plans\/[^/]+$/i.test(rawPath) && rawPath !== '/api/payment/plans/seed' && method === 'GET') {
+  if (
+    /^\/api\/payment\/plans\/[^/]+$/i.test(rawPath) &&
+    rawPath !== '/api/payment/plans/seed' &&
+    method === 'GET'
+  ) {
     return true;
   }
 
@@ -247,15 +252,19 @@ const isPublicApiRequest = (req) => {
   if (method === 'GET' && /^\/api\/users?\/(by-id|by-email|search)(\/|$)/i.test(rawPath)) return true;
   if (method === 'GET' && /^\/api\/forum(\/|$)/i.test(rawPath)) return true;
 
-  // Map tiles & public Pixabay helper
-  if (method === 'GET' && /^\/api\/page-editor\/(map-geocode|map-tile|pixabay)(\/|$)/i.test(rawPath)) return true;
+  // Map tiles, public Pixabay helper & AI image readiness status
+  if (
+    method === 'GET' &&
+    /^\/api\/page-editor\/(map-geocode|map-tile|pixabay|ai-image\/status)(\/|$)/i.test(rawPath)
+  ) {
+    return true;
+  }
 
   return false;
 };
 
-/**
- * Resolves user or admin JWT identity from cookies or Authorization header.
- */
+// Extracts and verifies user (RS256) or admin (HS256) JWTs from Authorization header or cookies,
+// checks Redis session revocation, and returns a normalized identity object.
 const resolveGatewayIdentity = async (req) => {
   const cookies = parseCookies(req.headers.cookie);
   const bearerToken = req.headers.authorization?.startsWith('Bearer ')
@@ -306,11 +315,8 @@ const resolveGatewayIdentity = async (req) => {
   };
 };
 
-/**
- * Express middleware mounted on API Gateway before microservice proxies.
- * Blocks unauthorized API calls early with HTTP 401 and forwards sanitized
- * trusted identity headers downstream when authenticated.
- */
+// Main API Gateway auth middleware: strips client-spoofed trust headers, verifies identity,
+// rejects revoked/unauthenticated private calls with 401, and enforces account/plan guards with 403.
 const gatewayAuthMiddleware = async (req, res, next) => {
   // Always strip client-supplied internal trust headers to prevent header spoofing
   delete req.headers['x-gateway-authenticated'];
@@ -384,9 +390,8 @@ const gatewayAuthMiddleware = async (req, res, next) => {
   return next();
 };
 
-/**
- * Proxy helper hook to forward verified gateway auth headers downstream.
- */
+// Proxy hook that attaches verified gateway identity headers (x-gateway-authenticated,
+// x-user-*, x-session-id) onto outgoing proxy requests to downstream microservices.
 const injectGatewayAuthHeaders = (proxyReq, req) => {
   if (!req.gatewayUser) return;
   const { objectId, userId, email, role, isAdminSession, sessionId } = req.gatewayUser;

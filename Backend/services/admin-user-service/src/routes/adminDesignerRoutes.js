@@ -1,0 +1,33 @@
+const express = require('express');
+const router = express.Router();
+const adminDesignerController = require('../controllers/adminDesignerController');
+const {
+  requireDesignerAccess,
+  requireReviewerAccess
+} = require('../middlewares/designerPermissionMiddleware');
+const { uploadDesignerAsset } = require('../middlewares/designerUploadMiddleware');
+
+// Metadata & CRUD
+router.get('/templates', requireDesignerAccess, adminDesignerController.listTemplates);
+router.get('/templates/next-code', requireDesignerAccess, adminDesignerController.getNextTemplateCode);
+router.post('/templates', requireDesignerAccess, adminDesignerController.createTemplate);
+router.get('/templates/:idOrVId', requireDesignerAccess, adminDesignerController.getTemplateById);
+router.patch('/templates/:idOrVId', requireDesignerAccess, adminDesignerController.updateTemplate);
+router.post('/templates/:idOrVId/duplicate', requireDesignerAccess, adminDesignerController.duplicateTemplate);
+router.delete('/templates/:idOrVId', requireDesignerAccess, adminDesignerController.deleteTemplate);
+
+// Page Editor Content & Assets
+router.put('/templates/:bookVId/pages', requireDesignerAccess, adminDesignerController.saveTemplatePages);
+router.post(
+  '/templates/:bookVId/assets',
+  requireDesignerAccess,
+  uploadDesignerAsset.any(),
+  adminDesignerController.uploadTemplateAssets
+);
+
+// Review Workflow
+router.post('/templates/:idOrVId/submit', requireDesignerAccess, adminDesignerController.submitTemplateForReview);
+router.post('/templates/:idOrVId/correction', requireReviewerAccess, adminDesignerController.sendTemplateToCorrection);
+router.post('/templates/:idOrVId/approve', requireReviewerAccess, adminDesignerController.approveTemplate);
+
+module.exports = router;

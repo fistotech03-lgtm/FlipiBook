@@ -35,7 +35,7 @@ const AlertModal = ({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[1000] flex items-center justify-center p-[1vw] bg-black/40 backdrop-blur-[2px] animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[10050] flex items-center justify-center p-[1vw] bg-black/40 backdrop-blur-[2px] animate-in fade-in duration-200">
       <div 
         className="bg-white rounded-[0.8vw] shadow-[0_16px_48px_rgba(0,0,0,0.16)] w-full max-w-[24vw] p-[1.5vw] border border-gray-100 flex flex-col transform scale-100 animate-in zoom-in-95 duration-200"
         role="alertdialog"

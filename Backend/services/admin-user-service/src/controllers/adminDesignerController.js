@@ -1,0 +1,673 @@
+const mongoose = require('mongoose');
+const crypto = require('crypto');
+const path = require('path');
+const fs = require('fs');
+const DesignerTemplate = require('../models/DesignerTemplate');
+const { designerStorageRoot, sanitizeBookVId } = require('../middlewares/designerUploadMiddleware');
+
+const formatDisplayDate = (dateValue) => {
+  if (!dateValue) return '';
+  const date = new Date(dateValue);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+};
+
+const getActor = (req) => ({
+  adminId: String(req.admin?.id || ''),
+  userId: String(req.admin?.userID || ''),
+  name: String(req.admin?.name || 'Administrator'),
+  email: String(req.admin?.emailId || '').toLowerCase()
+});
+
+const buildIdOrVIdQuery = (idOrVId) => {
+  const clean = String(idOrVId || '').trim();
+  if (mongoose.Types.ObjectId.isValid(clean)) {
+    return { $or: [{ _id: clean }, { bookVId: clean }] };
+  }
+  return { bookVId: clean };
+};
+
+const generateBookVId = () => crypto.randomBytes(8).toString('hex');
+
+const computeNextTemplateCode = async () => {
+  const docs = await DesignerTemplate.find({}, 'templateCode').lean();
+  const maxNum = docs.reduce((max, item) => {
+    const m = String(item.templateCode || '').trim().match(/^DESIGNER(\d+)$/i);
+    return m ? Math.max(max, parseInt(m[1], 10)) : max;
+  }, 0);
+  return `DESIGNER${String(maxNum + 1).padStart(3, '0')}`;
+};
+
+const formatTemplate = (doc, { includePages = false } = {}) => {
+  if (!doc) return null;
+  const obj = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+  const formatted = {
+    id: String(obj._id),
+    _id: String(obj._id),
+    bookVId: obj.bookVId,
+    templateCode: obj.templateCode,
+    title: obj.title,
+    category: obj.category || 'Product Based',
+    description: obj.description || '',
+    pages: Number(obj.pages) || 20,
+    pageSize: obj.pageSize || 'A4 (210 × 297 mm)',
+    orientation: obj.orientation || 'Portrait',
+    accentColor: obj.accentColor || '#EC5137',
+    thumbnailUrl: obj.thumbnailUrl || '',
+    activePageIndex: Number(obj.activePageIndex) || 0,
+    editorWidth: Number(obj.editorWidth) || 210,
+    editorHeight: Number(obj.editorHeight) || 297,
+    status: obj.status || 'Draft',
+    hasCorrections: Boolean(obj.hasCorrections),
+    correctionNote: obj.correctionNote || '',
+    downloads: Number(obj.downloads) || 0,
+    createdBy: obj.createdBy || null,
+    submittedAt: obj.submittedAt || null,
+    reviewedBy: obj.reviewedBy || null,
+    reviewedAt: obj.reviewedAt || null,
+    approvedAt: obj.approvedAt || null,
+    createdAt: obj.createdAt,
+    updatedAt: obj.updatedAt,
+    createdLabel: formatDisplayDate(obj.createdAt),
+    updatedLabel: formatDisplayDate(obj.updatedAt),
+    approvedLabel: obj.approvedAt ? formatDisplayDate(obj.approvedAt) : ''
+  };
+
+  if (includePages) {
+    formatted.pagesData = Array.isArray(obj.pagesData) ? obj.pagesData : [];
+  }
+
+  return formatted;
+};
+
+/**
+ * GET /api/admin/designer/templates
+ */
+const listTemplates = async (req, res) => {
+  try {
+    const { status, hasCorrections, category, search, mineOnly } = req.query;
+    const filter = {};
+
+    if (status && status !== 'all') {
+      filter.status = status;
+    }
+
+    if (hasCorrections === 'true') {
+      filter.hasCorrections = true;
+    } else if (hasCorrections === 'false') {
+      filter.hasCorrections = false;
+    }
+
+    if (category && category !== 'all') {
+      filter.category = category;
+    }
+
+    if (mineOnly === 'true') {
+      const actor = getActor(req);
+      const mineOr = [];
+      if (actor.email) mineOr.push({ 'createdBy.email': actor.email });
+      if (actor.userId) mineOr.push({ 'createdBy.userId': actor.userId });
+      if (mineOr.length > 0) {
+        filter.$and = filter.$and || [];
+        filter.$and.push({ $or: mineOr });
+      }
+    }
+
+    if (search && String(search).trim()) {
+      const q = String(search).trim();
+      filter.$and = filter.$and || [];
+      filter.$and.push({
+        $or: [
+          { title: { $regex: q, $options: 'i' } },
+          { templateCode: { $regex: q, $options: 'i' } },
+          { category: { $regex: q, $options: 'i' } },
+          { bookVId: { $regex: q, $options: 'i' } }
+        ]
+      });
+    }
+
+    const [docs, nextTemplateCode] = await Promise.all([
+      DesignerTemplate.find(filter)
+        .select('-pagesData')
+        .sort({ createdAt: -1 })
+        .lean(),
+      computeNextTemplateCode()
+    ]);
+
+    return res.json({
+      success: true,
+      total: docs.length,
+      nextTemplateCode,
+      templates: docs.map((d) => formatTemplate(d))
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] listTemplates error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch designer templates',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * GET /api/admin/designer/templates/next-code
+ */
+const getNextTemplateCode = async (req, res) => {
+  try {
+    const nextTemplateCode = await computeNextTemplateCode();
+    return res.json({ success: true, nextTemplateCode });
+  } catch (error) {
+    console.error('[AdminDesignerController] getNextTemplateCode error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to generate next template code',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * POST /api/admin/designer/templates
+ */
+const createTemplate = async (req, res) => {
+  try {
+    const payload = req.body || {};
+    const title = String(payload.title || '').trim();
+
+    if (!title) {
+      return res.status(400).json({
+        success: false,
+        message: 'Template title is required.'
+      });
+    }
+
+    const templateCode = payload.templateCode
+      ? String(payload.templateCode).trim().toUpperCase()
+      : await computeNextTemplateCode();
+
+    const bookVId = payload.bookVId
+      ? sanitizeBookVId(payload.bookVId)
+      : generateBookVId();
+
+    const orientation = payload.orientation === 'Landscape' ? 'Landscape' : 'Portrait';
+
+    const created = await DesignerTemplate.create({
+      bookVId,
+      templateCode,
+      title,
+      category: payload.category || 'Product Based',
+      description: String(payload.description || '').trim(),
+      pages: Math.max(1, Number(payload.pages) || 20),
+      pageSize: payload.pageSize || 'A4 (210 × 297 mm)',
+      orientation,
+      accentColor: payload.accentColor || '#EC5137',
+      thumbnailUrl: payload.thumbnailUrl || '',
+      editorWidth: Number(payload.editorWidth) || (orientation === 'Landscape' ? 297 : 210),
+      editorHeight: Number(payload.editorHeight) || (orientation === 'Landscape' ? 210 : 297),
+      status: 'Draft',
+      hasCorrections: false,
+      correctionNote: '',
+      downloads: 0,
+      createdBy: getActor(req)
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Template draft created successfully.',
+      template: formatTemplate(created, { includePages: true })
+    });
+  } catch (error) {
+    if (error?.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'A template with this templateCode or bookVId already exists.'
+      });
+    }
+    console.error('[AdminDesignerController] createTemplate error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to create designer template',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * GET /api/admin/designer/templates/:idOrVId
+ */
+const getTemplateById = async (req, res) => {
+  try {
+    const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.idOrVId)).lean();
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        message: 'Designer template not found.'
+      });
+    }
+
+    return res.json({
+      success: true,
+      template: formatTemplate(doc, { includePages: true })
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] getTemplateById error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch designer template',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * PATCH /api/admin/designer/templates/:idOrVId
+ */
+const updateTemplate = async (req, res) => {
+  try {
+    const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.idOrVId));
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        message: 'Designer template not found.'
+      });
+    }
+
+    const payload = req.body || {};
+    const updatableFields = [
+      'title',
+      'category',
+      'description',
+      'pageSize',
+      'orientation',
+      'accentColor',
+      'thumbnailUrl',
+      'editorWidth',
+      'editorHeight'
+    ];
+
+    updatableFields.forEach((field) => {
+      if (payload[field] !== undefined) {
+        doc[field] = typeof payload[field] === 'string' ? payload[field].trim() : payload[field];
+      }
+    });
+
+    if (payload.pages !== undefined) {
+      doc.pages = Math.max(1, Number(payload.pages) || doc.pages);
+    }
+
+    if (payload.templateCode !== undefined && String(payload.templateCode).trim()) {
+      doc.templateCode = String(payload.templateCode).trim().toUpperCase();
+    }
+
+    if (payload.status === 'Under Review') {
+      doc.status = 'Under Review';
+      doc.hasCorrections = false;
+      doc.submittedAt = new Date();
+    } else if (payload.status === 'Draft') {
+      doc.status = 'Draft';
+    }
+
+    await doc.save();
+
+    return res.json({
+      success: true,
+      message: 'Template updated successfully.',
+      template: formatTemplate(doc)
+    });
+  } catch (error) {
+    if (error?.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'Template code already in use.'
+      });
+    }
+    console.error('[AdminDesignerController] updateTemplate error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to update designer template',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * POST /api/admin/designer/templates/:idOrVId/duplicate
+ */
+const duplicateTemplate = async (req, res) => {
+  try {
+    const source = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.idOrVId)).lean();
+    if (!source) {
+      return res.status(404).json({
+        success: false,
+        message: 'Source template not found.'
+      });
+    }
+
+    const nextCode = await computeNextTemplateCode();
+    const newBookVId = generateBookVId();
+
+    const clonedPages = Array.isArray(source.pagesData)
+      ? source.pagesData.map((p, idx) => ({
+          ...p,
+          v_id: `page_${idx + 1}_${newBookVId}`
+        }))
+      : [];
+
+    const copy = await DesignerTemplate.create({
+      bookVId: newBookVId,
+      templateCode: nextCode,
+      title: `${source.title} (Copy)`,
+      category: source.category,
+      description: source.description,
+      pages: source.pages,
+      pageSize: source.pageSize,
+      orientation: source.orientation,
+      accentColor: source.accentColor,
+      thumbnailUrl: source.thumbnailUrl,
+      pagesData: clonedPages,
+      activePageIndex: 0,
+      editorWidth: source.editorWidth,
+      editorHeight: source.editorHeight,
+      status: 'Draft',
+      hasCorrections: false,
+      correctionNote: '',
+      downloads: 0,
+      createdBy: getActor(req)
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Template duplicated as Draft.',
+      template: formatTemplate(copy)
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] duplicateTemplate error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to duplicate designer template',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * DELETE /api/admin/designer/templates/:idOrVId
+ */
+const deleteTemplate = async (req, res) => {
+  try {
+    const doc = await DesignerTemplate.findOneAndDelete(buildIdOrVIdQuery(req.params.idOrVId)).lean();
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        message: 'Designer template not found.'
+      });
+    }
+
+    if (doc.bookVId) {
+      const folderPath = path.join(designerStorageRoot, sanitizeBookVId(doc.bookVId));
+      if (folderPath.startsWith(designerStorageRoot)) {
+        await fs.promises.rm(folderPath, { recursive: true, force: true }).catch(() => {});
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: 'Designer template deleted.',
+      deletedId: String(doc._id),
+      bookVId: doc.bookVId
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] deleteTemplate error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to delete designer template',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * PUT /api/admin/designer/templates/:bookVId/pages
+ */
+const saveTemplatePages = async (req, res) => {
+  try {
+    const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.bookVId));
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        message: 'Designer template not found.'
+      });
+    }
+
+    const {
+      pages,
+      pagesData,
+      activePageIndex,
+      pageName,
+      width,
+      height,
+      thumbnailUrl
+    } = req.body || {};
+
+    const incomingPages = Array.isArray(pagesData) ? pagesData : Array.isArray(pages) ? pages : null;
+    if (!incomingPages) {
+      return res.status(400).json({
+        success: false,
+        message: 'pagesData (or pages) array is required.'
+      });
+    }
+
+    doc.pagesData = incomingPages.map((p, index) => ({
+      id: String(p?.id || p?.v_id || `page_${index + 1}_${doc.bookVId}`),
+      v_id: String(p?.v_id || p?.id || `page_${index + 1}_${doc.bookVId}`),
+      name: String(p?.name || `Page ${index + 1}`),
+      html: typeof p?.html === 'string' ? p.html : '',
+      layers: Array.isArray(p?.layers) ? p.layers : []
+    }));
+
+    if (incomingPages.length > 0) {
+      doc.pages = incomingPages.length;
+    }
+
+    if (activePageIndex !== undefined) {
+      doc.activePageIndex = Math.max(0, Number(activePageIndex) || 0);
+    }
+    if (width !== undefined && Number(width) > 0) {
+      doc.editorWidth = Number(width);
+    }
+    if (height !== undefined && Number(height) > 0) {
+      doc.editorHeight = Number(height);
+    }
+    if (typeof pageName === 'string' && pageName.trim() && !doc.title) {
+      doc.title = pageName.trim();
+    }
+    if (typeof thumbnailUrl === 'string' && thumbnailUrl.trim()) {
+      doc.thumbnailUrl = thumbnailUrl.trim();
+    }
+
+    await doc.save();
+
+    return res.json({
+      success: true,
+      message: 'Template pages saved.',
+      pagesCount: doc.pages,
+      template: formatTemplate(doc)
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] saveTemplatePages error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to save template pages',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * POST /api/admin/designer/templates/:bookVId/assets
+ */
+const uploadTemplateAssets = async (req, res) => {
+  try {
+    const files = Array.isArray(req.files)
+      ? req.files
+      : req.file
+        ? [req.file]
+        : [];
+
+    if (files.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'No asset file provided.'
+      });
+    }
+
+    const bookVId = req._designerBookVId || sanitizeBookVId(req.params.bookVId);
+    const uploaded = files.map((file) => ({
+      url: `/storage/designer_templates/${bookVId}/assets/${file.filename}`,
+      filename: file.filename,
+      originalName: file.originalname,
+      mimetype: file.mimetype,
+      size: file.size
+    }));
+
+    return res.status(201).json({
+      success: true,
+      url: uploaded[0].url,
+      file: uploaded[0],
+      files: uploaded
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] uploadTemplateAssets error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to upload template asset',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * POST /api/admin/designer/templates/:idOrVId/submit
+ */
+const submitTemplateForReview = async (req, res) => {
+  try {
+    const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.idOrVId));
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        message: 'Designer template not found.'
+      });
+    }
+
+    doc.status = 'Under Review';
+    doc.hasCorrections = false;
+    doc.submittedAt = new Date();
+    await doc.save();
+
+    return res.json({
+      success: true,
+      message: 'Template submitted for review.',
+      template: formatTemplate(doc)
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] submitTemplateForReview error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to submit template for review',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * POST /api/admin/designer/templates/:idOrVId/correction
+ */
+const sendTemplateToCorrection = async (req, res) => {
+  try {
+    const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.idOrVId));
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        message: 'Designer template not found.'
+      });
+    }
+
+    const note = String(req.body?.correctionNote || '').trim();
+    doc.status = 'Draft';
+    doc.hasCorrections = true;
+    doc.correctionNote = note || 'Marked for layout and design corrections.';
+    doc.reviewedBy = getActor(req);
+    doc.reviewedAt = new Date();
+    await doc.save();
+
+    return res.json({
+      success: true,
+      message: 'Template sent back for corrections.',
+      template: formatTemplate(doc)
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] sendTemplateToCorrection error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to mark template for correction',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * POST /api/admin/designer/templates/:idOrVId/approve
+ */
+const approveTemplate = async (req, res) => {
+  try {
+    const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.idOrVId));
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        message: 'Designer template not found.'
+      });
+    }
+
+    const now = new Date();
+    doc.status = 'Approved';
+    doc.hasCorrections = false;
+    doc.correctionNote = '';
+    doc.reviewedBy = getActor(req);
+    doc.reviewedAt = now;
+    doc.approvedAt = now;
+    await doc.save();
+
+    return res.json({
+      success: true,
+      message: 'Template approved.',
+      template: formatTemplate(doc)
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] approveTemplate error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to approve template',
+      error: error.message
+    });
+  }
+};
+
+module.exports = {
+  listTemplates,
+  getNextTemplateCode,
+  createTemplate,
+  getTemplateById,
+  updateTemplate,
+  duplicateTemplate,
+  deleteTemplate,
+  saveTemplatePages,
+  uploadTemplateAssets,
+  submitTemplateForReview,
+  sendTemplateToCorrection,
+  approveTemplate
+};

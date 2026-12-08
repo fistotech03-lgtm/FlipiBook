@@ -8,6 +8,7 @@ const editor3dRoutes = require('../3d_editor/routes');
 const adminRoleManagementRoutes = require('./adminRoleManagementRoutes');
 const adminUserRoutes = require('./adminUserRoutes');
 const adminAuthRoutes = require('./adminAuthRoutes');
+const adminDesignerRoutes = require('./adminDesignerRoutes');
 
 const router = express.Router();
 
@@ -23,6 +24,7 @@ router.use('/users', UserRoutes);
 router.use('/flipbooks', adminBookRoutes);
 router.use('/forum', adminForumRoutes);
 router.use('/3d-editor', editor3dRoutes);
+router.use('/designer', adminDesignerRoutes);
 router.use('/management-users', adminUserRoutes);
 router.use('/', adminRoleManagementRoutes);
 

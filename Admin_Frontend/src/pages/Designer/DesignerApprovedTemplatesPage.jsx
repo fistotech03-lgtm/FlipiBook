@@ -16,8 +16,9 @@ const SORT_OPTIONS = ['Newest First', 'Oldest First', 'Name (A-Z)'];
  */
 export default function DesignerApprovedTemplatesPage() {
   const navigate = useNavigate();
-  const { templates, duplicateTemplate } = useDesignerTemplates();
+  const { templates, isLoading, error, duplicateTemplate } = useDesignerTemplates();
   const { showToast } = useAdmin();
+  const [cloningId, setCloningId] = useState(null);
 
   const [search, setSearch] = useState('');
   const [filterBy, setFilterBy] = useState('All Templates');
@@ -295,7 +296,19 @@ export default function DesignerApprovedTemplatesPage() {
                 <col className="w-[14%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
-                {paginatedTemplates.length === 0 ? (
+                {isLoading ? (
+                  <tr>
+                    <td colSpan={8} className="py-[3vw] text-center text-slate-500">
+                      Loading approved templates...
+                    </td>
+                  </tr>
+                ) : error ? (
+                  <tr>
+                    <td colSpan={8} className="py-[3vw] text-center text-red-500">
+                      {error}
+                    </td>
+                  </tr>
+                ) : paginatedTemplates.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-[3vw] text-center text-slate-500">
                       No approved templates yet.
@@ -347,14 +360,25 @@ export default function DesignerApprovedTemplatesPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              duplicateTemplate(item.id);
-                              showToast('Cloned template to My Templates as Draft.', 'success');
-                              navigate('/designer/my-templates');
+                            disabled={cloningId === item.id}
+                            onClick={async () => {
+                              try {
+                                setCloningId(item.id);
+                                await duplicateTemplate(item.id);
+                                showToast('Cloned template to My Templates as Draft.', 'success');
+                                navigate('/designer/my-templates');
+                              } catch (err) {
+                                showToast(
+                                  err?.response?.data?.message || 'Failed to clone template.',
+                                  'error'
+                                );
+                              } finally {
+                                setCloningId(null);
+                              }
                             }}
-                            className="inline-flex items-center px-[0.75vw] py-[0.42vw] rounded-[0.55vw] bg-slate-100 text-slate-700 hover:bg-slate-200 transition text-[0.72vw] font-medium whitespace-nowrap cursor-pointer"
+                            className="inline-flex items-center px-[0.75vw] py-[0.42vw] rounded-[0.55vw] bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-60 transition text-[0.72vw] font-medium whitespace-nowrap cursor-pointer"
                           >
-                            Clone
+                            {cloningId === item.id ? 'Cloning...' : 'Clone'}
                           </button>
                         </div>
                       </td>

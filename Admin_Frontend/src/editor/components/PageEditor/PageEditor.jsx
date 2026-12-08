@@ -29,6 +29,7 @@ import { getSupabaseBaseUrl, resolveUploadsPath } from "../../utils/assets/asset
 import { useAuth } from "../../context/AuthContext";
 import { useConfirm } from "../../context/ConfirmationContext";
 import { sanitizeSvgXml, safeSerializeSvg } from "./utils/editorUtils";
+import { fetchDesignerTemplateByVId } from "../../utils/designerBridge";
 
 import {
   parseLayersFromSVG,
@@ -1355,21 +1356,103 @@ const PageEditor = () => {
             Boolean(location.state?.localTemplateOnly);
 
           if (isDesignerLocalMode) {
-            if (hasLocalCachedPages) {
+            let backendTemplate = null;
+            try {
+              backendTemplate = await fetchDesignerTemplateByVId(activeVId);
+            } catch (backendErr) {
+              console.warn("[PageEditor] Could not fetch designer template from backend:", backendErr);
+            }
+
+            const resolvedTitle =
+              backendTemplate?.title ||
+              location.state?.flipbookName ||
+              "Untitled Template";
+            const resolvedOrientation =
+              (backendTemplate?.orientation || location.state?.orientation || "portrait").toLowerCase();
+            const resolvedWidth =
+              Number(backendTemplate?.editorWidth) || location.state?.width || 210;
+            const resolvedHeight =
+              Number(backendTemplate?.editorHeight) || location.state?.height || 297;
+
+            if (backendTemplate && Array.isArray(backendTemplate.pagesData) && backendTemplate.pagesData.length > 0) {
+              const parser = new DOMParser();
+              const hydratedPages = backendTemplate.pagesData.map((p, idx) => {
+                const pageId = p.v_id || p.id || `page_${idx + 1}_${activeVId}`;
+                let layers = Array.isArray(p.layers) ? p.layers : [];
+                if (layers.length === 0 && p.html) {
+                  try {
+                    const doc = parser.parseFromString(p.html, "text/html");
+                    const svg = doc.querySelector("svg");
+                    if (svg) layers = parseLayersFromSVG(svg);
+                  } catch {
+                    // ignore parse fallback errors
+                  }
+                }
+                return {
+                  id: pageId,
+                  v_id: pageId,
+                  name: p.name || `Page ${idx + 1}`,
+                  html: p.html || "",
+                  layers,
+                };
+              });
+
+              const nextActiveIdx = Math.min(
+                Math.max(0, Number(backendTemplate.activePageIndex) || 0),
+                hydratedPages.length - 1
+              );
+
+              setPages(hydratedPages);
+              setActivePageIndex(nextActiveIdx);
+              const firstRootId = hydratedPages[nextActiveIdx]?.layers?.[0]?.id || hydratedPages[0]?.layers?.[0]?.id;
+              if (firstRootId) {
+                setSelectedLayerIdRaw(firstRootId);
+                setMultiSelectedIds(new Set([firstRootId]));
+                setCurrentFrameId(firstRootId);
+              }
               setCurrentBook((prev) => ({
                 ...(prev || {}),
                 v_id: activeVId,
-                flipbookName:
-                  location.state?.flipbookName ||
-                  prev?.flipbookName ||
-                  "Untitled Template",
+                flipbookName: resolvedTitle,
                 folderName: resolvePhysicalFolder(
                   location.state?.folderName || prev?.folderName,
                 ),
                 templateId: location.state?.templateId || prev?.templateId,
-                orientation: location.state?.orientation || prev?.orientation,
-                width: location.state?.width || prev?.width || 210,
-                height: location.state?.height || prev?.height || 297,
+                orientation: resolvedOrientation,
+                width: resolvedWidth,
+                height: resolvedHeight,
+                bookType: "template",
+                isTemplate: true,
+              }));
+              try {
+                await savePageEditorState({
+                  v_id: activeVId,
+                  pages: hydratedPages,
+                  activePageIndex: nextActiveIdx,
+                  pageName: resolvedTitle,
+                  timestamp: Date.now(),
+                });
+              } catch {
+                // ignore local cache write error
+              }
+              isFirstLoadRef.current = false;
+              setHasUnsavedChanges(false);
+              setIsLoading(false);
+              return;
+            }
+
+            if (hasLocalCachedPages) {
+              setCurrentBook((prev) => ({
+                ...(prev || {}),
+                v_id: activeVId,
+                flipbookName: resolvedTitle || prev?.flipbookName || "Untitled Template",
+                folderName: resolvePhysicalFolder(
+                  location.state?.folderName || prev?.folderName,
+                ),
+                templateId: location.state?.templateId || prev?.templateId,
+                orientation: resolvedOrientation || prev?.orientation,
+                width: resolvedWidth || prev?.width || 210,
+                height: resolvedHeight || prev?.height || 297,
                 bookType: "template",
                 isTemplate: true,
               }));
@@ -1379,14 +1462,14 @@ const PageEditor = () => {
               return;
             }
 
-            // No local cache yet for this template — initialize pages from location.state without backend fetch
-            const count = Math.max(1, Number(location.state?.pageCount) || 20);
+            // No backend pages or local cache yet — initialize blank pages
+            const count = Math.max(1, Number(backendTemplate?.pages) || Number(location.state?.pageCount) || 20);
             const localPages = Array.from({ length: count }, (_item, i) => {
               const name = `Page ${i + 1}`;
               const def = createDefaultPageDataRef.current(
                 name,
-                location.state?.width || 210,
-                location.state?.height || 297,
+                resolvedWidth,
+                resolvedHeight,
               );
               const pageUniqueId = `page_${i + 1}_${activeVId}`;
               return {
@@ -1407,17 +1490,14 @@ const PageEditor = () => {
             setCurrentBook((prev) => ({
               ...(prev || {}),
               v_id: activeVId,
-              flipbookName:
-                location.state?.flipbookName ||
-                prev?.flipbookName ||
-                "Untitled Template",
+              flipbookName: resolvedTitle,
               folderName: resolvePhysicalFolder(
                 location.state?.folderName || prev?.folderName,
               ),
               templateId: location.state?.templateId,
-              orientation: location.state?.orientation || "portrait",
-              width: location.state?.width || 210,
-              height: location.state?.height || 297,
+              orientation: resolvedOrientation,
+              width: resolvedWidth,
+              height: resolvedHeight,
               bookType: "template",
               isTemplate: true,
             }));

@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import axios from "axios";
 import { formatAudioTime } from "../utils/audioFormatters";
 import { resolveUploadsPath } from "../../../../utils/assets/assetUtils";
+import { uploadDesignerAsset } from "../../../../utils/designerBridge";
 
 /**
  * Audio playback + voice recording for Audio interactions (play/seek, record/pause/stop/cancel,
@@ -496,15 +497,9 @@ export const useInteractionAudio = ({
     const recordedData = overrideData || recordedDataMap[item.id];
     if (!recordedData || !recordedData.blob) return;
 
-    if (!user) {
-      alert("You must be logged in to save recorded audio.");
-      return;
-    }
-
     setUploadingItems((prev) => ({ ...prev, [item.id]: true }));
 
     try {
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || "";
       const ext = recordedData.fileExt || ".webm";
       const mime = recordedData.mimeType || "audio/webm";
       const recFile = new File(
@@ -513,25 +508,10 @@ export const useInteractionAudio = ({
         { type: mime },
       );
 
-      const formData = new FormData();
-      formData.append("emailId", user.emailId || user.email);
-      if (effectiveVId) formData.append("v_id", effectiveVId);
-      if (effectiveFolder) formData.append("folderName", effectiveFolder);
-      if (effectiveBook) formData.append("flipbookName", effectiveBook);
-      formData.append("type", "audio");
-      formData.append("page_v_id", "global");
-      formData.append("file", recFile);
+      const uploaded = await uploadDesignerAsset(effectiveVId, recFile);
 
-      const res = await axios.post(
-        `${backendUrl}/api/flipbook/upload-asset`,
-        formData,
-        {
-          headers: { "Content-Type": "multipart/form-data" },
-        },
-      );
-
-      if (res.data && res.data.url) {
-        const uploadedUrl = resolveUploadsPath(res.data.url);
+      if (uploaded?.success && uploaded.url) {
+        const uploadedUrl = uploaded.url;
         const durText = formatAudioTime(recordedData.duration);
         const storedVal = JSON.stringify({
           name: `Voice Recording (${durText})`,

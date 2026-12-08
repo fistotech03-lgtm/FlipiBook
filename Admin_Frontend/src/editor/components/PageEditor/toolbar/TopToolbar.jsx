@@ -5,6 +5,7 @@ import axios from 'axios';
 import { useAuth } from '../../../context/AuthContext';
 import { useActiveBook } from '../../../store/hooks';
 import { MaskIcon, FlattenIcon } from '../mainEditor/components/editorIcons';
+import { isDesignerEditorRoute } from '../../../utils/designerBridge';
 
 const TopToolbar = ({ 
   zoom, 
@@ -37,14 +38,13 @@ const TopToolbar = ({
   });
 
   const syncEditorSettings = async (partialSettings) => {
+    if (isDesignerEditorRoute() || !user) return;
     try {
-      if (user) {
-        const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-        await axios.post(`${backendUrl}/api/usersetting/update-editor-settings`, {
-          emailId: user.emailId || user.email,
-          editorSettings: partialSettings
-        });
-      }
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+      await axios.post(`${backendUrl}/api/usersetting/update-editor-settings`, {
+        emailId: user.emailId || user.email,
+        editorSettings: partialSettings
+      });
     } catch (err) {
       console.error('Failed to sync editor settings to backend:', err);
     }

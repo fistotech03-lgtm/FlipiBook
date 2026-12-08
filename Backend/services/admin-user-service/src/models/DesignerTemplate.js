@@ -1,0 +1,151 @@
+const mongoose = require('mongoose');
+const crypto = require('crypto');
+
+const pageSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true },
+    v_id: { type: String, default: '' },
+    name: { type: String, default: 'Page' },
+    html: { type: String, default: '' },
+    layers: { type: [mongoose.Schema.Types.Mixed], default: [] }
+  },
+  { _id: false }
+);
+
+const actorSchema = new mongoose.Schema(
+  {
+    adminId: { type: String, default: '' },
+    userId: { type: String, default: '' },
+    name: { type: String, default: '' },
+    email: { type: String, default: '' }
+  },
+  { _id: false }
+);
+
+const designerTemplateSchema = new mongoose.Schema(
+  {
+    bookVId: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      index: true,
+      default: () => crypto.randomBytes(8).toString('hex')
+    },
+    templateCode: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      uppercase: true,
+      index: true
+    },
+    title: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    category: {
+      type: String,
+      trim: true,
+      default: 'Product Based'
+    },
+    description: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    pages: {
+      type: Number,
+      default: 20,
+      min: 1
+    },
+    pageSize: {
+      type: String,
+      trim: true,
+      default: 'A4 (210 × 297 mm)'
+    },
+    orientation: {
+      type: String,
+      enum: ['Portrait', 'Landscape'],
+      default: 'Portrait'
+    },
+    accentColor: {
+      type: String,
+      trim: true,
+      default: '#EC5137'
+    },
+    thumbnailUrl: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    pagesData: {
+      type: [pageSchema],
+      default: []
+    },
+    activePageIndex: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    editorWidth: {
+      type: Number,
+      default: 210
+    },
+    editorHeight: {
+      type: Number,
+      default: 297
+    },
+    status: {
+      type: String,
+      enum: ['Draft', 'Under Review', 'Approved'],
+      default: 'Draft',
+      index: true
+    },
+    hasCorrections: {
+      type: Boolean,
+      default: false,
+      index: true
+    },
+    correctionNote: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    downloads: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    createdBy: {
+      type: actorSchema,
+      default: () => ({})
+    },
+    submittedAt: {
+      type: Date,
+      default: null
+    },
+    reviewedBy: {
+      type: actorSchema,
+      default: null
+    },
+    reviewedAt: {
+      type: Date,
+      default: null
+    },
+    approvedAt: {
+      type: Date,
+      default: null
+    }
+  },
+  {
+    collection: 'designertemplates',
+    timestamps: true,
+    versionKey: false
+  }
+);
+
+module.exports =
+  mongoose.models.DesignerTemplate ||
+  mongoose.model('DesignerTemplate', designerTemplateSchema);

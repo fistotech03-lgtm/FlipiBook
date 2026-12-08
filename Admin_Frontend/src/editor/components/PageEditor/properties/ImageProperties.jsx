@@ -14,6 +14,7 @@ import ImageAdjustmentModal, { AdjustmentIcon } from '../modals/ImageAdjustmentM
 import { useAuth } from '../../../context/AuthContext';
 import { formatBytes } from './controls/propertiesShared';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../utils/imageOptimizer';
+import { uploadDesignerAsset } from '../../../utils/designerBridge';
 
 const ImageProperties = ({
   selectedElement,
@@ -320,62 +321,28 @@ const ImageProperties = ({
 
         if (onUpdate) onUpdate({ shouldRefresh: true });
 
-        // Upload to Backend
-        if (user && (flipbookVId || (folderName && flipbookName))) {
-          const formData = new FormData();
-          formData.append('emailId', user.emailId || user.email);
-          if (flipbookVId) formData.append('v_id', flipbookVId);
-          if (folderName) formData.append('folderName', folderName);
-          if (flipbookName) formData.append('flipbookName', flipbookName);
-          formData.append('type', 'image');
-          formData.append('assetType', 'Image');
-          formData.append('page_v_id', currentPageVId || 'global');
-
-          const existingFileVid = selectedElement.dataset.fileVid;
-          if (existingFileVid) {
-            formData.append('replacing_file_v_id', existingFileVid);
-          }
-          formData.append('file', file);
-
-          try {
-            const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-            const res = await axios.post(`${backendUrl}/api/flipbook/upload-asset`, formData);
-            if (res.data && (res.data.url || res.data.filename)) {
-              const filename = res.data.filename;
-              const relativePath = res.data.flipbookPath || (res.data.url?.startsWith('../') ? res.data.url : `../assets/Image/${filename}`);
-
-              let accessibleUrl = '';
-              if (res.data.serverUrl || res.data.storageUrl) {
-                accessibleUrl = resolveUploadsPath(res.data.serverUrl || res.data.storageUrl);
-              } else if (res.data.url && !res.data.url.startsWith('../') && !res.data.url.startsWith('./')) {
-                accessibleUrl = resolveUploadsPath(res.data.url);
-              } else {
-                const projectBaseUrl = getSupabaseBaseUrl(
-                  user?.userID || user?.emailId || user?.email,
-                  folderName,
-                  flipbookName
-                );
-                accessibleUrl = `${projectBaseUrl}assets/Image/${filename}`;
-              }
-
-              const svgImgSrv = getSvgImageEl(selectedElement);
-              if (svgImgSrv) {
-                svgImgSrv.setAttribute('href', accessibleUrl);
-                try { svgImgSrv.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', accessibleUrl); } catch { }
-                svgImgSrv.setAttribute('data-relative-src', relativePath);
-                svgImgSrv.setAttribute('data-flipbook-path', relativePath);
-              } else {
-                selectedElement.src = accessibleUrl;
-              }
-              if (res.data.file_v_id) {
-                selectedElement.dataset.fileVid = res.data.file_v_id;
-              }
-              setPreviewSrc(accessibleUrl);
-              if (onUpdate) onUpdate({ shouldRefresh: true });
+        // Upload to Designer Backend
+        try {
+          const uploaded = await uploadDesignerAsset(flipbookVId, file);
+          if (uploaded?.success && uploaded.url) {
+            const accessibleUrl = uploaded.url;
+            const svgImgSrv = getSvgImageEl(selectedElement);
+            if (svgImgSrv) {
+              svgImgSrv.setAttribute('href', accessibleUrl);
+              try { svgImgSrv.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', accessibleUrl); } catch { }
+              svgImgSrv.setAttribute('data-relative-src', accessibleUrl);
+              svgImgSrv.setAttribute('data-flipbook-path', accessibleUrl);
+            } else {
+              selectedElement.src = accessibleUrl;
             }
-          } catch (err) {
-            console.error("Image upload failed detail:", err.response?.data || err);
+            if (uploaded.file_v_id) {
+              selectedElement.dataset.fileVid = uploaded.file_v_id;
+            }
+            setPreviewSrc(accessibleUrl);
+            if (onUpdate) onUpdate({ shouldRefresh: true });
           }
+        } catch (err) {
+          console.error("Image upload failed detail:", err.response?.data || err);
         }
       };
 

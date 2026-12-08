@@ -10,6 +10,7 @@ import { ConfirmationProvider } from '../../editor/context/ConfirmationContext';
 import { toggleAutoSave } from '../../editor/store/slices/activeBookSlice';
 import { useAdmin } from '../../context/AdminContext';
 import { useDesignerTemplates } from '../../context/DesignerTemplatesContext';
+import { saveDesignerTemplatePages } from '../../services/api/designerApi';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
 
 const EditorLayout = lazy(() => import('../../editor/Layouts/EditorLayout'));
@@ -22,7 +23,7 @@ let fontsInjected = false;
  */
 export default function DesignerEditorRoute() {
   const { adminUser, isValidatingSession, showToast } = useAdmin();
-  const { templates, updateTemplate, deleteTemplate } = useDesignerTemplates();
+  const { templates, updateTemplate, submitTemplate, deleteTemplate, refreshTemplates } = useDesignerTemplates();
   const location = useLocation();
   const navigate = useNavigate();
   const { v_id } = useParams();
@@ -46,33 +47,58 @@ export default function DesignerEditorRoute() {
       backTo: '/designer/my-templates',
       backLabel: 'Go back to Templates',
       templateStatus: activeTemplate?.status || 'Draft',
-      onSaveTemplate: ({ pagesCount }) => {
-        if (activeTemplate) {
-          updateTemplate(activeTemplate.id, {
-            ...(pagesCount ? { pages: pagesCount } : {}),
-          });
+      onSaveTemplate: async ({ bookVId, pagesCount, pages, activePageIndex, width, height, pageName }) => {
+        const targetVId = bookVId || activeTemplate?.bookVId || v_id;
+        try {
+          if (targetVId && Array.isArray(pages)) {
+            await saveDesignerTemplatePages(targetVId, {
+              pagesData: pages,
+              activePageIndex: activePageIndex || 0,
+              width,
+              height,
+              pageName,
+            });
+            await refreshTemplates();
+          } else if (activeTemplate && pagesCount) {
+            await updateTemplate(activeTemplate.id, { pages: pagesCount });
+          }
+          showToast('Template saved.', 'success');
+          return true;
+        } catch (err) {
+          showToast(err?.response?.data?.message || 'Failed to save template pages.', 'error');
+          return false;
         }
-        showToast('Template saved locally.', 'success');
       },
-      onSubmitForReview: ({ pagesCount } = {}) => {
-        if (activeTemplate) {
-          updateTemplate(activeTemplate.id, {
-            status: 'Under Review',
-            hasCorrections: false,
-            ...(pagesCount ? { pages: pagesCount } : {}),
-          });
+      onSubmitForReview: async ({ bookVId, pagesCount } = {}) => {
+        const targetId = activeTemplate?.id || bookVId || v_id;
+        if (targetId) {
+          try {
+            if (activeTemplate && pagesCount && activeTemplate.pages !== pagesCount) {
+              await updateTemplate(activeTemplate.id, { pages: pagesCount });
+            }
+            await submitTemplate(targetId);
+          } catch (err) {
+            showToast(err?.response?.data?.message || 'Failed to submit template for review.', 'error');
+            return false;
+          }
         }
         showToast('Template submitted for review!', 'success');
+        return true;
       },
-      onDeleteTemplate: () => {
+      onDeleteTemplate: async () => {
         if (activeTemplate) {
-          deleteTemplate(activeTemplate.id);
-          showToast('Template deleted.', 'info');
+          try {
+            await deleteTemplate(activeTemplate.id);
+            showToast('Template deleted.', 'info');
+          } catch (err) {
+            showToast(err?.response?.data?.message || 'Failed to delete template.', 'error');
+            return;
+          }
         }
         navigate('/designer/my-templates');
       },
     }),
-    [activeTemplate, updateTemplate, deleteTemplate, showToast, navigate]
+    [activeTemplate, v_id, updateTemplate, submitTemplate, deleteTemplate, refreshTemplates, showToast, navigate]
   );
 
   if (isValidatingSession) {

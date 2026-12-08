@@ -4,6 +4,7 @@ import 'swiper/css/bundle';
 import '../../editor/index.css';
 import { injectFonts } from '../../editor/config/fonts';
 import { getPageEditorState } from '../../editor/utils/storage/dbUtils';
+import { getDesignerTemplate } from '../../services/api/designerApi';
 import { useAdmin } from '../../context/AdminContext';
 
 const FlipbookPreview = lazy(() => import('../../editor/components/PageEditor/modals/FlipbookPreview'));
@@ -56,11 +57,28 @@ export default function DesignerPreviewRoute() {
             pages: visiblePages,
             activePageIndex: typeof cached.activePageIndex === 'number' ? cached.activePageIndex : 0,
           });
+          return;
+        }
+
+        // Fall back to backend template if IndexedDB cache isn't present
+        const res = await getDesignerTemplate(v_id);
+        const tpl = res?.template;
+        if (!cancelled && tpl && Array.isArray(tpl.pagesData) && tpl.pagesData.length > 0) {
+          const visiblePages = tpl.pagesData
+            .filter((p) => String(p.hide) !== '1' && p.isHidden !== true && String(p.isHidden) !== 'true')
+            .map((p) => ({ ...p, content: p.html || p.content || '' }));
+
+          setLocalPreview({
+            v_id,
+            pageName: tpl.title || 'Preview',
+            pages: visiblePages,
+            activePageIndex: typeof tpl.activePageIndex === 'number' ? tpl.activePageIndex : 0,
+          });
         } else if (!cancelled) {
           setLocalPreview(null);
         }
       } catch (err) {
-        console.warn('[DesignerPreviewRoute] Could not read IndexedDB preview state:', err);
+        console.warn('[DesignerPreviewRoute] Could not load preview state:', err);
         if (!cancelled) setLocalPreview(null);
       } finally {
         if (!cancelled) setCheckedLocal(true);

@@ -16,6 +16,7 @@ import ImageAdjustmentModal, { AdjustmentIcon } from '../modals/ImageAdjustmentM
 import Color from './FillStrokeProperties';
 import { parseGradient } from '../../Color';
 import { formatBytes } from './controls/propertiesShared';
+import { uploadDesignerAsset } from '../../../utils/designerBridge';
 
 const GifProperties = ({
   selectedElement,
@@ -1812,43 +1813,19 @@ const GifProperties = ({
       liveElement.dataset.mediaType = "gif";
       onUpdateRef.current?.({ shouldRefresh: true });
 
-      if (user && (activeVId || (folderName && flipbookName))) {
-        const formData = new FormData();
-        formData.append('emailId', user.emailId || user.email);
-        if (activeVId) formData.append('v_id', activeVId);
-        formData.append('type', 'gif');
-        formData.append('assetType', 'gif');
-        formData.append('page_v_id', currentPageVId || 'global');
-        formData.append('file', file);
-        try {
-          const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-          const res = await axios.post(`${backendUrl}/api/flipbook/upload-asset`, formData);
-          if (res.data && (res.data.url || res.data.filename)) {
-            const filename = res.data.filename;
-            const relativePath = res.data.flipbookPath || (res.data.url?.startsWith('../') ? res.data.url : `../assets/gif/${filename}`);
-            let accessibleUrl = '';
-            if (res.data.serverUrl || res.data.storageUrl) {
-              accessibleUrl = resolveUploadsPath(res.data.serverUrl || res.data.storageUrl);
-            } else if (res.data.url && !res.data.url.startsWith('../') && !res.data.url.startsWith('./')) {
-              accessibleUrl = resolveUploadsPath(res.data.url);
-            } else {
-              const projectBaseUrl = getSupabaseBaseUrl(
-                user?.userID || user?.emailId || user?.email,
-                folderName,
-                flipbookName
-              );
-              accessibleUrl = `${projectBaseUrl}assets/gif/${filename}`;
-            }
-            setSrc(targetImg, accessibleUrl);
-            targetImg.setAttribute('data-relative-src', relativePath);
-            targetImg.setAttribute('data-flipbook-path', relativePath);
-            if (res.data.file_v_id) {
-              liveElement.dataset.fileVid = res.data.file_v_id;
-            }
-            onUpdateRef.current?.();
+      try {
+        const uploaded = await uploadDesignerAsset(activeVId, file);
+        if (uploaded?.success && uploaded.url) {
+          const accessibleUrl = uploaded.url;
+          setSrc(targetImg, accessibleUrl);
+          targetImg.setAttribute('data-relative-src', accessibleUrl);
+          targetImg.setAttribute('data-flipbook-path', accessibleUrl);
+          if (uploaded.file_v_id) {
+            liveElement.dataset.fileVid = uploaded.file_v_id;
           }
-        } catch (err) { console.error("GIF upload failed:", err); }
-      }
+          onUpdateRef.current?.();
+        }
+      } catch (err) { console.error("GIF upload failed:", err); }
     };
 
     const imgObj = new window.Image();

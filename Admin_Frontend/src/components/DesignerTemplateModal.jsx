@@ -124,7 +124,7 @@ export default function DesignerTemplateModal({
   onClose,
   onSave,
   initialTemplate = null,
-  defaultTemplateCode = 'TP-FB-001',
+  defaultTemplateCode = 'DESIGNER001',
 }) {
   const [title, setTitle] = useState('');
   const [templateCode, setTemplateCode] = useState(defaultTemplateCode);
@@ -135,6 +135,7 @@ export default function DesignerTemplateModal({
   const [pages, setPages] = useState(20);
   const [thumbnailUrl, setThumbnailUrl] = useState('');
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const fileInputRef = useRef(null);
 
@@ -180,7 +181,7 @@ export default function DesignerTemplateModal({
     reader.readAsDataURL(file);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!title.trim()) {
       setError('Please enter a template name.');
@@ -191,19 +192,29 @@ export default function DesignerTemplateModal({
       return;
     }
 
-    onSave({
-      title: title.trim(),
-      templateCode: templateCode.trim() || defaultTemplateCode,
-      category,
-      description: description.trim(),
-      pageSize,
-      orientation,
-      pages: Math.max(1, Number(pages) || 1),
-      accentColor: initialTemplate?.accentColor || '#EC5137',
-      thumbnailUrl,
-      status: initialTemplate?.status || 'Draft',
-    });
-    onClose();
+    try {
+      setIsSubmitting(true);
+      setError('');
+      await onSave({
+        title: title.trim(),
+        templateCode: templateCode.trim() || defaultTemplateCode,
+        category,
+        description: description.trim(),
+        pageSize,
+        orientation,
+        pages: Math.max(1, Number(pages) || 1),
+        accentColor: initialTemplate?.accentColor || '#EC5137',
+        thumbnailUrl,
+        status: initialTemplate?.status || 'Draft',
+      });
+      onClose();
+    } catch (err) {
+      setError(
+        err?.response?.data?.message || err?.message || 'Failed to save template.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -484,10 +495,17 @@ export default function DesignerTemplateModal({
 
           <button
             type="submit"
-            className="inline-flex items-center gap-1.5 px-5 py-1.5 rounded-lg bg-[#EB4B36] hover:bg-[#d9422e] text-xs font-semibold text-white shadow-xs transition cursor-pointer"
+            disabled={isSubmitting}
+            className="inline-flex items-center gap-1.5 px-5 py-1.5 rounded-lg bg-[#EB4B36] hover:bg-[#d9422e] disabled:opacity-60 text-xs font-semibold text-white shadow-xs transition cursor-pointer"
           >
             <Check className="w-3.5 h-3.5" />
-            <span>{initialTemplate ? 'Save Changes' : 'Create Template'}</span>
+            <span>
+              {isSubmitting
+                ? 'Saving...'
+                : initialTemplate
+                ? 'Save Changes'
+                : 'Create Template'}
+            </span>
           </button>
         </div>
       </form>

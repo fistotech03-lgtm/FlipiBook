@@ -56,6 +56,26 @@ const updateRolePermissions = async (req, res) => {
 
     const accessList = formatPermissionsToAccess(permissions);
 
+    const ADMIN_ONLY_KEYS = new Set([
+      'user pricing',
+      'management - role access',
+      'management - user'
+    ]);
+
+    const sanitizeAccessForRole = (list, allowAdminOnly) => {
+      if (allowAdminOnly || !Array.isArray(list)) return list;
+      return list.map((entry) => {
+        if (!entry || typeof entry !== 'object') return entry;
+        const nextEntry = { ...entry };
+        Object.keys(nextEntry).forEach((k) => {
+          if (ADMIN_ONLY_KEYS.has(String(k).toLowerCase().trim())) {
+            nextEntry[k] = 0;
+          }
+        });
+        return nextEntry;
+      });
+    };
+
     const normalizeSuperAdminKey = (val) => String(val || '').toLowerCase().replace(/[\s_]+/g, '');
 
     // Identify if the target refers to super_admin
@@ -102,8 +122,9 @@ const updateRolePermissions = async (req, res) => {
     const userMatch = await AdminUser.findOne(buildAdminUserQuery(specificUserId || targetKey));
 
     if (userMatch) {
+      const allowAdminOnly = /^(super[\s_]*)?admin$/i.test(String(userMatch.designation || '').trim());
       // Update individual user's Access in AdminUser
-      userMatch.Access = accessList;
+      userMatch.Access = sanitizeAccessForRole(accessList, allowAdminOnly);
       userMatch.markModified('Access');
       await userMatch.save();
 
@@ -112,6 +133,8 @@ const updateRolePermissions = async (req, res) => {
 
     // 2. Otherwise update or create general role document
     const cleanTarget = targetKey.replace(/^All\s+/i, '').trim();
+    const allowAdminOnlyForRole = /^(super[\s_]*)?admin$/i.test(cleanTarget);
+    const scopedAccessList = sanitizeAccessForRole(accessList, allowAdminOnlyForRole);
     const updatedRole = await AdminRole.findOneAndUpdate(
       { Role: cleanTarget },
       {
@@ -134,7 +157,7 @@ const updateRolePermissions = async (req, res) => {
             ...(roleIdStr ? [{ designation: roleIdStr }] : [])
           ]
         },
-        { $set: { Access: accessList } }
+        { $set: { Access: scopedAccessList } }
       ).catch(() => { });
     }
 

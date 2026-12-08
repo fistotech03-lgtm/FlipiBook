@@ -17,10 +17,10 @@ export default function AdminSidebar() {
 
   const permissions = Array.isArray(adminUser?.permissions)
     ? adminUser.permissions.reduce((acc, p) => {
-        const key = String(p?.name || p?.id || '').toLowerCase().trim();
-        if (key) acc[key] = Boolean(p.enabled);
-        return acc;
-      }, {})
+      const key = String(p?.name || p?.id || '').toLowerCase().trim();
+      if (key) acc[key] = Boolean(p.enabled);
+      return acc;
+    }, {})
     : null;
 
   const canViewDashboard = isSuperAdmin || permissions?.['dashboard'] !== false;
@@ -289,7 +289,7 @@ export default function AdminSidebar() {
                       }
                     >
                       <span className="w-[0.38vw] h-[0.38vw] rounded-full bg-gray-400"></span>
-                      <span>User Management</span>
+                      <span>User Accounts</span>
                     </NavLink>
                   )}
                 </div>

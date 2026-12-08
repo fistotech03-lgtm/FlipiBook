@@ -512,8 +512,8 @@ const MobileLayout1 = (props) => {
                                                 padding: '4px 6px',
                                                 gap: '4px',
                                                 backgroundColor: isSelected
-                                                    ? 'rgba(87, 92, 156, 0.6)'
-                                                    : 'rgba(87, 92, 156, 0.2)',
+                                                    ? getLayoutColorAlpha('dropdown-text', '255, 255, 255', 0.6)
+                                                    : getLayoutColorAlpha('dropdown-text', '255, 255, 255', 0.2),
                                                 border: 'none',
                                                 opacity: 1,
                                                 transition: 'all 0.3s ease'
@@ -711,7 +711,7 @@ const MobileLayout1 = (props) => {
                         <BrandLogo
                             logoSettings={logoSettings}
                             settings={settings}
-                            isTablet={true}
+                            isMobile={true}
                             theme="light"
                         />
                     </div>

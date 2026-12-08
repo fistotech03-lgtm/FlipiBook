@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useLayoutEffect } from 'react';
 import { Icon } from '@iconify/react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -168,6 +168,9 @@ const MobileLayout8 = (props) => {
     const [showDotMenu, setShowDotMenu] = useState(false);
     const [showTopNotesOptions, setShowTopNotesOptions] = useState(false);
     const dotBtnRef = useRef(null);
+    const portraitRootRef = useRef(null);
+    const [thumbAnchorPos, setThumbAnchorPos] = useState({ panelTop: 138, domeLeft: 40 });
+    const [profileAnchorPos, setProfileAnchorPos] = useState({ top: 105, left: 85 });
 
 
 
@@ -220,6 +223,53 @@ const MobileLayout8 = (props) => {
             return () => clearTimeout(timer);
         }
     }, [showThumbnailBar, spreads]);
+
+    useLayoutEffect(() => {
+        if (isLandscape) return;
+        const syncMobileLayout8Popups = () => {
+            const rootEl = portraitRootRef.current;
+            if (!rootEl) return;
+            const rootRect = rootEl.getBoundingClientRect();
+            const scaleX = rootEl.offsetWidth ? rootRect.width / rootEl.offsetWidth : 1;
+            const scaleY = rootEl.offsetHeight ? rootRect.height / rootEl.offsetHeight : 1;
+            const rootWidth = rootEl.offsetWidth || rootRect.width || 330;
+
+            const thumbBtn = document.getElementById('mobile-layout8-thumb-btn');
+            if (thumbBtn) {
+                const btnRect = thumbBtn.getBoundingClientRect();
+                const btnBottom = (btnRect.bottom - rootRect.top) / scaleY;
+                const btnCenterX = (btnRect.left - rootRect.left + btnRect.width / 2) / scaleX;
+                const barLeft = 11;
+                setThumbAnchorPos({
+                    panelTop: Math.round(btnBottom + 4),
+                    domeLeft: Math.max(0, btnCenterX - barLeft - 42),
+                });
+            }
+
+            const profileBtn = document.getElementById('mobile-layout8-profile-btn');
+            if (profileBtn) {
+                const btnRect = profileBtn.getBoundingClientRect();
+                const btnTop = (btnRect.top - rootRect.top) / scaleY;
+                const btnCenterX = (btnRect.left - rootRect.left + btnRect.width / 2) / scaleX;
+                const cardWidth = 150;
+                const domeCenterRatioX = 220 / 250;
+                setProfileAnchorPos({
+                    top: Math.max(4, Math.round(btnTop - 4)),
+                    left: Math.max(8, Math.min(btnCenterX - cardWidth * domeCenterRatioX, rootWidth - cardWidth - 8)),
+                });
+            }
+        };
+
+        syncMobileLayout8Popups();
+        const rootEl = portraitRootRef.current;
+        const ro = rootEl && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncMobileLayout8Popups) : null;
+        if (ro && rootEl) ro.observe(rootEl);
+        window.addEventListener('resize', syncMobileLayout8Popups);
+        return () => {
+            if (ro) ro.disconnect();
+            window.removeEventListener('resize', syncMobileLayout8Popups);
+        };
+    }, [isLandscape, showThumbnailBar, showProfilePopup, settings]);
 
     const scroll = (direction) => {
         if (scrollRef.current) {
@@ -661,7 +711,7 @@ const MobileLayout8 = (props) => {
     }
 
     return (
-        <div className="flex flex-col h-full w-full overflow-hidden select-none relative bg-transparent">
+        <div id="mobile-layout8-root" ref={portraitRootRef} className="flex flex-col h-full w-full overflow-hidden select-none relative bg-transparent">
             <div className="absolute inset-0 z-0 pointer-events-none" style={props.backgroundStyle} />
             {/* Notch Area */}
             {!isPhysicalMobile && <div className="shrink-0 h-10 z-50 bg-[#1e1e24]" />}
@@ -770,7 +820,7 @@ const MobileLayout8 = (props) => {
                     <BrandLogo
                         logoSettings={logoSettings}
                         settings={settings}
-                        isTablet={true}
+                        isMobile={true}
                         theme="gray"
                     />
                 </div>
@@ -784,15 +834,15 @@ const MobileLayout8 = (props) => {
                     return (
                         <div key={i} className="relative group flex flex-col items-center justify-center gap-1">
                             <button
-                                id={btn.id === 'toc' ? "mobile-layout8-toc-btn" : undefined}
+                                id={`mobile-layout8-${btn.id === 'grid' ? 'thumb' : btn.id === 'music' ? 'sound' : btn.id}-btn`}
                                 onClick={btn.action}
-                                className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-95 transition-all shadow-md`}
+                                className={`w-7 h-7 rounded-full flex items-center justify-center active:scale-95 transition-all shadow-md`}
                                 style={{
                                     backgroundColor: isActive ? '#FFFFFF' : getLayoutColor('toolbar-bg', '#555555'),
                                     color: isActive ? getLayoutColor('toolbar-bg', '#555555') : getLayoutColor('toolbar-text-main', '#FFFFFF')
                                 }}
                             >
-                                <Icon icon={btn.icon} className="w-[1.1rem] h-[1.1rem]" />
+                                <Icon icon={btn.icon} className="w-[15px] h-[15px]" />
                             </button>
                             {addTextBelowIcons && btn.label && (
                                 <span
@@ -860,20 +910,20 @@ const MobileLayout8 = (props) => {
                 {showFirstLast && (
                     <button
                         onClick={() => onPageClick(0)}
-                        className="w-8 h-8 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
+                        className="w-7 h-7 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
                         style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
                     >
-                        <Icon icon="ph:skip-back-bold" className="w-[1.1rem] h-[1.1rem]" />
+                        <Icon icon="ph:skip-back-bold" className="w-[15px] h-[15px]" />
                     </button>
                 )}
 
                 {showNextPrev && (
                     <button
                         onClick={() => onPageClick(Math.max(0, currentPage - 1))}
-                        className="w-8 h-8 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
+                        className="w-7 h-7 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
                         style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
                     >
-                        <Icon icon="ph:caret-left-bold" className="w-[1.1rem] h-[1.1rem]" />
+                        <Icon icon="ph:caret-left-bold" className="w-[15px] h-[15px]" />
                     </button>
                 )}
 
@@ -889,30 +939,30 @@ const MobileLayout8 = (props) => {
                 {showNextPrev && (
                     <button
                         onClick={() => onPageClick(Math.min(pages.length - 1, currentPage + 1))}
-                        className="w-8 h-8 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
+                        className="w-7 h-7 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
                         style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
                     >
-                        <Icon icon="ph:caret-right-bold" className="w-[1.1rem] h-[1.1rem]" />
+                        <Icon icon="ph:caret-right-bold" className="w-[15px] h-[15px]" />
                     </button>
                 )}
 
                 {showFirstLast && (
                     <button
                         onClick={() => onPageClick(pages.length - 1)}
-                        className="w-8 h-8 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
+                        className="w-7 h-7 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
                         style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
                     >
-                        <Icon icon="ph:skip-forward-bold" className="w-[1.1rem] h-[1.1rem]" />
+                        <Icon icon="ph:skip-forward-bold" className="w-[15px] h-[15px]" />
                     </button>
                 )}
 
                 {showFullscreen && (
                     <button
                         onClick={handleFullScreen}
-                        className="w-8 h-8 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
+                        className="w-7 h-7 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
                         style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
                     >
-                        <Icon icon="lucide:fullscreen" className="w-[1.1rem] h-[1.1rem]" />
+                        <Icon icon="lucide:fullscreen" className="w-[15px] h-[15px]" />
                     </button>
                 )}
             </footer>
@@ -950,22 +1000,36 @@ const MobileLayout8 = (props) => {
                             initial={{ opacity: 0, y: -20 }}
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, y: -20 }}
-                            className="absolute top-[138px] left-3 right-3 z-[110] pointer-events-auto"
+                            className="absolute left-[11px] right-[13px] z-[110] pointer-events-auto"
+                            style={{ top: `${thumbAnchorPos.panelTop}px` }}
                             onClick={(e) => e.stopPropagation()}
                         >
-                            {/* Connector Tab for Thumbnail Icon */}
-                            <div className="absolute top-[-38px] left-[12.4%] w-[82px] h-[42px] z-10 flex items-center justify-center">
-                                <svg width="100%" height="100%" viewBox="0 0 113 67" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                    <path
-                                        d="M24.8182 33.0909C24.8182 14.8153 39.6335 0 57.9091 0C76.1847 0 91 14.8153 91 33.0909V41.7377C91.0109 60.2573 94.967 66.6391 113 67H0C18.7515 67 24.8182 52.7213 24.8182 41.7377V33.0909Z"
-                                        fill={getLayoutColorAlpha('dropdown-bg', '87, 92, 156', 0.6)}
-                                    />
-                                </svg>
+                            {/* Unified Semi-Transparent Background (Dome + Box) to prevent dark overlap seam */}
+                            <div
+                                className="absolute inset-0 -z-10 pointer-events-none"
+                                style={{
+                                    opacity: 'calc(var(--dropdown-bg-opacity, 1) * 0.6)',
+                                    filter: 'drop-shadow(0 10px 25px rgba(0, 0, 0, 0.25))'
+                                }}
+                            >
+                                {/* Connector Tab for Thumbnail Icon */}
+                                <div className="absolute top-[-38px] w-[82px] h-[42px] flex items-center justify-center" style={{ left: `${thumbAnchorPos.domeLeft}px` }}>
+                                    <svg width="100%" height="100%" viewBox="0 0 113 67" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                        <path
+                                            d="M24.8182 33.0909C24.8182 14.8153 39.6335 0 57.9091 0C76.1847 0 91 14.8153 91 33.0909V41.7377C91.0109 60.2573 94.967 66.6391 113 67H0C18.7515 67 24.8182 52.7213 24.8182 41.7377V33.0909Z"
+                                            fill="rgb(var(--dropdown-bg-rgb, 87, 92, 156))"
+                                        />
+                                    </svg>
+                                </div>
+                                {/* Bottom Box Fill */}
+                                <div
+                                    className="w-full h-[100px] rounded-[20px]"
+                                    style={{ backgroundColor: 'rgb(var(--dropdown-bg-rgb, 87, 92, 156))' }}
+                                />
                             </div>
 
                             <div
-                                className="w-full h-[100px] rounded-[20px] flex items-center relative px-1 shadow-xl backdrop-blur-xl border border-white/30"
-                                style={{ backgroundColor: getLayoutColorAlpha('dropdown-bg', '87, 92, 156', 0.6) }}
+                                className="w-full h-[100px] rounded-[20px] flex items-center relative px-1"
                             >
                                 {/* Left Arrow */}
                                 <button
@@ -982,14 +1046,11 @@ const MobileLayout8 = (props) => {
                                     onScroll={checkScroll}
                                     className="flex-1 flex gap-3 px-1 items-center overflow-x-auto no-scrollbar h-full py-2 scroll-smooth"
                                 >
-                                    {spreads.map((spread, idx) => {
-                                        const isSelected = spread.indices.includes(currentPage);
-                                        return (
+                                    {spreads.map((spread, idx) => (
                                             <div
                                                 key={idx}
                                                 data-index={idx}
-                                                className={`thumbnail-item shrink-0 flex flex-col items-center gap-1.5 p-1 rounded-xl transition-all duration-300 ${isSelected ? 'ring-1 scale-105' : 'hover:bg-white/10'}`}
-                                                style={isSelected ? { backgroundColor: getLayoutColorAlpha('dropdown-bg', '87, 92, 156', 0.3), borderColor: getLayoutColor('dropdown-bg', '#575C9C') } : {}}
+                                                className="thumbnail-item shrink-0 flex flex-col items-center gap-1.5 p-1 rounded-xl transition-all duration-300 hover:bg-white/10 cursor-pointer"
                                                 onClick={() => onPageClick(spread.indices[0])}
                                             >
                                                 <div className="bg-white rounded-lg overflow-hidden shadow-md flex gap-[1px]" style={{ width: '64px', height: '46px' }}>
@@ -1007,8 +1068,7 @@ const MobileLayout8 = (props) => {
                                                     Page {spread.indices[0] + 1}{spread.indices.length > 1 ? `-${spread.indices[1] + 1}` : ''}
                                                 </span>
                                             </div>
-                                        );
-                                    })}
+                                    ))}
                                 </div>
 
                                 {/* Right Arrow */}
@@ -1038,7 +1098,8 @@ const MobileLayout8 = (props) => {
                             initial={{ opacity: 0, y: -10 }}
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, y: -10 }}
-                            className="absolute top-[105px] right-[105px] z-[110] pointer-events-auto"
+                            className="absolute z-[110] pointer-events-auto"
+                            style={{ top: `${profileAnchorPos.top}px`, left: `${profileAnchorPos.left}px` }}
                             onClick={(e) => e.stopPropagation()}
                         >
                             <div className="relative w-[150px] min-h-[120px] flex flex-col group">

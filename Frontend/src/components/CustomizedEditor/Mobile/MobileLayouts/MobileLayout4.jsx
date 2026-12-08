@@ -308,7 +308,7 @@ const MobileLayout4 = (props) => {
                         <BrandLogo
                             logoSettings={logoSettings}
                             settings={settings}
-                            isTablet={true}
+                            isMobile={true}
                             theme="light"
                         />
                     </div>

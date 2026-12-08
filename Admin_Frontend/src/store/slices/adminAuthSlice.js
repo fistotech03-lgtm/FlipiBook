@@ -11,7 +11,11 @@ const defaultFullPermissions = [
   { name: 'Dashboard', description: 'Analytics, statistics, and system overview', enabled: true },
   { name: '3D Editor Assets', description: 'Manage 3D assets, models, materials, and canvas editor files', enabled: true },
   { name: 'User Management', description: 'User accounts, credential controls, and access', enabled: true },
+  { name: 'User Pricing', description: 'Subscription plans, pricing tiers, and feature limits', enabled: true },
   { name: 'Template Management', description: 'Document templates and design presets', enabled: true },
+  { name: 'Forum & Feedback', description: 'Community discussions, posts, and user feedback moderation', enabled: true },
+  { name: 'Support Tickets', description: 'Customer support tickets, inquiries, and issue resolution', enabled: true },
+  { name: 'Designer', description: 'Designer workspace, template creation, and submission portal', enabled: true },
   { name: 'Management - Role Access', description: 'Role access control, designation privileges, and permissions matrix', enabled: true },
   { name: 'Management - User', description: 'Internal staff and management users, account credentials, and roles', enabled: true }
 ];

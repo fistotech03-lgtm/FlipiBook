@@ -55,13 +55,10 @@ const TabletLayout6 = ({
     };
 
     const getLayoutColorAlpha = (id, defaultRgb, alpha) => {
-        let op = 1;
         if (layoutColorsArray && layoutColorsArray.length > 0) {
             const colorObj = layoutColorsArray.find(c => c && c.id === id);
             if (colorObj) {
-                if (colorObj.opacity !== undefined) {
-                    op = colorObj.opacity / 100;
-                }
+                const op = colorObj.opacity !== undefined ? colorObj.opacity / 100 : 1;
                 if (colorObj.hex) {
                     const hex = colorObj.hex.replace('#', '');
                     const r = parseInt(hex.length === 3 ? hex.charAt(0) + hex.charAt(0) : hex.substring(0, 2), 16);
@@ -72,11 +69,15 @@ const TabletLayout6 = ({
                         return `rgba(${r}, ${g}, ${b}, ${finalAlpha})`;
                     }
                 }
+                const finalAlpha = alpha !== undefined ? (op * alpha) : op;
+                return `rgba(var(--${id}-rgb, ${defaultRgb}), ${finalAlpha})`;
             }
         }
-        const finalAlpha = alpha !== undefined ? (op * alpha) : op;
-        return `rgba(var(--${id}-rgb, ${defaultRgb}), ${finalAlpha})`;
+        const cssOpacity = alpha !== undefined ? `calc(var(--${id}-opacity, 1) * ${alpha})` : `var(--${id}-opacity, 1)`;
+        return `rgba(var(--${id}-rgb, ${defaultRgb}), ${cssOpacity})`;
     };
+
+    const getLayoutColorRgba = (id, defaultRgb) => getLayoutColorAlpha(id, defaultRgb, 1);
 
     const [isShareOpen, setIsShareOpen] = useState(false);
     const [tocSearchQuery, setTocSearchQuery] = useState('');
@@ -480,7 +481,7 @@ const TabletLayout6 = ({
                             borderColor: getLayoutColorAlpha('search-text-v1', '255, 255, 255', 0.25)
                         }}
                     >
-                        <Icon icon="lucide:search" className="w-[1.5cqw] h-[1.5cqw] shrink-0" style={{ color: getLayoutColor('search-text-v1', '#FFFFFF'), opacity: 0.75 }} />
+                        <Icon icon="lucide:search" className="w-[1.5cqw] h-[1.5cqw] shrink-0" style={{ color: getLayoutColorAlpha('search-text-v1', '255, 255, 255', 0.75) }} />
                         <input 
                             type="text" 
                             placeholder="Quick Search..." 
@@ -488,7 +489,7 @@ const TabletLayout6 = ({
                             onChange={(e) => setSearchQuery?.(e.target.value)}
                             onKeyDown={(e) => e.key === 'Enter' && handleQuickSearch?.(searchQuery)}
                             className="bg-transparent outline-none border-none text-[1.2cqw] ml-[0.5cqw] w-full placeholder:text-current placeholder:opacity-70 font-medium" 
-                            style={{ color: getLayoutColor('search-text-v1', '#FFFFFF') }}
+                            style={{ color: getLayoutColorRgba('search-text-v1', '255, 255, 255') }}
                         />
                     </div>
                 ) : (
@@ -516,7 +517,7 @@ const TabletLayout6 = ({
                     <button 
                         onClick={() => bookRef?.current?.pageFlip()?.flipPrev()}
                         className="absolute left-[8cqw] z-10 p-[1cqw] transition-colors"
-                        style={{ color: getLayoutColor('bottom-toolbar-bg', '#555555') }}
+                        style={{ color: getLayoutColorRgba('bottom-toolbar-bg', '85, 85, 85') }}
                     >
                         <Icon icon="lucide:chevron-left" className="w-[3cqw] h-[4cqw]" />
                     </button>
@@ -539,7 +540,7 @@ const TabletLayout6 = ({
                     <button 
                         onClick={() => bookRef?.current?.pageFlip()?.flipNext()}
                         className="absolute right-[8cqw] z-10 p-[1cqw] transition-colors"
-                        style={{ color: getLayoutColor('bottom-toolbar-bg', '#555555') }}
+                        style={{ color: getLayoutColorRgba('bottom-toolbar-bg', '85, 85, 85') }}
                     >
                         <Icon icon="lucide:chevron-right" className="w-[3cqw] h-[4cqw]" />
                     </button>
@@ -549,12 +550,12 @@ const TabletLayout6 = ({
                 <div 
                     className="absolute left-[1.5cqw] top-1/2 -translate-y-1/2 rounded-[1.2cqw] flex flex-col items-center py-[1.8cqw] gap-[1.8cqw] z-[70] shadow-lg px-[1.2cqw]"
                     style={{ 
-                        backgroundColor: getLayoutColor('toolbar-bg', '#555555'),
-                        color: getLayoutColor('toolbar-text-main', '#FFFFFF')
+                        backgroundColor: getLayoutColorRgba('toolbar-bg', '85, 85, 85'),
+                        color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255')
                     }}
                 >
                     {(settings?.navigation?.tableOfContents ?? true) && (
-                        <button onClick={() => { const wasOpen = showTOC; closeAllPopups(); if (!wasOpen) setShowTOCMemo?.(true); }} className={`hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center ${showTOC ? 'opacity-70' : ''}`} style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>
+                        <button onClick={() => { const wasOpen = showTOC; closeAllPopups(); if (!wasOpen) setShowTOCMemo?.(true); }} className={`hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center ${showTOC ? 'opacity-70' : ''}`} style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255') }}>
                             <Icon icon="fluent:text-bullet-list-24-filled" className="w-[2.4cqw] h-[2.4cqw]" />
                             {settings?.toolbar?.addTextBelowIcons && (
                                 <span className="text-[0.8cqw] font-medium leading-tight mt-[0.2cqw] whitespace-nowrap" style={{ fontFamily: textFont }}>TOC</span>
@@ -568,7 +569,7 @@ const TabletLayout6 = ({
                         </button>
                     )}
                     {(settings?.navigation?.pageThumbnails ?? true) && (
-                        <button onClick={() => { const wasOpen = showThumbnailBar; closeAllPopups(); if (!wasOpen) setShowThumbnailBarMemo?.(true); }} className={`hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center ${showThumbnailBar ? 'opacity-70' : ''}`} style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>
+                        <button onClick={() => { const wasOpen = showThumbnailBar; closeAllPopups(); if (!wasOpen) setShowThumbnailBarMemo?.(true); }} className={`hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center ${showThumbnailBar ? 'opacity-70' : ''}`} style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255') }}>
                             <Icon icon="ph:squares-four-fill" className="w-[2.4cqw] h-[2.4cqw]" />
                             {settings?.toolbar?.addTextBelowIcons && (
                                 <span className="text-[0.8cqw] font-medium leading-tight mt-[0.2cqw] whitespace-nowrap" style={{ fontFamily: textFont }}>Thumbnails</span>
@@ -589,7 +590,7 @@ const TabletLayout6 = ({
                                 if (!wasOpen) setShowGalleryPopupMemo?.(true);
                             }} 
                             className={`hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center ${showGalleryPopup ? 'opacity-70' : ''}`}
-                            style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                            style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255') }}
                         >
                             <Icon icon="clarity:image-gallery-solid" className="w-[2.4cqw] h-[2.4cqw]" />
                             {settings?.toolbar?.addTextBelowIcons && (
@@ -604,7 +605,7 @@ const TabletLayout6 = ({
                         </button>
                     )}
                     {(settings?.audio?.backgroundAudio ?? settings?.audio?.audio ?? settings?.media?.backgroundAudio ?? settings?.media?.audio ?? true) && (
-                        <button onClick={() => { const wasOpen = showSoundPopup; closeAllPopups(); if (!wasOpen) setShowSoundPopupMemo?.(true); }} className={`hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center ${showSoundPopup ? 'opacity-70' : ''}`} style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>
+                        <button onClick={() => { const wasOpen = showSoundPopup; closeAllPopups(); if (!wasOpen) setShowSoundPopupMemo?.(true); }} className={`hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center ${showSoundPopup ? 'opacity-70' : ''}`} style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255') }}>
                             <Icon icon="solar:music-notes-bold" className="w-[2.4cqw] h-[2.4cqw]" />
                             {settings?.toolbar?.addTextBelowIcons && (
                                 <span className="text-[0.8cqw] font-medium leading-tight mt-[0.2cqw] whitespace-nowrap" style={{ fontFamily: textFont }}>Sound</span>
@@ -619,7 +620,7 @@ const TabletLayout6 = ({
                     )}
 
                     {(settings?.interaction?.share ?? settings?.shareExport?.share ?? true) && (
-                        <button className="hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }} onClick={() => { closeAllPopups(); setIsShareOpen(true); }}>
+                        <button className="hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255') }} onClick={() => { closeAllPopups(); setIsShareOpen(true); }}>
                             <Icon icon="mage:share-fill" className="w-[2.4cqw] h-[2.4cqw]" />
                             {settings?.toolbar?.addTextBelowIcons && (
                                 <span className="text-[0.8cqw] font-medium leading-tight mt-[0.2cqw] whitespace-nowrap" style={{ fontFamily: textFont }}>Share</span>
@@ -633,7 +634,7 @@ const TabletLayout6 = ({
                         </button>
                     )}
                     {(settings?.interaction?.download ?? settings?.shareExport?.download ?? true) && (
-                        <button className="hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }} onClick={() => { closeAllPopups(); handleDownload?.(); }}>
+                        <button className="hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255') }} onClick={() => { closeAllPopups(); handleDownload?.(); }}>
                             <Icon icon="meteor-icons:download" className="w-[2.4cqw] h-[2.4cqw]" />
                             {settings?.toolbar?.addTextBelowIcons && (
                                 <span className="text-[0.8cqw] font-medium leading-tight mt-[0.2cqw] whitespace-nowrap" style={{ fontFamily: textFont }}>Download</span>
@@ -647,7 +648,7 @@ const TabletLayout6 = ({
                         </button>
                     )}
                     {(settings?.interaction?.fullScreen ?? settings?.viewing?.fullScreen ?? true) && (
-                        <button className="hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }} onClick={() => { closeAllPopups(); handleFullScreen?.(); }}>
+                        <button className="hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255') }} onClick={() => { closeAllPopups(); handleFullScreen?.(); }}>
                             <Icon icon="lucide:fullscreen" className="w-[2.4cqw] h-[2.4cqw]" />
                             {settings?.toolbar?.addTextBelowIcons && (
                                 <span className="text-[0.8cqw] font-medium leading-tight mt-[0.2cqw] whitespace-nowrap" style={{ fontFamily: textFont }}>Fullscreen</span>
@@ -667,11 +668,11 @@ const TabletLayout6 = ({
                     <div 
                         className="absolute right-[2cqw] bottom-[2cqw] rounded-[0.5cqw] px-[1.2cqw] py-[0.6cqw] shadow-lg z-20 border min-w-[7cqw] flex items-center justify-center transition-all duration-300"
                         style={{
-                            backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'),
+                            backgroundColor: getLayoutColorRgba('toolbar-text-main', '255, 255, 255'),
                             borderColor: 'rgba(0,0,0,0.05)'
                         }}
                     >
-                        <span className="text-[1.1cqw] font-bold" style={{ color: getLayoutColor('bottom-toolbar-bg', '#555555') }}>Page </span>
+                        <span className="text-[1.1cqw] font-bold" style={{ color: getLayoutColorRgba('bottom-toolbar-bg', '85, 85, 85') }}>Page </span>
                         <input
                             type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
                             aria-label="Current page number"
@@ -713,26 +714,26 @@ const TabletLayout6 = ({
                             style={{
                                 width: `${Math.max(String(pageInputValue || '').length, String(pages?.length || pagesCount || 0).length) + 1.6}ch`,
                                 minWidth: '3.2ch',
-                                color: getLayoutColor('bottom-toolbar-bg', '#555555'),
-                                backgroundColor: getLayoutColorAlpha('bottom-toolbar-bg', '87, 92, 156', 0.2),
-                                border: `1px solid ${getLayoutColorAlpha('bottom-toolbar-bg', '87, 92, 156', 0.35)}`
+                                color: getLayoutColorRgba('bottom-toolbar-bg', '85, 85, 85'),
+                                backgroundColor: getLayoutColorAlpha('bottom-toolbar-bg', '85, 85, 85', 0.2),
+                                border: `1px solid ${getLayoutColorAlpha('bottom-toolbar-bg', '85, 85, 85', 0.35)}`
                             }}
                             onFocus={(e) => {
-                                e.target.style.backgroundColor = getLayoutColorAlpha('bottom-toolbar-bg', '87, 92, 156', 0.3);
-                                e.target.style.borderColor = getLayoutColorAlpha('bottom-toolbar-bg', '87, 92, 156', 0.6);
+                                e.target.style.backgroundColor = getLayoutColorAlpha('bottom-toolbar-bg', '85, 85, 85', 0.3);
+                                e.target.style.borderColor = getLayoutColorAlpha('bottom-toolbar-bg', '85, 85, 85', 0.6);
                             }}
                             onMouseOver={(e) => {
                                 if (document.activeElement !== e.target) {
-                                    e.target.style.backgroundColor = getLayoutColorAlpha('bottom-toolbar-bg', '87, 92, 156', 0.25);
+                                    e.target.style.backgroundColor = getLayoutColorAlpha('bottom-toolbar-bg', '85, 85, 85', 0.25);
                                 }
                             }}
                             onMouseOut={(e) => {
                                 if (document.activeElement !== e.target) {
-                                    e.target.style.backgroundColor = getLayoutColorAlpha('bottom-toolbar-bg', '87, 92, 156', 0.2);
+                                    e.target.style.backgroundColor = getLayoutColorAlpha('bottom-toolbar-bg', '85, 85, 85', 0.2);
                                 }
                             }}
                         />
-                        <span className="text-[1.1cqw] font-bold" style={{ color: getLayoutColor('bottom-toolbar-bg', '#555555') }}> / {pagesCount}</span>
+                        <span className="text-[1.1cqw] font-bold" style={{ color: getLayoutColorRgba('bottom-toolbar-bg', '85, 85, 85') }}> / {pagesCount}</span>
                     </div>
                 )}
             </div>
@@ -741,14 +742,14 @@ const TabletLayout6 = ({
             <div 
                 className="w-full h-[7.5%] flex items-center justify-between px-[2cqw] flex-shrink-0 z-20 shadow-[0_-4px_10px_rgba(0,0,0,0.1)]"
                 style={{ 
-                    backgroundColor: getLayoutColor('bottom-toolbar-bg', '#555555'),
-                    color: getLayoutColor('toolbar-text-main', '#FFFFFF')
+                    backgroundColor: getLayoutColorRgba('bottom-toolbar-bg', '85, 85, 85'),
+                    color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255')
                 }}
             >
                 {/* Playback Controls */}
                 <div className="flex items-center gap-[1.5cqw]">
                     {(settings?.navigation?.startEndNav ?? true) && (
-                        <button onClick={() => onPageClick && onPageClick(0)} className="hover:opacity-100 opacity-80 active:scale-95 transition-all relative group flex flex-col items-center justify-center" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>
+                        <button onClick={() => onPageClick && onPageClick(0)} className="hover:opacity-100 opacity-80 active:scale-95 transition-all relative group flex flex-col items-center justify-center" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255') }}>
                             <Icon icon="ph:skip-back" className="w-[1.4cqw] h-[1.4cqw]" />
                             {settings?.toolbar?.addTextBelowIcons && (
                                 <span className="text-[0.8cqw] font-medium leading-tight mt-[0.2cqw] whitespace-nowrap" style={{ fontFamily: textFont }}>First</span>
@@ -764,7 +765,7 @@ const TabletLayout6 = ({
                     {(settings?.media?.autoFlip ?? true) && (
                         <button 
                             className="hover:opacity-90 active:scale-95 transition-all relative group flex flex-col items-center justify-center" 
-                            style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                            style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255') }}
                             onClick={() => setIsPlaying?.(!isAutoFlipping)}
                         >
                             <Icon icon={isAutoFlipping ? "ph:pause-fill" : "ph:play-fill"} className="w-[1.6cqw] h-[1.6cqw]" />
@@ -780,7 +781,7 @@ const TabletLayout6 = ({
                         </button>
                     )}
                     {(settings?.navigation?.startEndNav ?? true) && (
-                        <button onClick={() => onPageClick && onPageClick(pagesCount - 1)} className="hover:opacity-100 opacity-80 active:scale-95 transition-all relative group flex flex-col items-center justify-center" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>
+                        <button onClick={() => onPageClick && onPageClick(pagesCount - 1)} className="hover:opacity-100 opacity-80 active:scale-95 transition-all relative group flex flex-col items-center justify-center" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255') }}>
                             <Icon icon="ph:skip-forward" className="w-[1.4cqw] h-[1.4cqw]" />
                             {settings?.toolbar?.addTextBelowIcons && (
                                 <span className="text-[0.8cqw] font-medium leading-tight mt-[0.2cqw] whitespace-nowrap" style={{ fontFamily: textFont }}>Last</span>
@@ -799,9 +800,9 @@ const TabletLayout6 = ({
                 <div className="flex-1 mx-[4cqw] relative flex items-center cursor-pointer h-[2cqw] group" ref={progressRef} onClick={handleProgressClick}>
                     <div className="w-full h-[0.2cqw] rounded-full overflow-hidden relative">
                         {/* Track Underlay */}
-                        <div className="absolute inset-0 transition-colors duration-300" style={{ backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'), opacity: 0.3 }} />
+                        <div className="absolute inset-0 transition-colors duration-300" style={{ backgroundColor: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.3) }} />
                         {/* Progress Fill */}
-                        <div className="absolute left-0 top-0 h-full transition-all duration-300" style={{ width: `${progressPercentage}%`, backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF') }}></div>
+                        <div className="absolute left-0 top-0 h-full transition-all duration-300" style={{ width: `${progressPercentage}%`, backgroundColor: getLayoutColorRgba('toolbar-text-main', '255, 255, 255') }}></div>
                     </div>
                 </div>
 
@@ -814,15 +815,15 @@ const TabletLayout6 = ({
                             borderColor: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.3)
                         }}
                     >
-                        <button className="hover:opacity-100 opacity-80 relative group" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>
+                        <button className="hover:opacity-100 opacity-80 relative group" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255') }}>
                             <Icon icon="ph:magnifying-glass-minus" className="w-[1.2cqw] h-[1.2cqw]" />
                             <div className="absolute bottom-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
                                 Zoom Out
                                 <div className="absolute top-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-t-[0.4cqw] border-l-[0.4cqw] border-r-[0.4cqw]" style={{ borderTopColor: 'rgba(10, 10, 12, 0.65)' }} />
                             </div>
                         </button>
-                        <span className="font-bold text-[1cqw]" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>100%</span>
-                        <button className="hover:opacity-100 opacity-80 relative group" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>
+                        <span className="font-bold text-[1cqw]" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255') }}>100%</span>
+                        <button className="hover:opacity-100 opacity-80 relative group" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255') }}>
                             <Icon icon="ph:magnifying-glass-plus" className="w-[1.2cqw] h-[1.2cqw]" />
                             <div className="absolute bottom-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
                                 Zoom In
@@ -832,8 +833,8 @@ const TabletLayout6 = ({
                         <button 
                             className="font-bold text-[0.9cqw] px-[0.8cqw] py-[0.3cqw] rounded-[0.2cqw] ml-[0.3cqw] hover:opacity-90 transition-opacity relative group"
                             style={{ 
-                                backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                                color: getLayoutColor('bottom-toolbar-bg', '#555555')
+                                backgroundColor: getLayoutColorRgba('toolbar-text-main', '255, 255, 255'),
+                                color: getLayoutColorRgba('bottom-toolbar-bg', '85, 85, 85')
                             }}
                         >
                             Reset

@@ -55,7 +55,6 @@ export default function AdminUserPage() {
   const [editingUser, setEditingUser] = useState(null); // null = Add mode, object = Edit mode
   const [sortAsc, setSortAsc] = useState(true);
   const [passwordError, setPasswordError] = useState('');
-  const [isDesignationOpen, setIsDesignationOpen] = useState(false);
   const [visiblePasswords, setVisiblePasswords] = useState({});
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -624,7 +623,38 @@ export default function AdminUserPage() {
                 />
               </div>
 
-              {/* 2. Email ID */}
+              {/* 2. Select Designation */}
+              <div className="space-y-[0.35vw]">
+                <label className="block text-[#334155] font-semibold text-[0.8vw]">
+                  Select Designation <span className="text-gray-400 font-normal">({availableRoles.length} available)</span>
+                </label>
+                {availableRoles.length > 0 ? (
+                  <AdminDropdown
+                    options={availableRoles.map((r) => ({
+                      label: r.name,
+                      value: r.id
+                    }))}
+                    value={newUser.roleId}
+                    placeholder="Select Designation"
+                    onChange={(selId) => {
+                      const matched = availableRoles.find((r) => r.id === selId);
+                      setNewUser({
+                        ...newUser,
+                        roleId: selId,
+                        designation: matched?.name || newUser.designation
+                      });
+                    }}
+                    width="100%"
+                  />
+                ) : (
+                  <div className="p-[0.7vw] rounded-[0.55vw] bg-amber-50/70 border border-amber-200/60 text-amber-800 text-[0.75vw] flex items-center gap-[0.5vw]">
+                    <ShieldAlert className="w-[0.9vw] h-[0.9vw] text-amber-600 shrink-0" />
+                    <span>No roles created yet. You can create roles under <b>Role Access</b>.</span>
+                  </div>
+                )}
+              </div>
+
+              {/* 3. Email ID */}
               <div className="space-y-[0.35vw]">
                 <label className="block text-[#334155] font-semibold text-[0.8vw]">
                   Email ID
@@ -638,7 +668,7 @@ export default function AdminUserPage() {
                 />
               </div>
 
-              {/* 3. Password */}
+              {/* 4. Password */}
               <div className="space-y-[0.35vw]">
                 <label className="block text-[#334155] font-semibold text-[0.8vw]">
                   Password <span className="text-red-500">*</span>
@@ -678,38 +708,6 @@ export default function AdminUserPage() {
                   <p className="text-[0.7vw] text-gray-400 leading-tight">
                     Must be 8–16 characters with at least 1 uppercase letter, 1 lowercase letter, 1 number, and 1 special character.
                   </p>
-                )}
-              </div>
-
-              {/* 4. Select Designation */}
-              <div className={`space-y-[0.35vw] transition-all duration-200 ${isDesignationOpen ? 'pb-[7.5vw]' : 'pb-0'}`}>
-                <label className="block text-[#334155] font-semibold text-[0.8vw]">
-                  Select Designation <span className="text-gray-400 font-normal">({availableRoles.length} available)</span>
-                </label>
-                {availableRoles.length > 0 ? (
-                  <AdminDropdown
-                    options={availableRoles.map((r) => ({
-                      label: r.name,
-                      value: r.id
-                    }))}
-                    value={newUser.roleId}
-                    placeholder="Select Designation"
-                    onOpenChange={setIsDesignationOpen}
-                    onChange={(selId) => {
-                      const matched = availableRoles.find((r) => r.id === selId);
-                      setNewUser({
-                        ...newUser,
-                        roleId: selId,
-                        designation: matched?.name || newUser.designation
-                      });
-                    }}
-                    width="100%"
-                  />
-                ) : (
-                  <div className="p-[0.7vw] rounded-[0.55vw] bg-amber-50/70 border border-amber-200/60 text-amber-800 text-[0.75vw] flex items-center gap-[0.5vw]">
-                    <ShieldAlert className="w-[0.9vw] h-[0.9vw] text-amber-600 shrink-0" />
-                    <span>No roles created yet. You can create roles under <b>Role Access</b>.</span>
-                  </div>
                 )}
               </div>
 

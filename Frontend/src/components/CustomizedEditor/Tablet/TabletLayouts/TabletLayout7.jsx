@@ -10,6 +10,13 @@ import useTabletThumbnailSize, { isPdfBook } from './useTabletThumbnailSize';
 
 const getLayoutColor = (id, defaultColor) => `var(--${id}, ${defaultColor})`;
 
+const getLayoutColorRgba = (id, defaultRgb, minAlpha = 0, alphaMultiplier = 1) => {
+    const cssAlpha = minAlpha > 0
+        ? `calc((${minAlpha} + var(--${id}-opacity, 1) * ${1 - minAlpha}) * ${alphaMultiplier})`
+        : (alphaMultiplier !== 1 ? `calc(var(--${id}-opacity, 1) * ${alphaMultiplier})` : `var(--${id}-opacity, 1)`);
+    return `rgba(var(--${id}-rgb, ${defaultRgb}), ${cssAlpha})`;
+};
+
 const getLayoutColorAlpha = (id, defaultRgb, alpha) => {
     return `rgba(var(--${id}-rgb, ${defaultRgb}), ${alpha})`;
 };
@@ -539,19 +546,19 @@ const TabletLayout7 = ({
                             {/* Header */}
                             <div
                                 className="flex items-center justify-between px-[2cqw] py-[1cqw] relative"
-                                style={{ backgroundColor: getLayoutColor('dropdown-bg', '#555555') }}
+                                style={{ backgroundColor: getLayoutColorRgba('dropdown-bg', '85, 85, 85', 0.2, 1) }}
                             >
-                                <span className="text-[1.3cqw] font-bold tracking-wide" style={{ color: getLayoutColor('dropdown-text', '#FFFFFF') }}>Thumbnails</span>
+                                <span className="text-[1.3cqw] font-bold tracking-wide" style={{ color: getLayoutColorRgba('dropdown-text', '255, 255, 255', 0, 1) }}>Thumbnails</span>
 
                                 {/* Drag handle */}
                                 <div className="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2">
-                                    <div className="w-[4cqw] h-[0.3cqw] rounded-full" style={{ backgroundColor: getLayoutColor('dropdown-text', '#FFFFFF'), opacity: 0.3 }} />
+                                    <div className="w-[4cqw] h-[0.3cqw] rounded-full" style={{ backgroundColor: getLayoutColorRgba('dropdown-text', '255, 255, 255', 0, 0.3) }} />
                                 </div>
 
                                 <button
                                     onClick={() => setShowThumbnails(false)}
                                     className="hover:scale-110 transition-all"
-                                    style={{ color: getLayoutColor('dropdown-text', '#FFFFFF'), opacity: 0.7 }}
+                                    style={{ color: getLayoutColorRgba('dropdown-text', '255, 255, 255', 0, 0.7) }}
                                 >
                                     <Icon icon="lucide:x" className="w-[1.6cqw] h-[1.6cqw]" />
                                 </button>
@@ -561,7 +568,7 @@ const TabletLayout7 = ({
                             <div
                                 ref={thumbScrollRef}
                                 className={`flex flex-wrap gap-[1.5cqw] px-[1.5cqw] py-[2cqw] pb-[3cqw] overflow-y-auto max-h-[35cqh] ${isLandscapeBook ? 'justify-center' : 'justify-start'}`}
-                                style={{ scrollbarWidth: 'none', msOverflowStyle: 'none', backgroundColor: getLayoutColor('dropdown-text', '#FFFFFF') }}
+                                style={{ scrollbarWidth: 'none', msOverflowStyle: 'none', backgroundColor: getLayoutColorRgba('dropdown-text', '255, 255, 255', 0, 1) }}
                             >
                                 {spreads.map((spread, idx) => {
                                     const isSelected = spread.indices.includes(currentPage);
@@ -582,8 +589,8 @@ const TabletLayout7 = ({
                                                 style={{
                                                     width: `${totalWidthCqw + 0.4}cqw`,
                                                     height: `${heightCqw + 0.4}cqw`,
-                                                    border: isSelected ? `0.2cqw solid ${getLayoutColor('dropdown-bg', '#555555')}` : '0.15cqw solid rgba(0,0,0,0.08)',
-                                                    boxShadow: isSelected ? `0 0 0 0.15cqw ${getLayoutColor('dropdown-bg', '#555555')}` : '0 0.2cqw 0.5cqw rgba(0,0,0,0.1)',
+                                                    border: isSelected ? `0.2cqw solid ${getLayoutColorRgba('dropdown-bg', '85, 85, 85', 0.2, 1)}` : '0.15cqw solid rgba(0,0,0,0.08)',
+                                                    boxShadow: isSelected ? `0 0 0 0.15cqw ${getLayoutColorRgba('dropdown-bg', '85, 85, 85', 0.2, 1)}` : '0 0.2cqw 0.5cqw rgba(0,0,0,0.1)',
                                                     padding: '0.2cqw',
                                                     backgroundColor: 'white'
                                                 }}
@@ -612,7 +619,7 @@ const TabletLayout7 = ({
                                                     })}
                                                 </div>
                                             </div>
-                                            <span className="text-[1cqw] font-medium transition-colors" style={{ color: getLayoutColor('dropdown-bg', '#555555'), opacity: isSelected ? 1 : 0.6 }}>
+                                            <span className="text-[1cqw] font-medium transition-colors" style={{ color: getLayoutColorRgba('dropdown-bg', '85, 85, 85', 0.2, isSelected ? 1 : 0.6) }}>
                                                 {spread.label}
                                             </span>
                                         </div>

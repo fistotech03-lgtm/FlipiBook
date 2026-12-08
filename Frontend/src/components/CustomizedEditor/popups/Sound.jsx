@@ -1,5 +1,5 @@
 
-import React, { useEffect, useRef, useCallback, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useCallback, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { Icon } from '@iconify/react';
 import axios from 'axios';
@@ -557,20 +557,29 @@ const Layout4 = ({
 const Layout5 = ({
     flipSoundMasterEnabled, isFlipActive, handleFlipClick, flipWidth,
     bgSoundMasterEnabled, isBgActive, handleBgClick, bgWidth, handleVolumeDrag, isTablet, isMobile
-}) => (
+}) => {
+    const soundBgFill = "rgba(var(--dropdown-bg-rgb, 87, 92, 156), calc(0.2 + var(--dropdown-bg-opacity, 1) * 0.8))";
+    return (
     <div
         className="animate-in fade-in slide-in-from-bottom-2 duration-200 relative"
         onClick={(e) => e.stopPropagation()}
         style={{
-            backgroundColor: getLayoutColorRgba('dropdown-bg', '87, 92, 156', 1),
+            backgroundColor: '#FFFFFF',
             width: isMobile ? '160px' : (isTablet ? '160px' : '11.5vw'),
             borderRadius: isMobile ? '8px' : (isTablet ? '13px' : '0.5vw'),
             boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
             overflow: 'visible',
             border: 'none',
-            padding: isMobile ? '14px' : (isTablet ? '13px' : '1vw'),
+            padding: 0,
         }}
     >
+        <div
+            className="w-full h-full rounded-[inherit] overflow-hidden relative z-20"
+            style={{
+                backgroundColor: soundBgFill,
+                padding: isMobile ? '14px' : (isTablet ? '13px' : '1vw'),
+            }}
+        >
         <div className={`flex flex-col ${isMobile ? 'gap-3' : 'gap-[0.6vw]'}`}>
             <div className={`flex items-center ${isMobile ? 'gap-2' : (isTablet ? 'gap-[8px]' : 'gap-[0.8vw]')}`}>
                 <h2 className={isMobile ? 'text-[14px]' : (isTablet ? "text-[11px]" : "text-[0.9vw]")} style={{ color: getLayoutColorRgba('dropdown-text', '255, 255, 255', 1), fontWeight: 'bold' }}>Sound</h2>
@@ -634,16 +643,19 @@ const Layout5 = ({
             </div>
             )}
         </div>
+        </div>
         <div
             className={`absolute ${isMobile ? '-bottom-[11px] right-[25%] translate-x-1/2' : '-bottom-[1.3vw] left-1/2 -translate-x-1/2'} z-10 pointer-events-none`}
             style={isMobile ? { width: '12px', height: '12px' } : { width: '0.9vw', height: '1.4vw' }}
         >
             <svg width="100%" height="100%" viewBox="0 0 10 20" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M0 0L5 20L10 0" fill={getLayoutColorRgba('dropdown-bg', '87, 92, 156', 1)} />
+                <path d="M0 0L5 20L10 0" fill="#FFFFFF" />
+                <path d="M0 0L5 20L10 0" fill={soundBgFill} />
             </svg>
         </div>
     </div>
-);
+    );
+};
 
 const Layout6_OLD = ({
     flipSoundMasterEnabled, isFlipActive, handleFlipClick, flipWidth,
@@ -841,8 +853,47 @@ const Layout6 = ({
 const Layout7 = ({
     flipSoundMasterEnabled, isFlipActive, handleFlipClick, flipWidth,
     bgSoundMasterEnabled, isBgActive, handleBgClick, bgWidth, handleVolumeDrag, isTablet, isMobile
-}) => (
+}) => {
+    const cardRef = useRef(null);
+    const [cssPalette, setCssPalette] = useState({ isLightBg: false, isLightText: true });
+
+    useEffect(() => {
+        const readVars = () => {
+            const target = document.getElementById('preview-area-root') || cardRef.current || document.documentElement;
+            const cs = getComputedStyle(target);
+            const bgHex = cs.getPropertyValue('--dropdown-bg')?.trim() || '#555555';
+            const textHex = cs.getPropertyValue('--dropdown-text')?.trim() || '#FFFFFF';
+            setCssPalette({
+                isLightBg: isLightColor(bgHex),
+                isLightText: isLightColor(textHex),
+            });
+        };
+        readVars();
+        const rootEl = document.getElementById('preview-area-root');
+        if (!rootEl) return;
+        const observer = new MutationObserver(readVars);
+        observer.observe(rootEl, { attributes: true, attributeFilter: ['style'] });
+        return () => observer.disconnect();
+    }, []);
+
+    const soundBgFill = "rgba(var(--dropdown-bg-rgb, 85, 85, 85), calc(0.2 + var(--dropdown-bg-opacity, 1) * 0.8))";
+    const controlFill = cssPalette.isLightBg
+        ? (cssPalette.isLightText
+            ? "rgba(85, 85, 85, 0.85)"
+            : "rgba(var(--dropdown-text-rgb, 85, 85, 85), calc(0.2 + var(--dropdown-text-opacity, 1) * 0.8))")
+        : soundBgFill;
+    const trackFill = cssPalette.isLightBg
+        ? (cssPalette.isLightText
+            ? "rgba(85, 85, 85, 0.15)"
+            : "rgba(var(--dropdown-text-rgb, 85, 85, 85), 0.15)")
+        : getLayoutColorAlpha('dropdown-bg', '85,85,85', 0.15);
+    const activeIconColor = cssPalette.isLightBg
+        ? "#FFFFFF"
+        : getLayoutColorRgba('dropdown-text', '255, 255, 255', 1);
+
+    return (
     <div
+        ref={cardRef}
         className="animate-in fade-in slide-in-from-bottom-4 duration-300"
         onClick={(e) => e.stopPropagation()}
         style={{
@@ -855,7 +906,13 @@ const Layout7 = ({
             padding: '0',
         }}
     >
-        <div className={isMobile ? "w-full px-3 py-2" : (isTablet ? "w-full px-[8px] py-[5px] mb-[10px]" : "w-full px-[0.8vw] py-[0.4vw] mb-[0.8vw]")} style={{ backgroundColor: getLayoutColorRgba('dropdown-bg', '87, 92, 156', 1) }}>
+        <div
+            className={isMobile ? "w-full px-3 py-2" : (isTablet ? "w-full px-[8px] py-[5px] mb-[10px]" : "w-full px-[0.8vw] py-[0.4vw] mb-[0.8vw]")}
+            style={{
+                backgroundColor: soundBgFill,
+                borderBottom: cssPalette.isLightBg ? '1px solid rgba(0, 0, 0, 0.06)' : undefined
+            }}
+        >
             <h2 className={isMobile ? "text-[12px] font-bold tracking-wide" : (isTablet ? "text-[8px] font-bold tracking-wide" : "text-[0.75vw] font-bold tracking-wide")} style={{ color: getLayoutColorRgba('dropdown-text', '255, 255, 255', 1) }}>Sound</h2>
         </div>
         <div className={isMobile ? "flex flex-col gap-3 px-3 pb-4 pt-2" : (isTablet ? "flex flex-col gap-[10px] px-[10px] pb-[13px]" : "flex flex-col gap-[0.8vw] px-[0.8vw] pb-[1vw]")}>
@@ -866,12 +923,12 @@ const Layout7 = ({
                     className={isMobile ? "flex-shrink-0 w-5 h-5 flex items-center justify-center transition-all duration-300 rounded-full" : (isTablet ? "flex-shrink-0 w-[16px] h-[16px] flex items-center justify-center transition-all duration-300 rounded-full" : "flex-shrink-0 w-[1.5vw] h-[1.5vw] flex items-center justify-center transition-all duration-300 rounded-full")}
                     onClick={handleFlipClick}
                     disabled={!flipSoundMasterEnabled}
-                    style={isFlipActive ? { backgroundColor: getLayoutColorRgba('dropdown-bg', '87, 92, 156', 1) } : { backgroundColor: '#f3f4f6' }}
+                    style={isFlipActive ? { backgroundColor: controlFill } : { backgroundColor: '#f3f4f6' }}
                 >
-                    <Icon icon="mingcute:volume-line" className={isMobile ? "w-3.5 h-3.5" : (isTablet ? "w-[11px] h-[11px]" : "w-[1vw] h-[1vw]")} style={{ color: isFlipActive ? '#FFFFFF' : getLayoutColorRgba('dropdown-bg', '87, 92, 156', 1), opacity: !isFlipActive ? 0.4 : 1 }} />
+                    <Icon icon="mingcute:volume-line" className={isMobile ? "w-3.5 h-3.5" : (isTablet ? "w-[11px] h-[11px]" : "w-[1vw] h-[1vw]")} style={{ color: isFlipActive ? activeIconColor : controlFill, opacity: !isFlipActive ? 0.4 : 1 }} />
                 </button>
-                <div className={isMobile ? "flex-1 h-1 rounded-full relative overflow-hidden" : (isTablet ? "flex-1 h-[2px] rounded-full relative overflow-hidden" : "flex-1 h-[0.12vw] rounded-full relative overflow-hidden")} style={{ cursor: "pointer", backgroundColor: getLayoutColorAlpha('dropdown-bg', '85,85,85', 0.15) }} onPointerDown={(e) => handleVolumeDrag(e, "flip")}>
-                    <div className="absolute inset-0 transition-all duration-75 rounded-full" style={{ width: flipWidth, backgroundColor: getLayoutColorRgba('dropdown-bg', '87, 92, 156', 1) }} />
+                <div className={isMobile ? "flex-1 h-1 rounded-full relative overflow-hidden" : (isTablet ? "flex-1 h-[2px] rounded-full relative overflow-hidden" : "flex-1 h-[0.12vw] rounded-full relative overflow-hidden")} style={{ cursor: "pointer", backgroundColor: trackFill }} onPointerDown={(e) => handleVolumeDrag(e, "flip")}>
+                    <div className="absolute inset-0 transition-all duration-75 rounded-full" style={{ width: flipWidth, backgroundColor: controlFill }} />
                 </div>
             </div>
             )}
@@ -882,7 +939,7 @@ const Layout7 = ({
                     className={isMobile ? "flex-shrink-0 w-5 h-5 flex items-center justify-center transition-all duration-300 rounded-full" : (isTablet ? "flex-shrink-0 w-[16px] h-[16px] flex items-center justify-center transition-all duration-300 rounded-full" : "flex-shrink-0 w-[1.5vw] h-[1.5vw] flex items-center justify-center transition-all duration-300 rounded-full")}
                     onClick={handleBgClick}
                     disabled={!bgSoundMasterEnabled}
-                    style={isBgActive ? { backgroundColor: getLayoutColorRgba('dropdown-bg', '87, 92, 156', 1) } : { backgroundColor: '#f3f4f6' }}
+                    style={isBgActive ? { backgroundColor: controlFill } : { backgroundColor: '#f3f4f6' }}
                 >
                     <svg
                         width="100%"
@@ -891,19 +948,20 @@ const Layout7 = ({
                         fill="none"
                         xmlns="http://www.w3.org/2000/svg"
                         className={isMobile ? "w-3.5 h-3.5" : (isTablet ? "w-[8px] h-[8px]" : "w-[0.8vw] h-[0.8vw]")}
-                        style={{ color: isBgActive ? '#FFFFFF' : getLayoutColorRgba('dropdown-bg', '87, 92, 156', 1), opacity: !isBgActive ? 0.4 : 1 }}
+                        style={{ color: isBgActive ? activeIconColor : controlFill, opacity: !isBgActive ? 0.4 : 1 }}
                     >
                         <path d="M9.42375 1.0422C9.48521 1.31201 9.43634 1.59503 9.28788 1.82905C9.13942 2.06306 8.90352 2.22891 8.63205 2.29014C6.88603 2.68576 5.31295 3.62554 4.14236 4.97234C2.97178 6.31914 2.26497 8.00246 2.12508 9.77664C1.98519 11.5508 2.41954 13.323 3.36475 14.8345C4.30996 16.3461 5.71655 17.5179 7.37925 18.1789C9.04195 18.84 10.8737 18.9556 12.6072 18.5091C14.3408 18.0625 15.8853 17.0771 17.0155 15.6966C18.1456 14.3161 18.8022 12.6128 18.8894 10.8353C18.9767 9.0578 18.49 7.29911 17.5003 5.81589C17.424 5.70175 17.3711 5.57379 17.3445 5.43931C17.318 5.30483 17.3183 5.16647 17.3456 5.03213C17.4006 4.76082 17.5618 4.52235 17.7938 4.36917C18.0258 4.216 18.3095 4.16068 18.5825 4.21537C18.7177 4.24245 18.8462 4.29573 18.9607 4.37216C19.0751 4.44858 19.1733 4.54667 19.2496 4.66081C20.3938 6.37018 21.0029 8.37801 21 10.431C21 16.1938 16.2991 20.8653 10.5 20.8653C4.70085 20.8653 0 16.1938 0 10.431C0 5.46425 3.49125 1.30931 8.16795 0.255449C8.43946 0.194368 8.72426 0.242931 8.95975 0.390462C9.19524 0.537994 9.36213 0.772418 9.42375 1.0422ZM11.55 1.05472C11.5499 0.898191 11.5848 0.743603 11.6523 0.602183C11.7198 0.460763 11.8182 0.336062 11.9403 0.237141C12.0623 0.138219 12.2051 0.06756 12.358 0.0302978C12.511 -0.00696441 12.6704 -0.00989448 12.8247 0.0217206L12.9454 0.0540671L16.0818 1.09332C16.3366 1.177 16.5495 1.35445 16.6767 1.58923C16.804 1.82401 16.836 2.0983 16.7661 2.35577C16.6962 2.61324 16.5298 2.83435 16.301 2.9737C16.0722 3.11304 15.7984 3.16005 15.5358 3.10506L15.4182 3.07375L13.65 2.48735V10.431C13.6497 11.0865 13.4423 11.7254 13.057 12.2576C12.6718 12.7897 12.1282 13.1882 11.5028 13.3969C10.8775 13.6056 10.202 13.614 9.57161 13.4208C8.94125 13.2275 8.38782 12.8426 7.98941 12.3201C7.59099 11.7976 7.36769 11.164 7.351 10.5087C7.33432 9.85337 7.52508 9.20936 7.89639 8.66753C8.2677 8.1257 8.80082 7.71339 9.42055 7.48875C10.0403 7.2641 10.7153 7.23847 11.3505 7.41547L11.55 7.47807V1.05576V1.05472Z" fill="currentColor" />
                     </svg>
                 </button>
-                <div className={isMobile ? "flex-1 h-1 rounded-full relative overflow-hidden" : (isTablet ? "flex-1 h-[2px] rounded-full relative overflow-hidden" : "flex-1 h-[0.12vw] rounded-full relative overflow-hidden")} style={{ cursor: "pointer", backgroundColor: getLayoutColorAlpha('dropdown-bg', '85,85,85', 0.15) }} onPointerDown={(e) => handleVolumeDrag(e, "bg")}>
-                    <div className="absolute inset-0 transition-all duration-75 rounded-full" style={{ width: bgWidth, backgroundColor: getLayoutColorRgba('dropdown-bg', '87, 92, 156', 1) }} />
+                <div className={isMobile ? "flex-1 h-1 rounded-full relative overflow-hidden" : (isTablet ? "flex-1 h-[2px] rounded-full relative overflow-hidden" : "flex-1 h-[0.12vw] rounded-full relative overflow-hidden")} style={{ cursor: "pointer", backgroundColor: trackFill }} onPointerDown={(e) => handleVolumeDrag(e, "bg")}>
+                    <div className="absolute inset-0 transition-all duration-75 rounded-full" style={{ width: bgWidth, backgroundColor: controlFill }} />
                 </div>
             </div>
             )}
         </div>
     </div>
-);
+    );
+};
 
 const Layout8 = ({
     flipSoundMasterEnabled, isFlipActive, handleFlipClick, flipWidth,
@@ -1087,6 +1145,46 @@ const Sound = ({
     const [dynamicPos, setDynamicPos] = useState({ left: 0, bottom: 0, ready: false });
     const layout = settings?.toolbar?.sound?.layout || activeLayout || 1;
     const soundContainerRef = useRef(null);
+    const mobileLayout8OverlayRef = useRef(null);
+    const [mobileLayout8SoundPos, setMobileLayout8SoundPos] = useState({ top: 101, left: 106, width: 135 });
+
+    useLayoutEffect(() => {
+        if (!(isOpen && Number(activeLayout) === 8 && isMobile && !isLandscape)) return;
+
+        const syncMobileLayout8Sound = () => {
+            const overlayEl = mobileLayout8OverlayRef.current;
+            const btnEl = document.getElementById('mobile-layout8-sound-btn');
+            if (!overlayEl || !btnEl) return;
+
+            const overlayRect = overlayEl.getBoundingClientRect();
+            const btnRect = btnEl.getBoundingClientRect();
+            const scaleX = overlayEl.offsetWidth ? overlayRect.width / overlayEl.offsetWidth : 1;
+            const scaleY = overlayEl.offsetHeight ? overlayRect.height / overlayEl.offsetHeight : 1;
+            const rootWidth = overlayEl.offsetWidth || overlayRect.width || 330;
+
+            const btnTop = (btnRect.top - overlayRect.top) / scaleY;
+            const btnCenterX = (btnRect.left - overlayRect.left + btnRect.width / 2) / scaleX;
+            const popupWidth = Math.round(Math.min(150, Math.max(135, rootWidth * 0.39)));
+            const domeCenterRatioX = 217 / 260;
+            const left = Math.max(8, Math.min(btnCenterX - popupWidth * domeCenterRatioX, rootWidth - popupWidth - 8));
+
+            setMobileLayout8SoundPos({
+                top: Math.max(4, Math.round(btnTop - 5)),
+                left,
+                width: popupWidth,
+            });
+        };
+
+        syncMobileLayout8Sound();
+        const overlayEl = mobileLayout8OverlayRef.current;
+        const ro = overlayEl && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncMobileLayout8Sound) : null;
+        if (ro && overlayEl) ro.observe(overlayEl);
+        window.addEventListener('resize', syncMobileLayout8Sound);
+        return () => {
+            if (ro) ro.disconnect();
+            window.removeEventListener('resize', syncMobileLayout8Sound);
+        };
+    }, [isOpen, activeLayout, isMobile, isLandscape]);
 
     useEffect(() => {
         if (isOpen && isTablet && layout === 1) {
@@ -1469,7 +1567,7 @@ const Sound = ({
 
     const getPosition = () => {
         if (isMobile) return 'top-[150px] right-[16px]';
-        if (layout === 2) return isTablet ? 'top-[8.5vh] left-[calc(50%_-_48px)] -translate-x-1/2' : 'top-[8.5vh] left-[calc(50%_-_4.5vw)] -translate-x-1/2';
+        if (layout === 2) return isTablet ? 'top-[8.5vh] left-[calc(50%_-_48px)] -translate-x-1/2' : (isSidebarOpen ? 'top-[8.5vh] left-[calc(50%_-_2vw)] -translate-x-1/2' : 'top-[8.5vh] left-[calc(50%_-_4.5vw)] -translate-x-1/2');
         if (layout === 3) return 'top-[7.5vh] left-[calc(50%_+_0.2vw)] -translate-x-1/2';
         if (layout === 4) {
             const isFull = isFullscreen && !!document.fullscreenElement;
@@ -1508,7 +1606,7 @@ const Sound = ({
             }
             if (!isLandscape && Number(activeLayout) === 1) {
                 return (
-                    <div className="absolute inset-0 z-[3000] flex justify-end items-start pt-[140px] pr-[12px] pointer-events-auto" onClick={onClose}>
+                    <div className="absolute inset-0 z-[3000] flex justify-end items-start pt-[155px] pr-[15px] pointer-events-auto" onClick={onClose}>
                         <div className="pointer-events-auto animate-in zoom-in-95 duration-200" onClick={(e) => e.stopPropagation()}>
                             <div style={{
                                 width: '160px',
@@ -1604,7 +1702,7 @@ const Sound = ({
             if (isLayout5 && !isLandscape) {
                 return (
                     <div
-                        className="absolute inset-0 z-[3000] flex justify-center items-end pb-[105px] pr-[80px] pointer-events-auto"
+                        className="absolute inset-0 z-[3000] flex justify-center items-end pb-[105px] pr-[24px] pointer-events-auto"
                         onClick={onClose}
                     >
                         <div
@@ -1635,14 +1733,20 @@ const Sound = ({
             }
 
             if (Number(activeLayout) === 8 && isMobile && !isLandscape) {
-                const popupBg = getLayoutColorAlpha('dropdown-bg', '87, 92, 156', 0.6);
-                const buttonBg = getLayoutColorRgba('dropdown-bg', '87, 92, 156', 1);
+                const popupBg = `rgba(var(--dropdown-bg-rgb, 87, 92, 156), calc(var(--dropdown-bg-opacity, 1) * 0.6))`;
+                const textFill = getLayoutColorRgba('dropdown-text', '255, 255, 255', 1);
+                const textTrack = getLayoutColorAlpha('dropdown-text', '255, 255, 255', 0.2);
+                const activeIconFill = getLayoutColorRgba('dropdown-bg', '85, 85, 85', 1);
 
                 return (
-                    <div className="absolute inset-0 z-[2500] pointer-events-auto" onClick={onClose}>
+                    <div ref={mobileLayout8OverlayRef} className="absolute inset-0 z-[2500] pointer-events-auto" onClick={onClose}>
                         <div
-                            className="absolute top-[105px] left-[106px] z-[2600] pointer-events-auto animate-in zoom-in-95 duration-200"
-                            style={{ width: '135px' }}
+                            className="absolute z-[2600] pointer-events-auto animate-in zoom-in-95 duration-200"
+                            style={{
+                                top: `${mobileLayout8SoundPos.top}px`,
+                                left: `${mobileLayout8SoundPos.left}px`,
+                                width: `${mobileLayout8SoundPos.width}px`
+                            }}
                             onClick={(e) => e.stopPropagation()}
                         >
                             <div className="relative w-full" style={{ aspectRatio: '260/300' }}>
@@ -1650,7 +1754,7 @@ const Sound = ({
                                 <div className="absolute inset-0 z-0 pointer-events-none">
                                     <svg width="100%" height="100%" viewBox="0 0 260 300" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
                                         <path
-                                            d="M0 100 C0 86 14 75 28 75 H150 C162 75 168 62 168 45 V32 C168 12 189 0 213 0 C237 0 258 12 258 32 V270 C258 286 244 300 228 300 H28 C14 300 0 286 0 270 V100 Z"
+                                            d="M0 100 C0 86 14 75 28 75 H159 C171 75 176 62 176 45 V32 C176 12 195 0 217 0 C239 0 258 12 258 32 V270 C258 286 244 300 228 300 H28 C14 300 0 286 0 270 V100 Z"
                                             fill={popupBg}
                                             stroke="rgba(255,255,255,0.1)"
                                             strokeWidth="1.5"
@@ -1660,22 +1764,22 @@ const Sound = ({
 
                                 {/* Popup Body Content */}
                                 <div className="w-full h-full relative z-10 flex flex-col gap-3 justify-center pt-9 pb-3 px-3.5">
-                                    <div className="flex items-center gap-2 mb-0.5">
-                                        <h2 className="text-[11px] font-bold whitespace-nowrap text-white">Sound</h2>
-                                        <div className="h-[1px] flex-1 mt-0.5 bg-white/20" />
+                                    <div className="flex items-center gap-2 mt-[6px] -mb-[4px]">
+                                        <h2 className="text-[11px] font-bold whitespace-nowrap" style={{ color: textFill }}>Sound</h2>
+                                        <div className="h-[1px] flex-1 mt-0.5" style={{ backgroundColor: textTrack }} />
                                     </div>
                                     {/* Flip */}
                                     {flipSoundMasterEnabled && (
                                     <div className="flex items-center gap-2.5">
                                         <button
-                                            className={`flex-shrink-0 w-7 h-7 flex items-center justify-center transition-all duration-300 rounded-full ${isFlipActive ? 'shadow-inner' : 'bg-white/20 cursor-pointer border border-white/20 hover:bg-white/30'}`}
-                                            style={isFlipActive ? { backgroundColor: buttonBg } : {}}
+                                            className={`flex-shrink-0 w-7 h-7 flex items-center justify-center transition-all duration-300 rounded-full ${isFlipActive ? 'shadow-inner' : 'cursor-pointer hover:opacity-80'}`}
+                                            style={{ backgroundColor: isFlipActive ? textFill : textTrack }}
                                             onClick={handleFlipClick}
                                         >
-                                            <Icon icon="mingcute:volume-line" className="w-4 h-4" style={{ color: '#FFFFFF', opacity: isFlipActive ? 1 : 0.5 }} />
+                                            <Icon icon="mingcute:volume-line" className="w-4 h-4" style={{ color: isFlipActive ? activeIconFill : textFill, opacity: isFlipActive ? 1 : 0.6 }} />
                                         </button>
-                                        <div className="flex-1 h-1 rounded-full relative overflow-hidden bg-white/20" style={{ cursor: 'pointer' }} onPointerDown={(e) => handleVolumeDrag(e, "flip")}>
-                                            <div className="absolute inset-0 transition-all duration-75 rounded-full bg-white" style={{ width: flipWidth }} />
+                                        <div className="flex-1 h-1 rounded-full relative overflow-hidden" style={{ cursor: 'pointer', backgroundColor: textTrack }} onPointerDown={(e) => handleVolumeDrag(e, "flip")}>
+                                            <div className="absolute inset-0 transition-all duration-75 rounded-full" style={{ width: flipWidth, backgroundColor: textFill }} />
                                         </div>
                                     </div>
                                     )}
@@ -1684,8 +1788,8 @@ const Sound = ({
                                     {bgSoundMasterEnabled && (
                                     <div className="flex items-center gap-2.5">
                                         <button
-                                            className={`flex-shrink-0 w-7 h-7 flex items-center justify-center transition-all duration-300 rounded-full ${isBgActive ? 'shadow-inner' : 'bg-white/20 cursor-pointer border border-white/20 hover:bg-white/30'}`}
-                                            style={isBgActive ? { backgroundColor: buttonBg } : {}}
+                                            className={`flex-shrink-0 w-7 h-7 flex items-center justify-center transition-all duration-300 rounded-full ${isBgActive ? 'shadow-inner' : 'cursor-pointer hover:opacity-80'}`}
+                                            style={{ backgroundColor: isBgActive ? textFill : textTrack }}
                                             onClick={handleBgClick}
                                         >
                                             <svg
@@ -1695,13 +1799,13 @@ const Sound = ({
                                                 fill="none"
                                                 xmlns="http://www.w3.org/2000/svg"
                                                 className="w-3.5 h-3.5"
-                                                style={{ color: '#FFFFFF', opacity: isBgActive ? 1 : 0.5 }}
+                                                style={{ color: isBgActive ? activeIconFill : textFill, opacity: isBgActive ? 1 : 0.6 }}
                                             >
                                                 <path d="M9.42375 1.0422C9.48521 1.31201 9.43634 1.59503 9.28788 1.82905C9.13942 2.06306 8.90352 2.22891 8.63205 2.29014C6.88603 2.68576 5.31295 3.62554 4.14236 4.97234C2.97178 6.31914 2.26497 8.00246 2.12508 9.77664C1.98519 11.5508 2.41954 13.323 3.36475 14.8345C4.30996 16.3461 5.71655 17.5179 7.37925 18.1789C9.04195 18.84 10.8737 18.9556 12.6072 18.5091C14.3408 18.0625 15.8853 17.0771 17.0155 15.6966C18.1456 14.3161 18.8022 12.6128 18.8894 10.8353C18.9767 9.0578 18.49 7.29911 17.5003 5.81589C17.424 5.70175 17.3711 5.57379 17.3445 5.43931C17.318 5.30483 17.3183 5.16647 17.3456 5.03213C17.4006 4.76082 17.5618 4.52235 17.7938 4.36917C18.0258 4.216 18.3095 4.16068 18.5825 4.21537C18.7177 4.24245 18.8462 4.29573 18.9607 4.37216C19.0751 4.44858 19.1733 4.54667 19.2496 4.66081C20.3938 6.37018 21.0029 8.37801 21 10.431C21 16.1938 16.2991 20.8653 10.5 20.8653C4.70085 20.8653 0 16.1938 0 10.431C0 5.46425 3.49125 1.30931 8.16795 0.255449C8.43946 0.194368 8.72426 0.242931 8.95975 0.390462C9.19524 0.537994 9.36213 0.772418 9.42375 1.0422ZM11.55 1.05472C11.5499 0.898191 11.5848 0.743603 11.6523 0.602183C11.7198 0.460763 11.8182 0.336062 11.9403 0.237141C12.0623 0.138219 12.2051 0.06756 12.358 0.0302978C12.511 -0.00696441 12.6704 -0.00989448 12.8247 0.0217206L12.9454 0.0540671L16.0818 1.09332C16.3366 1.177 16.5495 1.35445 16.6767 1.58923C16.804 1.82401 16.836 2.0983 16.7661 2.35577C16.6962 2.61324 16.5298 2.83435 16.301 2.9737C16.0722 3.11304 15.7984 3.16005 15.5358 3.10506L15.4182 3.07375L13.65 2.48735V10.431C13.6497 11.0865 13.4423 11.7254 13.057 12.2576C12.6718 12.7897 12.1282 13.1882 11.5028 13.3969C10.8775 13.6056 10.202 13.614 9.57161 13.4208C8.94125 13.2275 8.38782 12.8426 7.98941 12.3201C7.59099 11.7976 7.36769 11.164 7.351 10.5087C7.33432 9.85337 7.52508 9.20936 7.89639 8.66753C8.2677 8.1257 8.80082 7.71339 9.42055 7.48875C10.0403 7.2641 10.7153 7.23847 11.3505 7.41547L11.55 7.47807V1.05576V1.05472Z" fill="currentColor" />
                                             </svg>
                                         </button>
-                                        <div className="flex-1 h-1 rounded-full relative overflow-hidden bg-white/20" style={{ cursor: 'pointer' }} onPointerDown={(e) => handleVolumeDrag(e, "bg")}>
-                                            <div className="absolute inset-0 transition-all duration-75 rounded-full bg-white" style={{ width: bgWidth }} />
+                                        <div className="flex-1 h-1 rounded-full relative overflow-hidden" style={{ cursor: 'pointer', backgroundColor: textTrack }} onPointerDown={(e) => handleVolumeDrag(e, "bg")}>
+                                            <div className="absolute inset-0 transition-all duration-75 rounded-full" style={{ width: bgWidth, backgroundColor: textFill }} />
                                         </div>
                                     </div>
                                     )}
@@ -1735,7 +1839,7 @@ const Sound = ({
                         onClick={onClose}
                     >
                         <div
-                            className="absolute bottom-[95px] left-[30px] pointer-events-auto"
+                            className="absolute bottom-[150px] left-[16px] pointer-events-auto"
                             onClick={(e) => e.stopPropagation()}
                         >
                             <Layout7 {...commonProps} isMobile={true} />
@@ -1749,7 +1853,7 @@ const Sound = ({
 
             return (
                 <div
-                    className={`absolute inset-0 z-[3000] flex ${isLayout2 ? `justify-start items-end pb-[7.5rem] ${isLandscape ? 'pl-[42%]' : 'pl-4'}` : 'justify-end items-start pt-[100px] pr-[16px]'} pointer-events-auto`}
+                    className={`absolute inset-0 z-[3000] flex ${isLayout2 ? `justify-start items-end pb-[6rem] ${isLandscape ? 'pl-[42%]' : 'pl-4'}` : 'justify-end items-start pt-[100px] pr-[16px]'} pointer-events-auto`}
                     onClick={onClose}
                 >
                     <div
@@ -1896,10 +2000,10 @@ const Layout3Popup = ({ anchorId, onClose, commonProps, isLandscape, isEditor })
             if (anchor && containerRef.current) {
                 const anchorRect = anchor.getBoundingClientRect();
                 const containerRect = containerRef.current.getBoundingClientRect();
-                const isRealMobileView = window.innerWidth <= 768;
+                const scale = containerRect.width / (containerRef.current.offsetWidth || containerRect.width) || 1;
                 setPos({
-                    left: anchorRect.left - containerRect.left + (anchorRect.width / 2),
-                    top: anchorRect.bottom - containerRect.top + (isLandscape ? 10 : (isRealMobileView ? 20 : 25)),
+                    left: (anchorRect.left - containerRect.left + (anchorRect.width / 2)) / scale,
+                    top: (anchorRect.bottom - containerRect.top) / scale + (isLandscape ? 10 : 12),
                     ready: true
                 });
             } else if (attempts < 20) {
@@ -1907,7 +2011,7 @@ const Layout3Popup = ({ anchorId, onClose, commonProps, isLandscape, isEditor })
                 requestAnimationFrame(findAnchor);
             } else {
                 const isRealMobileView = window.innerWidth <= 768;
-                setPos({ left: '50%', top: isLandscape ? 60 : (isRealMobileView ? 125 : 165), ready: true });
+                setPos({ left: '50%', top: isLandscape ? 60 : (isRealMobileView ? 110 : 150), ready: true });
             }
         };
         findAnchor();

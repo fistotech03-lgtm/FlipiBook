@@ -824,6 +824,11 @@ const EditorNavbar = ({
                       picture={userProfile.picture}
                       crop={userProfile.pictureCrop}
                       alt="Profile"
+                      fallback={
+                        <span className="w-full h-full flex items-center justify-center text-white font-semibold text-[1vw]" style={{ backgroundColor: userProfile.avatarBgColor }}>
+                          {userProfile.name ? userProfile.name.charAt(0).toUpperCase() : ""}
+                        </span>
+                      }
                     />
                   ) : (
                     <span className="text-white font-semibold text-[1vw] transition-all duration-300">

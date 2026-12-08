@@ -13,8 +13,8 @@ export const formatStorageSize = (bytes) => {
     const gb = mb / 1024;
     return Number.isInteger(gb) ? `${gb} GB` : `${parseFloat(gb.toFixed(2))} GB`;
   }
-  if (mb < 10) return `${parseFloat(mb.toFixed(1))} MB`;
-  return `${Math.round(mb)} MB`;
+  // Exact to two decimals (e.g. 29.96 MB); trailing zeros dropped (100 MB, 30.2 MB)
+  return `${parseFloat(mb.toFixed(2))} MB`;
 };
 
 // Backwards-compatible export used across existing components

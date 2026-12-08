@@ -23,6 +23,7 @@ import {
 } from '../services/adminApi';
 import { useAdmin } from '../context/AdminContext';
 import AdminHeaderActions from '../components/AdminHeaderActions';
+import { ProfileAvatarImage } from '../components/profile/ProfileMedia';
 
 const formatRelativeTime = (dateValue) => {
   if (!dateValue) return 'Just now';
@@ -393,6 +394,7 @@ export default function TicketsModerationPage() {
                   const requesterName = ticket.requester?.name || 'Customer';
                   const requesterInitials = requesterName.trim().slice(0, 2).toUpperCase();
                   const requesterPicture = ticket.userPicture || ticket.requester?.picture || null;
+                  const requesterPictureCrop = ticket.userPicture ? (ticket.userPictureCrop || null) : null;
 
                   return (
                     <tr
@@ -418,11 +420,7 @@ export default function TicketsModerationPage() {
                       <td className="py-[0.85vw] px-[1vw]">
                         <div className="flex items-center gap-[0.55vw]">
                           {requesterPicture ? (
-                            <img
-                              src={requesterPicture}
-                              alt={requesterName}
-                              className="w-[1.8vw] h-[1.8vw] rounded-full object-cover border border-gray-100 shrink-0"
-                            />
+                            <div className="w-[1.8vw] h-[1.8vw] rounded-full overflow-hidden border border-gray-100 shrink-0"><ProfileAvatarImage picture={requesterPicture} crop={requesterPictureCrop} alt={requesterName} /></div>
                           ) : (
                             <div className="w-[1.8vw] h-[1.8vw] rounded-full bg-[#201c58] text-white flex items-center justify-center text-[0.62vw] font-bold uppercase shrink-0">
                               {requesterInitials}
@@ -686,6 +684,9 @@ export default function TicketsModerationPage() {
                       : (msg.authorName || requesterName || 'User');
                     const initials = (senderName || 'CU').trim().slice(0, 2).toUpperCase();
                     const userPicture = msg.authorPicture || msg.author?.picture || selectedTicket?.userPicture || null;
+                    const userPictureCrop = msg.authorPicture
+                      ? (msg.authorPictureCrop || null)
+                      : (!msg.author?.picture && selectedTicket?.userPicture ? (selectedTicket?.userPictureCrop || null) : null);
 
                     return (
                       <React.Fragment key={msg.id || mIdx}>
@@ -726,7 +727,7 @@ export default function TicketsModerationPage() {
                             {isGroupStart && (
                               <div className="flex items-center gap-[0.5vw] text-[0.75vw] text-gray-400 mb-[0.35vw]">
                                 {userPicture ? (
-                                  <img src={userPicture} alt={senderName} className="w-[1.6vw] h-[1.6vw] rounded-full object-cover border border-gray-100 shrink-0" />
+                                  <div className="w-[1.6vw] h-[1.6vw] rounded-full overflow-hidden border border-gray-100 shrink-0"><ProfileAvatarImage picture={userPicture} crop={userPictureCrop} alt={senderName} /></div>
                                 ) : (
                                   <div className="w-[1.6vw] h-[1.6vw] rounded-full bg-[#201c58] text-white flex items-center justify-center text-[0.62vw] font-bold uppercase shrink-0">
                                     {initials}

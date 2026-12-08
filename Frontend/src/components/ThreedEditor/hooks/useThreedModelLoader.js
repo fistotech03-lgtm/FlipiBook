@@ -56,12 +56,29 @@ export function useThreedModelLoader({
   startModelLoading,
   defaultTransform,
   backendUrl,
-  toast
+  toast,
+  maxModelsInScene = -1,
+  planName = 'Free'
 }) {
   const { user } = useAuth();
 
+  const checkSceneModelLimit = useCallback(() => {
+    if (maxModelsInScene !== -1 && models.length >= maxModelsInScene) {
+      window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
+        detail: {
+          featureLabel: 'Multiple 3D Models',
+          requiredPlan: 'Silver',
+          message: `Your ${planName} plan allows only 1 3D model at a time. Upgrade to Silver or above to use multiple models.`
+        }
+      }));
+      return false;
+    }
+    return true;
+  }, [maxModelsInScene, models.length, planName]);
+
   const processFile = useCallback(async (file) => {
     if (!file) return;
+    if (!checkSceneModelLimit()) return;
 
     const name = file.name.toLowerCase();
     const validExtensions = ['.glb', '.gltf', '.obj', '.fbx', '.stl', '.step', '.stp', '.3ds', '.lwo', '.low', '.iges', '.igs', '.zip', '.rar', '.7z', '.tar', '.gz', '.tgz', '.bz2'];
@@ -187,10 +204,11 @@ export function useThreedModelLoader({
         toast.error(errMsg);
       }
     }
-  }, [models, modelName, setFormatErrorModal, startModelLoading, setModelStats, setModels, setModelUrl, setModelFile, setModelType, setModelName, setSelectedMaterial, setThreedState, commitHistoryNow, buildSnapshot, setIsSidebarCollapsed, startMountingBridgeTicker, loadingProgressRef, clearAllLoadingTimers, setManualLoading, setLoadingProgress, setLoadingText, setLoadingModelInfo, pendingModelIdRef, isCompletingRef, toast]);
+  }, [models, modelName, checkSceneModelLimit, setFormatErrorModal, startModelLoading, setModelStats, setModels, setModelUrl, setModelFile, setModelType, setModelName, setSelectedMaterial, setThreedState, commitHistoryNow, buildSnapshot, setIsSidebarCollapsed, startMountingBridgeTicker, loadingProgressRef, clearAllLoadingTimers, setManualLoading, setLoadingProgress, setLoadingText, setLoadingModelInfo, pendingModelIdRef, isCompletingRef, toast]);
 
   const handleSelectGalleryModel = useCallback(async (model) => {
     if (!model) return;
+    if (!checkSceneModelLimit()) return;
 
     // Ensure unique instance ID so duplicate imports have independent keys & refs
     const baseModelId = model.modelId || model.id || 'model';
@@ -295,7 +313,7 @@ export function useThreedModelLoader({
     if (model.modelId && navigate) {
       navigate(`/editor/threed_editor/${model.modelId}`);
     }
-  }, [backendUrl, models, modelName, startModelLoading, setModels, setModelUrl, setModelFile, setModelType, setModelName, setSelectedMaterial, setModelStats, setHotspots, setThreedState, commitHistoryNow, buildSnapshot, setIsSidebarCollapsed, startMountingBridgeTicker, loadingProgressRef, navigate]);
+  }, [backendUrl, models, modelName, checkSceneModelLimit, startModelLoading, setModels, setModelUrl, setModelFile, setModelType, setModelName, setSelectedMaterial, setModelStats, setHotspots, setThreedState, commitHistoryNow, buildSnapshot, setIsSidebarCollapsed, startMountingBridgeTicker, loadingProgressRef, navigate]);
 
   const handleDragOver = useCallback((e) => {
     // If dragging an internal material/texture item, let viewport handle it

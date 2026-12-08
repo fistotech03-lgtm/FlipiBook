@@ -52,73 +52,31 @@ const generateRandomDeviceId = () => {
   return `dev_${slug}_${randomStr}`;
 };
 
-/**
- * Read cookie value by name
- */
-const getCookie = (name) => {
-  try {
-    if (typeof document === 'undefined') return null;
-    const cookies = document.cookie.split(';');
-    for (const cookie of cookies) {
-      const trimmed = cookie.trim();
-      if (trimmed.startsWith(`${name}=`)) {
-        return decodeURIComponent(trimmed.substring(name.length + 1));
-      }
-    }
-  } catch (err) {
-    console.warn(`Error reading ${name} cookie:`, err);
-  }
-  return null;
-};
+// In-memory device ID only (authoritative deviceId is stored server-side in an HttpOnly cookie & signed JWT;
+// never persisted in localStorage or JS-editable cookies so users cannot tamper with it)
+let inMemoryDeviceId = null;
 
 /**
- * Write persistent cookie
- */
-const setCookie = (name, value, maxAgeSeconds = TEN_YEARS_SECONDS) => {
-  try {
-    if (typeof document === 'undefined') return;
-    document.cookie = `${name}=${encodeURIComponent(
-      value
-    )}; Path=/; Max-Age=${maxAgeSeconds}; SameSite=Lax;`;
-  } catch (err) {
-    console.warn(`Error writing ${name} cookie:`, err);
-  }
-};
-
-/**
- * Retrieve or generate the persistent device identifier.
- * Ensures the deviceId is properly namespaced to the current browser engine.
+ * Retrieve or generate an in-memory device identifier for initial login/display.
+ * Authoritative device identity after login is managed server-side via HttpOnly cookie + signed JWT.
  */
 export const getOrCreateDeviceId = () => {
-  const currentSlug = detectBrowserSlug();
-
-  // 1. Try first-party cookie
-  let deviceId = getCookie(DEVICE_COOKIE_NAME);
-  if (deviceId && deviceId.startsWith(`dev_${currentSlug}_`)) {
-    try {
-      localStorage.setItem(DEVICE_COOKIE_NAME, deviceId);
-    } catch {}
-    return deviceId;
-  }
-
-  // 2. Try localStorage
+  // Clean up any legacy localStorage/JS-cookie entries from previous versions
   try {
-    const stored = localStorage.getItem(DEVICE_COOKIE_NAME);
-    if (stored && stored.startsWith(`dev_${currentSlug}_`)) {
-      deviceId = stored;
-      setCookie(DEVICE_COOKIE_NAME, deviceId);
-      return deviceId;
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(DEVICE_COOKIE_NAME);
+    }
+  } catch {}
+  try {
+    if (typeof document !== 'undefined' && document.cookie.includes(`${DEVICE_COOKIE_NAME}=`)) {
+      document.cookie = `${DEVICE_COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax;`;
     }
   } catch {}
 
-  // 3. Generate fresh device ID specific to this browser
-  deviceId = generateRandomDeviceId();
-  setCookie(DEVICE_COOKIE_NAME, deviceId);
-  try {
-    localStorage.setItem(DEVICE_COOKIE_NAME, deviceId);
-  } catch {}
-
-  return deviceId;
+  if (!inMemoryDeviceId) {
+    inMemoryDeviceId = generateRandomDeviceId();
+  }
+  return inMemoryDeviceId;
 };
 
 /**

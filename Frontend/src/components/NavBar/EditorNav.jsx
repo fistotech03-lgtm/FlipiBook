@@ -26,6 +26,7 @@ import ShareModal from "../ShareModal";
 import NotificationDrawer from "../Notification/NotificationDrawer";
 
 import { useAuth, useActiveBook, useUIModals } from "../../store/hooks";
+import { ProfileAvatarImage } from "../Settings/ProfileMedia";
 import { queryClient } from "../../queryClient";
 import { useConfirm } from "../../context/ConfirmationContext";
 import { useTranslation } from "../../context/TranslationContext";
@@ -102,6 +103,7 @@ const EditorNavbar = ({
   const userProfile = {
     name: user?.name || "User",
     picture: user?.picture || null,
+    pictureCrop: user?.pictureCrop || null,
     avatarBgColor: "#f97316",
   };
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -818,11 +820,15 @@ const EditorNavbar = ({
                       <div className="w-[1.1vw] h-[1.1vw] rounded-full bg-gray-300/80" />
                     </div>
                   ) : userProfile.picture ? (
-                    <img
-                      src={userProfile.picture}
+                    <ProfileAvatarImage
+                      picture={userProfile.picture}
+                      crop={userProfile.pictureCrop}
                       alt="Profile"
-                      className="w-full h-full object-cover transition-opacity duration-300"
-                      referrerPolicy="no-referrer"
+                      fallback={
+                        <span className="w-full h-full flex items-center justify-center text-white font-semibold text-[1vw]" style={{ backgroundColor: userProfile.avatarBgColor }}>
+                          {userProfile.name ? userProfile.name.charAt(0).toUpperCase() : ""}
+                        </span>
+                      }
                     />
                   ) : (
                     <span className="text-white font-semibold text-[1vw] transition-all duration-300">

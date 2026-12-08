@@ -240,7 +240,9 @@ const formatBook = (doc, settingsDoc = null, currentUserId = null, folderMap = n
   const extractedPagesSize = Array.isArray(doc.pages)
     ? doc.pages.reduce((acc, p) => acc + (Number(p?.size) || 0), 0)
     : 0;
-  const actualFileSize = extractedPagesSize > 0 ? extractedPagesSize : (Number(doc.fileSize) || 0);
+  const extra3dBytes = Number(doc._extra3dBytes) || 0;
+  const baseFileSize = extractedPagesSize > 0 ? extractedPagesSize : (Number(doc.fileSize) || 0);
+  const actualFileSize = baseFileSize + extra3dBytes;
 
   const PAPER_SIZE_FORMATS = new Set([
     'a4', 'a3', 'a5', 'letter', 'legal', 'dl', 'square',
@@ -462,6 +464,49 @@ exports.getBooks = async (req, res) => {
           if (sViews && (!b.viewsCount || sViews > b.viewsCount)) {
             b.viewsCount = sViews;
             b.views = sViews;
+          }
+        }
+      }
+    } catch (_) {}
+
+    // Include 3D interaction model sizes (FlipbookAsset 3D_Model, with InteractionThreedModel fallback)
+    try {
+      if (rawBooks.length > 0) {
+        const vIds = rawBooks.map(b => b.book_v_id || b.v_id).filter(Boolean);
+        const threeDSizeMap = new Map();
+
+        const asset3dAgg = await FlipbookAsset.aggregate([
+          { $match: { flipbook_v_id: { $in: vIds }, assetType: '3D_Model' } },
+          { $group: { _id: '$flipbook_v_id', totalBytes: { $sum: '$size' } } }
+        ]);
+        for (const row of asset3dAgg) {
+          if (row._id && row.totalBytes > 0) {
+            threeDSizeMap.set(row._id, row.totalBytes);
+          }
+        }
+
+        const missingVIds = vIds.filter(id => !threeDSizeMap.has(id));
+        if (missingVIds.length > 0) {
+          const interactionModels = await InteractionThreedModel.find(
+            { flipbook_v_id: { $in: missingVIds } },
+            { flipbook_v_id: 1, size: 1 }
+          ).lean();
+          for (const im of interactionModels) {
+            if (!im?.flipbook_v_id || !im?.size) continue;
+            const match = String(im.size).trim().match(/^([\d.]+)\s*(B|KB|MB|GB)?$/i);
+            if (match) {
+              const num = parseFloat(match[1]) || 0;
+              const unit = (match[2] || 'B').toUpperCase();
+              const mult = unit === 'GB' ? 1024 ** 3 : unit === 'MB' ? 1024 ** 2 : unit === 'KB' ? 1024 : 1;
+              threeDSizeMap.set(im.flipbook_v_id, (threeDSizeMap.get(im.flipbook_v_id) || 0) + Math.round(num * mult));
+            }
+          }
+        }
+
+        for (const b of rawBooks) {
+          const bId = b.book_v_id || b.v_id;
+          if (bId && threeDSizeMap.has(bId)) {
+            b._extra3dBytes = threeDSizeMap.get(bId);
           }
         }
       }

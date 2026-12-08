@@ -106,15 +106,22 @@ const calculateFlipbookAssetsSize = (assetDocs = []) => {
   if (!Array.isArray(assetDocs)) return 0;
   let total = 0;
   for (const doc of assetDocs) {
-    if (!doc || !doc.assets) continue;
-    const assets = doc.assets;
-    ['images', 'video', 'gif', 'audio', 'threed'].forEach(type => {
-      if (Array.isArray(assets[type])) {
-        for (const item of assets[type]) {
-          total += parseSizeToBytes(item.size || item.fileSize || 0);
+    if (!doc) continue;
+    let hasGroupedAssets = false;
+    if (doc.assets && typeof doc.assets === 'object') {
+      const assets = doc.assets;
+      ['images', 'video', 'gif', 'audio', 'threed', '3d', 'models'].forEach(type => {
+        if (Array.isArray(assets[type])) {
+          hasGroupedAssets = true;
+          for (const item of assets[type]) {
+            total += parseSizeToBytes(item?.size || item?.fileSize || 0);
+          }
         }
-      }
-    });
+      });
+    }
+    if (!hasGroupedAssets && (doc.assetType || doc.url || doc.fileName || doc.size || doc.fileSize)) {
+      total += parseSizeToBytes(doc.size || doc.fileSize || 0);
+    }
   }
   return total;
 };
@@ -122,8 +129,48 @@ const calculateFlipbookAssetsSize = (assetDocs = []) => {
 /**
  * Calculate user's separated storage usage in bytes:
  * - usedBookStorage: Flipbook main files, SVG pages, flipbookAssets, and non-gallery workspace files
- * - usedMediaStorage: User Gallery media assets (UserGallery + gallery disk directory)
+ * - usedMediaStorage: User Gallery media assets (UserGallery + gallery disk directory) + the user's 3D editor models (ThreedModel)
  */
+/**
+ * The user's own 3D models (3D editor: created from a preset or uploaded) — ThreedModel records.
+ * They belong to the Media Gallery quota (category '3d'). Size comes from the record,
+ * falling back to the file on disk.
+ */
+const getUserThreedModels = async (emailId) => {
+  if (!emailId) return [];
+  try {
+    const ThreedModel = require('../../../../shared/models/ThreedModel');
+    const emails = Array.from(new Set([String(emailId), String(emailId).toLowerCase()]));
+    const docs = await ThreedModel.find({
+      $or: [{ userEmail: { $in: emails } }, { emailId: { $in: emails } }]
+    })
+      .select('modelId name displayName url size createdAt updatedAt')
+      .lean();
+
+    const storageRoot = getStorageRoot();
+    const seen = new Set();
+    const models = [];
+    for (const m of docs) {
+      const key = m.url || m.modelId;
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      let bytes = parseSizeToBytes(m.size || 0);
+      if (!bytes && typeof m.url === 'string') {
+        const rel = m.url.replace(/^https?:\/\/[^/]+/i, '').split(/[?#]/)[0].replace(/^\/?(storage|uploads)\//, '');
+        try {
+          const filePath = path.join(storageRoot, decodeURIComponent(rel));
+          if (filePath.startsWith(storageRoot) && fs.existsSync(filePath)) bytes = fs.statSync(filePath).size;
+        } catch (_) {}
+      }
+      models.push({ ...m, bytes });
+    }
+    return models;
+  } catch (e) {
+    console.warn('[Storage Helper] Warning querying 3D models:', e.message);
+    return [];
+  }
+};
+
 const calculateUserStorageBreakdown = async (userId, emailId, userBooks = [], userObjectId = null) => {
   try {
     const storageRoot = getStorageRoot();
@@ -180,16 +227,65 @@ const calculateUserStorageBreakdown = async (userId, emailId, userBooks = [], us
       }
     }
 
-    // 3. Calculate Flipbook Resources (flipbookAssets)
+    // 3. Calculate Flipbook Resources (FlipbookAsset + InteractionThreedModel)
     let flipbookAssetsSize = 0;
     try {
       const FlipbookAsset = require('../../../../shared/models/FlipbookAsset');
+      const InteractionThreedModel = require('../../../../shared/models/InteractionThreedModel');
+      const bookVIds = Array.isArray(userBooks)
+        ? userBooks.map((b) => String(b.v_id || b.book_v_id || '')).filter(Boolean)
+        : [];
+
       const assetConds = [];
       if (userObjectId) assetConds.push({ userObjectID: userObjectId });
       if (userId) assetConds.push({ userID: String(userId) });
+      if (emailId) assetConds.push({ userEmail: String(emailId).toLowerCase() });
+      if (bookVIds.length > 0) {
+        assetConds.push({ flipbook_v_id: { $in: bookVIds } });
+        assetConds.push({ book_v_id: { $in: bookVIds } });
+      }
+
+      const counted3DModelsByBook = new Map();
       if (assetConds.length > 0) {
         const assets = await FlipbookAsset.find({ $or: assetConds }).lean();
-        flipbookAssetsSize = calculateFlipbookAssetsSize(assets);
+        const activeBookSet = new Set(bookVIds);
+        const filteredAssets = bookVIds.length > 0
+          ? assets.filter((doc) => {
+              const bId = String(doc.flipbook_v_id || doc.book_v_id || doc.v_id || '');
+              return !bId || activeBookSet.has(bId);
+            })
+          : assets;
+
+        flipbookAssetsSize = calculateFlipbookAssetsSize(filteredAssets);
+
+        for (const doc of filteredAssets) {
+          const bId = String(doc.flipbook_v_id || doc.book_v_id || doc.v_id || '');
+          if (!bId) continue;
+          if (doc.assetType === '3D_Model' || /\.glb$|\.gltf$/i.test(String(doc.fileName || doc.url || ''))) {
+            if (!counted3DModelsByBook.has(bId)) counted3DModelsByBook.set(bId, new Set());
+            if (doc.fileName) counted3DModelsByBook.get(bId).add(String(doc.fileName));
+            if (doc.url) counted3DModelsByBook.get(bId).add(String(doc.url));
+          }
+        }
+      }
+
+      if (bookVIds.length > 0) {
+        const interactionModels = await InteractionThreedModel.find({
+          flipbook_v_id: { $in: bookVIds }
+        })
+          .select('flipbook_v_id fileName url size')
+          .lean()
+          .catch(() => []);
+
+        for (const im of interactionModels) {
+          const bId = String(im.flipbook_v_id || '');
+          if (!bId) continue;
+          const seen3d = counted3DModelsByBook.get(bId);
+          if (seen3d && ((im.fileName && seen3d.has(String(im.fileName))) || (im.url && seen3d.has(String(im.url))))) {
+            continue;
+          }
+          flipbookAssetsSize += parseSizeToBytes(im.size || 0);
+        }
       }
     } catch (e) {
       console.warn('[Storage Helper] Warning querying flipbookAssets:', e.message);
@@ -212,10 +308,13 @@ const calculateUserStorageBreakdown = async (userId, emailId, userBooks = [], us
       console.warn('[Storage Helper] Warning querying userGallery:', e.message);
     }
 
-    // Separate reconciliation per storage pool
-    // When local gallery directories exist on disk, disk size is the exact physical truth (prevents stale/deleted DB records from inflating quota)
-    const usedBookStorage = Math.max(bookDiskSize, booksSize + flipbookAssetsSize);
-    const usedMediaStorage = hasGalleryDirOnDisk ? galleryDiskSize : Math.max(galleryDiskSize, gallerySize);
+    // Use active DB book + embedded asset sizes so orphaned/duplicate files on disk don't inflate quota
+    const dbBookTotal = booksSize + flipbookAssetsSize;
+    const usedBookStorage = dbBookTotal > 0 ? dbBookTotal : (Array.isArray(userBooks) && userBooks.length > 0 ? bookDiskSize : 0);
+    const threedModels = await getUserThreedModels(emailId);
+    const threedModelsSize = threedModels.reduce((acc, m) => acc + m.bytes, 0);
+    const usedMediaStorage =
+      (hasGalleryDirOnDisk ? galleryDiskSize : Math.max(galleryDiskSize, gallerySize)) + threedModelsSize;
 
     return { usedBookStorage, usedMediaStorage };
   } catch (err) {
@@ -470,6 +569,7 @@ module.exports = {
   calculateFlipbookAssetsSize,
   calculateUserStorage,
   calculateUserStorageBreakdown,
+  getUserThreedModels,
   deleteBookStorage,
   deleteFolderStorage,
   initFlipbookStorage,

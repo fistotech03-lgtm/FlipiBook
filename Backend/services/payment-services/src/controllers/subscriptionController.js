@@ -503,7 +503,8 @@ const getMyEntitlements = async (req, res) => {
             (Number(limits.maxFlipbooks) === -1 || activeFlipbooksCount < Number(limits.maxFlipbooks || 1))
         },
         limits,
-        features
+        features,
+        comparisonValues: planDoc?.comparisonValues || {}
       }
     });
   } catch (error) {

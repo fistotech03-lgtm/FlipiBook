@@ -10,6 +10,30 @@ import { resolveUploadsPath } from '../../../utils/assets/assetUtils';
 import { useAuth, usePageEditorState } from '../../../store/hooks';
 import { safeSerializeSvg } from '../utils/editorUtils';
 
+/**
+ * Read the LATEST data-interaction-value for a 3D item.
+ * The item may be a live DOM element or a plain object from the interactions list
+ * (which stores it as `value`), and it can be a stale snapshot. The live editor DOM
+ * (rendered from the saved page html) is checked first so hotspots saved on the
+ * previous modal close are always picked up.
+ */
+const readInteractionValue = (item) => {
+  if (!item) return null;
+  const id = item.id || (typeof item.getAttribute === 'function' ? item.getAttribute('id') : null);
+  if (id && typeof document !== 'undefined') {
+    const docs = [document.getElementById('main-flipbook-editor')?.contentDocument, document].filter(Boolean);
+    for (const d of docs) {
+      const v = d.getElementById?.(id)?.getAttribute?.('data-interaction-value');
+      if (v) return v;
+    }
+  }
+  if (typeof item.getAttribute === 'function') {
+    const v = item.getAttribute('data-interaction-value');
+    if (v) return v;
+  }
+  return item['data-interaction-value'] || item.value || null;
+};
+
 export const use3DPreviewManager = ({
   setPages,
   activePageIndex
@@ -71,43 +95,55 @@ export const use3DPreviewManager = ({
   const current3DVId = useMemo(() => {
     if (!current3DItem) return null;
     try {
-      const dataVal = current3DItem.getAttribute ? current3DItem.getAttribute('data-interaction-value') : current3DItem['data-interaction-value'];
+      const dataVal = readInteractionValue(current3DItem);
       if (dataVal && dataVal.startsWith('{')) {
         const parsed = JSON.parse(dataVal);
-        return parsed.v_id || null;
+        return parsed.v_id || parsed.modelId || parsed.sourceModelId || null;
       }
     } catch  { /* ignore */ }
     return null;
-  }, [current3DItem]);
+  }, [current3DItem, is3DModalOpen]);
 
-  // Load 3D model metadata and hotspots on open
+  // Load 3D model metadata and hotspots on open.
+  // Hotspots saved on the page element are shown immediately; the DB copy (if any)
+  // replaces them only when it actually contains hotspots, so an empty/missing DB
+  // record (e.g. preset models) never wipes locally saved hotspots.
   useEffect(() => {
-    if (is3DModalOpen && current3DItem) {
-      const dataVal = current3DItem.getAttribute ? current3DItem.getAttribute('data-interaction-value') : current3DItem['data-interaction-value'];
-      if (dataVal && dataVal.startsWith('{')) {
-        try {
-          const parsed = JSON.parse(dataVal);
-          if (parsed.v_id) {
-
-
-            const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-            const userIdentifier = user?.userID || user?.userId || user?.emailId || user?.email || 'guest';
-            axios.get(`${backendUrl}/api/assets/3d-models/${encodeURIComponent(userIdentifier)}`, { withCredentials: true })
-              .then(res => {
-                if (res.data?.success && Array.isArray(res.data.data)) {
-                  const targetModel = res.data.data.find(m => m.v_id === parsed.v_id);
-                  if (targetModel && Array.isArray(targetModel.hotspots)) {
-                    setCurrent3DHotspots(targetModel.hotspots);
-                  } else {
-                    setCurrent3DHotspots([]);
-                  }
-                }
-              })
-              .catch(err => console.error("Failed to fetch 3D model metadata:", err));
-          }
-        } catch  { /* ignore */ }
+    if (!is3DModalOpen || !current3DItem) return;
+    const dataVal = readInteractionValue(current3DItem);
+    if (!dataVal || !dataVal.startsWith('{')) return;
+    let cancelled = false;
+    try {
+      const parsed = JSON.parse(dataVal);
+      setCurrent3DHotspots(Array.isArray(parsed.hotspots) ? parsed.hotspots : []);
+      const modelId = parsed.v_id || parsed.modelId || parsed.sourceModelId || 'lookup';
+      const lookupUrl = parsed.data || parsed.url || '';
+      if (modelId !== 'lookup' || lookupUrl) {
+        const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+        axios.get(`${backendUrl}/api/3d-models/get-model/${encodeURIComponent(modelId)}`, {
+          params: {
+            preferInteraction: '1',
+            ...(lookupUrl && !String(lookupUrl).startsWith('blob:') && !String(lookupUrl).startsWith('data:') ? { url: lookupUrl } : {})
+          },
+          withCredentials: true
+        })
+          .then(res => {
+            if (cancelled) return;
+            const dbHotspots = res.data?.hotspots;
+            if (Array.isArray(dbHotspots) && dbHotspots.length > 0) {
+              setCurrent3DHotspots(dbHotspots);
+            }
+            if (!parsed.v_id && res.data?.v_id && current3DItem?.setAttribute) {
+              try {
+                const updatedParsed = { ...parsed, v_id: res.data.v_id };
+                current3DItem.setAttribute('data-interaction-value', JSON.stringify(updatedParsed));
+              } catch { /* ignore */ }
+            }
+          })
+          .catch(err => console.warn("Failed to fetch 3D model hotspots:", err?.message || err));
       }
-    }
+    } catch { /* ignore */ }
+    return () => { cancelled = true; };
   }, [current3DItem, is3DModalOpen]);
 
   // Sync 3D config back to SVG element attribute when modal closes
@@ -139,11 +175,17 @@ export const use3DPreviewManager = ({
             if (dataVal && dataVal.startsWith('{')) {
               try {
                 const parsed = JSON.parse(dataVal);
-                if (parsed.v_id) {
+                parsed.hotspots = Array.isArray(current3DHotspots) ? current3DHotspots : [];
+                if (bottomText) {
                   parsed.name = bottomText;
-                  el.setAttribute('data-interaction-value', JSON.stringify(parsed));
+                }
+                const nextDataVal = JSON.stringify(parsed);
+                el.setAttribute('data-interaction-value', nextDataVal);
+                if (current3DItem && typeof current3DItem.setAttribute === 'function') {
+                  current3DItem.setAttribute('data-interaction-value', nextDataVal);
+                }
 
-
+                if (parsed.v_id) {
                   const userEmail = user?.emailId || user?.email;
                   if (userEmail) {
                     const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
@@ -170,7 +212,7 @@ export const use3DPreviewManager = ({
   const preview3DDataUrl = useMemo(() => {
     if (!current3DItem) return null;
     try {
-      const val = current3DItem.getAttribute ? current3DItem.getAttribute('data-interaction-value') : current3DItem['data-interaction-value'];
+      const val = readInteractionValue(current3DItem);
       if (!val) return null;
 
       let finalVal = val;
@@ -184,7 +226,7 @@ export const use3DPreviewManager = ({
       return finalVal;
     } catch { /* ignore */ }
     return null;
-  }, [current3DItem]);
+  }, [current3DItem, is3DModalOpen]);
 
   useEffect(() => {
     setRedux3DModalOpen(is3DModalOpen);

@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { Icon } from '@iconify/react';
 import { useTicketDetails } from './hooks';
+import { ProfileAvatarImage } from '../ProfileMedia';
+import { hasAvatarImage } from '../../../utils/profile/profileMedia';
 import { formatDateTime, formatFileSize } from './utils';
 import { resolveUploadsPath } from '../../../utils/assets/assetUtils';
 import CustomScrollbar from '../../CustomScrollbar';
@@ -299,8 +301,8 @@ export default function TicketDetailsPage() {
                             <span className="font-semibold text-gray-800">{msg.authorName || requesterName}</span>
                             {/* User Avatar */}
                             <div className="w-[1.6vw] h-[1.6vw] rounded-full overflow-hidden bg-gray-200 border border-gray-100 flex-shrink-0">
-                              {currentUser?.picture ? (
-                                <img src={currentUser.picture} alt="Avatar" className="w-full h-full object-cover" />
+                              {hasAvatarImage(currentUser?.picture) ? (
+                                <ProfileAvatarImage picture={currentUser.picture} crop={currentUser.pictureCrop} alt="Avatar" />
                               ) : (
                                 <div className="w-full h-full flex items-center justify-center bg-[#201c58] text-white text-[0.62vw] font-bold uppercase">
                                   {(msg.authorName || requesterName || 'U').trim().slice(0, 2).toUpperCase()}
@@ -483,8 +485,8 @@ export default function TicketDetailsPage() {
               {/* User Participant */}
               <div className="flex items-center gap-[0.7vw]">
                 <div className="w-[2vw] h-[2vw] rounded-full bg-emerald-100 overflow-hidden flex items-center justify-center flex-shrink-0">
-                  {currentUser?.picture ? (
-                    <img src={currentUser.picture} alt="Avatar" className="w-full h-full object-cover" />
+                  {hasAvatarImage(currentUser?.picture) ? (
+                    <ProfileAvatarImage picture={currentUser.picture} crop={currentUser.pictureCrop} alt="Avatar" />
                   ) : (
                     <Icon icon="lucide:user" className="w-[1vw] h-[1vw] text-emerald-700" />
                   )}

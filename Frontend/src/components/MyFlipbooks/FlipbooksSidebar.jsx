@@ -22,6 +22,7 @@ export default function FlipbooksSidebar({
     setActiveFolder,
     setSelectedBooks = () => {},
     books = [],
+    favoriteBooks = [],
     folders = [],
     setFolders,
     onCreateFolder,
@@ -250,7 +251,8 @@ export default function FlipbooksSidebar({
     // Quick Access counts
     const allCount = books.filter(b => !b.trash && b.folder !== 'Trash' && b.folder !== 'Recent Book' && b.folder !== 'Recent' && !b.isOtherUserBook).length;
     const recentCount = books.filter(b => !b.trash && (b.folder === 'Recent Book' || b.folder === 'Recent')).length;
-    const favoritesCount = books.filter(b => !b.trash && b.folder !== 'Trash' && b.folder !== 'Recent Book' && b.folder !== 'Recent' && Boolean(b.isFavorite || b.favorite || b.isFav)).length;
+    const favoritesSource = (favoriteBooks && favoriteBooks.length > 0) ? favoriteBooks : books;
+    const favoritesCount = favoritesSource.filter(b => !b.trash && b.folder !== 'Trash' && b.folder !== 'Recent Book' && b.folder !== 'Recent' && Boolean(b.isFavorite || b.favorite || b.isFav)).length;
     const trashCount = books.filter(b => Boolean(b.trash || b.folder === 'Trash') && b.folder !== 'Recent Book' && b.folder !== 'Recent').length;
 
     // Helper to safely parse sizes to bytes (supports numbers or formatted strings like "36.8 MB", "500 KB")

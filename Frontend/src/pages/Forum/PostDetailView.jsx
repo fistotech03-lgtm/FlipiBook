@@ -6,6 +6,8 @@ import {
   Send 
 } from 'lucide-react';
 import { formatForumDate } from './utils';
+import { ProfileAvatarImage } from '../../components/Settings/ProfileMedia';
+import { resolveAuthorAvatar } from '../../utils/profile/profileMedia';
 import { useToast } from '../../components/CustomToast';
 import CustomScrollbar from '../../components/CustomScrollbar';
 import forumAdminLogo from '../../assets/forum/forum_admin_logo.webp';
@@ -253,7 +255,9 @@ export default function PostDetailView({
               ? (msg.author?.name || 'Flipibook Admin')
               : (msg.author?.name || currentUser?.name || 'You');
             const senderInitials = msg.author?.initials || (senderDisplayName ? senderDisplayName.trim().slice(0, 2).toUpperCase() : 'U');
-            const senderPicture = isMsgAdmin ? null : (msg.author?.picture || (isMine ? currentUser?.picture : null));
+            const { picture: senderPicture, pictureCrop: senderPictureCrop } = isMsgAdmin
+              ? { picture: null, pictureCrop: null }
+              : resolveAuthorAvatar(msg.author, currentUser, isMine);
 
             return (
               <React.Fragment key={msg.id || mIdx}>
@@ -273,7 +277,7 @@ export default function PostDetailView({
                           {isMsgAdmin ? (
                             <img src="/Login/relicon.svg" alt={senderDisplayName} className="w-full h-full object-cover" />
                           ) : senderPicture ? (
-                            <img src={senderPicture} alt={senderDisplayName} className="w-full h-full object-cover" />
+                            <ProfileAvatarImage picture={senderPicture} crop={senderPictureCrop} alt={senderDisplayName} />
                           ) : (
                             <div
                               className="w-full h-full flex items-center justify-center text-white text-[0.62vw] font-bold uppercase"
@@ -309,7 +313,9 @@ export default function PostDetailView({
                             className="w-[1.6vw] h-[1.6vw] rounded-full object-cover flex-shrink-0 shadow-xs"
                           />
                         ) : senderPicture ? (
-                          <img src={senderPicture} alt={senderDisplayName} className="w-[1.6vw] h-[1.6vw] rounded-full object-cover border border-gray-100 flex-shrink-0" />
+                          <div className="w-[1.6vw] h-[1.6vw] rounded-full overflow-hidden border border-gray-100 flex-shrink-0">
+                            <ProfileAvatarImage picture={senderPicture} crop={senderPictureCrop} alt={senderDisplayName} />
+                          </div>
                         ) : (
                           <div
                             className="w-[1.6vw] h-[1.6vw] rounded-full text-white flex items-center justify-center text-[0.62vw] font-bold uppercase flex-shrink-0"

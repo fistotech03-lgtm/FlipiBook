@@ -23,6 +23,7 @@ import {
 import { Icon } from "@iconify/react";
 
 import { useAuth, useActiveBook, useUIModals } from "../../store/hooks";
+import { ProfileAvatarImage } from "../../../components/profile/ProfileMedia";
 import { useConfirm } from "../../context/ConfirmationContext";
 
 const EditorNavbar = ({
@@ -95,6 +96,7 @@ const EditorNavbar = ({
   const userProfile = {
     name: user?.name || "User",
     picture: user?.picture || null,
+    pictureCrop: user?.pictureCrop || null,
     avatarBgColor: "#f97316",
   };
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -729,12 +731,7 @@ const EditorNavbar = ({
                       <div className="w-[1.1vw] h-[1.1vw] rounded-full bg-gray-300/80" />
                     </div>
                   ) : userProfile.picture ? (
-                    <img
-                      src={userProfile.picture}
-                      alt="Profile"
-                      className="w-full h-full object-cover transition-opacity duration-300"
-                      referrerPolicy="no-referrer"
-                    />
+                    <ProfileAvatarImage picture={userProfile.picture} crop={userProfile.pictureCrop} alt="Profile" />
                   ) : (
                     <span className="text-white font-semibold text-[1vw] transition-all duration-300">
                       {userProfile.name

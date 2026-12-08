@@ -135,6 +135,9 @@ const saveProfile = async (req, res) => {
     const updateFields = { ...req.body };
     delete updateFields._id;
     updateFields.emailId = emailId;
+    // Avatar crop framing is managed only by POST /api/profile/avatar, so a stale
+    // form save can never overwrite a newer crop
+    delete updateFields.pictureCrop;
 
     // 1. Convert and save banner to user storage folder if base64
     if (req.body.bannerBg !== undefined) {
@@ -235,6 +238,24 @@ const saveProfile = async (req, res) => {
   }
 };
 
+// Parse & sanitize a non-destructive crop { zoom, rotation, x, y } (JSON string or object)
+const parseCrop = (raw) => {
+  if (raw === undefined) return undefined;
+  if (raw === null || raw === '' || raw === 'null') return null;
+  let c = raw;
+  if (typeof c === 'string') {
+    try { c = JSON.parse(c); } catch (e) { return null; }
+  }
+  if (!c || typeof c !== 'object') return null;
+  const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+  return {
+    zoom: Math.min(10, Math.max(0.1, num(c.zoom, 1))),
+    rotation: ((Math.round(num(c.rotation, 0)) % 360) + 360) % 360,
+    x: Math.max(-5, Math.min(5, num(c.x, 0))),
+    y: Math.max(-5, Math.min(5, num(c.y, 0)))
+  };
+};
+
 /**
  * POST /api/profile/avatar
  * Upload or update user profile avatar
@@ -285,6 +306,16 @@ const updateAvatar = async (req, res) => {
       finalPictureUrl = req.body.picture;
     }
 
+    // Crop framing: explicit value wins; a new/changed picture without a crop resets it
+    const incomingCrop = parseCrop(req.body.pictureCrop);
+    const pictureChanged = finalPictureUrl !== existingProfile.picture;
+    if (incomingCrop !== undefined) {
+      existingProfile.pictureCrop = incomingCrop;
+    } else if (pictureChanged) {
+      existingProfile.pictureCrop = null;
+    }
+    existingProfile.markModified('pictureCrop');
+
     existingProfile.picture = finalPictureUrl;
     if (targetColor !== undefined) {
       existingProfile.avatarBgColor = targetColor;
@@ -296,7 +327,7 @@ const updateAvatar = async (req, res) => {
     try {
       await User.updateOne(
         { emailId },
-        { $set: { picture: finalPictureUrl, avatarBgColor: targetColor } }
+        { $set: { picture: finalPictureUrl, pictureCrop: existingProfile.pictureCrop ?? null, avatarBgColor: targetColor } }
       );
     } catch (e) {}
 
@@ -304,6 +335,7 @@ const updateAvatar = async (req, res) => {
       success: true,
       message: 'Avatar updated successfully',
       picture: existingProfile.picture,
+      pictureCrop: existingProfile.pictureCrop ?? null,
       avatarBgColor: existingProfile.avatarBgColor,
       profile: existingProfile
     });
@@ -346,6 +378,8 @@ const updateBanner = async (req, res) => {
         type: 'media',
         value: `url(${savedUrl})`
       };
+      const bannerCrop = parseCrop(req.body.crop);
+      if (bannerCrop) finalBannerBg.crop = bannerCrop;
     }
     // Case 2: bannerBg in body
     else if (req.body.bannerBg !== undefined) {
@@ -370,7 +404,11 @@ const updateBanner = async (req, res) => {
       }
     }
 
+    if (finalBannerBg && typeof finalBannerBg === 'object' && finalBannerBg.crop !== undefined) {
+      finalBannerBg.crop = parseCrop(finalBannerBg.crop);
+    }
     existingProfile.bannerBg = finalBannerBg;
+    existingProfile.markModified('bannerBg');
     existingProfile.updatedAt = new Date();
     await existingProfile.save();
 

@@ -7,6 +7,9 @@ import RenderModel from "./ModelLoaders";
 import { GlobalLoader } from "./GlobalLoader";
 import { builtInHdris, getRegisteredHdris } from "../../../data/hdriData";
 import { ElementSlider } from "../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls";
+import { useEntitlements } from "../../../store/hooks";
+import { get3dPlanAccess } from "../../../utils/threedEntitlements";
+import PlanLockBanner from "./PlanLockBanner";
 const ModelThumbnail = React.memo(({ 
     materialName, 
     models, 
@@ -177,6 +180,8 @@ export default function Export3DModal({
   const [showLeftTopShadow, setShowLeftTopShadow] = useState(false);
   const [showLeftBottomShadow, setShowLeftBottomShadow] = useState(false);
   const [isInitializing, setIsInitializing] = useState(false);
+  const entitlements = useEntitlements();
+  const plan3d = useMemo(() => get3dPlanAccess(entitlements), [entitlements]);
 
   // ─── Realistic Size Calculation Logic ───────────────────────────────────────
   //
@@ -775,6 +780,14 @@ export default function Export3DModal({
 
             {/* Right: Buttons */}
             <div className="flex items-center gap-[0.8vw]">
+                {!plan3d.canExportModel && (
+                  <PlanLockBanner
+                    compact
+                    featureName="3D Model Export"
+                    requiredPlan="Diamond"
+                    currentPlan={plan3d.planName}
+                  />
+                )}
                 <button 
                     onClick={onClose} 
                     className="flex items-center cursor-pointer gap-[0.4vw] px-[1.1vw] py-[0.5vw] bg-white border border-gray-300 hover:border-gray-400 text-gray-700 font-medium text-[0.78vw] rounded-[0.4vw] hover:bg-gray-50 transition-colors shadow-xs"
@@ -783,8 +796,9 @@ export default function Export3DModal({
                     Cancel
                 </button>
                 <button 
-                    onClick={handleExportClick} 
-                    className="flex items-center cursor-pointer gap-[0.4vw] px-[1.2vw] py-[0.5vw] bg-[#EC5137] hover:bg-[#d9482f] text-white font-medium text-[0.78vw] rounded-[0.4vw] transition-colors shadow-xs active:scale-95"
+                    onClick={handleExportClick}
+                    disabled={!plan3d.canExportModel}
+                    className="flex items-center cursor-pointer gap-[0.4vw] px-[1.2vw] py-[0.5vw] bg-[#EC5137] hover:bg-[#d9482f] text-white font-medium text-[0.78vw] rounded-[0.4vw] transition-colors shadow-xs active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                     <Download size="0.95vw" />
                     Export as {exportFormat}

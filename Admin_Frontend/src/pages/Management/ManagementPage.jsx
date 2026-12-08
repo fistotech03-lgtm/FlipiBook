@@ -20,7 +20,7 @@ export default function ManagementPage() {
       badgeColor: 'bg-blue-50 text-blue-700 border-blue-200',
     },
     {
-      title: 'User Management',
+      title: 'User Accounts',
       description: 'Internal administration users, staff accounts, and credentials.',
       path: '/management/users',
       icon: (

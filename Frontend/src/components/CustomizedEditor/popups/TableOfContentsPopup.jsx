@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback, useContext } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useContext } from 'react';
 import { Icon } from '@iconify/react';
 import { motion } from 'framer-motion';
 import { useTableOfContents } from './useTableOfContents';
@@ -128,6 +128,56 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
     const getLayoutColorRgba = (id, defaultRgb, defaultOpacity) =>
         `rgba(var(--${id}-rgb, ${defaultRgb}), var(--${id}-opacity, ${defaultOpacity}))`;
 
+    const getLayout7Rgba = (id, defaultRgb, minAlpha = 0, alphaMultiplier = 1, hexOverride = null) => {
+        const parseHex = (h) => {
+            const clean = h.replace('#', '');
+            const r = parseInt(clean.length === 3 ? clean[0] + clean[0] : clean.substring(0, 2), 16);
+            const g = parseInt(clean.length === 3 ? clean[1] + clean[1] : clean.substring(2, 4), 16);
+            const b = parseInt(clean.length === 3 ? clean[2] + clean[2] : clean.substring(4, 6), 16);
+            return (!isNaN(r) && !isNaN(g) && !isNaN(b)) ? `${r}, ${g}, ${b}` : null;
+        };
+        const matched = layoutColorsArray && layoutColorsArray.length > 0
+            ? layoutColorsArray.find(x => x && x.id === id)
+            : null;
+        const opacityRatio = matched && matched.opacity !== undefined ? (matched.opacity / 100) : null;
+
+        if (hexOverride && hexOverride.startsWith('#')) {
+            const rgb = parseHex(hexOverride);
+            if (rgb) {
+                if (opacityRatio !== null) {
+                    const finalA = (minAlpha + opacityRatio * (1 - minAlpha)) * alphaMultiplier;
+                    return `rgba(${rgb}, ${finalA})`;
+                }
+                const cssAlpha = minAlpha > 0
+                    ? `calc((${minAlpha} + var(--${id}-opacity, 1) * ${1 - minAlpha}) * ${alphaMultiplier})`
+                    : (alphaMultiplier !== 1 ? `calc(var(--${id}-opacity, 1) * ${alphaMultiplier})` : `var(--${id}-opacity, 1)`);
+                return `rgba(${rgb}, ${cssAlpha})`;
+            }
+        }
+
+        if (matched && matched.hex && matched.hex.startsWith('#')) {
+            const rgb = parseHex(matched.hex);
+            if (rgb) {
+                const op = opacityRatio !== null ? opacityRatio : 1;
+                const finalA = (minAlpha + op * (1 - minAlpha)) * alphaMultiplier;
+                return `rgba(${rgb}, ${finalA})`;
+            }
+        }
+
+        const cssAlpha = minAlpha > 0
+            ? `calc((${minAlpha} + var(--${id}-opacity, 1) * ${1 - minAlpha}) * ${alphaMultiplier})`
+            : (alphaMultiplier !== 1 ? `calc(var(--${id}-opacity, 1) * ${alphaMultiplier})` : `var(--${id}-opacity, 1)`);
+        return `rgba(var(--${id}-rgb, ${defaultRgb}), ${cssAlpha})`;
+    };
+
+    const getLayout7BodyColor = (alphaMultiplier = 1) => {
+        if (isLightColor(tocBgHex)) {
+            const safeHex = isLightColor(tocTextHex) ? '#333333' : tocTextHex;
+            return getLayout7Rgba('toc-text', '51, 51, 51', 0, alphaMultiplier, safeHex);
+        }
+        return getLayout7Rgba('toc-bg', '85, 85, 85', 0.2, alphaMultiplier, tocBgHex);
+    };
+
     const formatPageNum = (pageVal) => {
         const num = parseInt(String(pageVal ?? '').replace(/\D/g, ''), 10);
         if (isNaN(num)) return '';
@@ -160,8 +210,15 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
 
     const scrollContainerRef = useRef(null);
     const layout8CardRef = useRef(null);
+    const mobileLayout8OverlayRef = useRef(null);
     const [layout8VbHeight, setLayout8VbHeight] = useState(240);
     const [tocLeft, setTocLeft] = useState(null);
+    const [mobileLayout8TocPos, setMobileLayout8TocPos] = useState({
+        top: 104,
+        left: 15,
+        width: 140,
+        domeOffsetLeft: 0
+    });
 
     useEffect(() => {
         if (!isLayout8 || !layout8CardRef.current) return;
@@ -205,6 +262,46 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
         return () => cancelAnimationFrame(animationFrameId);
     }, [isLayout8]);
 
+    useLayoutEffect(() => {
+        if (!(isLayout8 && isMobile && !isLandscape)) return;
+
+        const syncMobileLayout8Toc = () => {
+            const rootEl = mobileLayout8OverlayRef.current?.parentElement || document.getElementById('mobile-layout8-root');
+            const btnEl = document.getElementById('mobile-layout8-toc-btn');
+            if (!rootEl || !btnEl) return;
+
+            const rootRect = rootEl.getBoundingClientRect();
+            const btnRect = btnEl.getBoundingClientRect();
+            const scaleX = rootEl.offsetWidth ? rootRect.width / rootEl.offsetWidth : 1;
+            const scaleY = rootEl.offsetHeight ? rootRect.height / rootEl.offsetHeight : 1;
+            const rootWidth = rootEl.offsetWidth || rootRect.width || 330;
+
+            const btnTop = (btnRect.top - rootRect.top) / scaleY;
+            const btnCenterX = (btnRect.left - rootRect.left + btnRect.width / 2) / scaleX;
+            const cardWidth = Math.round(Math.min(180, Math.max(140, rootWidth * 0.42)));
+            const domeCenterOffsetX = 46 * (18 / 44);
+            const left = Math.max(8, Math.min(btnCenterX - domeCenterOffsetX, rootWidth - cardWidth - 8));
+            const domeOffsetLeft = Math.max(0, Math.min(btnCenterX - left - domeCenterOffsetX, cardWidth - 46));
+
+            setMobileLayout8TocPos({
+                top: Math.max(4, Math.round(btnTop - 4)),
+                left,
+                width: cardWidth,
+                domeOffsetLeft,
+            });
+        };
+
+        syncMobileLayout8Toc();
+        const rootEl = mobileLayout8OverlayRef.current?.parentElement || document.getElementById('mobile-layout8-root');
+        const ro = rootEl && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncMobileLayout8Toc) : null;
+        if (ro && rootEl) ro.observe(rootEl);
+        window.addEventListener('resize', syncMobileLayout8Toc);
+        return () => {
+            if (ro) ro.disconnect();
+            window.removeEventListener('resize', syncMobileLayout8Toc);
+        };
+    }, [isLayout8, isMobile, isLandscape, filteredContent.length]);
+
     const [expandedSections, setExpandedSections] = useState({});
 
     // Auto-expand matching sections when searching
@@ -234,15 +331,19 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
 
             return (
                 <>
-                    <div className="fixed inset-0 z-[2000] pointer-events-auto bg-transparent" onClick={onClose} />
+                    <div ref={mobileLayout8OverlayRef} className="absolute inset-0 z-[2000] pointer-events-auto bg-transparent" onClick={onClose} />
                     <div
-                        className="absolute top-[98px] left-[15px] z-[2100] pointer-events-auto origin-top-left flex flex-col"
-                        style={{ width: '140px' }}
+                        className="absolute z-[2100] pointer-events-auto origin-top-left flex flex-col"
+                        style={{
+                            top: `${mobileLayout8TocPos.top}px`,
+                            left: `${mobileLayout8TocPos.left}px`,
+                            width: `${mobileLayout8TocPos.width}px`
+                        }}
                         onClick={(e) => e.stopPropagation()}
                     >
                         {/* Top Rounded Dome Connector matching user image (media_1795978089091_7e156edc.png) */}
-                        <div className="w-[44px] h-[36px] relative shrink-0">
-                            <svg width="44" height="36" viewBox="0 0 44 36" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full block">
+                        <div className="w-[46px] h-[36px] relative shrink-0" style={{ marginLeft: `${mobileLayout8TocPos.domeOffsetLeft}px` }}>
+                            <svg width="46" height="36" viewBox="0 0 44 36" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full block">
                                 <path
                                     d="M0 36V18C0 8.05888 8.05888 0 18 0C27.9411 0 36 8.05888 36 18C36 26.2405 38.8358 32.5358 44 36H0Z"
                                     fill={popupBgColor}
@@ -376,85 +477,85 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                         {/* Content Layer */}
                         <div className="relative z-10 flex flex-col pt-[5.2vw] px-[1vw] pb-[1.2vw]">
                             <div className="flex flex-col">
-                            {/* Search Bar - Compact */}
-                            {addSearch && (
-                                <div className="relative mb-[1vw] pr-[0.5vw]">
-                                    <input
-                                        type="text"
-                                        placeholder="Search..."
-                                        value={searchQuery}
-                                        onChange={(e) => setSearchQuery(e.target.value)}
-                                        className="w-full rounded-full border border-white/10 pl-[1.2vw] pr-[2.5vw] py-[0.6vw] text-[0.85vw] placeholder:text-current placeholder:opacity-40 outline-none backdrop-blur-md italic font-medium shadow-inner transition-colors"
-                                        style={{ backgroundColor: 'rgba(255, 255, 255, 0.15)', color: getLayoutColor('toc-text', '#FFFFFF'), opacity: getLayoutOpacity('toc-text', '1') }}
-                                    />
-                                    <Icon
-                                        icon="lucide:search"
-                                        className="absolute right-[1.5vw] top-1/2 -translate-y-1/2 w-[0.9vw] h-[0.9vw] transition-colors"
-                                        style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: `calc(${getLayoutOpacity('toc-text', '1')} * 0.5)` }}
-                                    />
-                                </div>
-                            )}
-
-                            {/* TOC List */}
-                            <div
-                                className="flex flex-col gap-[0.6vw] max-h-[11vw] overflow-y-auto custom-scrollbar pr-[0.4vw]"
-                                style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(255,255,255,0.3) transparent' }}
-                            >
-                                {filteredContent.map((heading, hIdx) => {
-                                    const sectionId = heading.id || heading.title;
-                                    const isExpanded = expandedSections[sectionId] || false;
-                                    const hasSubItems = heading.subheadings && heading.subheadings.length > 0;
-
-                                    return (
-                                        <div key={sectionId} className="flex flex-col gap-[0.35vw]">
-                                            {/* Main Heading Pill */}
-                                            <div
-                                                onClick={() => {
-                                                    if (onNavigate) { speakText(heading.title); onNavigate(heading.page - 1); }
-                                                }}
-                                                className="flex items-center justify-between px-[1vw] py-[0.5vw] bg-white rounded-full cursor-pointer group shadow-sm transition-transform active:scale-95"
-                                            >
-                                                <div className="flex items-center gap-[0.5vw] truncate">
-                                                    <span className="text-[0.88vw] font-medium tracking-tight truncate transition-colors" style={{ color: getLayoutColor('toc-bg', '#555555') }}>
-                                                        {heading.title}
-                                                    </span>
-                                                </div>
-                                                <span className="text-[0.85vw] font-medium tabular-nums transition-colors whitespace-nowrap shrink-0" style={{ color: getLayoutColor('toc-bg', '#555555') }}>
-                                                    {formatPageNum(heading.page)}
-                                                </span>
-                                            </div>
-
-                                            {/* Subheadings */}
-                                            {hasSubItems && (
-                                                <div className="flex flex-col gap-[0.35vw] animate-in slide-in-from-top-2 duration-300">
-                                                    {heading.subheadings.map((sub, sIdx) => (
-                                                        <div
-                                                            key={sub.id || sIdx}
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                if (onNavigate) { speakText(sub.title); onNavigate(sub.page - 1); }
-                                                            }}
-                                                            className="flex items-center justify-between px-[1vw] py-[0.4vw] ml-auto w-[85%] bg-white rounded-full cursor-pointer group shadow-sm transition-transform active:scale-95"
-                                                        >
-                                                            <span className="text-[0.78vw] font-medium tracking-tight truncate transition-colors" style={{ color: getLayoutColor('toc-bg', '#555555') }}>
-                                                                {sub.title}
-                                                            </span>
-                                                            <span className="text-[0.75vw] font-medium tabular-nums transition-colors whitespace-nowrap shrink-0" style={{ color: getLayoutColor('toc-bg', '#555555') }}>
-                                                                {formatPageNum(sub.page)}
-                                                            </span>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            )}
-                                        </div>
-                                    );
-                                })}
-                                {filteredContent.length === 0 && (
-                                    <div className="text-[0.85vw] text-center py-[2vw] font-medium" style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: 0.5 }}>
-                                        No Table Of Content Found
+                                {/* Search Bar - Compact */}
+                                {addSearch && (
+                                    <div className="relative mb-[1vw] pr-[0.5vw]">
+                                        <input
+                                            type="text"
+                                            placeholder="Search..."
+                                            value={searchQuery}
+                                            onChange={(e) => setSearchQuery(e.target.value)}
+                                            className="w-full rounded-full border border-white/10 pl-[1.2vw] pr-[2.5vw] py-[0.6vw] text-[0.85vw] placeholder:text-current placeholder:opacity-40 outline-none backdrop-blur-md italic font-medium shadow-inner transition-colors"
+                                            style={{ backgroundColor: 'rgba(255, 255, 255, 0.15)', color: getLayoutColor('toc-text', '#FFFFFF'), opacity: getLayoutOpacity('toc-text', '1') }}
+                                        />
+                                        <Icon
+                                            icon="lucide:search"
+                                            className="absolute right-[1.5vw] top-1/2 -translate-y-1/2 w-[0.9vw] h-[0.9vw] transition-colors"
+                                            style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: `calc(${getLayoutOpacity('toc-text', '1')} * 0.5)` }}
+                                        />
                                     </div>
                                 )}
-                            </div>
+
+                                {/* TOC List */}
+                                <div
+                                    className="flex flex-col gap-[0.6vw] max-h-[11vw] overflow-y-auto custom-scrollbar pr-[0.4vw]"
+                                    style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(255,255,255,0.3) transparent' }}
+                                >
+                                    {filteredContent.map((heading, hIdx) => {
+                                        const sectionId = heading.id || heading.title;
+                                        const isExpanded = expandedSections[sectionId] || false;
+                                        const hasSubItems = heading.subheadings && heading.subheadings.length > 0;
+
+                                        return (
+                                            <div key={sectionId} className="flex flex-col gap-[0.35vw]">
+                                                {/* Main Heading Pill */}
+                                                <div
+                                                    onClick={() => {
+                                                        if (onNavigate) { speakText(heading.title); onNavigate(heading.page - 1); }
+                                                    }}
+                                                    className="flex items-center justify-between px-[1vw] py-[0.5vw] bg-white rounded-full cursor-pointer group shadow-sm transition-transform active:scale-95"
+                                                >
+                                                    <div className="flex items-center gap-[0.5vw] truncate">
+                                                        <span className="text-[0.88vw] font-medium tracking-tight truncate transition-colors" style={{ color: getLayoutColor('toc-bg', '#555555') }}>
+                                                            {heading.title}
+                                                        </span>
+                                                    </div>
+                                                    <span className="text-[0.85vw] font-medium tabular-nums transition-colors whitespace-nowrap shrink-0" style={{ color: getLayoutColor('toc-bg', '#555555') }}>
+                                                        {formatPageNum(heading.page)}
+                                                    </span>
+                                                </div>
+
+                                                {/* Subheadings */}
+                                                {hasSubItems && (
+                                                    <div className="flex flex-col gap-[0.35vw] animate-in slide-in-from-top-2 duration-300">
+                                                        {heading.subheadings.map((sub, sIdx) => (
+                                                            <div
+                                                                key={sub.id || sIdx}
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    if (onNavigate) { speakText(sub.title); onNavigate(sub.page - 1); }
+                                                                }}
+                                                                className="flex items-center justify-between px-[1vw] py-[0.4vw] ml-auto w-[85%] bg-white rounded-full cursor-pointer group shadow-sm transition-transform active:scale-95"
+                                                            >
+                                                                <span className="text-[0.78vw] font-medium tracking-tight truncate transition-colors" style={{ color: getLayoutColor('toc-bg', '#555555') }}>
+                                                                    {sub.title}
+                                                                </span>
+                                                                <span className="text-[0.75vw] font-medium tabular-nums transition-colors whitespace-nowrap shrink-0" style={{ color: getLayoutColor('toc-bg', '#555555') }}>
+                                                                    {formatPageNum(sub.page)}
+                                                                </span>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                    {filteredContent.length === 0 && (
+                                        <div className="text-[0.85vw] text-center py-[2vw] font-medium" style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: 0.5 }}>
+                                            No Table Of Content Found
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -584,16 +685,16 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
         return (
             <>
                 <div className="absolute inset-0 z-[1000] pointer-events-auto" onClick={onClose} />
-                <div className="absolute bottom-[180px] left-[16px] z-[1001] pointer-events-auto w-[220px]">
+                <div className="absolute bottom-[148px] left-[16px] z-[1001] pointer-events-auto w-[220px]">
                     <div className="bg-white rounded-xl shadow-2xl overflow-hidden flex flex-col border border-gray-100 animate-in fade-in zoom-in-95 duration-200 origin-bottom-left">
                         {/* Header */}
                         <div
                             className="w-full px-3 py-2 flex items-center justify-between"
-                            style={{ backgroundColor: getLayoutColor('toc-bg', '#555555') }}
+                            style={{ backgroundColor: getLayout7Rgba('toc-bg', '85, 85, 85', 0.2, 1) }}
                         >
-                            <h2 className="text-[12px] font-bold tracking-wide" style={{ color: getLayoutColor('toc-text', '#FFFFFF') }}>Table of Contents</h2>
-                            <button onClick={onClose} className="hover:opacity-70 transition-opacity">
-                                <Icon icon="lucide:x" className="w-4 h-4 text-white" />
+                            <h2 className="text-[12px] font-bold tracking-wide" style={{ color: getLayout7Rgba('toc-text', '255, 255, 255', 0, 1) }}>Table of Contents</h2>
+                            <button onClick={onClose} className="hover:opacity-70 transition-opacity" style={{ color: getLayout7Rgba('toc-text', '255, 255, 255', 0, 1) }}>
+                                <Icon icon="lucide:x" className="w-4 h-4" />
                             </button>
                         </div>
                         {/* Body */}
@@ -603,18 +704,18 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                     <Icon
                                         icon="lucide:search"
                                         className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5"
-                                        style={{ color: bodyTextColor, opacity: 0.6 }}
+                                        style={{ color: getLayout7BodyColor(0.6) }}
                                     />
                                     <input
                                         type="text"
                                         placeholder="Search..."
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
-                                        className="w-full rounded-lg pl-8 pr-2.5 py-1.5 text-[11px] outline-none transition-colors border focus:border-opacity-50 shadow-sm"
+                                        className="w-full rounded-lg pl-8 pr-2.5 py-1.5 text-[11px] outline-none transition-colors border focus:border-opacity-50 shadow-sm placeholder:text-current placeholder:opacity-50"
                                         style={{
                                             backgroundColor: 'white',
-                                            color: bodyTextColor,
-                                            borderColor: `${bodyTextColor}40`
+                                            color: getLayout7BodyColor(1),
+                                            borderColor: getLayout7BodyColor(0.25)
                                         }}
                                     />
                                 </div>
@@ -625,7 +726,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                 className="flex flex-col gap-0.5 overflow-y-auto max-h-[220px] pr-1"
                             >
                                 {filteredContent.length === 0 ? (
-                                    <div className="text-center py-6 text-[11px] italic" style={{ color: bodyTextColor, opacity: 0.6 }}>
+                                    <div className="text-center py-6 text-[11px] italic" style={{ color: getLayout7BodyColor(0.6) }}>
                                         No items found
                                     </div>
                                 ) : (
@@ -637,19 +738,19 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                         >
                                             <div className="flex items-center gap-2 truncate flex-1 min-w-0">
                                                 <span className="text-[11px] font-bold truncate"
-                                                    style={{ color: bodyTextColor }}
+                                                    style={{ color: getLayout7BodyColor(1) }}
                                                 >
                                                     {addSerialNumberHeading ? `${hIdx + 1}. ` : ''}{heading.title}
                                                 </span>
                                             </div>
                                             <div className="flex items-center gap-1 ml-2">
-                                                <span className="text-[9px] font-extrabold opacity-40" style={{ color: bodyTextColor }}>
+                                                <span className="text-[9px] font-extrabold" style={{ color: getLayout7BodyColor(0.4) }}>
                                                     {String(heading.page).padStart(2, '0')}
                                                 </span>
                                                 <Icon
                                                     icon="lucide:chevron-right"
                                                     className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity"
-                                                    style={{ color: bodyTextColor }}
+                                                    style={{ color: getLayout7BodyColor(1) }}
                                                 />
                                             </div>
                                         </div>
@@ -667,7 +768,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
         return (
             <>
                 <div className="fixed inset-0 z-[190] pointer-events-auto bg-transparent" onClick={onClose} />
-                <div className={`fixed bottom-[10.5vh] ${isSidebarOpen ? 'left-[54vw]' : 'left-[44vw]'} -translate-x-1/2 z-[200] pointer-events-auto`}>
+                <div className={`fixed bottom-[8vh] ${isSidebarOpen ? 'left-[54vw]' : 'left-[44vw]'} -translate-x-1/2 z-[200] pointer-events-auto`}>
                     <div
                         className="bg-white rounded-[0.4vw] shadow-[0_0.5vw_2vw_rgba(0,0,0,0.15)] w-[13vw] overflow-hidden border border-gray-100 flex flex-col"
                         onClick={(e) => e.stopPropagation()}
@@ -675,9 +776,9 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                         {/* Header */}
                         <div
                             className="w-full px-[0.8vw] py-[0.5vw] flex items-center justify-between"
-                            style={{ backgroundColor: getLayoutColor('toc-bg', '#555555') }}
+                            style={{ backgroundColor: getLayout7Rgba('toc-bg', '85, 85, 85', 0.2, 1) }}
                         >
-                            <h2 className="text-[0.75vw] font-bold tracking-wide" style={{ color: getLayoutColor('toc-text', '#FFFFFF') }}>Table of Contents</h2>
+                            <h2 className="text-[0.75vw] font-bold tracking-wide" style={{ color: getLayout7Rgba('toc-text', '255, 255, 255', 0, 1) }}>Table of Contents</h2>
                         </div>
 
                         {/* Body */}
@@ -687,18 +788,18 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                     <Icon
                                         icon="lucide:search"
                                         className="absolute left-[0.6vw] top-1/2 -translate-y-1/2 w-[0.7vw] h-[0.7vw]"
-                                        style={{ color: bodyTextColor, opacity: 0.6 }}
+                                        style={{ color: getLayout7BodyColor(0.6) }}
                                     />
                                     <input
                                         type="text"
                                         placeholder="Search..."
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
-                                        className="w-full rounded-[0.3vw] pl-[1.8vw] pr-[0.6vw] py-[0.3vw] text-[0.7vw] outline-none transition-colors border focus:border-opacity-50 shadow-sm"
+                                        className="w-full rounded-[0.3vw] pl-[1.8vw] pr-[0.6vw] py-[0.3vw] text-[0.7vw] outline-none transition-colors border focus:border-opacity-50 shadow-sm placeholder:text-current placeholder:opacity-50"
                                         style={{
                                             backgroundColor: 'white',
-                                            color: bodyTextColor,
-                                            borderColor: `${bodyTextColor}40`
+                                            color: getLayout7BodyColor(1),
+                                            borderColor: getLayout7BodyColor(0.25)
                                         }}
                                     />
                                 </div>
@@ -716,14 +817,14 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                         >
                                             <div className="flex items-center gap-[0.4vw] truncate flex-1 min-w-0">
                                                 <span className="text-[0.75vw] font-bold truncate"
-                                                    style={{ color: bodyTextColor }}
+                                                    style={{ color: getLayout7BodyColor(1) }}
                                                 >
                                                     {addSerialNumberHeading ? `${hIdx + 1}. ` : ''}{heading.title}
                                                 </span>
                                             </div>
                                             {addPageNumber && (
                                                 <span className="text-[0.68vw] font-bold flex-shrink-0 ml-[0.4vw] tabular-nums"
-                                                    style={{ color: bodyTextColor, opacity: 0.8 }}
+                                                    style={{ color: getLayout7BodyColor(0.8) }}
                                                 >
                                                     {formatPageNum(heading.page)}
                                                 </span>
@@ -738,14 +839,14 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                             >
                                                 <div className="flex items-center gap-[0.4vw] truncate flex-1 min-w-0">
                                                     <span className="text-[0.68vw] font-medium truncate"
-                                                        style={{ color: bodyTextColor, opacity: 0.9 }}
+                                                        style={{ color: getLayout7BodyColor(0.9) }}
                                                     >
                                                         {sub.title}
                                                     </span>
                                                 </div>
                                                 {addPageNumber && (
                                                     <span className="text-[0.62vw] font-bold flex-shrink-0 ml-[0.4vw] tabular-nums"
-                                                        style={{ color: bodyTextColor, opacity: 0.6 }}
+                                                        style={{ color: getLayout7BodyColor(0.6) }}
                                                     >
                                                         {formatPageNum(sub.page)}
                                                     </span>
@@ -756,7 +857,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                 ))}
                                 {filteredContent.length === 0 && (
                                     <div className="text-[0.8vw] text-center py-[1vw] font-medium"
-                                        style={{ color: bodyTextColor, opacity: 0.6 }}
+                                        style={{ color: getLayout7BodyColor(0.6) }}
                                     >
                                         No Table Of Content Found
                                     </div>
@@ -778,10 +879,13 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                 return { top: '6vh', left: '28%' };
             }
             if (Number(activeLayout) === 1) return { top: '16vh', right: '24px' };
-            if (Number(activeLayout) === 2) return { top: '125px', left: '18px' };
+            if (Number(activeLayout) === 2) {
+                const isRealMobileView = typeof window !== 'undefined' && window.innerWidth <= 768;
+                return { top: isRealMobileView ? '110px' : '150px', left: '18px' };
+            }
             if (Number(activeLayout) === 3) {
                 const isRealMobileView = window.innerWidth <= 768;
-                return { top: isRealMobileView ? '125px' : '165px', left: '8px' };
+                return { top: isRealMobileView ? '118px' : '158px', left: '14px' };
             }
             if (Number(activeLayout) === 6) return { top: '120px', left: '52px' };
             return { top: '6.5rem', left: '50%', transform: 'translateX(-50%)' };
@@ -792,19 +896,19 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
             if (!isEditor || isNativeFullscreen) {
                 return { top: '8.5vh', left: 'calc(50% - 15vw)', transform: 'translateX(-50%)' };
             }
-            const leftPos = isSidebarOpen ? 'calc(50% + 2vw)' : 'calc(50% - 10vw)';
+            const leftPos = isSidebarOpen ? 'calc(50% + 9.5vw)' : 'calc(50% - 10vw)';
             return isTablet ? { top: '15.5vh', left: 'calc(50% - 13vw)', transform: 'translateX(-50%)' } : { top: '15.5vh', left: leftPos, transform: 'translateX(-50%)' };
         }
         if (activeLayout === 3 || activeLayout === 'Layout3') {
             if (isMobilePortraitOverride) {
-                return { top: '23vh', left: 'calc(50% - 6.5vw)', transform: 'translateX(-50%) scale(0.85)', transformOrigin: 'top center' };
+                return { top: '158px', left: '14px' };
             }
             const isNativeFullscreen = !!document.fullscreenElement;
             if (!isEditor || isNativeFullscreen) {
                 return { top: '7.5vh', left: 'calc(50% - 7vw)', transform: 'translateX(-50%)' };
             }
-            const leftPos = isSidebarOpen ? 'calc(50% + 8.5vw)' : 'calc(50% - 1.5vw)';
-            const topPos = isTablet ? '15vh' : '15.8vh';
+            const leftPos = isSidebarOpen ? 'calc(50% + 11.5vw)' : 'calc(50% + 1vw)';
+            const topPos = isTablet ? '15vh' : '14.5vh';
             return { top: topPos, left: leftPos, transform: 'translateX(-50%)' };
         }
         if (activeLayout === 6 || activeLayout === 'Layout6') return { top: '8.5vh', left: '2.2vw' };
@@ -923,6 +1027,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
 
     // Layout 3 Unified Style: fully responsive for both Desktop and Mobile
     if (isLayout3) {
+        const isLayout3Mobile = isMobile || isMobilePortraitOverride;
         return (
             <>
                 <div className="fixed inset-0 z-[1000] pointer-events-auto bg-transparent" onClick={onClose} />
@@ -931,26 +1036,26 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                     style={getPositionStyle()}
                 >
                     <div
-                        className={`bg-white ${isMobile ? 'rounded-[12px] w-[180px]' : isTablet ? 'rounded-[0.3vw] w-[12vw]' : 'rounded-[0.5vw] w-[14vw]'} shadow-[0_0.5vw_2vw_rgba(0,0,0,0.15)] overflow-hidden animate-in fade-in slide-in-from-top-4 duration-200 ${isMobile ? '' : 'scale-90 origin-top'}`}
+                        className={`bg-white ${isLayout3Mobile ? 'rounded-[12px] w-[180px]' : isTablet ? 'rounded-[0.3vw] w-[12vw]' : 'rounded-[0.5vw] w-[14vw]'} shadow-[0_0.5vw_2vw_rgba(0,0,0,0.15)] overflow-hidden animate-in fade-in slide-in-from-top-4 duration-200 ${isLayout3Mobile ? '' : 'scale-90 origin-top'}`}
                         onClick={(e) => e.stopPropagation()}
                     >
                         <div
-                            className={`${isMobile ? 'rounded-[12px] p-[8px]' : isTablet ? 'rounded-[0.3vw] p-[0.4vw]' : 'rounded-[0.5vw] p-[0.4vw]'} w-full flex flex-col`}
+                            className={`${isLayout3Mobile ? 'rounded-[12px] p-[8px]' : isTablet ? 'rounded-[0.3vw] p-[0.4vw]' : 'rounded-[0.5vw] p-[0.4vw]'} w-full flex flex-col`}
                             style={{ backgroundColor: `rgba(var(--toc-bg-rgb, 87, 92, 156), calc(0.2 + var(--toc-bg-opacity, 1) * 0.8))` }}
                         >
                             {/* Header */}
-                            <div className={`flex items-center ${isMobile ? 'mb-[12px] px-[4px] pt-[4px]' : isTablet ? 'gap-[0.6vw] mb-[0.6vw] px-[0.4vw] pt-[0.2vw]' : 'gap-[0.8vw] mb-[0.8vw] px-[0.6vw] pt-[0.4vw]'}`}>
-                                <h2 className={`${isMobile ? 'text-[11px]' : isTablet ? 'text-[0.9vw]' : 'text-[1vw]'} font-bold whitespace-nowrap tracking-tight`} style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: 'var(--toc-text-opacity, 1)' }}>
+                            <div className={`flex items-center ${isLayout3Mobile ? 'mb-[12px] px-[4px] pt-[4px]' : isTablet ? 'gap-[0.6vw] mb-[0.6vw] px-[0.4vw] pt-[0.2vw]' : 'gap-[0.8vw] mb-[0.8vw] px-[0.6vw] pt-[0.4vw]'}`}>
+                                <h2 className={`${isLayout3Mobile ? 'text-[11px]' : isTablet ? 'text-[0.9vw]' : 'text-[1vw]'} font-bold whitespace-nowrap tracking-tight`} style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: 'var(--toc-text-opacity, 1)' }}>
                                     Table of Contents
                                 </h2>
                             </div>
 
                             {/* Search */}
                             {addSearch && (
-                                <div className={`mb-[0.6vw] relative ${isMobile ? 'mb-[12px] px-[4px]' : isTablet ? 'px-[0.4vw]' : 'px-[0.6vw]'}`}>
+                                <div className={`mb-[0.6vw] relative ${isLayout3Mobile ? 'mb-[12px] px-[4px]' : isTablet ? 'px-[0.4vw]' : 'px-[0.6vw]'}`}>
                                     <Icon
                                         icon="lucide:search"
-                                        className={`absolute ${isMobile ? 'left-[12px] w-[14px] h-[14px]' : isTablet ? 'left-[0.8vw] w-[0.8vw] h-[0.8vw]' : 'left-[1.2vw] w-[1vw] h-[1vw]'} top-1/2 -translate-y-1/2`}
+                                        className={`absolute ${isLayout3Mobile ? 'left-[12px] w-[14px] h-[14px]' : isTablet ? 'left-[0.8vw] w-[0.8vw] h-[0.8vw]' : 'left-[1.2vw] w-[1vw] h-[1vw]'} top-1/2 -translate-y-1/2`}
                                         style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: 'calc(var(--toc-text-opacity, 1) * 0.6)' }}
                                     />
                                     <input
@@ -958,7 +1063,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                         placeholder="Search..."
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
-                                        className={`w-full ${isMobile ? 'rounded-[12px] pl-[28px] pr-[8px] py-[4px] text-[10px]' : isTablet ? 'rounded-[0.4vw] pl-[1.6vw] pr-[0.6vw] py-[0.4vw] text-[0.7vw]' : 'rounded-[0.4vw] pl-[2vw] pr-[0.8vw] py-[0.5vw] text-[0.8vw]'} outline-none transition-colors placeholder:text-current placeholder:opacity-60`}
+                                        className={`w-full ${isLayout3Mobile ? 'rounded-[12px] pl-[28px] pr-[8px] py-[4px] text-[10px]' : isTablet ? 'rounded-[0.4vw] pl-[1.6vw] pr-[0.6vw] py-[0.4vw] text-[0.7vw]' : 'rounded-[0.4vw] pl-[2vw] pr-[0.8vw] py-[0.5vw] text-[0.8vw]'} outline-none transition-colors placeholder:text-current placeholder:opacity-60`}
                                         style={{
                                             color: getLayoutColor('toc-text', '#FFFFFF'),
                                             backgroundColor: 'rgba(255, 255, 255, 0.15)',
@@ -971,22 +1076,22 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                             {/* TOC List */}
                             <div
                                 ref={scrollContainerRef}
-                                className={`flex flex-col ${isMobile ? 'gap-[4px] max-h-[160px]' : 'gap-[0.2vw] max-h-[18vh]'} overflow-y-auto custom-scrollbar`}
+                                className={`flex flex-col ${isLayout3Mobile ? 'gap-[4px] max-h-[160px]' : 'gap-[0.2vw] max-h-[18vh]'} overflow-y-auto custom-scrollbar`}
                             >
                                 {filteredContent.map((heading, hIdx) => (
                                     <React.Fragment key={heading.id}>
                                         <div
-                                            className={`flex items-center justify-between ${isMobile ? 'px-[8px] py-[6px] rounded-[6px]' : isTablet ? 'px-[0.6vw] py-[0.5vw] rounded-[0.3vw]' : 'px-[0.8vw] py-[0.6vw] rounded-[0.4vw]'} hover:bg-white/10 transition-colors cursor-pointer group`}
+                                            className={`flex items-center justify-between ${isLayout3Mobile ? 'px-[8px] py-[6px] rounded-[6px]' : isTablet ? 'px-[0.6vw] py-[0.5vw] rounded-[0.3vw]' : 'px-[0.8vw] py-[0.6vw] rounded-[0.4vw]'} hover:bg-white/10 transition-colors cursor-pointer group`}
                                             onClick={() => { if (onNavigate) { onNavigate(heading.page - 1); onClose(); } }}
                                         >
-                                            <div className={`flex items-center ${isMobile ? 'gap-[6px]' : isTablet ? 'gap-[0.4vw]' : 'gap-[0.6vw]'} truncate flex-1 min-w-0`}>
-                                                <span className={`${isMobile ? 'text-[10px]' : isTablet ? 'text-[0.75vw]' : 'text-[0.85vw]'} font-normal truncate tracking-tight`} style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: 'var(--toc-text-opacity, 1)' }}>
-                                                    {addSerialNumberHeading && <span className={`${isMobile ? 'mr-[4px]' : isTablet ? 'mr-[0.3vw]' : 'mr-[0.4vw]'}`}>{hIdx + 1}.</span>}
+                                            <div className={`flex items-center ${isLayout3Mobile ? 'gap-[6px]' : isTablet ? 'gap-[0.4vw]' : 'gap-[0.6vw]'} truncate flex-1 min-w-0`}>
+                                                <span className={`${isLayout3Mobile ? 'text-[10px]' : isTablet ? 'text-[0.75vw]' : 'text-[0.85vw]'} font-normal truncate tracking-tight`} style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: 'var(--toc-text-opacity, 1)' }}>
+                                                    {addSerialNumberHeading && <span className={`${isLayout3Mobile ? 'mr-[4px]' : isTablet ? 'mr-[0.3vw]' : 'mr-[0.4vw]'}`}>{hIdx + 1}.</span>}
                                                     {heading.title}
                                                 </span>
                                             </div>
                                             {addPageNumber && (
-                                                <span className={`${isMobile ? 'text-[9px] ml-[8px]' : isTablet ? 'text-[0.7vw] ml-[0.6vw]' : 'text-[0.8vw] ml-[0.6vw]'} font-normal flex-shrink-0 tabular-nums`} style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: 'calc(var(--toc-text-opacity, 1) * 0.8)' }}>
+                                                <span className={`${isLayout3Mobile ? 'text-[9px] ml-[8px]' : isTablet ? 'text-[0.7vw] ml-[0.6vw]' : 'text-[0.8vw] ml-[0.6vw]'} font-normal flex-shrink-0 tabular-nums`} style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: 'calc(var(--toc-text-opacity, 1) * 0.8)' }}>
                                                     {formatPageNum(heading.page)}
                                                 </span>
                                             )}
@@ -994,17 +1099,17 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                         {heading.subheadings?.map((sub, sIdx) => (
                                             <div
                                                 key={sub.id}
-                                                className={`flex items-center justify-between ${isMobile ? 'px-[8px] py-[4px] ml-[12px] rounded-[6px]' : isTablet ? 'px-[0.6vw] py-[0.4vw] ml-[1vw] rounded-[0.3vw]' : 'px-[0.8vw] py-[0.5vw] ml-[1.2vw] rounded-[0.4vw]'} hover:bg-white/10 transition-colors cursor-pointer group`}
+                                                className={`flex items-center justify-between ${isLayout3Mobile ? 'px-[8px] py-[4px] ml-[12px] rounded-[6px]' : isTablet ? 'px-[0.6vw] py-[0.4vw] ml-[1vw] rounded-[0.3vw]' : 'px-[0.8vw] py-[0.5vw] ml-[1.2vw] rounded-[0.4vw]'} hover:bg-white/10 transition-colors cursor-pointer group`}
                                                 onClick={() => { if (onNavigate) { onNavigate(sub.page - 1); onClose(); } }}
                                             >
-                                                <div className={`flex items-center ${isMobile ? 'gap-[6px]' : isTablet ? 'gap-[0.4vw]' : 'gap-[0.6vw]'} truncate flex-1 min-w-0`}>
-                                                    <span className={`${isMobile ? 'text-[9.5px]' : isTablet ? 'text-[0.65vw]' : 'text-[0.75vw]'} font-normal truncate tracking-tight`} style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: 'calc(var(--toc-text-opacity, 1) * 0.9)' }}>
-                                                        {addSerialNumberSubheading && <span className={`${isMobile ? 'mr-[4px]' : isTablet ? 'mr-[0.3vw]' : 'mr-[0.4vw]'}`}>{hIdx + 1}.{sIdx + 1}.</span>}
+                                                <div className={`flex items-center ${isLayout3Mobile ? 'gap-[6px]' : isTablet ? 'gap-[0.4vw]' : 'gap-[0.6vw]'} truncate flex-1 min-w-0`}>
+                                                    <span className={`${isLayout3Mobile ? 'text-[9.5px]' : isTablet ? 'text-[0.65vw]' : 'text-[0.75vw]'} font-normal truncate tracking-tight`} style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: 'calc(var(--toc-text-opacity, 1) * 0.9)' }}>
+                                                        {addSerialNumberSubheading && <span className={`${isLayout3Mobile ? 'mr-[4px]' : isTablet ? 'mr-[0.3vw]' : 'mr-[0.4vw]'}`}>{hIdx + 1}.{sIdx + 1}.</span>}
                                                         {sub.title}
                                                     </span>
                                                 </div>
                                                 {addPageNumber && (
-                                                    <span className={`${isMobile ? 'text-[8.5px] ml-[8px]' : isTablet ? 'text-[0.6vw] ml-[0.6vw]' : 'text-[0.7vw] ml-[0.6vw]'} font-normal flex-shrink-0 tabular-nums`} style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: 'calc(var(--toc-text-opacity, 1) * 0.6)' }}>
+                                                    <span className={`${isLayout3Mobile ? 'text-[8.5px] ml-[8px]' : isTablet ? 'text-[0.6vw] ml-[0.6vw]' : 'text-[0.7vw] ml-[0.6vw]'} font-normal flex-shrink-0 tabular-nums`} style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: 'calc(var(--toc-text-opacity, 1) * 0.6)' }}>
                                                         {formatPageNum(sub.page)}
                                                     </span>
                                                 )}
@@ -1013,7 +1118,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                     </React.Fragment>
                                 ))}
                                 {filteredContent.length === 0 && (
-                                    <div className={`${isMobile ? 'text-[11px] py-[16px]' : isTablet ? 'text-[0.7vw] py-[0.8vw]' : 'text-[0.8vw] py-[1vw]'} text-center font-medium`} style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: 0.5 }}>
+                                    <div className={`${isLayout3Mobile ? 'text-[11px] py-[16px]' : isTablet ? 'text-[0.7vw] py-[0.8vw]' : 'text-[0.8vw] py-[1vw]'} text-center font-medium`} style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: 0.5 }}>
                                         No Table Of Content Found
                                     </div>
                                 )}
@@ -1031,7 +1136,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
             <>
                 <div className="absolute inset-0 z-[1005] pointer-events-auto" onClick={onClose} />
                 <div
-                    className={`absolute ${isMobile ? 'top-[175px] right-[15px]' : isTablet ? 'bottom-[60px] left-[15px]' : 'bottom-[8vh] left-[1vw]'} z-[1006] pointer-events-auto`}
+                    className={`absolute ${isMobile ? 'top-[155px] right-[15px]' : isTablet ? 'bottom-[60px] left-[15px]' : 'bottom-[8vh] left-[1vw]'} z-[1006] pointer-events-auto`}
                 >
                     <div
                         className={`${isMobile ? 'rounded-2xl w-[235px]' : isTablet ? 'rounded-[8px] w-[170px]' : 'rounded-[0.7vw] w-[13vw]'} shadow-2xl overflow-hidden relative backdrop-blur-xl animate-in fade-in slide-in-from-top-4 duration-200`}

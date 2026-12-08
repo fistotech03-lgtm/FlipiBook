@@ -233,15 +233,33 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
     };
 
     const getLayoutColorAlpha = (tokenId, defaultRgb, alpha) => {
-        const color = getLayoutColor(tokenId, null);
-        const effectiveAlpha = alpha !== undefined ? (getLayoutOpacity(tokenId, 1) * alpha) : getLayoutOpacity(tokenId, 1);
-        if (color && typeof color === 'string' && color.startsWith('#')) {
-            const r = parseInt(color.slice(1, 3), 16) || 0;
-            const g = parseInt(color.slice(3, 5), 16) || 0;
-            const b = parseInt(color.slice(5, 7), 16) || 0;
-            return `rgba(${r}, ${g}, ${b}, ${effectiveAlpha})`;
+        let colorObj = null;
+        if (layoutColors) {
+            if (Array.isArray(layoutColors)) {
+                colorObj = layoutColors.find(c => c && c.id === tokenId);
+            } else {
+                const currentLayoutList = layoutColors[6] || layoutColors['6'];
+                if (currentLayoutList && Array.isArray(currentLayoutList)) {
+                    colorObj = currentLayoutList.find(c => c && c.id === tokenId);
+                }
+            }
         }
-        return `rgba(var(--${tokenId}-rgb, ${defaultRgb}), ${effectiveAlpha})`;
+        if (colorObj) {
+            const op = colorObj.opacity !== undefined ? colorObj.opacity / 100 : 1;
+            const effectiveAlpha = alpha !== undefined ? (op * alpha) : op;
+            if (colorObj.hex && typeof colorObj.hex === 'string' && colorObj.hex.startsWith('#')) {
+                const hex = colorObj.hex.replace('#', '');
+                const r = parseInt(hex.length === 3 ? hex.charAt(0) + hex.charAt(0) : hex.substring(0, 2), 16);
+                const g = parseInt(hex.length === 3 ? hex.charAt(1) + hex.charAt(1) : hex.substring(2, 4), 16);
+                const b = parseInt(hex.length === 3 ? hex.charAt(2) + hex.charAt(2) : hex.substring(4, 6), 16);
+                if (!isNaN(r) && !isNaN(g) && !isNaN(b)) {
+                    return `rgba(${r}, ${g}, ${b}, ${effectiveAlpha})`;
+                }
+            }
+            return `rgba(var(--${tokenId}-rgb, ${defaultRgb}), ${effectiveAlpha})`;
+        }
+        const cssOpacity = alpha !== undefined ? `calc(var(--${tokenId}-opacity, 1) * ${alpha})` : `var(--${tokenId}-opacity, 1)`;
+        return `rgba(var(--${tokenId}-rgb, ${defaultRgb}), ${cssOpacity})`;
     };
 
     const showThumbnails = !!showThumbnailBar;
@@ -371,8 +389,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
             <div
                 className="absolute inset-0 -z-10"
                 style={{
-                    backgroundColor: getLayoutColor('toolbar-bg', '#D7D8E8'),
-                    opacity: getLayoutOpacity('toolbar-bg', 1) * 0.15
+                    backgroundColor: getLayoutColorAlpha('toolbar-bg', '215, 216, 232', 0.15)
                 }}
             />
             {/* Top Header - Light themed as in screenshot */}
@@ -399,8 +416,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                     icon="lucide:search"
                                     className={`${isTablet ? 'w-[0.9vw] h-[0.9vw]' : 'w-[1.1vw] h-[1.1vw]'}`}
                                     style={{
-                                        color: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                                        opacity: 0.8
+                                        color: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.8)
                                     }}
                                 />
                                 <input
@@ -451,9 +467,9 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                         }
                                     }}
                                     placeholder="Quick Search..."
-                                    className={`bg-transparent border-0 outline-none focus:ring-0 ${isTablet ? 'text-[0.75vw]' : 'text-[0.85vw]'} ml-[0.6vw] w-full font-medium ${getLayoutColor('toolbar-text-main', '#FFFFFF')?.toLowerCase() === '#ffffff' ? 'placeholder:text-white/60' : 'placeholder:text-black/50'}`}
+                                    className={`bg-transparent border-0 outline-none focus:ring-0 ${isTablet ? 'text-[0.75vw]' : 'text-[0.85vw]'} ml-[0.6vw] w-full font-medium placeholder:text-current placeholder:opacity-70`}
                                     style={{
-                                        color: getLayoutColor('toolbar-text-main', '#FFFFFF')
+                                        color: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 1)
                                     }}
                                 />
                             </div>
@@ -950,8 +966,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                     <button
                                         className="flex items-center justify-center transition-all hover:scale-110 p-[0.5vw]"
                                         style={{
-                                            color: getLayoutColor('toolbar-bg', '#555555'),
-                                            opacity: getLayoutOpacity('toolbar-bg', 1) * 0.5
+                                            color: getLayoutColorAlpha('toolbar-bg', '85, 85, 85', 0.5)
                                         }}
                                         onClick={() => {
                                             if (currentPage <= 0) return;
@@ -978,8 +993,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                     <button
                                         className="flex items-center justify-center transition-all hover:scale-110 p-[0.5vw]"
                                         style={{
-                                            color: getLayoutColor('toolbar-bg', '#555555'),
-                                            opacity: getLayoutOpacity('toolbar-bg', 1) * 0.5
+                                            color: getLayoutColorAlpha('toolbar-bg', '85, 85, 85', 0.5)
                                         }}
                                         onClick={() => {
                                             if (currentPage >= (pages?.length || pagesCount || 0) - 1) return;
@@ -1002,8 +1016,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                     onClick={(e) => e.stopPropagation()}
                 >
                     <div className="absolute inset-0 -z-10" style={{
-                        backgroundColor: getLayoutColor('toolbar-bg', '#555555'),
-                        opacity: getLayoutOpacity('toolbar-bg', 1),
+                        backgroundColor: getLayoutColorAlpha('toolbar-bg', '85, 85, 85', 1),
                         borderRadius: isTablet ? '0.5vw' : '0.7vw'
                     }} />
                     {(settings?.navigation?.tableOfContents ?? true) && (
@@ -1015,8 +1028,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                             }}
                             className={`group relative flex flex-col items-center gap-[0.2vh] transition-all ${showTOC ? 'opacity-100' : 'opacity-90 hover:opacity-100'}`}
                             style={{
-                                color: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                                opacity: getLayoutOpacity('toolbar-text-main', 1)
+                                color: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 1)
                             }}
                         >
                             <Icon icon="fluent:text-bullet-list-24-filled" width={isTablet ? '1.1vw' : '1.3vw'} height={isTablet ? '1.1vw' : '1.3vw'} className="transition-transform group-hover:scale-110" />
@@ -1049,8 +1061,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                             }}
                             className={`group relative flex flex-col items-center gap-[0.2vh] transition-all ${showThumbnails ? 'opacity-100' : 'opacity-90 hover:opacity-100'}`}
                             style={{
-                                color: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                                opacity: getLayoutOpacity('toolbar-text-main', 1)
+                                color: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 1)
                             }}
                         >
                             <Icon icon="ph:squares-four-fill" width={isTablet ? '1.1vw' : '1.3vw'} height={isTablet ? '1.1vw' : '1.3vw'} className="transition-transform group-hover:scale-110" />
@@ -1082,8 +1093,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                             }}
                             className="group relative flex flex-col items-center gap-[0.2vh] transition-all opacity-90 hover:opacity-100"
                             style={{
-                                color: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                                opacity: getLayoutOpacity('toolbar-text-main', 1)
+                                color: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 1)
                             }}
                         >
                             <Icon icon="clarity:image-gallery-solid" width={isTablet ? '1.1vw' : '1.3vw'} height={isTablet ? '1.1vw' : '1.3vw'} className="transition-transform group-hover:scale-110" />
@@ -1117,8 +1127,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                             }}
                             className={`group relative flex flex-col items-center gap-[0.2vh] transition-all ${showSoundPopup ? 'opacity-100' : 'opacity-90 hover:opacity-100'} ${isMuted ? 'opacity-30' : ''}`}
                             style={{
-                                color: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                                opacity: getLayoutOpacity('toolbar-text-main', 1)
+                                color: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 1)
                             }}
                         >
                             <Icon icon="solar:music-notes-bold" width={isTablet ? '1.1vw' : '1.3vw'} height={isTablet ? '1.1vw' : '1.3vw'} className="transition-transform group-hover:scale-110" />
@@ -1148,8 +1157,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                             onClick={() => { closeAll(); handleShare?.(); }}
                             className="group relative flex flex-col items-center gap-[0.2vh] transition-all opacity-90 hover:opacity-100"
                             style={{
-                                color: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                                opacity: getLayoutOpacity('toolbar-text-main', 1)
+                                color: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 1)
                             }}
                         >
                             <Icon icon="mage:share-fill" width={isTablet ? '1.1vw' : '1.3vw'} height={isTablet ? '1.1vw' : '1.3vw'} className="transition-transform group-hover:scale-110" />
@@ -1178,8 +1186,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                             onClick={() => { closeAll(); handleDownload?.(); }}
                             className="group relative flex flex-col items-center gap-[0.2vh] transition-all opacity-90 hover:opacity-100"
                             style={{
-                                color: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                                opacity: getLayoutOpacity('toolbar-text-main', 1)
+                                color: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 1)
                             }}
                         >
                             <Icon icon="meteor-icons:download" width={isTablet ? '1.1vw' : '1.3vw'} height={isTablet ? '1.1vw' : '1.3vw'} className="transition-transform group-hover:scale-110" />
@@ -1207,8 +1214,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                         onClick={() => { closeAll(); handleFullScreen?.(); }}
                         className="group relative flex flex-col items-center gap-[0.2vh] transition-all border-t pt-[1vh] mt-[0.5vh] w-full justify-center hover:opacity-100"
                         style={{
-                            color: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                            opacity: getLayoutOpacity('toolbar-text-main', 1) * 0.9,
+                            color: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.9),
                             borderColor: 'rgba(255,255,255,0.2)'
                         }}
                     >
@@ -1241,12 +1247,11 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                     <div
                         className={`absolute right-[0.8vw] ${isTablet ? 'bottom-[4vh] rounded-[0.3vw]' : 'bottom-[2.5vh] rounded-[0.4vw]'} px-[0.8vw] py-[0.4vh] shadow-lg z-[70] border min-w-[5vw] flex items-center justify-center transition-all duration-300`}
                         style={{
-                            backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                            opacity: getLayoutOpacity('toolbar-text-main', 1),
+                            backgroundColor: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 1),
                             borderColor: 'rgba(0,0,0,0.05)'
                         }}
                     >
-                        <span className={`${isTablet ? 'text-[0.65vw]' : 'text-[0.8vw]'} font-bold`} style={{ color: getLayoutColor('bottom-toolbar-bg', '#555555') }}>Page </span>
+                        <span className={`${isTablet ? 'text-[0.65vw]' : 'text-[0.8vw]'} font-bold`} style={{ color: getLayoutColorAlpha('bottom-toolbar-bg', '85, 85, 85', 1) }}>Page </span>
                         <input
                             type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
                             value={pageInputValue}
@@ -1279,26 +1284,26 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                             style={{
                                 width: `${Math.max(String(pageInputValue || '').length, String(pages.length || 0).length) + 1.6}ch`,
                                 minWidth: '3.2ch',
-                                color: getLayoutColor('bottom-toolbar-bg', '#555555'),
-                                backgroundColor: getLayoutColorAlpha('bottom-toolbar-bg', '87, 92, 156', 0.2),
-                                border: `1px solid ${getLayoutColorAlpha('bottom-toolbar-bg', '87, 92, 156', 0.35)}`
+                                color: getLayoutColorAlpha('bottom-toolbar-bg', '85, 85, 85', 1),
+                                backgroundColor: getLayoutColorAlpha('bottom-toolbar-bg', '85, 85, 85', 0.2),
+                                border: `1px solid ${getLayoutColorAlpha('bottom-toolbar-bg', '85, 85, 85', 0.35)}`
                             }}
                             onFocus={(e) => {
-                                e.target.style.backgroundColor = getLayoutColorAlpha('bottom-toolbar-bg', '87, 92, 156', 0.3);
-                                e.target.style.borderColor = getLayoutColorAlpha('bottom-toolbar-bg', '87, 92, 156', 0.6);
+                                e.target.style.backgroundColor = getLayoutColorAlpha('bottom-toolbar-bg', '85, 85, 85', 0.3);
+                                e.target.style.borderColor = getLayoutColorAlpha('bottom-toolbar-bg', '85, 85, 85', 0.6);
                             }}
                             onMouseOver={(e) => {
                                 if(document.activeElement !== e.target) {
-                                    e.target.style.backgroundColor = getLayoutColorAlpha('bottom-toolbar-bg', '87, 92, 156', 0.25);
+                                    e.target.style.backgroundColor = getLayoutColorAlpha('bottom-toolbar-bg', '85, 85, 85', 0.25);
                                 }
                             }}
                             onMouseOut={(e) => {
                                 if(document.activeElement !== e.target) {
-                                    e.target.style.backgroundColor = getLayoutColorAlpha('bottom-toolbar-bg', '87, 92, 156', 0.2);
+                                    e.target.style.backgroundColor = getLayoutColorAlpha('bottom-toolbar-bg', '85, 85, 85', 0.2);
                                 }
                             }}
                         />
-                        <span className={`${isTablet ? 'text-[0.65vw]' : 'text-[0.8vw]'} font-bold`} style={{ color: getLayoutColor('bottom-toolbar-bg', '#555555') }}> / {pagesCount}</span>
+                        <span className={`${isTablet ? 'text-[0.65vw]' : 'text-[0.8vw]'} font-bold`} style={{ color: getLayoutColorAlpha('bottom-toolbar-bg', '85, 85, 85', 1) }}> / {pagesCount}</span>
                     </div>
                 )}
 
@@ -1339,8 +1344,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                 }}
             >
                 <div className="absolute inset-0 -z-10" style={{
-                    backgroundColor: getLayoutColor('toolbar-bg', '#555555'),
-                    opacity: getLayoutOpacity('toolbar-bg', 1)
+                    backgroundColor: getLayoutColorAlpha('toolbar-bg', '85, 85, 85', 1)
                 }} />
                 {/* Playback Controls */}
                 <div className="flex items-center gap-[1.2vw] mr-[2vw]">
@@ -1349,8 +1353,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                             onClick={() => onPageClick && onPageClick(0)}
                             className="transition-all transform active:scale-95"
                             style={{
-                                color: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                                opacity: getLayoutOpacity('toolbar-text-main', 1) * 0.8
+                                color: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.8)
                             }}
                         >
                             <Icon icon="ph:skip-back" className={`${isTablet ? 'w-[1vw] h-[1vw]' : 'w-[1.2vw] h-[1.2vw]'}`} />
@@ -1361,8 +1364,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                             onClick={() => setIsPlaying(!isAutoFlipping)}
                             className="transition-all transform active:scale-90"
                             style={{
-                                color: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                                opacity: getLayoutOpacity('toolbar-text-main', 1)
+                                color: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 1)
                             }}
                         >
                             <Icon icon={isAutoFlipping ? "ph:pause-fill" : "ph:play-fill"} className={`${isTablet ? 'w-[1.2vw] h-[1.2vw]' : 'w-[1.5vw] h-[1.5vw]'}`} />
@@ -1373,8 +1375,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                             onClick={() => onPageClick && onPageClick(pagesCount - 1)}
                             className="transition-all transform active:scale-95"
                             style={{
-                                color: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                                opacity: getLayoutOpacity('toolbar-text-main', 1) * 0.8
+                                color: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.8)
                             }}
                         >
                             <Icon icon="ph:skip-forward" className={`${isTablet ? 'w-[1vw] h-[1vw]' : 'w-[1.2vw] h-[1.2vw]'}`} />
@@ -1397,11 +1398,11 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                         className={`w-full ${isTablet ? 'h-[0.2vw]' : 'h-[0.22vw]'} rounded-full relative overflow-hidden`}
                     >
                         {/* Track Underlay */}
-                        <div className="absolute inset-0 transition-colors duration-300" style={{ backgroundColor: getLayoutColor('toolbar-icon', '#FFFFFF'), opacity: isTablet ? 0.4 : 0.3 }} />
+                        <div className="absolute inset-0 transition-colors duration-300" style={{ backgroundColor: getLayoutColorAlpha('toolbar-icon', '255, 255, 255', isTablet ? 0.4 : 0.3) }} />
                         {/* Progress Fill */}
                         <div
                             className="absolute top-0 left-0 h-full transition-all duration-300 ease-out z-10"
-                            style={{ backgroundColor: getLayoutColor('toolbar-icon', '#FFFFFF'), width: `${progressPercentage}%`, opacity: isTablet ? 1 : 'var(--toolbar-icon-opacity, 1)' }}
+                            style={{ backgroundColor: getLayoutColorAlpha('toolbar-icon', '255, 255, 255', 1), width: `${progressPercentage}%` }}
                         />
                     </div>
 
@@ -1502,7 +1503,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                         <div
                             className="flex items-center rounded-[0.5vw] p-[0.3vw] pl-[0.8vw] gap-[1vw] border border-white/40"
                             style={{
-                                backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF') + '1A', // 10% opacity
+                                backgroundColor: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.1),
                             }}
                         >
                             <div className="flex items-center gap-[0.8vw]">
@@ -1510,8 +1511,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                     onClick={(e) => { e.stopPropagation(); zoomOut(); }}
                                     className="hover:scale-110 transition-transform"
                                     style={{
-                                        color: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                                        opacity: getLayoutOpacity('toolbar-text-main', 1)
+                                        color: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 1)
                                     }}
                                 >
                                     <Icon icon="lucide:zoom-out" className={`${isTablet ? 'w-[0.8vw] h-[0.8vw]' : 'w-[0.9vw] h-[0.9vw]'}`} />
@@ -1519,8 +1519,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                 <span
                                     className={`font-bold ${isTablet ? 'text-[0.7vw]' : 'text-[0.85vw]'} tabular-nums min-w-[2.5vw] text-center`}
                                     style={{
-                                        color: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                                        opacity: getLayoutOpacity('toolbar-text-main', 1)
+                                        color: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 1)
                                     }}
                                 >
                                     {Math.round((currentZoom || 1) * 100)}%
@@ -1529,8 +1528,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                     onClick={(e) => { e.stopPropagation(); zoomIn(); }}
                                     className="hover:scale-110 transition-transform"
                                     style={{
-                                        color: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                                        opacity: getLayoutOpacity('toolbar-text-main', 1)
+                                        color: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 1)
                                     }}
                                 >
                                     <Icon icon="lucide:zoom-in" className={`${isTablet ? 'w-[0.8vw] h-[0.8vw]' : 'w-[0.9vw] h-[0.9vw]'}`} />
@@ -1543,8 +1541,8 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                 }}
                                 className={`${isTablet ? 'text-[0.6vw]' : 'text-[0.75vw]'} font-bold px-[0.8vw] py-[0.35vw] rounded-[0.4vw] hover:opacity-90 active:scale-95 transition-all`}
                                 style={{
-                                    backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                                    color: getLayoutColor('bottom-toolbar-bg', '#555555')
+                                    backgroundColor: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 1),
+                                    color: getLayoutColorAlpha('bottom-toolbar-bg', '85, 85, 85', 1)
                                 }}
                             >
                                 Reset

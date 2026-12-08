@@ -17,6 +17,7 @@ import {
   FileCheck2
 } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
+import { getDefaultAdminRoute } from '../store/slices/adminAuthSlice';
 
 export default function AdminLoginPage() {
   const navigate = useNavigate();
@@ -47,7 +48,7 @@ export default function AdminLoginPage() {
       const res = await login(cleanUserId, password);
       if (res?.success) {
         showToast('Login successful! Welcome back.', 'success');
-        navigate('/');
+        navigate(getDefaultAdminRoute(res.user), { replace: true });
       } else {
         setErrorMsg(res?.message || 'Invalid User ID or Password');
       }

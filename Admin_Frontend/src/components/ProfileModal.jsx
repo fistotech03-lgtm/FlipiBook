@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   X,
@@ -36,11 +37,11 @@ export default function ProfileModal({ isOpen, onClose, user }) {
     setShowLogoutConfirm(true);
   };
 
-  const confirmLogout = () => {
+  const confirmLogout = async () => {
     setShowLogoutConfirm(false);
     onClose();
-    logout();
-    navigate('/login');
+    await logout();
+    navigate('/login', { replace: true });
   };
 
   const avatarUrl =
@@ -64,17 +65,19 @@ export default function ProfileModal({ isOpen, onClose, user }) {
 
   return (
     <>
-      {/* Light Backdrop */}
-      <div
-        className="fixed inset-0 z-[150] cursor-default bg-black/15 backdrop-blur-[1px] transition-opacity"
-        onClick={onClose}
-      />
+      {createPortal(
+        <>
+          {/* Light Backdrop */}
+          <div
+            className="fixed inset-0 z-[150] cursor-default bg-black/15 backdrop-blur-[1px] transition-opacity"
+            onClick={onClose}
+          />
 
-      {/* Top-Right Popup Modal Card (matching Frontend ProfileModal) */}
-      <div
-        className="fixed top-[4.5vw] right-[2vw] z-[160] w-[21vw] min-w-[300px] max-w-[360px] bg-white rounded-[1.2vw] shadow-[0_20px_50px_rgba(0,0,0,0.12),0_4px_12px_rgba(0,0,0,0.06)] border border-gray-100 overflow-hidden p-[1.1vw] animate-in fade-in zoom-in-95 duration-150 select-none"
-        onClick={(e) => e.stopPropagation()}
-      >
+          {/* Top-Right Popup Modal Card (matching Frontend ProfileModal) */}
+          <div
+            className="fixed top-[4.5vw] right-[2vw] z-[160] w-[21vw] min-w-[300px] max-w-[360px] bg-white rounded-[1.2vw] shadow-[0_20px_50px_rgba(0,0,0,0.12),0_4px_12px_rgba(0,0,0,0.06)] border border-gray-100 overflow-hidden p-[1.1vw] animate-in fade-in zoom-in-95 duration-150 select-none"
+            onClick={(e) => e.stopPropagation()}
+          >
         {/* Header */}
         <div className="flex items-center justify-between mb-[0.9vw]">
           <div className="flex items-center gap-[0.5vw] flex-1 mr-[0.5vw]">
@@ -211,7 +214,10 @@ export default function ProfileModal({ isOpen, onClose, user }) {
           </div>
           <ChevronRight className="w-[0.8vw] h-[0.8vw] text-red-300 group-hover:text-red-500 transition-colors" />
         </button>
-      </div>
+          </div>
+        </>,
+        document.body
+      )}
 
       <AlertModal
         isOpen={showLogoutConfirm}

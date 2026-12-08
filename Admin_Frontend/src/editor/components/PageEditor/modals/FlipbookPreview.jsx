@@ -9,6 +9,7 @@ import axios from 'axios';
 import { getFromDB, getCustomizedEditorState, CUSTOMIZED_EDITOR_KEY, getCustomizedEditorKey } from '../../../utils/storage/dbUtils';
 import useDeviceDetection from '../hooks/useDeviceDetection';
 import { useAuth } from '../../../context/AuthContext';
+import { isDesignerEditorRoute } from '../../../utils/designerBridge';
 
 
 const AttachedCurve = ({ position }) => {
@@ -260,8 +261,8 @@ const FlipbookPreview = ({ pages, pageName, bookName, onClose, isMobile: isMobil
           }
         }
 
-        // If we didn't get them from local DB, fallback to backend if v_id exists
-        if ((!finalSettings.appearance || !finalSettings.logo || !finalSettings.preloader) && v_id) {
+        // If we didn't get them from local DB, fallback to backend if v_id exists (skip in Designer mode)
+        if ((!finalSettings.appearance || !finalSettings.logo || !finalSettings.preloader) && v_id && !isDesignerEditorRoute()) {
 
           if (user) {
             const backendUrl = import.meta.env.VITE_BACKEND_URL || '';

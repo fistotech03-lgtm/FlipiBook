@@ -10,6 +10,7 @@ import { optimizeImageForWeb, shouldOptimizeImage } from '../../../../utils/imag
 import { startInFlightActivity, endInFlightActivity } from '../../../../utils/storage/saveLockManager';
 import { parseAndSanitizeSvg, isSvgFile, isSvgUrl, readSvgSource } from '../../utils/svgVectorImport';
 import { decodeDataUriToBlob } from '../../utils/decodeDataUri';
+import { uploadDesignerAsset } from '../../../../utils/designerBridge';
 
 const VIRTUAL_FOLDERS = new Set(['recent book', 'recent', 'all books', 'all flipbooks', 'favorites', 'trash']);
 
@@ -167,56 +168,21 @@ export const useCanvasAssetInsertion = ({
             }
           }
 
-          const emailId = user?.emailId || user?.email;
-          if (!emailId) return;
-
-          const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-          const resolvedFolder = resolvePhysicalFolder(folderName);
-          const resolvedBook = flipbookName || 'Untitled_Document';
-          const subFolder = dataType === 'gif' ? 'gif' : 'Image';
-
-          const formData = new FormData();
-          formData.append('emailId', emailId);
-          if (flipbookVId || v_id) formData.append('v_id', flipbookVId || v_id);
-          formData.append('folderName', resolvedFolder);
-          formData.append('flipbookName', resolvedBook);
-          formData.append('type', dataType || 'image');
-          formData.append('assetType', subFolder);
-          formData.append('page_v_id', pages[pageIdx]?.v_id || pages[pageIdx]?.id || 'global');
-          formData.append('file', uploadFile);
-
-          const res = await axios.post(`${backendUrl}/api/flipbook/upload-asset`, formData);
-          if (res.data && (res.data.url || res.data.filename)) {
-            const filename = res.data.filename;
-            const relativePath = res.data.flipbookPath || (res.data.url?.startsWith('../') ? res.data.url : `../assets/${subFolder}/${filename}`);
-
-            // Live rendering needs a fully accessible URL, NOT an unresolvable relative ../assets/ path
-            let accessibleUrl = '';
-            if (res.data.serverUrl || res.data.storageUrl) {
-              accessibleUrl = resolveUploadsPath(res.data.serverUrl || res.data.storageUrl);
-            } else if (res.data.url && !res.data.url.startsWith('../') && !res.data.url.startsWith('./')) {
-              accessibleUrl = resolveUploadsPath(res.data.url);
-            } else {
-              const projectBaseUrl = getSupabaseBaseUrl(
-                user?.userID || user?.emailId || user?.email,
-                resolvedFolder,
-                resolvedBook
-              );
-              accessibleUrl = `${projectBaseUrl}assets/${subFolder}/${filename}`;
-            }
-
+          const uploaded = await uploadDesignerAsset(flipbookVId || v_id, uploadFile, dataType || 'image');
+          if (uploaded?.success && uploaded.url) {
+            const accessibleUrl = uploaded.url;
             imgNode.setAttribute('href', accessibleUrl);
             try { imgNode.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', accessibleUrl); } catch {}
-            imgNode.setAttribute('data-relative-src', relativePath);
-            imgNode.setAttribute('data-flipbook-path', relativePath);
-            if (res.data.file_v_id) {
-              imgNode.dataset.fileVid = res.data.file_v_id;
+            imgNode.setAttribute('data-relative-src', accessibleUrl);
+            imgNode.setAttribute('data-flipbook-path', accessibleUrl);
+            if (uploaded.file_v_id) {
+              imgNode.dataset.fileVid = uploaded.file_v_id;
               if (groupNode) {
-                groupNode.dataset.fileVid = res.data.file_v_id;
-                groupNode.setAttribute('data-file-vid', res.data.file_v_id);
+                groupNode.dataset.fileVid = uploaded.file_v_id;
+                groupNode.setAttribute('data-file-vid', uploaded.file_v_id);
                 if (groupNode.hasAttribute('data-masked-image-url')) {
                   groupNode.setAttribute('data-masked-image-url', accessibleUrl);
-                  groupNode.setAttribute('data-relative-src', relativePath);
+                  groupNode.setAttribute('data-relative-src', accessibleUrl);
                 }
               }
             }
@@ -937,54 +903,21 @@ export const useCanvasAssetInsertion = ({
             }
             if (!uploadFile) return;
 
-            const emailId = user?.emailId || user?.email;
-            if (!emailId) return;
-
-            const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-            const resolvedFolder = resolvePhysicalFolder(folderName);
-            const resolvedBook = flipbookName || 'Untitled_Document';
-
-            const formData = new FormData();
-            formData.append('emailId', emailId);
-            if (flipbookVId || v_id) formData.append('v_id', flipbookVId || v_id);
-            formData.append('folderName', resolvedFolder);
-            formData.append('flipbookName', resolvedBook);
-            formData.append('type', 'video');
-            formData.append('assetType', 'video');
-            formData.append('page_v_id', pages[targetPageIndex]?.v_id || pages[targetPageIndex]?.id || 'global');
-            formData.append('file', uploadFile);
-
-            const res = await axios.post(`${backendUrl}/api/flipbook/upload-asset`, formData);
-            if (res.data && (res.data.url || res.data.filename)) {
-              const filename = res.data.filename;
-              const relativePath = res.data.flipbookPath || (res.data.url?.startsWith('../') ? res.data.url : `../assets/video/${filename}`);
-
-              let accessibleUrl = '';
-              if (res.data.serverUrl || res.data.storageUrl) {
-                accessibleUrl = resolveUploadsPath(res.data.serverUrl || res.data.storageUrl);
-              } else if (res.data.url && !res.data.url.startsWith('../') && !res.data.url.startsWith('./')) {
-                accessibleUrl = resolveUploadsPath(res.data.url);
-              } else {
-                const projectBaseUrl = getSupabaseBaseUrl(
-                  user?.userID || user?.emailId || user?.email,
-                  resolvedFolder,
-                  resolvedBook
-                );
-                accessibleUrl = `${projectBaseUrl}assets/video/${filename}`;
-              }
-
-              fo.setAttribute('data-video-src', relativePath);
-              fo.setAttribute('data-relative-src', relativePath);
+            const uploaded = await uploadDesignerAsset(flipbookVId || v_id, uploadFile, 'video');
+            if (uploaded?.success && uploaded.url) {
+              const accessibleUrl = uploaded.url;
+              fo.setAttribute('data-video-src', accessibleUrl);
+              fo.setAttribute('data-relative-src', accessibleUrl);
               const vTag = fo.querySelector('video');
               if (vTag && accessibleUrl) {
                 vTag.src = accessibleUrl;
               }
-              if (res.data.file_v_id) {
-                fo.setAttribute('data-file-vid', res.data.file_v_id);
-                videoGroup.setAttribute('data-file-vid', res.data.file_v_id);
+              if (uploaded.file_v_id) {
+                fo.setAttribute('data-file-vid', uploaded.file_v_id);
+                videoGroup.setAttribute('data-file-vid', uploaded.file_v_id);
               }
               if (updatePageHtml) updatePageHtml(targetPageIndex, svg.outerHTML);
-              console.log(`[CanvasAssetInsertion] Background video uploaded: ${relativePath} -> live: ${accessibleUrl}`);
+              console.log(`[CanvasAssetInsertion] Background video uploaded: ${accessibleUrl}`);
             }
           } catch (err) {
             console.error('[CanvasAssetInsertion] Background video upload failed:', err);
@@ -1110,24 +1043,10 @@ export const useCanvasAssetInsertion = ({
             const blob = await decodeDataUriToBlob(dataUri); // off-thread (Phase 7)
             const ext = MIME_EXT[blob.type] || '.png';
             const file = new File([blob], `svg_embedded_${Date.now()}_${i}${ext}`, { type: blob.type || 'image/png' });
-            const formData = new FormData();
-            formData.append('emailId', emailId);
-            if (flipbookVId || v_id) formData.append('v_id', flipbookVId || v_id);
-            formData.append('folderName', resolvedFolder);
-            formData.append('flipbookName', resolvedBook);
-            formData.append('type', 'image');
-            formData.append('assetType', 'Image');
-            formData.append('page_v_id', pageVid);
-            formData.append('file', file);
-            const res = await axios.post(`${backendUrl}/api/flipbook/upload-asset`, formData);
-            const d = res?.data;
-            if (!d || !(d.url || d.filename)) return;
-            const relativePath = d.flipbookPath || (d.url?.startsWith('../') ? d.url : `../assets/Image/${d.filename}`);
-            let url = '';
-            if (d.serverUrl || d.storageUrl) url = resolveUploadsPath(d.serverUrl || d.storageUrl);
-            else if (d.url && !d.url.startsWith('../') && !d.url.startsWith('./')) url = resolveUploadsPath(d.url);
-            else url = `${getSupabaseBaseUrl(user?.userID || user?.emailId || user?.email, resolvedFolder, resolvedBook)}assets/Image/${d.filename}`;
-            if (url) uploaded.set(dataUri, { url, relativePath, fileVid: d.file_v_id });
+            const res = await uploadDesignerAsset(flipbookVId || v_id, file, 'image');
+            if (res?.success && res.url) {
+              uploaded.set(dataUri, { url: res.url, relativePath: res.url, fileVid: res.file_v_id });
+            }
           } catch (err) {
             console.warn('[SVG import] embedded image upload failed, keeping inline data:', err);
           }

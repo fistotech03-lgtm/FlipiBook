@@ -1,15 +1,15 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-
-const STORAGE_KEY = 'flipibook_designer_templates_v2';
-const LEGACY_STORAGE_KEY = 'flipibook_designer_templates_v1';
-
-const formatDisplayDate = (date = new Date()) => {
-  return date.toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
-};
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useAdmin } from './AdminContext';
+import {
+  getDesignerTemplates,
+  createDesignerTemplate,
+  updateDesignerTemplate,
+  duplicateDesignerTemplate,
+  deleteDesignerTemplate,
+  submitDesignerTemplate,
+  sendDesignerTemplateToCorrection,
+  approveDesignerTemplate,
+} from '../services/api/designerApi';
 
 const DesignerTemplatesContext = createContext(null);
 
@@ -21,124 +21,146 @@ export const useDesignerTemplates = () => {
   return ctx;
 };
 
+const computeNextCode = (list) => {
+  const maxNum = list.reduce((max, item) => {
+    const m = String(item?.templateCode || '').trim().match(/^DESIG-TP(\d+)$/i);
+    return m ? Math.max(max, parseInt(m[1], 10)) : max;
+  }, 0);
+  return `DESIG-TP${String(maxNum + 1).padStart(2, '0')}`;
+};
+
+const mergeUpdatedTemplate = (prev, updated) => {
+  if (!updated) return prev;
+  return prev.map((item) =>
+    item.id === updated.id || item.bookVId === updated.bookVId ? updated : item
+  );
+};
+
 /**
- * Provides stateful CRUD operations for Designer templates with localStorage persistence.
+ * Provides stateful CRUD and review workflow operations for Designer templates
+ * backed by `/api/admin/designer/*`.
  */
 export function DesignerTemplatesProvider({ children }) {
-  const [templates, setTemplates] = useState(() => {
-    try {
-      localStorage.removeItem(LEGACY_STORAGE_KEY);
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
+  const { adminUser, isValidatingSession, hasPermission } = useAdmin();
+  const [templates, setTemplates] = useState([]);
+  const [nextTemplateCode, setNextTemplateCode] = useState('DESIG-TP01');
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  const canAccessDesigner = Boolean(
+    adminUser &&
+      (adminUser.isSuperAdmin ||
+        hasPermission('Designer') ||
+        hasPermission('Template Management'))
+  );
+
+  const refreshTemplates = useCallback(
+    async (params = {}) => {
+      if (!adminUser || !canAccessDesigner) {
+        setTemplates([]);
+        setNextTemplateCode('DESIG-TP01');
+        setError(null);
+        return [];
       }
-    } catch {
-      // Ignore storage read errors and start empty
-    }
-    return [];
-  });
+
+      setIsLoading(true);
+      setError(null);
+      try {
+        const res = await getDesignerTemplates(params);
+        const list = Array.isArray(res?.templates) ? res.templates : [];
+        setTemplates(list);
+        setNextTemplateCode(res?.nextTemplateCode || computeNextCode(list));
+        return list;
+      } catch (err) {
+        const message =
+          err?.response?.data?.message || err?.message || 'Failed to load designer templates.';
+        setError(message);
+        return [];
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [adminUser, canAccessDesigner]
+  );
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(templates));
-    } catch {
-      // Ignore quota errors
+    if (isValidatingSession) return;
+    if (!adminUser || !canAccessDesigner) {
+      setTemplates([]);
+      setNextTemplateCode('DESIG-TP01');
+      setError(null);
+      return;
     }
-  }, [templates]);
+    refreshTemplates();
+  }, [isValidatingSession, adminUser, canAccessDesigner, refreshTemplates]);
 
-  const generateNextCode = (list) => {
-    const maxNum = list.reduce((max, item) => {
-      const m = String(item.templateCode || '').match(/(\d+)$/);
-      return m ? Math.max(max, parseInt(m[1], 10)) : max;
-    }, 0);
-    return `TP-FB-${String(maxNum + 1).padStart(3, '0')}`;
+  const createTemplate = async (payload) => {
+    const res = await createDesignerTemplate(payload);
+    const created = res?.template;
+    if (created) {
+      setTemplates((prev) => {
+        const next = [created, ...prev];
+        setNextTemplateCode(computeNextCode(next));
+        return next;
+      });
+    }
+    return created;
   };
 
-  const nextTemplateCode = generateNextCode(templates);
-
-  const generateBookVId = () =>
-    Array.from({ length: 8 }, () =>
-      Math.floor(Math.random() * 256)
-        .toString(16)
-        .padStart(2, '0')
-    ).join('');
-
-  const createTemplate = (payload) => {
-    const now = new Date();
-    const label = formatDisplayDate(now);
-    const nextCode = payload.templateCode?.trim() || generateNextCode(templates);
-    const bookVId = payload.bookVId || generateBookVId();
-
-    const createdItem = {
-      id: `tpl-${Date.now()}`,
-      bookVId,
-      templateCode: nextCode,
-      title: payload.title.trim(),
-      category: payload.category || 'Product Based',
-      pages: Number(payload.pages) || 20,
-      pageSize: payload.pageSize || 'A4 (210 × 297 mm)',
-      orientation: payload.orientation || 'Portrait',
-      status: payload.status || 'Draft',
-      hasCorrections: false,
-      correctionNote: '',
-      description: payload.description?.trim() || '',
-      accentColor: payload.accentColor || '#EC5137',
-      thumbnailUrl: payload.thumbnailUrl || '',
-      createdAt: now.toISOString(),
-      updatedAt: now.toISOString(),
-      createdLabel: label,
-      updatedLabel: label,
-      downloads: 0,
-    };
-
-    setTemplates((prev) => [createdItem, ...prev]);
-    return createdItem;
+  const updateTemplate = async (idOrVId, updates) => {
+    const res = await updateDesignerTemplate(idOrVId, updates);
+    const updated = res?.template;
+    if (updated) {
+      setTemplates((prev) => mergeUpdatedTemplate(prev, updated));
+    }
+    return updated;
   };
 
-  const updateTemplate = (id, updates) => {
-    const now = new Date();
-    const label = formatDisplayDate(now);
+  const duplicateTemplate = async (idOrVId) => {
+    const res = await duplicateDesignerTemplate(idOrVId);
+    const copy = res?.template;
+    if (copy) {
+      setTemplates((prev) => {
+        const next = [copy, ...prev];
+        setNextTemplateCode(computeNextCode(next));
+        return next;
+      });
+    }
+    return copy;
+  };
+
+  const deleteTemplate = async (idOrVId) => {
+    await deleteDesignerTemplate(idOrVId);
     setTemplates((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              ...updates,
-              updatedAt: now.toISOString(),
-              updatedLabel: label,
-            }
-          : item
-      )
+      prev.filter((item) => item.id !== idOrVId && item.bookVId !== idOrVId)
     );
   };
 
-  const duplicateTemplate = (id) => {
-    const now = new Date();
-    const label = formatDisplayDate(now);
-    setTemplates((prev) => {
-      const source = prev.find((t) => t.id === id);
-      if (!source) return prev;
-      const copy = {
-        ...source,
-        id: `tpl-${Date.now()}`,
-        templateCode: generateNextCode(prev),
-        title: `${source.title} (Copy)`,
-        status: 'Draft',
-        hasCorrections: false,
-        correctionNote: '',
-        createdAt: now.toISOString(),
-        updatedAt: now.toISOString(),
-        createdLabel: label,
-        updatedLabel: label,
-        downloads: 0,
-      };
-      return [copy, ...prev];
-    });
+  const submitTemplate = async (idOrVId) => {
+    const res = await submitDesignerTemplate(idOrVId);
+    const updated = res?.template;
+    if (updated) {
+      setTemplates((prev) => mergeUpdatedTemplate(prev, updated));
+    }
+    return updated;
   };
 
-  const deleteTemplate = (id) => {
-    setTemplates((prev) => prev.filter((item) => item.id !== id));
+  const sendToCorrection = async (idOrVId, correctionNote = '') => {
+    const res = await sendDesignerTemplateToCorrection(idOrVId, correctionNote);
+    const updated = res?.template;
+    if (updated) {
+      setTemplates((prev) => mergeUpdatedTemplate(prev, updated));
+    }
+    return updated;
+  };
+
+  const approveTemplate = async (idOrVId) => {
+    const res = await approveDesignerTemplate(idOrVId);
+    const updated = res?.template;
+    if (updated) {
+      setTemplates((prev) => mergeUpdatedTemplate(prev, updated));
+    }
+    return updated;
   };
 
   return (
@@ -146,10 +168,16 @@ export function DesignerTemplatesProvider({ children }) {
       value={{
         templates,
         nextTemplateCode,
+        isLoading,
+        error,
+        refreshTemplates,
         createTemplate,
         updateTemplate,
         duplicateTemplate,
         deleteTemplate,
+        submitTemplate,
+        sendToCorrection,
+        approveTemplate,
       }}
     >
       {children}

@@ -6,6 +6,7 @@ import CustomScrollbar from '../../components/CustomScrollbar';
 import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnail';
 import DesignerTemplateModal from '../../components/DesignerTemplateModal';
 import { useDesignerTemplates } from '../../context/DesignerTemplatesContext';
+import { useAdmin } from '../../context/AdminContext';
 import { openFrontendPageEditor } from '../../utils/editorRedirect';
 
 /**
@@ -14,7 +15,8 @@ import { openFrontendPageEditor } from '../../utils/editorRedirect';
  */
 export default function DesignerDashboardPage() {
   const navigate = useNavigate();
-  const { templates, nextTemplateCode, createTemplate } = useDesignerTemplates();
+  const { templates, nextTemplateCode, isLoading, error, createTemplate } = useDesignerTemplates();
+  const { showToast } = useAdmin();
   const [modalOpen, setModalOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 7;
@@ -237,7 +239,19 @@ export default function DesignerDashboardPage() {
                 <col className="w-[15%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
-                {paginatedTemplates.length === 0 ? (
+                {isLoading ? (
+                  <tr>
+                    <td colSpan={7} className="py-[3vw] text-center text-slate-500">
+                      Loading templates...
+                    </td>
+                  </tr>
+                ) : error ? (
+                  <tr>
+                    <td colSpan={7} className="py-[3vw] text-center text-red-500">
+                      {error}
+                    </td>
+                  </tr>
+                ) : paginatedTemplates.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-[3vw] text-center text-slate-500">
                       No templates created yet.
@@ -361,9 +375,19 @@ export default function DesignerDashboardPage() {
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
         defaultTemplateCode={nextTemplateCode}
-        onSave={(payload) => {
-          const created = createTemplate(payload);
-          openFrontendPageEditor(created, { isNew: true, navigate });
+        onSave={async (payload) => {
+          try {
+            const created = await createTemplate(payload);
+            if (created) {
+              openFrontendPageEditor(created, { isNew: true, navigate });
+            }
+          } catch (err) {
+            showToast(
+              err?.response?.data?.message || err?.message || 'Failed to create template.',
+              'error'
+            );
+            throw err;
+          }
         }}
       />
     </div>

@@ -56,30 +56,38 @@ const adminUserSchema = new mongoose.Schema(
   }
 );
 
-// Pre-save hook: auto-generate userId (starting from FLIP_AD0001)
+const isDesignerDesignation = (val) => {
+  const clean = String(val || '').trim().toLowerCase();
+  return clean === 'design' || clean.includes('designer');
+};
+
+// Pre-save hook: auto-generate userId (DESIGN001 for Designer, FLIP_AD0001 for other staff)
 adminUserSchema.pre('save', async function () {
   // Auto-generate userId if not present
   if (!this.userId) {
+    const isDesigner = isDesignerDesignation(this.designation);
+    const prefix = isDesigner ? 'DESIGN' : 'FLIP_AD';
+    const padLen = isDesigner ? 3 : 4;
+    const regex = isDesigner ? /^DESIGN(\d+)$/i : /^FLIP_AD(\d+)$/i;
+
     try {
       const allStaff = await this.constructor.find({
-        $or: [{ userId: /^FLIP_AD\d+/i }, { userid: /^FLIP_AD\d+/i }]
+        $or: [{ userId: regex }, { userid: regex }]
       }).select('userId userid').lean();
 
       let maxNum = 0;
       allStaff.forEach((doc) => {
-        const idVal = doc.userId || doc.userid;
-        if (idVal) {
-          const match = idVal.match(/\d+$/);
-          if (match) {
-            const n = parseInt(match[0], 10);
-            if (n > maxNum) maxNum = n;
-          }
+        const idVal = String(doc.userId || doc.userid || '').trim();
+        const match = idVal.match(regex);
+        if (match) {
+          const n = parseInt(match[1], 10);
+          if (n > maxNum) maxNum = n;
         }
       });
 
-      this.userId = `FLIP_AD${String(maxNum + 1).padStart(4, '0')}`;
+      this.userId = `${prefix}${String(maxNum + 1).padStart(padLen, '0')}`;
     } catch (err) {
-      this.userId = `FLIP_AD${Date.now().toString().slice(-4)}`;
+      this.userId = `${prefix}${Date.now().toString().slice(-padLen)}`;
     }
   }
 

@@ -50,8 +50,8 @@ export const AdminProvider = ({ children }) => {
     }
   };
 
-  const logout = () => {
-    dispatch(logoutAdmin());
+  const logout = async () => {
+    await dispatch(logoutAdmin());
   };
 
   const setAdminUser = (user) => {

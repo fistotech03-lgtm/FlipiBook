@@ -11,6 +11,7 @@ import Export from '../../popups/Export';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
 import BrandLogo from '../../common/BrandLogo';
+import { isPdfBook } from '../../Tablet/TabletLayouts/useTabletThumbnailSize';
 
 const PageThumbnail = React.memo(({ html, index, scale = 0.15 }) => {
     const cleanHtml = (html || '')
@@ -148,7 +149,8 @@ const MobileLayout4 = (props) => {
     const showFirstLast = settings?.navigation?.startEndNav !== false && settings?.navigation?.firstLastButtons !== false && settings?.navigation?.firstLastPageButtons !== false;
     const showNextPrev = settings?.navigation?.nextPrevButtons !== false;
     const showPageQuickAccess = settings?.navigation?.pageQuickAccess !== false;
-    const showSearch = settings?.interaction?.search !== false;
+    const isPdfProject = isPdfBook({ currentBook: props.currentBook, settings, pages });
+    const showSearch = settings?.interaction?.search !== false && !isPdfProject;
     const showFullscreen = settings?.viewing?.fullScreen !== false;
     const showAutoFlip = settings?.media?.autoFlip !== false;
     const showSound = settings?.media?.backgroundAudio !== false && settings?.media?.audio !== false;
@@ -306,7 +308,7 @@ const MobileLayout4 = (props) => {
                         <BrandLogo
                             logoSettings={logoSettings}
                             settings={settings}
-                            isTablet={true}
+                            isMobile={true}
                             theme="light"
                         />
                     </div>

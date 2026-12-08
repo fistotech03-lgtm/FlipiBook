@@ -27,8 +27,28 @@ const DEFAULT_MODULE_PERMISSIONS = [
     enabled: false,
   },
   {
+    name: 'User Pricing',
+    description: 'Subscription plans, pricing tiers, and feature limits',
+    enabled: false,
+  },
+  {
     name: 'Template Management',
     description: 'Document templates and design presets',
+    enabled: false,
+  },
+  {
+    name: 'Forum & Feedback',
+    description: 'Community discussions, posts, and user feedback moderation',
+    enabled: false,
+  },
+  {
+    name: 'Support Tickets',
+    description: 'Customer support tickets, inquiries, and issue resolution',
+    enabled: false,
+  },
+  {
+    name: 'Designer',
+    description: 'Designer workspace, template creation, and submission portal',
     enabled: false,
   },
   {
@@ -63,6 +83,27 @@ const mergeWithDefaultPermissions = (permissionsList) => {
 
 // Helper to format Role ID
 const formatRoleId = (num) => `R_ID${String(num).padStart(2, '0')}`;
+
+// Modules restricted exclusively to Admin / Super Admin designations
+const ADMIN_ONLY_MODULES = new Set([
+  'user pricing',
+  'management - role access',
+  'management - user',
+]);
+
+const isAdminOnlyModule = (name) =>
+  ADMIN_ONLY_MODULES.has(String(name || '').toLowerCase().trim());
+
+const isAdminDesignationRole = (val) => {
+  const key = normalizeSuperAdminKey(val);
+  return key === 'admin' || key === 'superadmin';
+};
+
+const enforceRoleModulePolicy = (permsList, designationVal) => {
+  if (!Array.isArray(permsList)) return createPermissionsState(false);
+  if (isAdminDesignationRole(designationVal)) return permsList;
+  return permsList.map((p) => (isAdminOnlyModule(p.name) ? { ...p, enabled: false } : p));
+};
 
 // Helpers to identify Super Admin roles/targets consistently
 const normalizeSuperAdminKey = (val) => String(val || '').toLowerCase().replace(/[\s_]+/g, '');
@@ -245,25 +286,26 @@ export default function AdminRoleAccessPage() {
       permissionsMap[designation] ||
       createPermissionsState(false);
 
-    setPermissions(nextPermissions);
+    setPermissions(enforceRoleModulePolicy(nextPermissions, designation));
   }, [applyTo, designation, permissionsMap]);
 
   // Persist permission updates directly into state & MongoDB backend
   const updateAndSavePermissions = async (newPermissions) => {
     if (!designation || !applyTo) return;
-    setPermissions(newPermissions);
+    const scopedPermissions = enforceRoleModulePolicy(newPermissions, designation);
+    setPermissions(scopedPermissions);
     const targetKey = applyTo;
     if (targetKey) {
-      const updatedPermMap = { ...permissionsMap, [targetKey]: newPermissions };
+      const updatedPermMap = { ...permissionsMap, [targetKey]: scopedPermissions };
       if (isSuperAdminRole(designation) || isSuperAdminTargetValue(applyTo)) {
-        updatedPermMap['super_admin'] = newPermissions;
+        updatedPermMap['super_admin'] = scopedPermissions;
       }
       if (applyTo === `All ${designation}`) {
-        updatedPermMap[designation] = newPermissions;
+        updatedPermMap[designation] = scopedPermissions;
         // When setting permissions on "All <Designation>", also update all users under this designation
         const assignedUsers = getAssignedUsersForDesignation(designation, usersList, rolesList);
         assignedUsers.forEach((u) => {
-          updatedPermMap[u.userId] = newPermissions;
+          updatedPermMap[u.userId] = scopedPermissions;
         });
       }
       setPermissionsMap(updatedPermMap);
@@ -277,7 +319,7 @@ export default function AdminRoleAccessPage() {
         const isGroupTarget = applyTo === `All ${designation}`;
         const saveTargetKey = isGroupTarget ? (designation || targetKey) : applyTo;
 
-        await updateAdminRolePermissions(saveTargetKey, newPermissions, {
+        await updateAdminRolePermissions(saveTargetKey, scopedPermissions, {
           applyTo: matchedUser ? personName : applyTo,
           appliedPersonName: personName,
           appliedPersonId: personId
@@ -298,7 +340,7 @@ export default function AdminRoleAccessPage() {
 
   // Enable all cards
   const handleEnableAll = () => {
-    updateAndSavePermissions(createPermissionsState(true));
+    updateAndSavePermissions(enforceRoleModulePolicy(createPermissionsState(true), designation));
   };
 
   // Disable all cards
@@ -316,9 +358,15 @@ export default function AdminRoleAccessPage() {
     setTimeout(() => setSavedSuccess(false), 2500);
   };
 
-  const enabledCount = permissions.filter((item) => item.enabled).length;
-  const totalCount = permissions.length;
-  const enabledPercentage = Math.round((enabledCount / totalCount) * 100);
+  const isAdminDesignation = isAdminDesignationRole(designation);
+  const visiblePermissions = React.useMemo(() => {
+    if (!designation || isAdminDesignation) return permissions;
+    return permissions.filter((item) => !isAdminOnlyModule(item.name));
+  }, [permissions, designation, isAdminDesignation]);
+
+  const enabledCount = visiblePermissions.filter((item) => item.enabled).length;
+  const totalCount = visiblePermissions.length;
+  const enabledPercentage = totalCount > 0 ? Math.round((enabledCount / totalCount) * 100) : 0;
 
   // Permissions Card is editable only when both a designation and a target (person/group) are selected
   const isAdminSelected = isSuperAdminRole(designation);
@@ -475,7 +523,7 @@ export default function AdminRoleAccessPage() {
 
         {/* 3-Column Grid for Permissions */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[1vw]">
-          {permissions.map((perm) => (
+          {visiblePermissions.map((perm) => (
             <div
               key={perm.name}
               onClick={() => {

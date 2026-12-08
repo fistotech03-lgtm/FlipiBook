@@ -439,8 +439,9 @@ const Grid7Layout = ({
         }
 
         // If layoutColors is the global container (indexed by layout ID)
-        if (layoutColors[8] && Array.isArray(layoutColors[8])) {
-            const colorObj = layoutColors[8].find(c => c.id === id);
+        const currentLayoutList = layoutColors[7] || layoutColors['7'];
+        if (currentLayoutList && Array.isArray(currentLayoutList)) {
+            const colorObj = currentLayoutList.find(c => c.id === id);
             if (!colorObj) return `var(--${id}, ${defaultColor})`;
             return hexToRgba(colorObj.hex, colorObj.opacity ?? 100);
         }
@@ -458,12 +459,42 @@ const Grid7Layout = ({
         }
 
         // If layoutColors is the global container (indexed by layout ID)
-        if (layoutColors[8] && Array.isArray(layoutColors[8])) {
-            const colorObj = layoutColors[8].find(c => c.id === id);
+        const currentLayoutList = layoutColors[7] || layoutColors['7'];
+        if (currentLayoutList && Array.isArray(currentLayoutList)) {
+            const colorObj = currentLayoutList.find(c => c.id === id);
             return colorObj ? Math.max(0.4, colorObj.opacity / 100) : defaultOpacity;
         }
 
         return defaultOpacity;
+    };
+
+    const getPopupColorRgba = (id, defaultRgb, minAlpha = 0, alphaMultiplier = 1) => {
+        let colorObj = null;
+        if (layoutColors) {
+            if (Array.isArray(layoutColors)) {
+                colorObj = layoutColors.find(c => c && c.id === id);
+            } else {
+                const currentLayoutList = layoutColors[7] || layoutColors['7'];
+                if (currentLayoutList && Array.isArray(currentLayoutList)) {
+                    colorObj = currentLayoutList.find(c => c && c.id === id);
+                }
+            }
+        }
+        if (colorObj && colorObj.hex && colorObj.hex.startsWith('#')) {
+            const h = colorObj.hex.replace('#', '');
+            const r = parseInt(h.length === 3 ? h[0] + h[0] : h.substring(0, 2), 16);
+            const g = parseInt(h.length === 3 ? h[1] + h[1] : h.substring(2, 4), 16);
+            const b = parseInt(h.length === 3 ? h[2] + h[2] : h.substring(4, 6), 16);
+            if (!isNaN(r) && !isNaN(g) && !isNaN(b)) {
+                const op = colorObj.opacity !== undefined ? colorObj.opacity / 100 : 1;
+                const finalA = (minAlpha + op * (1 - minAlpha)) * alphaMultiplier;
+                return `rgba(${r}, ${g}, ${b}, ${finalA})`;
+            }
+        }
+        const cssAlpha = minAlpha > 0
+            ? `calc((${minAlpha} + var(--${id}-opacity, 1) * ${1 - minAlpha}) * ${alphaMultiplier})`
+            : (alphaMultiplier !== 1 ? `calc(var(--${id}-opacity, 1) * ${alphaMultiplier})` : `var(--${id}-opacity, 1)`);
+        return `rgba(var(--${id}-rgb, ${defaultRgb}), ${cssAlpha})`;
     };
 
     const getLayoutColorAlpha = (tokenId, defaultRgb, alpha) => {
@@ -1125,19 +1156,19 @@ const Grid7Layout = ({
                             {/* Header */}
                             <div
                                 className="flex items-center justify-between px-[1.5vw] py-[0.8vh] relative"
-                                style={{ backgroundColor: getLayoutColor('dropdown-bg', '#555555') }}
+                                style={{ backgroundColor: getPopupColorRgba('dropdown-bg', '85, 85, 85', 0.2, 1) }}
                             >
-                                <span className="text-[0.9vw] font-semibold tracking-wide" style={{ color: getLayoutColor('dropdown-text', '#FFFFFF') }}>Thumbnails</span>
+                                <span className="text-[0.9vw] font-semibold tracking-wide" style={{ color: getPopupColorRgba('dropdown-text', '255, 255, 255', 0, 1) }}>Thumbnails</span>
 
                                 {/* Drag handle */}
                                 <div className="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2">
-                                    <div className="w-[3vw] h-[0.22vh] rounded-full" style={{ backgroundColor: getLayoutColor('dropdown-text', '#FFFFFF'), opacity: 0.3 }} />
+                                    <div className="w-[3vw] h-[0.22vh] rounded-full" style={{ backgroundColor: getPopupColorRgba('dropdown-text', '255, 255, 255', 0, 0.3) }} />
                                 </div>
 
                                 <button
                                     onClick={() => setShowThumbnails(false)}
                                     className="hover:scale-110 transition-all"
-                                    style={{ color: getLayoutColor('dropdown-text', '#FFFFFF'), opacity: 0.7 }}
+                                    style={{ color: getPopupColorRgba('dropdown-text', '255, 255, 255', 0, 0.7) }}
                                 >
                                     <Icon icon="lucide:x" className="w-[1.1vw] h-[1.1vw]" />
                                 </button>
@@ -1147,7 +1178,7 @@ const Grid7Layout = ({
                             <div
                                 ref={thumbScrollRef}
                                 className={`flex flex-wrap gap-[1vw] px-[1.2vw] py-[1.5vh] pb-[2vh] overflow-y-auto max-h-[35vh] ${isLandscapeBook ? 'justify-center' : 'justify-start'}`}
-                                style={{ scrollbarWidth: 'none', msOverflowStyle: 'none', backgroundColor: getLayoutColor('dropdown-text', '#FFFFFF') }}
+                                style={{ scrollbarWidth: 'none', msOverflowStyle: 'none', backgroundColor: getPopupColorRgba('dropdown-text', '255, 255, 255', 0, 1) }}
                             >
                                 {spreads.map((spread, idx) => {
                                     const isSelected = spread.indices.includes(currentPage);
@@ -1170,8 +1201,8 @@ const Grid7Layout = ({
                                                 style={{
                                                     width: `${totalWidthPx + (0.3 * vw)}px`, // padding included
                                                     height: `${availableHeightVw + 0.3}vw`, // padding included
-                                                    border: isSelected ? `0.15vw solid ${getLayoutColor('dropdown-bg', '#555555')}` : '0.1vw solid rgba(0, 0, 0, 0.08)',
-                                                    boxShadow: isSelected ? `0 0 0 0.12vw ${getLayoutColor('dropdown-bg', '#555555')}` : '0 0.2vw 0.5vw rgba(0,0,0,0.12)',
+                                                    border: isSelected ? `0.15vw solid ${getPopupColorRgba('dropdown-bg', '85, 85, 85', 0.2, 1)}` : '0.1vw solid rgba(0, 0, 0, 0.08)',
+                                                    boxShadow: isSelected ? `0 0 0 0.12vw ${getPopupColorRgba('dropdown-bg', '85, 85, 85', 0.2, 1)}` : '0 0.2vw 0.5vw rgba(0,0,0,0.12)',
                                                     padding: '0.15vw',
                                                     backgroundColor: 'white'
                                                 }}
@@ -1200,7 +1231,7 @@ const Grid7Layout = ({
                                                     })}
                                                 </div>
                                             </div>
-                                            <span className="text-[0.65vw] font-medium transition-colors" style={{ color: getLayoutColor('dropdown-bg', '#555555'), opacity: isSelected ? 1 : 0.6 }}>
+                                            <span className="text-[0.65vw] font-medium transition-colors" style={{ color: getPopupColorRgba('dropdown-bg', '85, 85, 85', 0.2, isSelected ? 1 : 0.6) }}>
                                                 {spread.label}
                                             </span>
                                         </div>

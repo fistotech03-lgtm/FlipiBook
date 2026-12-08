@@ -77,8 +77,9 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
     setModalOpen,
   } = useUIModals();
 
-  // Sync state with backend on mount
+  // Sync state with backend on mount (skip user settings in designerMode)
   useEffect(() => {
+    if (designerMode) return;
     const fetchSettings = async () => {
       if (user) {
         try {
@@ -110,10 +111,11 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
       }
     };
     fetchSettings();
-  }, [user]);
+  }, [user, designerMode]);
 
   const toggleAutoSave = async (value) => {
     dispatchToggleAutoSave(value);
+    if (designerMode) return;
     
     try {
       if (user) {
@@ -187,22 +189,38 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
         const pathParts = window.location.pathname.split('/');
         const activeVId = currentBook?.v_id || pathParts[pathParts.length - 1];
         const pagesToSave = exportContext?.pages || [];
+        const activePageIndex = exportContext?.activePageIndex || 0;
+        const pageName = currentBook?.flipbookName || 'Untitled Template';
+
         if (activeVId && pagesToSave.length > 0) {
           await savePageEditorState({
             v_id: activeVId,
             pages: pagesToSave,
-            activePageIndex: exportContext?.activePageIndex || 0,
-            pageName: currentBook?.flipbookName || 'Untitled Template',
+            activePageIndex,
+            pageName,
             timestamp: Date.now(),
           });
         }
+
+        const savedOk = await designerMode.onSaveTemplate?.({
+          bookVId: activeVId,
+          pagesCount: pagesToSave.length,
+          pages: pagesToSave,
+          activePageIndex,
+          width: currentBook?.width,
+          height: currentBook?.height,
+          pageName,
+        });
+        if (savedOk === false) {
+          return false;
+        }
+
         setHasUnsavedChanges(false);
         handleSaveSuccess({ timestamp: Date.now() });
-        designerMode.onSaveTemplate?.({ pagesCount: pagesToSave.length });
+        return true;
       } finally {
         setIsSaving(false);
       }
-      return;
     }
 
     triggerSave();
@@ -222,8 +240,12 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
 
   const handlePublish = async () => {
     if (designerMode) {
-      await handleSave(true);
-      designerMode.onSubmitForReview?.({ pagesCount: exportContext?.pages?.length });
+      const savedOk = await handleSave(true);
+      if (savedOk === false) return;
+      await designerMode.onSubmitForReview?.({
+        bookVId: currentBook?.v_id,
+        pagesCount: exportContext?.pages?.length,
+      });
       return;
     }
 

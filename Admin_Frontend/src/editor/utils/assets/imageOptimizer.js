@@ -12,6 +12,7 @@
 import axios from 'axios';
 import { resolveUploadsPath } from './assetUtils';
 import { startInFlightActivity, endInFlightActivity } from '../storage/saveLockManager';
+import { uploadDesignerAsset } from '../designerBridge';
 
 /**
  * Checks whether an asset (File, Blob, or DataURL) should undergo client-side optimization.
@@ -290,30 +291,15 @@ export async function optimizeImageForWeb(fileOrDataUrl, options = {}) {
  * @returns {Promise<{ success: boolean, url: string, rawUrl: string, file_v_id: string }>}
  */
 export async function uploadAssetToStorage(file, params = {}) {
-  const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-  const emailId = params.emailId || 'guest@fisto.tech';
-
-  const formData = new FormData();
-  formData.append('emailId', emailId);
-  formData.append('isGallery', params.isGallery !== undefined ? String(params.isGallery) : 'true');
-  formData.append('type', params.type || 'image');
-  formData.append('assetType', params.type || 'image');
-  formData.append('file', file);
-  formData.append('page_v_id', params.page_v_id || 'global');
-
   const activityId = startInFlightActivity(`upload_asset_${Date.now()}`);
   try {
-    const res = await axios.post(`${backendUrl}/api/flipbook/upload-asset`, formData, {
-      withCredentials: true,
-    });
-
-    if (res.data && res.data.url) {
-      const resolved = resolveUploadsPath(res.data.url);
+    const uploaded = await uploadDesignerAsset(params.v_id, file, params.type || 'image');
+    if (uploaded?.success && uploaded.url) {
       return {
         success: true,
-        url: resolved,
-        rawUrl: res.data.url,
-        file_v_id: res.data.file_v_id,
+        url: uploaded.url,
+        rawUrl: uploaded.rawUrl || uploaded.url,
+        file_v_id: uploaded.file_v_id,
       };
     }
     return { success: false, error: 'No URL returned from server' };

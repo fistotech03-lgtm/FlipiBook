@@ -10,6 +10,7 @@ const BrandLogo = ({
     logoSettings,
     settings,
     isTablet = false,
+    isMobile = false,
     className = '',
     style = {},
     logoObjectFit = 'contain',
@@ -46,7 +47,7 @@ const BrandLogo = ({
             <img
                 src={logoSettings.src}
                 alt="Brand Logo"
-                className={`${className || (isTablet ? 'h-[1.5vw]' : 'h-[2vw]')} w-auto transition-all duration-300`}
+                className={`${className || (isMobile ? 'h-[26px] max-w-[110px]' : isTablet ? 'h-[1.5vw]' : 'h-[2vw]')} w-auto transition-all duration-300`}
                 style={imgStyle}
             />
         );
@@ -82,10 +83,12 @@ const BrandLogo = ({
             let el = boxRef.current.parentElement;
             let bg = 'transparent';
             while (el && el !== document.body) {
-                const style = window.getComputedStyle(el);
-                if (style && style.backgroundColor && style.backgroundColor !== 'transparent' && style.backgroundColor !== 'rgba(0, 0, 0, 0)') {
-                    bg = style.backgroundColor;
-                    break;
+                if (el.dataset?.ignoreLogoTheme !== 'true') {
+                    const style = window.getComputedStyle(el);
+                    if (style && style.backgroundColor && style.backgroundColor !== 'transparent' && style.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+                        bg = style.backgroundColor;
+                        break;
+                    }
                 }
                 el = el.parentElement;
             }
@@ -132,7 +135,7 @@ const BrandLogo = ({
     return (
         <div
             ref={boxRef}
-            className={`flex items-center justify-center gap-[0.35vw] px-[0.8vw] rounded-[0.3vw] border border-dashed ${borderClass} ${bgClass} ${textClass} select-none transition-all ${className ? '' : (isTablet ? 'h-[2vw]' : 'h-[2.5vw]')}`}
+            className={`flex items-center justify-center ${isMobile ? 'gap-[5px] px-[10px] rounded-[5px]' : 'gap-[0.35vw] px-[0.8vw] rounded-[0.3vw]'} border border-dashed ${borderClass} ${bgClass} ${textClass} select-none transition-all ${className ? '' : (isMobile ? 'h-[28px]' : isTablet ? 'h-[2vw]' : 'h-[2.5vw]')}`}
             style={{
                 backdropFilter: 'blur(4px)',
                 ...style
@@ -142,10 +145,10 @@ const BrandLogo = ({
         >
             <Icon
                 icon="lucide:image"
-                className={`${isTablet ? 'w-[0.85vw] h-[0.85vw]' : 'w-[1.05vw] h-[1.05vw]'} ${textClass}`}
+                className={`${isMobile ? 'w-[12px] h-[12px]' : isTablet ? 'w-[0.85vw] h-[0.85vw]' : 'w-[1.05vw] h-[1.05vw]'} ${textClass}`}
             />
             <span
-                className={`${isTablet ? 'text-[0.62vw]' : 'text-[0.75vw]'} font-semibold tracking-wider uppercase ${textClass} whitespace-nowrap`}
+                className={`${isMobile ? 'text-[9.5px]' : isTablet ? 'text-[0.62vw]' : 'text-[0.75vw]'} font-semibold tracking-wider uppercase ${textClass} whitespace-nowrap`}
             >
                 YOUR LOGO
             </span>

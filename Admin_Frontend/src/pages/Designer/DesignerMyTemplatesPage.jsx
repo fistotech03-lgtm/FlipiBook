@@ -32,12 +32,18 @@ export default function DesignerMyTemplatesPage() {
   const {
     templates,
     nextTemplateCode,
+    isLoading,
+    error,
     createTemplate,
     updateTemplate,
     duplicateTemplate,
     deleteTemplate,
+    submitTemplate,
+    sendToCorrection,
+    approveTemplate,
   } = useDesignerTemplates();
-  const { showToast } = useAdmin();
+  const { adminUser, hasPermission, showToast } = useAdmin();
+  const canReview = Boolean(adminUser?.isSuperAdmin || hasPermission('Template Management'));
 
   const [search, setSearch] = useState('');
   const [filterBy, setFilterBy] = useState('All Templates');
@@ -51,6 +57,7 @@ export default function DesignerMyTemplatesPage() {
   const [correctionPreview, setCorrectionPreview] = useState(null);
   const [sendCorrectionTarget, setSendCorrectionTarget] = useState(null);
   const [sendCorrectionNote, setSendCorrectionNote] = useState('');
+  const [isActionLoading, setIsActionLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 7;
 
@@ -167,20 +174,30 @@ export default function DesignerMyTemplatesPage() {
     );
   };
 
-  const handleSaveTemplate = (payload) => {
-    if (editingTemplate) {
-      updateTemplate(editingTemplate.id, {
-        ...payload,
-        hasCorrections: payload.status === 'Under Review' ? false : editingTemplate.hasCorrections,
-      });
-      showToast('Template updated successfully.', 'success');
-      setEditingTemplate(null);
-      return;
-    }
+  const handleSaveTemplate = async (payload) => {
+    try {
+      if (editingTemplate) {
+        await updateTemplate(editingTemplate.id, {
+          ...payload,
+          hasCorrections: payload.status === 'Under Review' ? false : editingTemplate.hasCorrections,
+        });
+        showToast('Template updated successfully.', 'success');
+        setEditingTemplate(null);
+        return;
+      }
 
-    const created = createTemplate(payload);
-    setEditingTemplate(null);
-    openFrontendPageEditor(created, { isNew: true, navigate });
+      const created = await createTemplate(payload);
+      setEditingTemplate(null);
+      if (created) {
+        openFrontendPageEditor(created, { isNew: true, navigate });
+      }
+    } catch (err) {
+      showToast(
+        err?.response?.data?.message || err?.message || 'Failed to save template.',
+        'error'
+      );
+      throw err;
+    }
   };
 
   return (
@@ -427,7 +444,19 @@ export default function DesignerMyTemplatesPage() {
                 <col className="w-[9%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
-                {paginatedTemplates.length === 0 ? (
+                {isLoading ? (
+                  <tr>
+                    <td colSpan={8} className="py-[3vw] text-center text-slate-500">
+                      Loading templates...
+                    </td>
+                  </tr>
+                ) : error ? (
+                  <tr>
+                    <td colSpan={8} className="py-[3vw] text-center text-red-500">
+                      {error}
+                    </td>
+                  </tr>
+                ) : paginatedTemplates.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-[3vw] text-center text-slate-500">
                       No templates found. Try adjusting your search or create a new template.
@@ -502,21 +531,119 @@ export default function DesignerMyTemplatesPage() {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setSendCorrectionTarget(item);
-                                  setSendCorrectionNote(item.correctionNote || '');
                                   setOpenMenuId(null);
+                                  setEditingTemplate(item);
+                                  setModalOpen(true);
                                 }}
-                                className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-[#F58E1E] hover:bg-orange-50 cursor-pointer"
+                                className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-slate-700 hover:bg-slate-50 cursor-pointer"
                               >
-                                Send to Correction
+                                Edit Details
                               </button>
+
+                              {item.status === 'Draft' && (
+                                <button
+                                  type="button"
+                                  disabled={isActionLoading}
+                                  onClick={async () => {
+                                    setOpenMenuId(null);
+                                    try {
+                                      setIsActionLoading(true);
+                                      await submitTemplate(item.id);
+                                      showToast('Template submitted for review.', 'success');
+                                    } catch (err) {
+                                      showToast(
+                                        err?.response?.data?.message || 'Failed to submit template.',
+                                        'error'
+                                      );
+                                    } finally {
+                                      setIsActionLoading(false);
+                                    }
+                                  }}
+                                  className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-[#2196f3] hover:bg-blue-50 cursor-pointer"
+                                >
+                                  Submit for Review
+                                </button>
+                              )}
 
                               <button
                                 type="button"
-                                onClick={() => {
-                                  deleteTemplate(item.id);
-                                  showToast('Template deleted.', 'info');
+                                disabled={isActionLoading}
+                                onClick={async () => {
                                   setOpenMenuId(null);
+                                  try {
+                                    setIsActionLoading(true);
+                                    await duplicateTemplate(item.id);
+                                    showToast('Template duplicated as Draft.', 'success');
+                                  } catch (err) {
+                                    showToast(
+                                      err?.response?.data?.message || 'Failed to duplicate template.',
+                                      'error'
+                                    );
+                                  } finally {
+                                    setIsActionLoading(false);
+                                  }
+                                }}
+                                className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-slate-700 hover:bg-slate-50 cursor-pointer"
+                              >
+                                Duplicate
+                              </button>
+
+                              {canReview && item.status !== 'Approved' && (
+                                <button
+                                  type="button"
+                                  disabled={isActionLoading}
+                                  onClick={async () => {
+                                    setOpenMenuId(null);
+                                    try {
+                                      setIsActionLoading(true);
+                                      await approveTemplate(item.id);
+                                      showToast('Template approved.', 'success');
+                                    } catch (err) {
+                                      showToast(
+                                        err?.response?.data?.message || 'Failed to approve template.',
+                                        'error'
+                                      );
+                                    } finally {
+                                      setIsActionLoading(false);
+                                    }
+                                  }}
+                                  className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-emerald-600 hover:bg-emerald-50 cursor-pointer"
+                                >
+                                  Approve
+                                </button>
+                              )}
+
+                              {canReview && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSendCorrectionTarget(item);
+                                    setSendCorrectionNote(item.correctionNote || '');
+                                    setOpenMenuId(null);
+                                  }}
+                                  className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-[#F58E1E] hover:bg-orange-50 cursor-pointer"
+                                >
+                                  Send to Correction
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                disabled={isActionLoading}
+                                onClick={async () => {
+                                  setOpenMenuId(null);
+                                  try {
+                                    setIsActionLoading(true);
+                                    await deleteTemplate(item.id);
+                                    showToast('Template deleted.', 'info');
+                                  } catch (err) {
+                                    showToast(
+                                      err?.response?.data?.message || 'Failed to delete template.',
+                                      'error'
+                                    );
+                                  } finally {
+                                    setIsActionLoading(false);
+                                  }
                                 }}
                                 className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-red-600 hover:bg-red-50 cursor-pointer"
                               >
@@ -643,20 +770,29 @@ export default function DesignerMyTemplatesPage() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  updateTemplate(sendCorrectionTarget.id, {
-                    hasCorrections: true,
-                    status: 'Draft',
-                    correctionNote:
-                      sendCorrectionNote.trim() || 'Marked for layout and design corrections.',
-                  });
-                  showToast('Template sent to correction.', 'warning');
-                  setSendCorrectionTarget(null);
-                  setSendCorrectionNote('');
+                disabled={isActionLoading}
+                onClick={async () => {
+                  try {
+                    setIsActionLoading(true);
+                    await sendToCorrection(
+                      sendCorrectionTarget.id,
+                      sendCorrectionNote.trim() || 'Marked for layout and design corrections.'
+                    );
+                    showToast('Template sent to correction.', 'warning');
+                    setSendCorrectionTarget(null);
+                    setSendCorrectionNote('');
+                  } catch (err) {
+                    showToast(
+                      err?.response?.data?.message || 'Failed to send template to correction.',
+                      'error'
+                    );
+                  } finally {
+                    setIsActionLoading(false);
+                  }
                 }}
-                className="px-4 py-2 rounded-[0.5vw] text-xs font-medium bg-[#F05338] text-white hover:bg-[#d94127] cursor-pointer"
+                className="px-4 py-2 rounded-[0.5vw] text-xs font-medium bg-[#F05338] text-white hover:bg-[#d94127] disabled:opacity-60 cursor-pointer"
               >
-                Send to Correction
+                {isActionLoading ? 'Sending...' : 'Send to Correction'}
               </button>
             </div>
           </div>

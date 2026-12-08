@@ -68,7 +68,47 @@ const getModelById = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Model ID is required' });
     }
 
-    let model = await ThreedModel.findOne({ modelId });
+    const preferInteraction = req.query.preferInteraction === '1' || req.query.preferInteraction === 'true';
+    const rawLookupUrl = String(req.query.url || '').trim();
+
+    const findInteractionModel = async () => {
+      if (modelId && modelId !== 'lookup') {
+        const byVId = await InteractionThreedModel.findOne({ v_id: modelId });
+        if (byVId) return byVId;
+      }
+      if (rawLookupUrl) {
+        const cleanFile = path.basename(rawLookupUrl.split(/[?#]/)[0]);
+        const urlCandidates = [rawLookupUrl, `./assets/3D_Model/${cleanFile}`].filter(Boolean);
+        const byUrl = await InteractionThreedModel.findOne({
+          $or: [
+            { url: { $in: urlCandidates } },
+            ...(cleanFile ? [{ fileName: cleanFile }] : [])
+          ]
+        }).sort({ updatedAt: -1 });
+        if (byUrl) return byUrl;
+      }
+      return null;
+    };
+
+    if (preferInteraction) {
+      const interactionFirst = await findInteractionModel();
+      if (interactionFirst) {
+        const modelObj = interactionFirst.toObject ? interactionFirst.toObject() : interactionFirst;
+        return res.status(200).json({
+          ...modelObj,
+          modelId: interactionFirst.v_id,
+          name: interactionFirst.fileName,
+          displayName: interactionFirst.displayName || null,
+          materialSettings: interactionFirst.materialSettings || null,
+          transformValues: interactionFirst.transformValues || null,
+          sceneModels: Array.isArray(interactionFirst.sceneModels) ? interactionFirst.sceneModels : [],
+          hotspots: Array.isArray(interactionFirst.hotspots) ? interactionFirst.hotspots : [],
+          updatedAt: interactionFirst.updatedAt || interactionFirst.createdAt
+        });
+      }
+    }
+
+    let model = modelId !== 'lookup' ? await ThreedModel.findOne({ modelId }) : null;
     if (model) {
       const modelObj = model.toObject ? model.toObject() : model;
       return res.status(200).json({

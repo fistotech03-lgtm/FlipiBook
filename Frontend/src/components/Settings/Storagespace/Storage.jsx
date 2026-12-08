@@ -216,11 +216,11 @@ export default function Storage() {
 
   const mediaPct =
     mediaStorage.total > 0
-      ? Math.min(100, Math.round((mediaStorage.used / mediaStorage.total) * 100))
+      ? Math.min(100, Math.round((mediaStorage.used / mediaStorage.total) * 1000) / 10)
       : 100;
   const bookPct =
     bookStorage.total > 0
-      ? Math.min(100, Math.round((bookStorage.used / bookStorage.total) * 100))
+      ? Math.min(100, Math.round((bookStorage.used / bookStorage.total) * 1000) / 10)
       : 100;
 
   const mediaFree = Math.max(0, mediaStorage.total - mediaStorage.used);

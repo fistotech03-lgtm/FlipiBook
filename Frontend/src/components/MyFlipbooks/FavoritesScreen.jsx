@@ -150,15 +150,14 @@ export default function FavoritesScreen({
         if (!isNaN(num) && num > 0) {
             if (num >= 1024 * 1024 * 1024) {
                 const gb = num / (1024 * 1024 * 1024);
-                return `${parseFloat(gb.toFixed(gb >= 10 ? 1 : 2))} GB`;
+                return `${parseFloat(gb.toFixed(2))} GB`;
             }
             if (num >= 1024 * 1024) {
                 const mb = num / (1024 * 1024);
-                if (mb < 10) return `${parseFloat(mb.toFixed(1))} MB`;
-                return `${Math.round(mb)} MB`;
+                return `${parseFloat(mb.toFixed(2))} MB`;
             }
             if (num >= 1024) {
-                return `${Math.round(num / 1024)} KB`;
+                return `${parseFloat((num / 1024).toFixed(1))} KB`;
             }
             return `${num} B`;
         }

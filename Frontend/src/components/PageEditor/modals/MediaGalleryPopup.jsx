@@ -9,6 +9,7 @@ import { isSvgFile } from '../utils/svgVectorImport';
 import { useToast } from '../../CustomToast';
 import { useAuth } from '../../../context/AuthContext';
 import StorageLimitModal from '../../StorageLimitModal';
+import CustomScrollbar from '../../CustomScrollbar';
 import { validateStorageBeforeUpload } from '../../../utils/storage/storageValidation';
 
 const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGalleryType, imageOnly = false }) => {
@@ -68,7 +69,9 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
             const urlLower = (asset.url || '').toLowerCase();
             const is3D = asset.type === '3d' || urlLower.endsWith('.glb') || urlLower.endsWith('.gltf');
             const isPDF = asset.type === 'pdf' || urlLower.endsWith('.pdf');
-            return !is3D && !isPDF;
+            const isAudio = asset.type === 'audio' || /\.(mp3|wav|ogg|m4a|aac|flac)$/.test(urlLower);
+            // Only images, videos and GIFs can be added from this popup
+            return !is3D && !isPDF && !isAudio;
           });
 
           const formatted = validAssets.map((asset) => {
@@ -543,7 +546,7 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
           </div>
 
           {/* Grid */}
-          <div className="flex-1 overflow-y-auto overscroll-contain min-h-0 pr-[0.5vw] will-change-scroll" onClick={() => { setSelectedAsset(null); setActiveGalleryDropdown(null); }}>
+          <CustomScrollbar color="gray" className="flex-1 overscroll-contain min-h-0 pr-[0.5vw] will-change-scroll" onClick={() => { setSelectedAsset(null); setActiveGalleryDropdown(null); }}>
             {isLoading || isUploading ? (
               <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-[0.5vw]">
                 <Icon icon="lucide:loader-2" className="w-[2vw] h-[2vw] animate-spin text-[#4D47FF]" />
@@ -690,7 +693,7 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
                 )}
               </div>
             )}
-          </div>
+          </CustomScrollbar>
         </div>
       </div>
 

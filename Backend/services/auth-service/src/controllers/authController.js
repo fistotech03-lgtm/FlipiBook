@@ -1208,7 +1208,12 @@ const googleLogin = async (req, res) => {
       } catch (wsErr) {
         console.warn("[Workspace Creation Warning]:", wsErr.message);
       }
-    } else if (verifiedPicture && (!user.picture || user.picture !== verifiedPicture)) {
+    } else if (
+      verifiedPicture &&
+      user.picture !== verifiedPicture &&
+      // Only refresh Google-sourced avatars; never replace a custom uploaded one
+      (!user.picture || /googleusercontent\.com/i.test(user.picture))
+    ) {
       user.picture = verifiedPicture;
       user.pictureCrop = null; // framing belonged to the previous image
       if (verifiedName && !user.name) user.name = verifiedName;

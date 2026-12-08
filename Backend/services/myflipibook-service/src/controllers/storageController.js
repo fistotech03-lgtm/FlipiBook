@@ -5,7 +5,7 @@ const Flipbook = require('../../../../shared/models/Flipbook');
 const UserSubscription = require('../../../../shared/models/UserSubscription');
 const Plan = require('../../../../shared/models/Plan');
 const { syncSubscriptionExpiry, computeSubscriptionFlags } = require('../../../../shared/utils/subscriptionState');
-const { calculateUserStorageBreakdown, parseSizeToBytes } = require('../utils/storageHelper');
+const { calculateUserStorageBreakdown, parseSizeToBytes, getUserThreedModels } = require('../utils/storageHelper');
 const { getAuthUser, resolveAuthUser, getFlipbookUserQuery } = require('../utils/userHelper');
 
 /**
@@ -525,6 +525,26 @@ exports.getStorageDetails = async (req, res) => {
         };
         scanGallery(doc);
       }
+    }
+
+    // 3b. User's 3D editor models (preset-based or uploaded) count as Media Gallery '3d'
+    const threedModels = await getUserThreedModels(emailId);
+    for (const m of threedModels) {
+      const fileName = m.url ? String(m.url).split('/').pop() : m.name;
+      if (seenAssets.has(m.url) || seenAssets.has(fileName)) continue;
+      seenAssets.add(m.url || m.modelId);
+      galleryBreakdown['3d'].count += 1;
+      galleryBreakdown['3d'].bytes += m.bytes;
+      galleryAssets.push({
+        id: String(m.modelId || m._id),
+        file_v_id: null,
+        name: m.displayName || m.name || '3D Model',
+        fileName: m.name || fileName || '',
+        url: m.url || '',
+        type: '3d',
+        size: m.bytes,
+        uploadedAt: m.updatedAt || m.createdAt || null
+      });
     }
 
     galleryAssets.sort((a, b) => new Date(b.uploadedAt || 0).getTime() - new Date(a.uploadedAt || 0).getTime());

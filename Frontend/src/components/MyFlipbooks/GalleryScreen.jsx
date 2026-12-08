@@ -23,7 +23,9 @@ import {
     UploadCloud,
     FolderOpen,
     Play,
-    Volume2
+    Volume2,
+    ChevronLeft,
+    ChevronRight
 } from 'lucide-react';
 import CustomScrollbar from '../CustomScrollbar';
 import StorageLimitModal from '../StorageLimitModal';
@@ -242,6 +244,13 @@ export default function GalleryScreen({
         });
         return groups;
     }, [filteredAssets, groupByCategory, activeCategory]);
+
+    // Flat list view: the table fills the screen height and paginates instead of scrolling
+    const isFitList =
+        !isLoading &&
+        filteredAssets.length > 0 &&
+        viewMode === 'list' &&
+        !(activeCategory === 'all' && groupByCategory && groupedAssets);
 
     // Copy asset URL
     const handleCopyUrl = (url, name) => {
@@ -620,8 +629,8 @@ export default function GalleryScreen({
             </div>
 
             {/* Main Content Area */}
-            <div className="flex-1 min-h-0 overflow-y-auto p-[1vw] pt-3">
-                <CustomScrollbar>
+            <div className={`flex-1 min-h-0 p-[1vw] pt-3 ${isFitList ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'}`}>
+                <CustomScrollbar direction={isFitList ? 'none' : 'vertical'} className={isFitList ? 'flex-1 min-h-0 flex flex-col' : ''}>
                     {isLoading ? (
                         /* Loading Skeleton Grid */
                         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
@@ -726,7 +735,7 @@ export default function GalleryScreen({
                         </div>
                     ) : (
                         /* UNGROUPED VIEW (Single Category or Group Toggle Off) */
-                        <div>
+                        <div className={isFitList ? 'flex-1 min-h-0 flex flex-col' : ''}>
                             {viewMode === 'grid' ? (
                                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
                                     {filteredAssets.map((asset) => (
@@ -744,6 +753,7 @@ export default function GalleryScreen({
                                 </div>
                             ) : (
                                 <AssetListView
+                                    fitHeight
                                     assets={filteredAssets}
                                     formatSize={formatSize}
                                     formatDate={formatDate}
@@ -1015,10 +1025,72 @@ function AssetCard({ asset, formatSize, formatDate, onPreview, onCopy, onDownloa
 /**
  * List / Table View
  */
-function AssetListView({ assets, formatSize, formatDate, onPreview, onCopy, onDownload, onDelete }) {
+const LIST_PAGE_SIZE = 10;
+
+function AssetListView({ assets, formatSize, formatDate, onPreview, onCopy, onDownload, onDelete, fitHeight = false }) {
+    const [currentPage, setCurrentPage] = useState(1);
+    const [fitPageSize, setFitPageSize] = useState(LIST_PAGE_SIZE);
+    const bodyRef = useRef(null);
+    const pageSize = fitHeight ? fitPageSize : LIST_PAGE_SIZE;
+
+    // fitHeight: show exactly as many rows as fit in the available height
+    useEffect(() => {
+        if (!fitHeight) return undefined;
+        const el = bodyRef.current;
+        if (!el) return undefined;
+        const measure = () => {
+            const headH = el.querySelector('thead')?.offsetHeight || 0;
+            const rowH = el.querySelector('tbody tr')?.offsetHeight || 57;
+            const rows = Math.max(1, Math.floor((el.clientHeight - headH) / rowH));
+            setFitPageSize((prev) => (prev === rows ? prev : rows));
+        };
+        measure();
+        if (typeof ResizeObserver === 'undefined') return undefined;
+        const ro = new ResizeObserver(measure);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [fitHeight, assets.length]);
+
+    // Back to the first page whenever the filtered/sorted list changes
+    useEffect(() => { setCurrentPage(1); }, [assets]);
+
+    const totalPages = Math.ceil(assets.length / pageSize) || 1;
+    const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
+    const startIndex = (safeCurrentPage - 1) * pageSize;
+    const pagedAssets = useMemo(
+        () => assets.slice(startIndex, startIndex + pageSize),
+        [assets, startIndex, pageSize]
+    );
+
+    const pageItems = useMemo(() => {
+        if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1);
+        const pages = [1];
+        if (safeCurrentPage > 3) pages.push('...');
+        for (let i = Math.max(2, safeCurrentPage - 1); i <= Math.min(totalPages - 1, safeCurrentPage + 1); i++) {
+            pages.push(i);
+        }
+        if (safeCurrentPage < totalPages - 2) pages.push('...');
+        pages.push(totalPages);
+        return pages;
+    }, [safeCurrentPage, totalPages]);
+
+    const navBtnClass = (disabled) =>
+        `w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
+            disabled ? 'text-slate-300 cursor-not-allowed bg-slate-50' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+        }`;
+
     return (
-        <div className="w-full bg-white rounded-xl border border-gray-200 overflow-hidden shadow-2xs">
-            <table className="w-full text-left text-xs text-gray-600">
+        <div className={`w-full bg-white rounded-xl border border-gray-200 overflow-hidden shadow-2xs flex flex-col ${fitHeight ? 'flex-1 min-h-0' : ''}`}>
+          <div ref={bodyRef} className={fitHeight ? 'flex-1 min-h-0 overflow-hidden' : ''}>
+            <table className="w-full table-fixed text-left text-xs text-gray-600">
+                <colgroup>
+                    <col className="w-[36%]" />
+                    <col className="w-[13%]" />
+                    <col className="w-[9%]" />
+                    <col className="w-[11%]" />
+                    <col className="w-[15%]" />
+                    <col className="w-[16%]" />
+                </colgroup>
                 <thead className="bg-gray-50 border-b border-gray-200 text-gray-500 font-semibold uppercase text-[0.7vw]">
                     <tr>
                         <th className="py-2.5 px-4">Asset</th>
@@ -1030,9 +1102,10 @@ function AssetListView({ assets, formatSize, formatDate, onPreview, onCopy, onDo
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 text-[0.75vw]">
-                    {assets.map((asset) => (
+                    {pagedAssets.map((asset) => (
                         <tr key={asset.id} className="hover:bg-gray-50/80 transition-colors group">
-                            <td className="py-2 px-4 flex items-center gap-3">
+                            <td className="py-2 px-4">
+                              <div className="flex items-center gap-3 min-w-0">
                                 <div
                                     onClick={() => onPreview(asset)}
                                     className="w-10 h-10 rounded-lg overflow-hidden bg-gray-100 flex items-center justify-center shrink-0 cursor-pointer border border-gray-200"
@@ -1047,9 +1120,10 @@ function AssetListView({ assets, formatSize, formatDate, onPreview, onCopy, onDo
                                         <img src={asset.fullUrl} alt="" className="w-full h-full object-cover" />
                                     )}
                                 </div>
-                                <span className="font-medium text-gray-900 truncate max-w-xs" title={asset.name}>
+                                <span className="font-medium text-gray-900 truncate min-w-0" title={asset.name}>
                                     {asset.name}
                                 </span>
+                              </div>
                             </td>
                             <td className="py-2 px-4">
                                 <span className="px-2 py-0.5 rounded-full text-[0.68vw] bg-gray-100 text-gray-700 font-medium">
@@ -1097,6 +1171,54 @@ function AssetListView({ assets, formatSize, formatDate, onPreview, onCopy, onDo
                     ))}
                 </tbody>
             </table>
+          </div>
+
+            {/* Pagination Controls */}
+            <div className="flex items-center justify-between text-[0.74vw] text-slate-600 px-[1.1vw] py-[0.75vw] border-t border-slate-100 shrink-0">
+                <span>
+                    Showing {assets.length > 0 ? startIndex + 1 : 0}–{Math.min(startIndex + pageSize, assets.length)} of {assets.length} Assets
+                </span>
+
+                <div className="flex items-center gap-[0.3vw]">
+                    <button
+                        type="button"
+                        disabled={safeCurrentPage <= 1}
+                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                        className={navBtnClass(safeCurrentPage <= 1)}
+                        aria-label="Previous page"
+                    >
+                        <ChevronLeft className="w-[0.9vw] h-[0.9vw]" />
+                    </button>
+
+                    {pageItems.map((page, i) => (
+                        <button
+                            key={i}
+                            type="button"
+                            disabled={page === '...'}
+                            onClick={() => typeof page === 'number' && setCurrentPage(page)}
+                            className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.76vw] font-medium transition-colors ${
+                                page === '...'
+                                    ? 'cursor-default text-slate-400'
+                                    : safeCurrentPage === page
+                                    ? 'bg-[#FF5733] text-white shadow-xs cursor-pointer'
+                                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+                            }`}
+                        >
+                            {page}
+                        </button>
+                    ))}
+
+                    <button
+                        type="button"
+                        disabled={safeCurrentPage >= totalPages}
+                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                        className={navBtnClass(safeCurrentPage >= totalPages)}
+                        aria-label="Next page"
+                    >
+                        <ChevronRight className="w-[0.9vw] h-[0.9vw]" />
+                    </button>
+                </div>
+            </div>
         </div>
     );
 }

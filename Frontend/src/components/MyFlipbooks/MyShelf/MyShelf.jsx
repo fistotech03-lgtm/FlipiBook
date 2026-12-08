@@ -32,6 +32,8 @@ import AddBooksModal from './modals/AddBooksModal';
 import ShelvesOverview from './components/ShelvesOverview';
 import ShelfDetailView from './components/ShelfDetailView';
 import ShelfCustomizerSidebar from './components/ShelfCustomizerSidebar';
+import { getAvatarColor } from '../../../utils/profile/profileMedia';
+import AlertModal from '../../AlertModal';
 
 const MyShelf = ({
   onFoldersChange,
@@ -58,9 +60,12 @@ const MyShelf = ({
 
   const [folders, setFolders] = useState([]);
 
-  // Notify parent after render whenever folders change
+  // Notify parent (sidebar Shelf List) whenever folders change — including when the last
+  // shelf is deleted (empty list). Skip only the initial empty state before anything loads.
+  const foldersTouchedRef = useRef(false);
   useEffect(() => {
-    if (folders.length > 0) {
+    if (folders.length > 0) foldersTouchedRef.current = true;
+    if (foldersTouchedRef.current) {
       onFoldersChange?.(folders);
     }
   }, [folders, onFoldersChange]);
@@ -582,7 +587,7 @@ const MyShelf = ({
       const formattedToAppend = booksToAppend.map((b, idx) => {
         let aName = b.authorName || profileData?.name || (b.userEmail ? b.userEmail.split('@')[0] : 'Creator');
         let aPic = b.authorPicture || (profileData?.picture !== 'color_only' ? profileData?.picture : null);
-        let aBg = b.authorBgColor || profileData?.avatarBgColor || '#4c5add';
+        let aBg = getAvatarColor(aName, b.authorBgColor || profileData?.avatarBgColor);
         let aLoc = b.city || b.location || profileData?.city || profileData?.state || 'Coimbatore';
 
         const rawOrientation = b.orientation || b.Customized_Settings?.FlipbookInfo?.orientation || b.rawBook?.orientation;
@@ -660,6 +665,21 @@ const MyShelf = ({
       toast?.error?.("Failed to add books to shelf. Please try again.");
     } finally {
       setIsAddingBooks(false);
+    }
+  };
+
+  // Shelf awaiting "Remove Shelf" confirmation
+  const [shelfToDelete, setShelfToDelete] = useState(null);
+  const [isDeletingShelf, setIsDeletingShelf] = useState(false);
+
+  const handleConfirmDeleteShelf = async () => {
+    if (!shelfToDelete) return;
+    setIsDeletingShelf(true);
+    try {
+      await handleDeleteShelf(shelfToDelete);
+    } finally {
+      setIsDeletingShelf(false);
+      setShelfToDelete(null);
     }
   };
 
@@ -1287,6 +1307,20 @@ const MyShelf = ({
         </div>
       )}
 
+      {/* Remove Shelf confirmation */}
+      <AlertModal
+        isOpen={Boolean(shelfToDelete)}
+        onClose={() => !isDeletingShelf && setShelfToDelete(null)}
+        onConfirm={handleConfirmDeleteShelf}
+        type="danger"
+        title="Remove Shelf?"
+        message={shelfToDelete ? `Are you sure you want to remove the shelf "${shelfToDelete}"? Your flipbooks will not be deleted.` : ''}
+        showCancel={true}
+        confirmText={isDeletingShelf ? 'Removing...' : 'Yes, Remove'}
+        cancelText="Cancel"
+        isLoading={isDeletingShelf}
+      />
+
       {currentView === 'overview' ? (
         <ShelvesOverview
           folders={folders}
@@ -1295,7 +1329,7 @@ const MyShelf = ({
           setSelectedWallTheme={setSelectedWallTheme}
           setCurrentView={setCurrentView}
           setShowAddShelfModal={setShowAddShelfModal}
-          onDeleteShelf={handleDeleteShelf}
+          onDeleteShelf={(folderName) => setShelfToDelete(folderName)}
           onShareShelf={(folderName) => {
             const targetFolder = folders.find(f => f.name === folderName);
             setSelectedFolder(folderName);

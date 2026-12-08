@@ -16,26 +16,12 @@ import cover2 from '../assets/Explore/c-bg2.png';
 import cover3 from '../assets/Explore/c-bg3.png';
 import cover4 from '../assets/Explore/c-bg4.png';
 import cover5 from '../assets/Explore/c-bg5.png';
+import { getAvatarColor, getUserAvatarColor, getBannerStyle, resolveBanner } from '../utils/profile/profileMedia';
 const covers = [cover1, cover2, cover3, cover4, cover5];
 
 const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || '').trim().replace(/\/+$/, '');
 
-const defaultColors = [
-    '#4c5add', '#2563eb', '#059669', '#d97706', '#dc2626',
-    '#7c3aed', '#db2777', '#0891b2', '#8a4419', '#597810'
-];
 
-const getAvatarColor = (identifier, customColor) => {
-    if (customColor && customColor !== '#E8D4C8' && customColor !== '#ffffff' && customColor !== 'transparent') {
-        return customColor;
-    }
-    if (!identifier) return defaultColors[0];
-    let hash = 0;
-    for (let i = 0; i < identifier.length; i++) {
-        hash = identifier.charCodeAt(i) + ((hash << 5) - hash);
-    }
-    return defaultColors[Math.abs(hash) % defaultColors.length];
-};
 
 const LazyPreview = ({ v_id, emailId, backendUrl, iframeBaseUrl, title, imageUrl, coverPicture = null, pages = [], onOrientationDetected }) => {
     const containerRef = useRef(null);
@@ -686,7 +672,7 @@ export default function CreatorProfileModal({
             socials: creator?.socials || {},
             followers: creator?.followers || [],
             following: creator?.following || [],
-            bannerBg: creator?.bannerBg || { type: 'gradient', value: 'linear-gradient(120deg, #9fe6cb 0%, #72ceaf 50%, #9fe6cb 100%)' },
+            bannerBg: resolveBanner(creator?.bannerBg),
             companyLogo: creator?.companyLogo || ''
         };
 
@@ -731,7 +717,7 @@ export default function CreatorProfileModal({
 
                         let aName = b.authorName || creatorObj?.displayName || creatorObj?.name;
                         let aPic = b.authorPicture || (creatorObj?.picture !== 'color_only' ? creatorObj?.picture : null);
-                        let aBg = b.authorBgColor || creatorObj?.avatarBgColor || '#4c5add';
+                        let aBg = getAvatarColor(b.authorName || creatorObj?.name || b.userEmail, b.authorBgColor || creatorObj?.avatarBgColor);
                         let aLoc = b.city || b.location || creatorObj?.city || creatorObj?.state || '';
 
                         aName = aName || (b.userEmail ? b.userEmail.split('@')[0] : 'Creator');
@@ -924,15 +910,7 @@ export default function CreatorProfileModal({
                                     ) : (
                                         <div
                                             className="absolute inset-0 rounded-t-xl overflow-hidden"
-                                            style={{
-                                                background: profileUser?.bannerBg?.type === 'solid' ? profileUser?.bannerBg?.value : undefined,
-                                                backgroundImage: profileUser?.bannerBg?.type === 'gradient'
-                                                    ? profileUser?.bannerBg?.value
-                                                    : profileUser?.bannerBg?.type === 'media' ? undefined
-                                                    : (profileUser?.bannerBg?.value || 'linear-gradient(120deg, #9fe6cb 0%, #72ceaf 50%, #9fe6cb 100%)'),
-                                                backgroundSize: profileUser?.bannerBg?.type === 'media' ? 'cover' : undefined,
-                                                backgroundPosition: 'center'
-                                            }}
+                                            style={getBannerStyle(profileUser?.bannerBg)}
                                         >
                                             <ProfileBannerImage bannerBg={profileUser?.bannerBg} />
                                         <div className="absolute inset-0 opacity-30 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 30% 150%, rgba(255,255,255,0.4) 0%, transparent 50%), radial-gradient(circle at 70% -50%, rgba(255,255,255,0.4) 0%, transparent 50%)' }}></div>
@@ -1137,15 +1115,7 @@ export default function CreatorProfileModal({
                                 ) : (
                                     <div
                                         className="absolute inset-0 rounded-[1vw] overflow-hidden"
-                                        style={{
-                                            background: profileUser?.bannerBg?.type === 'solid' ? profileUser?.bannerBg?.value : undefined,
-                                            backgroundImage: profileUser?.bannerBg?.type === 'gradient'
-                                                ? profileUser?.bannerBg?.value
-                                                    : profileUser?.bannerBg?.type === 'media' ? undefined
-                                                : (profileUser?.bannerBg?.value || 'linear-gradient(120deg, #9fe6cb 0%, #72ceaf 50%, #9fe6cb 100%)'),
-                                            backgroundSize: profileUser?.bannerBg?.type === 'media' ? 'cover' : undefined,
-                                            backgroundPosition: 'center'
-                                        }}
+                                        style={getBannerStyle(profileUser?.bannerBg)}
                                     >
                                         <ProfileBannerImage bannerBg={profileUser?.bannerBg} />
                                         <div className="absolute inset-0 opacity-30 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 30% 150%, rgba(255,255,255,0.4) 0%, transparent 50%), radial-gradient(circle at 70% -50%, rgba(255,255,255,0.4) 0%, transparent 50%)' }}></div>

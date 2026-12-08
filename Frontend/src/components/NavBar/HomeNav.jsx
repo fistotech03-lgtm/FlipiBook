@@ -8,13 +8,10 @@ import { useAuth } from '../../context/AuthContext';
 import { verifyToken, getInitialUser } from '../../utils/auth/authUtils';
 import { resolveUploadsPath } from '../../utils/assets/assetUtils';
 import { ProfileAvatarImage } from '../Settings/ProfileMedia';
+import { getAvatarColor, getUserAvatarColor } from '../../utils/profile/profileMedia';
 
 const FlipibookLogo = '/Login/logo.svg';
 
-const DEFAULT_AVATAR_COLORS = [
-  '#4c5add', '#2563eb', '#059669', '#d97706', '#dc2626', 
-  '#7c3aed', '#db2777', '#0891b2', '#8a4419', '#597810'
-];
 
 const DEFAULT_NAV_LINKS = [
   { name: 'Home', path: '/home' },
@@ -36,17 +33,6 @@ const MY_FLIPBOOKS_NAV_LINKS = [
 
 const PROTECTED_NAV_ITEMS = new Set(['/my-flipbooks', '/analytics', '/overview', '/lead-form']);
 
-const getAvatarColor = (identifier, customColor) => {
-  if (customColor && customColor !== '#E8D4C8' && customColor !== '#ffffff' && customColor !== 'transparent') {
-    return customColor;
-  }
-  if (!identifier) return DEFAULT_AVATAR_COLORS[0];
-  let hash = 0;
-  for (let i = 0; i < identifier.length; i++) {
-    hash = identifier.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  return DEFAULT_AVATAR_COLORS[Math.abs(hash) % DEFAULT_AVATAR_COLORS.length];
-};
 
 const checkIsLinkActive = (link, currentPath) => {
   return currentPath === link.path || 
@@ -233,9 +219,7 @@ export default function HomeNav() {
   const avatarBgColor = useMemo(() => {
     if (!activeUser && !isLoggedIn) return '#f3f4f6';
     if (hasValidPicture) return '#ffffff';
-    return (activeUser?.avatarBgColor && activeUser?.avatarBgColor !== '#E8D4C8' && activeUser?.avatarBgColor !== '#ffffff') 
-      ? activeUser.avatarBgColor 
-      : getAvatarColor(activeUser?.name || activeUser?.fullName || activeUser?.displayName || activeUser?.emailId || activeUser?.email || 'User');
+    return getUserAvatarColor(activeUser);
   }, [activeUser, hasValidPicture, isLoggedIn]);
 
   return (

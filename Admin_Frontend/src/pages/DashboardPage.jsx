@@ -20,6 +20,7 @@ import { getUsers } from '../services/api/usersApi';
 import { getAdminTickets } from '../services/api/ticketsApi';
 import { getForumDiscussions, getForumStats } from '../services/api/forumApi';
 import { ProfileAvatarImage } from '../components/profile/ProfileMedia';
+import { getAvatarColor } from '../utils/profile/profileMedia';
 
 const formatRelativeTime = (dateString) => {
   if (!dateString) return 'Just now';
@@ -286,7 +287,7 @@ export default function DashboardPage() {
                       {reqPic ? (
                         <div className="w-[1.9vw] h-[1.9vw] rounded-full overflow-hidden border border-slate-100 shrink-0"><ProfileAvatarImage picture={reqPic} crop={reqPicCrop} alt={reqName} /></div>
                       ) : (
-                        <div className="w-[1.9vw] h-[1.9vw] rounded-full bg-[#201c58] text-white flex items-center justify-center text-[0.62vw] font-bold uppercase shrink-0">
+                        <div className="w-[1.9vw] h-[1.9vw] rounded-full text-white flex items-center justify-center text-[0.62vw] font-bold uppercase shrink-0" style={{ backgroundColor: getAvatarColor(reqName || ticket.requester?.email, ticket.userAvatarColor) }}>
                           {initials}
                         </div>
                       )}
@@ -359,7 +360,7 @@ export default function DashboardPage() {
                       {authorPic ? (
                         <div className="w-[1.9vw] h-[1.9vw] rounded-full overflow-hidden border border-slate-100 shrink-0"><ProfileAvatarImage picture={authorPic} crop={authorPicCrop} alt={authorName} /></div>
                       ) : (
-                        <div className="w-[1.9vw] h-[1.9vw] rounded-full bg-[#201c58] text-white flex items-center justify-center text-[0.62vw] font-bold uppercase shrink-0">
+                        <div className="w-[1.9vw] h-[1.9vw] rounded-full text-white flex items-center justify-center text-[0.62vw] font-bold uppercase shrink-0" style={{ backgroundColor: getAvatarColor(authorName || post.author?.email, post.author?.avatarColor) }}>
                           {initials}
                         </div>
                       )}
@@ -463,7 +464,7 @@ export default function DashboardPage() {
                       {u.picture ? (
                         <div className="w-[1.75vw] h-[1.75vw] rounded-full overflow-hidden border border-slate-100 shrink-0"><ProfileAvatarImage picture={u.picture} crop={u.pictureCrop} alt={name} /></div>
                       ) : (
-                        <div className="w-[1.75vw] h-[1.75vw] rounded-full bg-[#201c58] text-white flex items-center justify-center text-[0.6vw] font-bold uppercase shrink-0">
+                        <div className="w-[1.75vw] h-[1.75vw] rounded-full text-white flex items-center justify-center text-[0.6vw] font-bold uppercase shrink-0" style={{ backgroundColor: getAvatarColor(name || u.emailId, u.avatarBgColor) }}>
                           {initials}
                         </div>
                       )}

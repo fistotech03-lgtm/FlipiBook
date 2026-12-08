@@ -13,33 +13,12 @@ import { useToast } from '../components/CustomToast';
 import { useAuth } from '../context/AuthContext';
 import { LazyPreview } from '../components/MyFlipbooks/LazyPreview';
 import { resolveUploadsPath, getAssetBaseUrl } from '../utils/assets/assetUtils';
+import { getAvatarColor, getUserAvatarColor, getBannerStyle } from '../utils/profile/profileMedia';
 
 const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || '').trim().replace(/\/+$/, '');
 
-const defaultColors = [
-    '#4c5add', '#2563eb', '#059669', '#d97706', '#dc2626',
-    '#7c3aed', '#db2777', '#0891b2', '#8a4419', '#597810'
-];
 
-const defaultGradients = [
-    'linear-gradient(to bottom right, #059669, #a7f3d0)',
-    'linear-gradient(to bottom right, #d97706, #fde68a)',
-    'linear-gradient(to bottom right, #2563eb, #bfdbfe)',
-    'linear-gradient(to bottom right, #dc2626, #fecaca)',
-    'linear-gradient(to bottom right, #0d9488, #99f6e4)'
-];
 
-const getAvatarColor = (identifier, customColor) => {
-    if (customColor && customColor !== '#E8D4C8' && customColor !== '#ffffff' && customColor !== 'transparent') {
-        return customColor;
-    }
-    if (!identifier) return defaultColors[0];
-    let hash = 0;
-    for (let i = 0; i < identifier.length; i++) {
-        hash = identifier.charCodeAt(i) + ((hash << 5) - hash);
-    }
-    return defaultColors[Math.abs(hash) % defaultColors.length];
-};
 
 const CustomDropdown = ({ options, value, onChange, className, buttonClassName, renderButton }) => {
     const [isOpen, setIsOpen] = useState(false);
@@ -368,14 +347,10 @@ const FlipbookCardSkeleton = () => {
 };
 
 const CreatorCard = ({ index, creator, onProfileClick, onToggleFollow, isFollowingLoading, currentUserEmail }) => {
-    const bannerStyle = {
-        background: creator.bannerBg?.type === 'solid' ? creator.bannerBg?.value : undefined,
-        backgroundImage: (creator.bannerBg?.type === 'gradient' || creator.bannerBg?.type === 'media')
-            ? creator.bannerBg?.value
-            : (creator.bannerBg?.value || defaultGradients[index % defaultGradients.length]),
-        backgroundSize: 'cover',
-        backgroundPosition: 'center'
-    };
+    // Creator's real saved banner (image banners use their stored url), shared default otherwise
+    const bannerStyle = creator.bannerBg?.type === 'media' && creator.bannerBg?.value
+        ? { backgroundImage: creator.bannerBg.value, backgroundSize: 'cover', backgroundPosition: 'center' }
+        : getBannerStyle(creator.bannerBg);
     const rawCreatorPic = (creator.picture && creator.picture !== 'color_only' && creator.picture !== 'null') ? creator.picture : null;
     const displayAvatar = rawCreatorPic
         ? (rawCreatorPic.startsWith('blob:') || rawCreatorPic.startsWith('data:') ? rawCreatorPic : resolveUploadsPath(rawCreatorPic))

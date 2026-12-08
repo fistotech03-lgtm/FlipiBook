@@ -5,36 +5,10 @@ import { ArrowRight } from "lucide-react";
 import axios from "axios";
 import { clearSession, getInitialUser } from "../../utils/auth/authUtils";
 import { useAuth } from "../../context/AuthContext";
+import { getAvatarColor, getUserAvatarColor } from '../../utils/profile/profileMedia';
+export { getAvatarColor };
 
-const defaultColors = [
-  "#4c5add",
-  "#2563eb",
-  "#059669",
-  "#d97706",
-  "#dc2626",
-  "#7c3aed",
-  "#db2777",
-  "#0891b2",
-  "#8a4419",
-  "#597810",
-];
 
-export const getAvatarColor = (identifier, customColor) => {
-  if (
-    customColor &&
-    customColor !== "#E8D4C8" &&
-    customColor !== "#ffffff" &&
-    customColor !== "transparent"
-  ) {
-    return customColor;
-  }
-  if (!identifier) return defaultColors[0];
-  let hash = 0;
-  for (let i = 0; i < identifier.length; i++) {
-    hash = identifier.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  return defaultColors[Math.abs(hash) % defaultColors.length];
-};
 
 const defaultProfile = {
   name: "User",
@@ -187,9 +161,10 @@ const SettingsLayout = () => {
         ...defaultProfile,
         ...prev,
         ...authUser,
+        // Full Name first — Display Name is a separate field and never replaces it
         name:
-          authUser.displayName ||
           authUser.name ||
+          authUser.fullName ||
           authUser.userName ||
           (email ? email.split("@")[0] : prev.name),
         displayName:

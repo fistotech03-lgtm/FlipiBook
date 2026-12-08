@@ -10,6 +10,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { formatForumDate } from './utils';
+import { getAvatarColor, getUserAvatarColor } from '../../utils/profile/profileMedia';
 
 export default function PostDetailModal({ 
   post, 
@@ -43,7 +44,7 @@ export default function PostDetailModal({
         name: currentUser?.name || currentUser?.email?.split('@')[0] || 'Community Member',
         username: currentUser?.email?.split('@')[0] || 'user',
         email: currentUser?.email || currentUser?.emailId || 'user@example.com',
-        avatarColor: currentUser?.avatarBgColor || '#2563eb',
+        avatarColor: getUserAvatarColor(currentUser),
         role: 'Community Member'
       },
       createdAt: 'Just now',
@@ -171,7 +172,7 @@ export default function PostDetailModal({
                 <div className="bg-orange-50/50 border border-orange-200/50 rounded-xl p-2.5 w-48 sm:w-[clamp(180px,14vw,230px)] flex items-center gap-2.5">
                   <div 
                     className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold shadow-xs flex-shrink-0"
-                    style={{ backgroundColor: post.author?.avatarColor || '#ec5137' }}
+                    style={{ backgroundColor: getAvatarColor(post.author?.name || post.author?.email, post.author?.avatarColor) }}
                   >
                     {post.author?.name ? post.author.name.charAt(0).toUpperCase() : 'U'}
                   </div>
@@ -207,7 +208,7 @@ export default function PostDetailModal({
                       <div className="flex items-center gap-2">
                         <div 
                           className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-bold"
-                          style={{ backgroundColor: comment.author?.avatarColor || '#2563eb' }}
+                          style={{ backgroundColor: getAvatarColor(comment.author?.name || comment.author?.email, comment.author?.avatarColor) }}
                         >
                           {comment.author?.name ? comment.author.name.charAt(0).toUpperCase() : 'U'}
                         </div>

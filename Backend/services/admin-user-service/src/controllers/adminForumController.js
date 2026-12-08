@@ -17,7 +17,11 @@ const enrichPostsWithPictures = async (posts = []) => {
   try {
     // Live profile avatar + non-destructive crop (shared helper)
     const resolveAvatar = await buildAvatarResolver(emails);
-    const withAvatar = (author) => (author ? { ...author, ...resolveAvatar(author.email, author.picture) } : author);
+    const withAvatar = (author) => {
+      if (!author) return author;
+      const av = resolveAvatar(author.email, author.picture);
+      return { ...author, ...av, avatarColor: author.isAdmin ? author.avatarColor : av.avatarBgColor };
+    };
     return posts.map((p) => ({
       ...p,
       author: withAvatar(p.author),

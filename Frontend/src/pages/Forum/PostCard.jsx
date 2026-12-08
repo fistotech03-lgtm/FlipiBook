@@ -8,7 +8,7 @@ import {
 import { Icon } from '@iconify/react';
 import { formatForumDate } from './utils';
 import { ProfileAvatarImage } from '../../components/Settings/ProfileMedia';
-import { resolveAuthorAvatar } from '../../utils/profile/profileMedia';
+import { resolveAuthorAvatar, isSameUser, getAvatarColor } from '../../utils/profile/profileMedia';
 import forumAdminLogo from '../../assets/forum/forum_admin_logo.webp';
 
 export default function PostCard({ 
@@ -32,7 +32,7 @@ export default function PostCard({
   const author = group ? group.author : primaryPost.author;
   const authorName = author?.name || 'Pradeepa S';
   const authorInitials = author?.initials || (authorName ? authorName.trim().slice(0, 2).toUpperCase() : 'PS');
-  const isCurrentUserAuthor = normalizedUserId && (author?.email || '').trim().toLowerCase() === normalizedUserId;
+  const isCurrentUserAuthor = isSameUser(author, currentUser);
   const { picture: authorPicture, pictureCrop: authorPictureCrop } = resolveAuthorAvatar(author, currentUser, isCurrentUserAuthor);
   const isSuggestion = (group ? group.postType : primaryPost.postType) === 'suggestion';
 
@@ -44,12 +44,13 @@ export default function PostCard({
         const key = m.id || `msg-${idx}`;
         const isAdm = m.senderRole === 'admin' || m.author?.isAdmin;
         const name = m.author?.name || (isAdm ? 'FlipBook Admin' : 'User');
-        const isCurrentUserReply = normalizedUserId && (m.author?.email || '').trim().toLowerCase() === normalizedUserId;
+        const isCurrentUserReply = isSameUser(m.author, currentUser);
         const replyAv = isAdm ? { picture: null, pictureCrop: null } : resolveAuthorAvatar(m.author, currentUser, isCurrentUserReply);
         replyMap.set(key, {
           id: key,
           author: name,
           initials: m.author?.initials || name.trim().slice(0, 2).toUpperCase(),
+          color: getAvatarColor(m.author?.name || m.author?.email, m.author?.avatarColor),
           picture: replyAv.picture,
           pictureCrop: replyAv.pictureCrop,
           content: m.content,
@@ -89,12 +90,13 @@ export default function PostCard({
         const key = c.id || `c-${idx}`;
         if (!replyMap.has(key)) {
           const name = c.author?.name || 'User';
-          const isCurrentUserComment = normalizedUserId && (c.author?.email || '').trim().toLowerCase() === normalizedUserId;
+          const isCurrentUserComment = isSameUser(c.author, currentUser);
           const commentAv = c.author?.isAdmin ? { picture: null, pictureCrop: null } : resolveAuthorAvatar(c.author, currentUser, isCurrentUserComment);
           replyMap.set(key, {
             id: key,
             author: name,
             initials: name.trim().slice(0, 2).toUpperCase(),
+            color: getAvatarColor(c.author?.name || c.author?.email, c.author?.avatarColor),
             picture: commentAv.picture,
             pictureCrop: commentAv.pictureCrop,
             content: c.content,
@@ -128,7 +130,10 @@ export default function PostCard({
               <ProfileAvatarImage picture={authorPicture} crop={authorPictureCrop} alt={authorName} />
             </div>
           ) : (
-            <div className="w-8 h-8 md:w-[2.1vw] md:h-[2.1vw] rounded-full bg-[#201c58] text-white flex items-center justify-center font-bold text-xs md:text-[0.76vw] shrink-0 mt-0.5 md:mt-[0.1vw]">
+            <div
+              className="w-8 h-8 md:w-[2.1vw] md:h-[2.1vw] rounded-full text-white flex items-center justify-center font-bold text-xs md:text-[0.76vw] shrink-0 mt-0.5 md:mt-[0.1vw]"
+              style={{ backgroundColor: getAvatarColor(author?.name || author?.email, author?.avatarColor) }}
+            >
               {authorInitials}
             </div>
           )}
@@ -221,7 +226,10 @@ export default function PostCard({
                   <ProfileAvatarImage picture={reply.picture} crop={reply.pictureCrop} alt={reply.author || 'User'} />
                 </div>
               ) : (
-                <div className="w-7 h-7 md:w-[1.85vw] md:h-[1.85vw] rounded-full bg-[#201c58] text-white flex items-center justify-center font-bold text-[10px] md:text-[0.7vw] shrink-0 mt-0.5">
+                <div
+                  className="w-7 h-7 md:w-[1.85vw] md:h-[1.85vw] rounded-full text-white flex items-center justify-center font-bold text-[10px] md:text-[0.7vw] shrink-0 mt-0.5"
+                  style={{ backgroundColor: reply.color || getAvatarColor(reply.author) }}
+                >
                   {reply.initials}
                 </div>
               )}

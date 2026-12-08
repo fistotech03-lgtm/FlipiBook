@@ -11,6 +11,8 @@ const generateTicketCode = () => `TICK-${Math.floor(1000 + Math.random() * 9000)
 const RequesterSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true },
   email: { type: String, required: true, trim: true, index: true },
+  // Owner's User.userID (e.g. FLIPI0002) — the stable identity used to scope tickets
+  userID: { type: String, trim: true, index: true, default: '' },
   role: { type: String, default: 'User' },
   avatarColor: { type: String, default: '#ec5137' }
 }, { _id: false });
@@ -37,6 +39,7 @@ const MessageSchema = new mongoose.Schema({
   },
   authorName: { type: String, required: true, trim: true },
   authorEmail: { type: String, trim: true },
+  authorUserID: { type: String, trim: true, default: '' },
   content: { type: String, required: true, trim: true },
   attachments: [AttachmentSchema],
   createdAt: { type: Date, default: Date.now }
@@ -110,6 +113,7 @@ const ticketSchema = new mongoose.Schema({
 // Compound indexes for fast ticket queries, counts, and sorting
 ticketSchema.index({ isDeleted: 1, createdAt: -1 });
 ticketSchema.index({ isDeleted: 1, 'requester.email': 1, createdAt: -1 });
+ticketSchema.index({ isDeleted: 1, 'requester.userID': 1, createdAt: -1 });
 ticketSchema.index({ isDeleted: 1, status: 1 });
 ticketSchema.index({ isDeleted: 1, 'requester.email': 1, status: 1 });
 ticketSchema.index({ isDeleted: 1, moduleId: 1 });

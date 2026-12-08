@@ -27,6 +27,7 @@ import NotificationDrawer from "../Notification/NotificationDrawer";
 
 import { useAuth, useActiveBook, useUIModals } from "../../store/hooks";
 import { ProfileAvatarImage } from "../Settings/ProfileMedia";
+import { getUserAvatarColor } from "../../utils/profile/profileMedia";
 import { queryClient } from "../../queryClient";
 import { useConfirm } from "../../context/ConfirmationContext";
 import { useTranslation } from "../../context/TranslationContext";
@@ -104,7 +105,7 @@ const EditorNavbar = ({
     name: user?.name || "User",
     picture: user?.picture || null,
     pictureCrop: user?.pictureCrop || null,
-    avatarBgColor: "#f97316",
+    avatarBgColor: getUserAvatarColor(user),
   };
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
@@ -804,39 +805,44 @@ const EditorNavbar = ({
               {/* Profile Avatar */}
               <div className="relative group/tooltip flex items-center">
                 <button
+                  type="button"
                   onClick={() => setIsProfileOpen(true)}
                   aria-label="Profile"
-                  className="w-[2.3vw] h-[2.3vw] rounded-full overflow-hidden border border-gray-200 hover:border-gray-300 transition-colors flex items-center justify-center cursor-pointer flex-shrink-0 relative"
-                  style={{
-                    backgroundColor: !user
-                      ? "#f3f4f6"
-                      : userProfile.picture
-                        ? "transparent"
-                        : userProfile.avatarBgColor,
-                  }}
+                  aria-expanded={isProfileOpen}
+                  className="flex items-center gap-[0.35vw] p-[0.2vw] pr-[0.45vw] rounded-full border border-gray-200 hover:border-gray-300 bg-white transition-all duration-200 cursor-pointer shadow-xs group flex-shrink-0"
                 >
-                  {!user ? (
-                    <div className="w-full h-full rounded-full flex items-center justify-center bg-gray-100 animate-pulse">
-                      <div className="w-[1.1vw] h-[1.1vw] rounded-full bg-gray-300/80" />
-                    </div>
-                  ) : userProfile.picture ? (
-                    <ProfileAvatarImage
-                      picture={userProfile.picture}
-                      crop={userProfile.pictureCrop}
-                      alt="Profile"
-                      fallback={
-                        <span className="w-full h-full flex items-center justify-center text-white font-semibold text-[1vw]" style={{ backgroundColor: userProfile.avatarBgColor }}>
-                          {userProfile.name ? userProfile.name.charAt(0).toUpperCase() : ""}
-                        </span>
-                      }
-                    />
-                  ) : (
-                    <span className="text-white font-semibold text-[1vw] transition-all duration-300">
-                      {userProfile.name
-                        ? userProfile.name.charAt(0).toUpperCase()
-                        : ""}
-                    </span>
-                  )}
+                  <div
+                    className="w-[2.3vw] h-[2.3vw] flex items-center justify-center rounded-full border border-gray-100 overflow-hidden shadow-xs flex-shrink-0 relative"
+                    style={{
+                      backgroundColor: !user
+                        ? "#f3f4f6"
+                        : userProfile.picture
+                          ? "#ffffff"
+                          : userProfile.avatarBgColor,
+                    }}
+                  >
+                    {!user ? (
+                      <div className="w-full h-full rounded-full flex items-center justify-center bg-gray-100 animate-pulse">
+                        <div className="w-[1.1vw] h-[1.1vw] rounded-full bg-gray-300/80" />
+                      </div>
+                    ) : userProfile.picture ? (
+                      <ProfileAvatarImage
+                        picture={userProfile.picture}
+                        crop={userProfile.pictureCrop}
+                        alt="Profile"
+                        fallback={
+                          <span className="w-full h-full flex items-center justify-center text-white font-bold text-[0.9vw]" style={{ backgroundColor: userProfile.avatarBgColor }}>
+                            {userProfile.name ? userProfile.name.charAt(0).toUpperCase() : ""}
+                          </span>
+                        }
+                      />
+                    ) : (
+                      <span className="text-white font-bold text-[0.9vw] select-none">
+                        {userProfile.name ? userProfile.name.charAt(0).toUpperCase() : ""}
+                      </span>
+                    )}
+                  </div>
+                  <ChevronDown className="w-[1vw] h-[1vw] text-gray-500 group-hover:text-gray-700 transition-colors" />
                 </button>
                 <div className="absolute left-1/2 -translate-x-1/2 top-full mt-[0.4vw] hidden group-hover/tooltip:flex flex-col items-center pointer-events-none z-50 whitespace-nowrap">
                   <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />

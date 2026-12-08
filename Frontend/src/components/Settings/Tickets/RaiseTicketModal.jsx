@@ -15,6 +15,7 @@ import {
   processImageAttachmentsSequentially, 
   formatFileSize 
 } from './functions/imageCompressor';
+import { getUserAvatarColor } from '../../../utils/profile/profileMedia';
 
 const modulesList = TICKET_MODULES.filter(m => m.id !== 'all');
 
@@ -103,7 +104,7 @@ export default function RaiseTicketModal({ isOpen, onClose, onSubmit, defaultMod
       requester: {
         name: userDisplayName,
         email: contactEmail,
-        avatarColor: currentUser?.avatarBgColor || '#ec5137',
+        avatarColor: getUserAvatarColor(currentUser),
         badge: 'Authorized User',
         role: currentUser?.role || 'User',
         userID: currentUser?.userID || currentUser?.userId || ''

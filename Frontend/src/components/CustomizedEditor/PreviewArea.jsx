@@ -19,6 +19,7 @@ import {
 import tabFrameSvg from '../../assets/cover/Tab 1.svg';
 import { useCustomizerState, useActiveBook } from '../../store/hooks';
 import { PageNumberingContext } from './previewAreaModules/pageNumbering';
+import { resolveBanner } from '../../utils/profile/profileMedia';
 
 const PreviewArea = React.memo(({
     pages = [],
@@ -241,7 +242,7 @@ const PreviewArea = React.memo(({
         const name = creatorProfileSettings?.name || currentBook?.authorName || (email ? email.split('@')[0] : 'Creator');
         const picture = creatorProfileSettings?.picture || currentBook?.authorPicture || null;
         const avatarBgColor = creatorProfileSettings?.avatarBgColor || currentBook?.authorBgColor || '#E8D4C8';
-        const bannerBg = creatorProfileSettings?.bannerBg || { type: 'gradient', value: 'linear-gradient(120deg, #9fe6cb 0%, #72ceaf 50%, #9fe6cb 100%)' };
+        const bannerBg = resolveBanner(creatorProfileSettings?.bannerBg);
 
         return {
             name,

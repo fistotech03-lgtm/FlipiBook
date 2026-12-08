@@ -7,12 +7,14 @@ import ThumbnailPopup from '../Thumbnail_Popup';
 import AvatarPopup from '../AvatarPopup';
 import ImageCropModal from '../ImageCropModal';
 import { ProfileAvatarImage, ProfileBannerImage } from '../ProfileMedia';
-import { getBannerSrc, isLocalFile, toSerializableBanner } from '../../../utils/profile/profileMedia';
+import { getBannerSrc, isLocalFile, toSerializableBanner, DEFAULT_BANNER, resolveBanner, getBannerStyle } from '../../../utils/profile/profileMedia';
 import EditProfile from './EditProfile';
 import Activity from '../Activity';
 import { useAuth } from '../../../context/AuthContext';
 import { resolveUploadsPath } from '../../../utils/assets/assetUtils';
 import { getInitialUser } from '../../../utils/auth/authUtils';
+import { getAvatarColor, getUserAvatarColor } from '../../../utils/profile/profileMedia';
+export { getAvatarColor };
 
 const LazyPreview = ({ v_id, emailId, backendUrl, iframeBaseUrl = '', title, imageUrl }) => {
   const containerRef = useRef(null);
@@ -133,22 +135,7 @@ const LazyPreview = ({ v_id, emailId, backendUrl, iframeBaseUrl = '', title, ima
   );
 };
 
-const defaultColors = [
-  '#4c5add', '#2563eb', '#059669', '#d97706', '#dc2626', 
-  '#7c3aed', '#db2777', '#0891b2', '#8a4419', '#597810'
-];
 
-export const getAvatarColor = (identifier, customColor) => {
-  if (customColor && customColor !== '#E8D4C8' && customColor !== '#ffffff' && customColor !== 'transparent') {
-    return customColor;
-  }
-  if (!identifier) return defaultColors[0];
-  let hash = 0;
-  for (let i = 0; i < identifier.length; i++) {
-    hash = identifier.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  return defaultColors[Math.abs(hash) % defaultColors.length];
-};
 
 const defaultProfile = {
   name: 'User',
@@ -276,10 +263,8 @@ const Profile = () => {
   }, []);
   const [activeTab, setActiveTab] = useState('Edit Profile');
   const [editProfileActions, setEditProfileActions] = useState(null);
-  const [bannerBg, setBannerBg] = useState({
-    type: 'gradient',
-    value: 'linear-gradient(to bottom right, #c1e8d7, #85d8c3, #60bba3)'
-  });
+  // null until the saved banner is loaded, so a placeholder colour never flashes
+  const [bannerBg, setBannerBg] = useState(null);
   const [cropModal, setCropModal] = useState({
     isOpen: false,
     imageSrc: null,
@@ -437,12 +422,11 @@ const Profile = () => {
             }
           };
           setUser(updated);
-          if (p.bannerBg) {
-            setBannerBg(p.bannerBg);
-          }
+          setBannerBg(resolveBanner(p.bannerBg));
         }
       } catch (err) {
         console.error("Error fetching user profile:", err);
+        if (isMounted) setBannerBg((prev) => prev || DEFAULT_BANNER);
       }
     };
 
@@ -527,7 +511,7 @@ const Profile = () => {
     } else {
       const isDeleting = !avatarOrFile;
       const targetColor = isDeleting
-        ? ((user.avatarBgColor && user.avatarBgColor !== '#E8D4C8' && user.avatarBgColor !== '#ffffff') ? user.avatarBgColor : getAvatarColor(user.name || effectiveEmail))
+        ? getAvatarColor(user.name || effectiveEmail, user.avatarBgColor)
         : (user.avatarBgColor || '#E8D4C8');
 
       setUser(prev => {
@@ -677,7 +661,7 @@ const Profile = () => {
         {/* Top right menu icon - Moved outside banner wrapper to avoid stacking context issues */}
         <div className="sticky top-0 z-[60] w-full pointer-events-none" style={{ height: 0 }}>
           <div ref={bannerPopupRef} className="absolute top-[1vw] right-[1vw] pointer-events-auto flex items-center gap-[0.4vw]">
-            {(bannerBg.type === 'image' || bannerBg.type === 'media') && bannerBg.value && (
+            {(bannerBg?.type === 'image' || bannerBg?.type === 'media') && bannerBg?.value && (
               <button
                 onClick={() => {
                   // Always re-crop the current image by URL (not the File) so the saved framing is resumed
@@ -714,16 +698,11 @@ const Profile = () => {
 
         {/* Top Banner Wrapper (Fixed default height of 14vw, no scroll resize) */}
         <div 
-          className="relative w-full rounded-[1vw] z-[05] flex-shrink-0 overflow-hidden h-[9.5vw]"
-          style={{ 
-            background: bannerBg.type === 'solid' ? bannerBg.value : undefined,
-            backgroundImage: bannerBg.type === 'gradient' ? bannerBg.value : undefined,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-          }}
+          className={`relative w-full rounded-[1vw] z-[05] flex-shrink-0 overflow-hidden h-[9.5vw] ${bannerBg ? '' : 'bg-gray-100 animate-pulse'}`}
+          style={bannerBg ? getBannerStyle(bannerBg) : undefined}
         >
           {/* Static Image Banner */}
-          {(bannerBg.type === 'image' || bannerBg.type === 'media') && (
+          {bannerBg && (bannerBg.type === 'image' || bannerBg.type === 'media') && (
             <ProfileBannerImage bannerBg={bannerBg} />
           )}
           
@@ -766,7 +745,7 @@ const Profile = () => {
                 <div className="w-full h-full rounded-full bg-white p-[0.8vw] relative flex items-center justify-center">
                   <div
                     className="w-[9.3vw] h-[9.3vw] rounded-full overflow-hidden relative shadow-inner z-10 bg-white transition-colors duration-300 flex items-center justify-center"
-                    style={{ backgroundColor: (displayUser.picture && displayUser.picture !== 'color_only') ? '#ffffff' : ((displayUser.avatarBgColor && displayUser.avatarBgColor !== '#E8D4C8' && displayUser.avatarBgColor !== '#ffffff') ? displayUser.avatarBgColor : getAvatarColor(displayUser.name || displayUser.email || 'User')) }}
+                    style={{ backgroundColor: (displayUser.picture && displayUser.picture !== 'color_only') ? '#ffffff' : getUserAvatarColor(displayUser) }}
                   >
                     {displayUser.picture && displayUser.picture !== 'color_only' ? (
                       <ProfileAvatarImage picture={displayUser.picture} crop={displayUser.pictureCrop} />

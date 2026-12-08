@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'framer-motion';
 import FlipBookEngine from '../../FlipBookEngine/index';
@@ -52,13 +52,29 @@ const TurnJsBookRenderer = React.memo(({
     setZoomPan,
     offset = 0,
 }) => {
+    const onLandedRef = useRef(() => {});
     const turnOnFlip = useCallback((evt) => {
         const logicalIndex = typeof evt === 'object' && evt !== null ? evt.data : evt;
         if (onFlip) onFlip({ data: logicalIndex });
+        onLandedRef.current(); // page has landed: bookmarks may fade back in
     }, [onFlip]);
+
+    // Direction of the turn in progress ('next' | 'prev'): from turn.js's target page, or from the
+    // pointer side while a corner is peeled by hand.
+    const currentPageRef = useRef(currentPage);
+    const turnDirRef = useRef(null);
+    const pointerDirRef = useRef('next');
+    const applyTurningLeafRef = useRef(() => {});
+    const turningFiredRef = useRef(false); // a real turn (not just a peel) is under way
+    const peelLeafRef = useRef(null); // exact leaf being peeled, from turn.js's own 'start' event
 
     const turnOnTurning = useCallback((evt) => {
         const logicalIndex = typeof evt === 'object' && evt !== null ? evt.data : evt;
+        if (typeof logicalIndex === 'number' && typeof currentPageRef.current === 'number' && logicalIndex !== currentPageRef.current) {
+            turnDirRef.current = logicalIndex > currentPageRef.current ? 'next' : 'prev';
+            turningFiredRef.current = true;
+            applyTurningLeafRef.current(true);
+        }
         if (onTurning) onTurning({ data: logicalIndex });
     }, [onTurning]);
 
@@ -83,6 +99,123 @@ const TurnJsBookRenderer = React.memo(({
 
     const isZoomedIn = interactionZoom && interactionZoom.scale > 1;
 
+    // Only the bookmarks on the sheet that is turning (i.e. switching side) fade out; the rest stay
+    // visible. They stay hidden until the new page index arrives so a tab never flashes on its old
+    // side, then fade back in on the new side.
+    const bookWrapRef = useRef(null);
+    const turnStartPageRef = useRef(null);
+    const revealTimerRef = useRef(null);
+    const movingRef = useRef(false);
+    const [hiddenLeaf, setHiddenLeaf] = useState(null);
+
+    const reveal = () => {
+        clearTimeout(revealTimerRef.current);
+        turnStartPageRef.current = null;
+        turnDirRef.current = null;
+        turningFiredRef.current = false;
+        peelLeafRef.current = null;
+        setHiddenLeaf(null);
+    };
+
+    // Reveal only once the engine reports the page has landed (its onFlip), never on the turning
+    // classes (the engine clears those mid-animation when the spread view updates).
+    onLandedRef.current = () => {
+        if (turnStartPageRef.current === null) return;
+        clearTimeout(revealTimerRef.current);
+        revealTimerRef.current = setTimeout(reveal, 60);
+    };
+
+    applyTurningLeafRef.current = (fromTurning = false) => {
+        if (turnStartPageRef.current === null) {
+            if (!fromTurning) return;
+            turnStartPageRef.current = currentPageRef.current; // button/jump turn: starts here
+        }
+        clearTimeout(revealTimerRef.current);
+        // Safety net: never leave a bookmark hidden if a landing event is missed
+        revealTimerRef.current = setTimeout(reveal, 3000);
+        const cp = Math.max(0, turnStartPageRef.current || 0);
+        // A lone front cover can only turn forward and a lone back cover only backward (the book is
+        // shifted to centre them, so the pointer side is not reliable there).
+        const total = pagesCount || augmentedPages?.length || 0;
+        const dir = turnDirRef.current
+            || (cp === 0 ? 'next' : null)
+            || (!singlePage && total > 0 && cp >= total - 1 ? 'prev' : null)
+            || pointerDirRef.current;
+        // The peeled leaf is exact when turn.js told us; otherwise a forward turn flips the leaf of the
+        // right page and a backward turn un-flips the leaf of the left page.
+        if (peelLeafRef.current !== null) setHiddenLeaf(peelLeafRef.current);
+        else setHiddenLeaf(dir === 'prev' ? Math.floor((cp - 1) / 2) : Math.floor((cp + 1) / 2));
+    };
+
+    useEffect(() => {
+        const el = bookWrapRef.current;
+        if (!el) return undefined;
+        const SEL = '.fbe-is-turning, .fbe-is-dragging, .fbe-is-flipping';
+        const onPointer = (e) => {
+            if (movingRef.current) return; // keep the side the peel started from
+            const p = e.touches ? e.touches[0] : e;
+            if (!p) return;
+            const r = el.getBoundingClientRect();
+            pointerDirRef.current = p.clientX >= r.left + r.width / 2 ? 'next' : 'prev';
+        };
+        const check = () => {
+            const now = Boolean(el.querySelector(SEL));
+            if (now === movingRef.current) return;
+            movingRef.current = now;
+            clearTimeout(revealTimerRef.current);
+            if (now) {
+                if (turnStartPageRef.current === null) turnStartPageRef.current = currentPageRef.current;
+                applyTurningLeafRef.current();
+            } else if (!turningFiredRef.current && turnStartPageRef.current !== null) {
+                // Peel released without turning: fade back in place
+                clearTimeout(revealTimerRef.current);
+                revealTimerRef.current = setTimeout(reveal, 300);
+            }
+            // A real turn reveals from onFlip (page landed)
+        };
+        // turn.js events bubble from the book element: 'start' names the page being peeled (exact
+        // leaf, no guessing from the pointer); 'end' without a turn means the peel was let go.
+        const onStart = (e, pageObj, corner) => {
+            if (!corner || !pageObj?.page || e?.isDefaultPrevented?.()) return; // blocked peel
+            if (turnStartPageRef.current === null) turnStartPageRef.current = currentPageRef.current;
+            peelLeafRef.current = Math.floor((pageObj.page - 1) / 2);
+            applyTurningLeafRef.current();
+        };
+        const onEnd = (_e, _pageObj, turned) => {
+            if (turned || turningFiredRef.current || turnStartPageRef.current === null) return;
+            clearTimeout(revealTimerRef.current);
+            revealTimerRef.current = setTimeout(() => { if (!turningFiredRef.current) reveal(); }, 250);
+        };
+        // jQuery is loaded by the flip engine after mount: attach as soon as it is there
+        let bound$ = null;
+        const bindJq = () => {
+            if (bound$ || !window.jQuery) return Boolean(bound$);
+            bound$ = window.jQuery;
+            bound$(el).on('start.fbeBookmarks', onStart).on('end.fbeBookmarks', onEnd);
+            return true;
+        };
+        const jqPoll = bindJq() ? null : setInterval(() => { if (bindJq()) clearInterval(jqPoll); }, 250);
+        el.addEventListener('pointermove', onPointer, true);
+        el.addEventListener('pointerdown', onPointer, true);
+        el.addEventListener('touchstart', onPointer, { capture: true, passive: true });
+        const mo = new MutationObserver(check);
+        mo.observe(el, { attributes: true, attributeFilter: ['class'], subtree: true });
+        return () => {
+            mo.disconnect();
+            clearTimeout(revealTimerRef.current);
+            clearInterval(jqPoll);
+            if (bound$) bound$(el).off('.fbeBookmarks');
+            el.removeEventListener('pointermove', onPointer, true);
+            el.removeEventListener('pointerdown', onPointer, true);
+            el.removeEventListener('touchstart', onPointer, true);
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    useEffect(() => {
+        currentPageRef.current = currentPage;
+    }, [currentPage]);
+
+
 
     return (
         <BookZoomContainer
@@ -102,6 +235,7 @@ const TurnJsBookRenderer = React.memo(({
             className="relative"
         >
         <div
+            ref={bookWrapRef}
             className="relative"
             style={{
                 width: singlePage ? WIDTH : WIDTH * 2,
@@ -147,7 +281,11 @@ const TurnJsBookRenderer = React.memo(({
 
             {/* Bookmarks rendering */}<div
                 className="absolute top-0 pointer-events-none"
-                style={{ width: '100%', height: '100%', left: '0%', zIndex: 200, perspective: '2000px' }}
+                style={{
+                    // Follow the engine's drag nudge so tabs stay glued to the page while it is pulled by hand
+                    translate: 'var(--fbe-book-nudge, 0px) 0',
+                    transition: 'translate var(--fbe-book-nudge-dur, 0s) cubic-bezier(0.45, 0, 0.2, 1)',
+                    width: '100%', height: '100%', left: '0%', zIndex: 200, perspective: '2000px' }}
             >
                 {(() => {
                     if (settings?.navigation?.bookmark === false) return null;
@@ -167,6 +305,7 @@ const TurnJsBookRenderer = React.memo(({
                                 color={color}
                                 pageIndex={pageIndex}
                                 currentPage={currentPage}
+                                hidden={hiddenLeaf !== null && Math.floor(pageIndex / 2) === hiddenLeaf}
                                 index={idx}
                                 spacing={bookmarkSpacing}
                                 styleIdx={settings?.navigation?.bookmarkSettings?.style || 1}

@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { useSelector } from 'react-redux';
 import { createPortal } from 'react-dom';
 import { Icon } from '@iconify/react';
 import PremiumDropdown from './PremiumDropdown';
@@ -70,7 +71,7 @@ const BookmarkShape = ({ styleId, color, width, height, textClass, vertical = fa
     </div>
 );
 
-const BookmarkStylesPopup = ({ _onClose, settings = {}, onUpdate, pages = [] }) => {
+const BookmarkStylesPopup = ({ _onClose, settings = {}, onUpdate, pages = [], bookAppearanceSettings }) => {
     const updateSectionField = (section, subSection, field, value) => {
         if (!onUpdate) return;
         onUpdate(prev => ({
@@ -103,6 +104,29 @@ const BookmarkStylesPopup = ({ _onClose, settings = {}, onUpdate, pages = [] }) 
         ...item,
         page: formatPageVal(item.page)
     }));
+
+    // Physical flip positions, same order as the preview book (PreviewArea augmentedPages):
+    // hidden pages skipped, each transparent sheet takes two slots (front + back).
+    const reduxAppearance = useSelector((state) => state.customizedEditor?.bookAppearanceSettings);
+    const transparentSheets = bookAppearanceSettings?.transparentSheets
+        || reduxAppearance?.transparentSheets
+        || settings?.bookAppearanceSettings?.transparentSheets
+        || [];
+    const pageOptions = useMemo(() => {
+        const visible = (pages || []).filter((p) => !p?.isHidden);
+        const count = Math.max(1, visible.length);
+        const labels = [];
+        const pushSheet = () => { labels.push(null, null); };
+        for (let i = 0; i < count; i++) {
+            if (i === 0 && transparentSheets.some((s) => s.page === 'Page 1')) pushSheet();
+            labels.push('page');
+            if (transparentSheets.some((s) => s.page === `Page ${i + 1}-${i + 2}`)) pushSheet();
+        }
+        // Numbered by flip position, so pages after a sheet continue the count (Page-2, sheet, sheet, Page-5)
+        return labels.map((label, idx) => (label
+            ? { value: `Page-${idx + 1}`, label: `Page-${idx + 1}` }
+            : { value: `Page-${idx + 1}`, label: 'Transp. Sheet', disabled: true }));
+    }, [pages, transparentSheets]);
 
     const fontFamilies = [...FONT_FAMILIES];
 
@@ -252,7 +276,7 @@ const BookmarkStylesPopup = ({ _onClose, settings = {}, onUpdate, pages = [] }) 
                                             className="text-[0.75vw] h-[2.2vw] px-[0.5vw] border border-gray-300 rounded-[0.4vw] outline-none focus:border-gray-500 transition-colors bg-white text-gray-700" style={{width: '8vw'}}
                                         />
                                         <PremiumDropdown 
-                                            options={Array.from({length: Math.max(1, pages?.length || 1)}, (_, i) => `Page-${i+1}`)}
+                                            options={pageOptions}
                                             value={formatPageVal(item.page)}
                                             onChange={(val) => {
                                                 const newItems = [...items];
@@ -260,6 +284,8 @@ const BookmarkStylesPopup = ({ _onClose, settings = {}, onUpdate, pages = [] }) 
                                                 updateSectionField('navigation', 'bookmarkSettings', 'items', newItems);
                                             }}
                                             width="8.5vw"
+                                            menuWidth="9.5vw"
+                                            hideCheck
                                             buttonClassName="!h-[2.2vw] !border-gray-300 !rounded-[0.4vw] text-[0.75vw] [&>span]:whitespace-nowrap"
                                         />
                                         <button 

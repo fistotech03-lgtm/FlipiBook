@@ -25,7 +25,8 @@ import ProfileModal from "../Settings/ProfileModal";
 import ShareModal from "../ShareModal";
 import NotificationDrawer from "../Notification/NotificationDrawer";
 
-import { useAuth, useActiveBook, useUIModals } from "../../store/hooks";
+import { useAuth, useActiveBook, useUIModals, useEntitlements } from "../../store/hooks";
+import { getFeaturePlanAccess } from "../../utils/featureEntitlements";
 import { ProfileAvatarImage } from "../Settings/ProfileMedia";
 import { getUserAvatarColor } from "../../utils/profile/profileMedia";
 import { queryClient } from "../../queryClient";
@@ -67,6 +68,8 @@ const EditorNavbar = ({
 
   const { openModal, setModalOpen } = useUIModals();
   const { openTranslateModal } = useTranslation();
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
 
   const currentBook = currentBookProp ?? currentBookRedux;
   const hasUnsavedChanges = hasUnsavedChangesProp ?? hasUnsavedChangesRedux;
@@ -565,7 +568,21 @@ const EditorNavbar = ({
                   // Preserve active input focus & text selection while picking language
                   e.preventDefault();
                 }}
-                onClick={() => setShowTranslateMenu((prev) => !prev)}
+                onClick={() => {
+                  if (featureAccess.isLoaded && !featureAccess.canUseSelectedTextTranslation) {
+                    window.dispatchEvent(
+                      new CustomEvent("entitlement-upgrade-prompt", {
+                        detail: {
+                          featureLabel: "Selected Text Translation",
+                          requiredPlan: "Gold",
+                          message: `Selected Text Translation is included on the Gold plan and above (current plan: ${featureAccess.planName}).`,
+                        },
+                      })
+                    );
+                    return;
+                  }
+                  setShowTranslateMenu((prev) => !prev);
+                }}
                 title="Translate selected or focused text field"
                 className={`h-[2.3vw] flex items-center gap-[0.35vw] px-[0.85vw] bg-white border rounded-[0.5vw] transition-colors flex-shrink-0 cursor-pointer ${
                   showTranslateMenu

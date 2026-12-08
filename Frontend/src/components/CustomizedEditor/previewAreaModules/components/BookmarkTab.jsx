@@ -2,7 +2,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { getBookmarkSVGPath } from '../../components/BookmarkStylesPopup';
 
-const BookmarkTab = ({ label, color, pageIndex, currentPage, index, onClick, styleIdx = 1, font = 'Poppins', flipTime = 500, singlePage, spacing = 5 }) => {
+const BookmarkTab = ({ label, color, pageIndex, currentPage, index, onClick, styleIdx = 1, font = 'Poppins', flipTime = 500, singlePage, spacing = 5, hidden = false }) => {
     // Determine leaf and flip state physically bound to the leaf structure
     const leafIndex = Math.floor(pageIndex / 2);
     const isFlipped = currentPage >= 2 * leafIndex + 1;
@@ -22,6 +22,12 @@ const BookmarkTab = ({ label, color, pageIndex, currentPage, index, onClick, sty
                 transformOrigin: 'left center',
                 transform: `rotateY(${isFlipped ? -180 : 0}deg)`,
                 zIndex: isFlipped ? 50 - index : 50 + index,
+                // Fades out while its sheet turns (switching side), fades back in on the new side
+                opacity: hidden ? 0 : 1,
+                visibility: hidden ? 'hidden' : 'visible',
+                transition: hidden
+                    ? 'opacity 160ms ease, visibility 0s linear 160ms'
+                    : 'opacity 320ms ease 80ms',
             }}
         >
             <motion.div

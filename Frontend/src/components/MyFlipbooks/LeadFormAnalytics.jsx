@@ -3,6 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Icon } from '@iconify/react';
 import { useAuth } from '../../context/AuthContext';
+import { useEntitlements } from '../../store/hooks';
+import { getFeaturePlanAccess } from '../../utils/featureEntitlements';
 import { flipbookApi } from '../../api';
 import customizedEditorApi from '../../api/customizedEditorApi';
 import LazyPreview from './LazyPreview';
@@ -89,6 +91,8 @@ export default function LeadFormAnalytics() {
   const { bookId: routeBookId } = useParams();
   const { user } = useAuth();
   const toast = useToast();
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
 
   const userEmail = useMemo(() => {
     return (user?.emailId || user?.email || '').toLowerCase();
@@ -228,6 +232,12 @@ export default function LeadFormAnalytics() {
 
   // Fetch leads from backend (fetches all creator leads so sidebar badges always reflect accurate totals)
   const fetchLeads = useCallback(async () => {
+    if (featureAccess.isLoaded && !featureAccess.canUseLeadGeneration) {
+      setLeads([]);
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await customizedEditorApi.getLeads({
@@ -242,7 +252,7 @@ export default function LeadFormAnalytics() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [featureAccess.isLoaded, featureAccess.canUseLeadGeneration]);
 
   useEffect(() => {
     fetchLeads();
@@ -951,6 +961,50 @@ export default function LeadFormAnalytics() {
     if (s === 'lost') return 'bg-slate-600 text-white';
     return 'bg-[#EC5137] text-white';
   };
+
+  if (featureAccess.isLoaded && !featureAccess.canUseLeadGeneration) {
+    return (
+      <div className="h-[calc(100vh-7vh)] min-h-[calc(100vh-56px)] bg-slate-50 flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl shadow-sm p-8 text-center">
+          <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-4">
+            <Icon icon="fluent:lock-closed-24-regular" className="w-6 h-6" />
+          </div>
+          <h2 className="text-lg font-semibold text-slate-900 mb-2">
+            Leads from Customers
+          </h2>
+          <p className="text-sm text-slate-600 mb-6">
+            Lead capture analytics is included on the Silver plan and above (current plan: {featureAccess.planName}).
+          </p>
+          <div className="flex items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => navigate('/my-flipbooks')}
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+            >
+              Back
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                window.dispatchEvent(
+                  new CustomEvent('entitlement-upgrade-prompt', {
+                    detail: {
+                      featureLabel: 'Leads from Customers',
+                      requiredPlan: 'Silver',
+                      message: `Leads from Customers is included on the Silver plan and above (current plan: ${featureAccess.planName}).`,
+                    },
+                  })
+                );
+              }}
+              className="px-4 py-2 text-sm font-medium text-white bg-[#EC5137] hover:bg-[#D5452E] rounded-lg transition-colors cursor-pointer"
+            >
+              Upgrade to Silver
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-[calc(100vh-7vh)] min-h-[calc(100vh-56px)] bg-white flex flex-col relative overflow-hidden">

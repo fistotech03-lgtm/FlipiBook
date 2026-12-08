@@ -1869,6 +1869,11 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
       root.style.setProperty("--fbe-nudge-dur", `${ms || 0}ms`);
       root.style.removeProperty("--fbe-arrow-nudge");
     }
+    // Overlays outside the engine (bookmark tabs) follow the same nudge back
+    if (root.style.getPropertyValue("--fbe-book-nudge")) {
+      root.style.setProperty("--fbe-book-nudge-dur", `${ms || 0}ms`);
+      root.style.removeProperty("--fbe-book-nudge");
+    }
     if (!box || !box.style.translate) return;
     box.style.transition = ms ? `translate ${ms}ms ${CENTER_EASE}` : "none";
     box.style.translate = "";
@@ -1893,6 +1898,9 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
       const progress = Math.min(1, Math.abs(pointX(ev) - d.pressX) / d.span);
       box.style.transition = "none";
       box.style.translate = `${d.deltaLocal * progress}px 0`;
+      // Bookmark tabs (rendered beside the engine) slide with the book
+      document.documentElement.style.setProperty("--fbe-book-nudge-dur", "0s");
+      document.documentElement.style.setProperty("--fbe-book-nudge", `${d.deltaLocal * progress}px`);
       // Arrows: move outward when the book opens up to a spread, inward when it closes to a cover
       const root = document.documentElement;
       root.style.setProperty("--fbe-nudge-dur", "0s");

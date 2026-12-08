@@ -936,6 +936,7 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
                       settings={settings}
                       onUpdate={onUpdate}
                       pages={pages}
+                      bookAppearanceSettings={bookAppearanceSettings}
                       onClose={() => toggleSection('bookmark')}
                     />
                   </div>

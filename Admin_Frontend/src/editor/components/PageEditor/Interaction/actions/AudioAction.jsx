@@ -445,7 +445,7 @@ const AudioAction = ({
               }));
 
               try {
-                const uploaded = await uploadDesignerAsset(effectiveVId, file);
+                const uploaded = await uploadDesignerAsset(effectiveVId, file, 'audio');
 
                 if (uploaded?.success && uploaded.url) {
                   const uploadedUrl = uploaded.url;

@@ -1814,7 +1814,7 @@ const GifProperties = ({
       onUpdateRef.current?.({ shouldRefresh: true });
 
       try {
-        const uploaded = await uploadDesignerAsset(activeVId, file);
+        const uploaded = await uploadDesignerAsset(activeVId, file, 'gif');
         if (uploaded?.success && uploaded.url) {
           const accessibleUrl = uploaded.url;
           setSrc(targetImg, accessibleUrl);

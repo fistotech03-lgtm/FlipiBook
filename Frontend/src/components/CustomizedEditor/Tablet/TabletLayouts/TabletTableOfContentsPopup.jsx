@@ -486,7 +486,7 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                             : isLayout3
                                 ? "absolute top-[10%] left-[30cqw] w-[22cqw] max-h-[32cqw] rounded-[1cqw] shadow-[0_1cqw_3cqw_rgba(0,0,0,0.15)] overflow-hidden flex flex-col pointer-events-auto p-[1.5cqw]"
                                 : isLayout2
-                                    ? "absolute top-[9%] left-[30cqw] w-[25cqw] max-h-[34cqw] rounded-[1cqw] shadow-[0_2cqw_5cqw_rgba(0,0,0,0.3)] overflow-hidden flex flex-col pointer-events-auto p-[1.5cqw] border-[4px] border-white/80"
+                                    ? "absolute top-[9%] left-[20cqw] w-[25cqw] max-h-[34cqw] rounded-[1cqw] shadow-[0_2cqw_5cqw_rgba(0,0,0,0.3)] overflow-hidden flex flex-col pointer-events-auto p-[1.5cqw] border-[4px] border-white/80"
                                     : "relative w-[26cqw] max-h-[34cqw] rounded-[1.5cqw] shadow-[0_1cqw_4cqw_rgba(0,0,0,0.2)] overflow-hidden flex flex-col z-10"
                 }
                 style={isLayout5

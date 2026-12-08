@@ -1774,7 +1774,7 @@ const VideoProperties = ({
       onUpdateRef.current?.({ newElement: wasIframe ? target : undefined });
 
       try {
-        const uploaded = await uploadDesignerAsset(activeVId, file);
+        const uploaded = await uploadDesignerAsset(activeVId, file, 'video');
         if (uploaded?.success && uploaded.url) {
           const serverUrl = uploaded.url;
           target.setAttribute("src", serverUrl);

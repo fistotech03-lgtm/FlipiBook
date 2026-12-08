@@ -168,7 +168,7 @@ export const useCanvasAssetInsertion = ({
             }
           }
 
-          const uploaded = await uploadDesignerAsset(flipbookVId || v_id, uploadFile);
+          const uploaded = await uploadDesignerAsset(flipbookVId || v_id, uploadFile, dataType || 'image');
           if (uploaded?.success && uploaded.url) {
             const accessibleUrl = uploaded.url;
             imgNode.setAttribute('href', accessibleUrl);
@@ -903,7 +903,7 @@ export const useCanvasAssetInsertion = ({
             }
             if (!uploadFile) return;
 
-            const uploaded = await uploadDesignerAsset(flipbookVId || v_id, uploadFile);
+            const uploaded = await uploadDesignerAsset(flipbookVId || v_id, uploadFile, 'video');
             if (uploaded?.success && uploaded.url) {
               const accessibleUrl = uploaded.url;
               fo.setAttribute('data-video-src', accessibleUrl);
@@ -1043,7 +1043,7 @@ export const useCanvasAssetInsertion = ({
             const blob = await decodeDataUriToBlob(dataUri); // off-thread (Phase 7)
             const ext = MIME_EXT[blob.type] || '.png';
             const file = new File([blob], `svg_embedded_${Date.now()}_${i}${ext}`, { type: blob.type || 'image/png' });
-            const res = await uploadDesignerAsset(flipbookVId || v_id, file);
+            const res = await uploadDesignerAsset(flipbookVId || v_id, file, 'image');
             if (res?.success && res.url) {
               uploaded.set(dataUri, { url: res.url, relativePath: res.url, fileVid: res.file_v_id });
             }

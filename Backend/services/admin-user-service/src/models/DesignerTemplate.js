@@ -80,6 +80,11 @@ const designerTemplateSchema = new mongoose.Schema(
       trim: true,
       default: ''
     },
+    storagePath: {
+      type: String,
+      trim: true,
+      default: ''
+    },
     pagesData: {
       type: [pageSchema],
       default: []

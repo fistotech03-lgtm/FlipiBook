@@ -37,9 +37,9 @@ export const persistDesignerTemplatePages = async (bookVId, payload) => {
   return await saveDesignerTemplatePages(targetVId, payload);
 };
 
-export const uploadDesignerAsset = async (bookVId, file) => {
+export const uploadDesignerAsset = async (bookVId, file, assetType = '') => {
   const targetVId = resolveDesignerBookVId(bookVId);
-  const res = await uploadDesignerTemplateAsset(targetVId, file);
+  const res = await uploadDesignerTemplateAsset(targetVId, file, assetType);
   const rawUrl = res?.url || res?.file?.url || '';
   const resolvedUrl = rawUrl ? resolveUploadsPath(rawUrl) : '';
   return {

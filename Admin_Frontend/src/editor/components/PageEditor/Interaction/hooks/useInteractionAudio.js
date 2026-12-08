@@ -508,7 +508,7 @@ export const useInteractionAudio = ({
         { type: mime },
       );
 
-      const uploaded = await uploadDesignerAsset(effectiveVId, recFile);
+      const uploaded = await uploadDesignerAsset(effectiveVId, recFile, 'audio');
 
       if (uploaded?.success && uploaded.url) {
         const uploadedUrl = uploaded.url;

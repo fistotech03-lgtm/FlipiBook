@@ -323,7 +323,7 @@ const ImageProperties = ({
 
         // Upload to Designer Backend
         try {
-          const uploaded = await uploadDesignerAsset(flipbookVId, file);
+          const uploaded = await uploadDesignerAsset(flipbookVId, file, 'image');
           if (uploaded?.success && uploaded.url) {
             const accessibleUrl = uploaded.url;
             const svgImgSrv = getSvgImageEl(selectedElement);

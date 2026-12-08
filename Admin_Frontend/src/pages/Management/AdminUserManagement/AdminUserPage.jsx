@@ -21,7 +21,15 @@ import {
   deleteManagementStaffUser
 } from '../../../services/adminApi';
 
-const generateUserId = (num) => `FLIP_AD${String(num).padStart(4, '0')}`;
+const isDesignerDesignation = (val) => {
+  const clean = String(val || '').trim().toLowerCase();
+  return clean === 'design' || clean.includes('designer');
+};
+
+const generateUserId = (num, designation = '') =>
+  isDesignerDesignation(designation)
+    ? `DESIGN${String(num).padStart(3, '0')}`
+    : `FLIP_AD${String(num).padStart(4, '0')}`;
 const PAGE_SIZE = 10;
 
 const validatePassword = (password) => {
@@ -165,7 +173,11 @@ export default function AdminUserPage() {
   const [showPassword, setShowPassword] = useState(false);
 
   const staffOnly = users.filter((u) => String(u.userId || '').toLowerCase() !== 'admin');
-  const nextUserId = generateUserId(staffOnly.length + 1);
+  const isDesignerSelected = isDesignerDesignation(newUser.designation);
+  const matchingPrefixCount = isDesignerSelected
+    ? staffOnly.filter((u) => /^DESIGN\d+$/i.test(String(u.userId || ''))).length
+    : staffOnly.filter((u) => /^FLIP_AD\d+$/i.test(String(u.userId || ''))).length;
+  const nextUserId = generateUserId(matchingPrefixCount + 1, newUser.designation);
 
   const [userToDelete, setUserToDelete] = useState(null);
 

@@ -59,13 +59,17 @@ export const saveDesignerTemplatePages = async (bookVId, payload) => {
   return res.data;
 };
 
-export const uploadDesignerTemplateAsset = async (bookVId, file) => {
+export const uploadDesignerTemplateAsset = async (bookVId, file, assetType = '') => {
   const formData = file instanceof FormData ? file : new FormData();
   if (!(file instanceof FormData)) {
+    if (assetType) {
+      formData.append('type', assetType);
+    }
     formData.append('file', file);
   }
+  const query = assetType ? `?type=${encodeURIComponent(assetType)}` : '';
   const res = await api.post(
-    `${BASE}/templates/${encodeURIComponent(bookVId)}/assets`,
+    `${BASE}/templates/${encodeURIComponent(bookVId)}/assets${query}`,
     formData,
     {
       headers: { 'Content-Type': 'multipart/form-data' },

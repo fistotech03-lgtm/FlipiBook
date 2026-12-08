@@ -23,10 +23,10 @@ export const useDesignerTemplates = () => {
 
 const computeNextCode = (list) => {
   const maxNum = list.reduce((max, item) => {
-    const m = String(item?.templateCode || '').trim().match(/^DESIGNER(\d+)$/i);
+    const m = String(item?.templateCode || '').trim().match(/^DESIG-TP(\d+)$/i);
     return m ? Math.max(max, parseInt(m[1], 10)) : max;
   }, 0);
-  return `DESIGNER${String(maxNum + 1).padStart(3, '0')}`;
+  return `DESIG-TP${String(maxNum + 1).padStart(2, '0')}`;
 };
 
 const mergeUpdatedTemplate = (prev, updated) => {
@@ -43,7 +43,7 @@ const mergeUpdatedTemplate = (prev, updated) => {
 export function DesignerTemplatesProvider({ children }) {
   const { adminUser, isValidatingSession, hasPermission } = useAdmin();
   const [templates, setTemplates] = useState([]);
-  const [nextTemplateCode, setNextTemplateCode] = useState('DESIGNER001');
+  const [nextTemplateCode, setNextTemplateCode] = useState('DESIG-TP01');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -58,7 +58,7 @@ export function DesignerTemplatesProvider({ children }) {
     async (params = {}) => {
       if (!adminUser || !canAccessDesigner) {
         setTemplates([]);
-        setNextTemplateCode('DESIGNER001');
+        setNextTemplateCode('DESIG-TP01');
         setError(null);
         return [];
       }
@@ -87,7 +87,7 @@ export function DesignerTemplatesProvider({ children }) {
     if (isValidatingSession) return;
     if (!adminUser || !canAccessDesigner) {
       setTemplates([]);
-      setNextTemplateCode('DESIGNER001');
+      setNextTemplateCode('DESIG-TP01');
       setError(null);
       return;
     }

@@ -428,7 +428,7 @@ export const useSaveEngine = ({
                   }
 
                   const modelFile = new File([blob], fileName, { type: blob.type || "model/gltf-binary" });
-                  const uploaded = await uploadDesignerAsset(currentBook?.v_id || v_id, modelFile);
+                  const uploaded = await uploadDesignerAsset(currentBook?.v_id || v_id, modelFile, '3d');
 
                   if (uploaded?.success && uploaded.url) {
                     const absoluteUrl = uploaded.url;
@@ -548,7 +548,7 @@ export const useSaveEngine = ({
                             const safeName =
                               imgObj.name || `slide_${Date.now()}.png`;
                             const slideFile = new File([blob], safeName, { type: blob.type || "image/png" });
-                            const uploaded = await uploadDesignerAsset(currentVId || v_id, slideFile);
+                            const uploaded = await uploadDesignerAsset(currentVId || v_id, slideFile, 'image');
 
                             if (uploaded?.success && uploaded.url) {
                               hasChanges = true;
@@ -706,7 +706,7 @@ export const useSaveEngine = ({
                 `asset_${Date.now()}_${Math.random().toString(36).substr(2, 5)}${fileExt}`,
                 { type: uploadBlob.type || "image/png" },
               );
-              const uploaded = await uploadDesignerAsset(currentVId || v_id, blobFile);
+              const uploaded = await uploadDesignerAsset(currentVId || v_id, blobFile, assetType);
 
               if (uploaded?.success && uploaded.url) {
                 const absoluteUrl = uploaded.url;
@@ -974,7 +974,7 @@ export const useSaveEngine = ({
                 currentBook?.folder_v_id || currentBook?.folder_id || location.state?.folder_v_id || ""
               );
               const inlineFile = new File([blob], `asset_${Date.now()}${fileExt}`, { type: blob.type || "image/png" });
-              const uploaded = await uploadDesignerAsset(currentVId || v_id, inlineFile);
+              const uploaded = await uploadDesignerAsset(currentVId || v_id, inlineFile, assetType);
 
               if (uploaded?.success && uploaded.url) {
                 const absoluteUrl = uploaded.url;

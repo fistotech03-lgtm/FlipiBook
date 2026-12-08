@@ -149,11 +149,11 @@ const MobileLayout = ({
 
     return (
         <div
-            className={`fisto-menu-content shadow-2xl flex flex-col pointer-events-auto animate-in zoom-in-95 duration-200 outline-none ${isLayout2
-                ? 'p-1 rounded-[1.2rem] bg-white w-[180px]'
+            className={`fisto-menu-content flex flex-col pointer-events-auto animate-in zoom-in-95 duration-200 outline-none ${isLayout2
+                ? 'backdrop-blur-xl border border-white/50 p-1 rounded-xl shadow-[0_8px_30px_rgba(0,0,0,0.25)]'
                 : (isLayout3
                     ? 'w-[140px] rounded-[1rem] bg-white border border-gray-100 p-3 shadow-2xl relative'
-                    : 'w-[180px] rounded-xl border border-white/10 flex flex-col gap-4 p-4'
+                    : 'w-[180px] rounded-xl border border-white/10 shadow-2xl flex flex-col gap-4 p-4'
                 )
                 }`}
             onClick={(e) => e.stopPropagation()}
@@ -162,8 +162,8 @@ const MobileLayout = ({
                 backdropFilter: 'blur(12px)'
             } : {}}
         >
-            <div className={isLayout2 ? "bg-white rounded-[1rem] overflow-hidden w-full h-full" : ""}>
-                <div className={isLayout2 ? "bg-[#575C9C] rounded-[1rem] p-4 flex flex-col gap-4" : (isLayout3 ? "flex flex-col gap-3" : "flex flex-col gap-4")} style={isLayout2 ? { backgroundColor: "rgba(var(--dropdown-bg-rgb, 87, 92, 156), calc(0.2 + var(--dropdown-bg-opacity, 1) * 0.8))" } : {}}>
+            <div className={isLayout2 ? "bg-white rounded-lg overflow-hidden" : ""}>
+                <div className={isLayout2 ? "bg-[#575C9C] rounded-lg p-4 w-[172px] flex flex-col gap-4" : (isLayout3 ? "flex flex-col gap-3" : "flex flex-col gap-4")} style={isLayout2 ? { backgroundColor: "rgba(var(--dropdown-bg-rgb, 87, 92, 156), calc(0.2 + var(--dropdown-bg-opacity, 1) * 0.8))" } : {}}>
                     {/* Title Header */}
                     <div className="flex flex-col items-center mb-0.5">
                         <h2 className="text-[13px] font-bold tracking-wide" style={{ color: isLayout3 ? '#3E4491' : getLayoutColorRgba('dropdown-text', '255, 255, 255', 1) }}>Sound</h2>
@@ -342,20 +342,15 @@ const Layout2 = ({
     bgSoundMasterEnabled, isBgActive, handleBgClick, bgWidth, handleVolumeDrag, isTablet
 }) => (
     <div
-        className="animate-in fade-in slide-in-from-bottom-1 top-[60px] duration-300 bg-white/60 backdrop-blur-xl"
+        className="animate-in fade-in slide-in-from-top-4 duration-200 backdrop-blur-xl border border-white/50 p-1 rounded-xl shadow-[0_8px_30px_rgba(0,0,0,0.25)]"
         onClick={(e) => e.stopPropagation()}
-        style={{
-            width: isTablet ? '112px' : '11vw',
-            borderRadius: '0.5vw',
-            boxShadow: '0 0.5vw 2vw rgba(0,0,0,0.15)',
-            border: '1px solid rgba(255,255,255,0.5)',
-            overflow: 'hidden',
-            padding: isTablet ? '2px' : '0.2vw',
-        }}
     >
-        <div className="rounded-[0.5vw] bg-white overflow-hidden">
-            <div className={`rounded-[0.5vw] ${isTablet ? 'p-[10px] gap-[10px]' : 'p-[1vw] gap-[1vw]'} relative flex flex-col`} style={{ backgroundColor: "rgba(var(--dropdown-bg-rgb, 87, 92, 156), calc(0.2 + var(--dropdown-bg-opacity, 1) * 0.8))", width: isTablet ? '112px' : '11vw' }}>
-                <div className={isTablet ? "flex items-center gap-[5px] mb-[3px]" : "flex items-center gap-[0.5vw] mb-[0.4vw]"}>
+        <div className="rounded-lg bg-white overflow-hidden">
+            <div
+                className={`rounded-lg ${isTablet ? 'p-[10px] gap-[10px] w-[112px]' : 'p-[1vw] gap-[1vw] w-[11vw]'} relative flex flex-col`}
+                style={{ backgroundColor: "rgba(var(--dropdown-bg-rgb, 87, 92, 156), calc(0.2 + var(--dropdown-bg-opacity, 1) * 0.8))" }}
+            >
+                <div className={isTablet ? "flex items-center gap-[5px] mb-[3px] mr-[-10px]" : "flex items-center gap-[0.5vw] mb-[0.4vw] mr-[-1vw]"}>
                     <h2 className={isTablet ? "text-[8px] font-bold whitespace-nowrap" : "text-[0.8vw] font-bold whitespace-nowrap"} style={{ color: "var(--dropdown-text, #FFFFFF)", opacity: "var(--dropdown-text-opacity, 1)" }}>Sound</h2>
                     <div className="h-[1px] flex-1 mt-[0.1vw]" style={{ backgroundColor: "var(--dropdown-text, #FFFFFF)", opacity: "var(--dropdown-text-opacity, 0.3)" }} />
                 </div>
@@ -1207,10 +1202,40 @@ const Sound = ({
             // Re-calculate on resize to make it responsive
             window.addEventListener('resize', updatePos);
             return () => window.removeEventListener('resize', updatePos);
+        } else if (isOpen && !isMobile && !isTablet && layout === 2) {
+            const updatePos = () => {
+                const anchor = document.querySelector('.layout2-music-icon-anchor');
+                const container = soundContainerRef.current;
+                if (anchor && container) {
+                    const rect = anchor.getBoundingClientRect();
+                    const containerRect = container.getBoundingClientRect();
+                    const scaleX = container.offsetWidth ? containerRect.width / container.offsetWidth : 1;
+                    const scaleY = container.offsetHeight ? containerRect.height / container.offsetHeight : 1;
+                    const left = (rect.left - containerRect.left + (rect.width / 2)) / scaleX;
+                    const top = (rect.bottom - containerRect.top) / scaleY + 12;
+                    setDynamicPos({ left, top, ready: true });
+                } else {
+                    setDynamicPos({ ready: false });
+                }
+            };
+
+            updatePos();
+            const rafId = requestAnimationFrame(updatePos);
+            const timerId = setTimeout(updatePos, 50);
+            const container = soundContainerRef.current;
+            const ro = container && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updatePos) : null;
+            if (ro && container) ro.observe(container);
+            window.addEventListener('resize', updatePos);
+            return () => {
+                cancelAnimationFrame(rafId);
+                clearTimeout(timerId);
+                if (ro) ro.disconnect();
+                window.removeEventListener('resize', updatePos);
+            };
         } else {
             setDynamicPos({ ready: false });
         }
-    }, [isOpen, isTablet, layout]);
+    }, [isOpen, isMobile, isTablet, layout, isSidebarOpen, isFullscreen]);
 
     const targetVId = settings?.v_id || settings?.vId || settings?.FlipbookInfo?.v_id || (typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('shareId') || new URLSearchParams(window.location.search).get('v_id')) : null) || '';
 
@@ -1967,9 +1992,13 @@ const Sound = ({
             <div ref={soundContainerRef} className={`absolute inset-0 ${layout === 6 && !isTablet && !isMobile ? 'z-[90]' : 'z-[3000]'} overflow-hidden flex items-center justify-center pointer-events-none`}>
                 <div className={`absolute inset-0 ${layout === 6 && !isTablet && !isMobile ? 'z-[91]' : 'z-[3001]'} pointer-events-auto cursor-default`} onClick={onClose} />
                 <div
-                    className={`fisto-menu-content absolute ${(!dynamicPos.ready && (!isTablet || layout !== 1)) ? getPosition() : ''} ${layout === 6 && !isTablet && !isMobile ? 'z-[92]' : 'z-[3002]'} pointer-events-auto`}
+                    className={`fisto-menu-content absolute ${(!dynamicPos.ready || (layout !== 1 && layout !== 2) || (layout === 1 && !isTablet) || (layout === 2 && (isMobile || isTablet))) ? getPosition() : ''} ${layout === 6 && !isTablet && !isMobile ? 'z-[92]' : 'z-[3002]'} pointer-events-auto`}
                     style={(dynamicPos.ready && isTablet && layout === 1) ? {
                         bottom: `${dynamicPos.bottom}px`,
+                        left: `${dynamicPos.left}px`,
+                        transform: 'translateX(-50%)'
+                    } : (dynamicPos.ready && !isMobile && !isTablet && layout === 2) ? {
+                        top: `${dynamicPos.top}px`,
                         left: `${dynamicPos.left}px`,
                         transform: 'translateX(-50%)'
                     } : {}}

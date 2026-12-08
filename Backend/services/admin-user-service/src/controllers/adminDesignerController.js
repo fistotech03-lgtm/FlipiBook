@@ -1,9 +1,15 @@
 const mongoose = require('mongoose');
 const crypto = require('crypto');
-const path = require('path');
-const fs = require('fs');
 const DesignerTemplate = require('../models/DesignerTemplate');
-const { designerStorageRoot, sanitizeBookVId } = require('../middlewares/designerUploadMiddleware');
+const {
+  sanitizeSegment,
+  buildDesignerStorageRelPath,
+  resolveTemplateStorageRelPath,
+  initDesignerTemplateStorage,
+  writeTemplatePagesToDisk,
+  copyTemplateStorage,
+  deleteTemplateStorage
+} = require('../utils/designerStorageHelper');
 
 const formatDisplayDate = (dateValue) => {
   if (!dateValue) return '';
@@ -36,10 +42,10 @@ const generateBookVId = () => crypto.randomBytes(8).toString('hex');
 const computeNextTemplateCode = async () => {
   const docs = await DesignerTemplate.find({}, 'templateCode').lean();
   const maxNum = docs.reduce((max, item) => {
-    const m = String(item.templateCode || '').trim().match(/^DESIGNER(\d+)$/i);
+    const m = String(item.templateCode || '').trim().match(/^DESIG-TP(\d+)$/i);
     return m ? Math.max(max, parseInt(m[1], 10)) : max;
   }, 0);
-  return `DESIGNER${String(maxNum + 1).padStart(3, '0')}`;
+  return `DESIG-TP${String(maxNum + 1).padStart(2, '0')}`;
 };
 
 const formatTemplate = (doc, { includePages = false } = {}) => {
@@ -58,6 +64,7 @@ const formatTemplate = (doc, { includePages = false } = {}) => {
     orientation: obj.orientation || 'Portrait',
     accentColor: obj.accentColor || '#EC5137',
     thumbnailUrl: obj.thumbnailUrl || '',
+    storagePath: obj.storagePath || '',
     activePageIndex: Number(obj.activePageIndex) || 0,
     editorWidth: Number(obj.editorWidth) || 210,
     editorHeight: Number(obj.editorHeight) || 297,
@@ -191,10 +198,16 @@ const createTemplate = async (req, res) => {
       : await computeNextTemplateCode();
 
     const bookVId = payload.bookVId
-      ? sanitizeBookVId(payload.bookVId)
+      ? sanitizeSegment(payload.bookVId)
       : generateBookVId();
 
     const orientation = payload.orientation === 'Landscape' ? 'Landscape' : 'Portrait';
+    const actor = getActor(req);
+    const storagePath = buildDesignerStorageRelPath(
+      actor.userId || actor.email || 'ADMIN',
+      templateCode || bookVId
+    );
+    initDesignerTemplateStorage(storagePath);
 
     const created = await DesignerTemplate.create({
       bookVId,
@@ -207,13 +220,14 @@ const createTemplate = async (req, res) => {
       orientation,
       accentColor: payload.accentColor || '#EC5137',
       thumbnailUrl: payload.thumbnailUrl || '',
+      storagePath,
       editorWidth: Number(payload.editorWidth) || (orientation === 'Landscape' ? 297 : 210),
       editorHeight: Number(payload.editorHeight) || (orientation === 'Landscape' ? 210 : 297),
       status: 'Draft',
       hasCorrections: false,
       correctionNote: '',
       downloads: 0,
-      createdBy: getActor(req)
+      createdBy: actor
     });
 
     return res.status(201).json({
@@ -312,6 +326,15 @@ const updateTemplate = async (req, res) => {
       doc.status = 'Draft';
     }
 
+    const relStoragePath = resolveTemplateStorageRelPath(
+      doc,
+      req.admin?.userID || req.admin?.emailId || 'ADMIN'
+    );
+    if (!doc.storagePath) {
+      doc.storagePath = relStoragePath;
+    }
+
+    await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
     await doc.save();
 
     return res.json({
@@ -350,13 +373,29 @@ const duplicateTemplate = async (req, res) => {
 
     const nextCode = await computeNextTemplateCode();
     const newBookVId = generateBookVId();
+    const actor = getActor(req);
 
-    const clonedPages = Array.isArray(source.pagesData)
+    const srcStoragePath = resolveTemplateStorageRelPath(
+      source,
+      source.createdBy?.userId || 'ADMIN'
+    );
+    const destStoragePath = buildDesignerStorageRelPath(
+      actor.userId || actor.email || 'ADMIN',
+      nextCode
+    );
+
+    const rawClonedPages = Array.isArray(source.pagesData)
       ? source.pagesData.map((p, idx) => ({
           ...p,
           v_id: `page_${idx + 1}_${newBookVId}`
         }))
       : [];
+
+    const clonedPages = await copyTemplateStorage(
+      srcStoragePath,
+      destStoragePath,
+      rawClonedPages
+    );
 
     const copy = await DesignerTemplate.create({
       bookVId: newBookVId,
@@ -369,6 +408,7 @@ const duplicateTemplate = async (req, res) => {
       orientation: source.orientation,
       accentColor: source.accentColor,
       thumbnailUrl: source.thumbnailUrl,
+      storagePath: destStoragePath,
       pagesData: clonedPages,
       activePageIndex: 0,
       editorWidth: source.editorWidth,
@@ -377,7 +417,7 @@ const duplicateTemplate = async (req, res) => {
       hasCorrections: false,
       correctionNote: '',
       downloads: 0,
-      createdBy: getActor(req)
+      createdBy: actor
     });
 
     return res.status(201).json({
@@ -408,12 +448,7 @@ const deleteTemplate = async (req, res) => {
       });
     }
 
-    if (doc.bookVId) {
-      const folderPath = path.join(designerStorageRoot, sanitizeBookVId(doc.bookVId));
-      if (folderPath.startsWith(designerStorageRoot)) {
-        await fs.promises.rm(folderPath, { recursive: true, force: true }).catch(() => {});
-      }
-    }
+    await deleteTemplateStorage(doc.storagePath, doc.bookVId);
 
     return res.json({
       success: true,
@@ -490,6 +525,15 @@ const saveTemplatePages = async (req, res) => {
       doc.thumbnailUrl = thumbnailUrl.trim();
     }
 
+    const relStoragePath = resolveTemplateStorageRelPath(
+      doc,
+      req.admin?.userID || req.admin?.emailId || 'ADMIN'
+    );
+    if (!doc.storagePath) {
+      doc.storagePath = relStoragePath;
+    }
+
+    await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
     await doc.save();
 
     return res.json({
@@ -526,14 +570,31 @@ const uploadTemplateAssets = async (req, res) => {
       });
     }
 
-    const bookVId = req._designerBookVId || sanitizeBookVId(req.params.bookVId);
-    const uploaded = files.map((file) => ({
-      url: `/storage/designer_templates/${bookVId}/assets/${file.filename}`,
-      filename: file.filename,
-      originalName: file.originalname,
-      mimetype: file.mimetype,
-      size: file.size
-    }));
+    const relStoragePath =
+      req._designerStorageRelPath ||
+      resolveTemplateStorageRelPath(
+        { bookVId: sanitizeSegment(req.params.bookVId) },
+        req.admin?.userID || req.admin?.emailId || 'ADMIN'
+      );
+
+    if (req._designerTemplateDoc && !req._designerTemplateDoc.storagePath) {
+      await DesignerTemplate.updateOne(
+        { _id: req._designerTemplateDoc._id },
+        { $set: { storagePath: relStoragePath } }
+      ).catch(() => {});
+    }
+
+    const uploaded = files.map((file) => {
+      const subfolder = file._designerAssetSubfolder || 'Image';
+      return {
+        url: `/storage/${relStoragePath}/assets/${subfolder}/${file.filename}`,
+        filename: file.filename,
+        originalName: file.originalname,
+        mimetype: file.mimetype,
+        size: file.size,
+        subfolder
+      };
+    });
 
     return res.status(201).json({
       success: true,
@@ -567,6 +628,15 @@ const submitTemplateForReview = async (req, res) => {
     doc.status = 'Under Review';
     doc.hasCorrections = false;
     doc.submittedAt = new Date();
+    const relStoragePath = resolveTemplateStorageRelPath(
+      doc,
+      req.admin?.userID || req.admin?.emailId || 'ADMIN'
+    );
+    if (!doc.storagePath) {
+      doc.storagePath = relStoragePath;
+    }
+
+    await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
     await doc.save();
 
     return res.json({
@@ -603,6 +673,15 @@ const sendTemplateToCorrection = async (req, res) => {
     doc.correctionNote = note || 'Marked for layout and design corrections.';
     doc.reviewedBy = getActor(req);
     doc.reviewedAt = new Date();
+    const relStoragePath = resolveTemplateStorageRelPath(
+      doc,
+      req.admin?.userID || req.admin?.emailId || 'ADMIN'
+    );
+    if (!doc.storagePath) {
+      doc.storagePath = relStoragePath;
+    }
+
+    await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
     await doc.save();
 
     return res.json({
@@ -640,6 +719,15 @@ const approveTemplate = async (req, res) => {
     doc.reviewedBy = getActor(req);
     doc.reviewedAt = now;
     doc.approvedAt = now;
+    const relStoragePath = resolveTemplateStorageRelPath(
+      doc,
+      req.admin?.userID || req.admin?.emailId || 'ADMIN'
+    );
+    if (!doc.storagePath) {
+      doc.storagePath = relStoragePath;
+    }
+
+    await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
     await doc.save();
 
     return res.json({

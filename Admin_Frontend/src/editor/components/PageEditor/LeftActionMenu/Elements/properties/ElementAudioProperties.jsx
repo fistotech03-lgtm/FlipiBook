@@ -1732,7 +1732,7 @@ const ElementAudioProperties = ({
 
       // Upload to Designer backend
       try {
-        const uploaded = await uploadDesignerAsset(paramVId, file);
+        const uploaded = await uploadDesignerAsset(paramVId, file, 'audio');
         if (uploaded?.success && uploaded.url) {
           setAudioSrc(uploaded.url);
           updateAttribute('data-audio-src', uploaded.url);

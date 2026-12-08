@@ -1,41 +1,61 @@
 const multer = require('multer');
 const path = require('path');
-const fs = require('fs');
 const crypto = require('crypto');
+const mongoose = require('mongoose');
+const DesignerTemplate = require('../models/DesignerTemplate');
+const {
+  designerStorageRoot,
+  sanitizeSegment,
+  resolveTemplateStorageRelPath,
+  initDesignerTemplateStorage,
+  resolveAssetSubfolder
+} = require('../utils/designerStorageHelper');
 
-const storageRoot = process.env.STORAGE_PATH
-  ? path.resolve(process.env.STORAGE_PATH)
-  : path.resolve(__dirname, '../../../../storage');
-
-const designerStorageRoot = path.join(storageRoot, 'designer_templates');
-
-const ensureDir = (dirPath) => {
-  if (!fs.existsSync(dirPath)) {
-    fs.mkdirSync(dirPath, { recursive: true });
-  }
-};
-
-ensureDir(designerStorageRoot);
-
-const sanitizeBookVId = (rawVId) => {
-  const cleaned = String(rawVId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
-  return cleaned || 'default';
+const lookupTemplateByParam = async (rawIdOrVId) => {
+  const clean = String(rawIdOrVId || '').trim();
+  if (!clean) return null;
+  const query = mongoose.Types.ObjectId.isValid(clean)
+    ? { $or: [{ _id: clean }, { bookVId: clean }] }
+    : { bookVId: clean };
+  return DesignerTemplate.findOne(query).select('bookVId templateCode storagePath createdBy').lean();
 };
 
 const diskStorage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    const bookVId = sanitizeBookVId(req.params.bookVId || req.params.idOrVId);
-    req._designerBookVId = bookVId;
-    const dest = path.join(designerStorageRoot, bookVId, 'assets');
-    ensureDir(dest);
-    cb(null, dest);
+  destination: async (req, file, cb) => {
+    try {
+      const rawParam = req.params.bookVId || req.params.idOrVId;
+
+      if (!req._designerStorageRelPath) {
+        const doc = await lookupTemplateByParam(rawParam);
+        const fallbackUserId = req.admin?.userID || req.admin?.emailId || 'ADMIN';
+        req._designerTemplateDoc = doc;
+        req._designerBookVId = doc?.bookVId || sanitizeSegment(rawParam);
+        req._designerStorageRelPath = resolveTemplateStorageRelPath(
+          doc || { bookVId: req._designerBookVId },
+          fallbackUserId
+        );
+      }
+
+      const { assetsDir } = initDesignerTemplateStorage(req._designerStorageRelPath);
+      const subfolder = resolveAssetSubfolder(
+        req.query?.type || req.body?.type || req.body?.assetType,
+        file.mimetype,
+        file.originalname
+      );
+      file._designerAssetSubfolder = subfolder;
+
+      cb(null, path.join(assetsDir, subfolder));
+    } catch (err) {
+      cb(err);
+    }
   },
   filename: (req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase();
-    const base = path
-      .basename(file.originalname || 'asset', ext)
-      .replace(/[^a-zA-Z0-9_-]/g, '_')
-      .slice(0, 50) || 'asset';
+    const base =
+      path
+        .basename(file.originalname || 'asset', ext)
+        .replace(/[^a-zA-Z0-9_-]/g, '_')
+        .slice(0, 50) || 'asset';
     const unique = crypto.randomBytes(4).toString('hex');
     cb(null, `${base}_${Date.now()}_${unique}${ext}`);
   }
@@ -50,6 +70,5 @@ const uploadDesignerAsset = multer({
 
 module.exports = {
   designerStorageRoot,
-  sanitizeBookVId,
   uploadDesignerAsset
 };

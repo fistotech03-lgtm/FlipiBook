@@ -124,7 +124,7 @@ export default function DesignerTemplateModal({
   onClose,
   onSave,
   initialTemplate = null,
-  defaultTemplateCode = 'DESIGNER001',
+  defaultTemplateCode = 'DESIG-TP01',
 }) {
   const [title, setTitle] = useState('');
   const [templateCode, setTemplateCode] = useState(defaultTemplateCode);

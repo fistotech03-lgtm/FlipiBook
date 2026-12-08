@@ -293,7 +293,7 @@ export async function optimizeImageForWeb(fileOrDataUrl, options = {}) {
 export async function uploadAssetToStorage(file, params = {}) {
   const activityId = startInFlightActivity(`upload_asset_${Date.now()}`);
   try {
-    const uploaded = await uploadDesignerAsset(params.v_id, file);
+    const uploaded = await uploadDesignerAsset(params.v_id, file, params.type || 'image');
     if (uploaded?.success && uploaded.url) {
       return {
         success: true,

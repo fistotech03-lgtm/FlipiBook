@@ -13,6 +13,8 @@ import {
 import CustomScrollbar from '../../CustomScrollbar';
 
 import { getSlideKeyframes, SLIDE_DIRS, SLIDE_DISTANCE_PRESETS } from './slideDistance';
+import { useEntitlements } from '../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../utils/featureEntitlements';
 /* -------------------------------------------------------------------------- */
 /*                                CONSTANTS                                   */
 /* -------------------------------------------------------------------------- */
@@ -1445,6 +1447,9 @@ const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGa
 /* -------------------------------------------------------------------------- */
 
 const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, onUpdate }) => {
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
+  const animationsMode = featureAccess.animationsMode;
   const [animatableElements, setAnimatableElements] = React.useState([]);
   const [expandedElementId, setExpandedElementId] = React.useState(null);
   const lastSelectedIdRef = React.useRef(null);
@@ -2409,12 +2414,32 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
 
             <div className="anim-panel-gallery-content flex-1 px-[1vw] py-[1vw] overflow-y-auto custom-scrollbar">
               <div className="anim-panel-gallery-grid grid grid-cols-4 gap-x-[0.5vw] gap-y-[0.5vw]">
-                {(galleryKind === 'text' ? TEXT_EFFECT_GALLERY_ITEMS : ANIMATION_GALLERY_ITEMS).map((anim, idx) => (
+                {(galleryKind === 'text' ? TEXT_EFFECT_GALLERY_ITEMS : ANIMATION_GALLERY_ITEMS).map((anim, idx) => {
+                  const isEffectLocked =
+                    featureAccess.isLoaded &&
+                    anim.id !== 'none' &&
+                    (animationsMode === 'none' ||
+                      (animationsMode === 'plan-based' &&
+                        (galleryKind === 'text' ? idx > 3 : idx > 8)));
+                  const reqPlan = animationsMode === 'none' ? 'Silver' : 'Diamond';
+                  return (
                   <React.Fragment key={anim.id}>
                   {anim.sectionTitle && galleryKind !== 'text' && (
                     <div className="col-span-4 text-[0.75vw] font-semibold text-gray-900 mt-[0.6vw]">{anim.sectionTitle}</div>
                   )}
-                  <div className="anim-panel-gallery-item group cursor-pointer flex flex-col items-center" onClick={(e) => {
+                  <div className="anim-panel-gallery-item group cursor-pointer flex flex-col items-center relative" onClick={(e) => {
+                    if (isEffectLocked) {
+                      window.dispatchEvent(
+                        new CustomEvent('entitlement-upgrade-prompt', {
+                          detail: {
+                            featureLabel: 'Animations and Special Effects',
+                            requiredPlan: reqPlan,
+                            message: `This animation/special effect requires the ${reqPlan} plan or above (current plan: ${featureAccess.planName}).`,
+                          },
+                        })
+                      );
+                      return;
+                    }
                     setTempSelectedAnim(anim.id);
                     if (galleryKind === 'text') {
                       if (anim.id === 'none') stopTextPreview();
@@ -2430,8 +2455,14 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
                       repeat: editingElement?.getAttribute(`data-animation-${p}-repeat`) || 'None'
                     }, editingElement);
                   }}>
-                    <div className={`anim-panel-item-card aspect-square w-full rounded-[0.2vw] border flex flex-col items-center justify-center transition-all bg-white shadow-sm overflow-hidden ${tempSelectedAnim === anim.id ? 'border-gray-700 border-[0.1vw]' : 'border-gray-100 hover:border-gray-300'
+                    <div className={`anim-panel-item-card relative aspect-square w-full rounded-[0.2vw] border flex flex-col items-center justify-center transition-all bg-white shadow-sm overflow-hidden ${tempSelectedAnim === anim.id ? 'border-gray-700 border-[0.1vw]' : 'border-gray-100 hover:border-gray-300'
                       }`}>
+                      {isEffectLocked && (
+                        <Icon
+                          icon="solar:crown-bold"
+                          className="absolute top-[0.2vw] right-[0.2vw] w-[0.75vw] h-[0.75vw] text-[#F59E0B] z-10"
+                        />
+                      )}
                       <div className="anim-panel-item-icon flex-1 flex items-center justify-center p-[0.25vw]">
                         {galleryKind === 'text' && anim.id !== 'none' ? (
                           <span className="text-[1.3vw] font-semibold text-gray-600 leading-none">Aa</span>
@@ -2466,7 +2497,8 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
                     <span className={`anim-panel-item-label text-[0.6vw] mt-[0.6vw] font-medium text-center leading-tight transition-colors ${tempSelectedAnim === anim.id ? 'text-gray-900 font-semibold' : 'text-gray-500'}`}>{anim.label}</span>
                   </div>
                   </React.Fragment>
-                ))}
+                  );
+                })}
               </div>
             </div>
 

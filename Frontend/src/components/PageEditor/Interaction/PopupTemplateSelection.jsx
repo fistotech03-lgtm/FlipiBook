@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
+import { Icon } from '@iconify/react';
 import { getPopupTemplateUrl } from '../utils/templateAssets';
+import { useEntitlements } from '../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../utils/featureEntitlements';
 
 export const TEMPLATES = [
   { id: 'template1', name: 'Template 1', image: getPopupTemplateUrl(1), category: 'Image Based' },
@@ -20,6 +23,9 @@ const PopupTemplateSelection = ({ isOpen, onClose, onSelect, onCustomize, select
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('All');
   const [localSelectedId, setLocalSelectedId] = useState(selectedTemplateId || null);
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
+  const popupMode = featureAccess.popupTemplatesMode;
 
   const filteredTemplates = TEMPLATES.filter((tpl) => {
     const matchesCategory = activeCategory === 'All' || tpl.category === activeCategory;
@@ -128,10 +134,30 @@ const PopupTemplateSelection = ({ isOpen, onClose, onSelect, onCustomize, select
             </div>
           ) : (
             <div className="grid grid-cols-3 gap-[1.2vw] pb-[2vh]">
-              {filteredTemplates.map((tpl) => (
+              {filteredTemplates.map((tpl, idx) => {
+                const isTplLocked =
+                  featureAccess.isLoaded &&
+                  (popupMode === 'none' ||
+                    (popupMode === 'default' && idx >= 1) ||
+                    (popupMode === 'plan-based' && idx >= 2));
+                const reqPlan =
+                  popupMode === 'none' ? 'Silver' : popupMode === 'default' ? 'Gold' : 'Diamond';
+                return (
                 <div
                   key={tpl.id}
                   onClick={() => {
+                    if (isTplLocked) {
+                      window.dispatchEvent(
+                        new CustomEvent('entitlement-upgrade-prompt', {
+                          detail: {
+                            featureLabel: 'Customizable Pop-up Templates',
+                            requiredPlan: reqPlan,
+                            message: `This pop-up template requires the ${reqPlan} plan or above (current plan: ${featureAccess.planName}).`,
+                          },
+                        })
+                      );
+                      return;
+                    }
                     setLocalSelectedId(tpl.id);
                   }}
                   className={`relative cursor-pointer group transition-all duration-200 rounded-[0.55vw] overflow-hidden ${localSelectedId === tpl.id
@@ -139,6 +165,11 @@ const PopupTemplateSelection = ({ isOpen, onClose, onSelect, onCustomize, select
                       : 'bg-white p-[0.3vw] border border-gray-200 shadow-2xs hover:border-gray-300 hover:shadow-sm'
                     }`}
                 >
+                  {isTplLocked && (
+                    <span className="absolute top-[0.5vw] right-[0.5vw] z-10 w-[1.5vw] h-[1.5vw] rounded-full bg-white/95 shadow-xs flex items-center justify-center">
+                      <Icon icon="solar:crown-bold" className="w-[0.9vw] h-[0.9vw] text-[#F59E0B]" />
+                    </span>
+                  )}
                   <div className="relative w-full aspect-[16/9] bg-[#F9FAFB] rounded-[0.4vw] overflow-hidden flex items-center justify-center">
                     <img
                       src={tpl.image}
@@ -151,7 +182,8 @@ const PopupTemplateSelection = ({ isOpen, onClose, onSelect, onCustomize, select
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -176,6 +208,19 @@ const PopupTemplateSelection = ({ isOpen, onClose, onSelect, onCustomize, select
             <button
               className="h-[2vw] px-[1.2vw] flex items-center gap-[0.35vw] rounded-[0.4vw] bg-white border border-[#ea543a] text-[#ea543a] font-medium text-[0.8vw] hover:bg-[#ea543a]/5 shadow-2xs transition-all cursor-pointer"
               onClick={async () => {
+                if (featureAccess.isLoaded && popupMode !== 'full') {
+                  const reqPlan = popupMode === 'none' ? 'Silver' : 'Diamond';
+                  window.dispatchEvent(
+                    new CustomEvent('entitlement-upgrade-prompt', {
+                      detail: {
+                        featureLabel: 'Customizable Pop-up Templates',
+                        requiredPlan: reqPlan,
+                        message: `Full pop-up template customization requires the ${reqPlan} plan (current plan: ${featureAccess.planName}).`,
+                      },
+                    })
+                  );
+                  return;
+                }
                 if (localSelectedId !== selectedTemplateId) {
                   if (onSelect) await onSelect(localSelectedId);
                 }
@@ -187,6 +232,9 @@ const PopupTemplateSelection = ({ isOpen, onClose, onSelect, onCustomize, select
                 <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
               </svg>
               {localSelectedId === selectedTemplateId ? 'Customize the Popup' : 'Apply & Customize'}
+              {featureAccess.isLoaded && popupMode !== 'full' && (
+                <Icon icon="solar:crown-bold" className="w-[0.85vw] h-[0.85vw] text-[#F59E0B] shrink-0" />
+              )}
             </button>
             <button
               className="h-[2vw] px-[1.2vw] flex items-center gap-[0.35vw] rounded-[0.4vw] bg-[#ea543a] text-white font-medium text-[0.8vw] hover:bg-[#d9482f] shadow-2xs transition-all cursor-pointer"

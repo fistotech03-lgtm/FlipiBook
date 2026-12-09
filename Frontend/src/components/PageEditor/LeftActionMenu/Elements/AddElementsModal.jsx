@@ -7,6 +7,8 @@ import { ELEMENT_CATEGORIES, searchElementCatalog, getElementItemById } from './
 import { useRulerState, useElementInsertion, useCanvasDropListener } from './hooks';
 import { CategorySidebarList, ElementGridCard } from './components';
 import { useAuth } from '../../../../context/AuthContext';
+import { useEntitlements } from '../../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 
 const LEGACY_RECENT_ELEMENTS_STORAGE_KEY = 'flipibook_recent_elements';
 const MAX_RECENT_ELEMENTS = 24;
@@ -32,6 +34,23 @@ export const AddElementsModal = ({
   const dragControls = useDragControls();
   const modalRef = useRef(null);
   const { user } = useAuth();
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
+  const lockedCategoryMap = useMemo(() => {
+    if (!featureAccess.isLoaded) return {};
+    return {
+      audio: !featureAccess.canUseAudioElements,
+      slideshow: featureAccess.maxSlideshows === 0,
+      'qr-code': featureAccess.qrCodeMode === 'none',
+      embeds: !featureAccess.canEmbedMediaUrl,
+    };
+  }, [
+    featureAccess.isLoaded,
+    featureAccess.canUseAudioElements,
+    featureAccess.maxSlideshows,
+    featureAccess.qrCodeMode,
+    featureAccess.canEmbedMediaUrl,
+  ]);
   const userID = user?.userID || user?.userId || user?.id || '';
   const [selectedCategory, setSelectedCategory] = useState('shapes');
   const [searchQuery, setSearchQuery] = useState('');
@@ -164,9 +183,25 @@ export const AddElementsModal = ({
   });
 
   const handleInsert = useCallback((item, customX, customY, targetPageIndex) => {
+    if (featureAccess.isLoaded && item?.category === 'slideshow' && featureAccess.maxSlideshows > 0) {
+      const editorDoc = document.getElementById('main-flipbook-editor')?.contentDocument || document;
+      const existingSlideshows = editorDoc.querySelectorAll('[data-type="slideshow"], [data-element-type="slideshow"], [data-slideshow]').length;
+      if (existingSlideshows >= featureAccess.maxSlideshows) {
+        window.dispatchEvent(
+          new CustomEvent('entitlement-upgrade-prompt', {
+            detail: {
+              featureLabel: 'Slideshow',
+              requiredPlan: 'Gold',
+              message: `Your ${featureAccess.planName} plan includes up to ${featureAccess.maxSlideshows} slideshow. Upgrade to Gold for unlimited slideshows.`,
+            },
+          })
+        );
+        return;
+      }
+    }
     recordRecentElement(item);
     baseHandleInsert(item, customX, customY, targetPageIndex);
-  }, [baseHandleInsert, recordRecentElement]);
+  }, [baseHandleInsert, recordRecentElement, featureAccess.isLoaded, featureAccess.maxSlideshows, featureAccess.planName]);
 
   // Canvas drop event listener custom hook
   useCanvasDropListener(handleInsert);
@@ -366,6 +401,7 @@ export const AddElementsModal = ({
               categories={ELEMENT_CATEGORIES}
               selectedCategory={selectedCategory}
               onSelectCategory={setSelectedCategory}
+              lockedCategoryMap={lockedCategoryMap}
             />
 
             {/* Right Elements Grid */}
@@ -387,8 +423,13 @@ export const AddElementsModal = ({
                         </span>
                       </div>
                       <div className={`grid ${selectedCategory === 'google-maps' ? 'grid-cols-2 gap-x-[0.6vw] gap-y-[1.2vh] p-[0.2vw]' : 'grid-cols-4 gap-x-[0.45vw] gap-y-[0.8vh]'}`}>
-                        {items.map((item) => (
-                          <ElementGridCard key={item.id} item={item} onInsert={handleInsert} />
+                        {items.map((item, idx) => (
+                          <ElementGridCard
+                            key={item.id}
+                            item={item}
+                            onInsert={handleInsert}
+                            lockInfo={featureAccess.isLoaded ? featureAccess.getElementLockInfo(item, idx) : null}
+                          />
                         ))}
                       </div>
                     </div>
@@ -416,8 +457,13 @@ export const AddElementsModal = ({
                     </div>
                   </div>
                   <div className={`grid ${selectedCategory === 'google-maps' ? 'grid-cols-2 gap-x-[0.6vw] gap-y-[1.2vh] p-[0.2vw]' : 'grid-cols-4 gap-x-[0.45vw] gap-y-[0.8vh]'}`}>
-                    {displayedElements.map((item) => (
-                      <ElementGridCard key={item.id} item={item} onInsert={handleInsert} />
+                    {displayedElements.map((item, idx) => (
+                      <ElementGridCard
+                        key={item.id}
+                        item={item}
+                        onInsert={handleInsert}
+                        lockInfo={featureAccess.isLoaded ? featureAccess.getElementLockInfo(item, idx) : null}
+                      />
                     ))}
 
                     {displayedElements.length === 0 && (

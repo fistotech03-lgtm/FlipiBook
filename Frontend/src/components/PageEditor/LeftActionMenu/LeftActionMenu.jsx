@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Icon } from '@iconify/react';
+import { useEntitlements } from '../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../utils/featureEntitlements';
 
 // Iconify icons matching the visual mockup
 export const ElementsIcon = ({ className = "w-[1.1vw] h-[1.1vw]" }) => (
@@ -37,6 +39,9 @@ export const LeftActionMenu = ({
 }) => {
   const [rulerActive, setRulerActive] = useState(isRulerEnabled);
   const menuContainerRef = useRef(null);
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
+  const isIconsLocked = featureAccess.isLoaded && !featureAccess.canUseIconsAndGifs;
 
   // Sync with prop
   useEffect(() => {
@@ -83,6 +88,18 @@ export const LeftActionMenu = ({
       return;
     }
     if (menuKey === 'icons') {
+      if (isIconsLocked) {
+        window.dispatchEvent(
+          new CustomEvent('entitlement-upgrade-prompt', {
+            detail: {
+              featureLabel: 'Multimedia Assets (Icons)',
+              requiredPlan: 'Silver',
+              message: `Icons library is included on the Silver plan and above (current plan: ${featureAccess.planName}).`,
+            },
+          })
+        );
+        return;
+      }
       if (onCloseImagesModal) onCloseImagesModal();
       if (onCloseElementsModal) onCloseElementsModal();
       if (onToggleIconsModal) onToggleIconsModal();
@@ -142,11 +159,17 @@ export const LeftActionMenu = ({
         <button
           onClick={() => handleItemClick('icons')}
           title="Icons"
-          className={`flex flex-col items-center justify-center w-full aspect-square p-[0.2vw] rounded-[0.42vw] transition-all cursor-pointer group ${isIconsModalOpen
+          className={`relative flex flex-col items-center justify-center w-full aspect-square p-[0.2vw] rounded-[0.42vw] transition-all cursor-pointer group ${isIconsModalOpen
             ? 'bg-black text-white shadow-xs'
             : 'text-[#9EA1A7] hover:bg-black hover:text-white'
             }`}
         >
+          {isIconsLocked && (
+            <Icon
+              icon="solar:crown-bold"
+              className="absolute top-[0.15vw] right-[0.15vw] w-[0.65vw] h-[0.65vw] text-[#F59E0B]"
+            />
+          )}
           <IconsMenuIcon className={`w-[1.05vw] h-[1.05vw] transition-colors ${isIconsModalOpen ? 'text-white' : 'text-[#9EA1A7] group-hover:text-white'}`} />
           <span className={`text-[0.54vw] leading-none mt-[0.25vw] font-medium tracking-tight transition-colors ${isIconsModalOpen ? 'text-white' : 'text-gray-600 group-hover:text-white'}`}>Icons</span>
         </button>

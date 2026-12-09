@@ -13,20 +13,31 @@ import backgroundComponents from '../../Backgrounds';
 import animationComponents from '../../Animations';
 import PremiumDropdown from '../../components/PremiumDropdown';
 import { Switch } from '../../components';
+import { ElementSlider } from '../../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls';
+import { ScrubPercentInput } from '../../../PageEditor/properties/controls/propertiesShared';
 import {
   solidPalette,
   hexToRgb,
   generateGradientString,
   getColorAtOffset,
-  CustomColorPicker,
   AdjustmentSlider,
   DraggableSpan,
-  ImageCropOverlay,
   BackgroundIcon
 } from '../../AppearanceShared';
+import ImageCropModal from '../../../Settings/ImageCropModal';
+import CroppedImage from '../../../Settings/CroppedImage';
+import ColorPicker from '../../../Color/ColorPicker';
 import ReplaceMediaModal from '../../../PageEditor/modals/ReplaceMediaModal';
 import { useAuth } from '../../../../context/AuthContext';
 import HexColorInput from '../../../Color/HexColorInput';
+import { optimizeImageForWeb } from '../../../../utils/assets/imageOptimizer';
+
+const formatFileSize = (bytes) => {
+  if (!bytes || isNaN(bytes) || bytes <= 0) return null;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+};
 
 const themeStaticCache = {};
 
@@ -338,6 +349,7 @@ const BackgroundSection = ({
 
   const [themeType, setThemeType] = useState('Animated Themes');
   const [showColorPicker, setShowColorPicker] = useState(false);
+  const [showMediaColorPicker, setShowMediaColorPicker] = useState(false);
   const [showAdjustments, setShowAdjustments] = useState(false);
   const [pickerPos, setPickerPos] = useState({ x: 0, y: 0 });
   const [showGallery, setShowGallery] = useState(false);
@@ -348,7 +360,46 @@ const BackgroundSection = ({
   const [videoThemes, setVideoThemes] = useState([]);
   const [backgroundImageUrls, setBackgroundImageUrls] = useState([]);
   const [replaceTarget, setReplaceTarget] = useState(null);
+  const [detectedImageSize, setDetectedImageSize] = useState(null);
   const galleryInputRef = useRef(null);
+
+  useEffect(() => {
+    const imgSrc = backgroundSettings?.image;
+    if (!imgSrc) {
+      setDetectedImageSize(null);
+      return;
+    }
+    if (backgroundSettings?.imageSize) {
+      setDetectedImageSize(backgroundSettings.imageSize);
+      return;
+    }
+    let cancelled = false;
+    const detectSize = async () => {
+      try {
+        if (imgSrc.startsWith('data:')) {
+          const base64 = imgSrc.split(',')[1] || '';
+          const approxBytes = Math.round((base64.length * 3) / 4);
+          if (!cancelled) setDetectedImageSize(formatFileSize(approxBytes));
+          return;
+        }
+        const headRes = await fetch(imgSrc, { method: 'HEAD' });
+        const contentLen = headRes.headers.get('content-length');
+        if (contentLen && Number(contentLen) > 0) {
+          if (!cancelled) setDetectedImageSize(formatFileSize(Number(contentLen)));
+          return;
+        }
+        const res = await fetch(imgSrc);
+        const blob = await res.blob();
+        if (!cancelled && blob?.size > 0) {
+          setDetectedImageSize(formatFileSize(blob.size));
+        }
+      } catch {
+        if (!cancelled) setDetectedImageSize(null);
+      }
+    };
+    detectSize();
+    return () => { cancelled = true; };
+  }, [backgroundSettings?.image, backgroundSettings?.imageSize]);
 
   // Dynamically fetch preset background images and videos from backend
   useEffect(() => {
@@ -374,48 +425,7 @@ const BackgroundSection = ({
     fetchAssets();
   }, []);
 
-  const handleEyeDropper = async () => {
-    if (!window.EyeDropper) return;
-    const eyeDropper = new window.EyeDropper();
-    try {
-      const result = await eyeDropper.open();
-      const colorStr = (backgroundSettings.style === 'ReactBits' && backgroundSettings.savedSolidColor) ? backgroundSettings.savedSolidColor : backgroundSettings.color;
-      let newOpacity = 100;
-      if (colorStr && colorStr.length === 9) {
-        newOpacity = Math.round((parseInt(colorStr.slice(7, 9), 16) / 255) * 100);
-      }
-      let alphaHex = '';
-      if (newOpacity < 100) {
-        alphaHex = Math.round((newOpacity / 100) * 255).toString(16).padStart(2, '0').toUpperCase();
-      }
-      onUpdateBackground({ ...backgroundSettings, style: 'Solid', color: result.sRGBHex.toUpperCase() + alphaHex });
-    } catch (e) {
-      console.log('EyeDropper cancelled or failed', e);
-    }
-  };
-
-  // Load gallery images from localStorage on mount
-  useEffect(() => {
-    const savedImages = localStorage.getItem('customized_editor_gallery');
-    if (savedImages) {
-      try {
-        setUploadedImages(JSON.parse(savedImages));
-      } catch (e) {
-        console.error("Failed to load gallery images", e);
-      }
-    }
-  }, []);
-
-  // Save gallery images to localStorage when updated
-  useEffect(() => {
-    if (uploadedImages.length > 0) {
-      try {
-        localStorage.setItem('customized_editor_gallery', JSON.stringify(uploadedImages));
-      } catch (e) {
-        console.warn("localStorage quota exceeded for gallery images", e);
-      }
-    }
-  }, [uploadedImages]);
+  // Removed localStorage gallery persistence — rely on backend-stored assets only
 
   // Removed aggressive preloading to fix slow network loading times
   useEffect(() => {
@@ -460,28 +470,67 @@ const BackgroundSection = ({
 
     // 1. Instant local preview using Object URL (zero wait time for user)
     const localPreviewUrl = URL.createObjectURL(file);
-    const initialImageData = { id: Date.now(), url: localPreviewUrl };
+    const initialSize = formatFileSize(file.size);
+    const initialImageData = { id: Date.now(), url: localPreviewUrl, size: initialSize, name: file.name };
     setUploadedImages((prev) => [initialImageData, ...prev]);
     setLocalGallerySelected(initialImageData);
+    const nextFit = backgroundSettings.fit && backgroundSettings.fit !== 'Crop' ? backgroundSettings.fit : 'Fill';
     onUpdateBackground({
       ...backgroundSettings,
       style: 'Image',
       image: localPreviewUrl,
-      fit: backgroundSettings.fit || 'Cover',
+      imageSize: initialSize,
+      imageName: file.name || 'Image',
+      fit: nextFit,
+      cropData: null,
       reactBitType: null
     });
 
-    // 2. Upload to server asynchronously in background
-    uploadCustomizedAsset(file, 'Image').then((uploadedUrl) => {
+    // 2. Compress image client-side using imageOptimizer.js
+    let finalFile = file;
+    let finalSize = initialSize;
+    try {
+      const optimized = await optimizeImageForWeb(file, {
+        minBytes: 300 * 1024,
+        maxDimension: 2048,
+        quality: 0.85,
+      });
+      if (optimized?.file) {
+        finalFile = optimized.file;
+      }
+      const compressedBytes = optimized?.compressedSize || finalFile.size;
+      if (compressedBytes > 0) {
+        finalSize = formatFileSize(compressedBytes);
+        setDetectedImageSize(finalSize);
+        onUpdateBackground({
+          ...settingsRef.current,
+          style: 'Image',
+          image: settingsRef.current.image || localPreviewUrl,
+          imageSize: finalSize,
+          imageName: finalFile.name || file.name || 'Image',
+          fit: settingsRef.current.fit && settingsRef.current.fit !== 'Crop' ? settingsRef.current.fit : 'Fill',
+          cropData: null,
+          reactBitType: null
+        });
+      }
+    } catch (optErr) {
+      console.warn('[BackgroundSection] Image optimization warning, using original file:', optErr);
+    }
+
+    // 3. Upload compressed file to server asynchronously in background
+    uploadCustomizedAsset(finalFile, 'Image').then((uploadedUrl) => {
       if (uploadedUrl) {
         setUploadedImages((prev) =>
-          prev.map((img) => (img.url === localPreviewUrl ? { ...img, url: uploadedUrl } : img))
+          prev.map((img) => (img.url === localPreviewUrl ? { ...img, url: uploadedUrl, size: finalSize } : img))
         );
         const finalBgSettings = {
           ...settingsRef.current,
           style: 'Image',
           image: uploadedUrl,
-          fit: settingsRef.current.fit || 'Cover',
+          imageSize: finalSize,
+          imageName: finalFile.name || file.name || 'Image',
+          fit: settingsRef.current.fit && settingsRef.current.fit !== 'Crop' ? settingsRef.current.fit : 'Fill',
+          cropData: null,
           reactBitType: null
         };
         onUpdateBackground(finalBgSettings);
@@ -1178,9 +1227,9 @@ const BackgroundSection = ({
       {activeTab === 'Background' && (
         <div className="flex flex-col gap-[0.5vw] mt-[0.5vw]">
           {/* Style Tabs (Solid, Gradient, Media) */}
-          <div className="flex items-center justify-between gap-[0.5vw] w-full">
-            {['Solid Color', 'Gradient', 'Image'].map((styleLabel) => {
-              const mappedStyle = styleLabel === 'Solid Color' ? 'Solid' : styleLabel === 'Image' ? 'Media' : styleLabel;
+          <div className="flex items-center justify-between gap-[0.35vw] w-full">
+            {['Solid Color', 'Gradient', 'Media'].map((styleLabel) => {
+              const mappedStyle = styleLabel === 'Solid Color' ? 'Solid' : styleLabel;
               const isSelected = mappedStyle === 'Media'
                 ? bgStyle === 'Media'
                 : bgStyle === mappedStyle;
@@ -1188,8 +1237,8 @@ const BackgroundSection = ({
                 <button
                   key={styleLabel}
                   onClick={() => handleStyleChange(mappedStyle)}
-                  className={`flex-1 py-[0.45vw] text-[0.88vw] font-semibold rounded-[0.5vw] transition-all border ${isSelected
-                      ? 'bg-white text-[#EC5137] border-gray-200 shadow-sm'
+                  className={`flex-1 py-[0.28vw] text-[0.72vw] font-medium rounded-[0.4vw] transition-all border cursor-pointer ${isSelected
+                      ? 'bg-white text-[#EC5137] border-gray-200 shadow-sm font-semibold'
                       : 'bg-white text-gray-500 border-gray-200 hover:text-gray-800 shadow-2xs'
                     }`}
                 >
@@ -1208,82 +1257,60 @@ const BackgroundSection = ({
                   <div className="h-[0.0925vw] bg-gray-200 flex-1" style={{ marginRight: '-1vw' }}> </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-[1vw]">
-                  <span className="text-[0.75vw] font-semibold text-gray-700">Fill :</span>
-                  <div className="flex-1 flex gap-[0.5vw] items-center color-picker-trigger">
-                    <div
-                      className="w-[2vw] h-[2vw] border border-gray-200 rounded-[0.5vw] shadow-sm cursor-pointer hover:border-indigo-400 transition-colors"
-                      style={{ backgroundColor: (backgroundSettings.style === 'ReactBits' && backgroundSettings.savedSolidColor) ? backgroundSettings.savedSolidColor : backgroundSettings.color }}
-                      onClick={(e) => {
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        setPickerPos({ x: rect.left - 0, y: rect.top - 0 });
-                        setShowColorPicker(true);
-                      }}
-                    />
-                    <div className="flex-1 h-[2vw] border border-gray-200 rounded-[0.5vw] flex items-center px-[0.75vw] justify-between bg-white hover:border-indigo-400 transition-colors shadow-2xs">
-                      <input
-                        type="text"
-                        value={(() => {
-                          const colorStr = (backgroundSettings.style === 'ReactBits' && backgroundSettings.savedSolidColor) ? backgroundSettings.savedSolidColor : backgroundSettings.color;
-                          if (!colorStr) return '#000000';
-                          if (colorStr.length === 9) return colorStr.slice(0, 7).toUpperCase();
-                          return colorStr.toUpperCase();
-                        })()}
-                        onChange={(e) => {
-                          let newHex = e.target.value;
-                          if (!newHex.startsWith('#')) newHex = '#' + newHex;
-                          const validHex = newHex.slice(0, 7);
-                          const colorStr = (backgroundSettings.style === 'ReactBits' && backgroundSettings.savedSolidColor) ? backgroundSettings.savedSolidColor : backgroundSettings.color;
-                          let newOpacity = 100;
-                          if (colorStr && colorStr.length === 9) {
-                            newOpacity = Math.round((parseInt(colorStr.slice(7, 9), 16) / 255) * 100);
-                          }
-                          let alphaHex = '';
-                          if (newOpacity < 100) {
-                            alphaHex = Math.round((newOpacity / 100) * 255).toString(16).padStart(2, '0').toUpperCase();
-                          }
-                          onUpdateBackground({ ...backgroundSettings, style: 'Solid', color: validHex + alphaHex });
-                        }}
-                        style={{ backgroundColor: 'transparent' }}
-                        className="text-[0.85vw] font-medium text-gray-800 font-mono bg-transparent w-[5vw] outline-none"
-                      />
-                      <div className="w-[1px] h-[1.1vw] bg-gray-200 mx-[0.3vw]" />
-                      <DraggableSpan
-                        label={`${(() => {
-                          const colorStr = (backgroundSettings.style === 'ReactBits' && backgroundSettings.savedSolidColor) ? backgroundSettings.savedSolidColor : backgroundSettings.color;
-                          if (!colorStr || colorStr.length !== 9) return 100;
-                          return Math.round((parseInt(colorStr.slice(7, 9), 16) / 255) * 100);
-                        })()}%`}
-                        value={(() => {
-                          const colorStr = (backgroundSettings.style === 'ReactBits' && backgroundSettings.savedSolidColor) ? backgroundSettings.savedSolidColor : backgroundSettings.color;
-                          if (!colorStr || colorStr.length !== 9) return 100;
-                          return Math.round((parseInt(colorStr.slice(7, 9), 16) / 255) * 100);
-                        })()}
-                        onChange={(newOpacity) => {
-                          const colorStr = (backgroundSettings.style === 'ReactBits' && backgroundSettings.savedSolidColor) ? backgroundSettings.savedSolidColor : backgroundSettings.color;
-                          const hex = (colorStr && colorStr.length === 9) ? colorStr.slice(0, 7) : (colorStr || '#000000');
-                          let alphaHex = '';
-                          if (newOpacity < 100) {
-                            alphaHex = Math.round((newOpacity / 100) * 255).toString(16).padStart(2, '0').toUpperCase();
-                          }
-                          onUpdateBackground({ ...backgroundSettings, style: 'Solid', color: hex + alphaHex });
-                        }}
-                        min={0}
-                        max={100}
-                        className="text-[0.85vw] font-medium text-gray-600 font-mono cursor-ew-resize select-none"
-                      />
+                {(() => {
+                  const colorStr = (backgroundSettings.style === 'ReactBits' && backgroundSettings.savedSolidColor)
+                    ? backgroundSettings.savedSolidColor
+                    : backgroundSettings.color;
+                  const hexValue = !colorStr
+                    ? '#000000'
+                    : (colorStr.length === 9 ? colorStr.slice(0, 7) : colorStr).toUpperCase();
+                  const opacityPct = (colorStr && colorStr.length === 9)
+                    ? Math.round((parseInt(colorStr.slice(7, 9), 16) / 255) * 100)
+                    : 100;
+                  const updateSolidColor = (nextHex, nextOpacityPct) => {
+                    const cleanHex = (nextHex || '#000000').slice(0, 7).toUpperCase();
+                    const alphaHex = nextOpacityPct < 100
+                      ? Math.round((nextOpacityPct / 100) * 255).toString(16).padStart(2, '0').toUpperCase()
+                      : '';
+                    onUpdateBackground({ ...backgroundSettings, style: 'Solid', color: cleanHex + alphaHex });
+                  };
+
+                  return (
+                    <div className="flex flex-col gap-[0.35vw]">
+                      <span className="text-[0.82vw] font-medium text-gray-800">Fill</span>
+                      <div className="flex items-center gap-[0.6vw] color-picker-trigger">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setPickerPos({ x: rect.left, y: rect.top });
+                            setShowColorPicker((prev) => !prev);
+                          }}
+                          className="w-[3.6vw] h-[2vw] rounded-[0.4vw] border border-gray-300 shadow-2xs cursor-pointer flex-shrink-0 relative overflow-hidden transition-transform hover:scale-105"
+                          style={{ backgroundColor: colorStr || '#FFFFFF' }}
+                          title="Fill Color"
+                        />
+                        <div className="flex-1 h-[2vw] rounded-[0.4vw] border border-gray-300 bg-white flex items-center justify-between px-[0.7vw] hover:border-gray-400 transition-colors">
+                          <HexColorInput
+                            type="text"
+                            value={hexValue}
+                            onChange={(val) => {
+                              let nextHex = typeof val === 'string' ? val : (val?.target?.value || '');
+                              if (nextHex && !nextHex.startsWith('#')) nextHex = '#' + nextHex;
+                              updateSolidColor(nextHex || '#000000', opacityPct);
+                            }}
+                            className="text-[0.8vw] font-medium text-gray-800 outline-none bg-transparent w-[5.5vw] uppercase"
+                            maxLength={7}
+                          />
+                          <ScrubPercentInput
+                            value={opacityPct}
+                            onChange={(clamped) => updateSolidColor(hexValue, clamped)}
+                          />
+                        </div>
+                      </div>
                     </div>
-                    {window.EyeDropper && (
-                      <button
-                        onClick={handleEyeDropper}
-                        className="w-[2vw] h-[2vw] border border-gray-200 rounded-[0.5vw] flex items-center justify-center bg-white shadow-sm hover:border-indigo-400 hover:bg-gray-50 transition-all cursor-pointer"
-                        title="Eye Dropper"
-                      >
-                        <Icon icon="lucide:pipette" className="w-[1vw] h-[1vw] text-gray-500 hover:text-gray-800" />
-                      </button>
-                    )}
-                  </div>
-                </div>
+                  );
+                })()}
               </div>
 
               <div className="mb-[0.5vw]">
@@ -1297,7 +1324,7 @@ const BackgroundSection = ({
                     <button
                       key={i}
                       onClick={() => handleColorSelect(color)}
-                      className={`aspect-square rounded-[0.5vw] border shadow-sm transition-all hover:scale-110 ${backgroundSettings.color.toLowerCase() === color.toLowerCase() ? 'border-[#3E4491] border-[0.125vw] ring-[0.125vw] ring-indigo-100 scale-105' : 'border-gray-200 hover:border-gray-300'}`}
+                      className={`aspect-square rounded-[0.5vw] border shadow-sm transition-all hover:scale-110 ${(backgroundSettings?.color || '').toLowerCase() === (color || '').toLowerCase() ? 'border-[#3E4491] border-[0.125vw] ring-[0.125vw] ring-indigo-100 scale-105' : 'border-gray-200 hover:border-gray-300'}`}
                       style={{ backgroundColor: color }}
                     />
                   ))}
@@ -1313,12 +1340,12 @@ const BackgroundSection = ({
                 <div className="flex items-center gap-[0.75vw] mb-[1vw] mt-[1vw]">
                   <span className="text-[0.85vw] font-semibold text-gray-900 pb-[0.5vw]">Customize your Color</span>
                   <div className="h-[0.0925vw] bg-gray-200 flex-1" style={{ marginRight: '-1vw' }}> </div>
-                  <div className="flex gap-[0.5vw]">
-                    <button onClick={resetGradient} className="w-[2vw] h-[2vw] flex items-center justify-center bg-white border border-gray-100 rounded-[0.5vw] shadow-[0_0.2vw_0.4vw_rgba(0,0,0,0.08)] hover:bg-gray-50 transition-colors" title="Reset Gradient">
-                      <Icon icon="ix:reset" className="w-[1.2vw] h-[1.2vw] text-gray-600" />
+                  <div className="flex gap-[0.35vw]">
+                    <button onClick={resetGradient} className="w-[1.5vw] h-[1.5vw] flex items-center justify-center bg-white border border-gray-100 rounded-[0.4vw] shadow-[0_0.2vw_0.4vw_rgba(0,0,0,0.08)] hover:bg-gray-50 transition-colors" title="Reset Gradient">
+                      <Icon icon="ix:reset" className="w-[0.9vw] h-[0.9vw] text-gray-600" />
                     </button>
-                    <button onClick={reverseGradient} className="w-[2vw] h-[2vw] flex items-center justify-center bg-white border border-gray-100 rounded-[0.5vw] shadow-[0_0.2vw_0.4vw_rgba(0,0,0,0.08)] hover:bg-gray-50 transition-colors" title="Swap Directions">
-                      <ArrowLeftRight size="1.2vw" className="text-gray-600" />
+                    <button onClick={reverseGradient} className="w-[1.5vw] h-[1.5vw] flex items-center justify-center bg-white border border-gray-100 rounded-[0.4vw] shadow-[0_0.2vw_0.4vw_rgba(0,0,0,0.08)] hover:bg-gray-50 transition-colors" title="Swap Directions">
+                      <ArrowLeftRight size="0.9vw" className="text-gray-600" />
                     </button>
                   </div>
                 </div>
@@ -1349,7 +1376,9 @@ const BackgroundSection = ({
 
                 <div className="space-y-[0.75vw] mb-[1.5vw]">
                   {(() => {
-                    const gType = backgroundSettings.gradientType || 'Linear';
+                    const rawGType = backgroundSettings.gradientType || 'Linear';
+                    const normalizedGType = String(rawGType).trim().toLowerCase();
+                    const gType = normalizedGType.charAt(0).toUpperCase() + normalizedGType.slice(1);
                     const gStops = backgroundSettings.gradientStops || [];
                     const gAngle = backgroundSettings.gradientAngle || 0;
                     const stopsStr = [...gStops].sort((a, b) => a.offset - b.offset).map(s => {
@@ -1361,13 +1390,13 @@ const BackgroundSection = ({
                     let previewBg = '';
                     let previewStyle = {};
 
-                    if (gType === 'Angular') {
+                    if (normalizedGType === 'angular') {
                       previewBg = generateGradientString('Angular', gStops, gAngle, backgroundSettings.gradientRadius || 100);
                       previewStyle = { backgroundImage: previewBg, borderRadius: '0.4vw' };
-                    } else if (gType === 'Diamond') {
+                    } else if (normalizedGType === 'diamond') {
                       previewBg = generateGradientString('Diamond', gStops, gAngle, backgroundSettings.gradientRadius || 100);
                       previewStyle = { backgroundImage: previewBg, borderRadius: '0.4vw' };
-                    } else if (gType === 'Radial') {
+                    } else if (normalizedGType === 'radial') {
                       previewBg = generateGradientString('Radial', gStops, gAngle, backgroundSettings.gradientRadius || 100);
                       previewStyle = { backgroundImage: previewBg, borderRadius: '50%' };
                     } else {
@@ -1380,40 +1409,36 @@ const BackgroundSection = ({
                         <div className="relative flex-shrink-0 shadow-md border border-gray-100" style={{ width: '4vw', height: '4vw', ...previewStyle }} />
                         <div className="flex-1 flex flex-col gap-[0.375vw]">
                           <span className="text-[0.625vw] font-semibold text-gray-500 uppercase tracking-wide">{gType} Gradient</span>
-                          {(gType === 'Linear' || gType === 'Angular') && (
+                          {(normalizedGType === 'linear' || normalizedGType === 'angular') && (
                             <div className="flex items-center gap-[0.5vw]">
                               <span className="text-[0.75vw] font-semibold text-gray-700">Angle</span>
-                              <input
-                                type="range"
-                                min="0"
-                                max="360"
+                              <ElementSlider
+                                min={0}
+                                max={360}
                                 value={backgroundSettings.gradientAngle || 0}
-                                onChange={(e) => {
-                                  const a = parseInt(e.target.value);
-                                  const gradient = generateGradientString(gType, gStops, a, backgroundSettings.gradientRadius || 100);
-                                  onUpdateBackground({ ...backgroundSettings, gradientAngle: a, gradient });
+                                onChange={(a) => {
+                                  const angleVal = parseInt(a) || 0;
+                                  const gradient = generateGradientString(gType, gStops, angleVal, backgroundSettings.gradientRadius || 100);
+                                  onUpdateBackground({ ...backgroundSettings, gradientAngle: angleVal, gradient });
                                 }}
-                                className="flex-1 h-[0.3vw] rounded-full  cursor-pointer"
-                                style={{ accentColor: '#3b3c8aff' }}
+                                className="flex-1"
                               />
                               <span className="text-[0.6vw] font-semibold text-gray-600 w-[2vw] text-right">{backgroundSettings.gradientAngle || 0}°</span>
                             </div>
                           )}
-                          {(gType === 'Radial' || gType === 'Diamond') && (
+                          {(normalizedGType === 'radial' || normalizedGType === 'diamond') && (
                             <div className="flex items-center gap-[0.5vw]">
                               <span className="text-[0.75vw] font-semibold text-gray-700">Radius</span>
-                              <input
-                                type="range"
-                                min="10"
-                                max="200"
+                              <ElementSlider
+                                min={10}
+                                max={200}
                                 value={backgroundSettings.gradientRadius || 100}
-                                onChange={(e) => {
-                                  const r = parseInt(e.target.value);
-                                  const gradient = generateGradientString(gType, gStops, gAngle, r);
-                                  onUpdateBackground({ ...backgroundSettings, gradientRadius: r, gradient });
+                                onChange={(r) => {
+                                  const radiusVal = parseInt(r) || 100;
+                                  const gradient = generateGradientString(gType, gStops, gAngle, radiusVal);
+                                  onUpdateBackground({ ...backgroundSettings, gradientRadius: radiusVal, gradient });
                                 }}
-                                className="flex-1 h-[0.3vw] rounded-full cursor-pointer"
-                                style={{ accentColor: '#3b3c8aff' }}
+                                className="flex-1"
                               />
                               <span className="text-[0.6vw] font-semibold text-gray-600 w-[2vw] text-right">{backgroundSettings.gradientRadius || 100}%</span>
                             </div>
@@ -1487,36 +1512,68 @@ const BackgroundSection = ({
                   </div>
                 </div>
 
-                <div className="space-y-[0.75vw]">
+                {/* Gradient Stops Header */}
+                <div className="flex items-center gap-[0.45vw] px-[0.45vw] mb-[0.25vw] text-[0.62vw] font-semibold uppercase text-gray-400">
+                  <span className="flex-1">Color</span>
+                  <span className="w-[3.1vw] text-center">Stop</span>
+                  <span className="w-[3.1vw] text-center">Opacity</span>
+                  {(backgroundSettings.gradientStops || []).length > 2 && <span className="w-[1.15vw]" />}
+                </div>
+
+                <div className="space-y-[0.4vw] max-h-[10.5vw] overflow-y-auto custom-scrollbar pr-[0.3vw]">
                   {(backgroundSettings.gradientStops || []).map((stop, idx) => (
-                    <div key={idx} className="flex items-center gap-[0.75vw] color-picker-trigger">
-                      <div
-                        className="w-[2.25vw] h-[2.25vw] rounded-[0.5vw] border border-gray-200 shadow-sm cursor-pointer hover:border-indigo-400 transition-colors"
+                    <div
+                      key={idx}
+                      className="flex items-center gap-[0.45vw] px-[0.45vw] py-[0.3vw] rounded-[0.4vw] border border-gray-200 bg-white color-picker-trigger"
+                    >
+                      <button
+                        type="button"
+                        className="w-[1.4vw] h-[1.4vw] rounded-[0.3vw] border border-gray-300 flex-shrink-0 cursor-pointer hover:border-[#EC5137] transition-colors"
                         style={{ backgroundColor: stop.color }}
                         onClick={(e) => {
                           const rect = e.currentTarget.getBoundingClientRect();
                           setPickerPos({ x: rect.right - 0, y: rect.top - 0 });
                           openGradientStopPicker(idx);
                         }}
+                        title={`Edit Stop ${idx + 1} Color`}
                       />
-                      <div
-                        className="flex-1 h-[2.25vw] border border-gray-600 rounded-[0.5vw] flex items-center px-[0.75vw] justify-start bg-white hover:border-indigo-400 transition-colors"
-                      >
-                        <HexColorInput
-                          type="text"
-                          value={stop.color.toUpperCase()}
-                          onChange={(e) => {
-                            let newHex = e.target.value;
-                            if (!newHex.startsWith('#')) newHex = '#' + newHex;
-                            const validHex = newHex.slice(0, 9);
-                            updateGradientStop(idx, { color: validHex });
-                          }}
-                          className="text-[0.85vw] font-medium text-gray-700 font-mono bg-transparent outline-none w-full"
-                        />
-                      </div>
-                      <button onClick={() => removeGradientStop(idx)} className="w-[2.25vw] h-[2.25vw] flex items-center justify-center border border-red-500 rounded-[0.5vw] text-red-500 hover:bg-red-50 transition-colors">
-                        <Minus size="1.2vw" />
-                      </button>
+                      <HexColorInput
+                        allowEmpty
+                        type="text"
+                        value={(stop.color || '#FFFFFF').toUpperCase()}
+                        onChange={(e) => {
+                          let newHex = e.target.value.trim();
+                          if (newHex && !newHex.startsWith('#')) newHex = '#' + newHex;
+                          const validHex = newHex.slice(0, 9);
+                          updateGradientStop(idx, { color: validHex || '#FFFFFF' });
+                        }}
+                        className="flex-1 min-w-0 text-[0.72vw] font-medium text-gray-800 bg-transparent outline-none uppercase"
+                        maxLength={7}
+                      />
+                      <ScrubPercentInput
+                        value={Math.round(stop.offset ?? 0)}
+                        onChange={(clamped) => updateGradientStop(idx, { offset: clamped })}
+                        title="Click to edit or drag % to adjust stop position"
+                        className="flex items-center justify-end w-[3.1vw] select-none flex-shrink-0 bg-gray-50/80 border-gray-200/80"
+                        textClassName="text-[0.7vw] font-medium text-gray-700"
+                      />
+                      <ScrubPercentInput
+                        value={Math.round(stop.opacity ?? 100)}
+                        onChange={(clamped) => updateGradientStop(idx, { opacity: clamped })}
+                        title="Click to edit or drag % to adjust stop opacity"
+                        className="flex items-center justify-end w-[3.1vw] select-none flex-shrink-0 bg-gray-50/80 border-gray-200/80"
+                        textClassName="text-[0.7vw] font-medium text-gray-700"
+                      />
+                      {(backgroundSettings.gradientStops || []).length > 2 && (
+                        <button
+                          type="button"
+                          onClick={() => removeGradientStop(idx)}
+                          className="w-[1.15vw] h-[1.15vw] flex items-center justify-center rounded-[0.25vw] text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors flex-shrink-0 cursor-pointer"
+                          title="Remove stop"
+                        >
+                          <Minus size="0.8vw" />
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -1647,30 +1704,44 @@ const BackgroundSection = ({
                       >
                         {/* Thumbnail */}
                         <div className="relative w-[8.5vw] h-[6vw] rounded-[0.4vw] overflow-hidden bg-gray-100 flex-shrink-0">
-                          <img
-                            src={backgroundSettings.image}
-                            alt="Thumbnail"
-                            className={`w-full h-full ${backgroundSettings?.cropData ? 'object-cover' : 'object-fill'}`}
-                            style={(() => {
-                              const cd = backgroundSettings?.cropData;
-                              return cd && cd.inset ? {
-                                clipPath: cd.inset,
-                                WebkitClipPath: cd.inset,
-                                transform: `translate(${cd.offX}%, ${cd.offY}%) scale(${cd.scale})`,
-                                transformOrigin: 'center center'
-                              } : {};
-                            })()}
-                          />
+                          {backgroundSettings.fit === 'Crop' && backgroundSettings?.cropData && typeof backgroundSettings.cropData.zoom === 'number' ? (
+                            <CroppedImage
+                              src={backgroundSettings.image}
+                              crop={backgroundSettings.cropData}
+                              alt="Thumbnail"
+                            />
+                          ) : (
+                            <img
+                              src={backgroundSettings.image}
+                              alt="Thumbnail"
+                              className={`w-full h-full ${
+                                backgroundSettings.fit === 'Fit'
+                                  ? 'object-contain'
+                                  : backgroundSettings.fit === 'Stretch'
+                                  ? 'object-fill'
+                                  : 'object-cover'
+                              }`}
+                              style={(() => {
+                                const cd = backgroundSettings?.cropData;
+                                return backgroundSettings.fit === 'Crop' && cd && cd.inset ? {
+                                  clipPath: cd.inset,
+                                  WebkitClipPath: cd.inset,
+                                  transform: `translate(${cd.offX}%, ${cd.offY}%) scale(${cd.scale})`,
+                                  transformOrigin: 'center center'
+                                } : {};
+                              })()}
+                            />
+                          )}
                         </div>
 
                         {/* Info & Actions */}
                         <div className="flex flex-col flex-1 gap-[0.4vw] py-[0.2vw] mb-[1.1vw]">
                           <div className="flex flex-col gap-[0.1vw] mt-[0.6vw]">
-                            <span className="text-[0.9vw] font-medium text-gray-700 truncate w-[10vw] mt-[0.8vw]" title="Image">
-                              Image
+                            <span className="text-[0.9vw] font-medium text-gray-700 truncate w-[10vw] mt-[0.8vw]" title={backgroundSettings.imageName || 'Image'}>
+                              {backgroundSettings.imageName || 'Image'}
                             </span>
                             <span className="text-[0.75vw] text-gray-400 mt-[0.3vw]">
-                              Unknown Size
+                              {backgroundSettings.imageSize || detectedImageSize || 'Unknown Size'}
                             </span>
                           </div>
 
@@ -1684,7 +1755,8 @@ const BackgroundSection = ({
                             <button
                               onClick={async () => {
                                 const currentImage = backgroundSettings.image;
-                                const newBgSettings = { ...backgroundSettings, image: null };
+                                const newBgSettings = { ...backgroundSettings, image: null, imageSize: null, imageName: null };
+                                setDetectedImageSize(null);
                                 onUpdateBackground(newBgSettings);
 
                                 if (currentImage) {
@@ -1906,26 +1978,67 @@ const BackgroundSection = ({
           {/* Opacity Slider and Adjustments - Show only if active media sub-tab has data */}
           {bgStyle === 'Media' && (mediaSubTab === 'Image' ? !!backgroundSettings.image : !!backgroundSettings.video) ? (
             <>
-              <style>{`
-                .custom-range-slider { -webkit-appearance: none; width: 100%; background: transparent; position: relative; }
-                .custom-range-slider::before { content: ""; position: absolute; top: -0.75vw; bottom: -0.75vw; left: 0; right: 0; cursor: pointer; z-index: 1; }
-                .custom-range-slider::-webkit-slider-runnable-track { height: 0.2vw; border-radius: 0.1vw; background: inherit; }
-                .custom-range-slider::-webkit-slider-thumb { -webkit-appearance: none; height: 1vw; width: 1vw; border-radius: 50%; background: #4D47FF; border: 0.02vw solid #ffffff; box-shadow: 0 0.15vw 0.5vw rgba(77,71,255,0.4); margin-top: -0.55vw; cursor: pointer; transition: box-shadow 0.15s ease; position: relative; z-index: 2; }
-                .custom-range-slider::-webkit-slider-thumb:hover { box-shadow: 0 0.15vw 0.75vw rgba(77,71,255,0.6); }
-              `}</style>
+              {/* Media Backdrop Fill Color (independent from Solid/Gradient tabs) */}
+              {(() => {
+                const mediaColorStr = backgroundSettings.mediaBgColor || '#FFFFFF';
+                const hexValue = (mediaColorStr.length === 9 ? mediaColorStr.slice(0, 7) : mediaColorStr).toUpperCase();
+                const opacityPct = mediaColorStr.length === 9
+                  ? Math.round((parseInt(mediaColorStr.slice(7, 9), 16) / 255) * 100)
+                  : 100;
+                const updateMediaBgColor = (nextHex, nextOpacityPct) => {
+                  const cleanHex = (nextHex || '#FFFFFF').slice(0, 7).toUpperCase();
+                  const alphaHex = nextOpacityPct < 100
+                    ? Math.round((nextOpacityPct / 100) * 255).toString(16).padStart(2, '0').toUpperCase()
+                    : '';
+                  onUpdateBackground({ ...backgroundSettings, mediaBgColor: cleanHex + alphaHex });
+                };
+
+                return (
+                  <div className="flex flex-col gap-[0.35vw] mb-[0.5vw]">
+                    <span className="text-[0.82vw] font-medium text-gray-800">Fill</span>
+                    <div className="flex items-center gap-[0.6vw] color-picker-trigger">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setPickerPos({ x: rect.left, y: rect.top });
+                          setShowMediaColorPicker((prev) => !prev);
+                        }}
+                        className="w-[3.6vw] h-[2vw] rounded-[0.4vw] border border-gray-300 shadow-2xs cursor-pointer flex-shrink-0 relative overflow-hidden transition-transform hover:scale-105"
+                        style={{ backgroundColor: mediaColorStr }}
+                        title="Media Background Fill Color"
+                      />
+                      <div className="flex-1 h-[2vw] rounded-[0.4vw] border border-gray-300 bg-white flex items-center justify-between px-[0.7vw] hover:border-gray-400 transition-colors">
+                        <HexColorInput
+                          type="text"
+                          value={hexValue}
+                          onChange={(val) => {
+                            let nextHex = typeof val === 'string' ? val : (val?.target?.value || '');
+                            if (nextHex && !nextHex.startsWith('#')) nextHex = '#' + nextHex;
+                            updateMediaBgColor(nextHex || '#FFFFFF', opacityPct);
+                          }}
+                          className="text-[0.8vw] font-medium text-gray-800 outline-none bg-transparent w-[5.5vw] uppercase"
+                          maxLength={7}
+                        />
+                        <ScrubPercentInput
+                          value={opacityPct}
+                          onChange={(clamped) => updateMediaBgColor(hexValue, clamped)}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
               <div className="flex items-center gap-[1vw] py-[0.5vw] mt-[-0.5vw]">
                 <span className="text-[0.75vw] font-semibold text-gray-700 whitespace-nowrap">Opacity :</span>
-                <div className="flex-1 flex items-center h-[1.5vw] rounded-full outline-none">
-                  <input
-                    type="range"
+                <div className="flex-1 flex items-center h-[1.5vw]">
+                  <ElementSlider
                     min={0}
                     max={100}
                     value={backgroundSettings.opacity ?? 100}
-                    onChange={(e) => onUpdateBackground({ ...backgroundSettings, opacity: parseInt(e.target.value) })}
-                    className="w-full cursor-pointer custom-range-slider"
-                    style={{
-                      backgroundImage: `linear-gradient(to right, #4D47FF 0%, #4D47FF ${backgroundSettings.opacity ?? 100}%, #E2E8F0 ${backgroundSettings.opacity ?? 100}%, #E2E8F0 100%)`
-                    }}
+                    onChange={(val) => onUpdateBackground({ ...backgroundSettings, opacity: parseInt(val) || 0 })}
+                    className="w-full"
                   />
                 </div>
                 <div className="px-[0.6vw] py-[0.3vw] bg-white border border-gray-200 rounded-[0.4vw] text-[0.75vw] font-semibold text-gray-700 min-w-[3vw] text-center shadow-sm">
@@ -2127,30 +2240,114 @@ const BackgroundSection = ({
 
       {/* Solid Color Picker */}
       {showColorPicker && (
-        <CustomColorPicker
-          color={backgroundSettings.style === 'ReactBits' && backgroundSettings.savedSolidColor ? backgroundSettings.savedSolidColor : backgroundSettings.color}
-          onChange={(color) => {
-            handleColorSelect(color);
+        <div
+          className="fixed z-[1000]"
+          style={{
+            left: `${Math.min(Math.max(12, pickerPos.x - 240), typeof window !== 'undefined' ? window.innerWidth - 280 : pickerPos.x)}px`,
+            top: `${Math.min(Math.max(12, pickerPos.y), typeof window !== 'undefined' ? window.innerHeight - 360 : pickerPos.y)}px`,
           }}
-          onClose={() => setShowColorPicker(false)}
-          position={pickerPos}
-        />
+        >
+          {(() => {
+            const colorStr = backgroundSettings.style === 'ReactBits' && backgroundSettings.savedSolidColor
+              ? backgroundSettings.savedSolidColor
+              : backgroundSettings.color;
+            const hexOnly = !colorStr ? '#FFFFFF' : (colorStr.length === 9 ? colorStr.slice(0, 7) : colorStr);
+            const currentOpacity = (colorStr && colorStr.length === 9)
+              ? Math.round((parseInt(colorStr.slice(7, 9), 16) / 255) * 100)
+              : 100;
+            const alphaSuffix = currentOpacity < 100
+              ? Math.round((currentOpacity / 100) * 255).toString(16).padStart(2, '0').toUpperCase()
+              : '';
+            return (
+              <ColorPicker
+                color={hexOnly}
+                opacity={currentOpacity}
+                onChange={(color) => {
+                  const clean = (color || '#FFFFFF').slice(0, 7).toUpperCase();
+                  handleColorSelect(clean + alphaSuffix);
+                }}
+                onOpacityChange={(newOpacity) => {
+                  const nextAlpha = newOpacity < 100
+                    ? Math.round((newOpacity / 100) * 255).toString(16).padStart(2, '0').toUpperCase()
+                    : '';
+                  handleColorSelect(hexOnly.toUpperCase() + nextAlpha);
+                }}
+                onClose={() => setShowColorPicker(false)}
+                disableGradient={true}
+                hidePalette={true}
+                title="Colors Pallet"
+              />
+            );
+          })()}
+        </div>
+      )}
+
+      {/* Media Backdrop Fill Color Picker */}
+      {showMediaColorPicker && (
+        <div
+          className="fixed z-[1000]"
+          style={{
+            left: `${Math.min(Math.max(12, pickerPos.x - 240), typeof window !== 'undefined' ? window.innerWidth - 280 : pickerPos.x)}px`,
+            top: `${Math.min(Math.max(12, pickerPos.y), typeof window !== 'undefined' ? window.innerHeight - 360 : pickerPos.y)}px`,
+          }}
+        >
+          {(() => {
+            const mediaColorStr = backgroundSettings.mediaBgColor || '#FFFFFF';
+            const hexOnly = mediaColorStr.length === 9 ? mediaColorStr.slice(0, 7) : mediaColorStr;
+            const currentOpacity = mediaColorStr.length === 9
+              ? Math.round((parseInt(mediaColorStr.slice(7, 9), 16) / 255) * 100)
+              : 100;
+            const alphaSuffix = currentOpacity < 100
+              ? Math.round((currentOpacity / 100) * 255).toString(16).padStart(2, '0').toUpperCase()
+              : '';
+            return (
+              <ColorPicker
+                color={hexOnly}
+                opacity={currentOpacity}
+                onChange={(color) => {
+                  const clean = (color || '#FFFFFF').slice(0, 7).toUpperCase();
+                  onUpdateBackground({ ...backgroundSettings, mediaBgColor: clean + alphaSuffix });
+                }}
+                onOpacityChange={(newOpacity) => {
+                  const nextAlpha = newOpacity < 100
+                    ? Math.round((newOpacity / 100) * 255).toString(16).padStart(2, '0').toUpperCase()
+                    : '';
+                  onUpdateBackground({ ...backgroundSettings, mediaBgColor: hexOnly.toUpperCase() + nextAlpha });
+                }}
+                onClose={() => setShowMediaColorPicker(false)}
+                disableGradient={true}
+                hidePalette={true}
+                title="Media Fill Color"
+              />
+            );
+          })()}
+        </div>
       )}
 
       {/* Gradient Stop Color Picker */}
       {editingGradientStopIndex !== null && backgroundSettings.gradientStops && (
-        <CustomColorPicker
-          color={backgroundSettings.gradientStops[editingGradientStopIndex].color}
-          opacity={backgroundSettings.gradientStops[editingGradientStopIndex].opacity || 100}
-          onChange={(color) => {
-            updateGradientStop(editingGradientStopIndex, { color });
+        <div
+          className="fixed z-[1000]"
+          style={{
+            left: `${Math.min(Math.max(12, pickerPos.x - 240), typeof window !== 'undefined' ? window.innerWidth - 280 : pickerPos.x)}px`,
+            top: `${Math.min(Math.max(12, pickerPos.y), typeof window !== 'undefined' ? window.innerHeight - 360 : pickerPos.y)}px`,
           }}
-          onOpacityChange={(opacity) => {
-            updateGradientStop(editingGradientStopIndex, { opacity });
-          }}
-          onClose={() => setEditingGradientStopIndex(null)}
-          position={pickerPos}
-        />
+        >
+          <ColorPicker
+            color={backgroundSettings.gradientStops[editingGradientStopIndex].color}
+            opacity={backgroundSettings.gradientStops[editingGradientStopIndex].opacity ?? 100}
+            onChange={(color) => {
+              updateGradientStop(editingGradientStopIndex, { color });
+            }}
+            onOpacityChange={(opacity) => {
+              updateGradientStop(editingGradientStopIndex, { opacity });
+            }}
+            onClose={() => setEditingGradientStopIndex(null)}
+            disableGradient={true}
+            hidePalette={true}
+            title={`Edit Stop ${editingGradientStopIndex + 1}`}
+          />
+        </div>
       )}
 
       {/* Image Gallery Pop-up */}
@@ -2240,18 +2437,24 @@ const BackgroundSection = ({
           </div>
         </div>
       )}
-      {/* Background Crop Overlay */}
-      {showBgCropOverlay && backgroundSettings.image && (
-        <ImageCropOverlay
-          imageSrc={backgroundSettings.image}
-          element={null}
-          onSave={(cropData) => {
-            onUpdateBackground({ ...backgroundSettings, cropData });
-            setShowBgCropOverlay(false);
-          }}
-          onCancel={() => setShowBgCropOverlay(false)}
-        />
-      )}
+      {/* Background Crop Modal (non-destructive Profile Banner style crop) */}
+      <ImageCropModal
+        isOpen={Boolean(showBgCropOverlay && backgroundSettings.image)}
+        onClose={() => setShowBgCropOverlay(false)}
+        imageSrc={backgroundSettings.image}
+        cropType="banner"
+        title="Crop Background Image"
+        aspectRatio={16 / 9}
+        initialCrop={
+          backgroundSettings.cropData && typeof backgroundSettings.cropData.zoom === 'number'
+            ? backgroundSettings.cropData
+            : null
+        }
+        onCropComplete={(cropData) => {
+          onUpdateBackground({ ...backgroundSettings, fit: 'Crop', cropData });
+          setShowBgCropOverlay(false);
+        }}
+      />
       
       {replaceTarget && (
         <ReplaceMediaModal

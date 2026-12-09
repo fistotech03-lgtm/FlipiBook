@@ -36,7 +36,9 @@ export default function TemplateDetails() {
   const [currentPageIdx, setCurrentPageIdx] = useState(0);
   const bookRef = useRef(null);
 
-  const [selectedPlan, setSelectedPlan] = useState('Free Plan');
+  const [selectedPlan, setSelectedPlan] = useState(
+    initialRaw?.planTier || 'Free'
+  );
   const [templateNameInput, setTemplateNameInput] = useState(
     initialRaw?.name || templateData?.name || ''
   );
@@ -57,6 +59,7 @@ export default function TemplateDetails() {
     setCategoryInput(t.category || templateData?.category || '');
     setDescriptionInput(t.description || '');
     setIsPublished(Boolean(t.isPublished));
+    setSelectedPlan(t.planTier || 'Free');
     setCurrentPageIdx(0);
   }, [templateData]);
 
@@ -103,6 +106,7 @@ export default function TemplateDetails() {
         name: templateNameInput.trim() || template?.name,
         category: categoryInput,
         description: descriptionInput.trim(),
+        planTier: selectedPlan,
       });
       if (res.data?.success && res.data.template) {
         syncFormFromTemplate(res.data.template);
@@ -127,6 +131,7 @@ export default function TemplateDetails() {
         name: templateNameInput.trim() || template?.name,
         category: categoryInput,
         description: descriptionInput.trim(),
+        planTier: selectedPlan,
       });
       if (res.data?.success && res.data.template) {
         syncFormFromTemplate(res.data.template);
@@ -536,126 +541,84 @@ export default function TemplateDetails() {
               Select which subscription plans can access this template <span className="text-[#f87171]">*</span>
             </p>
 
-            <div className="grid grid-cols-3 gap-[1.2vw]">
-              {/* Free Plan */}
-              <div
-                onClick={() => setSelectedPlan('Free Plan')}
-                className={`bg-white rounded-[0.6vw] p-[1vw] border transition cursor-pointer flex items-center justify-between shadow-2xs ${
-                  selectedPlan === 'Free Plan'
-                    ? 'border-[#eb4b36] ring-1 ring-[#eb4b36]'
-                    : 'border-gray-200/80 hover:border-gray-300'
-                }`}
-              >
-                <div className="flex items-center gap-[0.7vw]">
-                  <div className="w-[2vw] h-[2vw] rounded-full bg-[#ecfdf5] text-[#16a34a] flex items-center justify-center">
-                    <svg className="w-[1vw] h-[1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-                    </svg>
-                  </div>
-                  <div>
-                    <h4 className="text-[0.85vw] font-semibold text-gray-900 leading-tight">
-                      Free Plan
-                    </h4>
-                    <p className="text-[0.68vw] text-gray-400 mt-[0.1vw]">
-                      Last Reviewed Date
-                    </p>
-                  </div>
-                </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-[1vw]">
+              {[
+                {
+                  id: 'Free',
+                  label: 'Free Plan',
+                  subtitle: 'Bronze & Free users',
+                  bg: 'bg-[#ecfdf5]',
+                  text: 'text-[#16a34a]',
+                  iconPath: <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />,
+                },
+                {
+                  id: 'Silver',
+                  label: 'Silver Plan',
+                  subtitle: 'Silver & above',
+                  bg: 'bg-slate-100',
+                  text: 'text-slate-600',
+                  iconPath: <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />,
+                },
+                {
+                  id: 'Gold',
+                  label: 'Gold Plan',
+                  subtitle: 'Gold & Diamond',
+                  bg: 'bg-amber-50',
+                  text: 'text-amber-600',
+                  iconPath: <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />,
+                },
+                {
+                  id: 'Diamond',
+                  label: 'Diamond Plan',
+                  subtitle: 'Diamond exclusive',
+                  bg: 'bg-[#faf5ff]',
+                  text: 'text-[#a855f7]',
+                  iconPath: <path d="M6 3h12l4 6-10 13L2 9z" />,
+                },
+              ].map((plan) => {
+                const isSelected = selectedPlan === plan.id;
+                return (
+                  <div
+                    key={plan.id}
+                    onClick={() => setSelectedPlan(plan.id)}
+                    className={`bg-white rounded-[0.6vw] p-[1vw] border transition cursor-pointer flex items-center justify-between shadow-2xs ${
+                      isSelected
+                        ? 'border-[#eb4b36] ring-1 ring-[#eb4b36]'
+                        : 'border-gray-200/80 hover:border-gray-300'
+                    }`}
+                  >
+                    <div className="flex items-center gap-[0.7vw]">
+                      <div className={`w-[2vw] h-[2vw] rounded-full ${plan.bg} ${plan.text} flex items-center justify-center shrink-0`}>
+                        <svg className="w-[1vw] h-[1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          {plan.iconPath}
+                        </svg>
+                      </div>
+                      <div>
+                        <h4 className="text-[0.85vw] font-semibold text-gray-900 leading-tight">
+                          {plan.label}
+                        </h4>
+                        <p className="text-[0.68vw] text-gray-400 mt-[0.1vw]">
+                          {plan.subtitle}
+                        </p>
+                      </div>
+                    </div>
 
-                <div
-                  className={`w-[1.2vw] h-[1.2vw] rounded-full flex items-center justify-center border ${
-                    selectedPlan === 'Free Plan'
-                      ? 'bg-[#eb4b36] border-[#eb4b36] text-white'
-                      : 'border-gray-300'
-                  }`}
-                >
-                  {selectedPlan === 'Free Plan' && (
-                    <svg className="w-[0.7vw] h-[0.7vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  )}
-                </div>
-              </div>
-
-              {/* Pro Plan */}
-              <div
-                onClick={() => setSelectedPlan('Pro Plan')}
-                className={`bg-white rounded-[0.6vw] p-[1vw] border transition cursor-pointer flex items-center justify-between shadow-2xs ${
-                  selectedPlan === 'Pro Plan'
-                    ? 'border-[#eb4b36] ring-1 ring-[#eb4b36]'
-                    : 'border-gray-200/80 hover:border-gray-300'
-                }`}
-              >
-                <div className="flex items-center gap-[0.7vw]">
-                  <div className="w-[2vw] h-[2vw] rounded-full bg-[#eff6ff] text-[#3b82f6] flex items-center justify-center">
-                    <svg className="w-[1vw] h-[1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                    </svg>
+                    <div
+                      className={`w-[1.2vw] h-[1.2vw] rounded-full flex items-center justify-center border shrink-0 ${
+                        isSelected
+                          ? 'bg-[#eb4b36] border-[#eb4b36] text-white'
+                          : 'border-gray-300'
+                      }`}
+                    >
+                      {isSelected && (
+                        <svg className="w-[0.7vw] h-[0.7vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      )}
+                    </div>
                   </div>
-                  <div>
-                    <h4 className="text-[0.85vw] font-semibold text-gray-900 leading-tight">
-                      Pro Plan
-                    </h4>
-                    <p className="text-[0.68vw] text-gray-400 mt-[0.1vw]">
-                      Last Reviewed Date
-                    </p>
-                  </div>
-                </div>
-
-                <div
-                  className={`w-[1.2vw] h-[1.2vw] rounded-full flex items-center justify-center border ${
-                    selectedPlan === 'Pro Plan'
-                      ? 'bg-[#eb4b36] border-[#eb4b36] text-white'
-                      : 'border-gray-300'
-                  }`}
-                >
-                  {selectedPlan === 'Pro Plan' && (
-                    <svg className="w-[0.7vw] h-[0.7vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  )}
-                </div>
-              </div>
-
-              {/* Premium Plan */}
-              <div
-                onClick={() => setSelectedPlan('Premium Plan')}
-                className={`bg-white rounded-[0.6vw] p-[1vw] border transition cursor-pointer flex items-center justify-between shadow-2xs ${
-                  selectedPlan === 'Premium Plan'
-                    ? 'border-[#eb4b36] ring-1 ring-[#eb4b36]'
-                    : 'border-gray-200/80 hover:border-gray-300'
-                }`}
-              >
-                <div className="flex items-center gap-[0.7vw]">
-                  <div className="w-[2vw] h-[2vw] rounded-full bg-[#faf5ff] text-[#a855f7] flex items-center justify-center">
-                    <svg className="w-[1vw] h-[1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M6 3h12l4 6-10 13L2 9z" />
-                    </svg>
-                  </div>
-                  <div>
-                    <h4 className="text-[0.85vw] font-semibold text-gray-900 leading-tight">
-                      Premium Plan
-                    </h4>
-                    <p className="text-[0.68vw] text-gray-400 mt-[0.1vw]">
-                      Last Reviewed Date
-                    </p>
-                  </div>
-                </div>
-
-                <div
-                  className={`w-[1.2vw] h-[1.2vw] rounded-full flex items-center justify-center border ${
-                    selectedPlan === 'Premium Plan'
-                      ? 'bg-[#eb4b36] border-[#eb4b36] text-white'
-                      : 'border-gray-300'
-                  }`}
-                >
-                  {selectedPlan === 'Premium Plan' && (
-                    <svg className="w-[0.7vw] h-[0.7vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  )}
-                </div>
-              </div>
+                );
+              })}
             </div>
           </div>
         </div>

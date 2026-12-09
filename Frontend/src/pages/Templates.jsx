@@ -10,6 +10,9 @@ import {
 } from 'lucide-react';
 import { formatTemplateSvgToPageSvg } from '../utils/pageEditor/editorUtils';
 import TemplateModal from './TemplateModal';
+import { Icon } from '@iconify/react';
+import { useEntitlements } from '../store/hooks';
+import { getFeaturePlanAccess, shuffleArray } from '../utils/featureEntitlements';
 
 // Template Preview SVGs from Backend assets
 import { getBookPageUrl } from '../utils/pageEditor/templateAssets';
@@ -212,7 +215,7 @@ export default function Templates() {
       const cached = sessionStorage.getItem('flipibook_templates_books_v1');
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) return shuffleArray(parsed);
       }
     } catch (_) {}
     return [];
@@ -238,6 +241,8 @@ export default function Templates() {
 
   // User Email & Backend URL
   const { user, isAuthenticated } = useAuth();
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
   const emailId = user?.email || user?.emailId || 'user@flipibook.com';
   const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
 
@@ -262,7 +267,7 @@ export default function Templates() {
         setIsLoadingTemplates(true);
         const res = await axios.get(`${backendUrl}/api/templates/books`);
         if (res.data?.books && Array.isArray(res.data.books)) {
-          setDynamicBooks(res.data.books);
+          setDynamicBooks(shuffleArray(res.data.books));
           try {
             sessionStorage.setItem('flipibook_templates_books_v1', JSON.stringify(res.data.books));
           } catch (_) {}
@@ -313,6 +318,7 @@ export default function Templates() {
           totalSize: b.totalSize || 0,
           preview: fullThumbnailUrl,
           pageUrls: fullPageUrls,
+          planTier: b.planTier || 'Free',
           desc: b.desc || b.description || meta.desc || `Full ${b.pagesCount || 1} page template book with complete spreads.`,
           popular: b.popular !== undefined ? b.popular : (meta.popular !== undefined ? meta.popular : false),
           popularity: b.popularity ?? meta.popularity ?? 85,
@@ -1316,14 +1322,42 @@ export default function Templates() {
           ) : (
             <div className="flex-1 overflow-y-auto custom-scrollbar pr-[0.4vw] pb-[1vw]">
               <div className="grid gap-[1vw] grid-cols-[repeat(auto-fill,minmax(14.5vw,1fr))]">
-                {filteredTemplates.map((tpl) => {
+                {filteredTemplates.map((tpl, idx) => {
                   const isSelected = selectedCardId === tpl.id;
                   const isLiked = favorites.has(tpl.id);
+                  const isTierLocked =
+                    featureAccess.isLoaded && !featureAccess.canAccessTemplateTier(tpl.planTier);
+                  const isCountLocked =
+                    featureAccess.isLoaded &&
+                    featureAccess.maxAvailableTemplates !== -1 &&
+                    idx >= featureAccess.maxAvailableTemplates;
+                  const isTemplateLocked = isTierLocked || isCountLocked;
+                  const requiredPlan = isTierLocked
+                    ? (tpl.planTier || 'Silver')
+                    : idx >= 50
+                    ? 'Diamond'
+                    : idx >= 30
+                    ? 'Gold'
+                    : 'Silver';
 
                   return (
                     <div
                       key={tpl.id}
                       onClick={() => {
+                        if (isTemplateLocked) {
+                          window.dispatchEvent(
+                            new CustomEvent('entitlement-upgrade-prompt', {
+                              detail: {
+                                featureLabel: 'Flipbook Templates',
+                                requiredPlan,
+                                message: isTierLocked
+                                  ? `This template requires the ${requiredPlan} plan (current plan: ${featureAccess.planName}).`
+                                  : `Your ${featureAccess.planName} plan includes ${featureAccess.maxAvailableTemplates} templates. Upgrade to ${requiredPlan} to unlock more templates.`,
+                              },
+                            })
+                          );
+                          return;
+                        }
                         handleOpenPageSelectModal(tpl);
                       }}
                       className={`w-full bg-white rounded-[0.8vw] border p-[0.6vw] flex flex-col hover:shadow-lg relative group cursor-pointer transition-all duration-150 ${
@@ -1334,6 +1368,14 @@ export default function Templates() {
                     >
                       {/* Card Visual / Thumbnail Cover */}
                       <div className="relative w-full aspect-[4/3.1] rounded-[0.6vw] overflow-hidden bg-gray-100 flex items-center justify-center">
+                        {isTemplateLocked && (
+                          <span
+                            className="absolute top-[0.5vw] left-[0.5vw] w-[1.8vw] h-[1.8vw] rounded-full bg-white/95 flex items-center justify-center shadow-md z-10"
+                            title={`Requires ${requiredPlan} plan`}
+                          >
+                            <Icon icon="solar:crown-bold" className="w-[0.95vw] h-[0.95vw] text-[#F59E0B]" />
+                          </span>
+                        )}
                         <img
                           src={tpl.preview}
                           alt={tpl.title}

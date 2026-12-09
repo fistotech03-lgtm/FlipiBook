@@ -10,6 +10,8 @@ import domtoimage from 'dom-to-image-more';
 import ColorPicker, { default as TemplateColorPicker } from './Color';
 import { getAssetBaseUrl, getSupabaseBaseUrl } from '../utils/assets/assetUtils';
 import { useAuth } from '../context/AuthContext';
+import { useEntitlements } from '../store/hooks';
+import { getFeaturePlanAccess } from '../utils/featureEntitlements';
 import { prepareExportSvg } from './PageEditor/utils/exportPageRenderer';
 import { analyticsApi } from '../api/analyticsApi';
 import { TemplatePreview, COVER_TEMPLATES, detectFlipbookOrientation } from './FlipbookInfoModal';
@@ -612,6 +614,9 @@ const ExportModal = ({
   autoDownloadPDF = false
 }) => {
   const { user } = useAuth();
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
+  const pdfTier = featureAccess.pdfExportTier;
   const [activeTab, setActiveTab] = useState('flipbook');
   const [exportType, setExportType] = useState('entire'); // 'entire' or 'selected'
   const [quality, setQuality] = useState('Medium');
@@ -2811,14 +2816,97 @@ const ExportModal = ({
                     <div className="flex flex-col gap-[0.6vw]">
                       <h4 className="text-[0.8vw] font-bold text-gray-800 flex items-center gap-[0.5vw]">Set Quality & Export type<div className="flex-1 h-[1px] bg-gray-100"></div></h4>
                       <div className="grid grid-cols-4 gap-[0.4vw]">
-                        {qualityOptions.map((opt) => (
-                          <button key={opt.name} onClick={() => setQuality(opt.name)} className={`flex flex-col items-center justify-center py-[0.5vw] rounded-[0.5vw] border transition-all cursor-pointer ${quality === opt.name ? 'bg-black text-white border-black shadow-md' : 'bg-white text-gray-400 border-gray-100 hover:border-gray-200 shadow-sm'}`}><span className="text-[0.65vw] font-semibold">{opt.name}</span><span className={`text-[0.5vw] ${quality === opt.name ? 'text-gray-300' : 'text-gray-400'}`}>({opt.res})</span></button>
-                        ))}
+                        {qualityOptions.map((opt) => {
+                          const isQualityLocked =
+                            featureAccess.isLoaded &&
+                            (pdfTier === 'none' ||
+                              (opt.name === 'High' && pdfTier === '720p') ||
+                              (opt.name === 'Ultra' && pdfTier !== '2k-4k'));
+                          const reqPlan =
+                            pdfTier === 'none'
+                              ? 'Silver'
+                              : opt.name === 'Ultra'
+                              ? 'Diamond'
+                              : opt.name === 'High'
+                              ? 'Gold'
+                              : 'Silver';
+
+                          return (
+                            <button
+                              key={opt.name}
+                              onClick={() => {
+                                if (isQualityLocked) {
+                                  window.dispatchEvent(
+                                    new CustomEvent('entitlement-upgrade-prompt', {
+                                      detail: {
+                                        featureLabel: 'High-Quality Export (JPG, PNG, WEBP, PDF and SVG)',
+                                        requiredPlan: reqPlan,
+                                        message:
+                                          pdfTier === 'none'
+                                            ? `High-Quality Export (JPG, PNG, WEBP, PDF and SVG) is included on the Silver plan and above (current plan: ${featureAccess.planName}).`
+                                            : `${opt.name} (${opt.res}) ${format} export is included on the ${reqPlan} plan and above (current plan: ${featureAccess.planName}).`,
+                                      },
+                                    })
+                                  );
+                                  return;
+                                }
+                                setQuality(opt.name);
+                              }}
+                              className={`relative flex flex-col items-center justify-center py-[0.5vw] rounded-[0.5vw] border transition-all cursor-pointer ${
+                                quality === opt.name
+                                  ? 'bg-black text-white border-black shadow-md'
+                                  : 'bg-white text-gray-400 border-gray-100 hover:border-gray-200 shadow-sm'
+                              }`}
+                            >
+                              {isQualityLocked && (
+                                <Icon
+                                  icon="solar:crown-bold"
+                                  className="absolute top-[0.25vw] right-[0.25vw] w-[0.75vw] h-[0.75vw] text-[#F59E0B]"
+                                />
+                              )}
+                              <span className="text-[0.65vw] font-semibold">{opt.name}</span>
+                              <span className={`text-[0.5vw] ${quality === opt.name ? 'text-gray-300' : 'text-gray-400'}`}>
+                                ({opt.res})
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                       <div className="grid grid-cols-5 gap-[0.4vw]">
-                        {formatOptions.map((fmt) => (
-                          <button key={fmt} onClick={() => setFormat(fmt)} className={`py-[0.5vw] rounded-[0.5vw] border transition-all cursor-pointer font-semibold text-[0.7vw] ${format === fmt ? 'bg-black text-white border-black shadow-md' : 'bg-white text-gray-400 border-gray-100 hover:border-gray-200 shadow-sm'}`}>{fmt}</button>
-                        ))}
+                        {formatOptions.map((fmt) => {
+                          const isFormatLocked =
+                            featureAccess.isLoaded && pdfTier === 'none';
+                          return (
+                            <button
+                              key={fmt}
+                              onClick={() => {
+                                if (isFormatLocked) {
+                                  window.dispatchEvent(
+                                    new CustomEvent('entitlement-upgrade-prompt', {
+                                      detail: {
+                                        featureLabel: 'High-Quality Export (JPG, PNG, WEBP, PDF and SVG)',
+                                        requiredPlan: 'Silver',
+                                        message: `Exporting (${fmt}) is included on the Silver plan and above (current plan: ${featureAccess.planName}).`,
+                                      },
+                                    })
+                                  );
+                                  return;
+                                }
+                                setFormat(fmt);
+                              }}
+                              className={`py-[0.5vw] rounded-[0.5vw] border transition-all cursor-pointer font-semibold text-[0.7vw] inline-flex items-center justify-center gap-[0.2vw] ${
+                                format === fmt
+                                  ? 'bg-black text-white border-black shadow-md'
+                                  : 'bg-white text-gray-400 border-gray-100 hover:border-gray-200 shadow-sm'
+                              }`}
+                            >
+                              <span>{fmt}</span>
+                              {isFormatLocked && (
+                                <Icon icon="solar:crown-bold" className="w-[0.75vw] h-[0.75vw] text-[#F59E0B]" />
+                              )}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
 
@@ -2870,7 +2958,22 @@ const ExportModal = ({
                       <div className="flex gap-[0.6vw]">
                         <button onClick={onClose} disabled={isDownloading} className="flex-1 flex items-center justify-center gap-[0.4vw] px-[1vw] py-[0.6vw] rounded-[0.5vw] border border-gray-200 text-gray-700 font-bold text-[0.75vw] hover:bg-gray-50 transition-all cursor-pointer shadow-sm active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"><X size="0.8vw" />Cancel</button>
                         <button
-                          onClick={activeTab === 'flipbook' ? handleDownload : handleDownloadPoster}
+                          onClick={() => {
+                            if (featureAccess.isLoaded && pdfTier === 'none') {
+                              window.dispatchEvent(
+                                new CustomEvent('entitlement-upgrade-prompt', {
+                                  detail: {
+                                    featureLabel: 'High-Quality Export (JPG, PNG, WEBP, PDF and SVG)',
+                                    requiredPlan: 'Silver',
+                                    message: `High-Quality Export (JPG, PNG, WEBP, PDF and SVG) is included on the Silver plan and above (current plan: ${featureAccess.planName}).`,
+                                  },
+                                })
+                              );
+                              return;
+                            }
+                            if (activeTab === 'flipbook') handleDownload();
+                            else handleDownloadPoster();
+                          }}
                           disabled={isDownloading || isLoadingPages || (activeTab === 'flipbook' && selectedPages.size === 0 && exportType !== 'selected')}
                           className="flex-[2] flex items-center justify-center gap-[0.5vw] px-[1.2vw] py-[0.6vw] rounded-[0.5vw] bg-black text-white font-bold text-[0.75vw] hover:bg-gray-900 shadow-[0_4px_15px_rgba(0,0,0,0.15)] hover:shadow-[0_6px_20px_rgba(0,0,0,0.2)] transition-all cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100"
                         >
@@ -2881,7 +2984,9 @@ const ExportModal = ({
                               : <><Download size="0.8vw" />{activeTab === 'flipbook'
                                 ? 'Download'
                                 : `Export poster`
-                              }</>
+                              }{featureAccess.isLoaded && pdfTier === 'none' && (
+                                <Icon icon="solar:crown-bold" className="w-[0.9vw] h-[0.9vw] text-[#F59E0B] shrink-0" />
+                              )}</>
                           }
                         </button>
                       </div>

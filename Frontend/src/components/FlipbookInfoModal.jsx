@@ -85,7 +85,9 @@ const FlipbookInfoModal = ({ isOpen, onClose, currentBook, onSaveSuccess }) => {
   useEffect(() => {
     if (isOpen) {
       setBookName(currentBook?.flipbookName || currentBook?.realName || currentBook?.title || '');
-      setQuotes(currentBook?.quotes || currentBook?.quote || currentBook?.tagline || currentBook?.meta?.quotes || currentBook?.meta?.quote || currentBook?.meta?.tagline || '');
+      const rawQuotes = currentBook?.quotes || currentBook?.quote || currentBook?.tagline || currentBook?.meta?.quotes || currentBook?.meta?.quote || currentBook?.meta?.tagline || '';
+      const isLegacyDefaultQuote = rawQuotes.replace(/[“”"]/g, '').trim() === 'Bring your content to life with a real, interactive experience';
+      setQuotes(isLegacyDefaultQuote ? '' : rawQuotes);
       setAbout(currentBook?.about || currentBook?.meta?.about || '');
       setCategory(currentBook?.category || currentBook?.meta?.category || 'Product Based');
       setLanguage(currentBook?.language || currentBook?.meta?.language || 'English');

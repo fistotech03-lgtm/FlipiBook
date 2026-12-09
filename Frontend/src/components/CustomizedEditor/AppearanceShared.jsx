@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { Icon, addIcon } from '@iconify/react';
+import { ElementSlider } from '../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls';
 
 // Clean Background Icon (pure stroke only, NO inside gray color shade)
 export const BackgroundIcon = ({ className = "w-[1.4vw] h-[1.4vw]" }) => (
@@ -178,8 +179,7 @@ export const SectionLabel = ({ label }) => (
   </div>
 );
 
-export const AdjustmentSlider = ({ label, value, onChange, onReset, min = -100, max = 100, unit = "", color = "#5551FF" }) => {
-  const percentage = ((value - min) / (max - min)) * 100;
+export const AdjustmentSlider = ({ label, value, onChange, onReset, min = -100, max = 100, unit = "" }) => {
   return (
     <div className="flex flex-col pt-[0.2vw] py-[0.1vw] px-[0.5vw]">
       {label && (
@@ -188,7 +188,7 @@ export const AdjustmentSlider = ({ label, value, onChange, onReset, min = -100, 
             <span className="text-[0.75vw] font-semibold text-gray-700 ">{label}</span>
             <button 
               onClick={onReset || (() => onChange(0))}
-              className="text-gray-400 hover:text-indigo-600 transition-colors"
+              className="text-gray-400 hover:text-[#E05638] transition-colors cursor-pointer"
               title="Reset"
             >
               <Icon icon="ix:reset" className="w-[1.1vw] h-[1.1vw]" />
@@ -198,23 +198,12 @@ export const AdjustmentSlider = ({ label, value, onChange, onReset, min = -100, 
       )}
       <div className="flex items-center gap-[0.25vw] h-[1.5vw]">
         <div className="relative flex-1 flex items-center">
-          <style>{`
-            .custom-range-slider { -webkit-appearance: none; width: 100%; background: transparent; position: relative; }
-            .custom-range-slider::before { content: ""; position: absolute; top: -0.75vw; bottom: -0.75vw; left: 0; right: 0; cursor: pointer; z-index: 1; }
-            .custom-range-slider::-webkit-slider-runnable-track { height: 0.2vw; border-radius: 0.1vw; background: inherit; }
-            .custom-range-slider::-webkit-slider-thumb { -webkit-appearance: none; height: 1vw; width: 1vw; border-radius: 50%; background: #4D47FF; border: 0.02vw solid #ffffff; box-shadow: 0 0.15vw 0.5vw rgba(77,71,255,0.4); margin-top: -0.55vw; cursor: pointer; transition: box-shadow 0.15s ease; position: relative; z-index: 2; }
-            .custom-range-slider::-webkit-slider-thumb:hover { box-shadow: 0 0.15vw 0.75vw rgba(77,71,255,0.6); }
-          `}</style>
-          <input 
-            type="range" 
-            min={min} 
-            max={max} 
-            value={value} 
-            onChange={(e) => onChange(parseInt(e.target.value))}
-            className="w-full cursor-pointer custom-range-slider"
-            style={{ 
-              backgroundImage: `linear-gradient(to right, ${color} 0%, ${color} ${percentage}%, #f1f5f9 ${percentage}%, #f1f5f9 100%)` 
-            }}
+          <ElementSlider
+            min={min}
+            max={max}
+            value={value}
+            onChange={(val) => onChange(parseInt(val) || 0)}
+            className="w-full"
           />
         </div>
         <span className="text-[0.75vw] font-semibold text-gray-500 min-w-[2.5vw] text-right">

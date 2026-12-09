@@ -47,6 +47,7 @@ import {
   afterNextFrame,
   SHEET_STYLE_DEFAULTS,
   stripEditorVideoControls,
+  applyWatermarkToContainer,
 } from "./utils/flipBookHelpers";
 
 /**
@@ -131,6 +132,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
     singlePage = false,
     hardCoverZoom,
     onBookReady,
+    watermarkSettings = null,
     bookShadow = 'none', // box-shadow string from Book Appearance → Drop Shadow ('none' = off)
     bookShadowFilter = 'none', // same shadow as a drop-shadow() filter, used only while a peel/turn runs
   },
@@ -152,6 +154,8 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
   const reactFlipRef = useRef(null); // ref for react-pageflip
   const onFlipRef = useRef(onFlip); // always-current onFlip — avoids stale closure in turn.js
   const onTurningRef = useRef(onTurning);
+  const watermarkSettingsRef = useRef(watermarkSettings);
+  watermarkSettingsRef.current = watermarkSettings;
   // Corner drag → centre the book as soon as the user grabs a page (not only on release)
   const lastPeelRef = useRef(null); // pageObject from the latest corner 'start'
   const queuedFlipRef = useRef(null);
@@ -525,6 +529,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
               } else if (vectorBg) {
                 vectorBg.remove();
               }
+              applyWatermarkToContainer(staticBgEl, watermarkSettingsRef.current);
               return;
             }
             return;
@@ -561,6 +566,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
               } else if (vectorBg) {
                 vectorBg.remove();
               }
+              applyWatermarkToContainer(staticBgEl, watermarkSettingsRef.current);
             }
           };
           preloaderImg.onerror = () => {
@@ -572,6 +578,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
               staticBgEl.setAttribute("data-loaded", "true");
               staticBgEl.removeAttribute("data-placeholder");
               staticBgEl.removeAttribute("data-loading");
+              applyWatermarkToContainer(staticBgEl, watermarkSettingsRef.current);
             }
           };
           preloaderImg.src = texture;
@@ -610,6 +617,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
           staticBgEl.removeAttribute("data-loading");
           newlyInsertedImg.style.opacity = "1";
         }
+        applyWatermarkToContainer(staticBgEl, watermarkSettingsRef.current);
         return;
       }
 
@@ -631,8 +639,10 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
         staticBgEl.__fbeSvg === cleanSvg &&
         staticBgEl.getAttribute("data-loaded") === "true" &&
         !staticBgEl.querySelector(":scope > img, :scope > .fbe-page-loader")
-      )
+      ) {
+        applyWatermarkToContainer(staticBgEl, watermarkSettingsRef.current);
         return;
+      }
       staticBgEl.__fbeSvg = cleanSvg;
       staticBgEl.innerHTML =
         `<style>[data-name="Free Frame"] { stroke: transparent !important; } .fbe-static-bg svg { width: 100% !important; height: 100% !important; display: block !important; }</style>` +
@@ -640,6 +650,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
       staticBgEl.setAttribute("data-loaded", "true");
       staticBgEl.removeAttribute("data-placeholder");
       staticBgEl.removeAttribute("data-loading");
+      applyWatermarkToContainer(staticBgEl, watermarkSettingsRef.current);
     },
     [v_id],
   );
@@ -1835,6 +1846,17 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [augmentedPages, ready, useFullTurnJs, applyPageVisual]);
+
+  /* ── Sync Page Watermark across all mounted static/PDF page layers ─── */
+  useEffect(() => {
+    const root = containerRef.current;
+    if (!root) return;
+    const layers = root.querySelectorAll('.fbe-static-bg:not([data-sheet="true"]):not([data-placeholder="true"])');
+    layers.forEach((layer) => {
+      if (layer.closest('[data-pad="true"]')) return;
+      applyWatermarkToContainer(layer, watermarkSettings);
+    });
+  }, [watermarkSettings, ready, augmentedPages]);
 
   /* ── Handle Window / Container Resize & Display Mode dynamically ── */
   useEffect(() => {

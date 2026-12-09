@@ -174,6 +174,42 @@ router.post('/add-to-shelf', authenticateUser, async (req, res) => {
     }
 
     const currentCount = folder.books.length;
+    try {
+      const { resolveEntitlementsForRequest } = require('../../../../shared/middlewares/entitlementGuard');
+      const ctx = await resolveEntitlementsForRequest(req);
+      if (ctx) {
+        const rawPlaceholders = ctx.comparisonValues?.numBookPlaceholders;
+        let maxBooks = -1;
+        if (rawPlaceholders !== undefined && rawPlaceholders !== null && rawPlaceholders !== '') {
+          if (typeof rawPlaceholders === 'object') {
+            maxBooks = rawPlaceholders.type === 'check' ? -1 : 4;
+          } else {
+            const s = String(rawPlaceholders).trim().toLowerCase();
+            if (!s || s === 'none' || s === '-' || s === 'default') maxBooks = 4;
+            else if (s.includes('unlimited') || s === '-1') maxBooks = -1;
+            else if (s.includes('plan-based') || s.includes('plan based')) {
+              maxBooks = String(ctx.planName || '').toLowerCase().includes('gold') ? 16 : 8;
+            } else {
+              const m = s.match(/\d+/g);
+              maxBooks = m && m.length > 0 ? Number(m[m.length - 1]) : 4;
+            }
+          }
+        }
+        if (maxBooks !== -1 && currentCount >= maxBooks) {
+          const requiredPlan = maxBooks >= 16 ? 'Diamond' : 'Silver';
+          return res.status(403).json({
+            success: false,
+            code: 'FEATURE_LOCKED',
+            requiredPlan,
+            currentPlan: ctx.planName || 'Bronze',
+            message: `Your ${ctx.planName || 'Bronze'} plan allows up to ${maxBooks} books per shelf. Upgrade to ${requiredPlan} for more book placeholders.`
+          });
+        }
+      }
+    } catch (entErr) {
+      console.warn('[shelfRoutes] add-to-shelf entitlement check warning:', entErr.message);
+    }
+
     folder.books.push({
       v_id: bookId,
       row: Math.floor(currentCount / 6),
@@ -314,6 +350,68 @@ router.post('/update-shelf-order', authenticateUser, async (req, res) => {
     const shelf = await getOrCreateShelf(emailId);
     const targetShelfId = (shelfId || '').trim();
 
+    try {
+      const { resolveEntitlementsForRequest } = require('../../../../shared/middlewares/entitlementGuard');
+      const ctx = await resolveEntitlementsForRequest(req);
+      if (ctx) {
+        const cv = ctx.comparisonValues || {};
+        // Enforce Shelf Templates count
+        const ORDERED_SHELF_IDS = [
+          'customize4', 'customize_green', 'customize_light', 'customize_plantlight',
+          'customize_greenlight', 'customize_bluerope', 'customize_windowshelf',
+          'customize_orange', 'customize_golden'
+        ];
+        if (shelf_design !== undefined) {
+          const rawTpl = cv.numShelfTemplates;
+          let maxTpl = -1;
+          if (rawTpl !== undefined && rawTpl !== null && rawTpl !== '') {
+            if (typeof rawTpl === 'object') maxTpl = rawTpl.type === 'check' ? -1 : 1;
+            else {
+              const s = String(rawTpl).trim().toLowerCase();
+              if (!s || s === 'none' || s === '-' || s === 'default') maxTpl = 1;
+              else if (s.includes('all') || s.includes('unlimited') || s === '-1') maxTpl = -1;
+              else {
+                const m = s.match(/\d+/g);
+                maxTpl = m && m.length > 0 ? Number(m[m.length - 1]) : 1;
+              }
+            }
+          }
+          const idx = ORDERED_SHELF_IDS.indexOf(shelf_design);
+          if (maxTpl !== -1 && idx >= maxTpl) {
+            const requiredPlan = idx >= 4 ? 'Diamond' : idx >= 2 ? 'Gold' : 'Silver';
+            return res.status(403).json({
+              success: false,
+              code: 'FEATURE_LOCKED',
+              requiredPlan,
+              currentPlan: ctx.planName || 'Bronze',
+              message: `Your ${ctx.planName || 'Bronze'} plan includes ${maxTpl} shelf template${maxTpl === 1 ? '' : 's'}. Upgrade to ${requiredPlan} to unlock more shelf templates.`
+            });
+          }
+        }
+        // Enforce Customizable Shelf Presets (Gold+)
+        const hasCustomPresetChange = Boolean(
+          selectedWallTheme || selectedLightTheme || logo || (decors && Object.keys(decors).length > 0)
+        );
+        if (hasCustomPresetChange) {
+          const rawCustom = cv.customizableShelfPresets;
+          const allowCustom = typeof rawCustom === 'object'
+            ? rawCustom?.type === 'check'
+            : Boolean(rawCustom && !['none', 'false', '0', '-'].includes(String(rawCustom).trim().toLowerCase()));
+          if (rawCustom !== undefined && !allowCustom) {
+            return res.status(403).json({
+              success: false,
+              code: 'FEATURE_LOCKED',
+              requiredPlan: 'Gold',
+              currentPlan: ctx.planName || 'Bronze',
+              message: `Customizable shelf presets are included on Gold and Diamond plans (current plan: ${ctx.planName || 'Bronze'}).`
+            });
+          }
+        }
+      }
+    } catch (entErr) {
+      console.warn('[shelfRoutes] update-shelf-design entitlement check warning:', entErr.message);
+    }
+
     // Handle renaming shelf folder if oldFolderName is passed
     if (oldFolderName && folderName && oldFolderName !== folderName) {
       const existingFolder = shelf.folders.find((f) => 
@@ -399,6 +497,68 @@ router.post('/update-shelf-design', authenticateUser, async (req, res) => {
 
     const shelf = await getOrCreateShelf(emailId);
     const targetShelfId = (shelfId || '').trim();
+
+    try {
+      const { resolveEntitlementsForRequest } = require('../../../../shared/middlewares/entitlementGuard');
+      const ctx = await resolveEntitlementsForRequest(req);
+      if (ctx) {
+        const cv = ctx.comparisonValues || {};
+        // Enforce Shelf Templates count
+        const ORDERED_SHELF_IDS = [
+          'customize4', 'customize_green', 'customize_light', 'customize_plantlight',
+          'customize_greenlight', 'customize_bluerope', 'customize_windowshelf',
+          'customize_orange', 'customize_golden'
+        ];
+        if (shelf_design !== undefined) {
+          const rawTpl = cv.numShelfTemplates;
+          let maxTpl = -1;
+          if (rawTpl !== undefined && rawTpl !== null && rawTpl !== '') {
+            if (typeof rawTpl === 'object') maxTpl = rawTpl.type === 'check' ? -1 : 1;
+            else {
+              const s = String(rawTpl).trim().toLowerCase();
+              if (!s || s === 'none' || s === '-' || s === 'default') maxTpl = 1;
+              else if (s.includes('all') || s.includes('unlimited') || s === '-1') maxTpl = -1;
+              else {
+                const m = s.match(/\d+/g);
+                maxTpl = m && m.length > 0 ? Number(m[m.length - 1]) : 1;
+              }
+            }
+          }
+          const idx = ORDERED_SHELF_IDS.indexOf(shelf_design);
+          if (maxTpl !== -1 && idx >= maxTpl) {
+            const requiredPlan = idx >= 4 ? 'Diamond' : idx >= 2 ? 'Gold' : 'Silver';
+            return res.status(403).json({
+              success: false,
+              code: 'FEATURE_LOCKED',
+              requiredPlan,
+              currentPlan: ctx.planName || 'Bronze',
+              message: `Your ${ctx.planName || 'Bronze'} plan includes ${maxTpl} shelf template${maxTpl === 1 ? '' : 's'}. Upgrade to ${requiredPlan} to unlock more shelf templates.`
+            });
+          }
+        }
+        // Enforce Customizable Shelf Presets (Gold+)
+        const hasCustomPresetChange = Boolean(
+          selectedWallTheme || selectedLightTheme || logo || (decors && Object.keys(decors).length > 0)
+        );
+        if (hasCustomPresetChange) {
+          const rawCustom = cv.customizableShelfPresets;
+          const allowCustom = typeof rawCustom === 'object'
+            ? rawCustom?.type === 'check'
+            : Boolean(rawCustom && !['none', 'false', '0', '-'].includes(String(rawCustom).trim().toLowerCase()));
+          if (rawCustom !== undefined && !allowCustom) {
+            return res.status(403).json({
+              success: false,
+              code: 'FEATURE_LOCKED',
+              requiredPlan: 'Gold',
+              currentPlan: ctx.planName || 'Bronze',
+              message: `Customizable shelf presets are included on Gold and Diamond plans (current plan: ${ctx.planName || 'Bronze'}).`
+            });
+          }
+        }
+      }
+    } catch (entErr) {
+      console.warn('[shelfRoutes] update-shelf-design entitlement check warning:', entErr.message);
+    }
 
     let folder = shelf.folders.find((f) => 
       (targetShelfId && f.shelfId === targetShelfId) ||

@@ -1,4 +1,4 @@
-import { rewriteHtmlUploads } from '../../../../utils/assets/assetUtils';
+import { rewriteHtmlUploads, resolveUploadsPath } from '../../../../utils/assets/assetUtils';
 
 /* ─────────────────────────────── helpers ─────────────────────────────── */
 
@@ -521,6 +521,163 @@ export const loadScript = (src) => {
 };
 
 export const pageDocCache = new Map();
+
+export const clearPageDocCache = () => {
+    pageDocCache.clear();
+};
+
+export const applyWatermarkToContainer = (hostEl, watermarkSettings) => {
+    if (!hostEl) return;
+    const existing = hostEl.querySelector('#flipbook-watermark-container');
+    if (!watermarkSettings?.src) {
+        if (existing) existing.remove();
+        return;
+    }
+
+    const resolvedSrc = watermarkSettings.src.startsWith('data:') || watermarkSettings.src.startsWith('blob:')
+        ? watermarkSettings.src
+        : resolveUploadsPath(watermarkSettings.src);
+
+    let container = existing;
+    let img = container ? container.querySelector('#flipbook-watermark-img') : null;
+
+    if (!container || !img) {
+        if (container) container.remove();
+        container = hostEl.ownerDocument.createElement('div');
+        container.id = 'flipbook-watermark-container';
+        container.style.position = 'absolute';
+        container.style.zIndex = '20';
+        container.style.pointerEvents = 'none';
+
+        img = hostEl.ownerDocument.createElement('img');
+        img.id = 'flipbook-watermark-img';
+        img.alt = 'Watermark';
+        img.style.width = '100%';
+        img.style.display = 'block';
+        container.appendChild(img);
+        hostEl.appendChild(container);
+    }
+
+    const opacity = (watermarkSettings.opacity ?? 100) / 100;
+    const wmType = watermarkSettings.type || 'Fit';
+    const isFullPage = wmType === 'Fill' || wmType === 'Stretch';
+    const objectFit = wmType === 'Fill' ? 'cover' : wmType === 'Stretch' ? 'fill' : 'contain';
+
+    const offset = '4%';
+    const posX = watermarkSettings.positionX ?? 0;
+    const posY = watermarkSettings.positionY ?? 0;
+
+    if (isFullPage) {
+        container.style.top = '0';
+        container.style.left = '0';
+        container.style.right = '0';
+        container.style.bottom = '0';
+        container.style.width = '100%';
+        container.style.height = '100%';
+        container.style.overflow = 'hidden';
+        container.style.transform = 'none';
+        img.style.transformOrigin = 'center center';
+    } else {
+        container.style.top = 'auto';
+        container.style.right = 'auto';
+        container.style.bottom = 'auto';
+        container.style.left = 'auto';
+        container.style.width = '22%';
+        container.style.height = 'auto';
+        container.style.overflow = 'visible';
+
+        let tx = '0%';
+        let ty = '0%';
+        let origin = 'center center';
+        switch (watermarkSettings.position) {
+            case 'Top Left':
+                container.style.top = offset;
+                container.style.left = offset;
+                origin = 'top left';
+                break;
+            case 'Top Center':
+                container.style.top = offset;
+                container.style.left = '50%';
+                tx = '-50%';
+                origin = 'top center';
+                break;
+            case 'Top Right':
+                container.style.top = offset;
+                container.style.right = offset;
+                origin = 'top right';
+                break;
+            case 'Middle Left':
+                container.style.top = '50%';
+                container.style.left = offset;
+                ty = '-50%';
+                origin = 'center left';
+                break;
+            case 'Center':
+                container.style.top = '50%';
+                container.style.left = '50%';
+                tx = '-50%';
+                ty = '-50%';
+                origin = 'center center';
+                break;
+            case 'Middle Right':
+                container.style.top = '50%';
+                container.style.right = offset;
+                ty = '-50%';
+                origin = 'center right';
+                break;
+            case 'Bottom Left':
+                container.style.bottom = offset;
+                container.style.left = offset;
+                origin = 'bottom left';
+                break;
+            case 'Bottom Center':
+                container.style.bottom = offset;
+                container.style.left = '50%';
+                tx = '-50%';
+                origin = 'bottom center';
+                break;
+            case 'Bottom Right':
+            default:
+                container.style.bottom = offset;
+                container.style.right = offset;
+                origin = 'bottom right';
+                break;
+        }
+        container.style.transform = `translate(calc(${tx} + ${posX}%), calc(${ty} + ${posY}%))`;
+        img.style.transformOrigin = origin;
+    }
+
+    container.style.opacity = String(opacity);
+    container.style.display = 'block';
+
+    if (img.getAttribute('data-raw-src') !== resolvedSrc) {
+        img.setAttribute('data-raw-src', resolvedSrc);
+        img.src = resolvedSrc;
+    }
+
+    const scale = (watermarkSettings.scale ?? 100) / 100;
+    const rotate = watermarkSettings.rotate ?? 0;
+    const f = watermarkSettings.adjustments || {};
+    const exposure = f.exposure || 0;
+    const contrast = f.contrast || 0;
+    const saturation = f.saturation || 0;
+    const temperature = f.temperature || 0;
+    const tint = f.tint || 0;
+    const hl = f.highlights || 0;
+    const sd = f.shadows || 0;
+    let filterStr = '';
+    filterStr += `brightness(${100 + exposure + hl / 5}%) `;
+    filterStr += `contrast(${100 + contrast + sd / 5}%) `;
+    filterStr += `saturate(${100 + saturation}%) `;
+    if (tint !== 0) filterStr += `hue-rotate(${tint}deg) `;
+    if (temperature > 0) filterStr += `sepia(${temperature / 2}%) `;
+    else if (temperature < 0) filterStr += `hue-rotate(180deg) sepia(${Math.abs(temperature) / 2}%) hue-rotate(-180deg) `;
+
+    img.style.height = isFullPage ? '100%' : 'auto';
+    img.style.objectFit = objectFit;
+    img.style.transform = `scale(${scale}) rotate(${rotate}deg)`;
+    img.style.filter = filterStr;
+};
 
 export const getCachedPageDoc = (builder, html, pageNum) => {
     if (!html) return '';

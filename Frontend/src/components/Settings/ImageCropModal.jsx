@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import ReactDOM from 'react-dom';
 import { Icon } from '@iconify/react';
 import { X, Check, ZoomIn, ZoomOut, RotateCw, RefreshCw } from 'lucide-react';
 import { resolveUploadsPath, BACKEND_URL } from '../../utils/assets/assetUtils';
@@ -267,7 +268,7 @@ const ImageCropModal = ({
 
   const zoomPct = Math.max(0, Math.min(100, ((zoom - 0.5) / 2.5) * 100));
 
-  return (
+  return ReactDOM.createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/55 backdrop-blur-xs p-[1vw] animate-in fade-in duration-200">
       <div 
         className="bg-white rounded-[0.85vw] shadow-2xl border border-gray-200/80 flex flex-col overflow-hidden max-w-[95vw] max-h-[95vh]"
@@ -483,7 +484,8 @@ const ImageCropModal = ({
           }
         `}</style>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

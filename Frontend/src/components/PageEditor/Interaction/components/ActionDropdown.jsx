@@ -4,6 +4,7 @@ import { getSocialPlatform } from "../utils/socialPlatforms";
 import { useEffect, useRef, useState } from "react";
 import { useEntitlements } from "../../../../store/hooks";
 import { get3dPlanAccess } from "../../../../utils/threedEntitlements";
+import { getFeaturePlanAccess } from "../../../../utils/featureEntitlements";
 
 export const ActionDropdown = ({
   item,
@@ -24,6 +25,7 @@ export const ActionDropdown = ({
   const [dropdownStyles, setDropdownStyles] = useState({});
   const entitlements = useEntitlements();
   const plan3d = get3dPlanAccess(entitlements);
+  const featureAccess = getFeaturePlanAccess(entitlements);
 
   useEffect(() => {
     if (isCollapsed && isDropdownOpen) {
@@ -144,10 +146,15 @@ export const ActionDropdown = ({
             style={dropdownStyles}
           >
             {actionTypes.map((action) => {
-              const isActionLocked =
+              const isArLocked =
                 action.id === "ar-view" &&
                 plan3d.isLoaded &&
                 !plan3d.canUseArPlacement;
+              const isPopupLocked =
+                action.id === "popup" &&
+                featureAccess.isLoaded &&
+                featureAccess.popupTemplatesMode === "none";
+              const isActionLocked = isArLocked || isPopupLocked;
 
               return (
               <div
@@ -164,13 +171,25 @@ export const ActionDropdown = ({
                 onClick={(e) => {
                   e.stopPropagation();
                   setOpenDropdownId(null);
-                  if (isActionLocked) {
+                  if (isArLocked) {
                     window.dispatchEvent(
                       new CustomEvent("entitlement-upgrade-prompt", {
                         detail: {
                           featureLabel: "AR-3D Model Placement",
                           requiredPlan: "Diamond",
                           message: `AR View is included on the Diamond plan (current plan: ${plan3d.planName}).`,
+                        },
+                      }),
+                    );
+                    return;
+                  }
+                  if (isPopupLocked) {
+                    window.dispatchEvent(
+                      new CustomEvent("entitlement-upgrade-prompt", {
+                        detail: {
+                          featureLabel: "Customizable Pop-up Templates",
+                          requiredPlan: "Silver",
+                          message: `Pop-up Templates are included on the Silver plan and above (current plan: ${featureAccess.planName}).`,
                         },
                       }),
                     );

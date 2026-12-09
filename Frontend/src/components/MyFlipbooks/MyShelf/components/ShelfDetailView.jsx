@@ -12,6 +12,7 @@ import GreenShelf from '../Shelves/GreenShelf';
 import OrangeShelf from '../Shelves/OrangeShelf';
 import GoldenShelf from '../Shelves/GoldenShelf';
 import {
+  allShelfStyles,
   blueshade,
   greenshade,
   lightShelfImg,
@@ -97,6 +98,9 @@ const ShelfDetailView = ({
   isShelfFullscreen,
   toggleShelfFullscreen,
   setShowShareShelfModal,
+  isShareLocked = false,
+  maxShelfTemplates = -1,
+  planName = 'Bronze',
   applyShelfStyle,
   hasUnsavedChanges = false,
   isSaving = false,
@@ -227,6 +231,9 @@ const ShelfDetailView = ({
                 >
                   <Icon icon="lucide:share-2" className="w-[0.85vw] h-[0.85vw] text-gray-600" />
                   <span>Share Shelf</span>
+                  {isShareLocked && (
+                    <Icon icon="solar:crown-bold" className="w-[0.85vw] h-[0.85vw] text-[#F59E0B] shrink-0" />
+                  )}
                 </button>
 
                 <button
@@ -1265,10 +1272,23 @@ const ShelfDetailView = ({
                           <div key={pIdx} className="grid grid-cols-5 gap-[0.5vw] w-full shrink-0">
                             {pageStyles.map((style) => {
                               const isSelected = activeShelfStyle === style.id;
+                              const globalIdx = allShelfStyles.findIndex(s => s.id === style.id);
+                              const isTemplateLocked = maxShelfTemplates !== -1 && globalIdx >= maxShelfTemplates;
+                              const reqPlan = globalIdx >= 4 ? 'Diamond' : globalIdx >= 2 ? 'Gold' : 'Silver';
                               return (
                                 <div
                                   key={style.id}
                                   onClick={() => {
+                                    if (isTemplateLocked) {
+                                      window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
+                                        detail: {
+                                          featureLabel: 'Shelf Templates',
+                                          requiredPlan: reqPlan,
+                                          message: `Your ${planName} plan includes ${maxShelfTemplates} shelf template${maxShelfTemplates === 1 ? '' : 's'}. Upgrade to ${reqPlan} to unlock more shelf templates.`,
+                                        },
+                                      }));
+                                      return;
+                                    }
                                     setActiveShelfStyle(style.id);
                                     if (typeof setSelectedWallTheme === 'function') setSelectedWallTheme(null);
                                   }}
@@ -1278,6 +1298,11 @@ const ShelfDetailView = ({
                                       : 'border-gray-200/90 hover:border-gray-300'
                                   }`}
                                 >
+                                  {isTemplateLocked && (
+                                    <span className="absolute top-[0.25vw] right-[0.25vw] z-10 w-[1.15vw] h-[1.15vw] rounded-full bg-white/95 shadow-xs flex items-center justify-center">
+                                      <Icon icon="solar:crown-bold" className="w-[0.75vw] h-[0.75vw] text-[#F59E0B]" />
+                                    </span>
+                                  )}
                                   <img
                                     src={style.img}
                                     alt={style.title}

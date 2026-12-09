@@ -765,6 +765,18 @@ const EditorNavbar = ({
                         <button
                           onClick={() => {
                             setIsPublishMenuOpen(false);
+                            if (featureAccess.isLoaded && featureAccess.pdfExportTier === 'none') {
+                              window.dispatchEvent(
+                                new CustomEvent("entitlement-upgrade-prompt", {
+                                  detail: {
+                                    featureLabel: "High-Quality Export (JPG, PNG, WEBP, PDF and SVG)",
+                                    requiredPlan: "Silver",
+                                    message: `High-Quality Export (JPG, PNG, WEBP, PDF and SVG) is included on the Silver plan and above (current plan: ${featureAccess.planName}).`,
+                                  },
+                                })
+                              );
+                              return;
+                            }
                             if (onExport) onExport();
                           }}
                           disabled={isThreedEditor}
@@ -772,6 +784,9 @@ const EditorNavbar = ({
                         >
                           <Download size="1vw" />
                           <span>Export</span>
+                          {featureAccess.isLoaded && featureAccess.pdfExportTier === 'none' && (
+                            <Icon icon="solar:crown-bold" className="w-[0.9vw] h-[0.9vw] text-[#F59E0B] shrink-0" />
+                          )}
                         </button>
                       </>
                     )}

@@ -4,6 +4,8 @@ import { covers } from '../constants';
 import CustomScrollbar from '../../../CustomScrollbar';
 import { LazyPreview } from '../../LazyPreview';
 import { getAssetBaseUrl } from '../../../../utils/assets/assetUtils';
+import { useEntitlements } from '../../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 
 const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || '').trim().replace(/\/+$/, '');
 
@@ -20,6 +22,8 @@ const AddBooksModal = ({
   isAddingBooks,
   onAddBooksToShelf,
 }) => {
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
   if (!isOpen) return null;
 
   const currentFolderBooks = folders.find(f => f.name === selectedFolder)?.books || [];
@@ -216,7 +220,24 @@ const AddBooksModal = ({
             </button>
             <button
               disabled={selectedBookIdsToAdd.length === 0 || isAddingBooks}
-              onClick={onAddBooksToShelf}
+              onClick={() => {
+                if (
+                  featureAccess.isLoaded &&
+                  featureAccess.maxBookPlaceholders !== -1 &&
+                  currentFolderBooks.length + selectedBookIdsToAdd.length > featureAccess.maxBookPlaceholders
+                ) {
+                  const reqPlan = featureAccess.maxBookPlaceholders >= 16 ? 'Diamond' : 'Silver';
+                  window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
+                    detail: {
+                      featureLabel: 'Book Placeholders in Shelf',
+                      requiredPlan: reqPlan,
+                      message: `Your ${featureAccess.planName} plan allows up to ${featureAccess.maxBookPlaceholders} books per shelf. Upgrade to ${reqPlan} for more book placeholders.`,
+                    },
+                  }));
+                  return;
+                }
+                onAddBooksToShelf();
+              }}
               className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#FF5733] text-white hover:bg-[#e04523] disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95"
             >
               {isAddingBooks ? (

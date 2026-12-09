@@ -1,8 +1,11 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, X, ArrowLeft, Check, ChevronDown, ArrowRight, FileText, FilePlus } from 'lucide-react';
+import { Icon } from '@iconify/react';
 import axios from 'axios';
 import { getBookPageUrl } from '../utils/templateAssets';
+import { useEntitlements } from '../../../store/hooks';
+import { getFeaturePlanAccess, shuffleArray } from '../../../utils/featureEntitlements';
 
 // Global cache to store fetched template SVG strings so they load instantly on subsequent opens
 const templateCache = {};
@@ -57,6 +60,8 @@ const TemplateModal = ({
   onAddTemplatePages
 }) => {
   const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
 
   // Step state: null = template list view; object = page selection view
   const [selectedTemplate, setSelectedTemplate] = useState(null);
@@ -171,10 +176,11 @@ const TemplateModal = ({
               totalSize: b.totalSize || 0,
               thumbnail: fullThumb,
               pages: fullPages,
-              isMultiPageBook: b.isMultiPageBook
+              isMultiPageBook: b.isMultiPageBook,
+              planTier: b.planTier || 'Free',
             };
           });
-          setDynamicBooks(parsed);
+          setDynamicBooks(shuffleArray(parsed));
         }
       } catch (err) {
         console.warn('Could not load backend template books:', err);
@@ -683,12 +689,52 @@ const TemplateModal = ({
                 <>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-[1.1vw] pb-[2vw]">
                     {/* Backend Server Templates */}
-                    {filteredTemplates.map(tpl => (
+                    {filteredTemplates.map((tpl, idx) => {
+                      const isTierLocked =
+                        featureAccess.isLoaded && !featureAccess.canAccessTemplateTier(tpl.planTier);
+                      const isCountLocked =
+                        featureAccess.isLoaded &&
+                        featureAccess.maxAvailableTemplates !== -1 &&
+                        idx >= featureAccess.maxAvailableTemplates;
+                      const isTemplateLocked = isTierLocked || isCountLocked;
+                      const requiredPlan = isTierLocked
+                        ? (tpl.planTier || 'Silver')
+                        : idx >= 50
+                        ? 'Diamond'
+                        : idx >= 30
+                        ? 'Gold'
+                        : 'Silver';
+
+                      return (
                       <div
                         key={tpl.id}
-                        onClick={() => setSelectedTemplate(tpl)}
-                        className="group bg-white rounded-[0.75vw] border border-slate-200/90 hover:border-[#F05338] overflow-hidden cursor-pointer transition-all duration-200 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-md hover:-translate-y-[0.15vw] flex flex-col"
+                        onClick={() => {
+                          if (isTemplateLocked) {
+                            window.dispatchEvent(
+                              new CustomEvent('entitlement-upgrade-prompt', {
+                                detail: {
+                                  featureLabel: 'Flipbook Templates',
+                                  requiredPlan,
+                                  message: isTierLocked
+                                    ? `This template requires the ${requiredPlan} plan (current plan: ${featureAccess.planName}).`
+                                    : `Your ${featureAccess.planName} plan includes ${featureAccess.maxAvailableTemplates} templates. Upgrade to ${requiredPlan} to unlock more templates.`,
+                                },
+                              })
+                            );
+                            return;
+                          }
+                          setSelectedTemplate(tpl);
+                        }}
+                        className="group bg-white rounded-[0.75vw] border border-slate-200/90 hover:border-[#F05338] overflow-hidden cursor-pointer transition-all duration-200 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-md hover:-translate-y-[0.15vw] flex flex-col relative"
                       >
+                        {isTemplateLocked && (
+                          <span
+                            className="absolute top-[0.5vw] right-[0.5vw] z-20 w-[1.6vw] h-[1.6vw] rounded-full bg-white/95 shadow-sm flex items-center justify-center"
+                            title={`Requires ${requiredPlan} plan`}
+                          >
+                            <Icon icon="solar:crown-bold" className="w-[0.9vw] h-[0.9vw] text-[#F59E0B]" />
+                          </span>
+                        )}
                         {/* Thumbnail Cover */}
                         <div className="relative w-full aspect-[4/3] bg-slate-50/70 flex items-center justify-center overflow-hidden border-b border-slate-100 p-[0.5vw]">
                           <img
@@ -725,7 +771,8 @@ const TemplateModal = ({
                           </div>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   {/* Empty state */}

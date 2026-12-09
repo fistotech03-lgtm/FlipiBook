@@ -1,5 +1,5 @@
 import sanitizeHtmlForPreview from './sanitizeHtml';
-import { rewriteHtmlUploads } from '../../../../utils/assets/assetUtils';
+import { rewriteHtmlUploads, resolveUploadsPath } from '../../../../utils/assets/assetUtils';
 import { getCachedRaster } from '../../../../utils/customizedEditor/pageRasterCache';
 import getSlideshowScript from './slideshowScript';
 import getAnimationScript from './animationScript';
@@ -591,9 +591,13 @@ export const getIframeContent = (html, pageNumber, watermarkSettings = null, pag
             const rotate = watermarkSettings.rotate ?? 0;
             const imgHeight = isFullPage ? '100%' : 'auto';
 
+            const resolvedWmSrc = watermarkSettings.src.startsWith('data:') || watermarkSettings.src.startsWith('blob:')
+                ? watermarkSettings.src
+                : resolveUploadsPath(watermarkSettings.src);
+
             return `
                         <div id="flipbook-watermark-container" style="position: absolute; z-index: 9999; pointer-events: none; opacity: ${opacity}; overflow: ${isFullPage ? 'hidden' : 'visible'}; ${positionStyle}">
-                            <img id="flipbook-watermark-img" src="${watermarkSettings.src}" style="width: 100%; height: ${imgHeight}; object-fit: ${objectFit}; filter: ${filterStr}; transform: scale(${scale}) rotate(${rotate}deg); transform-origin: ${transformOrigin};" />
+                            <img id="flipbook-watermark-img" src="${resolvedWmSrc}" style="width: 100%; height: ${imgHeight}; object-fit: ${objectFit}; filter: ${filterStr}; transform: scale(${scale}) rotate(${rotate}deg); transform-origin: ${transformOrigin};" />
                         </div>
                     `;
         })()}

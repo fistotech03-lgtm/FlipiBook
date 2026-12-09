@@ -178,18 +178,46 @@ const syncDefaultPlans = async (force = false) => {
  * GET /api/payment/plans
  * Reads plans & comparison matrix directly from MongoDB.
  */
+const syncComparisonSectionsSchema = async () => {
+  const {
+    CURRENT_PLAN_SCHEMA_VERSION,
+    COMPARISON_SECTIONS_SCHEMA
+  } = require('../config/defaultPlans');
+  if (!mongoose.connection?.db) return null;
+  const strippedSections = COMPARISON_SECTIONS_SCHEMA.map((section) => ({
+    title: section.title,
+    rows: (section.rows || []).map((r) => ({ key: r.key, label: r.label }))
+  }));
+  await mongoose.connection.db.collection(PLAN_CONFIG_COLLECTION).updateOne(
+    { key: COMPARISON_CONFIG_KEY },
+    {
+      $set: {
+        key: COMPARISON_CONFIG_KEY,
+        schemaVersion: CURRENT_PLAN_SCHEMA_VERSION,
+        sections: strippedSections,
+        updatedAt: new Date()
+      }
+    },
+    { upsert: true }
+  );
+  return mongoose.connection.db.collection(PLAN_CONFIG_COLLECTION).findOne({ key: COMPARISON_CONFIG_KEY });
+};
+
 exports.getPlans = async (req, res) => {
   try {
+    const { CURRENT_PLAN_SCHEMA_VERSION } = require('../config/defaultPlans');
     let plans = await Plan.find({ isActive: true }).sort({ sortOrder: 1, tier: 1 }).lean();
     let configDoc = mongoose.connection?.db
       ? await mongoose.connection.db.collection(PLAN_CONFIG_COLLECTION).findOne({ key: COMPARISON_CONFIG_KEY })
       : null;
 
-    if (plans.length === 0 || !configDoc?.sections?.length) {
+    if (plans.length === 0) {
       plans = await syncDefaultPlans(true);
       configDoc = mongoose.connection?.db
         ? await mongoose.connection.db.collection(PLAN_CONFIG_COLLECTION).findOne({ key: COMPARISON_CONFIG_KEY })
         : null;
+    } else if (!configDoc?.sections?.length || (configDoc.schemaVersion || 1) < CURRENT_PLAN_SCHEMA_VERSION) {
+      configDoc = (await syncComparisonSectionsSchema()) || configDoc;
     }
 
     const comparisonSections = buildComparisonFromDb(configDoc?.sections || [], plans);
@@ -299,17 +327,20 @@ const formatBytesLabel = (bytes, isUnlimited = false) => {
  */
 exports.getAdminPlans = async (req, res) => {
   try {
+    const { CURRENT_PLAN_SCHEMA_VERSION } = require('../config/defaultPlans');
     let plans = await Plan.find({}).sort({ sortOrder: 1, tier: 1 }).lean();
     let configDoc = mongoose.connection?.db
       ? await mongoose.connection.db.collection(PLAN_CONFIG_COLLECTION).findOne({ key: COMPARISON_CONFIG_KEY })
       : null;
 
-    if (plans.length === 0 || !configDoc?.sections?.length) {
+    if (plans.length === 0) {
       await syncDefaultPlans(true);
       plans = await Plan.find({}).sort({ sortOrder: 1, tier: 1 }).lean();
       configDoc = mongoose.connection?.db
         ? await mongoose.connection.db.collection(PLAN_CONFIG_COLLECTION).findOne({ key: COMPARISON_CONFIG_KEY })
         : null;
+    } else if (!configDoc?.sections?.length || (configDoc.schemaVersion || 1) < CURRENT_PLAN_SCHEMA_VERSION) {
+      configDoc = (await syncComparisonSectionsSchema()) || configDoc;
     }
 
     const rawSections = configDoc?.sections?.length ? configDoc.sections : COMPARISON_SECTIONS_SCHEMA;

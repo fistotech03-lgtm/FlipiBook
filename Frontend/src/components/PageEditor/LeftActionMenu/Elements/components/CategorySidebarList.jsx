@@ -11,6 +11,7 @@ export function CategorySidebarList({
   categories = [],
   selectedCategory,
   onSelectCategory,
+  lockedCategoryMap = {},
 }) {
   const [isHovered, setIsHovered] = useState(false);
 
@@ -51,13 +52,19 @@ export function CategorySidebarList({
               )}
 
               {/* Icon (centered in the icon slot) */}
-              <div className="w-[1.8vw] min-w-[26px] flex items-center justify-center flex-shrink-0">
+              <div className="w-[1.8vw] min-w-[26px] flex items-center justify-center flex-shrink-0 relative">
                 <Icon
                   icon={cat.icon}
                   className={`w-[1.1vw] h-[1.1vw] flex-shrink-0 transition-transform duration-200 group-hover/item:scale-110 ${
                     isActive ? 'text-[#ea543a]' : 'text-gray-500 group-hover/item:text-gray-800'
                   }`}
                 />
+                {lockedCategoryMap[cat.id] && (
+                  <Icon
+                    icon="solar:crown-bold"
+                    className="absolute -top-[0.1vw] right-[0.05vw] w-[0.65vw] h-[0.65vw] text-[#F59E0B]"
+                  />
+                )}
               </div>
 
               {/* Category Text (fades and slides in on hover) */}

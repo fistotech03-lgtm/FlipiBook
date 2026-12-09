@@ -1,6 +1,8 @@
 import React from 'react';
 import { Icon } from '@iconify/react';
 import { shelfOptions } from '../constants';
+import { useEntitlements } from '../../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 
 const ChangeShelfModal = ({
   isOpen,
@@ -9,6 +11,8 @@ const ChangeShelfModal = ({
   setDraftShelfStyle,
   onApply
 }) => {
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
   if (!isOpen) return null;
 
   return (
@@ -30,16 +34,39 @@ const ChangeShelfModal = ({
 
         {/* Modal Body */}
         <div className="p-[1.2vw] flex flex-col md:flex-row justify-center items-center gap-[1vw] bg-gray-50/50">
-          {shelfOptions.map((option) => (
+          {shelfOptions.map((option, idx) => {
+            const isLocked =
+              featureAccess.isLoaded &&
+              featureAccess.maxShelfTemplates !== -1 &&
+              idx >= featureAccess.maxShelfTemplates;
+            const reqPlan = idx >= 4 ? 'Diamond' : idx >= 2 ? 'Gold' : 'Silver';
+            return (
             <div
               key={option.id}
-              onClick={() => setDraftShelfStyle(option.id)}
+              onClick={() => {
+                if (isLocked) {
+                  window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
+                    detail: {
+                      featureLabel: 'Shelf Templates',
+                      requiredPlan: reqPlan,
+                      message: `Your ${featureAccess.planName} plan includes ${featureAccess.maxShelfTemplates} shelf template${featureAccess.maxShelfTemplates === 1 ? '' : 's'}. Upgrade to ${reqPlan} to unlock more shelf templates.`,
+                    },
+                  }));
+                  return;
+                }
+                setDraftShelfStyle(option.id);
+              }}
               className={`w-full md:w-[12vw] cursor-pointer rounded-[0.5vw] border-2 overflow-hidden transition-all duration-200 group relative bg-white shadow-2xs ${
                 draftShelfStyle === option.id
                   ? 'border-[#FF5733] ring-2 ring-orange-200/80 shadow-md'
                   : 'border-transparent hover:border-gray-200 hover:shadow-md'
               }`}
             >
+              {isLocked && (
+                <div className="absolute top-[0.4vw] right-[0.4vw] z-10 w-[1.4vw] h-[1.4vw] rounded-full bg-white/95 shadow-xs flex items-center justify-center">
+                  <Icon icon="solar:crown-bold" className="w-[0.9vw] h-[0.9vw] text-[#F59E0B]" />
+                </div>
+              )}
               <div className="bg-[#f0ece6] aspect-[4/3] flex items-center justify-center p-[0.8vw] relative">
                 <img src={option.img} alt={option.name} className="w-full h-auto object-contain drop-shadow-sm transition-transform duration-300 group-hover:scale-105" />
                 {draftShelfStyle === option.id && (
@@ -57,7 +84,8 @@ const ChangeShelfModal = ({
                 </div>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* Modal Footer */}

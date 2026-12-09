@@ -1,10 +1,15 @@
 import React, { useState, useRef, useEffect } from 'react';
+import ReactDOM from 'react-dom';
 import { Icon } from '@iconify/react';
 import axios from 'axios';
 import PremiumDropdown from './PremiumDropdown';
 import ReplaceMediaModal from '../../PageEditor/modals/ReplaceMediaModal';
 import { useAuth } from '../../../context/AuthContext';
 import { SHEET_STYLE_DEFAULTS } from '../FlipBookEngine/utils/flipBookHelpers';
+import { ElementSlider } from '../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls';
+import ColorPicker from '../../Color/ColorPicker';
+import HexColorInput from '../../Color/HexColorInput';
+import { ScrubPercentInput } from '../../PageEditor/properties/controls/propertiesShared';
 
 const SectionHeader = ({ label }) => (
   <div className="flex items-center gap-[1vw] mb-[0.5vw]">
@@ -13,7 +18,7 @@ const SectionHeader = ({ label }) => (
   </div>
 );
 
-const CustomSlider = ({ value, onChange, min = 0, max = 100, color = "#4D47FF" }) => {
+const CustomSlider = ({ value, onChange, min = 0, max = 100 }) => {
   const [localValue, setLocalValue] = useState(value);
   const lastCallRef = useRef(0);
   const timeoutRef = useRef(null);
@@ -22,10 +27,8 @@ const CustomSlider = ({ value, onChange, min = 0, max = 100, color = "#4D47FF" }
     setLocalValue(value);
   }, [value]);
 
-  const percentage = ((localValue - min) / (max - min)) * 100;
-
-  const handleChange = (e) => {
-    const val = parseInt(e.target.value);
+  const handleChange = (rawVal) => {
+    const val = parseInt(rawVal) || 0;
     setLocalValue(val);
 
     const now = Date.now();
@@ -43,18 +46,13 @@ const CustomSlider = ({ value, onChange, min = 0, max = 100, color = "#4D47FF" }
   };
 
   return (
-    <div className="relative flex-1 flex items-center h-[1vw]">
-      <style>{`
-        .custom-sheet-slider { -webkit-appearance: none; width: 100%; background: transparent; position: relative; }
-        .custom-sheet-slider::-webkit-slider-runnable-track { height: 0.35vw; border-radius: 0.175vw; background: inherit; }
-        .custom-sheet-slider::-webkit-slider-thumb { -webkit-appearance: none; height: 0.9vw; width: 0.9vw; border-radius: 50%; background: #4D47FF; border: 0.1vw solid #4D47FF; margin-top: -0.275vw; cursor: pointer; }
-      `}</style>
-      <input 
-        type="range" 
-        min={min} max={max} value={localValue} 
+    <div className="relative flex-1 flex items-center h-[1.2vw]">
+      <ElementSlider
+        min={min}
+        max={max}
+        value={localValue}
         onChange={handleChange}
-        className="w-full cursor-pointer custom-sheet-slider"
-        style={{ backgroundImage: `linear-gradient(to right, ${color} 0%, ${color} ${percentage}%, #e2e8f0 ${percentage}%, #e2e8f0 100%)` }}
+        className="w-full"
       />
     </div>
   );
@@ -121,6 +119,8 @@ const SheetCard = ({ sheet, onUpdate, onDelete, pages = [], folder, flipbookName
   const { user } = useAuth();
   const [isExpanded, setIsExpanded] = useState(sheet.isExpanded !== false);
   const [showReplaceModal, setShowReplaceModal] = useState(false);
+  const [showTintPicker, setShowTintPicker] = useState(false);
+  const [tintPickerPos, setTintPickerPos] = useState({ x: 0, y: 0 });
   
   const pageOptions = generatePageOptions(pages.length);
 
@@ -344,27 +344,93 @@ const SheetCard = ({ sheet, onUpdate, onDelete, pages = [], folder, flipbookName
                      {row("Texture Size", `${v('textureSize')}%`, <CustomSlider value={Number(v('textureSize'))} onChange={(val) => onUpdate({ ...sheet, textureSize: val })} min={50} max={300} />)}
                    </div>
 
-                   {/* Tint colour */}
-                   <div className="flex items-center justify-between">
-                     <span className="text-[0.65vw] text-gray-700">Tint Color :</span>
-                     <div className="flex items-center gap-[0.5vw]">
-                       <input
-                         type="color"
-                         value={v('tint')}
-                         onChange={(e) => onUpdate({ ...sheet, tint: e.target.value })}
-                         className="w-[1.6vw] h-[1.6vw] rounded-[0.3vw] border border-gray-200 cursor-pointer p-0 bg-transparent"
-                       />
-                       <span className="text-[0.6vw] text-gray-500 font-mono uppercase">{v('tint')}</span>
-                       <button
-                         type="button"
-                         title="Reset texture settings"
-                         onClick={() => onUpdate({ ...sheet, blur: undefined, haze: undefined, tint: undefined, textureIntensity: undefined, textureSize: undefined })}
-                         className="ml-[0.3vw] text-gray-400 hover:text-[#4D47FF] transition-colors"
-                       >
-                         <Icon icon="mdi:restore" className="w-[0.9vw] h-[0.9vw]" />
-                       </button>
-                     </div>
-                   </div>
+                   {/* Tint colour (Page Editor Fill Color style) */}
+                   {(() => {
+                     const tintStr = v('tint') || '#F3F4F6';
+                     const hexValue = (tintStr.length === 9 ? tintStr.slice(0, 7) : tintStr).toUpperCase();
+                     const opacityPct = tintStr.length === 9
+                       ? Math.round((parseInt(tintStr.slice(7, 9), 16) / 255) * 100)
+                       : 100;
+                     const updateTintColor = (nextHex, nextOpacityPct) => {
+                       const cleanHex = (nextHex || '#F3F4F6').slice(0, 7).toUpperCase();
+                       const alphaHex = nextOpacityPct < 100
+                         ? Math.round((nextOpacityPct / 100) * 255).toString(16).padStart(2, '0').toUpperCase()
+                         : '';
+                       onUpdate({ ...sheet, tint: cleanHex + alphaHex });
+                     };
+
+                     return (
+                       <div className="flex flex-col gap-[0.35vw]">
+                         <div className="flex items-center justify-between">
+                           <span className="text-[0.72vw] font-medium text-gray-800">Tint Color</span>
+                           <button
+                             type="button"
+                             title="Reset texture settings"
+                             onClick={() => onUpdate({ ...sheet, blur: undefined, haze: undefined, tint: undefined, textureIntensity: undefined, textureSize: undefined })}
+                             className="text-gray-400 hover:text-[#E05638] transition-colors cursor-pointer"
+                           >
+                             <Icon icon="mdi:restore" className="w-[0.95vw] h-[0.95vw]" />
+                           </button>
+                         </div>
+                         <div className="flex items-center gap-[0.6vw]">
+                           <button
+                             type="button"
+                             onClick={(e) => {
+                               const rect = e.currentTarget.getBoundingClientRect();
+                               setTintPickerPos({ x: rect.left, y: rect.top });
+                               setShowTintPicker((prev) => !prev);
+                             }}
+                             className="w-[3.6vw] h-[2vw] rounded-[0.4vw] border border-gray-300 shadow-2xs cursor-pointer flex-shrink-0 relative overflow-hidden transition-transform hover:scale-105"
+                             style={{ backgroundColor: tintStr }}
+                             title="Tint Color"
+                           />
+                           <div className="flex-1 h-[2vw] rounded-[0.4vw] border border-gray-300 bg-white flex items-center justify-between px-[0.7vw] hover:border-gray-400 transition-colors">
+                             <HexColorInput
+                               type="text"
+                               value={hexValue}
+                               onChange={(val) => {
+                                 let nextHex = typeof val === 'string' ? val : (val?.target?.value || '');
+                                 if (nextHex && !nextHex.startsWith('#')) nextHex = '#' + nextHex;
+                                 updateTintColor(nextHex || '#F3F4F6', opacityPct);
+                               }}
+                               className="text-[0.8vw] font-medium text-gray-800 outline-none bg-transparent w-[5.5vw] uppercase"
+                               maxLength={7}
+                             />
+                             <ScrubPercentInput
+                               value={opacityPct}
+                               onChange={(clamped) => updateTintColor(hexValue, clamped)}
+                             />
+                           </div>
+                         </div>
+                         {showTintPicker && ReactDOM.createPortal(
+                           <div
+                             className="fixed z-[5000]"
+                             style={{
+                               left: `${Math.min(Math.max(12, tintPickerPos.x - 240), typeof window !== 'undefined' ? window.innerWidth - 280 : tintPickerPos.x)}px`,
+                               top: `${Math.min(Math.max(12, tintPickerPos.y - 120), typeof window !== 'undefined' ? window.innerHeight - 360 : tintPickerPos.y)}px`,
+                             }}
+                           >
+                             <ColorPicker
+                               color={hexValue}
+                               opacity={opacityPct}
+                               onChange={(color) => {
+                                 const clean = (color || '#F3F4F6').slice(0, 7).toUpperCase();
+                                 updateTintColor(clean, opacityPct);
+                               }}
+                               onOpacityChange={(newOpacity) => {
+                                 updateTintColor(hexValue, newOpacity);
+                               }}
+                               onClose={() => setShowTintPicker(false)}
+                               disableGradient={true}
+                               hidePalette={true}
+                               title="Tint Color"
+                             />
+                           </div>,
+                           document.body
+                         )}
+                       </div>
+                     );
+                   })()}
                  </div>
                );
              })()}

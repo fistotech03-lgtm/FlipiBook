@@ -115,6 +115,12 @@ const templateSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
       index: true
+    },
+    planTier: {
+      type: String,
+      enum: ['Free', 'Silver', 'Gold', 'Diamond'],
+      default: 'Free',
+      index: true
     }
   },
   {

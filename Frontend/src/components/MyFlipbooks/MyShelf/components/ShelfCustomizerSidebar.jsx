@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Icon } from '@iconify/react';
 import { wallThemeList, lightThemeList } from '../constants';
 import CustomScrollbar from '../../../CustomScrollbar';
+import { useEntitlements } from '../../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 
 const ShelfCustomizerSidebar = ({
   view,
@@ -33,12 +35,34 @@ const ShelfCustomizerSidebar = ({
 }) => {
   const [showLogoFixDropdown, setShowLogoFixDropdown] = useState(false);
   const [openDropdown, setOpenDropdown] = useState(null);
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
+  const isPresetsLocked = featureAccess.isLoaded && !featureAccess.canCustomizeShelfPresets;
+  const openPresetsUpgrade = (e) => {
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
+    window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
+      detail: {
+        featureLabel: 'Customizable Shelf Presets',
+        requiredPlan: 'Gold',
+        message: `Customizable shelf presets (logo, wall & light themes, decors) are included on Gold and Diamond plans (current plan: ${featureAccess.planName}).`,
+      },
+    }));
+  };
 
   if (view === 'shelf') {
     return (
-      <div className="w-[21vw] min-w-[270px] max-w-[340px] shrink-0 flex flex-col bg-white rounded-2xl border border-gray-200/90 shadow-2xs overflow-hidden h-full max-h-full">
+      <div
+        className="w-[21vw] min-w-[270px] max-w-[340px] shrink-0 flex flex-col bg-white rounded-2xl border border-gray-200/90 shadow-2xs overflow-hidden h-full max-h-full relative"
+        onClickCapture={(e) => {
+          if (isPresetsLocked) {
+            openPresetsUpgrade(e);
+          }
+        }}
+      >
         {/* Header: Customize your shelf with icon */}
-        <div className="flex items-center gap-2.5 px-6 py-4.5 border-b border-gray-100 shrink-0">
+        <div className="flex items-center justify-between gap-2.5 px-6 py-4.5 border-b border-gray-100 shrink-0">
+          <div className="flex items-center gap-2.5">
           <div className="w-5 h-5 flex items-center justify-center text-[#FF5733]">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <rect width="18" height="18" x="3" y="3" rx="2" />
@@ -50,6 +74,10 @@ const ShelfCustomizerSidebar = ({
           <h3 className="text-sm font-bold text-gray-900 tracking-tight">
             Customize your shelf
           </h3>
+          </div>
+          {isPresetsLocked && (
+            <Icon icon="solar:crown-bold" className="w-4 h-4 text-[#F59E0B] shrink-0" />
+          )}
         </div>
 
         <CustomScrollbar

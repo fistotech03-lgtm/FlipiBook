@@ -5,7 +5,7 @@ const TB = 1024 * GB;
 const CHECK = { type: 'check' };
 const DASH = { type: 'dash' };
 
-const CURRENT_PLAN_SCHEMA_VERSION = 11;
+const CURRENT_PLAN_SCHEMA_VERSION = 12;
 
 // Row-wise comparison table: values = [Bronze, Silver, Gold, Diamond]
 const COMPARISON_SECTIONS_SCHEMA = [
@@ -76,8 +76,8 @@ const COMPARISON_SECTIONS_SCHEMA = [
   {
     title: 'Flipibook Template',
     rows: [
-      { key: 'availableTemplates', label: 'Number of Available Templates', values: ['5', '30+', '50+', '100+'] },
-      { key: 'highQualityPdfExport', label: 'High-Quality PDF Export', values: [DASH, '720p', '1080p', '2K–4K'] }
+      { key: 'highQualityPdfExport', label: 'High-Quality Export (JPG, PNG, WEBP, PDF and SVG)', values: [DASH, '720p', '1080p', '2K–4K'] },
+      { key: 'availableTemplates', label: 'Number of Available Templates', values: ['5', '30+', '50+', '100+'] }
     ]
   },
   {

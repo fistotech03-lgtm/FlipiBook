@@ -37,6 +37,7 @@ const ShelvesOverview = ({
   setShowAddShelfModal,
   onDeleteShelf,
   onShareShelf,
+  isShareLocked = false,
   onOpenShelf,
   isLoading = false,
 }) => {
@@ -141,7 +142,10 @@ const ShelvesOverview = ({
                       className="w-full px-[0.7vw] py-[0.45vw] text-[0.75vw] font-medium text-gray-700 hover:bg-orange-50 hover:text-[#FF5733] flex items-center gap-[0.4vw] transition-colors cursor-pointer group/share"
                     >
                       <Icon icon="lucide:share-2" className="w-[0.9vw] h-[0.9vw] text-gray-500 group-hover/share:text-[#FF5733] transition-colors" />
-                      <span>Share Shelf</span>
+                      <span className="flex-1 text-left">Share Shelf</span>
+                      {isShareLocked && (
+                        <Icon icon="solar:crown-bold" className="w-[0.8vw] h-[0.8vw] text-[#F59E0B] shrink-0" />
+                      )}
                     </button>
                     <div className="h-[1px] bg-gray-100 my-[0.15vw]" />
                     <button

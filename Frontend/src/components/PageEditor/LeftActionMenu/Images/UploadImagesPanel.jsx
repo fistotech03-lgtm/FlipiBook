@@ -2,6 +2,8 @@ import React, { useRef, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../../utils/imageOptimizer';
 import { isSvgFile } from '../../utils/svgVectorImport';
+import { useEntitlements } from '../../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 
 const fileToDataUrl = (file) =>
   new Promise((resolve, reject) => {
@@ -16,10 +18,26 @@ const UploadImagesPanel = ({ pageIndex, onEditWithAi }) => {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const [recentUploads, setRecentUploads] = useState([]);
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
 
   const handleFiles = async (fileList) => {
     const file = fileList?.[0];
     if (!file) return;
+
+    const isGif = file.type === 'image/gif' || /\.gif$/i.test(file.name || '');
+    if (isGif && featureAccess.isLoaded && !featureAccess.canUseIconsAndGifs) {
+      window.dispatchEvent(
+        new CustomEvent('entitlement-upgrade-prompt', {
+          detail: {
+            featureLabel: 'Multimedia Assets (GIFs)',
+            requiredPlan: 'Silver',
+            message: `GIF uploads are included on the Silver plan and above (current plan: ${featureAccess.planName}).`,
+          },
+        })
+      );
+      return;
+    }
 
     setError('');
     if (file.size > 50 * 1024 * 1024) {

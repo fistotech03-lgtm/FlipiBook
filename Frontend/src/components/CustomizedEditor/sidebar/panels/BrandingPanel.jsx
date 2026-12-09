@@ -15,6 +15,9 @@ import { useAuth } from "../../../../context/AuthContext";
 import { fontFamilies } from "../../utils/fontConstants";
 import { getLogoAnimationStyle } from "../../components/PreloaderOverlay";
 import HexColorInput from '../../../Color/HexColorInput';
+import ColorPicker from '../../../Color/ColorPicker';
+import { ScrubPercentInput } from '../../../PageEditor/properties/controls/propertiesShared';
+import { ElementSlider } from '../../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls';
 
 const Branding = ({
   logoSettings,
@@ -805,21 +808,17 @@ const Branding = ({
                   Opacity :
                 </span>
                 <div className="flex-1 flex items-center h-[1.5vw]">
-                  <input
-                    type="range"
+                  <ElementSlider
                     min={0}
                     max={100}
                     value={logoSettings?.opacity ?? 100}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       onUpdateLogo({
                         ...logoSettings,
-                        opacity: parseInt(e.target.value),
+                        opacity: parseInt(val) || 0,
                       })
                     }
-                    className="w-full cursor-pointer custom-range-slider"
-                    style={{
-                      backgroundImage: `linear-gradient(to right, #4D47FF 0%, #4D47FF ${logoSettings?.opacity ?? 100}%, #E2E8F0 ${logoSettings?.opacity ?? 100}%, #E2E8F0 100%)`,
-                    }}
+                    className="w-full"
                   />
                 </div>
                 <div className="px-[0.6vw] py-[0.3vw] bg-white border border-gray-200 rounded-[0.4vw] text-[0.75vw] font-semibold text-gray-700 min-w-[3vw] text-center shadow-sm">
@@ -996,14 +995,6 @@ const Branding = ({
 
               {/* Opacity Slider */}
               <div className="flex flex-col gap-[0.4vw] pt-[0.2vw]">
-                <style>{`
-                  .custom-range-slider-orange { -webkit-appearance: none; width: 100%; background: transparent; position: relative; }
-                  .custom-range-slider-orange::before { content: ""; position: absolute; top: -0.75vw; bottom: -0.75vw; left: 0; right: 0; cursor: pointer; z-index: 1; }
-                  .custom-range-slider-orange::-webkit-slider-runnable-track { height: 0.15vw; border-radius: 0.1vw; background: inherit; }
-                  .custom-range-slider-orange::-webkit-slider-thumb { -webkit-appearance: none; height: 1vw; width: 1vw; border-radius: 50%; background: #FF5722; cursor: pointer; position: relative; z-index: 2; margin-top: -0.42vw; box-shadow: 0 0.1vw 0.3vw rgba(255,87,34,0.3); }
-                  .custom-range-slider-orange::-moz-range-track { height: 0.15vw; border-radius: 0.1vw; background: inherit; }
-                  .custom-range-slider-orange::-moz-range-thumb { height: 1vw; width: 1vw; border-radius: 50%; background: #FF5722; cursor: pointer; border: none; }
-                `}</style>
                 <div className="flex items-center gap-[0.5vw]">
                   <span className="text-[0.85vw] text-gray-800">
                     Opacity :
@@ -1012,13 +1003,12 @@ const Branding = ({
                     {platformWatermark?.opacity ?? 100}%
                   </div>
                 </div>
-                <input
-                  type="range"
+                <ElementSlider
                   min={0}
                   max={100}
                   value={platformWatermark?.opacity ?? 100}
-                  onChange={(e) => {
-                    const newOpacity = parseInt(e.target.value, 10);
+                  onChange={(val) => {
+                    const newOpacity = parseInt(val, 10);
                     onUpdateWatermark({
                       ...watermarkSettings,
                       platformWatermark: {
@@ -1027,10 +1017,7 @@ const Branding = ({
                       },
                     });
                   }}
-                  className="w-full cursor-pointer custom-range-slider-orange mt-[0.2vw]"
-                  style={{
-                    backgroundImage: `linear-gradient(to right, #FF5722 0%, #FF5722 ${platformWatermark?.opacity ?? 100}%, #E2E8F0 ${platformWatermark?.opacity ?? 100}%, #E2E8F0 100%)`,
-                  }}
+                  className="w-full mt-[0.2vw]"
                 />
               </div>
             </div>
@@ -1240,21 +1227,17 @@ const Branding = ({
                       {watermarkSettings?.scale ?? 100}%
                     </div>
                   </div>
-                  <input
-                    type="range"
+                  <ElementSlider
                     min={0}
                     max={200}
                     value={watermarkSettings?.scale ?? 100}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       onUpdateWatermark({
                         ...watermarkSettings,
-                        scale: parseInt(e.target.value),
+                        scale: parseInt(val) || 0,
                       })
                     }
-                    className="w-full cursor-pointer custom-range-slider-orange mt-[0.2vw]"
-                    style={{
-                      backgroundImage: `linear-gradient(to right, #FF5722 0%, #FF5722 ${(watermarkSettings?.scale ?? 100) / 2}%, #E2E8F0 ${(watermarkSettings?.scale ?? 100) / 2}%, #E2E8F0 100%)`,
-                    }}
+                    className="w-full mt-[0.2vw]"
                   />
                 </div>
 
@@ -1268,21 +1251,17 @@ const Branding = ({
                       {watermarkSettings?.rotate ?? 0}&deg;
                     </div>
                   </div>
-                  <input
-                    type="range"
+                  <ElementSlider
                     min={0}
                     max={360}
                     value={watermarkSettings?.rotate ?? 0}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       onUpdateWatermark({
                         ...watermarkSettings,
-                        rotate: parseInt(e.target.value),
+                        rotate: parseInt(val) || 0,
                       })
                     }
-                    className="w-full cursor-pointer custom-range-slider-orange mt-[0.2vw]"
-                    style={{
-                      backgroundImage: `linear-gradient(to right, #FF5722 0%, #FF5722 ${(watermarkSettings?.rotate ?? 0) / 3.6}%, #E2E8F0 ${(watermarkSettings?.rotate ?? 0) / 3.6}%, #E2E8F0 100%)`,
-                    }}
+                    className="w-full mt-[0.2vw]"
                   />
                 </div>
 
@@ -1296,21 +1275,17 @@ const Branding = ({
                       {watermarkSettings?.opacity ?? 100}%
                     </div>
                   </div>
-                  <input
-                    type="range"
+                  <ElementSlider
                     min={0}
                     max={100}
                     value={watermarkSettings?.opacity ?? 100}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       onUpdateWatermark({
                         ...watermarkSettings,
-                        opacity: parseInt(e.target.value),
+                        opacity: parseInt(val) || 0,
                       })
                     }
-                    className="w-full cursor-pointer custom-range-slider-orange mt-[0.2vw]"
-                    style={{
-                      backgroundImage: `linear-gradient(to right, #FF5722 0%, #FF5722 ${watermarkSettings?.opacity ?? 100}%, #E2E8F0 ${watermarkSettings?.opacity ?? 100}%, #E2E8F0 100%)`,
-                    }}
+                    className="w-full mt-[0.2vw]"
                   />
                 </div>
               </div>
@@ -1361,8 +1336,8 @@ const Branding = ({
                         }
                         className={`rounded-[0.3vw] flex items-center justify-center border transition-colors cursor-pointer ${
                           isSelected
-                            ? "bg-[#4D47FF] border-[#4D47FF] text-white shadow-xs"
-                            : "bg-white border-gray-200 hover:border-[#4D47FF]/60 hover:bg-indigo-50/40 text-gray-400"
+                            ? "bg-[#EC5137] border-[#EC5137] text-white shadow-xs"
+                            : "bg-white border-gray-200 hover:border-[#EC5137]/60 hover:bg-orange-50/40 text-gray-400"
                         }`}
                       >
                         <span
@@ -2002,7 +1977,7 @@ const Branding = ({
                         }
                         className={`w-[2.2vw] h-[1.2vw] rounded-full p-[0.1vw] transition-colors focus:outline-none cursor-pointer ${
                           tempPreloaderSettings?.showText !== false
-                            ? "bg-[#4A3AFF]"
+                            ? "bg-[#EC5137]"
                             : "bg-gray-200 border border-gray-300"
                         }`}
                       >
@@ -2034,7 +2009,7 @@ const Branding = ({
                               text: e.target.value,
                             })
                           }
-                          className="w-full px-[0.8vw] py-[0.5vw] bg-white border border-gray-200 rounded-[0.4vw] text-[0.8vw] focus:outline-none focus:border-indigo-500 text-gray-700"
+                          className="w-full px-[0.8vw] py-[0.5vw] bg-white border border-gray-200 rounded-[0.4vw] text-[0.8vw] focus:outline-none focus:border-[#EC5137] text-gray-700"
                         />
                         <div className="grid grid-cols-2 gap-[0.5vw] mt-[0.2vw]">
                           <PremiumDropdown
@@ -2078,7 +2053,7 @@ const Branding = ({
                               }
                               className={`flex items-center gap-[0.25vw] px-[0.7vw] py-[0.25vw] rounded-[0.3vw] text-[0.72vw] font-medium transition-all cursor-pointer ${
                                 tempPreloaderSettings?.textPosition === "top"
-                                  ? "bg-white text-indigo-600 shadow-xs"
+                                  ? "bg-white text-[#EC5137] shadow-xs"
                                   : "text-gray-600 hover:text-gray-900"
                               }`}
                             >
@@ -2095,7 +2070,7 @@ const Branding = ({
                               }
                               className={`flex items-center gap-[0.25vw] px-[0.7vw] py-[0.25vw] rounded-[0.3vw] text-[0.72vw] font-medium transition-all cursor-pointer ${
                                 (tempPreloaderSettings?.textPosition || "bottom") === "bottom"
-                                  ? "bg-white text-indigo-600 shadow-xs"
+                                  ? "bg-white text-[#EC5137] shadow-xs"
                                   : "text-gray-600 hover:text-gray-900"
                               }`}
                             >
@@ -2109,151 +2084,99 @@ const Branding = ({
                   </div>
 
                   {/* Preloader Colors */}
-                  <div className="flex flex-col gap-[0.6vw]">
+                  <div className="flex flex-col gap-[0.7vw]">
                     <span className="text-[0.85vw] font-medium text-gray-800">
                       Preloader Colors
                     </span>
 
-                    {/* Text Color */}
-                    <div className="flex items-center gap-[1vw]">
-                      <span className="text-[0.8vw] font-medium text-gray-800 w-[5vw]">
-                        Text Color :
-                      </span>
-                      <div
-                        className="w-[1.8vw] h-[1.8vw] rounded-[0.4vw] border border-gray-200 cursor-pointer shadow-sm hover:border-indigo-400"
-                        style={{
-                          backgroundColor:
-                            tempPreloaderSettings?.textColor || "#1E293B",
-                        }}
-                        onClick={(e) => {
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          setPickerPos({
-                            x: Math.min(
-                              window.innerWidth - 260,
-                              rect.left + 260,
-                            ),
-                            y: rect.top,
-                          });
-                          setShowPreloaderTextColorPicker(true);
-                        }}
-                      />
-                      <div className="flex-1 flex items-center justify-between border border-gray-300 rounded-[0.4vw] px-[0.6vw] py-[0.4vw] bg-white">
-                        <HexColorInput
-                          type="text"
-                          value={(
-                            tempPreloaderSettings?.textColor || "#1E293B"
-                          ).toUpperCase()}
-                          onChange={(e) => {
-                            let val = e.target.value;
-                            if (!val.startsWith("#")) val = "#" + val;
-                            setTempPreloaderSettings((prev) => ({
-                              ...prev,
-                              textColor: val,
-                            }));
-                          }}
-                          className="text-[0.8vw] text-gray-600 font-mono bg-transparent w-full outline-none"
-                        />
-                        <span className="text-[0.8vw] text-gray-500 font-mono ml-2">
-                          100%
-                        </span>
-                      </div>
-                    </div>
+                    {[
+                      {
+                        key: "textColor",
+                        label: "Text Color",
+                        value: tempPreloaderSettings?.textColor || "#FFFFFF",
+                        fallback: "#FFFFFF",
+                        openPicker: () => {
+                          setShowPreloaderBgColorPicker(false);
+                          setShowPreloaderSpinnerColorPicker(false);
+                          setShowPreloaderTextColorPicker((prev) => !prev);
+                        },
+                      },
+                      {
+                        key: "bgColor",
+                        label: "Bg Color",
+                        value: (!tempPreloaderSettings?.bgColor || tempPreloaderSettings.bgColor === "#D6E0F4") ? "#22252A" : tempPreloaderSettings.bgColor,
+                        fallback: "#22252A",
+                        openPicker: () => {
+                          setShowPreloaderTextColorPicker(false);
+                          setShowPreloaderSpinnerColorPicker(false);
+                          setShowPreloaderBgColorPicker((prev) => !prev);
+                        },
+                      },
+                      ...((tempPreloaderSettings?.displayOption || (tempPreloaderSettings?.layout === "logo-only" ? "logo-only" : (tempPreloaderSettings?.logo ? "both" : "preloader-only"))) !== "logo-only"
+                        ? [{
+                            key: "spinnerColor",
+                            label: "Accent",
+                            value: (!tempPreloaderSettings?.spinnerColor || tempPreloaderSettings.spinnerColor === "#3B3C8A") ? "#E04752" : tempPreloaderSettings.spinnerColor,
+                            fallback: "#E04752",
+                            openPicker: () => {
+                              setShowPreloaderTextColorPicker(false);
+                              setShowPreloaderBgColorPicker(false);
+                              setShowPreloaderSpinnerColorPicker((prev) => !prev);
+                            },
+                          }]
+                        : []),
+                    ].map((item) => {
+                      const hexVal = (item.value.length === 9 ? item.value.slice(0, 7) : item.value).toUpperCase();
+                      const opacityPct = item.value.length === 9
+                        ? Math.round((parseInt(item.value.slice(7, 9), 16) / 255) * 100)
+                        : 100;
+                      const updateColor = (nextHex, nextOp) => {
+                        const clean = (nextHex || item.fallback).slice(0, 7).toUpperCase();
+                        const alpha = nextOp < 100
+                          ? Math.round((nextOp / 100) * 255).toString(16).padStart(2, "0").toUpperCase()
+                          : "";
+                        setTempPreloaderSettings((prev) => ({
+                          ...prev,
+                          [item.key]: clean + alpha,
+                        }));
+                      };
 
-                    {/* Bg Color */}
-                    <div className="flex items-center gap-[1vw]">
-                      <span className="text-[0.8vw] font-medium text-gray-800 w-[5vw]">
-                        Bg Color :
-                      </span>
-                      <div
-                        className="w-[1.8vw] h-[1.8vw] rounded-[0.4vw] border border-gray-200 cursor-pointer shadow-sm hover:border-indigo-400"
-                        style={{
-                          backgroundColor:
-                            tempPreloaderSettings?.bgColor || "#D6E0F4",
-                        }}
-                        onClick={(e) => {
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          setPickerPos({
-                            x: Math.min(
-                              window.innerWidth - 260,
-                              rect.left + 260,
-                            ),
-                            y: rect.top,
-                          });
-                          setShowPreloaderBgColorPicker(true);
-                        }}
-                      />
-                      <div className="flex-1 flex items-center justify-between border border-gray-300 rounded-[0.4vw] px-[0.6vw] py-[0.4vw] bg-white">
-                        <HexColorInput
-                          type="text"
-                          value={(
-                            tempPreloaderSettings?.bgColor || "#D6E0F4"
-                          ).toUpperCase()}
-                          onChange={(e) => {
-                            let val = e.target.value;
-                            if (!val.startsWith("#")) val = "#" + val;
-                            setTempPreloaderSettings((prev) => ({
-                              ...prev,
-                              bgColor: val,
-                            }));
-                          }}
-                          className="text-[0.8vw] text-gray-600 font-mono bg-transparent w-full outline-none"
-                        />
-                        <span className="text-[0.8vw] text-gray-500 font-mono ml-2">
-                          100%
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Accent Color - only shown for preloader-only and both (hidden for logo-only) */}
-                    {(tempPreloaderSettings?.displayOption || (tempPreloaderSettings?.layout === "logo-only" ? "logo-only" : (tempPreloaderSettings?.logo ? "both" : "preloader-only"))) !== "logo-only" && (
-                      <div className="flex items-center gap-[1vw]">
-                        <span className="text-[0.8vw] font-medium text-gray-800 w-[5vw]">
-                          Accent :
-                        </span>
-                        <div
-                          className="w-[1.8vw] h-[1.8vw] rounded-[0.4vw] border border-gray-200 cursor-pointer shadow-sm hover:border-indigo-400"
-                          style={{
-                            backgroundColor:
-                              (!tempPreloaderSettings?.spinnerColor || tempPreloaderSettings.spinnerColor === "#3B3C8A")
-                                ? "#E04752"
-                                : tempPreloaderSettings.spinnerColor,
-                          }}
-                          onClick={(e) => {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            setPickerPos({
-                              x: Math.min(
-                                window.innerWidth - 260,
-                                rect.left + 260,
-                              ),
-                              y: rect.top,
-                            });
-                            setShowPreloaderSpinnerColorPicker(true);
-                          }}
-                        />
-                        <div className="flex-1 flex items-center justify-between border border-gray-300 rounded-[0.4vw] px-[0.6vw] py-[0.4vw] bg-white">
-                          <HexColorInput
-                            type="text"
-                            value={(
-                              (!tempPreloaderSettings?.spinnerColor || tempPreloaderSettings.spinnerColor === "#3B3C8A")
-                                ? "#E04752"
-                                : tempPreloaderSettings.spinnerColor
-                            ).toUpperCase()}
-                            onChange={(e) => {
-                              let val = e.target.value;
-                              if (!val.startsWith("#")) val = "#" + val;
-                              setTempPreloaderSettings((prev) => ({
-                                ...prev,
-                                spinnerColor: val,
-                              }));
-                            }}
-                            className="text-[0.8vw] text-gray-600 font-mono bg-transparent w-full outline-none"
-                          />
-                          <span className="text-[0.8vw] text-gray-500 font-mono ml-2">
-                            100%
-                          </span>
+                      return (
+                        <div key={item.key} className="flex flex-col gap-[0.3vw]">
+                          <span className="text-[0.76vw] font-medium text-gray-700">{item.label}</span>
+                          <div className="flex items-center gap-[0.6vw]">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                setPickerPos({ x: rect.left, y: rect.top });
+                                item.openPicker();
+                              }}
+                              className="w-[3.6vw] h-[2vw] rounded-[0.4vw] border border-gray-300 shadow-2xs cursor-pointer flex-shrink-0 relative overflow-hidden transition-transform hover:scale-105"
+                              style={{ backgroundColor: item.value }}
+                              title={item.label}
+                            />
+                            <div className="flex-1 h-[2vw] rounded-[0.4vw] border border-gray-300 bg-white flex items-center justify-between px-[0.7vw] hover:border-gray-400 transition-colors">
+                              <HexColorInput
+                                type="text"
+                                value={hexVal}
+                                onChange={(val) => {
+                                  let nextHex = typeof val === "string" ? val : (val?.target?.value || "");
+                                  if (nextHex && !nextHex.startsWith("#")) nextHex = "#" + nextHex;
+                                  updateColor(nextHex || item.fallback, opacityPct);
+                                }}
+                                className="text-[0.8vw] font-medium text-gray-800 outline-none bg-transparent w-[5.5vw] uppercase"
+                                maxLength={7}
+                              />
+                              <ScrubPercentInput
+                                value={opacityPct}
+                                onChange={(clamped) => updateColor(hexVal, clamped)}
+                              />
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      );
+                    })}
                   </div>
 
                   {/* Live Modal Preview Card (Shown below properties) */}
@@ -2415,7 +2338,7 @@ const Branding = ({
                         });
                         setShowPreloaderModal(false);
                       }}
-                      className="px-[1vw] py-[0.4vw] rounded-[0.4vw] bg-[#4A3AFF] hover:bg-[#3d2ee6] text-white text-[0.78vw] font-semibold cursor-pointer shadow-sm"
+                      className="px-[1vw] py-[0.4vw] rounded-[0.4vw] bg-[#EC5137] hover:bg-[#d9442c] text-white text-[0.78vw] font-semibold cursor-pointer shadow-sm"
                     >
                       Save Changes
                     </button>
@@ -2597,52 +2520,65 @@ const Branding = ({
           />
         )}
 
-        {showPreloaderBgColorPicker && (
-          <CustomColorPicker
-            color={
-              tempPreloaderSettings?.bgColor || "#22252A"
-            }
-            onChange={(color) => {
-              setTempPreloaderSettings((prev) => ({
-                ...prev,
-                bgColor: color,
-              }));
+        {(showPreloaderBgColorPicker || showPreloaderTextColorPicker || showPreloaderSpinnerColorPicker) && createPortal(
+          <div
+            className="fixed z-[10000]"
+            style={{
+              left: `${Math.min(Math.max(12, pickerPos.x - 320), typeof window !== 'undefined' ? window.innerWidth - 310 : pickerPos.x)}px`,
+              top: `${Math.min(Math.max(12, pickerPos.y - 120), typeof window !== 'undefined' ? window.innerHeight - 360 : pickerPos.y)}px`,
             }}
-            onClose={() => setShowPreloaderBgColorPicker(false)}
-            position={pickerPos}
-          />
-        )}
+          >
+            {(() => {
+              const activeKey = showPreloaderBgColorPicker
+                ? "bgColor"
+                : showPreloaderTextColorPicker
+                ? "textColor"
+                : "spinnerColor";
+              const title = showPreloaderBgColorPicker
+                ? "Bg Color"
+                : showPreloaderTextColorPicker
+                ? "Text Color"
+                : "Accent Color";
+              const fallback = showPreloaderBgColorPicker
+                ? "#22252A"
+                : showPreloaderTextColorPicker
+                ? "#FFFFFF"
+                : "#E04752";
+              const rawVal = tempPreloaderSettings?.[activeKey] || fallback;
+              const hexOnly = (rawVal.length === 9 ? rawVal.slice(0, 7) : rawVal).toUpperCase();
+              const currentOpacity = rawVal.length === 9
+                ? Math.round((parseInt(rawVal.slice(7, 9), 16) / 255) * 100)
+                : 100;
+              const updateVal = (nextHex, nextOp) => {
+                const clean = (nextHex || fallback).slice(0, 7).toUpperCase();
+                const alpha = nextOp < 100
+                  ? Math.round((nextOp / 100) * 255).toString(16).padStart(2, "0").toUpperCase()
+                  : "";
+                setTempPreloaderSettings((prev) => ({
+                  ...prev,
+                  [activeKey]: clean + alpha,
+                }));
+              };
 
-        {showPreloaderTextColorPicker && (
-          <CustomColorPicker
-            color={
-              tempPreloaderSettings?.textColor || "#ffffff"
-            }
-            onChange={(color) => {
-              setTempPreloaderSettings((prev) => ({
-                ...prev,
-                textColor: color,
-              }));
-            }}
-            onClose={() => setShowPreloaderTextColorPicker(false)}
-            position={pickerPos}
-          />
-        )}
-
-        {showPreloaderSpinnerColorPicker && (
-          <CustomColorPicker
-            color={
-              tempPreloaderSettings?.spinnerColor || "#E04752"
-            }
-            onChange={(color) => {
-              setTempPreloaderSettings((prev) => ({
-                ...prev,
-                spinnerColor: color,
-              }));
-            }}
-            onClose={() => setShowPreloaderSpinnerColorPicker(false)}
-            position={pickerPos}
-          />
+              return (
+                <ColorPicker
+                  color={hexOnly}
+                  opacity={currentOpacity}
+                  onChange={(color) => updateVal(color, currentOpacity)}
+                  onOpacityChange={(op) => updateVal(hexOnly, op)}
+                  onClose={() => {
+                    setShowPreloaderBgColorPicker(false);
+                    setShowPreloaderTextColorPicker(false);
+                    setShowPreloaderSpinnerColorPicker(false);
+                  }}
+                  disableGradient={true}
+                  hidePalette={true}
+                  title={title}
+                />
+              );
+            })()}
+          </div>,
+          document.body
         )}
 
         {replaceTarget && (

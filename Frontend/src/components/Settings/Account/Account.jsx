@@ -25,11 +25,20 @@ const Account = () => {
     initUser?.emailId ||
     initUser?.email ||
     '';
+  const resolveFullName = (obj) => {
+    if (!obj) return '';
+    if (obj.fullName && String(obj.fullName).trim()) return String(obj.fullName).trim();
+    const combined = [obj.firstName, obj.lastName].filter(Boolean).join(' ').trim();
+    if (combined) return combined;
+    if (obj.name && String(obj.name).trim()) return String(obj.name).trim();
+    return '';
+  };
   const userName =
+    resolveFullName(contextUser) ||
+    resolveFullName(authUser) ||
+    resolveFullName(initUser) ||
     contextUser?.displayName ||
-    contextUser?.name ||
     authUser?.displayName ||
-    authUser?.name ||
     (userEmail ? userEmail.split('@')[0] : 'User');
   const avatarSrc =
     contextUser?.picture && contextUser.picture !== 'color_only'
@@ -73,8 +82,8 @@ const Account = () => {
             const updated = {
               ...contextUser,
               ...p,
-              name: p.name || p.displayName || contextUser.name || userEmail.split('@')[0],
-              displayName: p.displayName || p.name || contextUser.displayName || '',
+              name: resolveFullName(p) || resolveFullName(contextUser) || p.displayName || userEmail.split('@')[0],
+              displayName: p.displayName || contextUser.displayName || p.name || '',
               picture: p.picture || contextUser.picture || null,
               avatarBgColor: p.avatarBgColor || contextUser.avatarBgColor || '#E8D4C8',
               hasPassword: res.data.hasPassword !== undefined ? Boolean(res.data.hasPassword) : Boolean(p.hasPassword),

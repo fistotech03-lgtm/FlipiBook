@@ -18,6 +18,7 @@ import { Icon as FileReplaceIcon, Icon } from '@iconify/react';
 import pageCacheManager from '../utils/PageCacheManager';
 import { parseLayersFromSVG } from '../utils/editorUtils';
 import { useAuth } from '../../../context/AuthContext';
+import { isDesignerEditorRoute } from '../../../utils/designerBridge';
 import { useConfirm } from '../../../context/ConfirmationContext';
 import CustomScrollbar from '../../CustomScrollbar';
 import { MaskIcon, FlattenIcon } from '../mainEditor/components/editorIcons';
@@ -1155,8 +1156,9 @@ const Layer = ({
     prevSelectedLayerIdRef.current = selectedLayerId;
   }, [selectedLayerId, isPdfProject, pages, activeTab]);
 
-  // Fetch all books for uniqueness validation
+  // Fetch all books for uniqueness validation (skip in Designer mode)
   useEffect(() => {
+    if (isDesignerEditorRoute()) return;
     const fetchBooks = async () => {
       const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
       try {

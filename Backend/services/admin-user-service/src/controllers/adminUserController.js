@@ -125,32 +125,62 @@ const getAdminUsers = async (req, res) => {
   }
 };
 
+// Helper to check if a designation string represents a Designer role
+const isDesignerRoleName = (val) => {
+  const clean = String(val || '').trim().toLowerCase();
+  return clean === 'design' || clean.includes('designer');
+};
+
+// Helper to resolve designation text (handles ObjectId/roleId references)
+const resolveDesignationName = async (designation, roleId) => {
+  const raw = String(designation || roleId || '').trim();
+  if (!raw) return '';
+  if (isDesignerRoleName(raw)) return raw;
+  try {
+    const query = mongoose.Types.ObjectId.isValid(raw)
+      ? { $or: [{ _id: raw }, { roleId: raw }, { Role: raw }] }
+      : { $or: [{ roleId: raw }, { Role: raw }] };
+    const matched = await AdminRole.findOne(query).lean();
+    if (matched) return String(matched.Role || matched.roleName || raw).trim();
+  } catch (_) {}
+  return raw;
+};
+
+// Helper to generate next sequential staff userId (DESIGN001 for Designer, FLIP_AD0001 otherwise)
+const generateNextStaffUserId = async (designation, roleId = '') => {
+  const resolvedName = await resolveDesignationName(designation, roleId);
+  const isDesigner = isDesignerRoleName(resolvedName);
+  const prefix = isDesigner ? 'DESIGN' : 'FLIP_AD';
+  const padLen = isDesigner ? 3 : 4;
+  const regex = isDesigner ? /^DESIGN(\d+)$/i : /^FLIP_AD(\d+)$/i;
+
+  const allStaff = await AdminUser.find({
+    $or: [{ userId: regex }, { userid: regex }]
+  }).select('userId userid').lean();
+
+  let maxNum = 0;
+  allStaff.forEach((doc) => {
+    const idVal = String(doc.userId || doc.userid || '').trim();
+    const match = idVal.match(regex);
+    if (match) {
+      const n = parseInt(match[1], 10);
+      if (n > maxNum) maxNum = n;
+    }
+  });
+
+  return `${prefix}${String(maxNum + 1).padStart(padLen, '0')}`;
+};
+
 // POST /api/admin/management-users
 const createAdminUser = async (req, res) => {
   try {
-    const { name, email, designation, password, status, Access, permissions } = req.body;
+    const { name, email, designation, roleId, password, status, Access, permissions } = req.body;
     if (!name || !name.trim()) {
       return res.status(400).json({ success: false, message: 'Full name is required' });
     }
 
-    // Auto-generate userId (staff users start from FLIP_AD0001) using highest sequence
-    const allStaff = await AdminUser.find({
-      $or: [{ userId: /^FLIP_AD\d+/i }, { userid: /^FLIP_AD\d+/i }]
-    }).select('userId userid').lean();
-
-    let maxNum = 0;
-    allStaff.forEach((doc) => {
-      const idVal = doc.userId || doc.userid;
-      if (idVal) {
-        const match = idVal.match(/\d+$/);
-        if (match) {
-          const n = parseInt(match[0], 10);
-          if (n > maxNum) maxNum = n;
-        }
-      }
-    });
-
-    const generatedUserId = `FLIP_AD${String(maxNum + 1).padStart(4, '0')}`;
+    const resolvedDesignation = await resolveDesignationName(designation, roleId);
+    const generatedUserId = await generateNextStaffUserId(resolvedDesignation, roleId);
     const cleanEmail = (email || req.body.e_mailid || `admin_${Date.now()}@flipibook.com`).trim().toLowerCase();
     const effectivePassword = String(password || '').trim() || 'Admin@123';
     const defaultAccessList = getDefaultAccessList(false);
@@ -162,7 +192,7 @@ const createAdminUser = async (req, res) => {
     const newUser = await AdminUser.create({
       userId: generatedUserId,
       name: name.trim(),
-      designation: (designation || "").trim(),
+      designation: resolvedDesignation || String(designation || '').trim(),
       email: cleanEmail,
       password: effectivePassword,
       createddate: new Date(),

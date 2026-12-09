@@ -2,6 +2,7 @@ import React, { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAdmin } from './context/AdminContext';
 import { DesignerTemplatesProvider } from './context/DesignerTemplatesContext';
+import { getDefaultAdminRoute, isDesignerOnlyUser } from './store/slices/adminAuthSlice';
 import AdminSidebar from './components/AdminSidebar';
 import DesignerSidebar from './components/DesignerSidebar';
 import DashboardPage from './pages/DashboardPage';
@@ -40,6 +41,10 @@ function ProtectedLayout() {
 
   if (!adminUser) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  if (isDesignerOnlyUser(adminUser) && !isDesignerRoute) {
+    return <Navigate to="/designer/my-templates" replace />;
   }
 
   return (
@@ -90,7 +95,9 @@ export default function App() {
         {/* Public Login Route */}
         <Route
           path="/login"
-          element={adminUser ? <Navigate to="/" replace /> : <AdminLoginPage />}
+          element={
+            adminUser ? <Navigate to={getDefaultAdminRoute(adminUser)} replace /> : <AdminLoginPage />
+          }
         />
 
         {/* Full-screen Designer PageEditor (runs on same port 5174) */}

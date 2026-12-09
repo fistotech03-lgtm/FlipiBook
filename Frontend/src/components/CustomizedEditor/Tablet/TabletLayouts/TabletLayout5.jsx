@@ -6,7 +6,7 @@ import TabletProfilePopup from './TabletProfilePopup';
 import ShareModal from '../../../ShareModal';
 import BrandLogo from '../../common/BrandLogo';
 import PageThumbnail from '../../common/PageThumbnail';
-import useTabletThumbnailSize from './useTabletThumbnailSize';
+import useTabletThumbnailSize, { isPdfBook } from './useTabletThumbnailSize';
 
 const hexToRgb = (hex) => {
     if (!hex || typeof hex !== 'string' || !hex.startsWith('#')) return '255, 255, 255';
@@ -90,6 +90,7 @@ const TabletLayout5 = ({
 }) => {
     const textFont = settings?.navigation?.addTextToIconsSettings?.font || settings?.addTextToIconsSettings?.font || settings?.toolbar?.textProperties?.font || 'Arial';
     const { containerRef: tabletContainerRef, pageWidth, pageHeight, getSpreadMetrics } = useTabletThumbnailSize(children);
+    const isPdfProject = isPdfBook({ currentBook, settings, pages });
     const [localSearchQuery, setLocalSearchQuery] = useState(searchQuery || '');
     const [isShareOpen, setIsShareOpen] = useState(false);
     const [recommendations, setRecommendations] = useState([]);
@@ -198,7 +199,7 @@ const TabletLayout5 = ({
 
                 {/* Search Pill */}
                 <div className="w-[25cqw] pointer-events-auto">
-                    {(settings?.interaction?.search ?? true) && (
+                    {(settings?.interaction?.search ?? true) && !isPdfProject && (
                         <div
                             className="flex items-center px-[1.5cqw] py-[1cqh] rounded-[1cqw] shadow-md transition-all relative"
                             style={{ backgroundColor: currentPage === 0 ? '#FFFFFF' : getLayoutColorRgba('search-bg-v2', '221, 224, 244', '1') }}
@@ -323,7 +324,7 @@ const TabletLayout5 = ({
             </div>
 
             {/* Main Content Area */}
-            <div className="flex-1 flex items-center justify-center relative p-[4cqw] pt-[8cqh] pb-[10cqh] overflow-hidden">
+            <div className="flex-1 min-h-0 flex items-center justify-center relative p-[4cqw] pt-[8cqh] pb-[10cqh] overflow-hidden">
 
                 {/* Popups */}
                 {showTOC && (
@@ -360,8 +361,8 @@ const TabletLayout5 = ({
 
                 {/* The Actual Book Content */}
                 <div 
-                    className="w-full h-full flex items-center justify-center z-0 relative"
-                    style={{ translate: `${offset}px 0`, transition: 'translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.5s ease-out' }}
+                    className="flex items-center justify-center shrink-0 z-0 relative"
+                    style={{ translate: `${offset}px 0`, transition: 'translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.5s ease-out', transformOrigin: 'center center' }}
                 >
                     {children}
                 </div>
@@ -538,21 +539,21 @@ const TabletLayout5 = ({
                     <div
                         className={`absolute z-[150] bottom-[11cqh] left-1/2 -translate-x-1/2 w-fit max-w-[75cqw] ${spreads.length === 1 ? 'rounded-[1.2cqw]' : 'rounded-full'} shadow-lg flex items-center border overflow-hidden`}
                         style={{
-                            backgroundColor: getLayoutColorRgba('dropdown-bg', '255, 255, 255', '1'),
-                            borderColor: getLayoutColor('dropdown-text', '#555555')
+                            backgroundColor: '#FFFFFF',
+                            borderColor: getLayoutColorRgba('dropdown-text', '85, 85, 85', 1)
                         }}
                         onClick={(e) => e.stopPropagation()}
                     >
                         <div
                             className={`w-full h-full flex items-center ${canScrollLeft ? 'pl-[1cqw]' : 'pl-[2cqw]'} ${canScrollRight ? 'pr-[1cqw]' : 'pr-[2cqw]'}`}
-                            style={{ backgroundColor: 'transparent' }}
+                            style={{ backgroundColor: 'rgba(var(--dropdown-bg-rgb, 255, 255, 255), calc(0.2 + var(--dropdown-bg-opacity, 1) * 0.8))' }}
                         >
                             {/* Left Navigation */}
                             {canScrollLeft && (
                                 <button
                                     className="w-[4cqw] h-[8cqw] flex items-center justify-center hover:scale-110 transition-all shrink-0"
                                     onClick={(e) => { e.stopPropagation(); scroll('left'); }}
-                                    style={{ color: getLayoutColor('dropdown-text', '#555555') }}
+                                    style={{ color: getLayoutColorRgba('dropdown-text', '85, 85, 85', 1) }}
                                 >
                                     <Icon icon="ph:caret-left" className="w-[1.8cqw] h-[1.8cqw]" />
                                 </button>
@@ -591,7 +592,7 @@ const TabletLayout5 = ({
                                                 className="w-full bg-white border-[1.2px] transition-all rounded-[0.2cqw] overflow-hidden relative"
                                                 style={{
                                                     height: `${heightCqw}cqw`,
-                                                    borderColor: getLayoutColor('dropdown-text', '#555555')
+                                                    borderColor: getLayoutColorRgba('dropdown-text', '85, 85, 85', 1)
                                                 }}
                                             >
                                                 <div className="flex w-full h-full gap-0 bg-white justify-center relative">
@@ -615,13 +616,16 @@ const TabletLayout5 = ({
                                                     })}
                                                 </div>
 
-                                                {/* Selected Overlay - Fixed Dark Shade with White Text */}
+                                                {/* Selected Overlay - Uses Popup Color 1 & Color 2 with Opacity */}
                                                 {isSelected && (
                                                     <div
                                                         className="absolute inset-0 flex items-center justify-center z-20 backdrop-blur-[0.5px]"
-                                                        style={{ backgroundColor: 'rgba(0, 0, 0, 0.6)' }}
+                                                        style={{ backgroundColor: 'rgba(var(--dropdown-bg-rgb, 0, 0, 0), calc(var(--dropdown-bg-opacity, 1) * 0.6))' }}
                                                     >
-                                                        <span className="text-white text-[1.2cqw] font-semibold whitespace-nowrap">
+                                                        <span
+                                                            className="text-[1.2cqw] font-semibold whitespace-nowrap"
+                                                            style={{ color: getLayoutColorRgba('dropdown-text', '255, 255, 255', 1) }}
+                                                        >
                                                             Page {spread.indices[0] + 1} / {totalPages}
                                                         </span>
                                                     </div>
@@ -637,7 +641,7 @@ const TabletLayout5 = ({
                                 <button
                                     className="w-[4cqw] h-[8cqw] flex items-center justify-center hover:scale-110 transition-all shrink-0"
                                     onClick={(e) => { e.stopPropagation(); scroll('right'); }}
-                                    style={{ color: getLayoutColor('dropdown-text', '#555555') }}
+                                    style={{ color: getLayoutColorRgba('dropdown-text', '85, 85, 85', 1) }}
                                 >
                                     <Icon icon="ph:caret-right" className="w-[1.8cqw] h-[1.8cqw]" />
                                 </button>

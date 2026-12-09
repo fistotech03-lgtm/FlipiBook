@@ -97,7 +97,6 @@ export default function SubscriptionStatusGate() {
       refreshEntitlements();
     };
     const handleUpgradePrompt = (e) => {
-      if (HOLD_PLAN_RESTRICTIONS) return;
       const detail = e?.detail || {};
       setBlockingModal({
         code: 'FEATURE_LOCKED',
@@ -205,14 +204,15 @@ export default function SubscriptionStatusGate() {
     SKIP_BANNER_PATHS.some((prefix) => location.pathname.startsWith(prefix));
 
   const showExpiredBanner =
+    !HOLD_PLAN_RESTRICTIONS &&
     !shouldHideTopBanner &&
     (isExpired || ['expired', 'canceled', 'past_due'].includes(subscriptionStatus)) &&
     !isAccountBlocked;
 
   const showExpiringSoonBanner =
-    !shouldHideTopBanner && !showExpiredBanner && isExpiringSoon;
+    !HOLD_PLAN_RESTRICTIONS && !shouldHideTopBanner && !showExpiredBanner && isExpiringSoon;
 
-  if (HOLD_PLAN_RESTRICTIONS) {
+  if (HOLD_PLAN_RESTRICTIONS && !blockingModal) {
     return null;
   }
 

@@ -1,0 +1,79 @@
+import api from '../apiClient';
+
+const BASE = '/api/admin/designer';
+
+export const getDesignerTemplates = async (params = {}) => {
+  const res = await api.get(`${BASE}/templates`, { params });
+  return res.data;
+};
+
+export const getNextDesignerTemplateCode = async () => {
+  const res = await api.get(`${BASE}/templates/next-code`);
+  return res.data;
+};
+
+export const createDesignerTemplate = async (payload) => {
+  const res = await api.post(`${BASE}/templates`, payload);
+  return res.data;
+};
+
+export const getDesignerTemplate = async (idOrVId) => {
+  const res = await api.get(`${BASE}/templates/${encodeURIComponent(idOrVId)}`);
+  return res.data;
+};
+
+export const updateDesignerTemplate = async (idOrVId, payload) => {
+  const res = await api.patch(`${BASE}/templates/${encodeURIComponent(idOrVId)}`, payload);
+  return res.data;
+};
+
+export const duplicateDesignerTemplate = async (idOrVId) => {
+  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/duplicate`);
+  return res.data;
+};
+
+export const deleteDesignerTemplate = async (idOrVId) => {
+  const res = await api.delete(`${BASE}/templates/${encodeURIComponent(idOrVId)}`);
+  return res.data;
+};
+
+export const submitDesignerTemplate = async (idOrVId) => {
+  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/submit`);
+  return res.data;
+};
+
+export const sendDesignerTemplateToCorrection = async (idOrVId, correctionNote = '') => {
+  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/correction`, {
+    correctionNote,
+  });
+  return res.data;
+};
+
+export const approveDesignerTemplate = async (idOrVId) => {
+  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/approve`);
+  return res.data;
+};
+
+export const saveDesignerTemplatePages = async (bookVId, payload) => {
+  const res = await api.put(`${BASE}/templates/${encodeURIComponent(bookVId)}/pages`, payload);
+  return res.data;
+};
+
+export const uploadDesignerTemplateAsset = async (bookVId, file, assetType = '') => {
+  const formData = file instanceof FormData ? file : new FormData();
+  if (!(file instanceof FormData)) {
+    if (assetType) {
+      formData.append('type', assetType);
+    }
+    formData.append('file', file);
+  }
+  const query = assetType ? `?type=${encodeURIComponent(assetType)}` : '';
+  const res = await api.post(
+    `${BASE}/templates/${encodeURIComponent(bookVId)}/assets${query}`,
+    formData,
+    {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }
+  );
+  return res.data;
+};

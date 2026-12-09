@@ -1,6 +1,7 @@
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAdmin } from '../context/AdminContext';
+import { isDesignerOnlyUser } from '../store/slices/adminAuthSlice';
 
 /**
  * Left navigation sidebar for the Designer workspace (/designer/*).
@@ -8,7 +9,8 @@ import { useAdmin } from '../context/AdminContext';
  */
 export default function DesignerSidebar() {
   const navigate = useNavigate();
-  const { logout } = useAdmin();
+  const { adminUser, logout } = useAdmin();
+  const hideBackToSuperAdmin = isDesignerOnlyUser(adminUser);
 
   const navLinkClass = ({ isActive }) =>
     `w-full flex items-center gap-[0.75vw] px-[0.85vw] py-[0.55vw] rounded-[0.5vw] transition-all text-[0.875vw] cursor-pointer select-none ${
@@ -110,25 +112,27 @@ export default function DesignerSidebar() {
 
       {/* Bottom Actions */}
       <div className="pt-[1vw] border-t border-[#212a3b] space-y-[0.3vw]">
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          className="w-full flex items-center gap-[0.85vw] px-[0.95vw] py-[0.65vw] rounded-[0.55vw] text-[0.83vw] font-medium text-[#9ca3af] hover:text-white hover:bg-[#1e2636] transition cursor-pointer"
-        >
-          <svg
-            className="w-[1.05vw] h-[1.05vw]"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+        {!hideBackToSuperAdmin && (
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="w-full flex items-center gap-[0.85vw] px-[0.95vw] py-[0.65vw] rounded-[0.55vw] text-[0.83vw] font-medium text-[#9ca3af] hover:text-white hover:bg-[#1e2636] transition cursor-pointer"
           >
-            <line x1="19" y1="12" x2="5" y2="12" />
-            <polyline points="12 19 5 12 12 5" />
-          </svg>
-          <span>Back to Super Admin</span>
-        </button>
+            <svg
+              className="w-[1.05vw] h-[1.05vw]"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <line x1="19" y1="12" x2="5" y2="12" />
+              <polyline points="12 19 5 12 12 5" />
+            </svg>
+            <span>Back to Super Admin</span>
+          </button>
+        )}
 
         <button
           type="button"

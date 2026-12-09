@@ -794,7 +794,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                     if (!wasOpen) setShowSoundPopupMemo(true);
                                 },
                                 { color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', '1') },
-                                '',
+                                'layout2-music-icon-anchor',
                                 !!showSoundPopup
                             )}
                             {(settings?.navigation?.startEndNav ?? true) && renderToolbarBtn(

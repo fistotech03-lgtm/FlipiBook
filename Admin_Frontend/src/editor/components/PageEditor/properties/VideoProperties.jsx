@@ -21,6 +21,7 @@ import { parseGradient } from "../../Color";
 import { syncGradient, getEmbedVideoUrl } from '../utils/editorUtils';
 import { formatBytes } from './controls/propertiesShared';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../utils/imageOptimizer';
+import { uploadDesignerAsset } from '../../../utils/designerBridge';
 
 const resizeAndCenter = (el, targetW, targetH) => {
   const oldW = parseFloat(el.getAttribute("width") || "0");
@@ -1772,38 +1773,25 @@ const VideoProperties = ({
       setPreviewSrc(videoURL);
       onUpdateRef.current?.({ newElement: wasIframe ? target : undefined });
 
-      if (user && (activeVId || (folderName && flipbookName))) {
-        const formData = new FormData();
-        formData.append('emailId', user.emailId || user.email);
-        if (activeVId) formData.append('v_id', activeVId);
-        if (folderName) formData.append('folderName', folderName);
-        if (flipbookName) formData.append('flipbookName', flipbookName);
-        formData.append('type', 'video');
-        formData.append('page_v_id', currentPageVId || 'global');
-        formData.append('file', file);
-
-        try {
-          const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-          const res = await axios.post(`${backendUrl}/api/flipbook/upload-asset`, formData);
-          if (res.data && (res.data.url || res.data.filename)) {
-            const serverUrl = resolveUploadsPath(res.data.serverUrl || res.data.storageUrl || res.data.url);
-            const relativePath = res.data.flipbookPath || (res.data.url?.startsWith('../') ? res.data.url : `../assets/video/${res.data.filename}`);
-            target.setAttribute("src", relativePath);
-            target.setAttribute("data-relative-src", relativePath);
-            target.setAttribute("data-flipbook-path", relativePath);
-            if (source) {
-              source.setAttribute("src", relativePath);
-              source.setAttribute("data-relative-src", relativePath);
-            }
-            target.src = serverUrl;
-            if (source) source.src = serverUrl;
-            if (liveElement) liveElement.dataset.fileVid = res.data.file_v_id;
-            setPreviewSrc(serverUrl);
-            debouncedUpdate();
+      try {
+        const uploaded = await uploadDesignerAsset(activeVId, file, 'video');
+        if (uploaded?.success && uploaded.url) {
+          const serverUrl = uploaded.url;
+          target.setAttribute("src", serverUrl);
+          target.setAttribute("data-relative-src", serverUrl);
+          target.setAttribute("data-flipbook-path", serverUrl);
+          if (source) {
+            source.setAttribute("src", serverUrl);
+            source.setAttribute("data-relative-src", serverUrl);
+            source.src = serverUrl;
           }
-        } catch (err) {
-          console.error("Upload error:", err);
+          target.src = serverUrl;
+          if (liveElement && uploaded.file_v_id) liveElement.dataset.fileVid = uploaded.file_v_id;
+          setPreviewSrc(serverUrl);
+          debouncedUpdate();
         }
+      } catch (err) {
+        console.error("Upload error:", err);
       }
     };
     tempVideo.src = videoURL;

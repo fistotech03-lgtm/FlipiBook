@@ -19,6 +19,7 @@ import { startInFlightActivity, endInFlightActivity, createRevisionSequencer } f
 import { notifyBookSaved } from "../../../utils/common/editorSyncChannel";
 import { buildCustomFontFaceCss } from '../../../config/fonts';
 import { decodeDataUriToBlob } from '../utils/decodeDataUri';
+import { uploadDesignerAsset, persistDesignerTemplatePages } from '../../../utils/designerBridge';
 
 const VIRTUAL_FOLDERS = new Set([
   "recent book",
@@ -426,41 +427,28 @@ export const useSaveEngine = ({
                     formData.append("displayName", modelDisplayNameToSave);
                   }
 
-                  formData.append("model", blob, fileName);
+                  const modelFile = new File([blob], fileName, { type: blob.type || "model/gltf-binary" });
+                  const uploaded = await uploadDesignerAsset(currentBook?.v_id || v_id, modelFile, '3d');
 
-                  const uploadRes = await axios.post(
-                    `${backendUrl}/api/flipbook/upload-3d-model`,
-                    formData,
-                    {
-                      headers: { "Content-Type": "multipart/form-data" },
-                    },
-                  );
-
-                  if (uploadRes.data && uploadRes.data.url) {
-                    // url is relative: ./assets/3D_Model/<filename>
-                    const finalUrl = uploadRes.data.url;
-                    const absoluteUrl = `${getSupabaseBaseUrl(sanitizedEmail, fNameFor3D, bNameFor3D)}${finalUrl.replace(/^\.\//, "")}`;
+                  if (uploaded?.success && uploaded.url) {
+                    const absoluteUrl = uploaded.url;
 
                     let newHtmlVal = dataVal.replace(
                       actualDataUri,
                       absoluteUrl,
                     );
 
-                    if (dataVal.startsWith("{") && uploadRes.data.v_id) {
+                    if (dataVal.startsWith("{")) {
                       try {
                         const obj = JSON.parse(newHtmlVal);
-                        obj.v_id = uploadRes.data.v_id;
-                        if (uploadRes.data.hotspots) {
-                          obj.hotspots = uploadRes.data.hotspots;
-                        } else if (
+                        if (uploaded.file_v_id) obj.v_id = uploaded.file_v_id;
+                        if (
                           modelHotspotsToSave &&
                           modelHotspotsToSave.length > 0
                         ) {
                           obj.hotspots = modelHotspotsToSave;
                         }
-                        if (uploadRes.data.displayName) {
-                          obj.displayName = uploadRes.data.displayName;
-                        } else if (modelDisplayNameToSave) {
+                        if (modelDisplayNameToSave) {
                           obj.displayName = modelDisplayNameToSave;
                         }
                         newHtmlVal = JSON.stringify(obj);
@@ -557,48 +545,18 @@ export const useSaveEngine = ({
                               blob = await decodeDataUriToBlob(dataSrc);
                             }
 
-                            const formData = new FormData();
-                            formData.append("emailId", user?.emailId);
-                            formData.append("folderName", fNameFor3D);
-                            formData.append("flipbookName", bNameFor3D);
-                            formData.append("type", "image");
-                            formData.append("assetType", "Image");
-                            formData.append("page_v_id", "global");
-                            if (currentVId || v_id) {
-                              formData.append("v_id", currentVId || v_id);
-                            }
                             const safeName =
                               imgObj.name || `slide_${Date.now()}.png`;
-                            formData.append("file", blob, safeName);
+                            const slideFile = new File([blob], safeName, { type: blob.type || "image/png" });
+                            const uploaded = await uploadDesignerAsset(currentVId || v_id, slideFile, 'image');
 
-                            const uploadRes = await axios.post(
-                              `${backendUrl}/api/flipbook/upload-asset`,
-                              formData,
-                              {
-                                headers: {
-                                  "Content-Type": "multipart/form-data",
-                                },
-                              },
-                            );
-
-                            if (uploadRes.data && uploadRes.data.url) {
-                              const finalUrl = uploadRes.data.url;
-                              const assetPathMatch = finalUrl.match(
-                                /assets\/[^/]+\/[^/]+$/,
-                              );
-                              const relativeUrl = assetPathMatch
-                                ? `../${assetPathMatch[0]}`
-                                : uploadRes.data.flipbookPath ||
-                                  (finalUrl.startsWith("../")
-                                    ? finalUrl
-                                    : `../${finalUrl.replace(/^(\.\/|\/)/, "")}`);
-
+                            if (uploaded?.success && uploaded.url) {
                               hasChanges = true;
                               return {
                                 ...imgObj,
-                                data: relativeUrl,
-                                url: relativeUrl,
-                                file_v_id: uploadRes.data.file_v_id,
+                                data: uploaded.url,
+                                url: uploaded.url,
+                                file_v_id: uploaded.file_v_id,
                               };
                             }
                           } catch (uploadErr) {
@@ -743,34 +701,18 @@ export const useSaveEngine = ({
                 }
               }
 
-              formData.append(
-                "file",
-                uploadBlob,
+              const blobFile = new File(
+                [uploadBlob],
                 `asset_${Date.now()}_${Math.random().toString(36).substr(2, 5)}${fileExt}`,
+                { type: uploadBlob.type || "image/png" },
               );
+              const uploaded = await uploadDesignerAsset(currentVId || v_id, blobFile, assetType);
 
-              const uploadRes = await axios.post(
-                `${backendUrl}/api/flipbook/upload-asset`,
-                formData,
-                {
-                  headers: { "Content-Type": "multipart/form-data" },
-                },
-              );
+              if (uploaded?.success && uploaded.url) {
+                const absoluteUrl = uploaded.url;
 
-              if (
-                uploadRes.data &&
-                (uploadRes.data.url || uploadRes.data.filename)
-              ) {
-                const filename = uploadRes.data.filename;
-                const relativeUrl =
-                  uploadRes.data.flipbookPath ||
-                  (uploadRes.data.url?.startsWith("../")
-                    ? uploadRes.data.url
-                    : `../assets/${subFolder}/${filename}`);
-                const absoluteUrl = `${projectBaseUrl}assets/${subFolder}/${filename}`;
-
-                // Replace blobUrl with clean relativeUrl in page SVG
-                newHtml = newHtml.split(blobUrl).join(relativeUrl);
+                // Replace blobUrl with uploaded designer storage URL in page SVG
+                newHtml = newHtml.split(blobUrl).join(absoluteUrl);
 
                 // Update live DOM in editor to absoluteUrl so canvas stays visually responsive
                 try {
@@ -790,10 +732,10 @@ export const useSaveEngine = ({
                           absoluteUrl,
                         );
                       } catch {}
-                      if (uploadRes.data.file_v_id) {
+                      if (uploaded.file_v_id) {
                         img.parentElement?.setAttribute(
                           "data-file-vid",
-                          uploadRes.data.file_v_id,
+                          uploaded.file_v_id,
                         );
                       }
                     });
@@ -1031,33 +973,14 @@ export const useSaveEngine = ({
                 "folder_id",
                 currentBook?.folder_v_id || currentBook?.folder_id || location.state?.folder_v_id || ""
               );
-              formData.append("file", blob, `asset_${Date.now()}${fileExt}`);
+              const inlineFile = new File([blob], `asset_${Date.now()}${fileExt}`, { type: blob.type || "image/png" });
+              const uploaded = await uploadDesignerAsset(currentVId || v_id, inlineFile, assetType);
 
-              const uploadRes = await axios.post(
-                `${backendUrl}/api/flipbook/upload-asset`,
-                formData,
-                {
-                  headers: { "Content-Type": "multipart/form-data" },
-                },
-              );
+              if (uploaded?.success && uploaded.url) {
+                const absoluteUrl = uploaded.url;
 
-              if (uploadRes.data && uploadRes.data.url) {
-                const finalUrl = uploadRes.data.url;
-                const assetPathMatch = finalUrl.match(/assets\/[^/]+\/[A-Za-z0-9_.-]+$/);
-                const relativeUrl = assetPathMatch
-                  ? `../${assetPathMatch[0]}`
-                  : uploadRes.data.flipbookPath ||
-                    (finalUrl.startsWith("../")
-                      ? finalUrl
-                      : `../${finalUrl.replace(/^(\.\/|\/)/, "")}`);
-                const userFolder =
-                  currentBook?.userID || currentBook?.userId || sanitizedEmail;
-                const absoluteUrl = assetPathMatch
-                  ? `${getSupabaseBaseUrl(userFolder, fNameFor3D, bNameFor3D)}${assetPathMatch[0]}`
-                  : finalUrl;
-
-                // Replace the data URI directly in the raw HTML with clean relative path
-                newHtml = newHtml.split(actualDataUri).join(relativeUrl);
+                // Replace the data URI directly in the raw HTML with uploaded designer URL
+                newHtml = newHtml.split(actualDataUri).join(absoluteUrl);
 
                 // Update the live DOM element so InteractionPanel shows the image immediately
                 try {
@@ -1192,189 +1115,23 @@ export const useSaveEngine = ({
       });
 
       currentVId = currentVId || v_id || currentBook?.v_id || location.state?.v_id;
-      let lastRes = null;
+      const activeDims = getFlipbookDimensions();
+      const sanitizedPagesForDesigner = pagesToSave.map((p, index) => ({
+        id: String(p.v_id || p.id || `page_${index + 1}_${currentVId}`),
+        v_id: String(p.v_id || p.id || `page_${index + 1}_${currentVId}`),
+        name: p.name || `Page ${index + 1}`,
+        html: sanitizeSvgXml(p.html || ""),
+        layers: Array.isArray(p.layers) ? p.layers : [],
+      }));
 
-      if (modifiedPagesIndices.length === 0) {
-        // Send full structure with content so reordering/deletions never lose page data
-        const payloadPages = pagesToSave.map((p, index) => ({
-          pageNumber: index + 1,
-          pageName: p.name || `Page ${index + 1}`,
-          fileName:
-            p.fileName ||
-            (p.name
-              ? p.name.endsWith(".svg")
-                ? p.name
-                : `${p.name}.svg`
-              : `${index + 1}.svg`),
-          content: sanitizeSvgXml(normalizePageAssetUrls(p.html)),
-          hide: p.isHidden ? 1 : 0,
-          v_id:
-            p.v_id ||
-            (typeof p.id === "string" && p.id.length > 5 ? p.id : null),
-        }));
-
-        const activeDims = getFlipbookDimensions();
-        const isRealTemplate = Boolean(
-          currentBook?.isTemplate ||
-          location.state?.isTemplate ||
-          currentBook?.templateName ||
-          location.state?.templateName
-        );
-        const resolvedType =
-          currentBook?.bookType ||
-          location.state?.bookType ||
-          (isRealTemplate ? "template" : "plain");
-
-        const payload = {
-          emailId: user?.emailId || user?.email,
-          v_id: currentVId,
-          flipbookName:
-            currentBook?.flipbookName ||
-            location.state?.flipbookName ||
-            "Untitled Flipbook",
-          folderName: resolvePhysicalFolder(
-            currentBook?.folderName || location.state?.folderName,
-          ),
-          folder_id: currentBook?.folder_v_id || currentBook?.folder_id || location.state?.folder_v_id || undefined,
-          fol_v_id: currentBook?.folder_v_id || currentBook?.folder_id || location.state?.folder_v_id || undefined,
-          bookType: resolvedType,
-          overwrite: true,
-          keepBase64: false,
-          pages: payloadPages,
-          meta: {
-            width: activeDims.width,
-            height: activeDims.height,
-            templateId: currentBook?.templateId || location.state?.templateId,
-            orientation:
-              currentBook?.orientation || location.state?.orientation,
-            isTemplate: isRealTemplate,
-            templateName:
-              currentBook?.templateName ||
-              location.state?.templateName ||
-              undefined,
-          },
-        };
-
-        lastRes = await axios.post(`${backendUrl}/api/flipbook/save`, payload, { signal: saveSignal });
-        if (lastRes.data && lastRes.data.v_id) {
-          currentVId = lastRes.data.v_id;
-        }
-      } else {
-        // Send all modified pages together in a single save request
-        const modifiedSet = new Set(modifiedPagesIndices);
-
-        const payloadPages = await Promise.all(
-          pagesToSave.map(async (p, index) => {
-            const isModified = modifiedSet.has(index);
-            const pid = p.v_id || p.id;
-            const isKnownSaved =
-              pid &&
-              lastSavedHtmlsRef.current[pid] &&
-              lastSavedHtmlsRef.current[pid] === p.html;
-            let content = sanitizeSvgXml(normalizePageAssetUrls(p.html));
-            let contentChunkId = undefined;
-
-            // CHUNKED UPLOAD LOGIC: If content is too large (> 2MB), upload in chunks
-            const CHUNK_THRESHOLD = 2 * 1024 * 1024; // 2MB
-            if (content && content.length > CHUNK_THRESHOLD) {
-              const uploadId = `chunked-${Math.random().toString(36).substr(2, 9)}`;
-              const CHUNK_DATA_SIZE = 1 * 1024 * 1024; // 1MB chunks
-              const totalChunks = Math.ceil(content.length / CHUNK_DATA_SIZE);
-
-              console.log(
-                `[Save] Page ${index + 1} is large (${(content.length / 1024 / 1024).toFixed(2)} MB). Uploading in ${totalChunks} chunks...`,
-              );
-
-              for (let i = 0; i < totalChunks; i++) {
-                const chunk = content.substr(
-                  i * CHUNK_DATA_SIZE,
-                  CHUNK_DATA_SIZE,
-                );
-                await axios.post(`${backendUrl}/api/flipbook/save/chunk`, {
-                  uploadId,
-                  chunkIndex: i,
-                  totalChunks,
-                  chunkData: chunk,
-                });
-              }
-              content = undefined;
-              contentChunkId = uploadId;
-            }
-
-            return {
-              pageNumber: index + 1,
-              pageName: p.name || `Page ${index + 1}`,
-              fileName:
-                p.fileName ||
-                (p.name
-                  ? p.name.endsWith(".svg")
-                    ? p.name
-                    : `${p.name}.svg`
-                  : `${index + 1}.svg`),
-              content,
-              contentChunkId,
-              hide: p.isHidden ? 1 : 0,
-              v_id:
-                p.v_id ||
-                (typeof p.id === "string" && p.id.length > 5 ? p.id : null),
-            };
-          }),
-        );
-
-        const activeDims = getFlipbookDimensions();
-        const isRealTemplate = Boolean(
-          currentBook?.isTemplate ||
-          location.state?.isTemplate ||
-          currentBook?.templateName ||
-          location.state?.templateName
-        );
-        const resolvedType =
-          currentBook?.bookType ||
-          location.state?.bookType ||
-          (isRealTemplate ? "template" : "plain");
-
-        const payload = {
-          emailId: user?.emailId || user?.email,
-          v_id: currentVId,
-          flipbookName:
-            currentBook?.flipbookName ||
-            location.state?.flipbookName ||
-            "Untitled Flipbook",
-          folderName: resolvePhysicalFolder(
-            currentBook?.folderName || location.state?.folderName,
-          ),
-          folder_id: currentBook?.folder_v_id || currentBook?.folder_id || location.state?.folder_v_id || undefined,
-          fol_v_id: currentBook?.folder_v_id || currentBook?.folder_id || location.state?.folder_v_id || undefined,
-          bookType: resolvedType,
-          overwrite: true,
-          keepBase64: false,
-          pages: payloadPages,
-          meta: {
-            width: activeDims.width,
-            height: activeDims.height,
-            templateId: currentBook?.templateId || location.state?.templateId,
-            orientation:
-              currentBook?.orientation || location.state?.orientation,
-            isTemplate: isRealTemplate,
-            templateName:
-              currentBook?.templateName ||
-              location.state?.templateName ||
-              undefined,
-          },
-        };
-
-        const payloadSize = JSON.stringify(payload).length;
-        console.log(
-          `[Save] Sending modified pages ${Array.from(modifiedSet)
-            .map((n) => n + 1)
-            .join(", ")}. Payload size: ${(payloadSize / 1024).toFixed(2)} KB`,
-        );
-
-        lastRes = await axios.post(`${backendUrl}/api/flipbook/save`, payload, { signal: saveSignal });
-        if (lastRes.data && lastRes.data.v_id) {
-          currentVId = lastRes.data.v_id;
-        }
-      }
+      const saveRes = await persistDesignerTemplatePages(currentVId, {
+        pagesData: sanitizedPagesForDesigner,
+        activePageIndex: typeof activePageIndex === "number" ? activePageIndex : 0,
+        width: activeDims.width,
+        height: activeDims.height,
+        pageName: currentBook?.flipbookName || location.state?.flipbookName || "Untitled Template",
+      });
+      const lastRes = { data: { ...(saveRes || {}), v_id: currentVId } };
 
       // Revision check: if a newer save already committed, discard this older response
       if (!revisionSequencerRef.current.isCurrent(saveTicket)) {

@@ -3,6 +3,7 @@ import { Icon } from "@iconify/react";
 import axios from "axios";
 import { formatAudioFileSize, formatAudioTime, formatRecordingTimePrecise, getAudioDurationFromMeta } from "../utils/audioFormatters";
 import { resolveUploadsPath } from "../../../../utils/assets/assetUtils";
+import { uploadDesignerAsset } from "../../../../utils/designerBridge";
 
 /** Interaction editor — Audio: upload or record audio, preview playback. */
 const AudioAction = ({
@@ -438,65 +439,16 @@ const AudioAction = ({
           accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac"
           onFileSelect={async (file) => {
             if (file && updateElementAttribute) {
-              if (!user) {
-                alert(
-                  "You must be logged in to upload a file.",
-                );
-                return;
-              }
-
               setUploadingItems((prev) => ({
                 ...prev,
                 [item.id]: true,
               }));
 
               try {
-                const backendUrl =
-                  import.meta.env
-                    .VITE_BACKEND_URL || "";
-                const formData = new FormData();
-                formData.append(
-                  "emailId",
-                  user.emailId || user.email,
-                );
-                if (effectiveVId)
-                  formData.append(
-                    "v_id",
-                    effectiveVId,
-                  );
-                if (effectiveFolder)
-                  formData.append(
-                    "folderName",
-                    effectiveFolder,
-                  );
-                if (effectiveBook)
-                  formData.append(
-                    "flipbookName",
-                    effectiveBook,
-                  );
-                formData.append("type", "audio");
-                formData.append(
-                  "page_v_id",
-                  "global",
-                );
-                formData.append("file", file);
+                const uploaded = await uploadDesignerAsset(effectiveVId, file, 'audio');
 
-                const res = await axios.post(
-                  `${backendUrl}/api/flipbook/upload-asset`,
-                  formData,
-                  {
-                    headers: {
-                      "Content-Type":
-                        "multipart/form-data",
-                    },
-                  },
-                );
-
-                if (res.data && res.data.url) {
-                  const uploadedUrl =
-                    resolveUploadsPath(
-                      res.data.url,
-                    );
+                if (uploaded?.success && uploaded.url) {
+                  const uploadedUrl = uploaded.url;
                   const storedVal =
                     JSON.stringify({
                       name: file.name,

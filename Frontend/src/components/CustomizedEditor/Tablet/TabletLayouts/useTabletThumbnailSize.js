@@ -68,4 +68,21 @@ export const useTabletThumbnailSize = (children) => {
     };
 };
 
+/**
+ * Returns true when the current flipbook originates from a PDF upload.
+ */
+export const isPdfBook = ({ currentBook, settings, pages } = {}) => {
+    const bookType = String(currentBook?.bookType || currentBook?.meta?.bookType || '').toLowerCase();
+    if (bookType === 'pdf' || currentBook?.isPdfProject || settings?.isPdfProject) {
+        return true;
+    }
+    return Array.isArray(pages) && pages.some(
+        (p) =>
+            p?.html &&
+            (p.html.includes('data-name="PDF Background"') ||
+                p.html.includes('data-type="pdf-vector-layer"') ||
+                p.html.includes('Document Shield'))
+    );
+};
+
 export default useTabletThumbnailSize;

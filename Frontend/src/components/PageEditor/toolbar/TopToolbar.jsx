@@ -3,7 +3,8 @@ import { Undo2, Redo2, RotateCcw, Plus, Minus, Scissors, Ruler, Save } from 'luc
 import { Icon } from '@iconify/react';
 import axios from 'axios';
 import { useAuth } from '../../../context/AuthContext';
-import { useActiveBook } from '../../../store/hooks';
+import { useActiveBook, useEntitlements } from '../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../utils/featureEntitlements';
 import { MaskIcon, FlattenIcon } from '../mainEditor/components/editorIcons';
 import { TRANSLATE_LANGUAGES } from '../utils/inlineTranslationHelper';
 
@@ -27,6 +28,8 @@ const TopToolbar = ({
 
   const { user } = useAuth();
   const { isAutoSaveEnabled, toggleAutoSave } = useActiveBook();
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
 
   const [isTrimView, setIsTrimView] = useState(() => {
     try {
@@ -278,7 +281,21 @@ const TopToolbar = ({
                   // Crucial: prevent blur on mousedown so active text selection is preserved!
                   e.preventDefault();
                 }}
-                onClick={() => setShowTranslateMenu(!showTranslateMenu)}
+                onClick={() => {
+                  if (featureAccess.isLoaded && !featureAccess.canUseSelectedTextTranslation) {
+                    window.dispatchEvent(
+                      new CustomEvent('entitlement-upgrade-prompt', {
+                        detail: {
+                          featureLabel: 'Selected Text Translation',
+                          requiredPlan: 'Gold',
+                          message: `Selected Text Translation is included on the Gold plan and above (current plan: ${featureAccess.planName}).`,
+                        },
+                      })
+                    );
+                    return;
+                  }
+                  setShowTranslateMenu(!showTranslateMenu);
+                }}
                 title="Translate selected word, sentence, or text layer"
                 className={`h-[1.9vw] flex items-center gap-[0.35vw] px-[0.65vw] rounded-[0.4vw] cursor-pointer transition-all ${
                   showTranslateMenu ? 'bg-white shadow-sm text-gray-900' : 'hover:bg-white text-[#374151] hover:text-gray-900'
@@ -286,7 +303,11 @@ const TopToolbar = ({
               >
                 <Icon icon="bi:translate" width="0.95vw" height="0.95vw" className={showTranslateMenu ? 'text-gray-900' : 'text-gray-700'} />
                 <span className="text-[0.72vw] font-semibold leading-none">Translate</span>
-                <Icon icon="mdi:chevron-down" width="0.8vw" height="0.8vw" className={`transition-transform duration-150 ${showTranslateMenu ? 'rotate-180 text-gray-900' : 'text-gray-400'}`} />
+                {featureAccess.isLoaded && !featureAccess.canUseSelectedTextTranslation ? (
+                  <Icon icon="solar:crown-bold" width="0.9vw" height="0.9vw" className="text-[#F59E0B] shrink-0" />
+                ) : (
+                  <Icon icon="mdi:chevron-down" width="0.8vw" height="0.8vw" className={`transition-transform duration-150 ${showTranslateMenu ? 'rotate-180 text-gray-900' : 'text-gray-400'}`} />
+                )}
               </button>
             </div>
 

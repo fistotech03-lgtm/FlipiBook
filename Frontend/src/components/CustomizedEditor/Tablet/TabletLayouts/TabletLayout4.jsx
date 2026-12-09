@@ -5,7 +5,7 @@ import TabletProfilePopup from './TabletProfilePopup';
 import ShareModal from '../../../ShareModal';
 import BrandLogo from '../../common/BrandLogo';
 import PageThumbnail from '../../common/PageThumbnail';
-import useTabletThumbnailSize from './useTabletThumbnailSize';
+import useTabletThumbnailSize, { isPdfBook } from './useTabletThumbnailSize';
 
 const hexToRgb = (hex) => {
     if (!hex || typeof hex !== 'string' || !hex.startsWith('#')) return '255, 255, 255';
@@ -120,6 +120,7 @@ const TabletLayout4 = ({
     setIsPlaying
 }) => {
     const { containerRef: tabletContainerRef, pageWidth, pageHeight, isLandscapeBook, getSpreadMetrics } = useTabletThumbnailSize(children);
+    const isPdfProject = isPdfBook({ currentBook, settings, pages });
     const textFont = settings?.navigation?.addTextToIconsSettings?.font || settings?.addTextToIconsSettings?.font || settings?.toolbar?.textProperties?.font || 'Arial';
     const [localSearchQuery, setLocalSearchQuery] = useState(searchQuery || '');
     const [isShareOpen, setIsShareOpen] = useState(false);
@@ -199,7 +200,7 @@ const TabletLayout4 = ({
                 </div>
 
                 <div className="flex items-center justify-end w-[20cqw]">
-                    {(settings?.interaction?.search ?? true) && (
+                    {(settings?.interaction?.search ?? true) && !isPdfProject && (
                         <div className="flex items-center px-[1cqw] py-[0.4cqh] rounded-[0.5cqw] shadow-inner w-full" style={{ backgroundColor: getLayoutColor('search-bg-v2', '#E0E3F5') }}>
                             <Icon icon="lucide:search" className="w-[1.6cqw] h-[1.6cqw]" style={{ color: getLayoutColor('search-text-v1', '#555555') }} />
                             <input
@@ -407,8 +408,8 @@ const TabletLayout4 = ({
                     
                     {/* The Actual Book Content */}
                     <div 
-                        className="w-full h-full flex items-center justify-center max-w-[80cqw] mx-auto z-0"
-                        style={{ translate: `${offset}px 0`, transition: 'translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.5s ease-out' }}
+                        className="flex items-center justify-center shrink-0 z-0"
+                        style={{ translate: `${offset}px 0`, transition: 'translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.5s ease-out', transformOrigin: 'center center' }}
                     >
                          {children}
                     </div>

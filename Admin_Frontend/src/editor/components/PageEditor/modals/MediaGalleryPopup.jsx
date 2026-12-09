@@ -8,6 +8,7 @@ import { optimizeImageForWeb } from '../../../utils/assets/imageOptimizer';
 import { isSvgFile } from '../utils/svgVectorImport';
 import { useToast } from '../../CustomToast';
 import { useAuth } from '../../../context/AuthContext';
+import { uploadDesignerAsset, isDesignerEditorRoute } from '../../../utils/designerBridge';
 
 const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGalleryType, imageOnly = false }) => {
   const toast = useToast();
@@ -46,7 +47,7 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
     if (!isOpen) return;
 
     const fetchGalleryAssets = async () => {
-      if (!user) return;
+      if (!user || isDesignerEditorRoute()) return;
       const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
 
       setIsLoading(true);
@@ -200,31 +201,19 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
           file: fileToUpload
         };
 
-        const userEmail = user ? (user.emailId || user.email) : 'guest@fisto.tech';
-        if (userEmail) {
-          try {
-            const formData = new FormData();
-            formData.append('emailId', userEmail);
-            formData.append('isGallery', 'true');
-            formData.append('type', isVideo ? 'video' : isAnimated ? 'gif' : 'image');
-            formData.append('assetType', isVideo ? 'video' : isAnimated ? 'gif' : 'image');
-            formData.append('file', fileToUpload);
-            formData.append('page_v_id', 'global');
-
-            const res = await axios.post(`${backendUrl}/api/flipbook/upload-asset`, formData);
-            if (res.data.url) {
-              const serverUrl = resolveUploadsPath(res.data.url);
-              return {
-                ...tempAsset,
-                id: res.data.file_v_id || objectUrl,
-                url: serverUrl,
-                rawUrl: res.data.url,
-                file_v_id: res.data.file_v_id
-              };
-            }
-          } catch (err) {
-            console.error('Failed to upload global asset:', err);
+        try {
+          const uploaded = await uploadDesignerAsset(null, fileToUpload);
+          if (uploaded?.success && uploaded.url) {
+            return {
+              ...tempAsset,
+              id: uploaded.file_v_id || objectUrl,
+              url: uploaded.url,
+              rawUrl: uploaded.rawUrl || uploaded.url,
+              file_v_id: uploaded.file_v_id
+            };
           }
+        } catch (err) {
+          console.error('Failed to upload designer asset:', err);
         }
         return tempAsset;
       });
@@ -276,33 +265,19 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
         file: fileToUpload
       };
 
-      if (user) {
-        const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-        const formData = new FormData();
-        formData.append('emailId', user.emailId || user.email);
-        formData.append('isGallery', 'true');
-        formData.append('type', isVideo ? 'video' : isAnimated ? 'gif' : 'image');
-        formData.append('file', fileToUpload);
-        formData.append('page_v_id', 'global');
-        if (existingAsset?.rawUrl || existingAsset?.url) {
-          formData.append('replacing_file_url', existingAsset.rawUrl || existingAsset.url);
+      try {
+        const uploaded = await uploadDesignerAsset(null, fileToUpload);
+        if (uploaded?.success && uploaded.url) {
+          updatedAsset = {
+            ...updatedAsset,
+            id: uploaded.file_v_id || newUrl,
+            url: uploaded.url,
+            rawUrl: uploaded.rawUrl || uploaded.url,
+            file_v_id: uploaded.file_v_id
+          };
         }
-
-        try {
-          const res = await axios.post(`${backendUrl}/api/flipbook/upload-asset`, formData);
-          if (res.data.url) {
-            const serverUrl = resolveUploadsPath(res.data.url);
-            updatedAsset = {
-              ...updatedAsset,
-              id: res.data.file_v_id || newUrl,
-              url: serverUrl,
-              rawUrl: res.data.url,
-              file_v_id: res.data.file_v_id
-            };
-          }
-        } catch (err) {
-          console.error('Failed to replace global gallery asset:', err);
-        }
+      } catch (err) {
+        console.error('Failed to replace designer gallery asset:', err);
       }
       
       setGalleryAssets(prev => prev.map(g => g.id === itemToReplaceId ? updatedAsset : g));
@@ -342,7 +317,7 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
       return;
     }
     
-    if (user) {
+    if (user && !isDesignerEditorRoute()) {
       const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
       
       try {
@@ -613,7 +588,7 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
                           className="text-[0.72vw] font-medium text-red-600 hover:bg-red-50 text-left px-[0.6vw] py-[0.35vw]"
                           onClick={async (e) => {
                             e.stopPropagation();
-                            if (user) {
+                            if (user && !isDesignerEditorRoute()) {
                               const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
                               try {
                                 await axios.post(`${backendUrl}/api/flipbook/delete-gallery-asset`, {

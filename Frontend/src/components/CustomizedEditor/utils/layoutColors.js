@@ -22,7 +22,7 @@ export const LAYOUT_DEFAULT_COLORS = {
   2: [
     { id: 'toolbar-bg', label: 'Topbar BG color', hex: '#555555', opacity: 100, component: 'Toolbar' },
     { id: 'bottom-toolbar-bg', label: 'Bottombar BG color', hex: '#555555', opacity: 100, component: 'Toolbar' },
-    { id: 'toolbar-text-main', label: 'Icons color', hex: '#FFFFFF', opacity: 80, component: 'Toolbar' },
+    { id: 'toolbar-text-main', label: 'Icons color', hex: '#FFFFFF', opacity: 100, component: 'Toolbar' },
     { id: 'dropdown-bg', label: 'Background color', hex: '#555555', opacity: 100, component: 'Table Of Content' },
     { id: 'dropdown-text', label: 'Text color', hex: '#FFFFFF', opacity: 100, component: 'Table Of Content' },
     { id: 'dropdown-icon', label: 'Dropdown icon color', hex: '#FFFFFF', opacity: 100, component: 'Table Of Content' },
@@ -55,7 +55,7 @@ export const LAYOUT_DEFAULT_COLORS = {
   4: [
     { id: 'toolbar-bg', label: 'Topbar BG color', hex: '#555555', opacity: 100, component: 'Toolbar' },
     { id: 'bottom-toolbar-bg', label: 'Bottombar BG color', hex: '#555555', opacity: 100, component: 'Toolbar' },
-    { id: 'toolbar-text-main', label: 'Text color', hex: '#FFFFFF', opacity: 80, component: 'Toolbar' },
+    { id: 'toolbar-text-main', label: 'Text color', hex: '#FFFFFF', opacity: 100, component: 'Toolbar' },
     { id: 'toolbar-icon', label: 'Icon color', hex: '#FFFFFF', opacity: 100, component: 'Toolbar' },
     { id: 'search-bg-v2', label: 'Search bar BG color', hex: '#FFFFFF', opacity: 100, component: 'Toolbar' },
     { id: 'search-text-v1', label: 'Search bar text color', hex: '#555555', opacity: 100, component: 'Toolbar' },
@@ -71,7 +71,7 @@ export const LAYOUT_DEFAULT_COLORS = {
   5: [
     { id: 'toolbar-bg', label: 'Topbar BG color', hex: '#555555', opacity: 100, component: 'Toolbar' },
     { id: 'bottom-toolbar-bg', label: 'Bottombar BG color', hex: '#555555', opacity: 100, component: 'Toolbar' },
-    { id: 'toolbar-text-main', label: 'Icons color', hex: '#FFFFFF', opacity: 80, component: 'Toolbar' },
+    { id: 'toolbar-text-main', label: 'Icons color', hex: '#FFFFFF', opacity: 100, component: 'Toolbar' },
     { id: 'dropdown-bg', label: 'Background color', hex: '#555555', opacity: 100, component: 'Table Of Content' },
     { id: 'dropdown-text', label: 'Text color', hex: '#FFFFFF', opacity: 100, component: 'Table Of Content' },
     { id: 'dropdown-icon', label: 'Dropdown icon color', hex: '#FFFFFF', opacity: 100, component: 'Table Of Content' },
@@ -87,7 +87,7 @@ export const LAYOUT_DEFAULT_COLORS = {
   6: [
     { id: 'toolbar-bg', label: 'Sidebar BG color', hex: '#555555', opacity: 100, component: 'Toolbar' },
     { id: 'bottom-toolbar-bg', label: 'Bottom bar background color', hex: '#555555', opacity: 100, component: 'Toolbar' },
-    { id: 'toolbar-text-main', label: 'Icons color', hex: '#FFFFFF', opacity: 90, component: 'Toolbar' },
+    { id: 'toolbar-text-main', label: 'Icons color', hex: '#FFFFFF', opacity: 100, component: 'Toolbar' },
     { id: 'toolbar-icon', label: 'Toolbar icon color', hex: '#FFFFFF', opacity: 100, component: 'Toolbar' },
     { id: 'search-bg-v2', label: 'Search bar background color', hex: '#666666', opacity: 100, component: 'Toolbar' },
     { id: 'search-text-v1', label: 'Search bar text color', hex: '#FFFFFF', opacity: 100, component: 'Toolbar' },
@@ -111,14 +111,14 @@ export const LAYOUT_DEFAULT_COLORS = {
     { id: 'dropdown-bg', label: 'Dropdown BG color', hex: '#555555', opacity: 100, component: 'Table Of Content' },
     { id: 'dropdown-text', label: 'Dropdown text color', hex: '#FFFFFF', opacity: 100, component: 'Table Of Content' },
     { id: 'dropdown-icon', label: 'Dropdown icon color', hex: '#FFFFFF', opacity: 100, component: 'Table Of Content' },
-    { id: 'toc-bg', label: 'TOC Background', hex: '#FFFFFF', opacity: 40, component: 'Table Of Content' },
+    { id: 'toc-bg', label: 'TOC Background', hex: '#FFFFFF', opacity: 100, component: 'Table Of Content' },
     { id: 'toc-text', label: 'TOC Text', hex: '#555555', opacity: 100, component: 'Table Of Content' },
     { id: 'toc-icon', label: 'TOC Icon', hex: '#555555', opacity: 60, component: 'Table Of Content' },
   ],
   8: [
     { id: 'toolbar-bg', label: 'Topbar BG color', hex: '#555555', opacity: 100, component: 'Toolbar' },
     { id: 'bottom-toolbar-bg', label: 'Bottombar BG color', hex: '#555555', opacity: 100, component: 'Toolbar' },
-    { id: 'toolbar-text-main', label: 'Icons color', hex: '#FFFFFF', opacity: 80, component: 'Toolbar' },
+    { id: 'toolbar-text-main', label: 'Icons color', hex: '#FFFFFF', opacity: 100, component: 'Toolbar' },
     { id: 'dropdown-bg', label: 'Background color', hex: '#555555', opacity: 100, component: 'Table Of Content' },
     { id: 'dropdown-text', label: 'Text color', hex: '#FFFFFF', opacity: 100, component: 'Table Of Content' },
     { id: 'dropdown-icon', label: 'Dropdown icon color', hex: '#FFFFFF', opacity: 100, component: 'Table Of Content' },

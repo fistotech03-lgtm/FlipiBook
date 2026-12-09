@@ -7,9 +7,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 
 import Sound from '../../popups/Sound';
-import Export from '../../popups/Export';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
+import BrandLogo from '../../common/BrandLogo';
+import { isPdfBook } from '../../Tablet/TabletLayouts/useTabletThumbnailSize';
 
 const PageThumbnail = React.memo(({ html, index, scale = 0.15 }) => {
     const cleanHtml = (html || '')
@@ -163,7 +164,8 @@ const MobileLayout6 = (props) => {
     const showFirstLast = settings?.navigation?.startEndNav !== false && settings?.navigation?.firstLastButtons !== false && settings?.navigation?.firstLastPageButtons !== false;
     const showNextPrev = settings?.navigation?.nextPrevButtons !== false;
     const showPageQuickAccess = settings?.navigation?.pageQuickAccess !== false;
-    const showSearch = settings?.interaction?.search !== false;
+    const isPdfProject = isPdfBook({ currentBook: props.currentBook, settings, pages });
+    const showSearch = settings?.interaction?.search !== false && !isPdfProject;
     const showFullscreen = settings?.viewing?.fullScreen !== false;
     const showAutoFlip = settings?.media?.autoFlip !== false;
     const showSound = settings?.media?.backgroundAudio !== false && settings?.media?.audio !== false;
@@ -239,17 +241,6 @@ const MobileLayout6 = (props) => {
 
 
 
-            {showExportPopup && (
-                <Export
-                    isOpen={true}
-                    hideButton={true}
-                    onClose={() => setShowExportPopup(false)}
-                    pages={pages}
-                    bookName={bookName}
-                    isMobile={true}
-                    currentPage={currentPage}
-                />
-            )}
             {showSharePopup && (
                 <FlipbookSharePopup
                     onClose={() => setShowSharePopup(false)}
@@ -286,14 +277,12 @@ const MobileLayout6 = (props) => {
                 <div className="flex items-center justify-between px-1 mt-1">
                     <span className="text-[13px] font-medium opacity-90 truncate flex-1 pointer-events-auto" style={{ color: getLayoutColor('toolbar-text', '#333333') }}>{/* {bookName} */}</span>
                     <div className="flex items-center pointer-events-auto">
-                        {settings?.brandingProfile?.logo && logoSettings?.src && (
-                            <img
-                                src={logoSettings.src}
-                                alt="Logo"
-                                className="h-4.5 w-auto transition-all mix-blend-screen"
-                                style={{ opacity: (logoSettings.opacity ?? 100) / 100 }}
-                            />
-                        )}
+                        <BrandLogo
+                            logoSettings={logoSettings}
+                            settings={settings}
+                            isMobile={true}
+                            theme="gray"
+                        />
                     </div>
                 </div>
 
@@ -301,7 +290,7 @@ const MobileLayout6 = (props) => {
                     {/* Menu Toggle Button */}
                     <button
                         className="flex items-center justify-center shrink-0 w-10 h-10 rounded-lg border border-black/10 transition-all active:scale-95 shadow-md backdrop-blur-md"
-                        style={{ backgroundColor: getLayoutColorRgba('toolbar-bg', '85, 85, 85', 0.95), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                        style={{ backgroundColor: getLayoutColorRgba('toolbar-bg', '85, 85, 85', 0.95), color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}
                         onClick={() => setIsMenuOpen(!isMenuOpen)}
                     >
                         <Icon icon={isMenuOpen ? "lucide:x" : "lucide:menu"} className="w-6 h-6" />
@@ -311,12 +300,12 @@ const MobileLayout6 = (props) => {
                         <div className="flex-1 rounded-lg px-3 py-2 flex items-center gap-3 shadow-md backdrop-blur-md relative border border-black/10"
                              style={{ backgroundColor: getLayoutColorRgba('toolbar-bg', '85, 85, 85', 0.95) }}
                         >
-                            <Icon icon="lucide:search" className="w-5 h-5 shrink-0" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }} />
+                            <Icon icon="lucide:search" className="w-5 h-5 shrink-0" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }} />
                             <input
                                 type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
                                 placeholder="Quick Search..."
                                 className="bg-transparent placeholder:text-current placeholder:opacity-60 text-[13px] outline-none w-full font-medium"
-                                style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                                style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}
                                 value={localSearchQuery}
                                 onChange={(e) => {
                                     const val = e.target.value;
@@ -400,10 +389,10 @@ const MobileLayout6 = (props) => {
                                     const willShow = !showThumbnails;
                                     closeAllPopups();
                                     if (willShow) setShowThumbnails(true);
-                                }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
+                                }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>
                                     <Icon icon="ph:squares-four-fill" className="w-[18px] h-[18px]" />
                                 </button>
-                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>Thumbnails</span>}
+                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>Thumbnails</span>}
                             </div>
                         )}
                         {(settings?.navigation?.tableOfContents !== false) && (
@@ -412,10 +401,10 @@ const MobileLayout6 = (props) => {
                                     const willShow = !localShowTOC;
                                     closeAllPopups();
                                     if (willShow) setLocalShowTOC(true);
-                                }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
+                                }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>
                                     <Icon icon="fluent:text-bullet-list-24-filled" className="w-[18px] h-[18px]" />
                                 </button>
-                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>TOC</span>}
+                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>TOC</span>}
                             </div>
                         )}
 
@@ -425,10 +414,10 @@ const MobileLayout6 = (props) => {
                                     const willShow = !props.showGalleryPopup;
                                     closeAllPopups();
                                     if (willShow && props.setShowGalleryPopup) props.setShowGalleryPopup(true);
-                                }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
+                                }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>
                                     <Icon icon="clarity:image-gallery-solid" className="w-[18px] h-[18px]" />
                                 </button>
-                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>Gallery</span>}
+                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>Gallery</span>}
                             </div>
                         )}
                         {showSound && (
@@ -437,35 +426,35 @@ const MobileLayout6 = (props) => {
                                     const willShow = !showSoundPopup;
                                     closeAllPopups();
                                     if (willShow) setShowSoundPopup?.(true);
-                                }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
+                                }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>
                                     <Icon icon="solar:music-notes-bold" className="w-[18px] h-[18px]" />
                                 </button>
-                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>Sound</span>}
+                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>Sound</span>}
                             </div>
                         )}
 
                         {(settings?.shareExport?.share !== false) && (
                             <div className="flex flex-col items-center justify-center">
-                                <button onClick={() => { closeAllPopups(); handleShare ? handleShare() : setShowSharePopup(true); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
+                                <button onClick={() => { closeAllPopups(); handleShare ? handleShare() : setShowSharePopup(true); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>
                                     <Icon icon="mage:share-fill" className="w-[17px] h-[17px]" />
                                 </button>
-                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>Share</span>}
+                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>Share</span>}
                             </div>
                         )}
                         {(settings?.shareExport?.download !== false) && (
                             <div className="flex flex-col items-center justify-center">
-                                <button onClick={() => { closeAllPopups(); handleDownload ? handleDownload() : setShowExportPopup(true); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
+                                <button onClick={() => { closeAllPopups(); if (handleDownload) handleDownload(); else setShowExportPopup(true); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>
                                     <Icon icon="meteor-icons:download" className="w-[17px] h-[17px]" />
                                 </button>
-                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>Download</span>}
+                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>Download</span>}
                             </div>
                         )}
                         {showFullscreen && (
                             <div className="flex flex-col items-center justify-center">
-                                <button onClick={() => { closeAllPopups(); handleFullScreen?.(); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
+                                <button onClick={() => { closeAllPopups(); handleFullScreen?.(); }} className="hover:scale-110 active:scale-95 transition-transform p-1" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>
                                     <Icon icon="lucide:scan" className="w-[17px] h-[17px]" />
                                 </button>
-                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>Fullscreen</span>}
+                                {addTextBelowIcons && <span className="text-[8px] font-medium text-center leading-tight mt-0.5" style={{ fontFamily: textFont, color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>Fullscreen</span>}
                             </div>
                         )}
                     </div>
@@ -494,9 +483,9 @@ const MobileLayout6 = (props) => {
                     )}
 
                     {/* Flipbook Canvas */}
-                    <div className="flex-1 flex items-center justify-center relative overflow-hidden bg-transparent pt-10 pb-20">
-                        <div className="relative shadow-2xl">
-                            <div className="transition-transform duration-300" style={{ transformOrigin: 'center center' }}>
+                    <div className="flex-1 flex items-center justify-center relative overflow-hidden bg-transparent pt-20 pb-10">
+                        <div className="relative">
+                            <div className="transition-transform duration-300 shadow-2xl" style={{ transform: 'scale(1.2)', transformOrigin: 'center center' }}>
                                 {children}
                             </div>
                         </div>
@@ -587,17 +576,17 @@ const MobileLayout6 = (props) => {
                     <div className="flex items-center gap-4 px-2 w-full">
                         <div className="flex items-center gap-4 shrink-0">
                             {showFirstLast && (
-                                <button onClick={() => onPageClick(0)} className="active:scale-90 transition-transform" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
+                                <button onClick={() => onPageClick(0)} className="active:scale-90 transition-transform" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>
                                     <Icon icon="lucide:skip-back" strokeWidth="3" className="w-4 h-4" />
                                 </button>
                             )}
                             {showAutoFlip && (
-                                <button onClick={() => setIsPlaying(!isAutoFlipping)} className="active:scale-90 transition-transform" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
+                                <button onClick={() => setIsPlaying(!isAutoFlipping)} className="active:scale-90 transition-transform" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>
                                     <Icon icon={isAutoFlipping ? "ph:pause-fill" : "ph:play-fill"} className="w-6 h-6" />
                                 </button>
                             )}
                             {showFirstLast && (
-                                <button onClick={() => onPageClick(pages.length - 1)} className="active:scale-90 transition-transform" style={{ color: getLayoutColor('toolbar-text-main', getLayoutColor('toolbar-icon', '#FFFFFF')) }}>
+                                <button onClick={() => onPageClick(pages.length - 1)} className="active:scale-90 transition-transform" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>
                                     <Icon icon="lucide:skip-forward" strokeWidth="3" className="w-4 h-4" />
                                 </button>
                             )}
@@ -606,11 +595,11 @@ const MobileLayout6 = (props) => {
                         {showPageQuickAccess && (
                             <div className="flex-1 flex items-center pr-2">
                                 <div ref={progressRef} className="h-2 w-full rounded-full cursor-pointer relative overflow-hidden shadow-inner border border-black/5"
-                                    style={{ backgroundColor: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.2) }}
+                                    style={{ backgroundColor: 'rgba(var(--toolbar-text-main-rgb, 255, 255, 255), calc(var(--toolbar-text-main-opacity, 1) * 0.2))' }}
                                     onClick={handleProgressClick}>
                                     <div
                                         className="absolute left-0 top-0 h-full transition-all duration-300 rounded-full"
-                                        style={{ width: `${Math.max(1, progressPercentage)}%`, backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                                        style={{ width: `${Math.max(1, progressPercentage)}%`, backgroundColor: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}
                                     />
                                 </div>
                             </div>

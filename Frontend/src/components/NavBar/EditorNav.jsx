@@ -592,11 +592,15 @@ const EditorNavbar = ({
               >
                 <Icon icon="bi:translate" className="w-[1vw] h-[1vw] text-gray-700" />
                 <span className="font-medium text-[0.8vw]">Translate</span>
-                <ChevronDown
-                  className={`w-[0.85vw] h-[0.85vw] transition-transform duration-150 ${
-                    showTranslateMenu ? "rotate-180 text-gray-900" : "text-gray-400"
-                  }`}
-                />
+                {featureAccess.isLoaded && !featureAccess.canUseSelectedTextTranslation ? (
+                  <Icon icon="solar:crown-bold" className="w-[0.95vw] h-[0.95vw] text-[#F59E0B] shrink-0" />
+                ) : (
+                  <ChevronDown
+                    className={`w-[0.85vw] h-[0.85vw] transition-transform duration-150 ${
+                      showTranslateMenu ? "rotate-180 text-gray-900" : "text-gray-400"
+                    }`}
+                  />
+                )}
               </button>
 
               {showTranslateMenu && (
@@ -681,6 +685,21 @@ const EditorNavbar = ({
                           ? "Unpublish"
                           : "Publish"}
                     </span>
+                    {!isDesignerEditor &&
+                      !(
+                        currentBook?.isPublished ||
+                        currentBook?.published ||
+                        currentBook?.is_published ||
+                        currentBook?.status === "publish" ||
+                        currentBook?.meta?.isPublished
+                      ) &&
+                      featureAccess.isLoaded &&
+                      !featureAccess.canPublishFlipbooks && (
+                        <Icon
+                          icon="solar:crown-bold"
+                          className="w-[0.9vw] h-[0.9vw] text-[#FDE68A] shrink-0"
+                        />
+                      )}
                   </button>
                   <div className="absolute left-1/2 -translate-x-1/2 top-full mt-[0.4vw] hidden group-hover/publish-tooltip:flex flex-col items-center pointer-events-none z-50 whitespace-nowrap">
                     <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />

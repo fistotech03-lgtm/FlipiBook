@@ -22,8 +22,24 @@ const ADMIN_MODULES = Object.freeze([
     description: 'User accounts, credential controls, and access'
   },
   {
+    name: 'User Pricing',
+    description: 'Subscription plans, pricing tiers, and feature limits'
+  },
+  {
     name: 'Template Management',
     description: 'Document templates and design presets'
+  },
+  {
+    name: 'Forum & Feedback',
+    description: 'Community discussions, posts, and user feedback moderation'
+  },
+  {
+    name: 'Support Tickets',
+    description: 'Customer support tickets, inquiries, and issue resolution'
+  },
+  {
+    name: 'Designer',
+    description: 'Designer workspace, template creation, and submission portal'
   },
   {
     name: 'Management - Role Access',

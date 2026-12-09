@@ -20,6 +20,8 @@ import LazyPreview from './LazyPreview';
 import { getAssetBaseUrl } from '../../utils/assets/assetUtils';
 import { useTranslation } from '../../context/TranslationContext';
 import { SUPPORTED_LANGUAGES } from '../../constants/languages';
+import { useEntitlements } from '../../store/hooks';
+import { getFeaturePlanAccess } from '../../utils/featureEntitlements';
 
 const NON_ENGLISH_PREFIX_RE = new RegExp(
     `^\\[(?:${SUPPORTED_LANGUAGES.filter((l) => l.code !== 'eng_Latn')
@@ -288,6 +290,8 @@ function FlipbookCard({
   const isTrash = variant === "trash" || activeFolder === "Trash";
   const isFavorites = variant === "favorites";
   const { openTranslateModal } = useTranslation();
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
   const isPdfBook =
     Boolean(book?.isPdfProject) ||
     String(book?.bookType || book?.meta?.bookType || "").toLowerCase() ===
@@ -877,6 +881,9 @@ function FlipbookCard({
                                     >
                                         <Languages size="0.85vw" className="text-[#ff6b35] shrink-0 transition-transform duration-200 group-hover:scale-110" />
                                         <span>Language Translation</span>
+                                        {featureAccess.isLoaded && !featureAccess.canUseEntireBookTranslation && (
+                                            <Icon icon="solar:crown-bold" className="w-[0.9vw] h-[0.9vw] text-[#F59E0B] shrink-0" />
+                                        )}
                                     </button>
                                 ) : (
                                     <div aria-hidden="true" />

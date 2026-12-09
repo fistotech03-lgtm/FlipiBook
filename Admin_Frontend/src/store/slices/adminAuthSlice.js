@@ -11,7 +11,11 @@ const defaultFullPermissions = [
   { name: 'Dashboard', description: 'Analytics, statistics, and system overview', enabled: true },
   { name: '3D Editor Assets', description: 'Manage 3D assets, models, materials, and canvas editor files', enabled: true },
   { name: 'User Management', description: 'User accounts, credential controls, and access', enabled: true },
+  { name: 'User Pricing', description: 'Subscription plans, pricing tiers, and feature limits', enabled: true },
   { name: 'Template Management', description: 'Document templates and design presets', enabled: true },
+  { name: 'Forum & Feedback', description: 'Community discussions, posts, and user feedback moderation', enabled: true },
+  { name: 'Support Tickets', description: 'Customer support tickets, inquiries, and issue resolution', enabled: true },
+  { name: 'Designer', description: 'Designer workspace, template creation, and submission portal', enabled: true },
   { name: 'Management - Role Access', description: 'Role access control, designation privileges, and permissions matrix', enabled: true },
   { name: 'Management - User', description: 'Internal staff and management users, account credentials, and roles', enabled: true }
 ];
@@ -175,6 +179,10 @@ const adminAuthSlice = createSlice({
         state.error = action.payload;
       })
       // Logout
+      .addCase(logoutAdmin.pending, (state) => {
+        state.adminUser = null;
+        setApiAdminEmail(null);
+      })
       .addCase(logoutAdmin.fulfilled, (state) => {
         state.adminUser = null;
         setApiAdminEmail(null);
@@ -190,5 +198,26 @@ export const selectIsValidatingSession = (state) => state.adminAuth.isValidating
 export const selectAdminRole = (state) => state.adminAuth.adminUser?.role;
 export const selectIsSuperAdmin = (state) => Boolean(state.adminAuth.adminUser?.isSuperAdmin);
 export const selectAdminPermissions = (state) => state.adminAuth.adminUser?.permissions || [];
+
+export const isDesignerOnlyUser = (adminUser) => {
+  if (!adminUser || adminUser.isSuperAdmin) return false;
+  const roleKey = normalizeSuperAdminKey(adminUser.role);
+  const designationKey = normalizeSuperAdminKey(adminUser.designation);
+  if (roleKey === 'superadmin' || designationKey === 'superadmin') return false;
+
+  const perms = Array.isArray(adminUser.permissions) ? adminUser.permissions : [];
+  const enabledNames = perms
+    .filter((p) => p && p.enabled)
+    .map((p) => String(p.name || p.id || '').toLowerCase().trim());
+
+  const hasDesigner = enabledNames.includes('designer');
+  const hasOtherAdminModules = enabledNames.some((name) => name !== 'designer');
+  const isDesignerRole = roleKey === 'designer' || designationKey === 'designer';
+
+  return (hasDesigner || isDesignerRole) && !hasOtherAdminModules;
+};
+
+export const getDefaultAdminRoute = (adminUser) =>
+  isDesignerOnlyUser(adminUser) ? '/designer/my-templates' : '/';
 
 export default adminAuthSlice.reducer;

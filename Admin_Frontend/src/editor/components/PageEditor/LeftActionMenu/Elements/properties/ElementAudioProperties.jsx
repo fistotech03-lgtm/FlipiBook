@@ -27,6 +27,7 @@ import {
   fitAudioTitle
 } from '../utils/audioElementUtils';
 import HexColorInput from '../../../../Color/HexColorInput';
+import { uploadDesignerAsset } from '../../../../../utils/designerBridge';
 
 // Helper to sync live SVG filters on the DOM element for Drop Shadow
 const syncLiveFilters = (el) => {
@@ -1729,27 +1730,15 @@ const ElementAudioProperties = ({
       updateAttribute('data-interaction', null);
       updateAttribute('data-interaction-value', null);
 
-      // Upload to backend if logged in
-      const storedUser = localStorage.getItem('user');
-      if (storedUser) {
-        try {
-          const user = JSON.parse(storedUser);
-          const formData = new FormData();
-          formData.append('emailId', user.emailId);
-          if (paramVId) formData.append('v_id', paramVId);
-          formData.append('type', 'audio');
-          formData.append('file', file);
-
-          const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
-          const res = await axios.post(`${backendUrl}/api/flipbook/upload-asset`, formData);
-          if (res.data?.url) {
-            const serverUrl = resolveUploadsPath(res.data.url);
-            setAudioSrc(serverUrl);
-            updateAttribute('data-audio-src', serverUrl);
-          }
-        } catch (uploadErr) {
-          console.warn('Backend upload failed, kept local URL:', uploadErr);
+      // Upload to Designer backend
+      try {
+        const uploaded = await uploadDesignerAsset(paramVId, file, 'audio');
+        if (uploaded?.success && uploaded.url) {
+          setAudioSrc(uploaded.url);
+          updateAttribute('data-audio-src', uploaded.url);
         }
+      } catch (uploadErr) {
+        console.warn('Backend upload failed, kept local URL:', uploadErr);
       }
       if (onUpdate) onUpdate();
     } catch (err) {

@@ -46,7 +46,7 @@ const Grid5Layout = ({
     notes,
     onAddNote,
     profileSettings,
-    isSidebarOpen,
+    isSidebarOpen: isSidebarOpenProp,
     showViewBookmarkPopup,
     backgroundSettings,
     backgroundStyle,
@@ -216,6 +216,21 @@ const Grid5Layout = ({
         return `rgba(var(--${tokenId}-rgb, ${defaultRgb}), var(--${tokenId}-opacity, ${defaultOpacity}))`;
     };
 
+    const getLayoutColorRgbaMin = (tokenId, defaultRgb, defaultOpacity, minOpacity = 0.2, maxOpacity = 1) => {
+        const color = getLayoutColor(tokenId, null);
+        const opacity = getLayoutOpacity(tokenId, defaultOpacity);
+        const span = maxOpacity - minOpacity;
+        if (color && typeof color === 'string' && color.startsWith('#')) {
+            const r = parseInt(color.slice(1, 3), 16) || 0;
+            const g = parseInt(color.slice(3, 5), 16) || 0;
+            const b = parseInt(color.slice(5, 7), 16) || 0;
+            const numOp = Number(opacity);
+            const clampedOp = minOpacity + (Number.isFinite(numOp) ? numOp : 1) * span;
+            return `rgba(${r}, ${g}, ${b}, ${clampedOp})`;
+        }
+        return `rgba(var(--${tokenId}-rgb, ${defaultRgb}), calc(${minOpacity} + var(--${tokenId}-opacity, ${defaultOpacity}) * ${span}))`;
+    };
+
     const getLayoutColorAlpha = (tokenId, defaultRgb, alpha) => {
         const color = getLayoutColor(tokenId, null);
         if (color && typeof color === 'string' && color.startsWith('#')) {
@@ -267,6 +282,7 @@ const Grid5Layout = ({
     const [canScrollLeft, setCanScrollLeft] = useState(false);
     const [canScrollRight, setCanScrollRight] = useState(false);
     const isFullscreen = isFullscreenProp || false;
+    const isSidebarOpen = isSidebarOpenProp && !isFullscreen;
     const isCanvasHovered = false; const setIsCanvasHovered = () => { };
     const [localSearchQuery, setLocalSearchQuery] = useState(searchQuery || '');
     const [recommendations, setRecommendations] = useState([]);
@@ -662,8 +678,7 @@ const Grid5Layout = ({
                         transition: 'translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.6s ease-in-out',
                         transformOrigin: 'center center',
                         width: dimWidth * 2,
-                        height: dimHeight,
-                        filter: 'drop-shadow(0 2vw 5vw rgba(0,0,0,0.15))'
+                        height: dimHeight
                     }}
                 >
                     <div className="w-full h-full">
@@ -933,8 +948,9 @@ const Grid5Layout = ({
                         {/* Functional Icons Group */}
                         <div className={`flex items-center ${isTablet ? 'gap-[0.9vw]' : 'gap-[1.15vw]'} shrink-0`}>
                             {/* TOC */}
+                            {(settings?.navigation?.tableOfContents ?? true) && (
                             <div className="relative">
-                                {(settings?.navigation?.tableOfContents ?? true) && renderToolbarBtn(
+                                {renderToolbarBtn(
                                     <Icon icon="fluent:text-bullet-list-24-filled" className={`${isMobileLandscape ? 'w-[0.75vw] h-[0.75vw]' : isTablet ? 'w-[1.1vw] h-[1.1vw]' : (isSidebarOpen ? 'w-[1.15vw] h-[1.15vw]' : 'w-[1.3vw] h-[1.3vw]')}`} />,
                                     'TOC',
                                     (e) => {
@@ -949,172 +965,174 @@ const Grid5Layout = ({
                                     { color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1), opacity: showTOC ? 0.7 : 1 }
                                 )}
 
-                                {showTOC && (
-                                    <>
-                                        <div
-                                            className={`magazine-popup absolute left-1/2 ${isTablet ? 'bottom-[2.8vw] -translate-x-[20%]' : 'bottom-[3.2vw] -translate-x-[15%]'} z-[160] mb-[0.2vw] animate-in fade-in slide-in-from-bottom-2 duration-200`}
-                                            onClick={(e) => e.stopPropagation()}
-                                        >
-                                            <div className="relative">
-                                                {/* Needle Pointer */}
-                                                <div
-                                                    className={`absolute -bottom-[1.3vw] ${isTablet ? 'left-[20%]' : 'left-[15%]'} -translate-x-1/2 z-10 pointer-events-none`}
-                                                    style={{ width: '0.9vw', height: '1.4vw' }}
-                                                >
-                                                    <svg width="100%" height="100%" viewBox="0 0 10 20" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                                        <path d="M0 0L5 20L10 0" fill={getLayoutColorRgba('toc-bg', '255, 255, 255', 1)} />
-                                                    </svg>
-                                                </div>
-                                                {/* Popup Content */}
-                                                <div
-                                                    className={`rounded-[1.2vw] shadow-[0_1vw_3vw_rgba(0,0,0,0.1)] ${isTablet ? 'w-[10vw]' : 'w-[15.5vw]'} flex flex-col relative z-20 overflow-hidden`}
-                                                    style={{
-                                                        backgroundColor: 'transparent',
-                                                    }}
-                                                >
+                                {showTOC && (() => {
+                                    const tocBgFill = getLayoutColorRgbaMin('toc-bg', '255, 255, 255', '1', 0.2);
+                                    return (
+                                        <>
+                                            <div
+                                                className={`magazine-popup absolute left-1/2 ${isTablet ? 'bottom-[2.8vw] -translate-x-[20%]' : 'bottom-[3.2vw] -translate-x-[15%]'} z-[160] mb-[0.2vw] animate-in fade-in slide-in-from-bottom-2 duration-200`}
+                                                onClick={(e) => e.stopPropagation()}
+                                            >
+                                                <div className="relative">
+                                                    {/* Needle Pointer */}
                                                     <div
-                                                        className="absolute inset-0 z-0"
-                                                        style={{ backgroundColor: getLayoutColorRgba('toc-bg', '255, 255, 255', 1) }}
-                                                    />
-                                                    <div className="relative z-10 p-[1.1vw] flex flex-col">
-                                                        <h2
-                                                            className={`${isTablet ? 'text-[0.8vw]' : 'text-[0.9vw]'} font-bold mb-[0.8vw] tracking-tight`}
-                                                            style={{ color: getLayoutColorRgba('toc-text', '87, 92, 156', 1) }}
-                                                        >Table of Contents</h2>
-
-                                                        {/* Search Bar */}
-                                                        {settings.tocSettings?.addSearch !== false && (
-                                                            <div className="mb-[1vw]">
-                                                                <div
-                                                                    className="flex items-center rounded-[0.45vw] px-[0.7vw] py-[0.4vw] border transition-all"
-                                                                    style={{
-                                                                        backgroundColor: getLayoutColorAlpha('toc-text', '85, 85, 85', 0.05),
-                                                                        borderColor: getLayoutColorAlpha('toc-text', '85, 85, 85', 0.2)
-                                                                    }}
-                                                                >
-                                                                    <Icon icon="lucide:search" className="w-[0.85vw] h-[0.85vw] shrink-0" style={{ color: getLayoutColorRgba('toc-text', '85, 85, 85', 1), opacity: 0.6 }} />
-                                                                    <input
-                                                                        type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
-                                                                        value={tocSearchQuery}
-                                                                        onChange={(e) => setTocSearchQuery(e.target.value)}
-                                                                        placeholder="Search in TOC..."
-                                                                        className={`bg-transparent border-0 outline-none focus:ring-0 ${isTablet ? 'text-[0.65vw]' : 'text-[0.75vw]'} ml-[0.45vw] w-full placeholder:text-current placeholder:opacity-60`}
-                                                                        style={{ color: getLayoutColorRgba('toc-text', '85, 85, 85', 1) }}
-                                                                        onClick={(e) => e.stopPropagation()}
-                                                                    />
-                                                                    {tocSearchQuery && (
-                                                                        <button
-                                                                            onClick={(e) => { e.stopPropagation(); setTocSearchQuery(''); }}
-                                                                            className="transition-colors"
-                                                                            style={{ color: getLayoutColorRgba('toc-text', '85, 85, 85', 1), opacity: 0.5 }}
-                                                                        >
-                                                                            <Icon icon="lucide:x" className="w-[0.8vw] h-[0.8vw]" />
-                                                                        </button>
-                                                                    )}
-                                                                </div>
-                                                            </div>
-                                                        )}
-
+                                                        className={`absolute -bottom-[1.3vw] ${isTablet ? 'left-[20%]' : 'left-[15%]'} -translate-x-1/2 z-10 pointer-events-none`}
+                                                        style={{ width: '0.9vw', height: '1.4vw' }}
+                                                    >
+                                                        <svg width="100%" height="100%" viewBox="0 0 10 20" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                            <path d="M0 0L5 20L10 0" fill="#FFFFFF" />
+                                                            <path d="M0 0L5 20L10 0" fill={tocBgFill} />
+                                                        </svg>
+                                                    </div>
+                                                    {/* Popup Content */}
+                                                    <div
+                                                        className={`bg-white rounded-[1.2vw] shadow-[0_1vw_3vw_rgba(0,0,0,0.1)] ${isTablet ? 'w-[10vw]' : 'w-[15.5vw]'} flex flex-col relative z-20 overflow-hidden`}
+                                                    >
                                                         <div
-                                                            className="flex flex-col gap-[0.6vw] max-h-[18vh] overflow-y-auto pr-[0.4vw] custom-scrollbar"
-                                                            style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(255,255,255,0.3) transparent' }}
-                                                        >
-                                                            {(() => {
-                                                                const propContent = settings?.tocSettings?.content;
-                                                                const propItems = settings?.tocSettings?.items;
-                                                                const propToc = settings?.tocSettings?.toc;
-                                                                const content = (Array.isArray(propContent) && propContent.length > 0)
-                                                                    ? propContent
-                                                                    : (Array.isArray(propItems) && propItems.length > 0)
-                                                                        ? propItems
-                                                                        : (Array.isArray(propToc?.items) && propToc.items.length > 0)
-                                                                            ? propToc.items
-                                                                            : (propContent || propItems || propToc?.items || []);
+                                                            className="absolute inset-0 z-0"
+                                                            style={{ backgroundColor: tocBgFill }}
+                                                        />
+                                                        <div className="relative z-10 p-[1.1vw] flex flex-col">
+                                                            <h2
+                                                                className={`${isTablet ? 'text-[0.8vw]' : 'text-[0.9vw]'} font-bold mb-[0.8vw] tracking-tight`}
+                                                                style={{ color: getLayoutColorRgba('toc-text', '87, 92, 156', 1) }}
+                                                            >Table of Contents</h2>
 
-                                                                return content?.length > 0 ? (
-                                                                    content
-                                                                        .filter(item => {
-                                                                            if (!tocSearchQuery) return true;
-                                                                            const matchMain = item.title.toLowerCase().includes(tocSearchQuery.toLowerCase());
-                                                                            const matchSub = item.subheadings?.some(sub => sub.title.toLowerCase().includes(tocSearchQuery.toLowerCase()));
-                                                                            return matchMain || matchSub;
-                                                                        })
-                                                                        .map((item, idx) => {
-                                                                            const filteredSubheadings = item.subheadings?.filter(sub =>
-                                                                                !tocSearchQuery || sub.title.toLowerCase().includes(tocSearchQuery.toLowerCase())
-                                                                            ) || [];
+                                                            {/* Search Bar */}
+                                                            {settings.tocSettings?.addSearch !== false && (
+                                                                <div className="mb-[1vw]">
+                                                                    <div
+                                                                        className="flex items-center rounded-[0.45vw] px-[0.7vw] py-[0.4vw] border transition-all"
+                                                                        style={{
+                                                                            backgroundColor: getLayoutColorAlpha('toc-text', '85, 85, 85', 0.05),
+                                                                            borderColor: getLayoutColorAlpha('toc-text', '85, 85, 85', 0.2)
+                                                                        }}
+                                                                    >
+                                                                        <Icon icon="lucide:search" className="w-[0.85vw] h-[0.85vw] shrink-0" style={{ color: getLayoutColorRgba('toc-text', '85, 85, 85', 1), opacity: 0.6 }} />
+                                                                        <input
+                                                                            type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
+                                                                            value={tocSearchQuery}
+                                                                            onChange={(e) => setTocSearchQuery(e.target.value)}
+                                                                            placeholder="Search in TOC..."
+                                                                            className={`bg-transparent border-0 outline-none focus:ring-0 ${isTablet ? 'text-[0.65vw]' : 'text-[0.75vw]'} ml-[0.45vw] w-full placeholder:text-current placeholder:opacity-60`}
+                                                                            style={{ color: getLayoutColorRgba('toc-text', '85, 85, 85', 1) }}
+                                                                            onClick={(e) => e.stopPropagation()}
+                                                                        />
+                                                                        {tocSearchQuery && (
+                                                                            <button
+                                                                                onClick={(e) => { e.stopPropagation(); setTocSearchQuery(''); }}
+                                                                                className="transition-colors"
+                                                                                style={{ color: getLayoutColorRgba('toc-text', '85, 85, 85', 1), opacity: 0.5 }}
+                                                                            >
+                                                                                <Icon icon="lucide:x" className="w-[0.8vw] h-[0.8vw]" />
+                                                                            </button>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            )}
 
-                                                                            return (
-                                                                                <React.Fragment key={item.id || idx}>
-                                                                                    {/* Main Heading */}
-                                                                                    <div
-                                                                                        className="flex items-center justify-between group cursor-pointer py-[0.1vw]"
-                                                                                        onClick={() => { onPageClick(item.page - 1); setShowTOCMemo?.(false); setTocSearchQuery(''); }}
-                                                                                    >
-                                                                                        <div className="flex items-center gap-[0.3vw] truncate pr-[0.4vw]">
-                                                                                            {settings.tocSettings?.addSerialNumberToHeading !== false && (
-                                                                                                <span className={`${isTablet ? 'text-[0.7vw]' : 'text-[0.8vw]'} font-bold opacity-50 tabular-nums shrink-0`} style={{ color: getLayoutColorRgba('toc-text', '55, 65, 81', 1) }}>{idx + 1}.</span>
-                                                                                            )}
-                                                                                            <span
-                                                                                                className={`${isTablet ? 'text-[0.7vw]' : 'text-[0.8vw]'} font-semibold transition-colors truncate`}
-                                                                                                style={{ color: getLayoutColorRgba('toc-text', '55, 65, 81', 1) }}
-                                                                                            >
-                                                                                                {item.title}
-                                                                                            </span>
-                                                                                        </div>
-                                                                                        {settings.tocSettings?.addPageNumber !== false && (
-                                                                                            <span
-                                                                                                className={`${isTablet ? 'text-[0.7vw]' : 'text-[0.8vw]'} font-semibold transition-colors tabular-nums shrink-0`}
-                                                                                                style={{ color: getLayoutColorRgba('toc-text', '55, 65, 81', 1) }}
-                                                                                            >
-                                                                                                {String(item.page).padStart(2, '0')}
-                                                                                            </span>
-                                                                                        )}
-                                                                                    </div>
+                                                            <div
+                                                                className="flex flex-col gap-[0.6vw] max-h-[18vh] overflow-y-auto pr-[0.4vw] custom-scrollbar"
+                                                                style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(255,255,255,0.3) transparent' }}
+                                                            >
+                                                                {(() => {
+                                                                    const propContent = settings?.tocSettings?.content;
+                                                                    const propItems = settings?.tocSettings?.items;
+                                                                    const propToc = settings?.tocSettings?.toc;
+                                                                    const content = (Array.isArray(propContent) && propContent.length > 0)
+                                                                        ? propContent
+                                                                        : (Array.isArray(propItems) && propItems.length > 0)
+                                                                            ? propItems
+                                                                            : (Array.isArray(propToc?.items) && propToc.items.length > 0)
+                                                                                ? propToc.items
+                                                                                : (propContent || propItems || propToc?.items || []);
 
-                                                                                    {/* Child Subheadings */}
-                                                                                    {filteredSubheadings.map((sub, sIdx) => (
+                                                                    return content?.length > 0 ? (
+                                                                        content
+                                                                            .filter(item => {
+                                                                                if (!tocSearchQuery) return true;
+                                                                                const matchMain = item.title.toLowerCase().includes(tocSearchQuery.toLowerCase());
+                                                                                const matchSub = item.subheadings?.some(sub => sub.title.toLowerCase().includes(tocSearchQuery.toLowerCase()));
+                                                                                return matchMain || matchSub;
+                                                                            })
+                                                                            .map((item, idx) => {
+                                                                                const filteredSubheadings = item.subheadings?.filter(sub =>
+                                                                                    !tocSearchQuery || sub.title.toLowerCase().includes(tocSearchQuery.toLowerCase())
+                                                                                ) || [];
+
+                                                                                return (
+                                                                                    <React.Fragment key={item.id || idx}>
+                                                                                        {/* Main Heading */}
                                                                                         <div
-                                                                                            key={sub.id || sIdx}
                                                                                             className="flex items-center justify-between group cursor-pointer py-[0.1vw]"
-                                                                                            onClick={() => { onPageClick(sub.page - 1); setShowTOCMemo?.(false); setTocSearchQuery(''); }}
+                                                                                            onClick={() => { onPageClick(item.page - 1); setShowTOCMemo?.(false); setTocSearchQuery(''); }}
                                                                                         >
-                                                                                            <div className="flex items-center gap-[0.3vw] truncate pr-[0.4vw] ml-[0.6vw]">
-                                                                                                {settings.tocSettings?.addSerialNumberToSubheading !== false && (
-                                                                                                    <span className="text-[0.75vw] font-bold opacity-30 tabular-nums shrink-0" style={{ color: getLayoutColorRgba('toc-text', '107, 114, 128', '1') }}>{idx + 1}.{sIdx + 1}</span>
+                                                                                            <div className="flex items-center gap-[0.3vw] truncate pr-[0.4vw]">
+                                                                                                {settings.tocSettings?.addSerialNumberToHeading !== false && (
+                                                                                                    <span className={`${isTablet ? 'text-[0.7vw]' : 'text-[0.8vw]'} font-bold opacity-50 tabular-nums shrink-0`} style={{ color: getLayoutColorRgba('toc-text', '55, 65, 81', 1) }}>{idx + 1}.</span>
                                                                                                 )}
                                                                                                 <span
-                                                                                                    className="text-[0.75vw] font-medium transition-colors truncate"
-                                                                                                    style={{ color: getLayoutColorRgba('toc-text', '107, 114, 128', '0.7') }}
+                                                                                                    className={`${isTablet ? 'text-[0.7vw]' : 'text-[0.8vw]'} font-semibold transition-colors truncate`}
+                                                                                                    style={{ color: getLayoutColorRgba('toc-text', '55, 65, 81', 1) }}
                                                                                                 >
-                                                                                                    {sub.title}
+                                                                                                    {item.title}
                                                                                                 </span>
                                                                                             </div>
                                                                                             {settings.tocSettings?.addPageNumber !== false && (
                                                                                                 <span
-                                                                                                    className="text-[0.75vw] font-medium transition-colors tabular-nums shrink-0"
-                                                                                                    style={{ color: getLayoutColorRgba('toc-text', '107, 114, 128', '0.7') }}
+                                                                                                    className={`${isTablet ? 'text-[0.7vw]' : 'text-[0.8vw]'} font-semibold transition-colors tabular-nums shrink-0`}
+                                                                                                    style={{ color: getLayoutColorRgba('toc-text', '55, 65, 81', 1) }}
                                                                                                 >
-                                                                                                    {String(sub.page).padStart(2, '0')}
+                                                                                                    {String(item.page).padStart(2, '0')}
                                                                                                 </span>
                                                                                             )}
                                                                                         </div>
-                                                                                    ))}
-                                                                                </React.Fragment>
-                                                                            );
-                                                                        })
-                                                                ) : (
-                                                                    <div className="text-center py-[1.5vw] text-[0.7vw] opacity-70 font-medium" style={{ color: getLayoutColorRgba('toc-text', '87, 92, 156', 1) }}>No Table of Content found</div>
-                                                                );
-                                                            })()}
+
+                                                                                        {/* Child Subheadings */}
+                                                                                        {filteredSubheadings.map((sub, sIdx) => (
+                                                                                            <div
+                                                                                                key={sub.id || sIdx}
+                                                                                                className="flex items-center justify-between group cursor-pointer py-[0.1vw]"
+                                                                                                onClick={() => { onPageClick(sub.page - 1); setShowTOCMemo?.(false); setTocSearchQuery(''); }}
+                                                                                            >
+                                                                                                <div className="flex items-center gap-[0.3vw] truncate pr-[0.4vw] ml-[0.6vw]">
+                                                                                                    {settings.tocSettings?.addSerialNumberToSubheading !== false && (
+                                                                                                        <span className="text-[0.75vw] font-bold opacity-30 tabular-nums shrink-0" style={{ color: getLayoutColorRgba('toc-text', '107, 114, 128', '1') }}>{idx + 1}.{sIdx + 1}</span>
+                                                                                                    )}
+                                                                                                    <span
+                                                                                                        className="text-[0.75vw] font-medium transition-colors truncate"
+                                                                                                        style={{ color: getLayoutColorRgba('toc-text', '107, 114, 128', '0.7') }}
+                                                                                                    >
+                                                                                                        {sub.title}
+                                                                                                    </span>
+                                                                                                </div>
+                                                                                                {settings.tocSettings?.addPageNumber !== false && (
+                                                                                                    <span
+                                                                                                        className="text-[0.75vw] font-medium transition-colors tabular-nums shrink-0"
+                                                                                                        style={{ color: getLayoutColorRgba('toc-text', '107, 114, 128', '0.7') }}
+                                                                                                    >
+                                                                                                        {String(sub.page).padStart(2, '0')}
+                                                                                                    </span>
+                                                                                                )}
+                                                                                            </div>
+                                                                                        ))}
+                                                                                    </React.Fragment>
+                                                                                );
+                                                                            })
+                                                                    ) : (
+                                                                        <div className="text-center py-[1.5vw] text-[0.7vw] opacity-70 font-medium" style={{ color: getLayoutColorRgba('toc-text', '87, 92, 156', 1) }}>No Table of Content found</div>
+                                                                    );
+                                                                })()}
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 </div>
                                             </div>
-                                        </div>
-                                    </>
-                                )}
+                                        </>
+                                    );
+                                })()}
                             </div>
+                            )}
 
                             {/* Thumbnails */}
                             {(settings?.navigation?.pageThumbnails ?? true) && renderToolbarBtn(
@@ -1152,8 +1170,9 @@ const Grid5Layout = ({
                                 showGalleryPopup
                             )}
                             {/* Music */}
+                            {(settings?.media?.backgroundAudio ?? true) && (
                             <div className="relative" id="layout5-sound-anchor">
-                                {(settings?.media?.backgroundAudio ?? true) && renderToolbarBtn(
+                                {renderToolbarBtn(
                                     <Icon icon="solar:music-notes-bold" className={`${isMobileLandscape ? 'w-[0.75vw] h-[0.75vw]' : isTablet ? 'w-[1.1vw] h-[1.1vw]' : (isSidebarOpen ? 'w-[1.15vw] h-[1.15vw]' : 'w-[1.3vw] h-[1.3vw]')}`} />,
                                     'Music',
                                     (e) => {
@@ -1167,15 +1186,12 @@ const Grid5Layout = ({
                                     },
                                     { color: (showSoundPopup || !isMuted) ? getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) : getLayoutColorRgba('toolbar-text-main', '255, 255, 255', '0.3') }
                                 )}
-
-
                             </div>
+                            )}
                             {/* Profile */}
+                            {showProfilePopup && (
                             <div className="relative">
-
-
                                 {/* Profile Popup */}
-                                {showProfilePopup && (
                                     <>
                                         <div
                                             className={`absolute left-1/2 ${isTablet ? 'bottom-[2.8vw] -translate-x-[75%]' : 'bottom-[3.2vw] -translate-x-[80%]'} z-[160] mb-[0.2vw] animate-in fade-in slide-in-from-bottom-2 duration-200`}
@@ -1299,8 +1315,8 @@ const Grid5Layout = ({
                                             </div>
                                         </div>
                                     </>
-                                )}
                             </div>
+                            )}
                             {/* Share */}
                             {(settings?.shareExport?.share ?? true) && renderToolbarBtn(
                                 <Icon icon="mage:share-fill" className={`${isMobileLandscape ? 'w-[0.75vw] h-[0.75vw]' : isTablet ? 'w-[1.1vw] h-[1.1vw]' : (isSidebarOpen ? 'w-[1.15vw] h-[1.15vw]' : 'w-[1.3vw] h-[1.3vw]')}`} />,
@@ -1408,7 +1424,7 @@ const Grid5Layout = ({
                         >
                             <div
                                 className={`w-full h-full flex items-center ${canScrollLeft ? 'pl-[0.5vw]' : 'pl-[1.5vw]'} ${canScrollRight ? 'pr-[0.5vw]' : 'pr-[1.5vw]'}`}
-                                style={{ backgroundColor: getLayoutColorRgba('dropdown-bg', '255, 255, 255', '1') }}
+                                style={{ backgroundColor: getLayoutColorRgbaMin('dropdown-bg', '255, 255, 255', '1', 0.2) }}
                             >
                                 {/* Left Navigation */}
                                 {canScrollLeft && (
@@ -1467,13 +1483,16 @@ const Grid5Layout = ({
                                                         })}
                                                     </div>
 
-                                                    {/* Selected Overlay - Fixed Dark Shade with White Text */}
+                                                    {/* Selected Overlay - Uses Popup Color 1 & Color 2 with Opacity */}
                                                     {isSelected && (
                                                         <div
                                                             className="absolute inset-0 flex items-center justify-center z-20 backdrop-blur-[0.5px]"
-                                                            style={{ backgroundColor: 'rgba(0, 0, 0, 0.6)' }}
+                                                            style={{ backgroundColor: getLayoutColorRgbaMin('dropdown-bg', '0, 0, 0', '1', 0, 0.6) }}
                                                         >
-                                                            <span className="text-white text-[0.65vw] font-semibold whitespace-nowrap">
+                                                            <span
+                                                                className="text-[0.65vw] font-semibold whitespace-nowrap"
+                                                                style={{ color: getLayoutColorRgba('dropdown-text', '255, 255, 255', 1) }}
+                                                            >
                                                                 Page {spread.indices[0] + 1} / {totalPages}
                                                             </span>
                                                         </div>

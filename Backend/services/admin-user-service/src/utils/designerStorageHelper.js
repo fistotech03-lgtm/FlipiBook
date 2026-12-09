@@ -310,11 +310,12 @@ const renameTemplateStorage = async ({
 /**
  * Remove a template's storage folder (and any legacy designer_templates/<bookVId> folder).
  */
-const deleteTemplateStorage = async (relStoragePath, bookVId = '') => {
+const deleteTemplateStorage = async (relStoragePath, bookVId = '', doc = null) => {
   const candidates = new Set();
-  if (relStoragePath) {
+  const effectiveRelPath = relStoragePath || (doc ? resolveTemplateStorageRelPath(doc) : '');
+  if (effectiveRelPath) {
     try {
-      candidates.add(resolveDesignerAbsPath(relStoragePath));
+      candidates.add(resolveDesignerAbsPath(effectiveRelPath));
     } catch (_) {}
   }
   if (bookVId) {
@@ -325,7 +326,16 @@ const deleteTemplateStorage = async (relStoragePath, bookVId = '') => {
   }
 
   for (const dir of candidates) {
-    await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
+    try {
+      await fs.promises.rm(dir, {
+        recursive: true,
+        force: true,
+        maxRetries: 5,
+        retryDelay: 150
+      });
+    } catch (err) {
+      console.warn('[DesignerStorageHelper] deleteTemplateStorage warning:', dir, err.message);
+    }
   }
 };
 

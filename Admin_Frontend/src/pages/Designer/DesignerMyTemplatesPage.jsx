@@ -78,7 +78,9 @@ export default function DesignerMyTemplatesPage() {
 
   // My Templates lists active workspace items (Draft, Under Review, Corrections)
   const myTemplates = useMemo(() => {
-    const base = templates.filter((item) => item.status !== 'Approved');
+    const base = (Array.isArray(templates) ? templates : []).filter(
+      (item) => item && item.status !== 'Approved'
+    );
 
     const filtered = base.filter((item) => {
       if (filterBy === 'Draft' && item.status !== 'Draft') return false;
@@ -94,9 +96,9 @@ export default function DesignerMyTemplatesPage() {
       if (search.trim()) {
         const q = search.toLowerCase();
         return (
-          item.title.toLowerCase().includes(q) ||
-          item.templateCode.toLowerCase().includes(q) ||
-          item.category.toLowerCase().includes(q)
+          String(item.title || '').toLowerCase().includes(q) ||
+          String(item.templateCode || '').toLowerCase().includes(q) ||
+          String(item.category || '').toLowerCase().includes(q)
         );
       }
       return true;
@@ -104,12 +106,12 @@ export default function DesignerMyTemplatesPage() {
 
     return [...filtered].sort((a, b) => {
       if (sortBy === 'Name (A-Z)') {
-        return a.title.localeCompare(b.title);
+        return String(a.title || '').localeCompare(String(b.title || ''));
       }
       if (sortBy === 'Oldest First') {
-        return new Date(a.createdAt) - new Date(b.createdAt);
+        return new Date(a.createdAt || 0) - new Date(b.createdAt || 0);
       }
-      return new Date(b.createdAt) - new Date(a.createdAt);
+      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
     });
   }, [templates, filterBy, sortBy, search]);
 
@@ -539,7 +541,30 @@ export default function DesignerMyTemplatesPage() {
                                 Edit Details
                               </button>
 
-                              {item.status === 'Draft' && (
+                              {item.hasCorrections ? (
+                                <button
+                                  type="button"
+                                  disabled={isActionLoading}
+                                  onClick={async () => {
+                                    setOpenMenuId(null);
+                                    try {
+                                      setIsActionLoading(true);
+                                      await submitTemplate(item.id, { isCorrectionSubmission: true });
+                                      showToast('Updated corrections submitted to Admin.', 'success');
+                                    } catch (err) {
+                                      showToast(
+                                        err?.response?.data?.message || 'Failed to submit corrections.',
+                                        'error'
+                                      );
+                                    } finally {
+                                      setIsActionLoading(false);
+                                    }
+                                  }}
+                                  className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-[#22A559] hover:bg-emerald-50 font-medium cursor-pointer"
+                                >
+                                  Submit Correction
+                                </button>
+                              ) : item.status === 'Draft' ? (
                                 <button
                                   type="button"
                                   disabled={isActionLoading}
@@ -562,46 +587,7 @@ export default function DesignerMyTemplatesPage() {
                                 >
                                   Submit for Review
                                 </button>
-                              )}
-
-                              {canReview && item.status !== 'Approved' && (
-                                <button
-                                  type="button"
-                                  disabled={isActionLoading}
-                                  onClick={async () => {
-                                    setOpenMenuId(null);
-                                    try {
-                                      setIsActionLoading(true);
-                                      await approveTemplate(item.id);
-                                      showToast('Template approved.', 'success');
-                                    } catch (err) {
-                                      showToast(
-                                        err?.response?.data?.message || 'Failed to approve template.',
-                                        'error'
-                                      );
-                                    } finally {
-                                      setIsActionLoading(false);
-                                    }
-                                  }}
-                                  className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-emerald-600 hover:bg-emerald-50 cursor-pointer"
-                                >
-                                  Approve
-                                </button>
-                              )}
-
-                              {canReview && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSendCorrectionTarget(item);
-                                    setSendCorrectionNote(item.correctionNote || '');
-                                    setOpenMenuId(null);
-                                  }}
-                                  className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-[#F58E1E] hover:bg-orange-50 cursor-pointer"
-                                >
-                                  Send to Correction
-                                </button>
-                              )}
+                              ) : null}
 
                               <button
                                 type="button"
@@ -792,9 +778,50 @@ export default function DesignerMyTemplatesPage() {
             <p className="text-xs text-slate-500">
               {correctionPreview.title} ({correctionPreview.templateCode})
             </p>
-            <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 leading-relaxed">
-              {correctionPreview.correctionNote || 'Reviewer requested layout refinements.'}
-            </div>
+            {Array.isArray(correctionPreview.corrections) && correctionPreview.corrections.length > 0 ? (
+              <div className="max-h-[260px] overflow-y-auto space-y-2.5 pr-1">
+                {correctionPreview.corrections.filter(Boolean).map((c, idx) => (
+                  <div
+                    key={c?.id || idx}
+                    className="p-3 rounded-xl bg-red-50/70 border border-red-200 text-xs text-slate-700 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="w-5 h-5 rounded-full bg-[#F5B82E] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                          {String(c?.label || String.fromCharCode(65 + idx))}
+                        </span>
+                        <span className="font-semibold text-slate-800">
+                          {String(c?.pageLabel || `Page ${(Number(c?.pageIndex) || 0) + 1}`)}
+                        </span>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-100 text-amber-800">
+                        {String(c?.status || 'Pending')}
+                      </span>
+                    </div>
+                    {c?.text && <p className="text-red-700 leading-relaxed">{String(c.text)}</p>}
+                    {Array.isArray(c?.references) && c.references.length > 0 && (
+                      <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                        {c.references.filter((r) => r && r.url).map((r, rIdx) => (
+                          <a
+                            key={`${r.name || 'ref'}-${rIdx}`}
+                            href={r.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="w-10 h-10 rounded border border-red-200 overflow-hidden block bg-white"
+                          >
+                            <img src={r.url} alt={r.name || 'Reference'} className="w-full h-full object-cover" />
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 leading-relaxed">
+                {correctionPreview.correctionNote || 'Reviewer requested layout refinements.'}
+              </div>
+            )}
             <div className="flex justify-end gap-2">
               <button
                 type="button"

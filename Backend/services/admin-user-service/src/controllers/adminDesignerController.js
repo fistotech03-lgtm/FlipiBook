@@ -71,7 +71,9 @@ const formatTemplate = (doc, { includePages = false } = {}) => {
     editorHeight: Number(obj.editorHeight) || 297,
     status: obj.status || 'Draft',
     hasCorrections: Boolean(obj.hasCorrections),
+    correctionResubmitted: Boolean(obj.correctionResubmitted),
     correctionNote: obj.correctionNote || '',
+    corrections: Array.isArray(obj.corrections) ? obj.corrections : [],
     downloads: Number(obj.downloads) || 0,
     createdBy: obj.createdBy || null,
     submittedAt: obj.submittedAt || null,
@@ -473,7 +475,7 @@ const deleteTemplate = async (req, res) => {
       });
     }
 
-    await deleteTemplateStorage(doc.storagePath, doc.bookVId);
+    await deleteTemplateStorage(doc.storagePath, doc.bookVId, doc);
 
     return res.json({
       success: true,
@@ -650,9 +652,22 @@ const submitTemplateForReview = async (req, res) => {
       });
     }
 
+    const isCorrectionSubmission =
+      Boolean(req.body?.isCorrectionSubmission) ||
+      Boolean(doc.hasCorrections) ||
+      (Array.isArray(doc.corrections) && doc.corrections.some((c) => c && c.status === 'Pending'));
+
     doc.status = 'Under Review';
     doc.hasCorrections = false;
+    doc.correctionResubmitted = isCorrectionSubmission;
     doc.submittedAt = new Date();
+
+    if (isCorrectionSubmission && Array.isArray(doc.corrections) && doc.corrections.length > 0) {
+      doc.corrections = doc.corrections.map((c) => ({
+        ...(typeof c.toObject === 'function' ? c.toObject() : c),
+        status: c?.status === 'Resolved' ? 'Resolved' : 'Completed'
+      }));
+    }
     const relStoragePath = resolveTemplateStorageRelPath(
       doc,
       req.admin?.userID || req.admin?.emailId || 'ADMIN'
@@ -692,10 +707,49 @@ const sendTemplateToCorrection = async (req, res) => {
       });
     }
 
-    const note = String(req.body?.correctionNote || '').trim();
+    const rawNote = String(req.body?.correctionNote || '').trim();
+    const incomingCorrections = Array.isArray(req.body?.corrections)
+      ? req.body.corrections
+          .filter((item) => item && (String(item.text || '').trim() || item.annotation || (item.references && item.references.length > 0)))
+          .map((item, idx) => ({
+            id: String(item.id || `corr-${Date.now()}-${idx}`),
+            label: String(item.label || String.fromCharCode(65 + idx)),
+            text: String(item.text || '').trim(),
+            status:
+              item.status === 'Resolved'
+                ? 'Resolved'
+                : item.status === 'Completed'
+                ? 'Completed'
+                : 'Pending',
+            pageIndex: Number.isFinite(Number(item.pageIndex)) ? Number(item.pageIndex) : 0,
+            pageLabel: String(item.pageLabel || ''),
+            references: Array.isArray(item.references)
+              ? item.references.map((r) => ({
+                  name: String(r?.name || ''),
+                  url: String(r?.url || ''),
+                  type: String(r?.type || '')
+                }))
+              : [],
+            annotation: item.annotation || null,
+            createdAt: item.createdAt ? new Date(item.createdAt) : new Date()
+          }))
+      : null;
+
+    if (incomingCorrections !== null) {
+      doc.corrections = incomingCorrections;
+    }
+
+    const summaryFromItems =
+      Array.isArray(incomingCorrections) && incomingCorrections.length > 0
+        ? incomingCorrections
+            .map((c, idx) => `[${c.label || idx + 1}] ${c.text || 'Visual correction marked'}`)
+            .join('\n')
+        : '';
+
     doc.status = 'Draft';
     doc.hasCorrections = true;
-    doc.correctionNote = note || 'Marked for layout and design corrections.';
+    doc.correctionResubmitted = false;
+    doc.correctionNote = rawNote || summaryFromItems || 'Marked for layout and design corrections.';
     doc.reviewedBy = getActor(req);
     doc.reviewedAt = new Date();
     const relStoragePath = resolveTemplateStorageRelPath(
@@ -740,7 +794,14 @@ const approveTemplate = async (req, res) => {
     const now = new Date();
     doc.status = 'Approved';
     doc.hasCorrections = false;
+    doc.correctionResubmitted = false;
     doc.correctionNote = '';
+    if (Array.isArray(doc.corrections) && doc.corrections.length > 0) {
+      doc.corrections = doc.corrections.map((c) => ({
+        ...(typeof c.toObject === 'function' ? c.toObject() : c),
+        status: 'Resolved'
+      }));
+    }
     doc.reviewedBy = getActor(req);
     doc.reviewedAt = now;
     doc.approvedAt = now;

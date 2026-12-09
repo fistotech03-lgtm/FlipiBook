@@ -189,6 +189,13 @@ export const formatMuPdfSvgForFlipbook = (rawSvg, pageNumber = 1, widthMm = 210,
 </svg>`;
 };
 
+const escapeXmlAttr = (val) =>
+  String(val || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
 /**
  * Generates the SVG HTML for a PDF page from a raster image fallback.
  *
@@ -197,6 +204,7 @@ export const formatMuPdfSvgForFlipbook = (rawSvg, pageNumber = 1, widthMm = 210,
  * @param {number} baseWidth - The base width of the canvas in mm (default 210).
  * @param {number} baseHeight - The base height of the canvas in mm (default 297).
  * @param {boolean} isPdfBg - Whether to mark as PDF Background.
+ * @param {Array<{ url: string, x: number, y: number, width: number, height: number }>} [links=[]]
  * @returns {string} SVG HTML string.
  */
 export const generatePdfPageSvg = (
@@ -204,15 +212,28 @@ export const generatePdfPageSvg = (
   pageName = "PDF Background", 
   baseWidth = 210, 
   baseHeight = 297, 
-  isPdfBg = true
+  isPdfBg = true,
+  links = []
 ) => {
   const rootId = `g-${Math.random().toString(36).substr(2, 9)}`;
   const overlayId = `rect-${Math.random().toString(36).substr(2, 9)}`;
   const bgGroupId = `g-bg-${Math.random().toString(36).substr(2, 9)}`;
   const imageId = `img-${Math.random().toString(36).substr(2, 9)}`;
   const shieldId = `shield-${Math.random().toString(36).substr(2, 9)}`;
+  const linksLayerId = `g-links-${Math.random().toString(36).substr(2, 9)}`;
 
   const bgGroupName = isPdfBg ? "PDF Background" : `${pageName}-pdf`;
+
+  const linkNodes = Array.isArray(links) && links.length > 0
+    ? `\n    <g id="${linksLayerId}" data-name="PDF Links" data-type="pdf-link-layer" data-locked="true">\n${links
+        .filter((l) => l && l.url && l.width > 0 && l.height > 0)
+        .map((l, idx) => {
+          const safeUrl = escapeXmlAttr(l.url);
+          const linkId = `pdf-link-${idx + 1}-${Math.random().toString(36).substr(2, 6)}`;
+          return `      <rect id="${linkId}" x="${l.x}" y="${l.y}" width="${l.width}" height="${l.height}" fill="transparent" data-locked="true" data-pdf-link="true" data-interaction="open-link" data-interaction-value="${safeUrl}" data-interaction-link-behavior="new" style="cursor: pointer; pointer-events: all;"><title>${safeUrl}</title></rect>`;
+        })
+        .join('\n')}\n    </g>`
+    : '';
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${baseWidth} ${baseHeight}" width="100%" height="100%" style="overflow: visible">
   <g id="${rootId}" data-name="${pageName}" data-type="frame">
@@ -220,7 +241,7 @@ export const generatePdfPageSvg = (
     <g id="${bgGroupId}" data-name="${bgGroupName}" data-type="pdf-vector-layer" data-locked="true">
       <image id="${imageId}" x="0" y="0" width="${baseWidth}" height="${baseHeight}" href="${fullImageUrl}" preserveAspectRatio="none" style="image-rendering: -webkit-optimize-contrast; image-rendering: high-quality;" />
     </g>
-    <rect id="${shieldId}" data-name="Document Shield" data-type="shield" x="0" y="0" width="${baseWidth}" height="${baseHeight}" fill="none" opacity="0" pointer-events="all" style="pointer-events: all;" />
+    <rect id="${shieldId}" data-name="Document Shield" data-type="shield" x="0" y="0" width="${baseWidth}" height="${baseHeight}" fill="none" opacity="0" pointer-events="all" style="pointer-events: all;" />${linkNodes}
   </g>
 </svg>`;
 };

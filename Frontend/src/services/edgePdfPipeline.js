@@ -14,6 +14,7 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import { extractDocumentViaServer } from './resumableUploader.js';
 import { generatePdfPageSvg } from '../utils/pdf/pdfUtils.js';
+import { extractPdfPageLinks } from '../utils/pdf/pdfLinks.js';
 import { getHardwareProfile } from '../utils/pdf/hardwareCapability.js';
 
 // Default worker path using .js extension (which Nginx and web servers serve with application/javascript)
@@ -331,8 +332,11 @@ async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI00
       );
     }
 
-    // Standard lightweight 1KB SVG pointing to physical server WebP file (exact same as server-side MuPDF!)
-    const svgString = generatePdfPageSvg(serverWebpUrl, `Page ${currentGlobalPageNum}`, widthMm, heightMm, true);
+    // Extract external PDF links & plain-text URLs while page is open
+    const detectedLinks = await extractPdfPageLinks(page, unscaledViewport, widthMm, heightMm);
+
+    // Standard lightweight SVG pointing to physical server WebP file + detected link overlays
+    const svgString = generatePdfPageSvg(serverWebpUrl, `Page ${currentGlobalPageNum}`, widthMm, heightMm, true, detectedLinks);
 
     pages.push({
       pageNumber: currentGlobalPageNum,
@@ -345,6 +349,7 @@ async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI00
       blob: blob,
       width: widthMm,
       height: heightMm,
+      links: detectedLinks,
       isVector: false
     });
 
@@ -438,7 +443,8 @@ async function extractViaVpsFallback(file, { onProgress, backendUrl, userId, boo
   const results = initialPages.map((p, idx) => {
     const currentGlobalPageNum = startPage + idx;
     const webpUrl = `${baseUrl}${p.image}`;
-    const svg = generatePdfPageSvg(webpUrl, `Page ${currentGlobalPageNum}`, p.width, p.height, true);
+    const pageLinks = Array.isArray(p.links) ? p.links : [];
+    const svg = generatePdfPageSvg(webpUrl, `Page ${currentGlobalPageNum}`, p.width, p.height, true, pageLinks);
     return {
       pageNumber: currentGlobalPageNum,
       pageName: `Page ${currentGlobalPageNum}`,
@@ -449,6 +455,7 @@ async function extractViaVpsFallback(file, { onProgress, backendUrl, userId, boo
       thumbUrl: `${baseUrl}${p.thumb}`,
       width: p.width,
       height: p.height,
+      links: pageLinks,
       isVector: false
     };
   });

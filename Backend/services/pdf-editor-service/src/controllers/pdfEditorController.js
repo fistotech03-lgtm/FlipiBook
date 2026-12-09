@@ -48,6 +48,37 @@ exports.convertOfficeToPdfHandler = async (req, res) => {
     return res.status(400).json({ success: false, message: 'No document file uploaded' });
   }
 
+  try {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const isPpt = ext === '.ppt' || ext === '.pptx';
+    const isWord = ext === '.doc' || ext === '.docx';
+    if (isPpt || isWord) {
+      const { resolveEntitlementsForRequest } = require('../../../../shared/middlewares/entitlementGuard');
+      const ctx = await resolveEntitlementsForRequest(req);
+      if (ctx) {
+        const raw = ctx.comparisonValues?.fileConversion;
+        const s = typeof raw === 'object' ? (raw?.type === 'check' ? 'all formats' : 'pdf only') : String(raw || '').trim().toLowerCase();
+        const hasAll = s.includes('all') || s.includes('unlimited');
+        const allowWord = hasAll || s.includes('word') || s.includes('doc');
+        const allowPpt = hasAll || s.includes('powerpoint') || s.includes('ppt');
+        if ((isPpt && !allowPpt) || (isWord && !allowWord)) {
+          try { fs.unlinkSync(file.path); } catch (_) {}
+          return res.status(403).json({
+            success: false,
+            code: 'FEATURE_LOCKED',
+            requiredPlan: isPpt ? 'Gold' : 'Silver',
+            currentPlan: ctx.planName || 'Bronze',
+            message: isPpt
+              ? `PowerPoint file conversion is included on the Gold plan and above (current plan: ${ctx.planName || 'Bronze'}).`
+              : `Word file conversion is included on the Silver plan and above (current plan: ${ctx.planName || 'Bronze'}).`
+          });
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[pdfEditorController] Entitlement check warning:', err.message);
+  }
+
   const tempDocPath = file.path;
   const tempPdfPath = path.join(
     path.dirname(tempDocPath),

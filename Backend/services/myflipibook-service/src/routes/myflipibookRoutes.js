@@ -14,9 +14,10 @@ router.use(authenticateUser);
 
 router.post(
   '/publish',
-  requireFeature('publishingSupport', {
+  requireComparisonFeature('previewPublishing', {
     requiredPlanName: 'Silver',
-    featureLabel: 'Flipbook publishing'
+    featureLabel: 'Flipbook Publishing',
+    fallbackFeatureKey: 'publishingSupport'
   }),
   bookController.publishBook
 );

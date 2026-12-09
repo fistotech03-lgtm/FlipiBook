@@ -472,8 +472,9 @@ const Sidebar = ({
             <SidebarItem
               id="section-leadform"
               icon="fluent:form-multiple-24-regular"
-              label={entitlementsLoaded && !featureAccess.canUseLeadGeneration ? "Lead Form (Silver+)" : "Lead Form"}
+              label="Lead Form"
               isActive={activeSubView === "leadform"}
+              isLocked={entitlementsLoaded && !featureAccess.canUseLeadGeneration}
               onClick={() => {
                 if (!entitlementsLoaded) return;
                 if (!featureAccess.canUseLeadGeneration) {

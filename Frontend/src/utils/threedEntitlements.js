@@ -55,7 +55,12 @@ export const get3dPlanAccess = (entitlements) => {
       canUseRealisticShadows: true,
       exportMode: 'full',
       canExportRender: true,
-      canExportModel: true
+      canExportModel: true,
+      canUseArPlacement: true,
+      canCustomizeArRotationZoom: true,
+      canUseInteractiveArHotspots: true,
+      canUseArRealTimeShadow: true,
+      canUseArOcclusion: true
     };
   }
 
@@ -74,7 +79,12 @@ export const get3dPlanAccess = (entitlements) => {
       canUseRealisticShadows: false,
       exportMode: 'none',
       canExportRender: false,
-      canExportModel: false
+      canExportModel: false,
+      canUseArPlacement: false,
+      canCustomizeArRotationZoom: false,
+      canUseInteractiveArHotspots: false,
+      canUseArRealTimeShadow: false,
+      canUseArOcclusion: false
     };
   }
 
@@ -119,6 +129,11 @@ export const get3dPlanAccess = (entitlements) => {
     canUseRealisticShadows: isMatrixEnabled(cv.realisticShadowRendering),
     exportMode,
     canExportRender: exportMode === 'render-only' || exportMode === 'full',
-    canExportModel: exportMode === 'full'
+    canExportModel: exportMode === 'full',
+    canUseArPlacement: isMatrixEnabled(cv.qrArAccess),
+    canCustomizeArRotationZoom: isMatrixEnabled(cv.rotationZoomAr),
+    canUseInteractiveArHotspots: isMatrixEnabled(cv.interactiveArHotspots),
+    canUseArRealTimeShadow: isMatrixEnabled(cv.realTimeShadow),
+    canUseArOcclusion: isMatrixEnabled(cv.arOcclusion)
   };
 };

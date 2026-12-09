@@ -541,7 +541,17 @@ export function MaterialsPanel({
           )}
         </div>
 
-        {/* Sliders: Normal, Metallic, Roughness, Bump, A/O */}
+        {/* Sliders: Normal, Metallic, Roughness, Bump, A/O (Diamond full material customization) */}
+        {plan3d.materialMode === "plan-based" ? (
+          <div className="pt-[0.2vw]">
+            <PlanLockBanner
+              featureName="Advanced PBR Sliders & Texture Placement"
+              requiredPlan="Diamond"
+              currentPlan={plan3d.planName}
+              compact
+            />
+          </div>
+        ) : (
         <div className="flex flex-col gap-[0.7vw] pt-[0.2vw]">
           <SliderRow
             label="Normal"
@@ -569,9 +579,11 @@ export function MaterialsPanel({
             onChange={(v) => onUpdateMaterialSetting && onUpdateMaterialSetting("ao", v)}
           />
         </div>
+        )}
       </div>
 
       {/* ── 3. TEXTURE PLACEMENT SECTION ── */}
+      {plan3d.materialMode !== "plan-based" && (
       <div className="flex flex-col gap-[0.75vw]">
         <div className="flex items-center gap-[0.6vw]">
           <span className="text-[0.82vw] font-bold text-gray-900">Texture Placement</span>
@@ -668,6 +680,7 @@ export function MaterialsPanel({
           />
         </div>
       </div>
+      )}
     </div>
   );
 }

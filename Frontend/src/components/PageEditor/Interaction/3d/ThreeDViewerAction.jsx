@@ -1,6 +1,8 @@
 import { CommonDropBox } from "../components/CommonDropBox";
 import { GlbThumbnail } from "../components/GlbPreview";
 import { Icon } from "@iconify/react";
+import { useEntitlements } from "../../../../store/hooks";
+import { get3dPlanAccess } from "../../../../utils/threedEntitlements";
 
 /** Interaction editor — 3D Viewer: pick / upload the 3D model. */
 const ThreeDViewerAction = ({
@@ -17,6 +19,10 @@ const ThreeDViewerAction = ({
   setOpenDropdownId,
   updateElementAttribute,
 }) => {
+  const entitlements = useEntitlements();
+  const plan3d = get3dPlanAccess(entitlements);
+  const isUploadLocked = plan3d.isLoaded && !plan3d.canUploadModels;
+
   let fileMeta = null;
   try {
     if (
@@ -40,6 +46,36 @@ const ThreeDViewerAction = ({
 
       {(() => {
         const handle3DFileSelect = (file) => {
+          if (isUploadLocked) {
+            window.dispatchEvent(
+              new CustomEvent("entitlement-upgrade-prompt", {
+                detail: {
+                  featureLabel: "3D Model Uploads",
+                  requiredPlan: "Silver",
+                  message: `Your ${plan3d.planName} plan includes Default Presets in Gallery only. Upgrade to Silver or above to upload custom 3D models.`,
+                },
+              }),
+            );
+            return;
+          }
+          if (
+            file &&
+            plan3d.isLoaded &&
+            plan3d.maxUploadSizeBytes > 0 &&
+            file.size > plan3d.maxUploadSizeBytes
+          ) {
+            const maxMb = Math.round(plan3d.maxUploadSizeBytes / (1024 * 1024));
+            window.dispatchEvent(
+              new CustomEvent("entitlement-upgrade-prompt", {
+                detail: {
+                  featureLabel: "3D Upload Size Limit",
+                  requiredPlan: "Gold",
+                  message: `This file exceeds your ${plan3d.planName} plan upload limit of ${maxMb} MB. Upgrade your plan for larger 3D models.`,
+                },
+              }),
+            );
+            return;
+          }
           if (
             file &&
             (file.name.endsWith(".glb") ||
@@ -118,7 +154,31 @@ const ThreeDViewerAction = ({
 
             {!fileMeta ? (
               <div className="flex flex-row w-full gap-[0.5vw] items-stretch">
-                <div className="flex-1 h-[11vh]">
+                <div
+                  className="flex-1 h-[11vh] relative"
+                  onClickCapture={(e) => {
+                    if (!isUploadLocked) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    window.dispatchEvent(
+                      new CustomEvent("entitlement-upgrade-prompt", {
+                        detail: {
+                          featureLabel: "3D Model Uploads",
+                          requiredPlan: "Silver",
+                          message: `Your ${plan3d.planName} plan includes Default Presets in Gallery only. Upgrade to Silver or above to upload custom 3D models.`,
+                        },
+                      }),
+                    );
+                  }}
+                >
+                  {isUploadLocked && (
+                    <span className="absolute top-[0.4vw] right-[0.45vw] z-20 pointer-events-none">
+                      <Icon
+                        icon="solar:crown-bold"
+                        className="w-[0.95vw] h-[0.95vw] text-[#F59E0B]"
+                      />
+                    </span>
+                  )}
                   <CommonDropBox
                     id={`3d-upload-${item.id}`}
                     accept=".glb,.gltf"

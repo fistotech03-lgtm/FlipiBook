@@ -9,7 +9,6 @@ import AlertModal from "../../../components/AlertModal";
 import { useAuth } from "../../../context/AuthContext";
 import { useEntitlements } from "../../../store/hooks";
 import { get3dPlanAccess } from "../../../utils/threedEntitlements";
-import { Lock } from "lucide-react";
 
 export default function MaterialSelectorDrawer({
   isOpen = false,
@@ -433,6 +432,10 @@ export default function MaterialSelectorDrawer({
   };
 
   const handleDragStart = (e, item) => {
+    if (plan3d.isLoaded && !plan3d.canCustomizeMaterial) {
+      e.preventDefault();
+      return;
+    }
     e.dataTransfer.setData("application/json", JSON.stringify(item));
     e.dataTransfer.effectAllowed = "copy";
   };
@@ -493,13 +496,16 @@ export default function MaterialSelectorDrawer({
           <div className="flex items-center">
             <button
               onClick={() => setActiveTab("predefined")}
-              className={`relative flex-1 py-[0.5vw] text-center text-[0.82vw] font-medium transition-colors cursor-pointer ${
+              className={`relative flex-1 py-[0.5vw] text-center text-[0.82vw] font-medium transition-colors cursor-pointer inline-flex items-center justify-center gap-[0.3vw] ${
                 activeTab === "predefined"
                   ? "text-[#ea543a] font-semibold"
                   : "text-gray-500 hover:text-gray-800"
               }`}
             >
-              Predefined Materials
+              <span>Predefined Materials</span>
+              {plan3d.isLoaded && !plan3d.canCustomizeMaterial && (
+                <Icon icon="solar:crown-bold" className="w-[0.85vw] h-[0.85vw] text-[#F59E0B] shrink-0" />
+              )}
               {activeTab === "predefined" && (
                 <span className="absolute bottom-0 left-0 right-0 h-[0.14vw] bg-[#ea543a] rounded-t-full" />
               )}
@@ -526,7 +532,9 @@ export default function MaterialSelectorDrawer({
               }`}
             >
               <span>Uploaded Materials</span>
-              {!plan3d.canUploadCustomTexture && <Lock className="w-[0.75vw] h-[0.75vw] text-gray-400" />}
+              {!plan3d.canUploadCustomTexture && (
+                <Icon icon="solar:crown-bold" className="w-[0.85vw] h-[0.85vw] text-[#F59E0B] shrink-0" />
+              )}
               {activeTab === "uploaded" && (
                 <span className="absolute bottom-0 left-0 right-0 h-[0.14vw] bg-[#ea543a] rounded-t-full" />
               )}
@@ -780,9 +788,21 @@ export default function MaterialSelectorDrawer({
                 return (
                   <div
                     key={item.id}
-                    draggable
+                    draggable={plan3d.canCustomizeMaterial}
                     onDragStart={(e) => handleDragStart(e, item)}
-                    onClick={() => onSelectTexture && onSelectTexture(item)}
+                    onClick={() => {
+                      if (plan3d.isLoaded && !plan3d.canCustomizeMaterial) {
+                        window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
+                          detail: {
+                            featureLabel: '3D Material Customization',
+                            requiredPlan: 'Silver',
+                            message: `Applying materials is included on Silver, Gold, and Diamond plans (current plan: ${plan3d.planName}).`
+                          }
+                        }));
+                        return;
+                      }
+                      onSelectTexture && onSelectTexture(item);
+                    }}
                     className="flex flex-col items-center gap-[0.3vw] group cursor-pointer"
                   >
                     <div 
@@ -792,6 +812,11 @@ export default function MaterialSelectorDrawer({
                           : "hover:border-gray-300 hover:shadow-xs"
                       }`}
                     >
+                      {plan3d.isLoaded && !plan3d.canCustomizeMaterial && (
+                        <span className="absolute top-[0.22vw] right-[0.22vw] z-10 w-[1.1vw] h-[1.1vw] rounded-full bg-white/90 shadow-xs flex items-center justify-center">
+                          <Icon icon="solar:crown-bold" className="w-[0.75vw] h-[0.75vw] text-[#F59E0B]" />
+                        </span>
+                      )}
                       {imageSrc ? (
                         <img
                           src={imageSrc}

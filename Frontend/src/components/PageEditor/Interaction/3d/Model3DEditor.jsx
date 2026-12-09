@@ -8,6 +8,8 @@ import ControlsTab from './tabs/ControlsTab';
 import VisualsTab from './tabs/VisualsTab';
 import ModelTab from './tabs/ModelTab';
 import ARViewTab from './tabs/ARViewTab';
+import { useEntitlements } from '../../../../store/hooks';
+import { get3dPlanAccess } from '../../../../utils/threedEntitlements';
 
 export const CustomQRCode = React.forwardRef(({ 
     value,  
@@ -271,6 +273,8 @@ const Model3DEditor = (props) => {
   const activeHotspotId = props.activeHotspotId !== undefined ? props.activeHotspotId : redux.active3DHotspotId;
   const onHotspotClick = props.onHotspotClick || ((hs) => redux.setActive3DHotspotId(hs?.id || null));
   const [localHotspots, setLocalHotspots] = useState(hotspots || []);
+  const entitlements = useEntitlements();
+  const plan3d = get3dPlanAccess(entitlements);
 
   useEffect(() => {
     if (Array.isArray(hotspots)) {
@@ -516,18 +520,37 @@ const Model3DEditor = (props) => {
             ...(!isARInteraction ? [{ id: 'ar', label: 'AR View' }] : []),
           ].map((tab) => {
             const isActive = activeTab === tab.id;
+            const isTabLocked =
+              tab.id === 'ar' && plan3d.isLoaded && !plan3d.canUseArPlacement;
             return (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex-1 py-[0.35vw] px-[0.45vw] rounded-[0.45vw] text-[0.74vw] font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                onClick={() => {
+                  if (isTabLocked) {
+                    window.dispatchEvent(
+                      new CustomEvent('entitlement-upgrade-prompt', {
+                        detail: {
+                          featureLabel: 'AR-3D Model Placement',
+                          requiredPlan: 'Diamond',
+                          message: `AR View is included on the Diamond plan (current plan: ${plan3d.planName}).`,
+                        },
+                      }),
+                    );
+                    return;
+                  }
+                  setActiveTab(tab.id);
+                }}
+                className={`flex-1 py-[0.35vw] px-[0.45vw] rounded-[0.45vw] text-[0.74vw] font-semibold transition-all cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-[0.25vw] ${
                   isActive
                     ? 'bg-[#EC5137] text-white shadow-xs'
                     : 'text-gray-500 hover:text-gray-800 hover:bg-white/60'
                 }`}
               >
-                {tab.label}
+                <span>{tab.label}</span>
+                {isTabLocked && (
+                  <Icon icon="solar:crown-bold" className="w-[0.8vw] h-[0.8vw] text-[#F59E0B] shrink-0" />
+                )}
               </button>
             );
           })}

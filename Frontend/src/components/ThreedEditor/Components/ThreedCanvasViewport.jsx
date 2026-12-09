@@ -491,6 +491,17 @@ export default function ThreedCanvasViewport({
         e.preventDefault();
         e.stopPropagation();
 
+        if (plan3d.isLoaded && !plan3d.canCustomizeMaterial) {
+          window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
+            detail: {
+              featureLabel: '3D Material Customization',
+              requiredPlan: 'Silver',
+              message: `Applying materials is included on Silver, Gold, and Diamond plans (current plan: ${plan3d.planName}).`
+            }
+          }));
+          return;
+        }
+
         // Raycast to find the exact mesh hovered under mouse
         const gl = glInstanceRef.current;
         const camera = cameraInstanceRef.current;
@@ -532,7 +543,7 @@ export default function ThreedCanvasViewport({
     } catch {
       // not a valid material drop item
     }
-  }, [glInstanceRef, cameraInstanceRef, sceneInstanceRef, handleSelectMaterial, onSelectTexture]);
+  }, [glInstanceRef, cameraInstanceRef, sceneInstanceRef, handleSelectMaterial, onSelectTexture, plan3d.isLoaded, plan3d.canCustomizeMaterial, plan3d.planName]);
 
   return (
     <div

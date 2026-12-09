@@ -1647,7 +1647,13 @@ export default function ThreedEditor() {
 
   const handleCaptureSnapshot = useCallback(async (opts) => {
     if (!plan3d.canExportRender) {
-      toast.error(`Render export (PNG, JPG, PDF, GIF) requires the Gold plan or above (current: ${plan3d.planName}).`);
+      window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
+        detail: {
+          featureLabel: '3D Render Export',
+          requiredPlan: 'Gold',
+          message: `Render export (PNG, JPG, PDF, GIF) requires the Gold plan or above (current: ${plan3d.planName}).`
+        }
+      }));
       return null;
     }
     return await captureCameraSnapshot({
@@ -1674,11 +1680,16 @@ export default function ThreedEditor() {
   useEffect(() => {
     const openExportGuarded = () => {
       if (!plan3d.canExportModel) {
-        toast.error(
-          plan3d.exportMode === 'render-only'
-            ? `Your ${plan3d.planName} plan includes Render export only (PNG, JPG, PDF, GIF). Upgrade to Diamond for 3D model export.`
-            : `3D Export requires Gold (Render export) or Diamond (3D model + Render export).`
-        );
+        window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
+          detail: {
+            featureLabel: '3D Model Export',
+            requiredPlan: 'Diamond',
+            message:
+              plan3d.exportMode === 'render-only'
+                ? `Your ${plan3d.planName} plan includes Render export only (PNG, JPG, PDF, GIF). Upgrade to Diamond for 3D model export.`
+                : `3D Export requires Gold (Render export) or Diamond (3D model + Render export).`
+          }
+        }));
         return;
       }
       setShowExportModal(true);

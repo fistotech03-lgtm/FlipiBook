@@ -2,6 +2,8 @@ import React, { useState, useRef, useEffect } from "react";
 import { Icon } from "@iconify/react";
 import { jsPDF } from "jspdf";
 import JSZip from "jszip";
+import { useEntitlements } from "../../../store/hooks";
+import { get3dPlanAccess } from "../../../utils/threedEntitlements";
 
 export default function CameraBottomTray({
   snapshots = [],
@@ -23,6 +25,9 @@ export default function CameraBottomTray({
   const [editingTitle, setEditingTitle] = useState("");
   const [isExporting, setIsExporting] = useState(false);
   const [isMinimized, setIsMinimized] = useState(true);
+  const entitlements = useEntitlements();
+  const plan3d = React.useMemo(() => get3dPlanAccess(entitlements), [entitlements]);
+  const isRenderExportLocked = plan3d.isLoaded && !plan3d.canExportRender;
 
   const qualityDropdownRef = useRef(null);
   const fileTypeDropdownRef = useRef(null);
@@ -443,6 +448,16 @@ export default function CameraBottomTray({
             type="button"
             disabled={isCapturing}
             onClick={() => {
+              if (isRenderExportLocked) {
+                window.dispatchEvent(new CustomEvent("entitlement-upgrade-prompt", {
+                  detail: {
+                    featureLabel: "3D Render Export",
+                    requiredPlan: "Gold",
+                    message: `Render export (PNG, JPG, PDF, GIF) requires the Gold plan or above (current: ${plan3d.planName}).`,
+                  },
+                }));
+                return;
+              }
               setIsMinimized(false);
               if (onCaptureSnapshot) {
                 onCaptureSnapshot({ quality });
@@ -451,10 +466,17 @@ export default function CameraBottomTray({
             className="flex items-center gap-[0.55vw] px-[1.1vw] py-[0.55vw] bg-[#17202C] hover:bg-[#253243] text-white rounded-[0.5vw] shadow-xl border border-[#17202C] text-[0.8vw] font-bold transition-all cursor-pointer active:scale-95 group shrink-0"
             title="Save current camera viewport angle"
           >
-            <Icon
-              icon={isCapturing ? "line-md:loading-loop" : "hugeicons:tick-02"}
-              className="w-[1.15vw] h-[1.15vw] text-white group-hover:scale-110 transition-transform"
-            />
+            {isCapturing ? (
+              <Icon
+                icon="line-md:loading-loop"
+                className="w-[1.15vw] h-[1.15vw] text-white group-hover:scale-110 transition-transform"
+              />
+            ) : isRenderExportLocked ? (
+              <Icon
+                icon="solar:crown-bold"
+                className="w-[1.05vw] h-[1.05vw] text-[#F59E0B] shrink-0"
+              />
+            ) : null}
             <span>{isCapturing ? "Saving Angle..." : "Save Current Angle"}</span>
           </button>
         </div>
@@ -646,10 +668,24 @@ export default function CameraBottomTray({
           {/* Export Button */}
           <button
             type="button"
-            disabled={selectedIds.size === 0 || isExporting}
-            onClick={handleExportClick}
+            disabled={!isRenderExportLocked && (selectedIds.size === 0 || isExporting)}
+            onClick={() => {
+              if (isRenderExportLocked) {
+                window.dispatchEvent(new CustomEvent("entitlement-upgrade-prompt", {
+                  detail: {
+                    featureLabel: "3D Render Export",
+                    requiredPlan: "Gold",
+                    message: `Render export (PNG, JPG, PDF, GIF) requires the Gold plan or above (current: ${plan3d.planName}).`,
+                  },
+                }));
+                return;
+              }
+              handleExportClick();
+            }}
             className={`flex items-center gap-1.5 md:gap-[0.3vw] px-3 py-1 md:px-[0.85vw] md:py-[0.28vw] rounded-md md:rounded-[0.4vw] text-xs md:text-[0.78vw] font-medium text-white transition-all cursor-pointer shadow-sm active:scale-95 whitespace-nowrap shrink-0 ${
-              selectedIds.size === 0 || isExporting
+              isRenderExportLocked
+                ? "bg-[#EC5137] hover:bg-[#d9442a]"
+                : selectedIds.size === 0 || isExporting
                 ? "bg-gray-300 cursor-not-allowed shadow-none"
                 : "bg-[#EC5137] hover:bg-[#d9442a]"
             }`}
@@ -659,6 +695,9 @@ export default function CameraBottomTray({
               className="w-4 h-4 md:w-[0.9vw] md:h-[0.9vw]"
             />
             <span>{isExporting ? "Exporting..." : "Export"}</span>
+            {isRenderExportLocked && (
+              <Icon icon="solar:crown-bold" className="w-[0.9vw] h-[0.9vw] text-[#FDE68A] shrink-0" />
+            )}
           </button>
         </div>
       </div>

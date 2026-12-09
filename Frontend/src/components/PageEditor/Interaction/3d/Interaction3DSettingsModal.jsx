@@ -4,6 +4,7 @@ import { Icon } from '@iconify/react';
 import Model3DPreviewModal from './Interaction3DPreview';
 import Model3DEditor from './Model3DEditor';
 import HotspotModal from '../../../ThreedEditor/Components/HotspotModal';
+import { useToast } from '../../../CustomToast';
 
 const DEFAULT_3D_SETTINGS = {
   shadowStrength: 80,
@@ -51,6 +52,7 @@ const DEFAULT_3D_SETTINGS = {
 const Interaction3DSettingsModal = ({
   isOpen,
   onClose,
+  onSave,
   isARInteraction = false,
   dataUrl,
   vId,
@@ -153,6 +155,9 @@ const Interaction3DSettingsModal = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
+  const toast = useToast();
+  const [resetCameraTrigger, setResetCameraTrigger] = useState(0);
+
   if (!isOpen) return null;
 
   const applyValues = (vals) => {
@@ -202,6 +207,7 @@ const Interaction3DSettingsModal = ({
 
   const handleReset = () => {
     applyValues(DEFAULT_3D_SETTINGS);
+    setResetCameraTrigger((prev) => prev + 1);
   };
 
   const handleCancel = () => {
@@ -238,6 +244,8 @@ const Interaction3DSettingsModal = ({
         console.warn('Failed to persist 3D hotspots to backend:', err);
       }
     }
+    onSave?.();
+    toast.success('3D model settings saved!');
     onClose();
   };
 
@@ -324,6 +332,7 @@ const Interaction3DSettingsModal = ({
             <div className="flex-1 min-h-0">
               <Model3DPreviewModal
                 isOpen={isOpen}
+                resetCameraTrigger={resetCameraTrigger}
                 dataUrl={dataUrl}
                 shadowStrength={shadowStrength}
                 shadowSoftness={shadowSoftness}

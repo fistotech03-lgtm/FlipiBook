@@ -1,5 +1,6 @@
 import React from 'react';
 import { Icon } from '@iconify/react';
+import ScrubbableNumberInput from './ScrubbableNumberInput';
 
 const ControlsTab = ({
   limitHorizontalRotation,
@@ -59,9 +60,15 @@ const ControlsTab = ({
                 className="model3d-range-slider flex-1"
                 style={{ background: `linear-gradient(to right, #EC5137 0%, #EC5137 ${(leftRotationLimit / 180) * 100}%, #E5E7EB ${(leftRotationLimit / 180) * 100}%, #E5E7EB 100%)` }}
               />
-              <span className="w-[3.1vw] py-[0.15vw] text-center text-[0.74vw] font-medium text-gray-700 border border-gray-200 rounded-[0.3vw] bg-white shrink-0">
-                {leftRotationLimit}°
-              </span>
+              <ScrubbableNumberInput
+                value={leftRotationLimit}
+                onChange={setLeftRotationLimit}
+                min={0}
+                max={180}
+                step={1}
+                suffix="°"
+                disabled={!limitHorizontalRotation}
+              />
             </div>
           </div>
 
@@ -81,9 +88,15 @@ const ControlsTab = ({
                 className="model3d-range-slider flex-1"
                 style={{ background: `linear-gradient(to right, #EC5137 0%, #EC5137 ${(rightRotationLimit / 180) * 100}%, #E5E7EB ${(rightRotationLimit / 180) * 100}%, #E5E7EB 100%)` }}
               />
-              <span className="w-[3.1vw] py-[0.15vw] text-center text-[0.74vw] font-medium text-gray-700 border border-gray-200 rounded-[0.3vw] bg-white shrink-0">
-                {rightRotationLimit}°
-              </span>
+              <ScrubbableNumberInput
+                value={rightRotationLimit}
+                onChange={setRightRotationLimit}
+                min={0}
+                max={180}
+                step={1}
+                suffix="°"
+                disabled={!limitHorizontalRotation}
+              />
             </div>
           </div>
         </div>
@@ -119,9 +132,15 @@ const ControlsTab = ({
                 className="model3d-range-slider flex-1"
                 style={{ background: `linear-gradient(to right, #EC5137 0%, #EC5137 ${(upperViewLimit / 180) * 100}%, #E5E7EB ${(upperViewLimit / 180) * 100}%, #E5E7EB 100%)` }}
               />
-              <span className="w-[3.1vw] py-[0.15vw] text-center text-[0.74vw] font-medium text-gray-700 border border-gray-200 rounded-[0.3vw] bg-white shrink-0">
-                {upperViewLimit}°
-              </span>
+              <ScrubbableNumberInput
+                value={upperViewLimit}
+                onChange={setUpperViewLimit}
+                min={0}
+                max={180}
+                step={1}
+                suffix="°"
+                disabled={!limitVerticalRotation}
+              />
             </div>
           </div>
 
@@ -141,9 +160,15 @@ const ControlsTab = ({
                 className="model3d-range-slider flex-1"
                 style={{ background: `linear-gradient(to right, #EC5137 0%, #EC5137 ${(lowerViewLimit / 180) * 100}%, #E5E7EB ${(lowerViewLimit / 180) * 100}%, #E5E7EB 100%)` }}
               />
-              <span className="w-[3.1vw] py-[0.15vw] text-center text-[0.74vw] font-medium text-gray-700 border border-gray-200 rounded-[0.3vw] bg-white shrink-0">
-                {lowerViewLimit}°
-              </span>
+              <ScrubbableNumberInput
+                value={lowerViewLimit}
+                onChange={setLowerViewLimit}
+                min={0}
+                max={180}
+                step={1}
+                suffix="°"
+                disabled={!limitVerticalRotation}
+              />
             </div>
           </div>
         </div>
@@ -176,9 +201,15 @@ const ControlsTab = ({
                 className="model3d-range-slider flex-1"
                 style={{ background: `linear-gradient(to right, #EC5137 0%, #EC5137 ${limitZoomIn}%, #E5E7EB ${limitZoomIn}%, #E5E7EB 100%)` }}
               />
-              <span className="w-[3.1vw] py-[0.15vw] text-center text-[0.74vw] font-medium text-gray-700 border border-gray-200 rounded-[0.3vw] bg-white shrink-0">
-                {limitZoomIn}%
-              </span>
+              <ScrubbableNumberInput
+                value={limitZoomIn}
+                onChange={setLimitZoomIn}
+                min={0}
+                max={100}
+                step={1}
+                suffix="%"
+                disabled={!limitZoom}
+              />
             </div>
           </div>
 
@@ -195,9 +226,15 @@ const ControlsTab = ({
                 className="model3d-range-slider flex-1"
                 style={{ background: `linear-gradient(to right, #EC5137 0%, #EC5137 ${limitZoomOut}%, #E5E7EB ${limitZoomOut}%, #E5E7EB 100%)` }}
               />
-              <span className="w-[3.1vw] py-[0.15vw] text-center text-[0.74vw] font-medium text-gray-700 border border-gray-200 rounded-[0.3vw] bg-white shrink-0">
-                {limitZoomOut}%
-              </span>
+              <ScrubbableNumberInput
+                value={limitZoomOut}
+                onChange={setLimitZoomOut}
+                min={0}
+                max={100}
+                step={1}
+                suffix="%"
+                disabled={!limitZoom}
+              />
             </div>
           </div>
         </div>
@@ -240,9 +277,16 @@ const ControlsTab = ({
               className="model3d-range-slider flex-1"
               style={{ background: `linear-gradient(to right, #EC5137 0%, #EC5137 ${(autoRotateSpeed / 5) * 100}%, #E5E7EB ${(autoRotateSpeed / 5) * 100}%, #E5E7EB 100%)` }}
             />
-            <span className="w-[3.1vw] py-[0.15vw] text-center text-[0.74vw] font-medium text-gray-700 border border-gray-200 rounded-[0.3vw] bg-white shrink-0">
-              {Number(autoRotateSpeed).toFixed(1)}x
-            </span>
+            <ScrubbableNumberInput
+              value={autoRotateSpeed}
+              onChange={setAutoRotateSpeed}
+              min={0.1}
+              max={5}
+              step={0.1}
+              decimals={1}
+              suffix="x"
+              disabled={!autoRotate}
+            />
           </div>
         </div>
       </div>

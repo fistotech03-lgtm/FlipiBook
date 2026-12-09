@@ -30,6 +30,7 @@ const ModelScene = ({
   limitZoomIn = 80,
   limitZoomOut = 80,
   enablePan = true,
+  resetCameraTrigger = 0,
   initialRotation = { x: 0, y: 0, z: 0 },
   modelScale = 1,
   hotspots = [], 
@@ -38,7 +39,8 @@ const ModelScene = ({
   isPlacingHotspot = false,
   onSurfaceClick
 }) => {
-  const { scene, animations } = useGLTF(url);
+  const { scene: rawScene, animations } = useGLTF(url);
+  const scene = React.useMemo(() => (rawScene ? rawScene.clone(true) : null), [rawScene]);
   const { camera, controls } = useThree();
   const mixerRef = useRef(null);
   const sceneWrapperRef = useRef(null);
@@ -174,6 +176,17 @@ const ModelScene = ({
         : fb;
     }));
   }, [fallbackHotspots, hotspots, scene]);
+
+  // Reset camera & pan target when Reset to Default is clicked
+  useEffect(() => {
+    if (!resetCameraTrigger) return;
+    const activeControls = controlsRef.current || controls;
+    if (activeControls) {
+      activeControls.target.set(0, 0, 0);
+      camera.position.set(0, 0, 5);
+      activeControls.update();
+    }
+  }, [resetCameraTrigger, camera, controls]);
 
   // Smooth front-facing camera focus on a hotspot (driven from useFrame so it stays
   // in sync with the render loop and OrbitControls — no rAF/frame-order jitter)
@@ -547,7 +560,8 @@ const ModelScene = ({
           opacity={numShadowStrength / 100}
           blur={(numShadowSoftness / 100) * 3 + 0.2}
           far={normTransform.radius * 4}
-          resolution={1024}
+          frames={1}
+          resolution={512}
           scale={normTransform.radius * 6}
           color="#000000"
         />
@@ -591,6 +605,7 @@ const GlbModelViewer = React.memo(({
   limitZoomIn = 80,
   limitZoomOut = 80,
   enablePan = true,
+  resetCameraTrigger = 0,
   initialRotation = { x: 0, y: 0, z: 0 },
   modelScale = 1,
   hotspots = [],
@@ -617,8 +632,9 @@ const GlbModelViewer = React.memo(({
 
   return (
     <Canvas 
+      dpr={[1, 2]}
       camera={{ fov: 50, position: [0, 0, 5] }} 
-      gl={{ powerPreference: 'high-performance', preserveDrawingBuffer: true }}
+      gl={{ powerPreference: 'high-performance' }}
       onCreated={({ gl }) => {
         const canvasEl = gl.domElement;
         if (canvasEl) {
@@ -655,6 +671,7 @@ const GlbModelViewer = React.memo(({
           limitZoomIn={limitZoomIn}
           limitZoomOut={limitZoomOut}
           enablePan={enablePan}
+          resetCameraTrigger={resetCameraTrigger}
           initialRotation={initialRotation}
           modelScale={modelScale}
           hotspots={hotspots}
@@ -797,7 +814,7 @@ const Model3DPreviewModal = (props) => {
     }
   }, [initialBgColor]);
 
-  const bgColor = externalSetBgColor ? initialBgColor : localBgColor;
+  const bgColor = props.setBgColor ? initialBgColor : localBgColor;
 
   const handleSetBgColor = (color) => {
     setLocalBgColor(color);
@@ -907,6 +924,7 @@ const Model3DPreviewModal = (props) => {
               limitZoomIn={limitZoomIn}
               limitZoomOut={limitZoomOut}
               enablePan={enablePan}
+              resetCameraTrigger={props.resetCameraTrigger}
               initialRotation={initialRotation}
               modelScale={modelScale}
               hotspots={localHotspots}

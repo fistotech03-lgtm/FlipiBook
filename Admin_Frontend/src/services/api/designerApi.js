@@ -37,15 +37,20 @@ export const deleteDesignerTemplate = async (idOrVId) => {
   return res.data;
 };
 
-export const submitDesignerTemplate = async (idOrVId) => {
-  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/submit`);
+export const submitDesignerTemplate = async (idOrVId, payload = {}) => {
+  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/submit`, payload);
   return res.data;
 };
 
-export const sendDesignerTemplateToCorrection = async (idOrVId, correctionNote = '') => {
-  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/correction`, {
-    correctionNote,
-  });
+export const sendDesignerTemplateToCorrection = async (idOrVId, payloadOrNote = '') => {
+  const body =
+    typeof payloadOrNote === 'object' && payloadOrNote !== null
+      ? {
+          correctionNote: payloadOrNote.correctionNote || '',
+          corrections: Array.isArray(payloadOrNote.corrections) ? payloadOrNote.corrections : undefined,
+        }
+      : { correctionNote: payloadOrNote };
+  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/correction`, body);
   return res.data;
 };
 

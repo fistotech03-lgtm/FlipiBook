@@ -22,7 +22,7 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');  //Improve security by controlling referrer header
   res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');  //Enforce HTTPS
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');  //Isolate window while allowing Google OAuth popups
-  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');  //Allow cross-origin loading for /storage, /uploads, /textures, /hdri
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-site');  //Allow cross-origin loading for /storage, /uploads, /textures, /hdri
   res.setHeader('Origin-Agent-Cluster', '?1');  //Enable origin-keyed agent clustering
   res.setHeader('X-DNS-Prefetch-Control', 'off');  //Disable speculative DNS prefetching
   res.setHeader('X-Download-Options', 'noopen');  //Prevent IE/legacy clients from executing downloads in site context

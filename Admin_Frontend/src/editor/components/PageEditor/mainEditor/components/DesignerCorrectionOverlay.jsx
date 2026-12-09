@@ -1,0 +1,304 @@
+import React, { useMemo, useState } from 'react';
+import { CheckCircle2 } from 'lucide-react';
+
+export function ViewCorrectionToggle({ enabled, totalCount = 0, onToggle }) {
+  return (
+    <div
+      className="bg-white border border-slate-200/90 rounded-xl shadow-[0_4px_16px_rgba(0,0,0,0.06)] px-3.5 py-2 flex items-center gap-3.5 select-none"
+      onMouseDown={(e) => e.stopPropagation()}
+    >
+      <div className="leading-tight">
+        <div className="text-[12px] font-semibold text-slate-800">View Correction</div>
+        <div className="text-[10.5px] text-slate-500 mt-0.5">Total : {totalCount}</div>
+      </div>
+
+      <button
+        type="button"
+        role="switch"
+        aria-checked={enabled}
+        onClick={onToggle}
+        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
+          enabled ? 'bg-[#F05338]' : 'bg-slate-300'
+        }`}
+        title={enabled ? 'Hide corrections' : 'Show corrections'}
+      >
+        <span
+          className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ${
+            enabled ? 'translate-x-4' : 'translate-x-0'
+          }`}
+        />
+      </button>
+    </div>
+  );
+}
+
+const getMarkerGeometry = (item, fallbackIdx) => {
+  const ann = item?.annotation;
+  const coords = ann?.pageCoords || ann;
+  if (!coords || typeof coords.x1 !== 'number' || typeof coords.y1 !== 'number') {
+    const fy = Math.min(85, 16 + fallbackIdx * 12);
+    return {
+      hasShape: false,
+      tool: 'callout',
+      color: '#EF4444',
+      strokeWidth: 2,
+      x1: 72,
+      y1: fy + 4,
+      x2: 84,
+      y2: fy,
+      points: [],
+      badgeX: 84,
+      badgeY: fy,
+      elbowX: 76,
+    };
+  }
+
+  const tool = ann?.tool || 'callout';
+  const color = ann?.color || '#EF4444';
+  const strokeWidth = ann?.strokeWidth || 2;
+  const x1 = coords.x1;
+  const y1 = coords.y1;
+  const x2 = typeof coords.x2 === 'number' ? coords.x2 : x1;
+  const y2 = typeof coords.y2 === 'number' ? coords.y2 : y1;
+  const points = Array.isArray(coords.points) ? coords.points : [];
+
+  const badgeX =
+    tool === 'callout'
+      ? Math.hypot(x2 - x1, y2 - y1) > 1.5
+        ? x2
+        : Math.min(92, x1 + 12)
+      : tool === 'pen' && points.length > 0
+      ? points[points.length - 1].x
+      : Math.max(x1, x2);
+
+  const badgeY =
+    tool === 'callout'
+      ? Math.hypot(x2 - x1, y2 - y1) > 1.5
+        ? y2
+        : Math.max(8, y1 - 8)
+      : tool === 'pen' && points.length > 0
+      ? points[points.length - 1].y
+      : Math.min(y1, y2);
+
+  const elbowX = x1 + (badgeX - x1) * 0.35;
+
+  return {
+    hasShape: true,
+    tool,
+    color,
+    strokeWidth,
+    x1,
+    y1,
+    x2,
+    y2,
+    points,
+    badgeX,
+    badgeY,
+    elbowX,
+  };
+};
+
+export function DesignerCorrectionCanvasOverlay({
+  corrections = [],
+  activePageIndex = 0,
+  visible = false,
+}) {
+  const [hoveredId, setHoveredId] = useState(null);
+
+  const pageCorrections = useMemo(() => {
+    if (!visible || !Array.isArray(corrections)) return [];
+    return corrections
+      .filter((c) => c && Number(c.pageIndex || 0) === Number(activePageIndex))
+      .map((c, idx) => ({
+        ...c,
+        _geo: getMarkerGeometry(c, idx),
+      }));
+  }, [visible, corrections, activePageIndex]);
+
+  if (!visible || pageCorrections.length === 0) {
+    return null;
+  }
+
+  return (
+    <div
+      className="absolute inset-0 w-full h-full pointer-events-none z-40 overflow-visible"
+      onMouseDown={(e) => e.stopPropagation()}
+    >
+      {/* Shapes & Leader Lines Layer */}
+      <svg className="absolute inset-0 w-full h-full pointer-events-none overflow-visible">
+        {pageCorrections.map((item) => {
+          const g = item._geo;
+          return (
+            <g key={`shape-${item.id || item.label}`}>
+              {g.tool === 'callout' && (
+                <>
+                  <polyline
+                    points={`${g.x1}%,${g.y1}% ${g.elbowX}%,${g.badgeY}% ${g.badgeX}%,${g.badgeY}%`}
+                    fill="none"
+                    stroke={g.color}
+                    strokeWidth={Math.max(1.5, g.strokeWidth)}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <circle
+                    cx={`${g.x1}%`}
+                    cy={`${g.y1}%`}
+                    r={6.5}
+                    fill={g.color}
+                    fillOpacity="0.9"
+                    stroke="#FFFFFF"
+                    strokeWidth="1.5"
+                  />
+                </>
+              )}
+
+              {g.hasShape && g.tool === 'circle' && (
+                <ellipse
+                  cx={`${(g.x1 + g.x2) / 2}%`}
+                  cy={`${(g.y1 + g.y2) / 2}%`}
+                  rx={`${Math.max(1.5, Math.abs(g.x2 - g.x1) / 2)}%`}
+                  ry={`${Math.max(1.5, Math.abs(g.y2 - g.y1) / 2)}%`}
+                  fill={g.color}
+                  fillOpacity="0.08"
+                  stroke={g.color}
+                  strokeWidth={Math.max(1.5, g.strokeWidth)}
+                />
+              )}
+
+              {g.hasShape && g.tool === 'rect' && (
+                <rect
+                  x={`${Math.min(g.x1, g.x2)}%`}
+                  y={`${Math.min(g.y1, g.y2)}%`}
+                  width={`${Math.max(1.5, Math.abs(g.x2 - g.x1))}%`}
+                  height={`${Math.max(1.5, Math.abs(g.y2 - g.y1))}%`}
+                  rx="4"
+                  fill={g.color}
+                  fillOpacity="0.08"
+                  stroke={g.color}
+                  strokeWidth={Math.max(1.5, g.strokeWidth)}
+                />
+              )}
+
+              {g.hasShape && g.tool === 'pen' && g.points.length > 1 && (
+                <polyline
+                  points={g.points.map((p) => `${p.x}%,${p.y}%`).join(' ')}
+                  fill="none"
+                  stroke={g.color}
+                  strokeWidth={Math.max(1.5, g.strokeWidth)}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              )}
+            </g>
+          );
+        })}
+      </svg>
+
+      {/* Highlighted Lettered Circles + Hover Correction Message Boxes */}
+      {pageCorrections.map((item, idx) => {
+        const g = item._geo;
+        const itemKey = item.id || `${item.label || idx}-${idx}`;
+        const isHovered = hoveredId === itemKey;
+        const openLeft = g.badgeX > 55;
+        const openUp = g.badgeY > 68;
+
+        return (
+          <div
+            key={itemKey}
+            className="absolute pointer-events-auto"
+            style={{
+              left: `${g.badgeX}%`,
+              top: `${g.badgeY}%`,
+              transform: 'translate(-50%, -50%)',
+              zIndex: isHovered ? 60 : 45,
+            }}
+            onMouseEnter={() => setHoveredId(itemKey)}
+            onMouseLeave={() => setHoveredId((prev) => (prev === itemKey ? null : prev))}
+          >
+            {/* Highlighted Yellow Letter Circle */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setHoveredId((prev) => (prev === itemKey ? null : itemKey));
+              }}
+              className={`w-7 h-7 rounded-full bg-[#F5B82E] border-2 border-white text-white text-xs font-bold flex items-center justify-center shadow-[0_3px_10px_rgba(245,184,46,0.55)] cursor-pointer transition-transform ${
+                isHovered ? 'scale-110 ring-4 ring-[#F5B82E]/35' : 'ring-2 ring-[#F5B82E]/25 hover:scale-105'
+              }`}
+              title={`Correction ${item.label || String.fromCharCode(65 + idx)}`}
+            >
+              {item.label || String.fromCharCode(65 + idx)}
+            </button>
+
+            {/* Hover Message Box */}
+            {isHovered && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className={`absolute w-[260px] bg-white rounded-xl border border-slate-200 shadow-[0_12px_32px_rgba(15,23,42,0.16)] p-3.5 text-left space-y-2.5 ${
+                  openLeft ? 'right-full mr-2.5' : 'left-full ml-2.5'
+                } ${openUp ? 'bottom-0' : 'top-0'}`}
+              >
+                <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                  <span className="text-[12px] font-semibold text-[#F05338]">
+                    Correction {item.label ? `(${item.label})` : ''}
+                  </span>
+                  <CheckCircle2
+                    style={{ width: '16px', height: '16px', minWidth: '16px', minHeight: '16px' }}
+                    className={`svg-icon-override shrink-0 ${
+                      item.status === 'Resolved' || item.status === 'Completed'
+                        ? 'text-emerald-500'
+                        : 'text-slate-300'
+                    }`}
+                  />
+                </div>
+
+                <div>
+                  <div className="text-[11px] font-semibold text-slate-800 mb-0.5">
+                    Description
+                  </div>
+                  <p className="text-[11px] text-slate-600 leading-relaxed whitespace-pre-wrap break-words">
+                    {item.text || 'Please review the marked section.'}
+                  </p>
+                </div>
+
+                {Array.isArray(item.references) && item.references.filter((r) => r && r.url).length > 0 && (
+                  <div>
+                    <div className="text-[11px] font-semibold text-slate-800 mb-1.5">
+                      Reference
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {item.references
+                        .filter((r) => r && r.url)
+                        .map((r, rIdx) => (
+                          <a
+                            key={`${r.name || 'ref'}-${rIdx}`}
+                            href={r.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="w-11 h-11 rounded-md border border-slate-200 overflow-hidden block bg-slate-50 hover:border-[#F05338] transition"
+                            title={r.name || 'View reference'}
+                          >
+                            {/\.pdf$/i.test(r.name || '') || r.type === 'application/pdf' ? (
+                              <span className="w-full h-full flex items-center justify-center text-[10px] font-semibold text-slate-600">
+                                PDF
+                              </span>
+                            ) : (
+                              <img
+                                src={r.url}
+                                alt={r.name || 'Reference'}
+                                className="w-full h-full object-cover"
+                              />
+                            )}
+                          </a>
+                        ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

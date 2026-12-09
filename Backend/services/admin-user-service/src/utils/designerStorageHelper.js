@@ -12,8 +12,14 @@ const ASSET_SUBFOLDERS = Object.freeze([
   'gif',
   'video',
   'audio',
-  'download',
-  '3D_Model'
+  'download'
+]);
+
+const RESERVED_TOP_FOLDERS = new Set([
+  'templates',
+  '3d_assets',
+  'temp_uploads',
+  'temp_chunks'
 ]);
 
 const ensureDir = (dirPath) => {
@@ -22,7 +28,7 @@ const ensureDir = (dirPath) => {
   }
 };
 
-ensureDir(designerStorageRoot);
+ensureDir(storageRoot);
 
 const sanitizeSegment = (raw, fallback = 'default') => {
   const cleaned = String(raw || '')
@@ -31,25 +37,70 @@ const sanitizeSegment = (raw, fallback = 'default') => {
   return cleaned || fallback;
 };
 
-/**
- * Build storagePath relative to `Backend/storage`:
- *   designer_templates/<userId>/<templateCode>
- */
-const buildDesignerStorageRelPath = (userId, templateCodeOrVId) => {
-  const userSeg = sanitizeSegment(userId, 'ADMIN');
-  const tplSeg = sanitizeSegment(templateCodeOrVId, 'template');
-  return `designer_templates/${userSeg}/${tplSeg}`;
+const sanitizeBookFolderName = (raw, fallback = 'Untitled_Template') => {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9 _()-]/g, '')
+    .replace(/\.+/g, '')
+    .trim();
+  return cleaned || fallback;
 };
 
 /**
- * Resolve full absolute path inside designerStorageRoot safely.
+ * Build storagePath relative to `Backend/storage` matching Frontend:
+ *   <userId>/books/default/<Template Title>
+ */
+const buildDesignerStorageRelPath = (userId, titleOrFallback) => {
+  const userSeg = sanitizeSegment(userId, 'ADMIN');
+  const tplSeg = sanitizeBookFolderName(titleOrFallback, 'Untitled_Template');
+  return `${userSeg}/books/default/${tplSeg}`;
+};
+
+/**
+ * Allocate a collision-free storagePath under `<userId>/books/default/<Template Title>`
+ * (appending ` (1)`, ` (2)`, ... like Frontend if the folder or DB storagePath already exists).
+ */
+const allocateDesignerStorageRelPath = (userId, titleOrFallback, existingRelPaths = []) => {
+  const userSeg = sanitizeSegment(userId, 'ADMIN');
+  const baseName = sanitizeBookFolderName(titleOrFallback, 'Untitled_Template');
+  const existingSet = new Set(
+    (Array.isArray(existingRelPaths) ? existingRelPaths : [])
+      .filter(Boolean)
+      .map((p) => String(p).replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase())
+  );
+
+  for (let i = 0; i < 500; i++) {
+    const candidateName = i === 0 ? baseName : `${baseName} (${i})`;
+    const relPath = `${userSeg}/books/default/${candidateName}`;
+    const absPath = path.resolve(storageRoot, relPath);
+    if (!existingSet.has(relPath.toLowerCase()) && !fs.existsSync(absPath)) {
+      return relPath;
+    }
+  }
+
+  return `${userSeg}/books/default/${baseName}_${Date.now()}`;
+};
+
+/**
+ * Resolve full absolute path inside `Backend/storage` safely,
+ * blocking reserved Frontend / system top-level directories.
  */
 const resolveDesignerAbsPath = (relStoragePath) => {
   const normalized = String(relStoragePath || '')
     .replace(/\\/g, '/')
     .replace(/^\/+/, '');
+  const parts = normalized.split('/').filter(Boolean);
+  if (parts.length < 2 || parts.some((p) => p === '.' || p === '..')) {
+    throw new Error('Invalid designer template storage path');
+  }
+
+  const topSeg = parts[0].toLowerCase();
+  if (RESERVED_TOP_FOLDERS.has(topSeg) || /^flipi\d+/i.test(topSeg)) {
+    throw new Error('Access to reserved frontend storage directory is not allowed');
+  }
+
   const abs = path.resolve(storageRoot, normalized);
-  if (!abs.startsWith(designerStorageRoot)) {
+  if (!abs.startsWith(storageRoot + path.sep)) {
     throw new Error('Invalid designer template storage path');
   }
   return abs;
@@ -63,7 +114,7 @@ const resolveTemplateStorageRelPath = (doc, fallbackUserId = 'ADMIN') => {
     return String(doc.storagePath).trim().replace(/\\/g, '/').replace(/^\/+/, '');
   }
 
-  // Backward compatibility: if legacy <bookVId> folder already exists, keep using it
+  // Backward compatibility: if legacy designer_templates/<bookVId> folder already exists
   if (doc?.bookVId) {
     const legacyVId = sanitizeSegment(doc.bookVId);
     const legacyAbs = path.join(designerStorageRoot, legacyVId);
@@ -73,14 +124,14 @@ const resolveTemplateStorageRelPath = (doc, fallbackUserId = 'ADMIN') => {
   }
 
   const userId = doc?.createdBy?.userId || fallbackUserId || 'ADMIN';
-  const tplFolder = doc?.templateCode || doc?.bookVId || 'template';
+  const tplFolder = doc?.title || doc?.templateCode || doc?.bookVId || 'Untitled_Template';
   return buildDesignerStorageRelPath(userId, tplFolder);
 };
 
 /**
  * Create Page-Editor-only folders for a Designer template:
  *   - pages/
- *   - assets/{Image, gif, video, audio, download, 3D_Model}/
+ *   - assets/{Image, gif, video, audio, download}/
  */
 const initDesignerTemplateStorage = (relStoragePath) => {
   const templateAbsDir = resolveDesignerAbsPath(relStoragePath);
@@ -122,14 +173,6 @@ const resolveAssetSubfolder = (typeHint = '', mimetype = '', originalname = '') 
     ['.mp3', '.wav', '.ogg', '.m4a', '.aac', '.flac'].includes(ext)
   ) {
     return 'audio';
-  }
-  if (
-    hint === '3d' ||
-    hint === '3d_model' ||
-    hint === 'model' ||
-    ['.glb', '.gltf', '.obj', '.fbx'].includes(ext)
-  ) {
-    return '3D_Model';
   }
   if (
     hint === 'download' ||
@@ -207,24 +250,92 @@ const copyTemplateStorage = async (srcRelPath, destRelPath, pagesData = []) => {
 };
 
 /**
- * Remove a template's storage folder (and any legacy <bookVId> folder if separate).
+ * Rename a template's physical storage folder when its title changes
+ * and rewrite stored /storage/<oldRelPath>/ asset URLs inside pagesData & thumbnailUrl.
  */
-const deleteTemplateStorage = async (relStoragePath, bookVId = '') => {
-  const candidates = new Set();
-  if (relStoragePath) {
+const renameTemplateStorage = async ({
+  oldRelPath,
+  newRelPath,
+  pagesData = [],
+  thumbnailUrl = ''
+}) => {
+  const normOld = String(oldRelPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  const normNew = String(newRelPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+
+  if (!normOld || !normNew || normOld === normNew) {
+    return {
+      storagePath: normNew || normOld,
+      pagesData,
+      thumbnailUrl
+    };
+  }
+
+  const oldAbs = resolveDesignerAbsPath(normOld);
+  const newAbs = resolveDesignerAbsPath(normNew);
+
+  if (fs.existsSync(oldAbs) && !fs.existsSync(newAbs)) {
+    ensureDir(path.dirname(newAbs));
     try {
-      candidates.add(resolveDesignerAbsPath(relStoragePath));
+      await fs.promises.rename(oldAbs, newAbs);
+    } catch (renameErr) {
+      await fs.promises.cp(oldAbs, newAbs, { recursive: true, force: true });
+      await fs.promises.rm(oldAbs, { recursive: true, force: true }).catch(() => {});
+    }
+  } else {
+    initDesignerTemplateStorage(normNew);
+  }
+
+  const oldPrefix = `/storage/${normOld}/`;
+  const newPrefix = `/storage/${normNew}/`;
+
+  const updatedPages = Array.isArray(pagesData)
+    ? pagesData.map((p) => ({
+        ...p,
+        html: typeof p?.html === 'string' ? p.html.split(oldPrefix).join(newPrefix) : p?.html
+      }))
+    : pagesData;
+
+  const updatedThumbnail =
+    typeof thumbnailUrl === 'string' && thumbnailUrl.includes(oldPrefix)
+      ? thumbnailUrl.split(oldPrefix).join(newPrefix)
+      : thumbnailUrl;
+
+  return {
+    storagePath: normNew,
+    pagesData: updatedPages,
+    thumbnailUrl: updatedThumbnail
+  };
+};
+
+/**
+ * Remove a template's storage folder (and any legacy designer_templates/<bookVId> folder).
+ */
+const deleteTemplateStorage = async (relStoragePath, bookVId = '', doc = null) => {
+  const candidates = new Set();
+  const effectiveRelPath = relStoragePath || (doc ? resolveTemplateStorageRelPath(doc) : '');
+  if (effectiveRelPath) {
+    try {
+      candidates.add(resolveDesignerAbsPath(effectiveRelPath));
     } catch (_) {}
   }
   if (bookVId) {
     const legacyAbs = path.join(designerStorageRoot, sanitizeSegment(bookVId));
-    if (legacyAbs.startsWith(designerStorageRoot)) {
+    if (legacyAbs.startsWith(designerStorageRoot + path.sep)) {
       candidates.add(legacyAbs);
     }
   }
 
   for (const dir of candidates) {
-    await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
+    try {
+      await fs.promises.rm(dir, {
+        recursive: true,
+        force: true,
+        maxRetries: 5,
+        retryDelay: 150
+      });
+    } catch (err) {
+      console.warn('[DesignerStorageHelper] deleteTemplateStorage warning:', dir, err.message);
+    }
   }
 };
 
@@ -233,11 +344,14 @@ module.exports = {
   designerStorageRoot,
   ASSET_SUBFOLDERS,
   sanitizeSegment,
+  sanitizeBookFolderName,
   buildDesignerStorageRelPath,
+  allocateDesignerStorageRelPath,
   resolveTemplateStorageRelPath,
   initDesignerTemplateStorage,
   resolveAssetSubfolder,
   writeTemplatePagesToDisk,
   copyTemplateStorage,
+  renameTemplateStorage,
   deleteTemplateStorage
 };

@@ -1,5 +1,6 @@
 import { CommonDropBox } from "../components/CommonDropBox";
 import { Icon } from "@iconify/react";
+import { isDesignerEditorRoute } from "../../../../utils/designerBridge";
 
 /** Interaction editor — Download: upload / pick the file to download. */
 const DownloadAction = ({
@@ -47,7 +48,7 @@ const DownloadAction = ({
         accept="*"
         onFileSelect={(file) => {
           if (file && updateElementAttribute) {
-            if (!user) {
+            if (!user && !isDesignerEditorRoute()) {
               alert(
                 "You must be logged in to upload a file.",
               );

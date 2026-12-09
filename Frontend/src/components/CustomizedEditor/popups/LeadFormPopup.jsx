@@ -355,7 +355,9 @@ const LeadFormPopup = ({
                                             {leadFormSettings.appearance?.allowSkip && (() => {
                                                 const skipType = leadFormSettings.appearance?.skipType || 'text';
                                                 const skipText = leadFormSettings.appearance?.skipText || 'Skip';
-                                                const skipColor = hexToRgba(leadFormSettings.appearance?.skipColor || '#3E4491', leadFormSettings.appearance?.skipOpacity ?? 100);
+                                                const skipColor = leadFormSettings.appearance?.skipColor
+                                                    ? hexToRgba(leadFormSettings.appearance.skipColor, leadFormSettings.appearance?.skipOpacity ?? 100)
+                                                    : textFillColor;
                                                 const skipBgFill = hexToRgba(leadFormSettings.appearance?.skipBgFill || 'transparent', leadFormSettings.appearance?.skipBgFillOpacity ?? 100);
                                                 const skipBgStroke = hexToRgba(leadFormSettings.appearance?.skipBgStroke || 'transparent', leadFormSettings.appearance?.skipBgStrokeOpacity ?? 100);
 
@@ -1090,7 +1092,9 @@ const LeadFormPopup = ({
                         {leadFormSettings.appearance?.allowSkip && (() => {
                             const skipType = leadFormSettings.appearance?.skipType || 'text';
                             const skipText = leadFormSettings.appearance?.skipText || 'Skip';
-                            const skipColor = hexToRgba(leadFormSettings.appearance?.skipColor || '#3E4491', leadFormSettings.appearance?.skipOpacity ?? 100);
+                            const skipColor = leadFormSettings.appearance?.skipColor
+                                ? hexToRgba(leadFormSettings.appearance.skipColor, leadFormSettings.appearance?.skipOpacity ?? 100)
+                                : textFillColor;
                             const skipBgFill = hexToRgba(leadFormSettings.appearance?.skipBgFill || 'transparent', leadFormSettings.appearance?.skipBgFillOpacity ?? 100);
                             const skipBgStroke = hexToRgba(leadFormSettings.appearance?.skipBgStroke || 'transparent', leadFormSettings.appearance?.skipBgStrokeOpacity ?? 100);
 

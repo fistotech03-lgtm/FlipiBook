@@ -6,7 +6,7 @@ const os = require('os');
 const fs = require('fs');
 
 const { authenticateUser, optionalAuth } = require('../middlewares/authMiddleware');
-const { requireFeature } = require('../../../../shared/middlewares/entitlementGuard');
+const { requireFeature, requireComparisonFeature } = require('../../../../shared/middlewares/entitlementGuard');
 const controller = require('../controllers/customizedEditorController');
 const resumableController = require('../controllers/resumableController');
 const bookInfoController = require('../controllers/bookInfoController');
@@ -161,9 +161,10 @@ router.post(['/submit-lead', '/public/submit-lead'], optionalAuth, controller.su
 router.get(
   ['/leads', '/get-leads'],
   authenticateUser,
-  requireFeature('leadForm', {
+  requireComparisonFeature(['leadsfromcustomer', 'leadCaptureForms'], {
     requiredPlanName: 'Silver',
-    featureLabel: 'Lead Capture & Analytics'
+    featureLabel: 'Leads from Customers',
+    fallbackFeatureKey: 'leadForm'
   }),
   controller.getLeads
 );

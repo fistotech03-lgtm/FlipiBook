@@ -1,34 +1,13 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import HTMLFlipBook from 'react-pageflip';
+import TurnBook from '../components/common/TurnBook';
 import { 
   ChevronLeft, ChevronRight, Check, X, FileText, FilePlus, ArrowRight,
   ChevronDown, BookOpen, Layers
 } from 'lucide-react';
 
-// Flipbook Page Component with forwardRef for HTMLFlipBook
-const FlipBookPage = React.forwardRef(({ src, pageNum }, ref) => {
-  return (
-    <div ref={ref} className="w-full h-full bg-white overflow-hidden flex items-center justify-center relative shadow-sm select-none">
-      {src ? (
-        <img
-          src={src}
-          alt={`Page ${pageNum || ''}`}
-          className="w-full h-full object-contain pointer-events-none"
-          loading="lazy"
-        />
-      ) : (
-        <div className="w-full h-full bg-[#fcfcfc] flex items-center justify-center text-gray-300 text-[0.8vw]">
-          Page {pageNum}
-        </div>
-      )}
-      {/* Subtle paper spine gradient shadow */}
-      <div className="absolute inset-y-0 right-0 w-[1.2vw] pointer-events-none bg-gradient-to-l from-black/[0.05] to-transparent" />
-      <div className="absolute inset-y-0 left-0 w-[1.2vw] pointer-events-none bg-gradient-to-r from-black/[0.05] to-transparent" />
-    </div>
-  );
-});
-FlipBookPage.displayName = 'FlipBookPage';
+// Blank filler page (keeps an even page count so the back cover closes the book)
+const BLANK_PAGE = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="595" height="842"><rect width="100%" height="100%" fill="#ffffff"/></svg>');
 
 const PREVIEW_PAPER_SIZES = [
   { id: 'corporate', label: 'A4 (210 × 297 mm)', width: 210, height: 297 },
@@ -56,7 +35,6 @@ export default function TemplateModal({
 
   // Flipbook state
   const [currentFlipPage, setCurrentFlipPage] = useState(0);
-  const [bookTranslateX, setBookTranslateX] = useState('-25%');
 
   // Selected pages for flipbook
   const [selectedPages, setSelectedPages] = useState(new Set());
@@ -99,11 +77,11 @@ export default function TemplateModal({
     return [];
   }, [template]);
 
-  // Flat list of pages for HTMLFlipBook
+  // Flat list of pages for the TurnBook
   const bookPages = useMemo(() => {
     let urls = templatePages.length > 0 ? [...templatePages] : [template?.preview].filter(Boolean);
     if (urls.length > 1 && urls.length % 2 !== 0) {
-      urls.push(null);
+      urls.push(BLANK_PAGE);
     }
     return urls;
   }, [templatePages, template]);
@@ -116,7 +94,6 @@ export default function TemplateModal({
       setSelectedPages(new Set([0]));
     }
     setCurrentFlipPage(0);
-    setBookTranslateX('-25%');
     if (flipBookRef.current?.pageFlip()) {
       try {
         flipBookRef.current.pageFlip().turnToPage(0);
@@ -124,46 +101,9 @@ export default function TemplateModal({
     }
   }, [template, templatePages.length]);
 
-  // Compute translation to center single page cover vs. double page spread
-  const getTranslationForPage = useCallback((pageIndex) => {
-    if (pageIndex === 0) return '-25%';
-    if (bookPages.length > 1 && pageIndex >= bookPages.length - 1) return '25%';
-    return '0%';
-  }, [bookPages.length]);
-
   const handleFlipChange = useCallback((e) => {
-    const page = e.data;
-    setCurrentFlipPage(page);
-    setBookTranslateX(getTranslationForPage(page));
-  }, [getTranslationForPage]);
-
-  const handleFlipStateChange = useCallback((e) => {
-    const state = e.data;
-    const pageFlip = flipBookRef.current?.pageFlip();
-    if (!pageFlip) return;
-
-    if (state === 'flipping' || state === 'user_fold') {
-      const currPage = pageFlip.getCurrentPageIndex();
-      if (currPage === 0) {
-        setBookTranslateX('0%');
-      } else if (currPage <= 2) {
-        const calc = pageFlip.getFlipController()?.getCalculation();
-        if (calc?.getDirection?.() === 1) {
-          setBookTranslateX('-25%');
-        }
-      } else if (bookPages.length > 1 && currPage >= bookPages.length - 1) {
-        setBookTranslateX('0%');
-      } else if (bookPages.length > 1 && currPage >= bookPages.length - 3) {
-        const calc = pageFlip.getFlipController()?.getCalculation();
-        if (calc?.getDirection?.() === 0) {
-          setBookTranslateX('25%');
-        }
-      }
-    } else if (state === 'read') {
-      const currPage = pageFlip.getCurrentPageIndex();
-      setBookTranslateX(getTranslationForPage(currPage));
-    }
-  }, [bookPages.length, getTranslationForPage]);
+    setCurrentFlipPage(e.data);
+  }, []);
 
   const togglePageSelection = (idx, e) => {
     if (e) e.stopPropagation();
@@ -181,7 +121,6 @@ export default function TemplateModal({
   const handleTurnToPage = (idx) => {
     if (flipBookRef.current?.pageFlip()) {
       try {
-        setBookTranslateX(getTranslationForPage(idx));
         flipBookRef.current.pageFlip().turnToPage(idx);
         setCurrentFlipPage(idx);
       } catch {}
@@ -229,20 +168,13 @@ export default function TemplateModal({
             </p>
           </div>
 
-          {/* Center 3D TurnJS / HTMLFlipBook Area */}
+          {/* Center TurnBook Area */}
           <div className="relative flex-1 flex items-center justify-center min-h-[36vh] max-h-[56vh] my-[0.2vw]">
             {/* Left Nav Arrow */}
             <button
               type="button"
               onClick={() => {
-                const pageFlip = flipBookRef.current?.pageFlip();
-                const curr = pageFlip?.getCurrentPageIndex() ?? currentFlipPage;
-                if (curr <= 2) {
-                  setBookTranslateX('-25%');
-                } else if (bookPages.length > 1 && curr >= bookPages.length - 1) {
-                  setBookTranslateX('0%');
-                }
-                pageFlip?.flipPrev();
+                flipBookRef.current?.pageFlip()?.flipPrev();
               }}
               disabled={currentFlipPage <= 0}
               className="absolute left-[0.2vw] top-1/2 -translate-y-1/2 z-30 w-[2vw] h-[2vw] rounded-full bg-white/95 hover:bg-white border border-gray-200 shadow-sm flex items-center justify-center text-gray-500 hover:text-gray-900 disabled:opacity-20 disabled:cursor-not-allowed transition-all cursor-pointer"
@@ -255,14 +187,7 @@ export default function TemplateModal({
             <button
               type="button"
               onClick={() => {
-                const pageFlip = flipBookRef.current?.pageFlip();
-                const curr = pageFlip?.getCurrentPageIndex() ?? currentFlipPage;
-                if (curr === 0) {
-                  setBookTranslateX('0%');
-                } else if (bookPages.length > 1 && curr >= bookPages.length - 3) {
-                  setBookTranslateX('25%');
-                }
-                pageFlip?.flipNext();
+                flipBookRef.current?.pageFlip()?.flipNext();
               }}
               disabled={currentFlipPage >= bookPages.length - 1}
               className="absolute right-[0.2vw] top-1/2 -translate-y-1/2 z-30 w-[2vw] h-[2vw] rounded-full bg-white/95 hover:bg-white border border-gray-200 shadow-sm flex items-center justify-center text-gray-500 hover:text-gray-900 disabled:opacity-20 disabled:cursor-not-allowed transition-all cursor-pointer"
@@ -271,39 +196,20 @@ export default function TemplateModal({
               <ChevronRight className="w-[1.1vw] h-[1.1vw]" />
             </button>
 
-            {/* 3D FlipBook Animated Container */}
-            <div 
-              className="relative h-full aspect-[2/1.36] max-h-[46vh] flex items-center justify-center drop-shadow-[0_12px_24px_rgba(0,0,0,0.14)] transition-transform duration-700 ease-[cubic-bezier(0.25,1,0.5,1)] will-change-transform"
-              style={{
-                transform: `translateX(${bookTranslateX})`,
-              }}
-            >
-              <HTMLFlipBook
-                key={`${template.id}-${bookPages.length}`}
+            {/* Soft page-curl flipbook (same TurnBook as the Home page) */}
+            <div className="relative w-full h-full max-h-[46vh] px-[2.6vw] flex items-center justify-center">
+              <TurnBook
+                key={template.id}
                 ref={flipBookRef}
-                width={420}
-                height={580}
-                size="stretch"
-                minWidth={160}
-                maxWidth={620}
-                minHeight={180}
-                maxHeight={520}
-                maxShadowOpacity={0.45}
-                showCover={true}
-                mobileScrollSupport={true}
-                useMouseEvents={true}
-                clickEventForward={true}
-                flippingTime={600}
-                usePortrait={false}
-                onChangeState={handleFlipStateChange}
+                pages={bookPages}
+                width={595}
+                height={842}
+                duration={900}
+                startPage={0}
+                singleBelow={0}
                 onFlip={handleFlipChange}
-                style={{ background: 'transparent' }}
                 className="cursor-grab active:cursor-grabbing"
-              >
-                {bookPages.map((url, idx) => (
-                  <FlipBookPage key={idx} src={url} pageNum={idx + 1} />
-                ))}
-              </HTMLFlipBook>
+              />
             </div>
           </div>
 

@@ -465,9 +465,63 @@ const enforce3dComparisonFeature = async (req, comparisonKey, featureLabel) => {
   return { allowed: true, ctx };
 };
 
+/**
+ * Express middleware: enforces a live comparisonValues key (or fallback feature boolean)
+ * regardless of HOLD_PLAN_RESTRICTIONS.
+ */
+const requireComparisonFeature = (comparisonKeys, { requiredPlanName = 'Gold', featureLabel = '', fallbackFeatureKey = null } = {}) => {
+  const keys = Array.isArray(comparisonKeys) ? comparisonKeys : [comparisonKeys];
+  return async (req, res, next) => {
+    try {
+      const ctx = await resolveEntitlementsForRequest(req);
+      if (!ctx) {
+        return res.status(401).json({ success: false, message: 'Authentication required' });
+      }
+      if (ctx.flags.isAccountBlocked || ctx.flags.isBlocked) {
+        return res.status(403).json({
+          success: false,
+          code: ctx.flags.isAccountBlocked ? 'ACCOUNT_BLOCKED' : 'PLAN_EXPIRED',
+          blocked: true,
+          planName: ctx.planName,
+          message: `Your ${ctx.planName} plan has expired.`
+        });
+      }
+
+      let enabled = undefined;
+      for (const k of keys) {
+        if (ctx.comparisonValues && ctx.comparisonValues[k] !== undefined) {
+          enabled = isComparisonFeatureEnabled(ctx.comparisonValues[k]);
+          break;
+        }
+      }
+      if (enabled === undefined && fallbackFeatureKey) {
+        enabled = Boolean(ctx.features?.[fallbackFeatureKey]);
+      }
+
+      if (!enabled) {
+        return res.status(403).json({
+          success: false,
+          code: 'FEATURE_LOCKED',
+          feature: keys[0],
+          upgradeRequired: true,
+          requiredPlanName,
+          currentPlan: ctx.planName,
+          message: `${featureLabel || keys[0]} requires the ${requiredPlanName} plan or higher (current plan: ${ctx.planName}).`
+        });
+      }
+      req.entitlements = ctx;
+      return next();
+    } catch (err) {
+      console.error('[EntitlementGuard] Comparison feature check error:', err);
+      return next();
+    }
+  };
+};
+
 module.exports = {
   resolveEntitlementsForRequest,
   requireFeature,
+  requireComparisonFeature,
   enforceFlipbookCreationQuota,
   enforcePageCountQuota,
   enforce3dModelQuota,

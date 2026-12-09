@@ -14,6 +14,7 @@ const SidebarItem = ({
   children,
   hasDropdown = true,
   isActive = false,
+  isLocked = false,
 }) => {
   return (
     <div className="flex flex-col px-[0.75vw] py-[0.25vw]">
@@ -56,6 +57,14 @@ const SidebarItem = ({
             {label}
           </span>
         </div>
+        {isLocked && (
+          <Icon
+            icon="solar:crown-bold"
+            className={`w-[1vw] h-[1vw] relative z-10 shrink-0 ${
+              isActive ? 'text-white' : 'text-[#F59E0B]'
+            }`}
+          />
+        )}
         {hasDropdown && (
           <Icon
             icon="lucide:chevron-down"

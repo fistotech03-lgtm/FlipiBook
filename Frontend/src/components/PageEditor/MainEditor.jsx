@@ -13,6 +13,8 @@ import {
 } from './penTool';
 
 import { CropController } from './properties/controls/Crop';
+import { useEntitlements } from '../../store/hooks';
+import { getFeaturePlanAccess } from '../../utils/featureEntitlements';
 
 
 import CanvasRuler from './toolbar/CanvasRuler';
@@ -734,9 +736,24 @@ const MainEditor = ({
     }
   }, [selectedLayerId, multiSelectedIds]);
 
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
+
   useEffect(() => {
     const handleTriggerInlineTranslate = async (e) => {
       if (isPdfMode) return;
+      if (featureAccess.isLoaded && !featureAccess.canUseSelectedTextTranslation) {
+        window.dispatchEvent(
+          new CustomEvent('entitlement-upgrade-prompt', {
+            detail: {
+              featureLabel: 'Selected Text Translation',
+              requiredPlan: 'Gold',
+              message: `Selected Text Translation is included on the Gold plan and above (current plan: ${featureAccess.planName}).`,
+            },
+          })
+        );
+        return;
+      }
       const { targetLang = 'tam_Taml', layerId = null, layerIds = null } = e?.detail || {};
       const activeIds = Array.isArray(layerIds) && layerIds.length > 0
         ? layerIds
@@ -759,7 +776,7 @@ const MainEditor = ({
     };
     window.addEventListener('trigger-inline-translate', handleTriggerInlineTranslate);
     return () => window.removeEventListener('trigger-inline-translate', handleTriggerInlineTranslate);
-  }, [isPdfMode, activePageIndex, selectedLayerId, multiSelectedIds, saveModifiedPageHtml]);
+  }, [isPdfMode, activePageIndex, selectedLayerId, multiSelectedIds, saveModifiedPageHtml, featureAccess.isLoaded, featureAccess.canUseSelectedTextTranslation, featureAccess.planName]);
 
   const computedCanvaBackground = useMemo(() => {
     if (isPopupEditor) return 'transparent';

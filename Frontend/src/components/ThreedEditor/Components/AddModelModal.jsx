@@ -11,6 +11,8 @@ import { useToast } from "../../../components/CustomToast";
 import { resolveUploadsPath } from "../../../utils/assets/assetUtils";
 import { process3DDropEvent } from "../utils/modelDropHandler";
 import { useAuth } from "../../../context/AuthContext";
+import { useEntitlements } from "../../../store/hooks";
+import { get3dPlanAccess } from "../../../utils/threedEntitlements";
 
 class ThumbnailErrorBoundary extends React.Component {
     constructor(props) {
@@ -220,6 +222,8 @@ export default function AddModelModal({
     hideDelete = false
 }) {
     const { user } = useAuth();
+    const entitlements = useEntitlements();
+    const plan3d = useMemo(() => get3dPlanAccess(entitlements), [entitlements]);
     const [modalTab, setModalTab] = useState("gallery"); // 'gallery' | 'upload'
     const [models, setModels] = useState([]);
     const [defaultModels, setDefaultModels] = useState([]);
@@ -237,6 +241,41 @@ export default function AddModelModal({
     const [isPackaging, setIsPackaging] = useState(false);
 
     const validExtensions = ['glb', 'gltf', 'obj', 'fbx', 'stl', 'step', 'stp', '3ds', 'lwo', 'low', 'iges', 'igs', 'zip', 'rar', '7z', 'tar', 'gz', 'tgz', 'bz2'];
+
+    const guardUpload = (fileSize = 0) => {
+        if (plan3d.isLoaded && !plan3d.canUploadModels) {
+            window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
+                detail: {
+                    featureLabel: '3D Model Uploads',
+                    requiredPlan: 'Silver',
+                    message: `Your ${plan3d.planName} plan includes Default Presets only. Upgrade to Silver or above to upload your own 3D models.`
+                }
+            }));
+            return false;
+        }
+        if (plan3d.isLoaded && plan3d.max3dModels !== -1 && models.length >= plan3d.max3dModels) {
+            window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
+                detail: {
+                    featureLabel: '3D Model Uploads',
+                    requiredPlan: 'Gold',
+                    message: `You have reached your ${plan3d.planName} plan limit of ${plan3d.max3dModels} uploaded 3D model${plan3d.max3dModels === 1 ? '' : 's'}. Upgrade your plan to upload more.`
+                }
+            }));
+            return false;
+        }
+        if (plan3d.isLoaded && fileSize > 0 && plan3d.maxUploadSizeBytes > 0 && fileSize > plan3d.maxUploadSizeBytes) {
+            const maxMb = Math.round(plan3d.maxUploadSizeBytes / (1024 * 1024));
+            window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
+                detail: {
+                    featureLabel: '3D Upload Size Limit',
+                    requiredPlan: 'Gold',
+                    message: `This file exceeds your ${plan3d.planName} plan upload limit of ${maxMb} MB. Upgrade your plan for larger 3D models.`
+                }
+            }));
+            return false;
+        }
+        return true;
+    };
 
     // Guard alerts for currently-in-use model
     const [inUseDeleteAlert, setInUseDeleteAlert] = useState(null);
@@ -335,6 +374,8 @@ export default function AddModelModal({
             fileToProcess = source[0];
         }
 
+        if (!guardUpload(fileToProcess?.size || 0)) return;
+
         const ext = fileToProcess.name.split('.').pop().toLowerCase();
         if (!validExtensions.includes(ext)) {
             setErrorModal({
@@ -352,6 +393,9 @@ export default function AddModelModal({
         e.preventDefault();
         e.stopPropagation();
         setIsDragging(false);
+
+        const droppedSize = Array.from(e.dataTransfer?.files || []).reduce((sum, f) => sum + (f.size || 0), 0);
+        if (!guardUpload(droppedSize)) return;
 
         try {
             setIsPackaging(true);
@@ -486,7 +530,10 @@ export default function AddModelModal({
 
                             <button
                                 type="button"
-                                onClick={() => setModalTab("upload")}
+                                onClick={() => {
+                                    if (!guardUpload()) return;
+                                    setModalTab("upload");
+                                }}
                                 className={`flex items-center gap-[0.35vw] px-[0.8vw] py-[0.32vw] rounded-[0.4vw] text-[0.76vw] transition-all cursor-pointer ${
                                     modalTab === "upload"
                                         ? "bg-white text-[#ea543a] shadow-xs font-semibold"
@@ -495,6 +542,9 @@ export default function AddModelModal({
                             >
                                 <Upload className="w-[0.95vw] h-[0.95vw]" strokeWidth={2} />
                                 <span>Upload File</span>
+                                {plan3d.isLoaded && !plan3d.canUploadModels && (
+                                    <Icon icon="solar:crown-bold" className="w-[0.85vw] h-[0.85vw] text-[#F59E0B] shrink-0" />
+                                )}
                             </button>
                         </div>
                     </div>

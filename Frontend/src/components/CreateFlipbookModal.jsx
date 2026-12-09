@@ -9,6 +9,7 @@ import { validateStorageBeforeUpload } from '../utils/storage/storageValidation'
 import { checkIsLegacyOfficeDocument } from './PageEditor/PageEditorModule/extractor/officeExtractor';
 import LegacyFormatModal from './LegacyFormatModal';
 import { useEntitlements } from '../store/hooks';
+import { getFeaturePlanAccess } from '../utils/featureEntitlements';
 
 const CreateFlipbookModal = ({
   isOpen,
@@ -30,6 +31,7 @@ const CreateFlipbookModal = ({
   const [legacyModalState, setLegacyModalState] = useState({ isOpen: false, file: null, legacyType: 'doc' });
 
   const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
   const maxPagesLimit = React.useMemo(() => {
     const raw = entitlements?.limits?.maxPagesPerBook;
     if (raw === undefined || raw === null || raw === '') return -1;
@@ -252,6 +254,51 @@ const CreateFlipbookModal = ({
     // Clear input so same file can be selected again
     if (event?.target && event.target.value !== undefined) {
       event.target.value = '';
+    }
+
+    if (
+      featureAccess.isLoaded &&
+      !featureAccess.canBatchConvert &&
+      (files.length > 1 || uploadedFiles.length >= 1)
+    ) {
+      window.dispatchEvent(
+        new CustomEvent('entitlement-upgrade-prompt', {
+          detail: {
+            featureLabel: 'Multiple File Convert to Flipbook',
+            requiredPlan: 'Gold',
+            message: `Converting multiple files into a single flipbook is included on the Gold plan and above (current plan: ${featureAccess.planName}).`,
+          },
+        })
+      );
+      return;
+    }
+
+    for (const file of files) {
+      const docType = getOfficeDocType(file.name);
+      if (docType === 'word' && featureAccess.isLoaded && !featureAccess.canConvertWord) {
+        window.dispatchEvent(
+          new CustomEvent('entitlement-upgrade-prompt', {
+            detail: {
+              featureLabel: 'Word File Conversion',
+              requiredPlan: 'Silver',
+              message: `Converting Word documents is included on the Silver plan and above (current plan: ${featureAccess.planName}).`,
+            },
+          })
+        );
+        return;
+      }
+      if (docType === 'powerpoint' && featureAccess.isLoaded && !featureAccess.canConvertPpt) {
+        window.dispatchEvent(
+          new CustomEvent('entitlement-upgrade-prompt', {
+            detail: {
+              featureLabel: 'PowerPoint File Conversion',
+              requiredPlan: 'Gold',
+              message: `Converting PowerPoint presentations is included on the Gold plan and above (current plan: ${featureAccess.planName}).`,
+            },
+          })
+        );
+        return;
+      }
     }
 
     if (files.length > 0 && (!flipbookName.trim() || flipbookName.startsWith('Untitled Flipbook'))) {
@@ -633,7 +680,7 @@ const CreateFlipbookModal = ({
           className="hidden"
           accept=".pdf,.ppt,.pptx,.doc,.docx"
           onChange={handleFileChange}
-          multiple
+          multiple={featureAccess.canBatchConvert}
           disabled={isProcessingFiles}
         />
         {isProcessingFiles ? (
@@ -649,8 +696,18 @@ const CreateFlipbookModal = ({
               Supported File format-
               <div className="flex items-center gap-[0.4vw] ml-[0.25vw]">
                 <Icon icon="vscode-icons:file-type-pdf2" className="w-[1.1vw] h-[1.1vw]" />
-                <Icon icon="vscode-icons:file-type-word" className="w-[1.1vw] h-[1.1vw]" />
-                <Icon icon="vscode-icons:file-type-powerpoint" className="w-[1.1vw] h-[1.1vw]" />
+                <span className="relative inline-flex items-center">
+                  <Icon icon="vscode-icons:file-type-word" className="w-[1.1vw] h-[1.1vw]" />
+                  {featureAccess.isLoaded && !featureAccess.canConvertWord && (
+                    <Icon icon="solar:crown-bold" className="w-[0.65vw] h-[0.65vw] text-[#F59E0B] -ml-[0.25vw] -mt-[0.55vw]" />
+                  )}
+                </span>
+                <span className="relative inline-flex items-center">
+                  <Icon icon="vscode-icons:file-type-powerpoint" className="w-[1.1vw] h-[1.1vw]" />
+                  {featureAccess.isLoaded && !featureAccess.canConvertPpt && (
+                    <Icon icon="solar:crown-bold" className="w-[0.65vw] h-[0.65vw] text-[#F59E0B] -ml-[0.25vw] -mt-[0.55vw]" />
+                  )}
+                </span>
               </div>
             </div>
           </>

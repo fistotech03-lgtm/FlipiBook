@@ -2,6 +2,8 @@ import { Icon } from "@iconify/react";
 import { createPortal } from "react-dom";
 import { getSocialPlatform } from "../utils/socialPlatforms";
 import { useEffect, useRef, useState } from "react";
+import { useEntitlements } from "../../../../store/hooks";
+import { get3dPlanAccess } from "../../../../utils/threedEntitlements";
 
 export const ActionDropdown = ({
   item,
@@ -20,6 +22,8 @@ export const ActionDropdown = ({
 }) => {
   const triggerRef = useRef(null);
   const [dropdownStyles, setDropdownStyles] = useState({});
+  const entitlements = useEntitlements();
+  const plan3d = get3dPlanAccess(entitlements);
 
   useEffect(() => {
     if (isCollapsed && isDropdownOpen) {
@@ -139,7 +143,13 @@ export const ActionDropdown = ({
             className={`${isDark ? "bg-[#18181b] border-[#27272a] text-zinc-200" : "bg-white border-gray-100 text-gray-700"} border rounded-[0.5vw] shadow-2xl flex flex-col py-[0.25vw] max-h-[26vh] overflow-y-auto custom-scrollbar animate-in fade-in zoom-in-95 duration-150 origin-top-left`}
             style={dropdownStyles}
           >
-            {actionTypes.map((action) => (
+            {actionTypes.map((action) => {
+              const isActionLocked =
+                action.id === "ar-view" &&
+                plan3d.isLoaded &&
+                !plan3d.canUseArPlacement;
+
+              return (
               <div
                 key={action.id}
                 className={`flex items-center gap-[0.5vw] px-[0.8vw] py-[0.4vw] text-[0.8vw] font-medium transition-colors text-left cursor-pointer ${
@@ -154,6 +164,18 @@ export const ActionDropdown = ({
                 onClick={(e) => {
                   e.stopPropagation();
                   setOpenDropdownId(null);
+                  if (isActionLocked) {
+                    window.dispatchEvent(
+                      new CustomEvent("entitlement-upgrade-prompt", {
+                        detail: {
+                          featureLabel: "AR-3D Model Placement",
+                          requiredPlan: "Diamond",
+                          message: `AR View is included on the Diamond plan (current plan: ${plan3d.planName}).`,
+                        },
+                      }),
+                    );
+                    return;
+                  }
                   setCardActionOverrides((prev) => ({
                     ...prev,
                     [item.id]: action.id,
@@ -198,11 +220,18 @@ export const ActionDropdown = ({
                   icon={action.icon}
                   className="text-gray-600 text-[1.1vw] group-hover:text-[#5145F6] transition-colors flex-shrink-0"
                 />
-                <span className="text-[0.8vw] text-gray-800 font-medium font-sans group-hover:text-[#5145F6] transition-colors truncate">
+                <span className="text-[0.8vw] text-gray-800 font-medium font-sans group-hover:text-[#5145F6] transition-colors truncate flex-1">
                   {action.label}
                 </span>
+                {isActionLocked && (
+                  <Icon
+                    icon="solar:crown-bold"
+                    className="w-[0.85vw] h-[0.85vw] text-[#F59E0B] shrink-0"
+                  />
+                )}
               </div>
-            ))}
+              );
+            })}
           </div>,
           document.body,
         )}

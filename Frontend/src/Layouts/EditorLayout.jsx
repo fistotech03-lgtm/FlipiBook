@@ -8,6 +8,7 @@ const PublishModal = React.lazy(() => import('../components/PublishModal'));
 import axios from 'axios';
 import { getFromDB, saveToDB, savePageEditorState } from '../utils/storage/dbUtils';
 import { useAuth, useActiveBook, useUIModals, useEntitlements } from '../store/hooks';
+import { getFeaturePlanAccess } from '../utils/featureEntitlements';
 import { queryClient } from '../queryClient';
 
 const STATE_KEY = 'threed_editor_state';
@@ -242,7 +243,7 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
     if (isBookPublished) {
       setModalOpen('isUnpublishWarningOpen', true);
     } else {
-      if (!entitlements.canUse('publishingSupport')) {
+      if (entitlements.isLoaded && !getFeaturePlanAccess(entitlements).canPublishFlipbooks) {
         window.dispatchEvent(
           new CustomEvent('entitlement-upgrade-prompt', {
             detail: {

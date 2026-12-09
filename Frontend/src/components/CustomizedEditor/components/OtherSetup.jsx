@@ -1661,6 +1661,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
               onUpdate={onUpdate}
               onClose={() => { }}
               pages={pages}
+              bookAppearanceSettings={effectiveBookAppearance}
             />
           </div>
         </AccordionItem>

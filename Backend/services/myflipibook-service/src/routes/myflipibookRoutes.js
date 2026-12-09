@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { authenticateUser, optionalAuth } = require('../middlewares/authMiddleware');
-const { requireFeature } = require('../../../../shared/middlewares/entitlementGuard');
+const { requireFeature, requireComparisonFeature } = require('../../../../shared/middlewares/entitlementGuard');
 const folderController = require('../controllers/folderController');
 const bookController = require('../controllers/bookController');
 
@@ -14,9 +14,10 @@ router.use(authenticateUser);
 
 router.post(
   '/publish',
-  requireFeature('publishingSupport', {
+  requireComparisonFeature('previewPublishing', {
     requiredPlanName: 'Silver',
-    featureLabel: 'Flipbook publishing'
+    featureLabel: 'Flipbook Publishing',
+    fallbackFeatureKey: 'publishingSupport'
   }),
   bookController.publishBook
 );
@@ -53,18 +54,20 @@ router.post('/update-settings', bookController.updateSettings);
 // --- Book Translation & Cloning ---
 router.post(
   '/translate-clone',
-  requireFeature('languageOptions', {
+  requireComparisonFeature(['translateAllPages', 'entireBookTranslation'], {
     requiredPlanName: 'Gold',
-    featureLabel: 'Multi-language flipbook translation'
+    featureLabel: 'Entire Book Translation',
+    fallbackFeatureKey: 'languageOptions'
   }),
   bookController.translateCloneBook
 );
 router.get('/translation-status/:jobId', bookController.getTranslationStatus);
 router.post(
   '/translate-text',
-  requireFeature('languageOptions', {
+  requireComparisonFeature('selectedTextTranslation', {
     requiredPlanName: 'Gold',
-    featureLabel: 'Text translation'
+    featureLabel: 'Selected Text Translation',
+    fallbackFeatureKey: 'languageOptions'
   }),
   bookController.translateTextSnippet
 );

@@ -2467,7 +2467,7 @@ const PageEditor = () => {
         <Interaction3DSettingsModal
           isOpen={is3DModalOpen}
           onClose={() => setIs3DModalOpen(false)}
-          onSave={() => {
+          onSave={(extra = {}) => {
             if (!current3DItem || !updateElementAttribute) return;
             try {
               const rawVal =
@@ -2480,6 +2480,7 @@ const PageEditor = () => {
                   : { url: rawVal };
               const updated = {
                 ...parsed,
+                ...(extra.defaultCameraView ? { defaultCameraView: extra.defaultCameraView } : {}),
                 topText,
                 bottomText,
                 hotspots: current3DHotspots,

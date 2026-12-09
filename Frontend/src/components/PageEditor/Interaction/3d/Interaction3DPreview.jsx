@@ -31,6 +31,8 @@ const ModelScene = ({
   limitZoomOut = 80,
   enablePan = true,
   resetCameraTrigger = 0,
+  defaultCameraView = null,
+  captureViewRef = null,
   initialRotation = { x: 0, y: 0, z: 0 },
   modelScale = 1,
   hotspots = [], 
@@ -176,6 +178,34 @@ const ModelScene = ({
         : fb;
     }));
   }, [fallbackHotspots, hotspots, scene]);
+
+  // Expose current camera position + target for "Set Default View"
+  useEffect(() => {
+    if (!captureViewRef) return;
+    captureViewRef.current = () => {
+      const activeControls = controlsRef.current || controls;
+      return {
+        position: camera.position.toArray(),
+        target: activeControls?.target ? activeControls.target.toArray() : [0, 0, 0],
+      };
+    };
+  }, [captureViewRef, camera, controls]);
+
+  // Apply saved defaultCameraView on mount when provided (after initial framing)
+  useEffect(() => {
+    if (!defaultCameraView?.position) return;
+    const raf = requestAnimationFrame(() => {
+      const activeControls = controlsRef.current || controls;
+      if (activeControls) {
+        camera.position.set(...defaultCameraView.position);
+        if (defaultCameraView.target) {
+          activeControls.target.set(...defaultCameraView.target);
+        }
+        activeControls.update();
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [defaultCameraView, camera, controls, normTransform]);
 
   // Reset camera & pan target when Reset to Default is clicked
   useEffect(() => {
@@ -606,6 +636,8 @@ const GlbModelViewer = React.memo(({
   limitZoomOut = 80,
   enablePan = true,
   resetCameraTrigger = 0,
+  defaultCameraView = null,
+  captureViewRef = null,
   initialRotation = { x: 0, y: 0, z: 0 },
   modelScale = 1,
   hotspots = [],
@@ -672,6 +704,8 @@ const GlbModelViewer = React.memo(({
           limitZoomOut={limitZoomOut}
           enablePan={enablePan}
           resetCameraTrigger={resetCameraTrigger}
+          defaultCameraView={defaultCameraView}
+          captureViewRef={captureViewRef}
           initialRotation={initialRotation}
           modelScale={modelScale}
           hotspots={hotspots}
@@ -737,6 +771,11 @@ const Model3DPreviewModal = (props) => {
   const [bottomText, setBottomText] = useState(initialBottomText);
   const [localHotspots, setLocalHotspots] = useState(initialHotspots || []);
   const [internalActiveHotspotId, setInternalActiveHotspotId] = useState(null);
+  const [localAutoRotate, setLocalAutoRotate] = useState(autoRotate);
+
+  useEffect(() => {
+    setLocalAutoRotate(autoRotate);
+  }, [autoRotate]);
 
   const activeHotspotId = externalActiveHotspotId !== null && externalActiveHotspotId !== undefined 
     ? externalActiveHotspotId 
@@ -816,6 +855,18 @@ const Model3DPreviewModal = (props) => {
 
   const bgColor = props.setBgColor ? initialBgColor : localBgColor;
 
+  const isDarkBg = React.useMemo(() => {
+    if (bgType !== 'Solid' || !bgColor) return false;
+    const hex = bgColor.replace('#', '');
+    const full = hex.length === 3 ? hex.split('').map((c) => c + c).join('') : hex;
+    if (full.length !== 6) return false;
+    const r = parseInt(full.slice(0, 2), 16);
+    const g = parseInt(full.slice(2, 4), 16);
+    const b = parseInt(full.slice(4, 6), 16);
+    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return luminance < 0.5;
+  }, [bgType, bgColor]);
+
   const handleSetBgColor = (color) => {
     setLocalBgColor(color);
     if (externalSetBgColor) {
@@ -880,7 +931,26 @@ const Model3DPreviewModal = (props) => {
         
         {/* Top Overlays */}
         <div className="absolute top-[2vw] left-[2.5vw] z-10 flex items-center gap-[1vw] pointer-events-none">
-          <span className="text-[1.1vw] font-medium text-gray-800">{topText}</span>
+          <span className={`text-[1.1vw] font-medium ${isDarkBg ? 'text-white' : 'text-gray-800'}`}>{topText}</span>
+        </div>
+
+        {/* Top-Right Auto Rotate Toggle */}
+        <div className="absolute top-[1.6vw] right-[4.5vw] z-20 pointer-events-auto">
+          <button
+            type="button"
+            onClick={() => setLocalAutoRotate((prev) => !prev)}
+            title={localAutoRotate ? 'Turn off Auto Rotate' : 'Turn on Auto Rotate'}
+            className={`flex items-center gap-[0.4vw] px-[0.8vw] py-[0.38vw] rounded-full text-[0.75vw] font-medium border shadow-xs transition-colors cursor-pointer ${
+              localAutoRotate
+                ? 'bg-[#EC5137] text-white border-[#EC5137]'
+                : isDarkBg
+                  ? 'bg-white/15 text-gray-200 border-white/25 hover:bg-white/25'
+                  : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+            }`}
+          >
+            <Icon icon="lucide:rotate-cw" className={`w-[0.85vw] h-[0.85vw] ${localAutoRotate ? 'animate-spin' : ''}`} style={localAutoRotate ? { animationDuration: '4s' } : undefined} />
+            <span>Auto Rotate</span>
+          </button>
         </div>
 
         {/* Canvas Area */}
@@ -906,7 +976,7 @@ const Model3DPreviewModal = (props) => {
           {resolvedModelUrl ? (
             <GlbModelViewer 
               url={resolvedModelUrl} 
-              autoRotate={autoRotate} 
+              autoRotate={localAutoRotate} 
               autoRotateSpeed={autoRotateSpeed} 
               shadowStrength={shadowStrength} 
               shadowSoftness={shadowSoftness} 
@@ -925,6 +995,13 @@ const Model3DPreviewModal = (props) => {
               limitZoomOut={limitZoomOut}
               enablePan={enablePan}
               resetCameraTrigger={props.resetCameraTrigger}
+              defaultCameraView={props.defaultCameraView || (() => {
+                if (typeof props.dataUrl === 'string' && props.dataUrl.startsWith('{')) {
+                  try { return JSON.parse(props.dataUrl).defaultCameraView || null; } catch (_) {}
+                }
+                return null;
+              })()}
+              captureViewRef={props.captureViewRef}
               initialRotation={initialRotation}
               modelScale={modelScale}
               hotspots={localHotspots}
@@ -948,7 +1025,7 @@ const Model3DPreviewModal = (props) => {
             {customBg && (
               <div className="flex items-center gap-[0.8vw] pointer-events-auto cursor-pointer" onClick={() => setShowBgColorPicker(true)}>
                 <div className="w-[2vw] h-[2vw] rounded-[0.4vw] shadow-sm border border-gray-200" style={{ backgroundColor: bgType === 'Solid' ? bgColor : '#ffffff' }}></div>
-                <span className="text-[0.9vw] font-medium text-gray-400">Click to Adjust BG color</span>
+                <span className={`text-[0.9vw] font-medium ${isDarkBg ? 'text-gray-200' : 'text-gray-400'}`}>Click to Adjust BG color</span>
               </div>
             )}
             {showBgColorPicker && (
@@ -968,7 +1045,7 @@ const Model3DPreviewModal = (props) => {
 
           {/* Bottom Center: Machine text */}
           <div className="flex items-center gap-[0.5vw] pointer-events-auto cursor-pointer absolute left-1/2 -translate-x-1/2 bottom-[0.5vw]">
-            <span className="text-[1.1vw] font-semibold text-gray-500">{bottomText}</span>
+            <span className={`text-[1.1vw] font-semibold ${isDarkBg ? 'text-gray-200' : 'text-gray-500'}`}>{bottomText}</span>
           </div>
 
           {/* Bottom Right: QR Code */}
@@ -989,7 +1066,7 @@ const Model3DPreviewModal = (props) => {
                       logo={qrLogo}
                    />
                  </div>
-                 <span className="text-[0.9vw] font-medium text-gray-800">{qrText || "Scan Me"}</span>
+                 <span className={`text-[0.9vw] font-medium ${isDarkBg ? 'text-gray-200' : 'text-gray-800'}`}>{qrText || "Scan Me"}</span>
               </div>
             )}
           </div>

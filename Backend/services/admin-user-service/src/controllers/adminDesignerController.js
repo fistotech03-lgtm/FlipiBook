@@ -3,11 +3,12 @@ const crypto = require('crypto');
 const DesignerTemplate = require('../models/DesignerTemplate');
 const {
   sanitizeSegment,
-  buildDesignerStorageRelPath,
+  allocateDesignerStorageRelPath,
   resolveTemplateStorageRelPath,
   initDesignerTemplateStorage,
   writeTemplatePagesToDisk,
   copyTemplateStorage,
+  renameTemplateStorage,
   deleteTemplateStorage
 } = require('../utils/designerStorageHelper');
 
@@ -203,9 +204,11 @@ const createTemplate = async (req, res) => {
 
     const orientation = payload.orientation === 'Landscape' ? 'Landscape' : 'Portrait';
     const actor = getActor(req);
-    const storagePath = buildDesignerStorageRelPath(
+    const existingPaths = await DesignerTemplate.distinct('storagePath');
+    const storagePath = allocateDesignerStorageRelPath(
       actor.userId || actor.email || 'ADMIN',
-      templateCode || bookVId
+      title,
+      existingPaths
     );
     initDesignerTemplateStorage(storagePath);
 
@@ -292,6 +295,11 @@ const updateTemplate = async (req, res) => {
     }
 
     const payload = req.body || {};
+    const previousTitle = doc.title;
+    const ownerUserId =
+      doc.createdBy?.userId || req.admin?.userID || req.admin?.emailId || 'ADMIN';
+    const oldRelStoragePath = resolveTemplateStorageRelPath(doc, ownerUserId);
+
     const updatableFields = [
       'title',
       'category',
@@ -326,10 +334,24 @@ const updateTemplate = async (req, res) => {
       doc.status = 'Draft';
     }
 
-    const relStoragePath = resolveTemplateStorageRelPath(
-      doc,
-      req.admin?.userID || req.admin?.emailId || 'ADMIN'
-    );
+    let relStoragePath = oldRelStoragePath;
+    if (payload.title !== undefined && doc.title && doc.title !== previousTitle) {
+      const existingPaths = await DesignerTemplate.find({ _id: { $ne: doc._id } }).distinct('storagePath');
+      const targetRelPath = allocateDesignerStorageRelPath(ownerUserId, doc.title, existingPaths);
+      if (targetRelPath && targetRelPath !== oldRelStoragePath) {
+        const renamed = await renameTemplateStorage({
+          oldRelPath: oldRelStoragePath,
+          newRelPath: targetRelPath,
+          pagesData: doc.pagesData,
+          thumbnailUrl: doc.thumbnailUrl
+        });
+        relStoragePath = renamed.storagePath;
+        doc.pagesData = renamed.pagesData;
+        doc.thumbnailUrl = renamed.thumbnailUrl;
+        doc.storagePath = relStoragePath;
+      }
+    }
+
     if (!doc.storagePath) {
       doc.storagePath = relStoragePath;
     }
@@ -379,9 +401,12 @@ const duplicateTemplate = async (req, res) => {
       source,
       source.createdBy?.userId || 'ADMIN'
     );
-    const destStoragePath = buildDesignerStorageRelPath(
+    const existingPaths = await DesignerTemplate.distinct('storagePath');
+    const copyTitle = `${source.title} (Copy)`;
+    const destStoragePath = allocateDesignerStorageRelPath(
       actor.userId || actor.email || 'ADMIN',
-      nextCode
+      copyTitle,
+      existingPaths
     );
 
     const rawClonedPages = Array.isArray(source.pagesData)

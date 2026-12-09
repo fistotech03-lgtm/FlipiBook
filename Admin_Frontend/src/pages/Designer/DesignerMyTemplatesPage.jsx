@@ -36,7 +36,6 @@ export default function DesignerMyTemplatesPage() {
     error,
     createTemplate,
     updateTemplate,
-    duplicateTemplate,
     deleteTemplate,
     submitTemplate,
     sendToCorrection,
@@ -564,29 +563,6 @@ export default function DesignerMyTemplatesPage() {
                                   Submit for Review
                                 </button>
                               )}
-
-                              <button
-                                type="button"
-                                disabled={isActionLoading}
-                                onClick={async () => {
-                                  setOpenMenuId(null);
-                                  try {
-                                    setIsActionLoading(true);
-                                    await duplicateTemplate(item.id);
-                                    showToast('Template duplicated as Draft.', 'success');
-                                  } catch (err) {
-                                    showToast(
-                                      err?.response?.data?.message || 'Failed to duplicate template.',
-                                      'error'
-                                    );
-                                  } finally {
-                                    setIsActionLoading(false);
-                                  }
-                                }}
-                                className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-slate-700 hover:bg-slate-50 cursor-pointer"
-                              >
-                                Duplicate
-                              </button>
 
                               {canReview && item.status !== 'Approved' && (
                                 <button

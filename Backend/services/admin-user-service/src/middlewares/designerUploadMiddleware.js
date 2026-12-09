@@ -17,7 +17,7 @@ const lookupTemplateByParam = async (rawIdOrVId) => {
   const query = mongoose.Types.ObjectId.isValid(clean)
     ? { $or: [{ _id: clean }, { bookVId: clean }] }
     : { bookVId: clean };
-  return DesignerTemplate.findOne(query).select('bookVId templateCode storagePath createdBy').lean();
+  return DesignerTemplate.findOne(query).select('bookVId templateCode title storagePath createdBy').lean();
 };
 
 const diskStorage = multer.diskStorage({

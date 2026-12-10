@@ -157,22 +157,27 @@ export const GlbModel = ({ url }) => {
 
 export const GlbThumbnail = ({ dataUrl }) => {
   const [blobUrl, setBlobUrl] = useState(null);
+  const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
     if (!dataUrl) return;
     let active = true;
     let url = null;
+    setHasError(false);
 
     // Convert base64 data URL to Blob URL to prevent memory leaks and parsing issues in useGLTF
     fetch(dataUrl)
-      .then((res) => res.blob())
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.blob();
+      })
       .then((blob) => {
         if (!active) return;
         url = URL.createObjectURL(blob);
         setBlobUrl(url);
       })
       .catch(() => {
-        if (active) setBlobUrl(dataUrl);
+        if (active) setHasError(true);
       });
 
     return () => {
@@ -180,6 +185,13 @@ export const GlbThumbnail = ({ dataUrl }) => {
       if (url) URL.revokeObjectURL(url);
     };
   }, [dataUrl]);
+
+  if (hasError)
+    return (
+      <div className="w-full h-full flex items-center justify-center text-[0.7vw] text-gray-400 font-medium">
+        Model not found
+      </div>
+    );
 
   if (!blobUrl)
     return (

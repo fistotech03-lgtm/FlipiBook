@@ -237,7 +237,7 @@ const ShareViewBook = () => {
         }
         const origin = window.location.origin;
         if (origin.includes('devtunnels.ms')) {
-            return origin.replace('-5173', '-8000');
+            return '';
         }
         if (origin.includes('localhost') || origin.includes('127.0.0.1')) {
             const portMatch = origin.match(/:(\d+)/);

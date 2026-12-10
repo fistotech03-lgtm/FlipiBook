@@ -1612,7 +1612,7 @@ const PageEditor = () => {
 
             if (res.data && res.data.pages) {
               const parser = new DOMParser();
-              const sanitizedEmail = userEmail?.replace(/[@.]/g, "_");
+              const sanitizedEmail = user?.userID || user?.userId || userEmail?.replace(/[@.]/g, "_");
               const actualFolderName = resolvePhysicalFolder(
                 res.data.meta?.folderName ||
                   folder ||

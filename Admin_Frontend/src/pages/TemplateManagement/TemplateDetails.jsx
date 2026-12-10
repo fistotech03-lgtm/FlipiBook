@@ -12,12 +12,6 @@ import { useDesignerTemplates } from '../../context/DesignerTemplatesContext';
 import { getDesignerTemplate } from '../../services/api/designerApi';
 import api from '../../services/apiClient';
 
-const formatBytes = (bytes) => {
-  if (!bytes || bytes <= 0) return '0 KB';
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-};
-
 const formatDate = (val) => {
   if (!val) return '—';
   const d = new Date(val);
@@ -35,7 +29,8 @@ export default function TemplateDetails() {
   const navigate = useNavigate();
   const { id } = useParams();
   const location = useLocation();
-  const { showToast } = useAdmin();
+  const { adminUser, showToast } = useAdmin();
+  const isSuperAdmin = Boolean(adminUser?.isSuperAdmin);
   const {
     updateTemplate: updateDesignerTemplateCtx,
     deleteTemplate: deleteDesignerTemplateCtx,
@@ -398,7 +393,7 @@ export default function TemplateDetails() {
           {isDesignerTemplate && template?.bookVId && (
             <button
               type="button"
-              onClick={() => window.open(`/preview?v_id=${encodeURIComponent(template.bookVId)}`, '_blank')}
+              onClick={() => window.open(`/preview?v_id=${encodeURIComponent(template.bookVId)}&source=backend`, '_blank')}
               className="inline-flex items-center gap-[0.35vw] px-[0.85vw] py-[0.38vw] rounded-[0.45vw] bg-white hover:bg-orange-50 border border-[#F05338]/40 text-[#F05338] text-[0.72vw] font-medium transition cursor-pointer shrink-0"
             >
               <span>Open Interactive Preview</span>
@@ -424,8 +419,8 @@ export default function TemplateDetails() {
             </div>
           </div>
 
-          {/* Interactive Flipbook Container (with Right-Side Correction Panel for Designer Templates) */}
-          {isDesignerTemplate ? (
+          {/* Interactive Flipbook Container (Correction Panel for Admin; Clean Preview for Super Admin) */}
+          {isDesignerTemplate && !isSuperAdmin ? (
             <TemplateCorrectionWorkspace
               template={template}
               previewPages={previewPages}
@@ -441,6 +436,7 @@ export default function TemplateDetails() {
               showToast={showToast}
             />
           ) : (
+          <div className="space-y-[0.8vw]">
           <div
             ref={previewContainerRef}
             className="w-full bg-[#EBEBEB] rounded-[0.85vw] p-[1.8vw] flex flex-col items-center justify-center border border-slate-200/80 relative overflow-hidden [&:fullscreen]:h-screen [&:fullscreen]:w-screen [&:fullscreen]:rounded-none [&:fullscreen]:justify-between"
@@ -557,7 +553,37 @@ export default function TemplateDetails() {
               currentPageIdx={currentPageIdx}
               totalPages={previewPages.length}
               onPageChange={setCurrentPageIdx}
+              onOpenPreview={
+                isDesignerTemplate && template?.bookVId
+                  ? () => window.open(`/preview?v_id=${encodeURIComponent(template.bookVId)}&source=backend`, '_blank')
+                  : undefined
+              }
             />
+          </div>
+
+          {isDesignerTemplate &&
+            isSuperAdmin &&
+            Array.isArray(template?.corrections) &&
+            template.corrections.filter(Boolean).length > 0 && (() => {
+              const items = template.corrections.filter(Boolean);
+              const pending = items.filter((c) => c.status !== 'Resolved' && c.status !== 'Completed').length;
+              return (
+                <div className={`flex items-center justify-between px-[1vw] py-[0.65vw] rounded-[0.6vw] border text-[0.74vw] ${
+                  pending > 0
+                    ? 'bg-amber-50 border-amber-200 text-amber-800'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                }`}>
+                  <span className="font-medium">
+                    {pending > 0
+                      ? `Admin marked ${items.length} correction(s) (${pending} still pending with designer).`
+                      : `All ${items.length} admin correction(s) have been ${template?.status === 'Approved' ? 'resolved' : 'completed by the designer'}.`}
+                  </span>
+                  <span className="font-semibold">
+                    {pending > 0 ? 'Awaiting Revision' : 'Ready for Review'}
+                  </span>
+                </div>
+              );
+            })()}
           </div>
           )}
         </div>
@@ -900,7 +926,9 @@ export default function TemplateDetails() {
                 ? 'This template has been approved.'
                 : hasPendingDesignerCorrections
                 ? 'Waiting for designer to complete corrections marked in Section 01 before approval.'
-                : 'Use Section 01 above to send corrections to the designer, or approve this template.'
+                : isSuperAdmin
+                ? 'Review the template preview above, then Approve or Delete.'
+                : 'Use Section 01 above to send corrections to the designer, or Approve / Delete below.'
               : 'Publish this template to make it available to users in the Templates library.'}
           </span>
         </div>

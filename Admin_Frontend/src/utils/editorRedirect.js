@@ -10,24 +10,6 @@ const PAPER_SIZE_MAP = {
 };
 
 /**
- * Resolves the Frontend application origin (port 5173 locally unless configured via VITE_FRONTEND_URL).
- */
-export function getFrontendBaseUrl() {
-  const configured = (import.meta.env.VITE_FRONTEND_URL || '').trim().replace(/\/+$/, '');
-  if (configured) return configured;
-
-  if (typeof window !== 'undefined') {
-    const { protocol, hostname, port, origin } = window.location;
-    if (port === '5174' || hostname === 'localhost' || hostname === '127.0.0.1') {
-      return `${protocol}//${hostname}:5173`;
-    }
-    return origin;
-  }
-
-  return 'http://localhost:5173';
-}
-
-/**
  * Maps Designer modal page size and orientation to Frontend PageEditor dimensions.
  */
 export function resolvePageSetup(pageSize, orientation = 'Portrait') {

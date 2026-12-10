@@ -1,33 +1,146 @@
-import React, { useMemo, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, CheckCircle2, ChevronDown } from 'lucide-react';
 
-export function ViewCorrectionToggle({ enabled, totalCount = 0, onToggle }) {
+export function ViewCorrectionToggle({
+  enabled,
+  totalCount = 0,
+  corrections = [],
+  activePageIndex = 0,
+  onToggle,
+  onSelectPage,
+}) {
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const dropdownRef = useRef(null);
+
+  useEffect(() => {
+    if (!dropdownOpen) return undefined;
+    const handleOutside = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setDropdownOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [dropdownOpen]);
+
+  const pageGroups = useMemo(() => {
+    const map = new Map();
+    (Array.isArray(corrections) ? corrections : []).forEach((item, idx) => {
+      if (!item) return;
+      const pIdx = Number.isFinite(Number(item.pageIndex)) ? Number(item.pageIndex) : 0;
+      const label = item.label || String.fromCharCode(65 + idx);
+      if (!map.has(pIdx)) {
+        map.set(pIdx, {
+          pageIndex: pIdx,
+          pageLabel: item.pageLabel || `Page ${pIdx + 1}`,
+          items: [],
+        });
+      }
+      map.get(pIdx).items.push({ ...item, label });
+    });
+    return Array.from(map.values()).sort((a, b) => a.pageIndex - b.pageIndex);
+  }, [corrections]);
+
   return (
     <div
-      className="bg-white border border-slate-200/90 rounded-xl shadow-[0_4px_16px_rgba(0,0,0,0.06)] px-3.5 py-2 flex items-center gap-3.5 select-none"
+      ref={dropdownRef}
+      className="relative select-none"
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <div className="leading-tight">
-        <div className="text-[12px] font-semibold text-slate-800">View Correction</div>
-        <div className="text-[10.5px] text-slate-500 mt-0.5">Total : {totalCount}</div>
+      {/* Single View Correction Card with Total : N + Dropdown Arrow */}
+      <div className="bg-white border border-slate-200/90 rounded-xl shadow-[0_4px_16px_rgba(0,0,0,0.06)] px-3.5 py-2 flex items-center gap-3.5">
+        <div className="leading-tight">
+          <div className="text-[12px] font-semibold text-slate-800">View Correction</div>
+          {pageGroups.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setDropdownOpen((prev) => !prev)}
+              className="mt-0.5 inline-flex items-center gap-1 text-[10.5px] text-slate-500 hover:text-[#F05338] transition cursor-pointer"
+              title="View pages with corrections"
+            >
+              <span>Total : {totalCount}</span>
+              <ChevronDown
+                className={`w-3 h-3 transition-transform duration-150 ${
+                  dropdownOpen ? 'rotate-180 text-[#F05338]' : 'text-slate-400'
+                }`}
+              />
+            </button>
+          ) : (
+            <div className="text-[10.5px] text-slate-500 mt-0.5">Total : {totalCount}</div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          onClick={onToggle}
+          className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
+            enabled ? 'bg-[#F05338]' : 'bg-slate-300'
+          }`}
+          title={enabled ? 'Hide corrections' : 'Show corrections'}
+        >
+          <span
+            className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ${
+              enabled ? 'translate-x-4' : 'translate-x-0'
+            }`}
+          />
+        </button>
       </div>
 
-      <button
-        type="button"
-        role="switch"
-        aria-checked={enabled}
-        onClick={onToggle}
-        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
-          enabled ? 'bg-[#F05338]' : 'bg-slate-300'
-        }`}
-        title={enabled ? 'Hide corrections' : 'Show corrections'}
-      >
-        <span
-          className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ${
-            enabled ? 'translate-x-4' : 'translate-x-0'
-          }`}
-        />
-      </button>
+      {/* Dropdown directly under View Correction card */}
+      {dropdownOpen && pageGroups.length > 0 && (
+        <div className="absolute right-0 top-[calc(100%+6px)] min-w-full w-[215px] bg-white border border-slate-200 rounded-xl shadow-[0_10px_28px_rgba(15,23,42,0.12)] py-1.5 px-1.5 z-50 max-h-[240px] overflow-y-auto">
+          <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+            Pages with Corrections
+          </div>
+          {pageGroups.map((group) => {
+            const isActive = group.pageIndex === Number(activePageIndex);
+            return (
+              <button
+                key={group.pageIndex}
+                type="button"
+                onClick={() => {
+                  onSelectPage?.(group.pageIndex);
+                  setDropdownOpen(false);
+                }}
+                className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 text-[11.5px] transition cursor-pointer ${
+                  isActive
+                    ? 'bg-orange-50 text-[#F05338] font-semibold'
+                    : 'text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="truncate">{group.pageLabel}</span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {group.items.slice(0, 3).map((c, idx) => (
+                      <span
+                        key={c.id || idx}
+                        className="w-4 h-4 rounded-full bg-[#F5B82E] text-white text-[9.5px] font-bold flex items-center justify-center"
+                      >
+                        {c.label}
+                      </span>
+                    ))}
+                    {group.items.length > 3 && (
+                      <span className="text-[10px] text-slate-400">
+                        +{group.items.length - 3}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {isActive && <Check className="w-3.5 h-3.5 text-[#F05338] shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

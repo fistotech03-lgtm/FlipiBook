@@ -682,7 +682,7 @@ export default function TemplateCorrectionWorkspace({
             onPageChange={setCurrentPageIdx}
             onOpenPreview={
               template?.bookVId
-                ? () => window.open(`/preview?v_id=${encodeURIComponent(template.bookVId)}`, '_blank')
+                ? () => window.open(`/preview?v_id=${encodeURIComponent(template.bookVId)}&source=backend`, '_blank')
                 : undefined
             }
           />

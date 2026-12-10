@@ -15,6 +15,31 @@ const checkSuperAdmin = (reqAdmin, adminStaff) => {
   );
 };
 
+const resolveAdminContext = async (req) => {
+  if (!req.admin) {
+    return { status: 401, message: 'Authentication required: Admin context missing.' };
+  }
+
+  const cleanEmail = String(req.admin.emailId || '').trim().toLowerCase();
+  const cleanUserId = String(req.admin.userID || '').trim().toUpperCase();
+
+  const orFilters = [];
+  if (cleanEmail) orFilters.push({ email: cleanEmail });
+  if (cleanUserId) orFilters.push({ userId: cleanUserId });
+
+  const adminStaff =
+    orFilters.length > 0 ? await AdminUser.findOne({ $or: orFilters }).lean() : null;
+
+  if (adminStaff && adminStaff.status && adminStaff.status.toLowerCase() !== 'active') {
+    return { status: 403, message: 'Access denied: Admin account is inactive.' };
+  }
+
+  const isSuperAdmin = checkSuperAdmin(req.admin, adminStaff);
+  req.admin.isSuperAdmin = isSuperAdmin;
+
+  return { adminStaff, isSuperAdmin };
+};
+
 /**
  * Middleware factory to enforce module-level permission from `AdminUser.Access`.
  * Super Admins bypass module checks.
@@ -25,34 +50,15 @@ const requireModuleAccess = (...allowedModules) => {
 
   return async (req, res, next) => {
     try {
-      if (!req.admin) {
-        return res.status(401).json({
+      const ctx = await resolveAdminContext(req);
+      if (ctx.status) {
+        return res.status(ctx.status).json({
           success: false,
-          message: 'Authentication required: Admin context missing.'
+          message: ctx.message
         });
       }
 
-      const cleanEmail = String(req.admin.emailId || '').trim().toLowerCase();
-      const cleanUserId = String(req.admin.userID || '').trim().toUpperCase();
-
-      const orFilters = [];
-      if (cleanEmail) orFilters.push({ email: cleanEmail });
-      if (cleanUserId) orFilters.push({ userId: cleanUserId });
-
-      const adminStaff = orFilters.length > 0
-        ? await AdminUser.findOne({ $or: orFilters }).lean()
-        : null;
-
-      if (adminStaff && adminStaff.status && adminStaff.status.toLowerCase() !== 'active') {
-        return res.status(403).json({
-          success: false,
-          message: 'Access denied: Admin account is inactive.'
-        });
-      }
-
-      const isSuperAdmin = checkSuperAdmin(req.admin, adminStaff);
-      req.admin.isSuperAdmin = isSuperAdmin;
-
+      const { adminStaff, isSuperAdmin } = ctx;
       if (isSuperAdmin) {
         return next();
       }

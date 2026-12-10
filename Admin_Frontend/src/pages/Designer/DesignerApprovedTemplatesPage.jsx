@@ -33,7 +33,7 @@ export default function DesignerApprovedTemplatesPage() {
 
   const handleOpenPreview = (item) => {
     if (item?.bookVId) {
-      window.open(`/preview?v_id=${encodeURIComponent(item.bookVId)}`, '_blank');
+      window.open(`/preview?v_id=${encodeURIComponent(item.bookVId)}&source=backend`, '_blank');
       return;
     }
     setPreviewItem(item);

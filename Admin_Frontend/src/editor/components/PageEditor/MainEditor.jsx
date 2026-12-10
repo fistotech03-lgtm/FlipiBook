@@ -2091,10 +2091,21 @@ const getDraggableElement = (target, canvasRoot) => {
               <ViewCorrectionToggle
                 enabled={showCorrectionsOverlay}
                 totalCount={designerCorrections.length}
+                corrections={designerCorrections}
+                activePageIndex={activePageIndex}
                 onToggle={() =>
                   typeof setShowCorrectionsOverlay === 'function' &&
                   setShowCorrectionsOverlay((prev) => !prev)
                 }
+                onSelectPage={(pageIdx) => {
+                  if (typeof setActivePageIndex === 'function' && pages.length > 0) {
+                    const clamped = Math.max(0, Math.min(pages.length - 1, Number(pageIdx) || 0));
+                    setActivePageIndex(clamped);
+                  }
+                  if (!showCorrectionsOverlay && typeof setShowCorrectionsOverlay === 'function') {
+                    setShowCorrectionsOverlay(true);
+                  }
+                }}
               />
             </div>
           )}

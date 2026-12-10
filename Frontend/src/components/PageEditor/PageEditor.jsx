@@ -2467,6 +2467,59 @@ const PageEditor = () => {
         <Interaction3DSettingsModal
           isOpen={is3DModalOpen}
           onClose={() => setIs3DModalOpen(false)}
+          onSave={(extra = {}) => {
+            if (!current3DItem || !updateElementAttribute) return;
+            try {
+              const rawVal =
+                current3DItem.getAttribute?.("data-interaction-value") ||
+                current3DItem["data-interaction-value"] ||
+                "{}";
+              const parsed =
+                typeof rawVal === "string" && rawVal.startsWith("{")
+                  ? JSON.parse(rawVal)
+                  : { url: rawVal };
+              const updated = {
+                ...parsed,
+                ...(extra.defaultCameraView ? { defaultCameraView: extra.defaultCameraView } : {}),
+                topText,
+                bottomText,
+                hotspots: current3DHotspots,
+                shadowStrength,
+                shadowSoftness,
+                lightIntensity,
+                addShadow,
+                autoRotate,
+                autoRotateSpeed,
+                lockMaxZoom,
+                maxZoom,
+                limitHorizontalRotation,
+                leftRotationLimit,
+                rightRotationLimit,
+                limitVerticalRotation,
+                upperViewLimit,
+                lowerViewLimit,
+                limitZoom,
+                limitZoomIn,
+                limitZoomOut,
+                enablePan,
+                initialRotation,
+                modelScale,
+                bgType,
+                bgColor,
+                customBg,
+                enableAR,
+              };
+              const targetIdx =
+                current3DItem.pageIndex !== undefined
+                  ? current3DItem.pageIndex
+                  : activePage;
+              updateElementAttribute(targetIdx, current3DItem.id, {
+                "data-interaction-value": JSON.stringify(updated),
+              });
+            } catch (err) {
+              console.warn("Failed to sync 3D settings to element:", err);
+            }
+          }}
           isARInteraction={
             (current3DItem?._interactionType ||
               current3DItem?.getAttribute?.("data-interaction") ||

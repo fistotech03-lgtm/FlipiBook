@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
-import { Loader2, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, Loader2, Trash2 } from 'lucide-react';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
 import AlertModal from '../../components/AlertModal';
 import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnail';
+import FlipbookPreviewBar from '../../components/FlipbookPreviewBar';
 import TemplateCorrectionWorkspace from './TemplateCorrectionWorkspace';
 import TurnBook from '../../components/TurnBook';
 import { useAdmin } from '../../context/AdminContext';
@@ -52,12 +53,11 @@ export default function TemplateDetails() {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const [correctionModalOpen, setCorrectionModalOpen] = useState(false);
-  const [correctionNoteInput, setCorrectionNoteInput] = useState(
-    initialRaw?.correctionNote || ''
-  );
   const [currentPageIdx, setCurrentPageIdx] = useState(0);
+  const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
   const bookRef = useRef(null);
+  const previewContainerRef = useRef(null);
+  const categoryDropdownRef = useRef(null);
 
   const [selectedPlan, setSelectedPlan] = useState(
     initialRaw?.planTier || 'Free'
@@ -75,19 +75,40 @@ export default function TemplateDetails() {
     Boolean(initialRaw?.isPublished ?? templateData?.status === 'Published')
   );
 
-  const syncFormFromTemplate = useCallback((t) => {
+  const syncFormFromTemplate = useCallback((t, { preservePageIndex = false } = {}) => {
     if (!t) return;
-    setTemplate(t);
+    setTemplate((prev) => ({
+      ...(prev || {}),
+      ...t,
+      pagesData: Array.isArray(t.pagesData) ? t.pagesData : prev?.pagesData,
+    }));
     setTemplateNameInput(t.title || t.name || templateData?.name || '');
     setCategoryInput(t.category || templateData?.category || '');
     setDescriptionInput(t.description || '');
     setIsPublished(Boolean(t.isPublished));
-    if (typeof t.correctionNote === 'string') {
-      setCorrectionNoteInput(t.correctionNote);
-    }
     setSelectedPlan(t.planTier || 'Free');
-    setCurrentPageIdx(0);
+    if (!preservePageIndex) {
+      setCurrentPageIdx(0);
+    }
   }, [templateData]);
+
+  useEffect(() => {
+    if (!categoryDropdownOpen) return undefined;
+    const handleClickOutside = (e) => {
+      if (categoryDropdownRef.current && !categoryDropdownRef.current.contains(e.target)) {
+        setCategoryDropdownOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setCategoryDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [categoryDropdownOpen]);
 
   useEffect(() => {
     let mounted = true;
@@ -208,7 +229,7 @@ export default function TemplateDetails() {
         planTier: selectedPlan,
       });
       if (res.data?.success && res.data.template) {
-        syncFormFromTemplate(res.data.template);
+        syncFormFromTemplate(res.data.template, { preservePageIndex: true });
         showToast(
           nextPublishState ? 'Template published to library' : 'Template unpublished (Draft)',
           'success'
@@ -233,7 +254,7 @@ export default function TemplateDetails() {
           description: descriptionInput.trim(),
         });
         if (updated) {
-          syncFormFromTemplate(updated);
+          syncFormFromTemplate(updated, { preservePageIndex: true });
           showToast('Template details updated', 'success');
         }
         return;
@@ -246,7 +267,7 @@ export default function TemplateDetails() {
         planTier: selectedPlan,
       });
       if (res.data?.success && res.data.template) {
-        syncFormFromTemplate(res.data.template);
+        syncFormFromTemplate(res.data.template, { preservePageIndex: true });
         showToast('Template preferences saved', 'success');
       }
     } catch (err) {
@@ -263,32 +284,11 @@ export default function TemplateDetails() {
       setSaving(true);
       const updated = await approveDesignerTemplateCtx(targetId);
       if (updated) {
-        syncFormFromTemplate(updated);
+        syncFormFromTemplate(updated, { preservePageIndex: true });
         showToast('Template approved successfully', 'success');
       }
     } catch (err) {
       showToast(err?.response?.data?.message || 'Failed to approve template', 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSendDesignerCorrection = async () => {
-    const targetId = template?._id || template?.id || template?.bookVId || id;
-    if (!targetId) return;
-    try {
-      setSaving(true);
-      const updated = await sendDesignerToCorrectionCtx(
-        targetId,
-        correctionNoteInput.trim() || 'Marked for layout and design corrections.'
-      );
-      if (updated) {
-        syncFormFromTemplate(updated);
-        setCorrectionModalOpen(false);
-        showToast('Template sent back for corrections', 'warning');
-      }
-    } catch (err) {
-      showToast(err?.response?.data?.message || 'Failed to send template to correction', 'error');
     } finally {
       setSaving(false);
     }
@@ -303,7 +303,7 @@ export default function TemplateDetails() {
         corrections: correctionsList,
       });
       if (updated) {
-        syncFormFromTemplate(updated);
+        syncFormFromTemplate(updated, { preservePageIndex: true });
         showToast('All corrections updated and sent to designer', 'warning');
         return true;
       }
@@ -379,20 +379,36 @@ export default function TemplateDetails() {
 
       {/* Main White Card Wrapper (matching LeadFormAnalytics card) */}
       <div className="bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] p-[1.4vw] space-y-[1.6vw]">
-        {/* Title Header with Status Badge */}
-        <div className="flex items-start justify-between">
+        {/* Title Header with Status Badge near Name & Interactive Preview on Right */}
+        <div className="flex items-start justify-between gap-[1vw]">
           <div>
-            <h1 className="text-[1.45vw] font-semibold text-slate-900 tracking-tight leading-tight">
-              {template?.title || template?.name || templateNameInput || '—'}
-            </h1>
+            <div className="flex items-center gap-[0.65vw] flex-wrap">
+              <h1 className="text-[1.45vw] font-semibold text-slate-900 tracking-tight leading-tight">
+                {template?.title || template?.name || templateNameInput || '—'}
+              </h1>
+              <span className={`inline-block px-[0.8vw] py-[0.2vw] rounded-full text-[0.72vw] font-medium ${designerStatusBadgeClass}`}>
+                {designerStatusLabel}
+              </span>
+            </div>
             <p className="text-[0.76vw] text-slate-500 font-normal mt-[0.15vw]">
               {template?.templateCode || template?.slug || id || '—'} • {template?.category || categoryInput || '—'} • Created {template?.createdAt ? formatDate(template.createdAt) : '—'}
             </p>
           </div>
 
-          <span className={`inline-block px-[0.8vw] py-[0.22vw] rounded-full text-[0.72vw] font-medium ${designerStatusBadgeClass}`}>
-            {designerStatusLabel}
-          </span>
+          {isDesignerTemplate && template?.bookVId && (
+            <button
+              type="button"
+              onClick={() => window.open(`/preview?v_id=${encodeURIComponent(template.bookVId)}`, '_blank')}
+              className="inline-flex items-center gap-[0.35vw] px-[0.85vw] py-[0.38vw] rounded-[0.45vw] bg-white hover:bg-orange-50 border border-[#F05338]/40 text-[#F05338] text-[0.72vw] font-medium transition cursor-pointer shrink-0"
+            >
+              <span>Open Interactive Preview</span>
+              <svg className="w-[0.8vw] h-[0.8vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                <polyline points="15 3 21 3 21 9" />
+                <line x1="10" y1="14" x2="21" y2="3" />
+              </svg>
+            </button>
+          )}
         </div>
 
         {/* Section 01: Template Preview */}
@@ -406,21 +422,6 @@ export default function TemplateDetails() {
                 Template Preview
               </h2>
             </div>
-
-            {isDesignerTemplate && template?.bookVId && (
-              <button
-                type="button"
-                onClick={() => window.open(`/preview?v_id=${encodeURIComponent(template.bookVId)}`, '_blank')}
-                className="inline-flex items-center gap-[0.35vw] px-[0.85vw] py-[0.35vw] rounded-[0.45vw] bg-white hover:bg-orange-50 border border-[#F05338]/40 text-[#F05338] text-[0.72vw] font-medium transition cursor-pointer"
-              >
-                <span>Open Interactive Preview</span>
-                <svg className="w-[0.8vw] h-[0.8vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                  <polyline points="15 3 21 3 21 9" />
-                  <line x1="10" y1="14" x2="21" y2="3" />
-                </svg>
-              </button>
-            )}
           </div>
 
           {/* Interactive Flipbook Container (with Right-Side Correction Panel for Designer Templates) */}
@@ -437,12 +438,13 @@ export default function TemplateDetails() {
               saving={saving}
               isApproved={template?.status === 'Approved'}
               onUpdateAllCorrections={handleUpdateAllDesignerCorrections}
-              onApproveTemplate={handleApproveDesignerTemplate}
-              onCancel={() => navigate('/templates')}
               showToast={showToast}
             />
           ) : (
-          <div className="w-full bg-[#EBEBEB] rounded-[0.85vw] p-[1.8vw] flex flex-col items-center justify-center border border-slate-200/80 relative overflow-hidden">
+          <div
+            ref={previewContainerRef}
+            className="w-full bg-[#EBEBEB] rounded-[0.85vw] p-[1.8vw] flex flex-col items-center justify-center border border-slate-200/80 relative overflow-hidden [&:fullscreen]:h-screen [&:fullscreen]:w-screen [&:fullscreen]:rounded-none [&:fullscreen]:justify-between"
+          >
             {/* Book Display Container: Single View for 1 page, TurnBook for multi-page */}
             <div
               className={`relative flex items-center justify-center ${
@@ -548,20 +550,14 @@ export default function TemplateDetails() {
               )}
             </div>
 
-            {/* Bottom Book Page Indicator */}
-            {previewPages.length > 0 && (
-              <div className="mt-[1.1vw] pt-[0.2vw] flex items-center justify-center">
-                <span className="px-[0.9vw] py-[0.3vw] rounded-full bg-white/90 border border-slate-200/80 text-[0.74vw] font-medium text-slate-600 shadow-2xs">
-                  {previewPages.length === 1
-                    ? 'Page 1 of 1'
-                    : currentPageIdx === 0
-                    ? `Page 1 of ${previewPages.length}`
-                    : previewPages.length % 2 === 0 && currentPageIdx >= previewPages.length - 1
-                    ? `Page ${previewPages.length} of ${previewPages.length}`
-                    : `Pages ${currentPageIdx + 1}–${Math.min(currentPageIdx + 2, previewPages.length)} of ${previewPages.length}`}
-                </span>
-              </div>
-            )}
+            {/* Bottom Book Playback & Progress Controls */}
+            <FlipbookPreviewBar
+              bookRef={bookRef}
+              containerRef={previewContainerRef}
+              currentPageIdx={currentPageIdx}
+              totalPages={previewPages.length}
+              onPageChange={setCurrentPageIdx}
+            />
           </div>
           )}
         </div>
@@ -703,40 +699,77 @@ export default function TemplateDetails() {
           </div>
 
           {/* Template Category */}
-          <div className="w-[30vw]">
+          <div className="w-[30vw]" ref={categoryDropdownRef}>
             <label className="block text-[0.76vw] font-medium text-slate-700 mb-[0.35vw]">
               Template Category <span className="text-[#F05338]">*</span>
             </label>
             <div className="relative">
-              <select
-                value={categoryInput}
-                onChange={(e) => setCategoryInput(e.target.value)}
-                className="w-full px-[0.85vw] py-[0.48vw] bg-white border-[1.5px] border-slate-300 hover:border-slate-400 rounded-[0.5vw] text-[0.78vw] text-slate-800 focus:outline-none focus:border-[#F05338] focus:ring-2 focus:ring-[#F05338]/10 appearance-none shadow-xs cursor-pointer transition-all"
-              >
-                {categoryInput &&
-                  !['Product Based', 'Product Catalogue', 'Product catalogue', 'Business', 'Portfolio', 'Brochure', 'Magazine', 'Restaurant'].includes(categoryInput) && (
-                    <option value={categoryInput}>{categoryInput}</option>
-                  )}
-                <option value="Product Based">Product Based</option>
-                <option value="Product Catalogue">Product Catalogue</option>
-                <option value="Product catalogue">Product catalogue</option>
-                <option value="Business">Business</option>
-                <option value="Portfolio">Portfolio</option>
-                <option value="Brochure">Brochure</option>
-                <option value="Magazine">Magazine</option>
-                <option value="Restaurant">Restaurant</option>
-              </select>
-              <svg
-                className="absolute right-[0.85vw] top-1/2 -translate-y-1/2 w-[0.85vw] h-[0.85vw] text-slate-400 pointer-events-none"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
+              {(() => {
+                const baseCategories = [
+                  'Product Based',
+                  'Product Catalogue',
+                  'Business',
+                  'Portfolio',
+                  'Brochure',
+                  'Magazine',
+                  'Restaurant',
+                ];
+                const categoryOptions =
+                  categoryInput && !baseCategories.includes(categoryInput)
+                    ? [categoryInput, ...baseCategories]
+                    : baseCategories;
+
+                return (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setCategoryDropdownOpen((prev) => !prev)}
+                      className={`w-full px-[0.85vw] py-[0.48vw] bg-white border-[1.5px] rounded-[0.5vw] text-[0.78vw] text-slate-800 flex items-center justify-between shadow-xs cursor-pointer transition-all ${
+                        categoryDropdownOpen
+                          ? 'border-[#F05338] ring-2 ring-[#F05338]/10'
+                          : 'border-slate-300 hover:border-slate-400'
+                      }`}
+                    >
+                      <span className="truncate font-medium text-slate-800">
+                        {categoryInput || 'Select Category'}
+                      </span>
+                      <ChevronDown
+                        className={`w-[0.9vw] h-[0.9vw] shrink-0 ml-[0.4vw] transition-transform duration-150 ${
+                          categoryDropdownOpen ? 'rotate-180 text-[#F05338]' : 'text-slate-400'
+                        }`}
+                      />
+                    </button>
+
+                    {categoryDropdownOpen && (
+                      <div className="absolute left-0 right-0 top-[calc(100%+0.3vw)] z-50 bg-white border border-slate-200 rounded-[0.55vw] shadow-[0_6px_24px_rgba(0,0,0,0.08)] py-[0.35vw] px-[0.3vw] max-h-[14vw] overflow-y-auto">
+                        {categoryOptions.map((cat) => {
+                          const isSelected = categoryInput === cat;
+                          return (
+                            <button
+                              key={cat}
+                              type="button"
+                              onClick={() => {
+                                setCategoryInput(cat);
+                                setCategoryDropdownOpen(false);
+                              }}
+                              className={`w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-[0.76vw] flex items-center justify-between transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'text-[#F05338] font-medium bg-orange-50/60'
+                                  : 'text-slate-700 hover:bg-slate-50 font-normal'
+                              }`}
+                            >
+                              <span className="truncate">{cat}</span>
+                              {isSelected && (
+                                <Check className="w-[0.85vw] h-[0.85vw] text-[#F05338] shrink-0 ml-[0.4vw]" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           </div>
 
@@ -843,6 +876,16 @@ export default function TemplateDetails() {
       </div>
 
       {/* Footer Publishing Actions */}
+      {(() => {
+        const hasPendingDesignerCorrections =
+          isDesignerTemplate &&
+          (Boolean(template?.hasCorrections) ||
+            (Array.isArray(template?.corrections) &&
+              template.corrections.some(
+                (c) => c && c.status !== 'Resolved' && c.status !== 'Completed'
+              )));
+
+        return (
       <div className="flex items-center justify-between pt-[0.4vw]">
         {/* Info label on left */}
         <div className="flex items-center gap-[0.4vw] text-[0.78vw] text-gray-500">
@@ -851,7 +894,15 @@ export default function TemplateDetails() {
             <line x1="12" y1="16" x2="12" y2="12" />
             <line x1="12" y1="8" x2="12.01" y2="8" />
           </svg>
-          <span>Publish this template to make it available to users in the Templates library.</span>
+          <span>
+            {isDesignerTemplate
+              ? template?.status === 'Approved'
+                ? 'This template has been approved.'
+                : hasPendingDesignerCorrections
+                ? 'Waiting for designer to complete corrections marked in Section 01 before approval.'
+                : 'Use Section 01 above to send corrections to the designer, or approve this template.'
+              : 'Publish this template to make it available to users in the Templates library.'}
+          </span>
         </div>
 
         {/* Buttons on right */}
@@ -863,7 +914,7 @@ export default function TemplateDetails() {
             className="inline-flex items-center justify-center gap-[0.45vw] px-[1vw] py-[0.5vw] rounded-[0.5vw] bg-white hover:bg-red-50 border border-red-200 hover:border-red-300 text-[0.76vw] font-medium text-red-600 shadow-xs transition active:scale-[0.99] cursor-pointer disabled:opacity-50"
           >
             <Trash2 className="w-[0.9vw] h-[0.9vw] shrink-0" />
-            <span>Delete Book</span>
+            <span>{isDesignerTemplate ? 'Delete Template' : 'Delete Book'}</span>
           </button>
 
           <button
@@ -888,30 +939,25 @@ export default function TemplateDetails() {
           </button>
 
           {isDesignerTemplate ? (
-            <>
+            template?.status === 'Approved' ? (
+              <span className="inline-flex items-center justify-center gap-[0.4vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-emerald-50 border border-emerald-200 text-[0.76vw] font-semibold text-emerald-700">
+                Template Approved ✓
+              </span>
+            ) : (
               <button
                 type="button"
-                disabled={saving || deleting}
-                onClick={() => {
-                  setCorrectionNoteInput(template?.correctionNote || '');
-                  setCorrectionModalOpen(true);
-                }}
-                className="inline-flex items-center justify-center gap-[0.45vw] px-[1vw] py-[0.5vw] rounded-[0.5vw] bg-white hover:bg-orange-50 border border-orange-300 text-[0.76vw] font-medium text-[#F58E1E] shadow-xs transition active:scale-[0.99] cursor-pointer disabled:opacity-50"
+                disabled={saving || deleting || hasPendingDesignerCorrections}
+                onClick={handleApproveDesignerTemplate}
+                title={
+                  hasPendingDesignerCorrections
+                    ? 'Pending corrections must be resolved or resubmitted by the designer before approving'
+                    : 'Approve this template'
+                }
+                className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-[#10b981] hover:bg-[#059669] text-[0.76vw] font-medium text-white shadow-xs transition active:scale-[0.99] cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed"
               >
-                <span>Send to Correction</span>
+                <span>{saving ? 'Approving...' : 'Approve Template'}</span>
               </button>
-
-              {template?.status !== 'Approved' && (
-                <button
-                  type="button"
-                  disabled={saving || deleting}
-                  onClick={handleApproveDesignerTemplate}
-                  className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-[#10b981] hover:bg-[#059669] text-[0.76vw] font-medium text-white shadow-xs transition active:scale-[0.99] cursor-pointer disabled:opacity-50"
-                >
-                  <span>{saving ? 'Approving...' : 'Approve Template'}</span>
-                </button>
-              )}
-            </>
+            )
           ) : isPublished ? (
             <button
               type="button"
@@ -949,58 +995,8 @@ export default function TemplateDetails() {
           )}
         </div>
       </div>
-
-      {/* Send to Correction Modal (Designer Templates) */}
-      {correctionModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4"
-          onClick={() => !saving && setCorrectionModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-[420px] bg-white rounded-[0.85vw] shadow-xl border border-slate-200 p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-slate-900">Send to Correction</h3>
-              <button
-                type="button"
-                onClick={() => setCorrectionModalOpen(false)}
-                className="text-xs text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-            <p className="text-xs text-slate-500">
-              {template?.title || templateNameInput} ({template?.templateCode || id})
-            </p>
-            <textarea
-              rows={3}
-              value={correctionNoteInput}
-              onChange={(e) => setCorrectionNoteInput(e.target.value)}
-              placeholder="Enter correction note for the designer..."
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-[#F05338]"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => setCorrectionModalOpen(false)}
-                className="px-4 py-2 rounded-[0.5vw] text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleSendDesignerCorrection}
-                className="px-4 py-2 rounded-[0.5vw] text-xs font-medium bg-[#F05338] text-white hover:bg-[#d94127] disabled:opacity-60 cursor-pointer"
-              >
-                {saving ? 'Sending...' : 'Send to Correction'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Delete Book Confirmation Modal */}
       <AlertModal

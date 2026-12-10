@@ -10,6 +10,29 @@ import axios from 'axios';
 import { resolveUploadsPath } from '../../../../utils/assets/assetUtils';
 import { buildHotspotAnchor, collectMeshes, resolveHotspotWorld } from '../../../../utils/threedHotspotAnchors';
 
+class ModelErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch(error) {
+    console.error('[3DPreview] ModelErrorBoundary:', error);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="w-full h-full flex items-center justify-center text-gray-400 text-[0.9vw] font-medium">
+          Model not found
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 const ModelScene = ({ 
   url, 
   autoRotate = true, 
@@ -663,6 +686,7 @@ const GlbModelViewer = React.memo(({
   }, [url, timestamp]);
 
   return (
+    <ModelErrorBoundary key={finalUrl}>
     <Canvas 
       dpr={[1, 2]}
       camera={{ fov: 50, position: [0, 0, 5] }} 
@@ -716,6 +740,7 @@ const GlbModelViewer = React.memo(({
         />
       </React.Suspense>
     </Canvas>
+    </ModelErrorBoundary>
   );
 });
 
@@ -747,7 +772,7 @@ const Model3DPreviewModal = (props) => {
   const initialRotation = props.initialRotation !== undefined ? props.initialRotation : (redux.initialRotation ?? { x: 0, y: 0, z: 0 });
   const modelScale = props.modelScale !== undefined ? props.modelScale : (redux.modelScale ?? 1);
   const bgType = props.bgType !== undefined ? props.bgType : redux.bgType;
-  const initialBgColor = props.bgColor !== undefined ? props.bgColor : (redux.bgColor || '#ffffff');
+  const initialBgColor = (props.bgColor && props.bgColor !== '') ? props.bgColor : (redux.bgColor || '#e8e8e8');
   const customBg = props.customBg !== undefined ? props.customBg : redux.customBg;
   const enableAR = props.enableAR !== undefined ? props.enableAR : redux.enableAR;
   const externalSetBgColor = props.setBgColor || ((val) => redux.set3DInspectorField('bgColor', val));
@@ -914,7 +939,7 @@ const Model3DPreviewModal = (props) => {
     if (typeof u === 'string' && u.startsWith('{')) {
       try {
         const parsed = JSON.parse(u);
-        u = parsed.data || parsed.url || u;
+        u = parsed.storageUrl || parsed.globalUrl || parsed.data || parsed.url || u;
       } catch (e) {}
     }
     if (typeof u === 'string' && (u.startsWith('/storage/') || u.startsWith('/uploads/'))) {

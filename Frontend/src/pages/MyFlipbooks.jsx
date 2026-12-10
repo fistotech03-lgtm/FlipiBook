@@ -807,7 +807,7 @@ export default function MyFlipbooks() {
                 }
 
                 let html = persistentSource
-                    ? generatePdfPageSvg(persistentSource, `Page ${pageIndex}`, maxWidth, maxHeight, true)
+                    ? generatePdfPageSvg(persistentSource, `Page ${pageIndex}`, maxWidth, maxHeight, true, img.links || [])
                     : (img.content || '');
 
                 if (html && html.includes('<svg')) {
@@ -826,6 +826,7 @@ export default function MyFlipbooks() {
                     width: img.width || maxWidth,
                     height: img.height || maxHeight,
                     blob: img.blob,
+                    links: img.links || [],
                     dataUrl: img.dataUrl || persistentSource,
                     imageUrl: img.imageUrl || img.dataUrl || persistentSource
                 };
@@ -917,7 +918,7 @@ export default function MyFlipbooks() {
                     if (p.getBase64) {
                         const b64 = await p.getBase64();
                         if (b64) {
-                            const serverSvg = generatePdfPageSvg(b64, p.pageName, p.width, p.height, true);
+                            const serverSvg = generatePdfPageSvg(b64, p.pageName, p.width, p.height, true, p.links || []);
                             return { ...p, content: serverSvg, html: serverSvg };
                         }
                     }
@@ -991,7 +992,7 @@ export default function MyFlipbooks() {
                     if (p.getBase64) {
                         const b64 = await p.getBase64();
                         if (b64) {
-                            const serverSvg = generatePdfPageSvg(b64, p.pageName, p.width, p.height, true);
+                            const serverSvg = generatePdfPageSvg(b64, p.pageName, p.width, p.height, true, p.links || []);
                             return { ...p, content: serverSvg, html: serverSvg };
                         }
                     }

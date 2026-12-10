@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import HexColorInput from '../../../../Color/HexColorInput';
+import ScrubbableNumberInput from './ScrubbableNumberInput';
 
 const VisualsTab = ({
   lightIntensity,
@@ -29,6 +30,36 @@ const VisualsTab = ({
   handleOpenPicker,
   renderPortalColorPicker,
 }) => {
+  const [localBgColor, setLocalBgColor] = useState(bgColor);
+  const bgColorDebounceRef = useRef(null);
+  const lastBgUpdateRef = useRef(0);
+
+  useEffect(() => {
+    setLocalBgColor(bgColor);
+  }, [bgColor]);
+
+  useEffect(() => {
+    return () => {
+      if (bgColorDebounceRef.current) clearTimeout(bgColorDebounceRef.current);
+    };
+  }, []);
+
+  const handleBgColorChange = (color) => {
+    setLocalBgColor(color);
+    const now = Date.now();
+    const wait = 80;
+    if (bgColorDebounceRef.current) clearTimeout(bgColorDebounceRef.current);
+
+    if (now - lastBgUpdateRef.current >= wait) {
+      lastBgUpdateRef.current = now;
+      setBgColor(color);
+    } else {
+      bgColorDebounceRef.current = setTimeout(() => {
+        lastBgUpdateRef.current = Date.now();
+        setBgColor(color);
+      }, wait - (now - lastBgUpdateRef.current));
+    }
+  };
   return (
     <div className="space-y-[1.1vw]">
       {/* Lighting */}
@@ -51,9 +82,14 @@ const VisualsTab = ({
               className="model3d-range-slider flex-1"
               style={{ background: `linear-gradient(to right, #EC5137 0%, #EC5137 ${(Number(lightIntensity) / 2) * 100}%, #E5E7EB ${(Number(lightIntensity) / 2) * 100}%, #E5E7EB 100%)` }}
             />
-            <span className="w-[3.1vw] py-[0.15vw] text-center text-[0.74vw] font-medium text-gray-700 border border-gray-200 rounded-[0.3vw] bg-white shrink-0">
-              {Number(lightIntensity).toFixed(1)}
-            </span>
+            <ScrubbableNumberInput
+              value={lightIntensity}
+              onChange={setLightIntensity}
+              min={0}
+              max={2}
+              step={0.1}
+              decimals={1}
+            />
           </div>
         </div>
       </div>
@@ -84,9 +120,15 @@ const VisualsTab = ({
                 className="model3d-range-slider flex-1"
                 style={{ background: `linear-gradient(to right, #EC5137 0%, #EC5137 ${shadowStrength}%, #E5E7EB ${shadowStrength}%, #E5E7EB 100%)` }}
               />
-              <span className="w-[3.1vw] py-[0.15vw] text-center text-[0.74vw] font-medium text-gray-700 border border-gray-200 rounded-[0.3vw] bg-white shrink-0">
-                {shadowStrength}%
-              </span>
+              <ScrubbableNumberInput
+                value={shadowStrength}
+                onChange={setShadowStrength}
+                min={0}
+                max={100}
+                step={1}
+                suffix="%"
+                disabled={!addShadow}
+              />
             </div>
           </div>
 
@@ -102,9 +144,15 @@ const VisualsTab = ({
                 className="model3d-range-slider flex-1"
                 style={{ background: `linear-gradient(to right, #EC5137 0%, #EC5137 ${shadowSoftness}%, #E5E7EB ${shadowSoftness}%, #E5E7EB 100%)` }}
               />
-              <span className="w-[3.1vw] py-[0.15vw] text-center text-[0.74vw] font-medium text-gray-700 border border-gray-200 rounded-[0.3vw] bg-white shrink-0">
-                {shadowSoftness}%
-              </span>
+              <ScrubbableNumberInput
+                value={shadowSoftness}
+                onChange={setShadowSoftness}
+                min={0}
+                max={100}
+                step={1}
+                suffix="%"
+                disabled={!addShadow}
+              />
             </div>
           </div>
         </div>
@@ -165,20 +213,20 @@ const VisualsTab = ({
                   <button
                     onClick={(e) => handleOpenPicker(e, setBgPickerPos, setShowBgColorPicker, true, showBgColorPicker)}
                     className="w-[2vw] h-[2vw] rounded-[0.45vw] border border-gray-300 overflow-hidden shrink-0 flex items-center justify-center relative cursor-pointer"
-                    style={{ backgroundColor: bgColor }}
+                    style={{ backgroundColor: localBgColor }}
                   />
                   {renderPortalColorPicker(
                     showBgColorPicker,
                     bgPickerPos,
                     () => setShowBgColorPicker(false),
-                    bgColor,
-                    (color) => setBgColor(color)
+                    localBgColor,
+                    (color) => handleBgColorChange(color)
                   )}
                   <div className="flex-1 border border-gray-300 rounded-[0.45vw] h-[2vw] bg-white flex items-center justify-between px-[0.65vw]">
                     <HexColorInput
                       type="text"
-                      value={bgColor}
-                      onChange={(e) => setBgColor(e.target.value)}
+                      value={localBgColor}
+                      onChange={(e) => handleBgColorChange(e.target.value)}
                       onClick={(e) => handleOpenPicker(e, setBgPickerPos, setShowBgColorPicker)}
                       className="w-full text-[0.78vw] text-gray-700 font-medium uppercase outline-none bg-transparent cursor-pointer"
                     />

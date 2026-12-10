@@ -222,7 +222,7 @@ const ThreeDViewerAction = ({
             ) : (
               <div className="flex flex-col w-full gap-[1.2vh]">
                 <div
-                  className="w-full h-[18vh] border border-gray-200 rounded-[0.5vw] shadow-sm relative group bg-white flex items-center justify-center overflow-hidden cursor-default"
+                  className="w-full h-[18vh] border border-gray-200 rounded-[0.5vw] shadow-sm relative group bg-white flex items-center justify-center cursor-default"
                   onClick={(e) =>
                     e.stopPropagation()
                   }

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Icon } from '@iconify/react';
 import { Check } from 'lucide-react';
+import ScrubbableNumberInput from './ScrubbableNumberInput';
 
 const ModelTab = ({
   initialRotation,
@@ -23,6 +24,41 @@ const ModelTab = ({
   onEditHotspot,
   onDeleteHotspot,
 }) => {
+  const handleAxisScrubStart = (e, axis) => {
+    if (e.target.tagName !== 'INPUT') {
+      e.preventDefault();
+    }
+    const startX = e.clientX;
+    const startVal = Number(initialRotation?.[axis] ?? 0) || 0;
+    let hasDragged = false;
+
+    const onMouseMove = (moveEvent) => {
+      const delta = Math.round(moveEvent.clientX - startX);
+      if (Math.abs(delta) > 2) {
+        hasDragged = true;
+        if (document.activeElement?.tagName === 'INPUT') {
+          document.activeElement.blur();
+        }
+      }
+      if (hasDragged) {
+        setInitialRotation({
+          x: initialRotation?.x ?? 0,
+          y: initialRotation?.y ?? 0,
+          z: initialRotation?.z ?? 0,
+          [axis]: startVal + delta,
+        });
+      }
+    };
+
+    const onMouseUp = () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+  };
+
   return (
     <div className="space-y-[1.1vw]">
       {/* Model Transform */}
@@ -39,9 +75,13 @@ const ModelTab = ({
             {['x', 'y', 'z'].map((axis) => (
               <div
                 key={axis}
-                className="flex items-center justify-between bg-gray-100 rounded-[0.4vw] px-[0.55vw] h-[2vw] border border-transparent focus-within:border-[#EC5137] focus-within:bg-white transition-colors"
+                onMouseDown={(e) => handleAxisScrubStart(e, axis)}
+                title="Drag horizontally to adjust, or click to type"
+                className="flex items-center justify-between bg-gray-100 rounded-[0.4vw] px-[0.55vw] h-[2vw] border border-transparent focus-within:border-[#EC5137] focus-within:bg-white transition-colors cursor-ew-resize select-none"
               >
-                <span className="text-[0.74vw] font-semibold text-gray-800 uppercase">{axis}</span>
+                <span className="text-[0.74vw] font-semibold text-gray-800 uppercase">
+                  {axis}
+                </span>
                 <input
                   type="number"
                   value={initialRotation?.[axis] ?? 0}
@@ -75,9 +115,15 @@ const ModelTab = ({
               className="model3d-range-slider flex-1"
               style={{ background: `linear-gradient(to right, #EC5137 0%, #EC5137 ${((Number(modelScale) - 0.2) / 2.8) * 100}%, #E5E7EB ${((Number(modelScale) - 0.2) / 2.8) * 100}%, #E5E7EB 100%)` }}
             />
-            <span className="w-[3.1vw] py-[0.15vw] text-center text-[0.74vw] font-medium text-gray-700 border border-gray-200 rounded-[0.3vw] bg-white shrink-0">
-              {Number(modelScale).toFixed(1)}x
-            </span>
+            <ScrubbableNumberInput
+              value={modelScale}
+              onChange={setModelScale}
+              min={0.2}
+              max={3.0}
+              step={0.1}
+              decimals={1}
+              suffix="x"
+            />
           </div>
         </div>
       </div>

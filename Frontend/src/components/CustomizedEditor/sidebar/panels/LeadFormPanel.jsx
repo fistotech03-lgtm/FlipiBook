@@ -6,6 +6,8 @@ import { Plus, Trash2, Mail, Sliders, ChevronsLeft } from 'lucide-react';
 import PremiumDropdown from '../../components/PremiumDropdown';
 import { ColorPallet } from '../../../Color';
 import { FONT_FAMILIES } from '../../../../config/fonts';
+import { useEntitlements } from '../../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 
 const fontFamilies = [...FONT_FAMILIES];
 
@@ -167,6 +169,8 @@ const CategoryGroupItem = ({
 };
 
 const LeadForm = ({ onBack, settings, onUpdate, pages = [], folderName, bookName, v_id }) => {
+  const entitlements = useEntitlements();
+  const { maxLeadFields } = getFeaturePlanAccess(entitlements);
   const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
   const [uploadingProductImgId, setUploadingProductImgId] = useState(null);
   const [previewProductImage, setPreviewProductImage] = useState(null); // { fieldId, productId, name, image }
@@ -259,6 +263,23 @@ const LeadForm = ({ onBack, settings, onUpdate, pages = [], folderName, bookName
   }, [activeDeleteMenuId]);
 
   const handleAddField = (type = 'empty') => {
+    const currentFieldCount = (settings.fields || []).length;
+    if (maxLeadFields >= 0 && currentFieldCount >= maxLeadFields) {
+      setIsAddFieldPopupOpen(false);
+      window.dispatchEvent(
+        new CustomEvent('entitlement-upgrade-prompt', {
+          detail: {
+            featureLabel: 'Customizable Lead Capture Forms',
+            requiredPlan: maxLeadFields === 0 ? 'Silver' : 'Gold',
+            message:
+              maxLeadFields === 0
+                ? `Lead Capture Forms are included on the Silver plan and above (current plan: ${entitlements?.planName || 'Free'}).`
+                : `Your ${entitlements?.planName || 'Silver'} plan supports up to ${maxLeadFields} fields. Upgrade to Gold for unlimited lead form fields.`,
+          },
+        })
+      );
+      return;
+    }
     const newField = { id: Date.now().toString(), type };
     if (type === 'dropdown' || type === 'radio' || type === 'checkbox') {
       newField.label = type === 'radio' ? 'Select Option' : type === 'dropdown' ? 'Select Option' : type === 'checkbox' ? 'Interested Products' : '';
@@ -2000,7 +2021,9 @@ const LeadForm = ({ onBack, settings, onUpdate, pages = [], folderName, bookName
           <div className="absolute top-[40%] right-0 translate-x-1/2 -translate-y-1/2 z-[101] bg-white rounded-[1vw] w-[18vw] shadow-[0_1vw_3vw_rgba(0,0,0,0.15)] overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col transition-all border border-gray-100">
             {/* Header */}
             <div className="flex items-center justify-between px-[1.2vw] py-[0.8vw] border-b border-gray-100 bg-gray-50/50">
-              <span className="text-[0.8vw] font-semibold text-gray-900">Add Field</span>
+              <span className="text-[0.8vw] font-semibold text-gray-900">
+                Add Field{maxLeadFields > 0 ? ` (${(settings.fields || []).length}/${maxLeadFields})` : ''}
+              </span>
               <button
                 onClick={() => setIsAddFieldPopupOpen(false)}
                 className="text-gray-400 hover:text-gray-600 transition-colors"

@@ -1,6 +1,7 @@
 const dns = require('dns');
 const mongoose = require('mongoose');
 global.mongoose = mongoose;
+const { createReconnectController } = require('../../../../shared/utils/mongoReconnect');
 
 // Configure reliable public DNS servers for Atlas SRV resolution
 try {
@@ -29,6 +30,7 @@ const connectDB = async () => {
       connectTimeoutMS: 15000
     });
     isConnecting = false;
+    resetBackoff();
     console.log(`[Admin User Service] MongoDB Connected: ${conn.connection.host}`);
 
     // Drop stale legacy unique indexes if they exist to prevent E11000 duplicate key errors
@@ -88,14 +90,19 @@ const connectDB = async () => {
     }
   } catch (error) {
     isConnecting = false;
-    console.error(`[Admin User Service] Database connection error: ${error.message}`);
+    scheduleReconnect('error', error.message);
   }
 };
 
+const { scheduleReconnect, resetBackoff } = createReconnectController(
+  'Admin Service',
+  mongoose,
+  connectDB
+);
+
 mongoose.connection.on('disconnected', () => {
   isConnecting = false;
-  console.warn('[Admin Service] MongoDB disconnected. Reconnecting in 3s...');
-  setTimeout(connectDB, 3000);
+  scheduleReconnect('disconnected');
 });
 
 module.exports = connectDB;

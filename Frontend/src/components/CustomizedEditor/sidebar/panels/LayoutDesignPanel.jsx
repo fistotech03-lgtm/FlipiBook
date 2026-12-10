@@ -5,6 +5,8 @@ import { ChevronsLeft } from 'lucide-react';
 import LayoutColorCustomizer from '../../LayoutColorCustomizer';
 import { ColorPallet as ColorPicker } from '../../../Color';
 import { LAYOUT_DEFAULT_COLORS } from '../../utils/layoutColors';
+import { useEntitlements } from '../../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 
 import layout1 from '../../../../assets/layout/Layout1.webp';
 import layout2 from '../../../../assets/layout/Layout2.webp';
@@ -26,6 +28,10 @@ export { LAYOUT_DEFAULT_COLORS };
 // Main Component
 // ─────────────────────────────────────────────────────────────────────────────
 const Layout = ({ onBack, activeLayout, onUpdateLayout, layoutColors, onUpdateLayoutColors, onTocSettingsClick }) => {
+    const entitlements = useEntitlements();
+    const featureAccess = getFeaturePlanAccess(entitlements);
+    const maxLayouts = featureAccess.maxLayouts;
+    const isThemeColorsLocked = featureAccess.themesAndAnimationMode === 'default';
     const [colorPopup, setColorPopup] = useState(null);
     const [activeTab, setActiveTab] = useState('Layouts');
     const [inlinePickerOpen, setInlinePickerOpen] = useState(null); // { colorId: string }
@@ -407,19 +413,41 @@ const Layout = ({ onBack, activeLayout, onUpdateLayout, layoutColors, onUpdateLa
                         const isActive = activeLayout === layoutNum;
                         const layoutName = layoutNames[layoutNum] || `Layout ${layoutNum}`;
                         const isSpotlighted = isActive && colorPopup;
+                        const isLocked = maxLayouts > 0 && index >= maxLayouts;
+                        const requiredPlan = index >= 5 ? 'Diamond' : index >= 3 ? 'Gold' : 'Silver';
 
                         return (
                             <div
                                 key={index}
-                                onClick={() => { if (!colorPopup) handleLayoutClick(layoutNum); }}
-                                className={`flex flex-col items-center gap-[0.4vw] cursor-pointer group`}
+                                onClick={() => {
+                                    if (isLocked) {
+                                        window.dispatchEvent(
+                                            new CustomEvent('entitlement-upgrade-prompt', {
+                                                detail: {
+                                                    featureLabel: 'Layout Design',
+                                                    requiredPlan,
+                                                    message: `${layoutName} is included on the ${requiredPlan} plan and above (current plan: ${entitlements?.planName || 'Free'}).`,
+                                                },
+                                            })
+                                        );
+                                        return;
+                                    }
+                                    if (!colorPopup) handleLayoutClick(layoutNum);
+                                }}
+                                className={`flex flex-col items-center gap-[0.4vw] cursor-pointer group ${isLocked ? 'opacity-70' : ''}`}
                             >
                                 <div
-                                    className={`w-full p-[0.35vw] rounded-[0.8vw] transition-all duration-300 border-2 ${isActive
+                                    className={`w-full p-[0.35vw] rounded-[0.8vw] transition-all duration-300 border-2 relative ${isActive
                                         ? 'border-[#E05638] bg-white shadow-[0_4px_12px_rgba(224,86,56,0.12)] scale-[1.02]'
                                         : 'border-transparent hover:bg-gray-50'
                                         } ${isSpotlighted ? 'relative z-[310] !bg-white' : ''}`}
                                 >
+                                    {isLocked && (
+                                        <Icon
+                                            icon="solar:crown-bold"
+                                            className="absolute top-[0.6vw] right-[0.6vw] z-20 w-[0.95vw] h-[0.95vw] min-w-[14px] min-h-[14px] text-[#F59E0B] drop-shadow-sm pointer-events-none"
+                                        />
+                                    )}
                                     <div className="relative rounded-[0.6vw] overflow-hidden transition-all bg-[#F8F9FA] aspect-[1.4/1]">
                                         <img src={img} alt={layoutName} className="w-full h-full object-cover" />
                                     </div>
@@ -650,9 +678,30 @@ const Layout = ({ onBack, activeLayout, onUpdateLayout, layoutColors, onUpdateLa
 
                 return (
                     <div
-                        className="flex flex-col px-[1vw] pb-[1.5vw] gap-[1.2vw] overflow-y-auto"
+                        className={`flex flex-col px-[1vw] pb-[1.5vw] gap-[1.2vw] overflow-y-auto ${isThemeColorsLocked ? 'opacity-65 cursor-pointer' : ''}`}
                         style={{ scrollbarWidth: 'none' }}
+                        onClickCapture={(e) => {
+                            if (isThemeColorsLocked) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                window.dispatchEvent(
+                                    new CustomEvent('entitlement-upgrade-prompt', {
+                                        detail: {
+                                            featureLabel: 'Theme colors and background animation',
+                                            requiredPlan: 'Silver',
+                                            message: `Custom Theme Colors are included on the Silver plan and above (current plan: ${entitlements?.planName || 'Free'}).`,
+                                        },
+                                    })
+                                );
+                            }
+                        }}
                     >
+                        {isThemeColorsLocked && (
+                            <div className="flex items-center justify-between px-[0.7vw] py-[0.45vw] rounded-[0.45vw] bg-amber-50 border border-amber-200 text-amber-800 text-[0.7vw] font-medium">
+                                <span>Custom Theme Colors require Silver+</span>
+                                <Icon icon="solar:crown-bold" className="w-[0.9vw] h-[0.9vw] text-[#F59E0B] shrink-0" />
+                            </div>
+                        )}
                         {renderColorSection('Toolbar Color', toolbarPrimary, toolbarSecondary, 'tp', 'ts')}
                         {renderColorSection('Popups Color', popupPrimary, popupSecondary, 'pp', 'ps')}
                     </div>

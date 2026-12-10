@@ -4,6 +4,8 @@ import { ChevronsLeft } from 'lucide-react';
 import PremiumDropdown from '../../components/PremiumDropdown';
 import { TransparentSheetSection } from '../../components/TransparentSheetUI';
 import Switch from '../../components/Switch';
+import { useEntitlements } from '../../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 
 const BookAppearanceSection = ({
   onBack,
@@ -14,6 +16,8 @@ const BookAppearanceSection = ({
   flipbookName,
   v_id
 }) => {
+  const entitlements = useEntitlements();
+  const { canUsePageFlipEffects } = getFeaturePlanAccess(entitlements);
 
   return (
     <div className="flex flex-col h-full bg-transparent font-sans relative">
@@ -39,7 +43,25 @@ const BookAppearanceSection = ({
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto bg-transparent pb-[2.5vw] hide-scrollbar" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+      <div
+        className={`flex-1 overflow-y-auto bg-transparent pb-[2.5vw] hide-scrollbar ${!canUsePageFlipEffects ? 'opacity-65 cursor-pointer' : ''}`}
+        style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+        onClickCapture={(e) => {
+          if (!canUsePageFlipEffects) {
+            e.preventDefault();
+            e.stopPropagation();
+            window.dispatchEvent(
+              new CustomEvent('entitlement-upgrade-prompt', {
+                detail: {
+                  featureLabel: 'Page Flip Effects (Hard Cover, Soft Cover)',
+                  requiredPlan: 'Silver',
+                  message: `Page Flip Effects are currently disabled for your ${entitlements?.planName || 'Free'} plan.`,
+                },
+              })
+            );
+          }
+        }}
+      >
         <div className="p-[1vw] ">
 
       {/* Hard Cover Settings - Designed From Image */}

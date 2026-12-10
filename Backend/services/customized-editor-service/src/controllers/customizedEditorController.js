@@ -11,6 +11,8 @@ const UserGallery = require('../../../../shared/models/UserGallery');
 const EditorPreset = require('../models/editorPreset');
 const Flipbook = require('../../../../shared/models/Flipbook');
 const User = require('../../../../shared/models/User');
+const UserSubscription = require('../../../../shared/models/UserSubscription');
+const Plan = require('../../../../shared/models/Plan');
 const backupService = require('../../../../shared/backupService');
 const bookInfoController = require('./bookInfoController');
 
@@ -23,6 +25,40 @@ const {
   deleteAssetFile
 } = require('../utils/storageHelper');
 const { getDefaultSettings } = require('../utils/defaultSettings');
+
+const canOwnerRemoveLayoutWatermark = async ({ userObjectID, userID, emailId }) => {
+  try {
+    const conds = [];
+    if (userObjectID && mongoose.Types.ObjectId.isValid(userObjectID)) conds.push({ userObjectID });
+    if (userID) conds.push({ userID: String(userID).trim() });
+    if (emailId) conds.push({ emailId: String(emailId).trim().toLowerCase() });
+    if (conds.length === 0) return false;
+
+    const sub = await UserSubscription.findOne(conds.length === 1 ? conds[0] : { $or: conds })
+      .sort({ updatedAt: -1, createdAt: -1 })
+      .lean();
+    if (!sub) return false;
+
+    const isPaid = sub.billingCycle !== 'free' && sub.billingCycle !== 'lifetime' && Number(sub.tier || 1) > 1;
+    const isExpired =
+      sub.status === 'expired' ||
+      ['canceled', 'past_due'].includes(sub.status) ||
+      (isPaid && sub.endDate && new Date(sub.endDate).getTime() <= Date.now());
+    if (isExpired) return false;
+
+    const plan = await Plan.findOne({ planId: sub.planId }).lean();
+    if (!plan) return false;
+    const cvVal = plan.comparisonValues?.removeLayoutWatermark;
+    if (cvVal !== undefined && cvVal !== null) {
+      if (typeof cvVal === 'object') return cvVal.type === 'check';
+      const s = String(cvVal).trim().toLowerCase();
+      return Boolean(s && s !== 'none' && s !== '-' && s !== 'false' && s !== '0');
+    }
+    return Boolean(plan.features?.removeWatermark);
+  } catch (_) {
+    return true;
+  }
+};
 
 const VIRTUAL_FOLDERS = new Set([
   'recent book',
@@ -467,6 +503,16 @@ const updateSettings = async (req, res) => {
     };
     if (cleanSettings.Branding) {
       delete cleanSettings.Branding.profileSettings;
+    }
+    if (cleanSettings.otherSetup?.hideProductWatermark === true) {
+      const allowedRm = await canOwnerRemoveLayoutWatermark({
+        userObjectID: req.user?.id || req.user?._id || req.user?.userId,
+        userID: req.user?.userID || req.body?.userID,
+        emailId: req.user?.email || req.user?.emailId || req.body?.emailId
+      });
+      if (!allowedRm) {
+        cleanSettings.otherSetup.hideProductWatermark = false;
+      }
     }
     const existingShareId =
       existing?.Visibility?.shareId ||
@@ -2858,6 +2904,15 @@ const getPublicBook = async (req, res) => {
       createdAt: book.createdAt,
       publishedAt: docFlipbookInfo.publishedAt || book.updatedAt || book.createdAt
     };
+
+    const ownerCanRemoveWm = await canOwnerRemoveLayoutWatermark({
+      userObjectID: book.userId,
+      userID: book.userID,
+      emailId: book.userEmail
+    });
+    if (!ownerCanRemoveWm && docSettings?.otherSetup?.hideProductWatermark === true) {
+      docSettings.otherSetup = { ...docSettings.otherSetup, hideProductWatermark: false };
+    }
 
     res.status(200).json({
       success: true,

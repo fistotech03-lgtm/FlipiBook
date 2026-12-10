@@ -971,6 +971,7 @@ const CustomizedEditor = () => {
             isLoading={isLoading && pages.length === 0}
             preloaderSettings={{ isCustom: false }}
             loadingProgress={loadingProgress}
+            contained
           />
           <PreviewArea
             bookName={bookName}

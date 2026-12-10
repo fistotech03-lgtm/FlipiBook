@@ -1,4 +1,6 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { cleanStaticHtml } from '../editor/components/CustomizedEditor/FlipBookEngine/utils/flipBookHelpers';
+import { rewriteHtmlUploads } from '../editor/utils/assets/assetUtils';
 
 /**
  * TurnBook — soft page-curl flipbook powered by turn.js (loaded from /public/lib, no CDN).
@@ -143,6 +145,18 @@ const TurnBook = forwardRef(function TurnBook(
   }));
 
   // Build / rebuild the book whenever the page list changes
+  const pagesKey = useMemo(
+    () =>
+      pages
+        .map((p, idx) =>
+          typeof p === 'string'
+            ? p
+            : `${p?.id || p?.v_id || idx}:${(p?.html || '').length}`
+        )
+        .join('|'),
+    [pages]
+  );
+
   useEffect(() => {
     let cancelled = false;
     const bookEl = bookRef.current;
@@ -157,14 +171,28 @@ const TurnBook = forwardRef(function TurnBook(
         pages.forEach((src, i) => {
           const page = document.createElement('div');
           page.className = `turnbook-page ${pageClassName}`.trim();
-          const img = document.createElement('img');
-          img.src = src;
-          img.alt = `Page ${i + 1}`;
-          img.draggable = false;
-          img.loading = 'lazy';
-          img.decoding = 'async';
-          img.className = 'turnbook-img';
-          page.appendChild(img);
+          if (typeof src === 'string') {
+            const img = document.createElement('img');
+            img.src = src;
+            img.alt = `Page ${i + 1}`;
+            img.draggable = false;
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.className = 'turnbook-img';
+            page.appendChild(img);
+          } else {
+            const htmlWrap = document.createElement('div');
+            htmlWrap.className = 'turnbook-html';
+            const rawHtml = src?.html || '';
+            if (rawHtml) {
+              try {
+                htmlWrap.innerHTML = rewriteHtmlUploads(cleanStaticHtml(rawHtml));
+              } catch {
+                htmlWrap.innerHTML = rawHtml;
+              }
+            }
+            page.appendChild(htmlWrap);
+          }
           // Spine (gutter) shadow on the inner edge of each page in an open spread.
           // Page n (1-based): even = left page (shadow on its right edge), odd = right page (shadow on its left edge).
           const n = i + 1;
@@ -214,12 +242,16 @@ const TurnBook = forwardRef(function TurnBook(
                     : curPage - 1;
                   const backImgSrc = pages[Math.max(0, Math.min(pages.length - 1, backIdx))];
                   tempPage.empty();
-                  if (backImgSrc) {
+                  if (typeof backImgSrc === 'string' && backImgSrc) {
                     tempPage.html(
                       `<div style="position:relative;width:100%;height:100%;overflow:hidden;background:#ffffff;">` +
                         `<img src="${backImgSrc}" style="width:100%;height:100%;object-fit:cover;display:block;transform:scaleX(-1);opacity:0.25;filter:blur(0.5px);pointer-events:none;" alt="" />` +
                         `<div style="position:absolute;inset:0;background:linear-gradient(to right, rgba(255,255,255,0.7), rgba(255,255,255,0.45));pointer-events:none;"></div>` +
                       `</div>`
+                    );
+                  } else if (backImgSrc) {
+                    tempPage.html(
+                      `<div style="position:relative;width:100%;height:100%;overflow:hidden;background:linear-gradient(to right, rgba(255,255,255,0.92), rgba(248,250,252,0.88));"></div>`
                     );
                   }
                 }
@@ -256,7 +288,7 @@ const TurnBook = forwardRef(function TurnBook(
       if (bookEl) bookEl.innerHTML = '';
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pages.join('|'), width, height]);
+  }, [pagesKey, width, height]);
 
   // While a page is pulled by hand, slide the book toward its next centred position in step with the
   // drag (like the preview engine). On release the `turning` centring (850ms) continues from here;
@@ -347,6 +379,9 @@ const TurnBook = forwardRef(function TurnBook(
       <style>{`
         .turnbook-page { background: #fff; overflow: hidden; }
         .turnbook-img { width: 100%; height: 100%; display: block; object-fit: cover; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+        .turnbook-html { width: 100%; height: 100%; background: #fff; overflow: hidden; pointer-events: none; user-select: none; position: relative; }
+        .turnbook-html svg { width: 100% !important; height: 100% !important; display: block !important; }
+        .turnbook-html [data-name="Free Frame"] { stroke: transparent !important; }
         .turnbook-page { position: relative; }
         .turnbook-gutter { position: absolute; top: 0; bottom: 0; width: 14%; pointer-events: none; z-index: 2; }
         .turnbook-gutter-left-page {

@@ -7,6 +7,8 @@ import OtherSetup from '../../components/OtherSetup';
 import BookmarkStylesPopup from '../../components/BookmarkStylesPopup';
 import Switch from '../../components/Switch';
 import { fontFamilies } from '../../utils/fontConstants';
+import { useEntitlements } from '../../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 
 // Reusable Section Header
 const SectionHeader = ({ title }) => (
@@ -327,6 +329,8 @@ const TocItem = ({ item, index, isEditing, onUpdate, onDelete, activeTOCItem, se
 
 
 const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, bookAppearanceSettings, pages = [], folderName, bookName, onTocSettingsClick }) => {
+  const entitlements = useEntitlements();
+  const { canCustomizeEditorControls } = getFeaturePlanAccess(entitlements);
   const [expandedSection, setExpandedSection] = useState(null);
   const [activeTOCItem, setActiveTOCItem] = useState(null); // { type: 'head'|'sub', index, sIdx }
 
@@ -435,7 +439,25 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-[1vw] pb-[1vw] hide-scrollbar" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+      <div
+        className={`flex-1 overflow-y-auto px-[1vw] pb-[1vw] hide-scrollbar ${!canCustomizeEditorControls ? 'opacity-65 cursor-pointer' : ''}`}
+        style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+        onClickCapture={(e) => {
+          if (!canCustomizeEditorControls) {
+            e.preventDefault();
+            e.stopPropagation();
+            window.dispatchEvent(
+              new CustomEvent('entitlement-upgrade-prompt', {
+                detail: {
+                  featureLabel: 'Customizable Auto-Turn, Thumbnail, Navigation, and Zoom Settings',
+                  requiredPlan: 'Silver',
+                  message: `Layout & Editor controls are currently disabled for your ${entitlements?.planName || 'Free'} plan.`,
+                },
+              })
+            );
+          }
+        }}
+      >
 
 
         {/* Navigation Controls Section */}

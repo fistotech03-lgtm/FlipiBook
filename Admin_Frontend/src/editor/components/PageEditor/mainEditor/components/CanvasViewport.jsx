@@ -20,7 +20,11 @@ import { applyTrimViewToSvg } from '../utils/trimViewUtils';
 import { DEFAULT_FRAME_IMAGE } from '../../LeftActionMenu/Elements/utils/imageFramingUtils';
 
 import { insertPixabayImage } from '../../LeftActionMenu/Images';
+import { DesignerCorrectionCanvasOverlay } from './DesignerCorrectionOverlay';
 export const CanvasViewport = ({
+  isDesignerEditor = false,
+  designerCorrections = [],
+  showCorrectionsOverlay = false,
   zoomContainerRef,
   pan = { x: 0, y: 0 },
   zoom = 90,
@@ -749,6 +753,15 @@ export const CanvasViewport = ({
                                   strokeLinejoin="miter"
                                 />
                               </svg>
+                            )}
+
+                            {/* Designer Correction Markers & Hover Message Box */}
+                            {isDesignerEditor && (
+                              <DesignerCorrectionCanvasOverlay
+                                corrections={designerCorrections}
+                                activePageIndex={displayIndex}
+                                visible={showCorrectionsOverlay}
+                              />
                             )}
                           </div>
                         );

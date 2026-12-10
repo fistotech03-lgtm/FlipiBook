@@ -2,8 +2,25 @@ import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '@iconify/react';
 import QRCode from 'react-qr-code';
+import { useEntitlements } from '../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../utils/featureEntitlements';
 
 const FlipbookSharePopup = ({ onClose, bookName = "Flipbook Name", url = "https://flipbook/page", popupSettings, isMobile = false, isLandscape = false, isPublished: propIsPublished, currentBook, activeLayout = '1' }) => {
+    const entitlements = useEntitlements();
+    const featureAccess = getFeaturePlanAccess(entitlements);
+    const canShareDirectLink = featureAccess.sharingMode !== 'none';
+    const canShareQrCode = featureAccess.sharingMode === 'full';
+    const promptShareUpgrade = (featureLabel, requiredPlan) => {
+        window.dispatchEvent(
+            new CustomEvent('entitlement-upgrade-prompt', {
+                detail: {
+                    featureLabel,
+                    requiredPlan,
+                    message: `${featureLabel} is included on the ${requiredPlan} plan and above (current plan: ${entitlements?.planName || 'Free'}).`,
+                },
+            })
+        );
+    };
     const isPublished = propIsPublished !== undefined
         ? propIsPublished
         : Boolean(
@@ -224,6 +241,10 @@ const FlipbookSharePopup = ({ onClose, bookName = "Flipbook Name", url = "https:
                                         : 'bg-[#4A3AFF] text-white hover:bg-blue-700 cursor-pointer active:scale-95'
                                 }`}
                             onClick={() => {
+                                if (!canShareDirectLink) {
+                                    promptShareUpgrade('Direct Link Sharing', 'Silver');
+                                    return;
+                                }
                                 if (!isPublished) {
                                     alert("Please publish your flipbook first to copy or share the link.");
                                     return;
@@ -248,10 +269,24 @@ const FlipbookSharePopup = ({ onClose, bookName = "Flipbook Name", url = "https:
                 {/* QR Code Section */}
                 <div className="flex flex-col gap-1.5 w-full">
                     <div className="flex items-center gap-2">
-                        <h3 className={`${isMobile ? (isLandscape ? 'text-[11px]' : 'text-[12px]') : 'text-[1vw]'} font-semibold text-gray-700 whitespace-nowrap`}>Share QR</h3>
+                        <h3 className={`${isMobile ? (isLandscape ? 'text-[11px]' : 'text-[12px]') : 'text-[1vw]'} font-semibold text-gray-700 whitespace-nowrap flex items-center gap-1`}>
+                            Share QR
+                            {!canShareQrCode && (
+                                <Icon icon="solar:crown-bold" className="w-3.5 h-3.5 text-[#F59E0B]" title="Diamond plan required" />
+                            )}
+                        </h3>
                         <div className="flex-1 h-[1px] bg-gray-100" />
                     </div>
-                    <div className={`flex items-center ${isLandscape ? 'gap-2.5' : 'gap-4'}`}>
+                    <div
+                        className={`flex items-center ${isLandscape ? 'gap-2.5' : 'gap-4'} ${!canShareQrCode ? 'opacity-60 cursor-pointer' : ''}`}
+                        onClickCapture={(e) => {
+                            if (!canShareQrCode) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                promptShareUpgrade('QR Code Sharing', 'Diamond');
+                            }
+                        }}
+                    >
                         <div className={`${isMobile ? (isLandscape ? 'p-0.5 w-[50px]' : 'p-1.5 w-[72px]') : 'p-[0.6vw] w-[8vw]'} flex flex-col items-center gap-0.5 border border-gray-100 rounded-lg shadow-sm bg-white shrink-0`}>
                             <div ref={qrRef} className={`${isMobile ? (isLandscape ? 'w-8 h-8' : 'w-14 h-14') : 'w-[6.5vw] h-[6.5vw]'} flex items-center justify-center`}>
                                 <QRCode

@@ -14,6 +14,7 @@ import LegacyFormatModal from '../components/LegacyFormatModal';
 import { validateStorageBeforeUpload } from '../utils/storage/storageValidation';
 import { saveCustomizedEditorState, savePageEditorState, deleteBookEditorState } from '../utils/storage/dbUtils';
 import { useEntitlements } from '../store/hooks';
+import { getFeaturePlanAccess, canAutoDetectPdfLinks } from '../utils/featureEntitlements';
 import { useDocumentUpload } from '../context/DocumentUploadContext';
 import { saveAllPagesToIDB } from '../utils/customizedEditor/pageWindowStore';
 import { backgroundSyncManager } from '../utils/customizedEditor/backgroundSyncManager';
@@ -463,6 +464,7 @@ export default function MyFlipbooks() {
     });
 
     const entitlements = useEntitlements();
+    const allowAutoLinkDetection = canAutoDetectPdfLinks(entitlements);
     const maxFlipbooksLimit = Number(entitlements?.usage?.maxFlipbooks ?? entitlements?.limits?.maxFlipbooks ?? -1);
     const maxPagesLimit = React.useMemo(() => {
         const raw = entitlements?.limits?.maxPagesPerBook;
@@ -480,6 +482,25 @@ export default function MyFlipbooks() {
         Boolean(entitlements?.isLoaded) &&
         maxFlipbooksLimit !== -1 &&
         effectiveBooksCount >= maxFlipbooksLimit;
+
+    const excessBookIdSet = React.useMemo(() => {
+        const set = new Set();
+        if (!entitlements?.isLoaded || maxFlipbooksLimit <= 0) return set;
+        const activeList = books.filter((b) => !b.isDeleted);
+        if (activeList.length <= maxFlipbooksLimit) return set;
+        const sorted = [...activeList].sort((a, b) => {
+            const ta = new Date(a.updatedAt || a.createdAt || 0).getTime();
+            const tb = new Date(b.updatedAt || b.createdAt || 0).getTime();
+            return tb - ta;
+        });
+        sorted.slice(maxFlipbooksLimit).forEach((b) => {
+            if (b.id) set.add(b.id);
+            if (b.v_id) set.add(b.v_id);
+        });
+        return set;
+    }, [books, entitlements?.isLoaded, maxFlipbooksLimit]);
+
+    const isOverStorageQuota = Boolean(entitlements?.isLoaded) && storage.total > 0 && storage.used > storage.total;
 
     const handleFlipbookLimitReached = useCallback(() => {
         setUpgradeModalState({
@@ -501,6 +522,33 @@ export default function MyFlipbooks() {
     const [selectedFlipbook, setSelectedFlipbook] = useState(null);
 
     const handleShareClick = (book) => {
+        const isBookOverLimit =
+            excessBookIdSet.has(book?.id) ||
+            Boolean(book?.v_id && excessBookIdSet.has(book.v_id));
+        if (isBookOverLimit) {
+            window.dispatchEvent(
+                new CustomEvent('entitlement-upgrade-prompt', {
+                    detail: {
+                        featureLabel: 'Flipbook Limit Exceeded',
+                        requiredPlan: 'Silver',
+                        message: `Your ${entitlements?.planName || 'Free'} plan allows ${maxFlipbooksLimit} active flipbook(s). Upgrade your plan or delete excess flipbooks to share.`,
+                    },
+                })
+            );
+            return;
+        }
+        if (getFeaturePlanAccess(entitlements).sharingMode === 'none') {
+            window.dispatchEvent(
+                new CustomEvent('entitlement-upgrade-prompt', {
+                    detail: {
+                        featureLabel: 'Sharing with QR Code and Direct Link',
+                        requiredPlan: 'Silver',
+                        message: `Sharing flipbooks is included on the Silver plan and above (current plan: ${entitlements?.planName || 'Free'}).`,
+                    },
+                })
+            );
+            return;
+        }
         let resolvedBook = { ...book };
         if (resolvedBook.folder === 'Recent Book' || resolvedBook.folder === 'Recent book') {
             const physicalBook = books.find(b => b.realName === book.realName && b.folder !== 'Recent Book' && b.folder !== 'Recent book');
@@ -511,6 +559,21 @@ export default function MyFlipbooks() {
     };
 
     const handleDownloadClick = (book) => {
+        const isBookOverLimit =
+            excessBookIdSet.has(book?.id) ||
+            Boolean(book?.v_id && excessBookIdSet.has(book.v_id));
+        if (isBookOverLimit) {
+            window.dispatchEvent(
+                new CustomEvent('entitlement-upgrade-prompt', {
+                    detail: {
+                        featureLabel: 'Flipbook Limit Exceeded',
+                        requiredPlan: 'Silver',
+                        message: `Your ${entitlements?.planName || 'Free'} plan allows ${maxFlipbooksLimit} active flipbook(s). Upgrade your plan or delete excess flipbooks to download.`,
+                    },
+                })
+            );
+            return;
+        }
         let resolvedBook = { ...book };
         if (resolvedBook.folder === 'Recent Book' || resolvedBook.folder === 'Recent book') {
             const physicalBook = books.find(b => b.realName === book.realName && b.folder !== 'Recent Book' && b.folder !== 'Recent book');
@@ -807,7 +870,7 @@ export default function MyFlipbooks() {
                 }
 
                 let html = persistentSource
-                    ? generatePdfPageSvg(persistentSource, `Page ${pageIndex}`, maxWidth, maxHeight, true, img.links || [])
+                    ? generatePdfPageSvg(persistentSource, `Page ${pageIndex}`, maxWidth, maxHeight, true, allowAutoLinkDetection ? (img.links || []) : [])
                     : (img.content || '');
 
                 if (html && html.includes('<svg')) {
@@ -918,7 +981,7 @@ export default function MyFlipbooks() {
                     if (p.getBase64) {
                         const b64 = await p.getBase64();
                         if (b64) {
-                            const serverSvg = generatePdfPageSvg(b64, p.pageName, p.width, p.height, true, p.links || []);
+                            const serverSvg = generatePdfPageSvg(b64, p.pageName, p.width, p.height, true, allowAutoLinkDetection ? (p.links || []) : []);
                             return { ...p, content: serverSvg, html: serverSvg };
                         }
                     }
@@ -992,7 +1055,7 @@ export default function MyFlipbooks() {
                     if (p.getBase64) {
                         const b64 = await p.getBase64();
                         if (b64) {
-                            const serverSvg = generatePdfPageSvg(b64, p.pageName, p.width, p.height, true, p.links || []);
+                            const serverSvg = generatePdfPageSvg(b64, p.pageName, p.width, p.height, true, allowAutoLinkDetection ? (p.links || []) : []);
                             return { ...p, content: serverSvg, html: serverSvg };
                         }
                     }
@@ -2349,6 +2412,26 @@ export default function MyFlipbooks() {
                     handleSelectAll={handleSelectAll}
                 />
 
+                {(excessBookIdSet.size > 0 || isOverStorageQuota) && (
+                    <div className="mb-[0.8vw] px-[1vw] py-[0.65vw] rounded-[0.6vw] bg-amber-50 border border-amber-200 flex items-center justify-between gap-[1vw]">
+                        <div className="flex items-center gap-[0.6vw] min-w-0">
+                            <Icon icon="solar:crown-bold" className="w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px] text-[#F59E0B] shrink-0" />
+                            <p className="text-[0.78vw] text-amber-900 font-medium truncate">
+                                {excessBookIdSet.size > 0
+                                    ? `Plan Limit Exceeded (${activeBooksCount}/${maxFlipbooksLimit} flipbooks): Excess books are read-only until you delete unused books or upgrade.`
+                                    : `Storage Quota Exceeded: Existing files are safe, but new uploads are paused until you free space or upgrade.`}
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => navigate('/pricing')}
+                            className="px-[0.8vw] py-[0.35vw] rounded-[0.4vw] bg-[#F59E0B] hover:bg-amber-600 text-white text-[0.75vw] font-semibold shrink-0 cursor-pointer transition-colors"
+                        >
+                            Upgrade Plan
+                        </button>
+                    </div>
+                )}
+
                 {/* Content Area with Skeleton Loader */}
                 {isInitialDataLoading || (isLoading && books.length === 0) ? (
                     <FlipbookSkeletonList count={5} />
@@ -2428,6 +2511,10 @@ export default function MyFlipbooks() {
                                 activeBookMenu={activeBookMenu}
                                 setActiveBookMenu={setActiveBookMenu}
                                 setMenuPosition={setMenuPosition}
+                                isOverPlanLimit={
+                                    excessBookIdSet.has(book.id) ||
+                                    Boolean(book.v_id && excessBookIdSet.has(book.v_id))
+                                }
                             />
                         );
                     };

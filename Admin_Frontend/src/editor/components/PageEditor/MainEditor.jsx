@@ -39,6 +39,7 @@ import { useCanvasDOMOverlays } from './mainEditor/hooks/useCanvasDOMOverlays';
 import { useCanvasContextMenuAndBadges } from './mainEditor/hooks/useCanvasContextMenuAndBadges';
 import { useCanvasPointerEvents } from './mainEditor/hooks/useCanvasPointerEvents';
 import { CanvasViewport } from './mainEditor/components/CanvasViewport';
+import { ViewCorrectionToggle } from './mainEditor/components/DesignerCorrectionOverlay';
 import { FloatingToolbars } from './mainEditor/components/FloatingToolbars';
 import {
   LeftActionMenu,
@@ -88,6 +89,10 @@ const MainEditor = ({
   updateElementAttribute,
   flipbookDimensions = null,
   isPopupEditor = false,
+  isDesignerEditor = false,
+  designerCorrections = [],
+  showCorrectionsOverlay = false,
+  setShowCorrectionsOverlay,
   v_id,
   flipbookVId,
   folderName,
@@ -2080,8 +2085,25 @@ const getDraggableElement = (target, canvasRoot) => {
             />
           )}
 
+          {/* Designer View Correction Toggle */}
+          {isDesignerEditor && designerCorrections.length > 0 && (
+            <div className="absolute top-[6vh] right-[4.5vw] z-40">
+              <ViewCorrectionToggle
+                enabled={showCorrectionsOverlay}
+                totalCount={designerCorrections.length}
+                onToggle={() =>
+                  typeof setShowCorrectionsOverlay === 'function' &&
+                  setShowCorrectionsOverlay((prev) => !prev)
+                }
+              />
+            </div>
+          )}
+
           {/* Modular Canvas Viewport */}
           <CanvasViewport
+            isDesignerEditor={isDesignerEditor}
+            designerCorrections={designerCorrections}
+            showCorrectionsOverlay={showCorrectionsOverlay}
             zoomContainerRef={zoomContainerRef}
             pan={pan}
             zoom={zoom}

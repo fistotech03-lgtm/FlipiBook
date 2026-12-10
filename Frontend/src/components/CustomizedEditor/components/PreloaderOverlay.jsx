@@ -20,7 +20,7 @@ const DEFAULT_BG = '#22252A';
 const DEFAULT_TEXT = '#ffffff';
 const DEFAULT_SPINNER = '#E04752';
 
-const PreloaderOverlay = ({ isLoading, preloaderSettings, loadingProgress = 0 }) => {
+const PreloaderOverlay = ({ isLoading, preloaderSettings, loadingProgress = 0, contained = false }) => {
   if (!isLoading || preloaderSettings?.enabled === false) return null;
 
   // Determine if user has set a custom preloader
@@ -95,7 +95,7 @@ const PreloaderOverlay = ({ isLoading, preloaderSettings, loadingProgress = 0 })
 
   return (
     <div 
-      className={`fixed inset-0 z-[999999] flex flex-col items-center justify-center transition-opacity duration-300 ${
+      className={`${contained ? 'absolute inset-0 z-[50]' : 'fixed inset-0 z-[999999]'} flex flex-col items-center justify-center transition-opacity duration-300 ${
         isComplete ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
       style={{

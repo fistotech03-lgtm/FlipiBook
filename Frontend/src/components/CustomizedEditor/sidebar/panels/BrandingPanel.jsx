@@ -12,6 +12,8 @@ import {
 } from "../../AppearanceShared";
 import ReplaceMediaModal from "../../../PageEditor/modals/ReplaceMediaModal";
 import { useAuth } from "../../../../context/AuthContext";
+import { useEntitlements } from "../../../../store/hooks";
+import { getFeaturePlanAccess } from "../../../../utils/featureEntitlements";
 import { fontFamilies } from "../../utils/fontConstants";
 import { getLogoAnimationStyle } from "../../components/PreloaderOverlay";
 import HexColorInput from '../../../Color/HexColorInput';
@@ -32,6 +34,21 @@ const Branding = ({
   v_id,
 }) => {
   const { user } = useAuth();
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
+  const canCustomizeLogo = featureAccess.canCustomizeLogo;
+  const canUseCustomWatermarkPages = featureAccess.canUseCustomWatermarkPages;
+  const promptUpgrade = (featureLabel, requiredPlan) => {
+    window.dispatchEvent(
+      new CustomEvent("entitlement-upgrade-prompt", {
+        detail: {
+          featureLabel,
+          requiredPlan,
+          message: `${featureLabel} is included on the ${requiredPlan} plan and above (current plan: ${entitlements?.planName || "Free"}).`,
+        },
+      })
+    );
+  };
   const fileInputRef = useRef(null);
   const watermarkFileInputRef = useRef(null);
   const platformWatermarkFileInputRef = useRef(null);
@@ -714,11 +731,14 @@ const Branding = ({
         {/* Upload your Logo Header */}
         <div className="mb-[0.5vw]">
           <div className="flex items-center gap-[0.5vw]">
-            <span className="text-[0.85vw] font-semibold text-gray-900 whitespace-nowrap mb-[0.75vw]">
+            <span className="text-[0.85vw] font-semibold text-gray-900 whitespace-nowrap mb-[0.75vw] flex items-center gap-[0.35vw]">
               Upload your Logo
+              {!canCustomizeLogo && (
+                <Icon icon="solar:crown-bold" className="w-[0.85vw] h-[0.85vw] text-[#F59E0B]" title="Upgrade required" />
+              )}
             </span>
             <div className="h-[0.0925vw] bg-gray-200 flex-1"> </div>
-            {logoSettings?.src && (
+            {logoSettings?.src && canCustomizeLogo && (
               <button
                 onClick={() => setShowCropOverlay(true)}
                 className="flex items-center justify-center h-[1.8vw] px-[0.8vw] bg-white hover:bg-gray-50 text-gray-700 text-[0.75vw] font-medium rounded-[0.4vw] border border-gray-200 transition-colors shadow-sm"
@@ -727,6 +747,16 @@ const Branding = ({
               </button>
             )}
           </div>
+          <div
+            className={!canCustomizeLogo ? "opacity-60 cursor-pointer" : ""}
+            onClickCapture={(e) => {
+              if (!canCustomizeLogo) {
+                e.preventDefault();
+                e.stopPropagation();
+                promptUpgrade("Logo Customization", "Silver");
+              }
+            }}
+          >
           {/* Split Upload / Drop Zone */}
           {logoSettings?.src ? (
             <div className="flex flex-col gap-[0.75vw]">
@@ -938,6 +968,7 @@ const Branding = ({
             className="hidden"
             accept="image/*"
           />
+          </div>
 
           {/* Platform Watermark Section */}
           <div className="mb-[0.5vw]">
@@ -1069,11 +1100,14 @@ const Branding = ({
           {/* Page Watermark Section */}
           <div className="mb-[0.5vw]">
             <div className="flex items-center gap-[0.5vw] mt-[1.5vw]">
-              <span className="text-[0.85vw] font-semibold text-gray-900 whitespace-nowrap pb-[0.5vw]">
+              <span className="text-[0.85vw] font-semibold text-gray-900 whitespace-nowrap pb-[0.5vw] flex items-center gap-[0.35vw]">
                 Page Watermark
+                {!canUseCustomWatermarkPages && (
+                  <Icon icon="solar:crown-bold" className="w-[0.85vw] h-[0.85vw] text-[#F59E0B]" title="Gold plan required" />
+                )}
               </span>
               <div className="h-[0.0925vw] bg-gray-200 flex-1"> </div>
-              {watermarkSettings?.src && (
+              {watermarkSettings?.src && canUseCustomWatermarkPages && (
                 <button
                   onClick={() => setShowWatermarkCropOverlay(true)}
                   className="flex items-center justify-center h-[1.8vw] px-[0.8vw] bg-white hover:bg-gray-50 text-gray-700 text-[0.75vw] font-medium rounded-[0.4vw] border border-gray-200 transition-colors shadow-sm"
@@ -1083,6 +1117,16 @@ const Branding = ({
               )}
             </div>
           </div>
+          <div
+            className={!canUseCustomWatermarkPages ? "opacity-60 cursor-pointer" : ""}
+            onClickCapture={(e) => {
+              if (!canUseCustomWatermarkPages) {
+                e.preventDefault();
+                e.stopPropagation();
+                promptUpgrade("Custom Branding Watermark Inside Pages", "Gold");
+              }
+            }}
+          >
           {/* Select Image Type Dropdown */}
           <div className="flex items-center justify-between mb-[0.8vw] px-[0.2vw]">
             <span className="text-[0.8vw] font-medium text-gray-700">
@@ -1352,6 +1396,7 @@ const Branding = ({
               </div>
             </div>
           )}
+          </div>
           {/* Preloader Customization Section */}
           <div className="flex items-center gap-[1vw] mb-[0.5vw] mt-[1.5vw]">
             <span className="text-[0.85vw] font-semibold text-gray-900 whitespace-nowrap pb-[0.5vw]">

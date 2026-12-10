@@ -202,7 +202,7 @@ export const useSaveEngine = ({
       setIsSaving(true);
 
       const userEmail = user?.emailId || user?.email;
-      const sanitizedEmail = userEmail?.replace(/[@.]/g, "_");
+      const sanitizedEmail = user?.userID || user?.userId || userEmail?.replace(/[@.]/g, "_");
       const backendUrl = import.meta.env.VITE_BACKEND_URL || "";
       let currentVId = v_id || currentBook?.v_id || location.state?.v_id;
 

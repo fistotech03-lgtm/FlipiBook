@@ -5,8 +5,8 @@ const User = require('../models/User');
 const Flipbook = require('../models/Flipbook');
 const { syncSubscriptionExpiry, computeSubscriptionFlags } = require('../utils/subscriptionState');
 
-// Temporary hold on plan feature & flipbook-count restrictions (set to false to re-enable enforcement)
-const HOLD_PLAN_RESTRICTIONS = true;
+// Plan feature & flipbook-count restrictions enabled
+const HOLD_PLAN_RESTRICTIONS = false;
 
 const FEATURE_REQUIRED_PLAN_MAP = {
   publishingSupport: 'Silver',

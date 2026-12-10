@@ -491,7 +491,14 @@ const Sidebar = ({
               icon="si:lock-line"
               label="Visibility & Privacy"
               isActive={activeSubView === "visibility"}
-              onClick={() => setActiveSubView("visibility")}
+              isLocked={entitlementsLoaded && featureAccess.visibilityMode === 'none'}
+              onClick={() => {
+                if (featureAccess.visibilityMode === 'none') {
+                  promptFeatureUpgrade('Visibility Controls (Public, Private, Protected)', 'Silver');
+                  return;
+                }
+                setActiveSubView("visibility");
+              }}
               hasDropdown={false}
             />
 

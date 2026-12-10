@@ -237,6 +237,11 @@ const isPublicApiRequest = (req) => {
     return true;
   }
 
+  // Public 3D AR View model metadata lookup
+  if (method === 'GET' && /^\/api\/3d-models\/get-model(\/|$)/i.test(rawPath)) {
+    return true;
+  }
+
   // Public viewer analytics tracking beacons (book/user GET reports remain authenticated)
   if (
     method === 'POST' &&

@@ -27,23 +27,42 @@ const ControlsTab = ({
   setAutoRotate,
   autoRotateSpeed,
   setAutoRotateSpeed,
+  canCustomizeArRotationZoom = true,
+  planName = 'Free',
 }) => {
+  const promptRotationZoomUpgrade = () => {
+    window.dispatchEvent(
+      new CustomEvent('entitlement-upgrade-prompt', {
+        detail: {
+          featureLabel: '3D Rotation and Zoom Customization',
+          requiredPlan: 'Gold',
+          message: `3D Rotation and Zoom Customization is available on Gold and Diamond plans (current plan: ${planName}).`,
+        },
+      }),
+    );
+  };
   return (
     <div className="space-y-[1.1vw]">
       {/* Limit Horizontal Rotation */}
       <div className="space-y-[0.65vw]">
         <div className="flex items-center gap-[0.6vw]">
-          <span className="text-[0.8vw] font-semibold text-gray-900 whitespace-nowrap">Limit Horizontal Rotation</span>
+          <span className="text-[0.8vw] font-semibold text-gray-900 whitespace-nowrap inline-flex items-center gap-[0.3vw]">
+            Limit Horizontal Rotation
+            {!canCustomizeArRotationZoom && <Icon icon="solar:crown-bold" className="w-[0.85vw] h-[0.85vw] text-[#F59E0B]" />}
+          </span>
           <div className="h-[0.08vw] bg-gray-200 flex-1" />
           <div
-            className={`w-[2.4vw] h-[1.25vw] rounded-full p-[0.12vw] cursor-pointer transition-colors relative flex items-center shrink-0 ${limitHorizontalRotation ? 'bg-[#EC5137]' : 'bg-gray-300'}`}
-            onClick={() => setLimitHorizontalRotation(!limitHorizontalRotation)}
+            className={`w-[2.4vw] h-[1.25vw] rounded-full p-[0.12vw] cursor-pointer transition-colors relative flex items-center shrink-0 ${canCustomizeArRotationZoom && limitHorizontalRotation ? 'bg-[#EC5137]' : 'bg-gray-300'}`}
+            onClick={() => {
+              if (!canCustomizeArRotationZoom) { promptRotationZoomUpgrade(); return; }
+              setLimitHorizontalRotation(!limitHorizontalRotation);
+            }}
           >
-            <div className={`w-[1vw] h-[1vw] bg-white rounded-full shadow-xs transform transition-transform ${limitHorizontalRotation ? 'translate-x-[1.15vw]' : 'translate-x-0'}`} />
+            <div className={`w-[1vw] h-[1vw] bg-white rounded-full shadow-xs transform transition-transform ${canCustomizeArRotationZoom && limitHorizontalRotation ? 'translate-x-[1.15vw]' : 'translate-x-0'}`} />
           </div>
         </div>
 
-        <div className={`space-y-[0.75vw] pl-[0.2vw] transition-opacity ${limitHorizontalRotation ? 'opacity-100' : 'opacity-45 pointer-events-none'}`}>
+        <div className={`space-y-[0.75vw] pl-[0.2vw] transition-opacity ${canCustomizeArRotationZoom && limitHorizontalRotation ? 'opacity-100' : 'opacity-45 pointer-events-none'}`}>
           {/* Left Rotation Limit */}
           <div className="space-y-[0.3vw]">
             <div className="flex items-center gap-[0.4vw]">
@@ -105,17 +124,23 @@ const ControlsTab = ({
       {/* Limit Vertical Rotation */}
       <div className="space-y-[0.65vw]">
         <div className="flex items-center gap-[0.6vw]">
-          <span className="text-[0.8vw] font-semibold text-gray-900 whitespace-nowrap">Limit Vertical Rotation</span>
+          <span className="text-[0.8vw] font-semibold text-gray-900 whitespace-nowrap inline-flex items-center gap-[0.3vw]">
+            Limit Vertical Rotation
+            {!canCustomizeArRotationZoom && <Icon icon="solar:crown-bold" className="w-[0.85vw] h-[0.85vw] text-[#F59E0B]" />}
+          </span>
           <div className="h-[0.08vw] bg-gray-200 flex-1" />
           <div
-            className={`w-[2.4vw] h-[1.25vw] rounded-full p-[0.12vw] cursor-pointer transition-colors relative flex items-center shrink-0 ${limitVerticalRotation ? 'bg-[#EC5137]' : 'bg-gray-300'}`}
-            onClick={() => setLimitVerticalRotation(!limitVerticalRotation)}
+            className={`w-[2.4vw] h-[1.25vw] rounded-full p-[0.12vw] cursor-pointer transition-colors relative flex items-center shrink-0 ${canCustomizeArRotationZoom && limitVerticalRotation ? 'bg-[#EC5137]' : 'bg-gray-300'}`}
+            onClick={() => {
+              if (!canCustomizeArRotationZoom) { promptRotationZoomUpgrade(); return; }
+              setLimitVerticalRotation(!limitVerticalRotation);
+            }}
           >
-            <div className={`w-[1vw] h-[1vw] bg-white rounded-full shadow-xs transform transition-transform ${limitVerticalRotation ? 'translate-x-[1.15vw]' : 'translate-x-0'}`} />
+            <div className={`w-[1vw] h-[1vw] bg-white rounded-full shadow-xs transform transition-transform ${canCustomizeArRotationZoom && limitVerticalRotation ? 'translate-x-[1.15vw]' : 'translate-x-0'}`} />
           </div>
         </div>
 
-        <div className={`space-y-[0.75vw] pl-[0.2vw] transition-opacity ${limitVerticalRotation ? 'opacity-100' : 'opacity-45 pointer-events-none'}`}>
+        <div className={`space-y-[0.75vw] pl-[0.2vw] transition-opacity ${canCustomizeArRotationZoom && limitVerticalRotation ? 'opacity-100' : 'opacity-45 pointer-events-none'}`}>
           {/* Upper View Limit */}
           <div className="space-y-[0.3vw]">
             <div className="flex items-center gap-[0.4vw]">
@@ -177,17 +202,23 @@ const ControlsTab = ({
       {/* Limit Zoom */}
       <div className="space-y-[0.65vw]">
         <div className="flex items-center gap-[0.6vw]">
-          <span className="text-[0.8vw] font-semibold text-gray-900 whitespace-nowrap">Limit Zoom</span>
+          <span className="text-[0.8vw] font-semibold text-gray-900 whitespace-nowrap inline-flex items-center gap-[0.3vw]">
+            Limit Zoom
+            {!canCustomizeArRotationZoom && <Icon icon="solar:crown-bold" className="w-[0.85vw] h-[0.85vw] text-[#F59E0B]" />}
+          </span>
           <div className="h-[0.08vw] bg-gray-200 flex-1" />
           <div
-            className={`w-[2.4vw] h-[1.25vw] rounded-full p-[0.12vw] cursor-pointer transition-colors relative flex items-center shrink-0 ${limitZoom ? 'bg-[#EC5137]' : 'bg-gray-300'}`}
-            onClick={() => setLimitZoom(!limitZoom)}
+            className={`w-[2.4vw] h-[1.25vw] rounded-full p-[0.12vw] cursor-pointer transition-colors relative flex items-center shrink-0 ${canCustomizeArRotationZoom && limitZoom ? 'bg-[#EC5137]' : 'bg-gray-300'}`}
+            onClick={() => {
+              if (!canCustomizeArRotationZoom) { promptRotationZoomUpgrade(); return; }
+              setLimitZoom(!limitZoom);
+            }}
           >
-            <div className={`w-[1vw] h-[1vw] bg-white rounded-full shadow-xs transform transition-transform ${limitZoom ? 'translate-x-[1.15vw]' : 'translate-x-0'}`} />
+            <div className={`w-[1vw] h-[1vw] bg-white rounded-full shadow-xs transform transition-transform ${canCustomizeArRotationZoom && limitZoom ? 'translate-x-[1.15vw]' : 'translate-x-0'}`} />
           </div>
         </div>
 
-        <div className={`space-y-[0.75vw] pl-[0.2vw] transition-opacity ${limitZoom ? 'opacity-100' : 'opacity-45 pointer-events-none'}`}>
+        <div className={`space-y-[0.75vw] pl-[0.2vw] transition-opacity ${canCustomizeArRotationZoom && limitZoom ? 'opacity-100' : 'opacity-45 pointer-events-none'}`}>
           {/* Limit Zoom In */}
           <div className="space-y-[0.3vw]">
             <span className="text-[0.76vw] font-medium text-gray-600 block">Limit Zoom In</span>
@@ -255,16 +286,22 @@ const ControlsTab = ({
       {/* Auto Rotate */}
       <div className="space-y-[0.65vw]">
         <div className="flex items-center gap-[0.6vw]">
-          <span className="text-[0.8vw] font-semibold text-gray-900 whitespace-nowrap">Auto Rotate</span>
+          <span className="text-[0.8vw] font-semibold text-gray-900 whitespace-nowrap inline-flex items-center gap-[0.3vw]">
+            Auto Rotate
+            {!canCustomizeArRotationZoom && <Icon icon="solar:crown-bold" className="w-[0.85vw] h-[0.85vw] text-[#F59E0B]" />}
+          </span>
           <div className="h-[0.08vw] bg-gray-200 flex-1" />
           <div
-            className={`w-[2.4vw] h-[1.25vw] rounded-full p-[0.12vw] cursor-pointer transition-colors relative flex items-center shrink-0 ${autoRotate ? 'bg-[#EC5137]' : 'bg-gray-300'}`}
-            onClick={() => setAutoRotate(!autoRotate)}
+            className={`w-[2.4vw] h-[1.25vw] rounded-full p-[0.12vw] cursor-pointer transition-colors relative flex items-center shrink-0 ${canCustomizeArRotationZoom && autoRotate ? 'bg-[#EC5137]' : 'bg-gray-300'}`}
+            onClick={() => {
+              if (!canCustomizeArRotationZoom) { promptRotationZoomUpgrade(); return; }
+              setAutoRotate(!autoRotate);
+            }}
           >
-            <div className={`w-[1vw] h-[1vw] bg-white rounded-full shadow-xs transform transition-transform ${autoRotate ? 'translate-x-[1.15vw]' : 'translate-x-0'}`} />
+            <div className={`w-[1vw] h-[1vw] bg-white rounded-full shadow-xs transform transition-transform ${canCustomizeArRotationZoom && autoRotate ? 'translate-x-[1.15vw]' : 'translate-x-0'}`} />
           </div>
         </div>
-        <div className={`space-y-[0.3vw] pl-[0.2vw] transition-opacity ${autoRotate ? 'opacity-100' : 'opacity-45 pointer-events-none'}`}>
+        <div className={`space-y-[0.3vw] pl-[0.2vw] transition-opacity ${canCustomizeArRotationZoom && autoRotate ? 'opacity-100' : 'opacity-45 pointer-events-none'}`}>
           <span className="text-[0.76vw] font-medium text-gray-600 block">Rotation Speed</span>
           <div className="flex items-center gap-[0.6vw]">
             <input

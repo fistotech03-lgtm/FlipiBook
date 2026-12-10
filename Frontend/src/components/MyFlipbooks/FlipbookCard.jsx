@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import {
     Check,
     Heart,
@@ -286,9 +287,11 @@ function FlipbookCard({
   activeBookMenu,
   setActiveBookMenu,
   setMenuPosition,
+  isOverPlanLimit = false,
 }) {
   const isTrash = variant === "trash" || activeFolder === "Trash";
   const isFavorites = variant === "favorites";
+  const routerNavigate = useNavigate();
   const { openTranslateModal } = useTranslation();
   const entitlements = useEntitlements();
   const featureAccess = getFeaturePlanAccess(entitlements);
@@ -432,7 +435,23 @@ function FlipbookCard({
     window.open(previewUrl, "_blank");
   };
 
+  const promptOverLimit = () => {
+    window.dispatchEvent(
+      new CustomEvent("entitlement-upgrade-prompt", {
+        detail: {
+          featureLabel: "Flipbook Limit Exceeded",
+          requiredPlan: "Silver",
+          message: `Your ${entitlements?.planName || "Free"} plan allows ${entitlements?.limits?.maxFlipbooks ?? 1} active flipbook(s). Upgrade your plan or delete excess flipbooks to edit.`,
+        },
+      })
+    );
+  };
+
   const handleCustomEdit = () => {
+    if (isOverPlanLimit) {
+      promptOverLimit();
+      return;
+    }
     if (onCustomize) {
       onCustomize(book);
       return;
@@ -489,6 +508,10 @@ function FlipbookCard({
   };
 
   const handleStandardEdit = () => {
+    if (isOverPlanLimit) {
+      promptOverLimit();
+      return;
+    }
     if (onOpenEditor) {
       onOpenEditor(book);
       return;
@@ -540,11 +563,19 @@ function FlipbookCard({
   };
 
   const handleShare = () => {
+    if (isOverPlanLimit) {
+      promptOverLimit();
+      return;
+    }
     if (onShareClick) onShareClick(book);
     else if (handleShareClick) handleShareClick(book);
   };
 
   const handleDownload = () => {
+    if (isOverPlanLimit) {
+      promptOverLimit();
+      return;
+    }
     if (onDownloadClick) onDownloadClick(book);
     else if (handleDownloadClick) handleDownloadClick(book);
   };
@@ -730,6 +761,12 @@ function FlipbookCard({
               <div className="flex items-center gap-[0.5vw] pt-[0.1vw]">
                 {renderStatusBadge(book)}
                 {renderBookTypeBadge(book)}
+                {isOverPlanLimit && (
+                  <span className="inline-flex items-center gap-[0.25vw] px-[0.45vw] py-[0.1vw] rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[0.65vw] font-semibold">
+                    <Icon icon="solar:crown-bold" className="w-[0.7vw] h-[0.7vw] text-[#F59E0B]" />
+                    Read-Only (Over Limit)
+                  </span>
+                )}
               </div>
             </div>
 
@@ -858,12 +895,37 @@ function FlipbookCard({
                             {!isFavorites && !book.isOtherUserBook && (
                                 <button
                                     type="button"
-                                    onClick={(e) => e.stopPropagation()}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (isOverPlanLimit) {
+                                            promptOverLimit();
+                                            return;
+                                        }
+                                        if (entitlements?.isLoaded && !entitlements.canUse('analytics')) {
+                                            window.dispatchEvent(
+                                                new CustomEvent('entitlement-upgrade-prompt', {
+                                                    detail: {
+                                                        featureLabel: 'Analytics & Statistics',
+                                                        requiredPlan: 'Silver',
+                                                        message: `Flipbook statistics and analytics are included on the Silver plan and above (current plan: ${entitlements?.planName || 'Free'}).`,
+                                                    },
+                                                })
+                                            );
+                                            return;
+                                        }
+                                        const targetBookId = book.v_id || book.id;
+                                        if (targetBookId) {
+                                            (navigate || routerNavigate)(`/analytics/${targetBookId}`);
+                                        }
+                                    }}
                                     onDoubleClick={(e) => e.stopPropagation()}
                                     className="flex items-center gap-[0.35vw] cursor-pointer text-[0.75vw] font-medium text-gray-600 hover:text-gray-900 transition-colors whitespace-nowrap shrink-0"
                                 >
                                     <BarChart2 size="0.85vw" />
                                     <span>Statistic</span>
+                                    {entitlements?.isLoaded && !entitlements.canUse('analytics') && (
+                                        <Icon icon="solar:crown-bold" className="w-[0.75vw] h-[0.75vw] text-[#F59E0B] shrink-0" />
+                                    )}
                                 </button>
                             )}
 

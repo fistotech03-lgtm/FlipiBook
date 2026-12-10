@@ -76,7 +76,11 @@ const ARView = () => {
         })
         .catch(err => {
           console.error("Failed to load model for AR:", err);
-          setError("Failed to load 3D model metadata.");
+          if (initialUrl) {
+            setModelUrl(formatModelUrl(initialUrl));
+          } else {
+            setError("Failed to load 3D model metadata.");
+          }
         })
         .finally(() => setLoading(false));
     } else if (initialUrl) {

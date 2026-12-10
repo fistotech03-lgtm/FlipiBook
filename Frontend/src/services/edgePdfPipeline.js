@@ -16,6 +16,8 @@ import { extractDocumentViaServer } from './resumableUploader.js';
 import { generatePdfPageSvg } from '../utils/pdf/pdfUtils.js';
 import { extractPdfPageLinks } from '../utils/pdf/pdfLinks.js';
 import { getHardwareProfile } from '../utils/pdf/hardwareCapability.js';
+import { store } from '../store/index.js';
+import { canAutoDetectPdfLinks } from '../utils/featureEntitlements.js';
 
 // Default worker path using .js extension (which Nginx and web servers serve with application/javascript)
 const DEFAULT_WORKER_PATH = '/pdfjs/pdf.worker.min.js';
@@ -93,6 +95,7 @@ export async function extractPdfDocument({
 
   const resolvedFolder = (folderName && String(folderName).toLowerCase() !== 'my flipbooks' && folderName !== 'fol_default') ? folderName : 'default';
   const resolvedBookName = bookName || bookId || ((typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID().replace(/-/g, '').slice(0, 16) : Math.random().toString(36).substring(2, 10));
+  const allowAutoLinkDetection = canAutoDetectPdfLinks(store.getState()?.subscription);
   // ── STRICT HARDWARE GATE ─────────────────────────────────────────────────
   // Profile the client device with the 1.5x Safety Multiplier for this file.
   // Any capability gap or memory load > 60% → strictly route to VPS immediately.
@@ -332,8 +335,10 @@ async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI00
       );
     }
 
-    // Extract external PDF links & plain-text URLs while page is open
-    const detectedLinks = await extractPdfPageLinks(page, unscaledViewport, widthMm, heightMm);
+    // Extract external PDF links & plain-text URLs only when plan allows autoLinkDetection
+    const detectedLinks = allowAutoLinkDetection
+      ? await extractPdfPageLinks(page, unscaledViewport, widthMm, heightMm)
+      : [];
 
     // Standard lightweight SVG pointing to physical server WebP file + detected link overlays
     const svgString = generatePdfPageSvg(serverWebpUrl, `Page ${currentGlobalPageNum}`, widthMm, heightMm, true, detectedLinks);
@@ -439,11 +444,12 @@ async function extractViaVpsFallback(file, { onProgress, backendUrl, userId, boo
   const baseUrl = data.baseUrl || `/storage/${resolvedUserId}/books/${resolvedFolder}/${resolvedBookName || resolvedBookId}/pages/webp_page/`;
   const initialPages = (data.manifest && data.manifest.pages) || data.initialPages || [];
   const startPage = typeof startPageNumber === 'number' && startPageNumber >= 1 ? startPageNumber : 1;
+  const allowAutoLinkDetection = canAutoDetectPdfLinks(store.getState()?.subscription);
 
   const results = initialPages.map((p, idx) => {
     const currentGlobalPageNum = startPage + idx;
     const webpUrl = `${baseUrl}${p.image}`;
-    const pageLinks = Array.isArray(p.links) ? p.links : [];
+    const pageLinks = allowAutoLinkDetection && Array.isArray(p.links) ? p.links : [];
     const svg = generatePdfPageSvg(webpUrl, `Page ${currentGlobalPageNum}`, p.width, p.height, true, pageLinks);
     return {
       pageNumber: currentGlobalPageNum,

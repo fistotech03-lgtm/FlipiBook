@@ -7,12 +7,30 @@ import customizedEditorApi from '../api/customizedEditorApi';
 import LazyPreview from '../components/MyFlipbooks/LazyPreview';
 import { FlipbookDetailAnalytics, AnalyticsDatePicker, formatDuration, formatShortDate, formatFullDate, getCountryFlag, scrollToTop } from '../components/Analytics';
 import { exportProfessionalExcel } from '../utils/excelExportHelper';
+import { useEntitlements } from '../store/hooks';
+import { getFeaturePlanAccess } from '../utils/featureEntitlements';
 
 export default function Overview() {
   const navigate = useNavigate();
   const location = useLocation();
   const { bookId: routeBookId } = useParams();
   const { user } = useAuth();
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
+  const canViewTotalViews = featureAccess.canViewTotalViews;
+  const canViewLocations = featureAccess.trackingMode === 'geo' || featureAccess.trackingMode === 'full';
+  const canViewDevices = featureAccess.trackingMode === 'full';
+  const promptAnalyticsUpgrade = (featureLabel, requiredPlan) => {
+    window.dispatchEvent(
+      new CustomEvent('entitlement-upgrade-prompt', {
+        detail: {
+          featureLabel,
+          requiredPlan,
+          message: `${featureLabel} is included on the ${requiredPlan} plan and above (current plan: ${entitlements?.planName || 'Free'}).`,
+        },
+      })
+    );
+  };
 
   const userEmail = useMemo(() => {
     return (user?.emailId || user?.email || '').toLowerCase();
@@ -881,7 +899,17 @@ export default function Overview() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-[0.8vw]">
 
           {/* Left: Views Over Time (6 cols) */}
-          <div className="lg:col-span-6 bg-white rounded-[0.75vw] p-[1.1vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-start">
+          <div className="lg:col-span-6 bg-white rounded-[0.75vw] p-[1.1vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-start relative overflow-hidden">
+            {!canViewTotalViews && (
+              <div
+                onClick={() => promptAnalyticsUpgrade('Total Flipbook Views & Analytics', 'Silver')}
+                className="absolute inset-0 z-20 bg-white/75 backdrop-blur-[3px] flex flex-col items-center justify-center gap-[0.45vw] cursor-pointer p-4 text-center"
+              >
+                <Icon icon="solar:crown-bold" className="w-[1.5vw] h-[1.5vw] min-w-[20px] min-h-[20px] text-[#F59E0B]" />
+                <span className="text-[0.8vw] font-semibold text-slate-800">Analytics requires Silver+</span>
+                <span className="text-[0.68vw] text-slate-500">Upgrade to view flipbook views &amp; reading time</span>
+              </div>
+            )}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-[0.6vw] mb-[0.6vw]">
               <div className="flex items-center gap-[0.65vw]">
                 <div className="w-[2.4vw] h-[2.4vw] rounded-[0.7vw] bg-[#FFF1EE] text-[#F05338] flex items-center justify-center shrink-0">
@@ -1111,7 +1139,16 @@ export default function Overview() {
           </div>
 
           {/* Middle: Top Locations (3 cols) */}
-          <div className="lg:col-span-3 bg-white rounded-[0.75vw] p-[1.1vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+          <div className="lg:col-span-3 bg-white rounded-[0.75vw] p-[1.1vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-between relative overflow-hidden">
+            {!canViewLocations && (
+              <div
+                onClick={() => promptAnalyticsUpgrade('Geolocation Tracking', 'Gold')}
+                className="absolute inset-0 z-20 bg-white/75 backdrop-blur-[3px] flex flex-col items-center justify-center gap-[0.45vw] cursor-pointer p-4 text-center"
+              >
+                <Icon icon="solar:crown-bold" className="w-[1.4vw] h-[1.4vw] min-w-[18px] min-h-[18px] text-[#F59E0B]" />
+                <span className="text-[0.78vw] font-semibold text-slate-800">Geolocation requires Gold+</span>
+              </div>
+            )}
             <div>
               <div className="flex items-center gap-[0.65vw] mb-[1.1vw]">
                 <div className="w-[2.4vw] h-[2.4vw] rounded-[0.7vw] bg-[#FFF1EE] text-[#F05338] flex items-center justify-center shrink-0">
@@ -1189,7 +1226,16 @@ export default function Overview() {
           </div>
 
           {/* Right: Devices Used Donut (3 cols) */}
-          <div className="lg:col-span-3 bg-white rounded-[0.75vw] p-[1.1vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+          <div className="lg:col-span-3 bg-white rounded-[0.75vw] p-[1.1vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-between relative overflow-hidden">
+            {!canViewDevices && (
+              <div
+                onClick={() => promptAnalyticsUpgrade('Device Tracking', 'Diamond')}
+                className="absolute inset-0 z-20 bg-white/75 backdrop-blur-[3px] flex flex-col items-center justify-center gap-[0.45vw] cursor-pointer p-4 text-center"
+              >
+                <Icon icon="solar:crown-bold" className="w-[1.4vw] h-[1.4vw] min-w-[18px] min-h-[18px] text-[#F59E0B]" />
+                <span className="text-[0.78vw] font-semibold text-slate-800">Device Tracking requires Diamond</span>
+              </div>
+            )}
             <div>
               <div className="flex items-center gap-[0.65vw] mb-[0.8vw]">
                 <div className="w-[2.4vw] h-[2.4vw] rounded-[0.7vw] bg-[#FFF1EE] text-[#F05338] flex items-center justify-center shrink-0">

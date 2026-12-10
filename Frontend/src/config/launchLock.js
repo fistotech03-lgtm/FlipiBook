@@ -13,6 +13,7 @@ export const LAUNCH_ALLOWED_PATHS = ['/', '/home', '/coming-soon'];
 export const LAUNCH_ALLOWED_PREFIXES = [
   '/features',
   '/pricing',
+  '/payment',
   // Legal & policy pages (pages/LegalFile)
   '/terms', '/privacy', '/cookie', '/refund', '/copyright',
 ];

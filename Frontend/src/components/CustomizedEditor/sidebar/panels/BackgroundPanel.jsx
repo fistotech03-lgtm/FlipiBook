@@ -11,6 +11,8 @@ addIcon('andrsrxn:background', {
 });
 import backgroundComponents from '../../Backgrounds';
 import animationComponents from '../../Animations';
+import { useEntitlements } from '../../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 import PremiumDropdown from '../../components/PremiumDropdown';
 import { Switch } from '../../components';
 import { ElementSlider } from '../../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls';
@@ -99,7 +101,7 @@ const ThemePreview = React.memo(({ name, isLive }) => {
   );
 });
 
-const AnimatedThemeItem = React.memo(({ name, isSelected, onSelect }) => {
+const AnimatedThemeItem = React.memo(({ name, isSelected, isLocked, onSelect }) => {
   const [isHovered, setIsHovered] = React.useState(false);
   return (
     <div
@@ -109,7 +111,13 @@ const AnimatedThemeItem = React.memo(({ name, isSelected, onSelect }) => {
       className="group cursor-pointer flex flex-col gap-2"
     >
       <div className={`aspect-[6/5] w-full rounded-lg bg-black border-2 relative overflow-hidden transition-all ${isSelected ? 'border-gray shadow-md ring-2 ring-gray-100 scale-[1.09]' : 'border-gray-100 hover:border-gray-200 hover:shadow-sm hover:scale-[1.05]'}`}>
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+        {isLocked && (
+          <Icon
+            icon="solar:crown-bold"
+            className="absolute top-1.5 right-1.5 z-20 w-3.5 h-3.5 text-[#F59E0B] drop-shadow-sm pointer-events-none"
+          />
+        )}
+        <div className={`absolute inset-0 flex items-center justify-center pointer-events-none ${isLocked ? 'opacity-65' : ''}`}>
           <ThemePreview name={name} isLive={isSelected || isHovered} />
         </div>
         <div className={`absolute inset-x-0 transition-all duration-300 z-10 pointer-events-none ${isSelected ? 'top-1/2 -translate-y-1/2 py-2 bg-white/90 backdrop-blur-md flex items-center justify-center' : 'bottom-0 py-1.5 bg-black/60 backdrop-blur-sm text-center opacity-100 group-hover:opacity-0'}`}>
@@ -300,7 +308,7 @@ const AnimationPreview = React.memo(({ name, isLive }) => {
   );
 });
 
-const AnimationThemeItem = React.memo(({ name, isSelected, onSelect }) => {
+const AnimationThemeItem = React.memo(({ name, isSelected, isLocked, onSelect }) => {
   const [isHovered, setIsHovered] = React.useState(false);
   return (
     <div
@@ -310,7 +318,13 @@ const AnimationThemeItem = React.memo(({ name, isSelected, onSelect }) => {
       className="group cursor-pointer flex flex-col gap-2"
     >
       <div className={`aspect-[6/5] w-full rounded-lg bg-black border-2 relative overflow-hidden transition-all ${isSelected ? 'border-gray shadow-md ring-2 ring-gray-100 scale-[1.09]' : 'border-gray-100 hover:border-gray-200'}`}>
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none bg-white/10">
+        {isLocked && (
+          <Icon
+            icon="solar:crown-bold"
+            className="absolute top-1.5 right-1.5 z-20 w-3.5 h-3.5 text-[#F59E0B] drop-shadow-sm pointer-events-none"
+          />
+        )}
+        <div className={`absolute inset-0 flex items-center justify-center pointer-events-none bg-white/10 ${isLocked ? 'opacity-65' : ''}`}>
           <AnimationPreview name={name} isLive={isSelected || isHovered} />
         </div>
         <div className={`absolute inset-x-0 transition-all duration-300 z-10 pointer-events-none ${isSelected ? 'top-1/2 -translate-y-1/2 py-2 bg-white/90 backdrop-blur-md flex items-center justify-center' : 'bottom-0 py-1.5 bg-black/60 backdrop-blur-sm text-center opacity-100 group-hover:opacity-0'}`}>
@@ -330,6 +344,24 @@ const BackgroundSection = ({
   v_id
 }) => {
   const { user } = useAuth();
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
+  const themesAndAnimationMode = featureAccess.themesAndAnimationMode;
+  const maxUnlockedDynamicThemes =
+    themesAndAnimationMode === 'full' ? Infinity : themesAndAnimationMode === 'gold' ? 18 : themesAndAnimationMode === 'silver' ? 12 : 4;
+  const maxUnlockedAnimations =
+    themesAndAnimationMode === 'full' ? Infinity : themesAndAnimationMode === 'gold' ? 22 : themesAndAnimationMode === 'silver' ? 14 : 5;
+  const promptThemeAnimUpgrade = React.useCallback((featureLabel, requiredPlan) => {
+    window.dispatchEvent(
+      new CustomEvent('entitlement-upgrade-prompt', {
+        detail: {
+          featureLabel,
+          requiredPlan,
+          message: `${featureLabel} requires the ${requiredPlan} plan or above (current plan: ${entitlements?.planName || 'Free'}).`,
+        },
+      })
+    );
+  }, [entitlements?.planName]);
   const [activeTab, setActiveTab] = useState('Background');
   const [deferredTab, setDeferredTab] = useState('Background');
   const [isTransitioning, setIsTransitioning] = useState(false);
@@ -883,36 +915,10 @@ const BackgroundSection = ({
 
   const handleAnimatedThemeSelect = React.useCallback((name) => {
     setSelectedTheme(name);
-    const updates = {
+    onUpdateBackground({
       ...settingsRef.current,
-      style: 'ReactBits',
       reactBitType: name,
-      color: '#000000'
-    };
-    if (settingsRef.current.style !== 'ReactBits') {
-      updates.savedNonThemeSettings = {
-        style: settingsRef.current.style,
-        color: settingsRef.current.color,
-        gradient: settingsRef.current.gradient,
-        gradientType: settingsRef.current.gradientType,
-        gradientStops: settingsRef.current.gradientStops,
-        gradientAngle: settingsRef.current.gradientAngle,
-        gradientRadius: settingsRef.current.gradientRadius,
-        image: settingsRef.current.image,
-        fit: settingsRef.current.fit,
-        adjustments: settingsRef.current.adjustments,
-        cropData: settingsRef.current.cropData,
-        opacity: settingsRef.current.opacity
-      };
-
-      if (settingsRef.current.style === 'Solid' || settingsRef.current.color) {
-        updates.savedSolidColor = settingsRef.current.color;
-      }
-    } else if (settingsRef.current.savedNonThemeSettings) {
-      updates.savedNonThemeSettings = settingsRef.current.savedNonThemeSettings;
-      updates.savedSolidColor = settingsRef.current.savedSolidColor;
-    }
-    onUpdateBackground(updates);
+    });
   }, [onUpdateBackground]);
 
   const handleVideoThemeSelect = React.useCallback(async (vdo) => {
@@ -1049,15 +1055,30 @@ const BackgroundSection = ({
   // Top-level Memoized Grids to avoid "Rendered more hooks" errors and improve performance
   const animatedThemesList = React.useMemo(() => {
     if (deferredTab !== 'Themes') return null;
-    return Object.keys(backgroundComponents).sort().map((name) => (
-      <AnimatedThemeItem
-        key={name}
-        name={name}
-        isSelected={selectedTheme === name}
-        onSelect={handleAnimatedThemeSelect}
-      />
-    ));
-  }, [selectedTheme, handleAnimatedThemeSelect, deferredTab]);
+    const hiddenDynamicThemes = new Set(['Antigravity', 'Galaxy']);
+    return Object.keys(backgroundComponents)
+      .filter((name) => !hiddenDynamicThemes.has(name))
+      .sort()
+      .map((name, idx) => {
+        const isLocked = idx >= maxUnlockedDynamicThemes;
+        const requiredPlan = idx >= 18 ? 'Diamond' : idx >= 12 ? 'Gold' : 'Silver';
+        return (
+          <AnimatedThemeItem
+            key={name}
+            name={name}
+            isSelected={selectedTheme === name}
+            isLocked={isLocked}
+            onSelect={(themeName) => {
+              if (isLocked) {
+                promptThemeAnimUpgrade('Dynamic Background Themes', requiredPlan);
+                return;
+              }
+              handleAnimatedThemeSelect(themeName);
+            }}
+          />
+        );
+      });
+  }, [selectedTheme, handleAnimatedThemeSelect, deferredTab, maxUnlockedDynamicThemes, promptThemeAnimUpgrade]);
 
   const videoThemesList = React.useMemo(() => {
     if (deferredTab !== 'Themes') return null;
@@ -1089,15 +1110,26 @@ const BackgroundSection = ({
 
   const animationsList = React.useMemo(() => {
     if (deferredTab !== 'Animations') return null;
-    return Object.keys(animationComponents).sort().map((name) => (
-      <AnimationThemeItem
-        key={name}
-        name={name}
-        isSelected={backgroundSettings.animation === name}
-        onSelect={handleAnimationSelect}
-      />
-    ));
-  }, [backgroundSettings.animation, handleAnimationSelect, deferredTab]);
+    return Object.keys(animationComponents).sort().map((name, idx) => {
+      const isLocked = idx >= maxUnlockedAnimations;
+      const requiredPlan = idx >= 22 ? 'Diamond' : idx >= 14 ? 'Gold' : 'Silver';
+      return (
+        <AnimationThemeItem
+          key={name}
+          name={name}
+          isSelected={backgroundSettings.animation === name}
+          isLocked={isLocked}
+          onSelect={(animName) => {
+            if (isLocked) {
+              promptThemeAnimUpgrade('Background Animations', requiredPlan);
+              return;
+            }
+            handleAnimationSelect(animName);
+          }}
+        />
+      );
+    });
+  }, [backgroundSettings.animation, handleAnimationSelect, deferredTab, maxUnlockedAnimations, promptThemeAnimUpgrade]);
 
 
   return (
@@ -1131,88 +1163,7 @@ const BackgroundSection = ({
           {['Background', 'Themes', 'Animations'].map((tab) => (
             <button
               key={tab}
-              onClick={() => {
-                const prevTab = activeTab;
-                setActiveTab(tab);
-                
-                if (prevTab === tab) return;
-
-                const updates = { ...settingsRef.current };
-
-                // 1. Save state of the tab we are leaving
-                if (prevTab === 'Background') {
-                  updates.savedBackgroundTabSettings = {
-                    style: updates.style,
-                    color: updates.color,
-                    gradient: updates.gradient,
-                    gradientType: updates.gradientType,
-                    gradientStops: updates.gradientStops,
-                    gradientAngle: updates.gradientAngle,
-                    gradientRadius: updates.gradientRadius,
-                    image: updates.image,
-                    fit: updates.fit,
-                    adjustments: updates.adjustments,
-                    cropData: updates.cropData,
-                    opacity: updates.opacity,
-                    video: updates.video,
-                    savedSolidColor: updates.savedSolidColor,
-                    savedNonThemeSettings: updates.savedNonThemeSettings
-                  };
-                } else if (prevTab === 'Themes') {
-                  updates.savedThemesTabSettings = {
-                    style: updates.style,
-                    color: updates.color,
-                    gradient: updates.gradient,
-                    reactBitType: updates.reactBitType,
-                    image: updates.image,
-                    video: updates.video,
-                    fit: updates.fit
-                  };
-                } else if (prevTab === 'Animations') {
-                  updates.savedAnimation = updates.animation;
-                }
-
-                // 2. Restore state of the tab we are entering
-                if (tab === 'Themes') {
-                  updates.animation = 'None'; // Hide animation
-                  if (updates.savedThemesTabSettings) {
-                    Object.assign(updates, updates.savedThemesTabSettings);
-                  } else {
-                    if (selectedTheme) {
-                      updates.style = 'ReactBits';
-                      updates.reactBitType = selectedTheme;
-                      updates.color = '#000000';
-                      updates.gradient = '';
-                    } else {
-                      updates.style = 'Solid';
-                      updates.color = 'transparent';
-                      updates.reactBitType = null;
-                      updates.gradient = '';
-                    }
-                  }
-                } else if (tab === 'Background') {
-                  updates.animation = 'None'; // Hide animation
-                  if (updates.savedBackgroundTabSettings) {
-                    Object.assign(updates, updates.savedBackgroundTabSettings);
-                  } else if (updates.savedNonThemeSettings) {
-                    Object.assign(updates, updates.savedNonThemeSettings);
-                  } else if (updates.savedSolidColor) {
-                    updates.style = 'Solid';
-                    updates.color = updates.savedSolidColor;
-                  }
-                } else if (tab === 'Animations') {
-                  // Hide base background and themes, show only the animation overlay
-                  updates.style = 'Solid';
-                  updates.color = 'transparent';
-                  updates.reactBitType = null;
-                  updates.gradient = '';
-                  updates.image = '';
-                  updates.video = '';
-                  updates.animation = updates.savedAnimation || 'None';
-                }
-
-                onUpdateBackground(updates);
-              }}
+              onClick={() => setActiveTab(tab)}
               className={`pb-[0.8vw] pt-[0.6vw] mb-[-0.08vw] text-[0.85vw] font-medium transition-all border-b-[2px] flex-1 ${activeTab === tab
                   ? 'text-[#EC5137] border-[#EC5137]'
                   : 'text-gray-500 border-transparent hover:text-gray-800'
@@ -2173,9 +2124,8 @@ const BackgroundSection = ({
                     setSelectedTheme(null);
                     onUpdateBackground({
                       ...backgroundSettings,
-                      style: 'Solid',
                       reactBitType: null,
-                      color: 'transparent'
+                      ...(backgroundSettings?.style === 'ReactBits' ? { style: 'Solid' } : {}),
                     });
                   }}
                   className="group cursor-pointer flex flex-col gap-[1vw]"

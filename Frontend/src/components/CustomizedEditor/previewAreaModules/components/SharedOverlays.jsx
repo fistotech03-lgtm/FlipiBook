@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Icon } from '@iconify/react';
+import { X } from 'lucide-react';
 import GalleryPopup from '../../popups/GalleryPopup';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import CreatorProfileModal from '../../../../pages/CreatorProfileModal';
@@ -9,6 +10,8 @@ import ExportModal from '../../../ExportModal';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
 import Interaction3DPreview from '../../../PageEditor/Interaction/3d/Interaction3DPreview';
 import ShareModal from '../../../ShareModal';
+import { useEntitlements } from '../../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 
 // Fallback stubs for legacy unimported popups
 const AddBookmarkPopup = ({ onClose }) => null;
@@ -99,6 +102,9 @@ const SharedOverlays = ({
   onOpenLeadForm,
   watermarkSettings
 }) => {
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
+  const canRemoveLayoutWatermark = featureAccess.canRemoveLayoutWatermark;
   return (
     <>
             {showGalleryPopup && (
@@ -354,6 +360,88 @@ const SharedOverlays = ({
         </motion.div>
       )}
 
+      {/* Default Product Watermark (Powered_By_Flipibook.svg - Bottom Right across all layouts) */}
+      {(() => {
+        const canRemove = typeof onUpdateOtherSetup === 'function';
+        if (otherSetupSettings?.hideProductWatermark === true && canRemoveLayoutWatermark) return null;
+
+        const layoutNum = Number(activeLayout);
+        const hasPageQuickAccess = settings?.navigation?.pageQuickAccess ?? true;
+        const isBottomRightPageBoxLayout = (layoutNum === 2 || layoutNum === 6) && hasPageQuickAccess;
+        const hasBrandingPlatformWm = Boolean(watermarkSettings?.platformWatermark?.src);
+
+        let bottomClass = isTablet ? 'bottom-[4.5vw]' : (isMobile ? (layoutNum === 6 ? 'bottom-24' : 'bottom-16') : 'bottom-[4.5vw]');
+        let bottomStyle;
+        if (isBottomRightPageBoxLayout) {
+          if (isTablet) {
+            bottomClass = '';
+            bottomStyle = hasBrandingPlatformWm ? '24%' : '17%';
+          } else if (isMobile) {
+            if (layoutNum === 2 && isMobileLandscape) {
+              bottomClass = '';
+              bottomStyle = hasBrandingPlatformWm ? 'calc(7vh + 6vw)' : 'calc(7vh + 2vw)';
+            } else if (layoutNum === 6) {
+              bottomClass = hasBrandingPlatformWm ? 'bottom-36' : 'bottom-24';
+            }
+          } else {
+            bottomClass = '';
+            bottomStyle = layoutNum === 6
+              ? (hasBrandingPlatformWm ? 'calc(9.5vh + 7.5vw)' : 'calc(9.5vh + 2.8vw)')
+              : (isFullscreen
+                  ? (hasBrandingPlatformWm ? 'calc(10.5vh + 7.2vw)' : 'calc(10.5vh + 2.6vw)')
+                  : (hasBrandingPlatformWm ? 'calc(8.5vh + 7.2vw)' : 'calc(8.5vh + 2.6vw)'));
+          }
+        } else if (hasBrandingPlatformWm) {
+          bottomClass = '';
+          bottomStyle = isTablet ? '9vw' : (isMobile ? (layoutNum === 6 ? '7.5rem' : '5.5rem') : '9vw');
+        }
+        const rightClass = isTablet ? 'right-[2vw]' : (isMobile ? 'right-4' : 'right-[2vw]');
+
+        return (
+          <div
+            className={`group absolute z-[90] pointer-events-auto ${bottomClass} ${rightClass} select-none flex items-center`}
+            style={bottomStyle ? { bottom: bottomStyle } : undefined}
+          >
+            <div className="relative inline-flex items-center">
+              <img
+                src="/Logo/Powered_By_Flipibook.svg"
+                alt="Powered by FlipiBook"
+                className={isMobile ? 'h-[24px] w-auto object-contain rounded-[6px]' : isTablet ? 'h-[2.2vw] w-auto object-contain rounded-[0.4vw]' : 'h-[2.4vw] max-w-[9.5vw] w-auto object-contain rounded-[0.45vw]'}
+                draggable={false}
+              />
+              {canRemove && (
+                <button
+                  type="button"
+                  title={canRemoveLayoutWatermark ? "Remove Powered by FlipiBook logo" : "Upgrade to Gold to remove FlipiBook watermark"}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!canRemoveLayoutWatermark) {
+                      window.dispatchEvent(
+                        new CustomEvent('entitlement-upgrade-prompt', {
+                          detail: {
+                            featureLabel: 'Remove Flipbook Watermark from Layout',
+                            requiredPlan: 'Gold',
+                            message: `Removing the FlipiBook watermark from layout is included on the Gold plan and above (current plan: ${entitlements?.planName || 'Free'}).`,
+                          },
+                        })
+                      );
+                      return;
+                    }
+                    onUpdateOtherSetup({
+                      ...(otherSetupSettings || {}),
+                      hideProductWatermark: true,
+                    });
+                  }}
+                  className="opacity-0 group-hover:opacity-100 absolute -top-[0.45vw] -right-[0.45vw] w-[1.15vw] h-[1.15vw] min-w-[16px] min-h-[16px] rounded-full bg-white/95 hover:bg-red-500 text-gray-600 hover:text-white border border-gray-200 shadow-sm flex items-center justify-center transition-all duration-150 cursor-pointer"
+                >
+                  <X className="w-[0.7vw] h-[0.7vw] min-w-[10px] min-h-[10px]" strokeWidth={2.5} />
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Floating Canvas Watermark (Bottom Right) */}
       {(() => {
         const platformWm = watermarkSettings?.platformWatermark;
@@ -435,7 +523,7 @@ const SharedOverlays = ({
         const isLayout6Or2BottomRight = (layoutNum === 6 || layoutNum === 2) && pos === 'bottom-right';
         const hasWatermarkAbovePageBox =
           isLayout6Or2BottomRight &&
-          Boolean(watermarkSettings?.platformWatermark?.src) &&
+          (Boolean(watermarkSettings?.platformWatermark?.src) || otherSetupSettings?.hideProductWatermark !== true) &&
           (settings?.navigation?.pageQuickAccess ?? true);
         let enquiryBottomStyle;
         if (hasWatermarkAbovePageBox) {

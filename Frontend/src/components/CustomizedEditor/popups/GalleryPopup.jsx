@@ -1,11 +1,15 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, X, Play, Pause } from 'lucide-react';
 import { NavIconRenderer } from './NavIconStylesPopup';
+import { useEntitlements } from '../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../utils/featureEntitlements';
 
 const TRANSITION_DURATION = 450; // ms
 
 /* ─── Main Component ─────────────────────────────────────────────────────────── */
 const GalleryPopup = ({ onClose, settings = {}, popupSettings = {}, isTablet, isMobile }) => {
+  const entitlements = useEntitlements();
+  const { canUseImageGalleryPopups } = getFeaturePlanAccess(entitlements);
   const images = settings.images || [];
   const effectiveAutoPlay = settings.autoPlay ?? true;
   const speed = settings.speed || 3;
@@ -145,6 +149,10 @@ const GalleryPopup = ({ onClose, settings = {}, popupSettings = {}, isTablet, is
         </div>
       </div>
     );
+  }
+
+  if (!canUseImageGalleryPopups) {
+    return null;
   }
 
   return (

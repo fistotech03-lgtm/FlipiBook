@@ -6,6 +6,8 @@ import axios from 'axios';
 import { Switch } from '../../components';
 import { useToast } from '../../../CustomToast';
 import { useAuth } from '../../../../context/AuthContext';
+import { useEntitlements } from '../../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 
 const VISIBILITY_OPTIONS = [
   {
@@ -481,6 +483,8 @@ const DayPickerPopover = ({ value, onChange }) => {
 
 const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
   const { user } = useAuth();
+  const entitlements = useEntitlements();
+  const { visibilityMode } = getFeaturePlanAccess(entitlements);
   const [activeAccordion, setActiveAccordion] = useState('email'); // 'email' or 'domain'
   const [createPassword, setCreatePassword] = useState(settings?.password || '');
   const [confirmPassword, setConfirmPassword] = useState(settings?.password || '');
@@ -870,22 +874,43 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
         <div className="space-y-[1.25vw] pl-[0.2vw]">
           {VISIBILITY_OPTIONS.map((option) => {
             const selected = isTypeSelected(option.id);
+            const isProtectedOpt = option.id === 'Password Protect' || option.id === 'Invite Only Access';
+            const isOptionLocked =
+              visibilityMode === 'none' || (visibilityMode === 'public-private' && isProtectedOpt);
+            const requiredPlan = visibilityMode === 'none' ? 'Silver' : 'Gold';
 
             return (
               <label
                 key={option.id}
-                onClick={() => handleTypeChange(option.id)}
-                className="flex items-center gap-[0.75vw] cursor-pointer group select-none"
+                onClick={() => {
+                  if (isOptionLocked) {
+                    window.dispatchEvent(
+                      new CustomEvent('entitlement-upgrade-prompt', {
+                        detail: {
+                          featureLabel: isProtectedOpt ? `${option.label} Visibility` : 'Visibility Controls',
+                          requiredPlan,
+                          message: `${option.label} is included on the ${requiredPlan} plan and above (current plan: ${entitlements?.planName || 'Free'}).`,
+                        },
+                      })
+                    );
+                    return;
+                  }
+                  handleTypeChange(option.id);
+                }}
+                className={`flex items-center gap-[0.75vw] cursor-pointer group select-none ${isOptionLocked ? 'opacity-70' : ''}`}
               >
                 <div className={`w-[1.15vw] h-[1.15vw] rounded-full border-2 flex items-center justify-center transition-all ${
                   selected ? 'border-[#5551FF] bg-white' : 'border-gray-400 group-hover:border-gray-500 bg-white'
                 }`}>
                   {selected && <div className="w-[0.55vw] h-[0.55vw] rounded-full bg-[#5551FF]" />}
                 </div>
-                <span className={`text-[0.85vw] transition-colors ${
+                <span className={`text-[0.85vw] transition-colors inline-flex items-center gap-[0.4vw] ${
                   selected ? 'text-gray-900 font-medium' : 'text-gray-600 hover:text-gray-900'
                 }`}>
-                  {option.label}
+                  <span>{option.label}</span>
+                  {isOptionLocked && (
+                    <Icon icon="solar:crown-bold" className="w-[0.85vw] h-[0.85vw] text-[#F59E0B] shrink-0" />
+                  )}
                 </span>
               </label>
             );

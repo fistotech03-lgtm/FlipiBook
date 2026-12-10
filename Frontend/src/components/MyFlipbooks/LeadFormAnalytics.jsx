@@ -93,6 +93,8 @@ export default function LeadFormAnalytics() {
   const toast = useToast();
   const entitlements = useEntitlements();
   const featureAccess = getFeaturePlanAccess(entitlements);
+  const canExportLeadData =
+    featureAccess.leadDataExportMode === 'export' || featureAccess.leadDataExportMode === 'full';
 
   const userEmail = useMemo(() => {
     return (user?.emailId || user?.email || '').toLowerCase();
@@ -774,6 +776,18 @@ export default function LeadFormAnalytics() {
 
   // Export Excel
   const handleExportCSV = async () => {
+    if (!canExportLeadData) {
+      window.dispatchEvent(
+        new CustomEvent('entitlement-upgrade-prompt', {
+          detail: {
+            featureLabel: 'Lead Data Export',
+            requiredPlan: 'Gold',
+            message: `Exporting lead data is included on the Gold plan and above (current plan: ${entitlements?.planName || 'Free'}).`,
+          },
+        })
+      );
+      return;
+    }
     if (filteredLeads.length === 0) return;
 
     const columns = [
@@ -1226,6 +1240,9 @@ export default function LeadFormAnalytics() {
               >
                 <Icon icon="solar:download-minimalistic-linear" className="w-[0.85vw] h-[0.85vw] text-slate-600" />
                 <span>Download file</span>
+                {!canExportLeadData && (
+                  <Icon icon="solar:crown-bold" className="w-[0.85vw] h-[0.85vw] text-[#F59E0B] shrink-0" />
+                )}
               </button>
             </div>
           </div>

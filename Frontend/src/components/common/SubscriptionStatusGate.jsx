@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { AlertTriangle, ShieldAlert, Clock, Crown, ArrowRight, X, Loader2 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 import { useEntitlements, HOLD_PLAN_RESTRICTIONS } from '../../store/hooks';
 import { setBlockedFromGatewayError } from '../../store/slices/subscriptionSlice';
@@ -10,7 +11,9 @@ import { paymentApi } from '../../api/paymentApi';
 import { syncLocalStorageQuota } from '../../utils/razorpayCheckout';
 
 const SKIP_BANNER_PATHS = ['/pricing', '/share', '/preview'];
-const FOCUS_REFETCH_THROTTLE_MS = 30000;
+const FOCUS_REFETCH_THROTTLE_MS = 5000;
+const LIVE_POLL_INTERVAL_MS = 15000;
+const SYNC_CHANNEL_NAME = 'flipibook_subscription_sync';
 
 export default function SubscriptionStatusGate() {
   const { isAuthenticated, logout } = useAuth();
@@ -72,22 +75,64 @@ export default function SubscriptionStatusGate() {
     }
   }, [isAuthenticated, isLoaded, isAccountBlocked, isBlocked, isExpired, planName, expiredMessage]);
 
-  // Tab focus re-validation (catches live Admin plan edits or mid-session expirations)
+  // Live sync: tab focus, network reconnect, periodic polling, exact expiry timer & cross-tab BroadcastChannel
   useEffect(() => {
     if (!isAuthenticated) return undefined;
 
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        const age = Date.now() - Number(lastFetchedAt || 0);
-        if (age > FOCUS_REFETCH_THROTTLE_MS) {
-          refreshEntitlements();
-        }
+    const triggerThrottledRefresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      const age = Date.now() - Number(lastFetchedAt || 0);
+      if (age > FOCUS_REFETCH_THROTTLE_MS) {
+        refreshEntitlements();
       }
     };
 
+    const handleVisibilityChange = () => triggerThrottledRefresh();
+    const handleFocus = () => triggerThrottledRefresh();
+    const handleOnline = () => refreshEntitlements();
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('online', handleOnline);
+
+    const pollId = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshEntitlements();
+      }
+    }, LIVE_POLL_INTERVAL_MS);
+
+    let bc = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        bc = new BroadcastChannel(SYNC_CHANNEL_NAME);
+        bc.onmessage = (ev) => {
+          if (ev?.data?.type === 'ENTITLEMENTS_UPDATED') {
+            refreshEntitlements();
+          }
+        };
+      }
+    } catch (_) {}
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('online', handleOnline);
+      clearInterval(pollId);
+      if (bc) bc.close();
+    };
   }, [isAuthenticated, lastFetchedAt, refreshEntitlements]);
+
+  // Exact-time expiry wakeup if subscription endDate is within the next hour
+  useEffect(() => {
+    const endDate = entitlements?.endDate ? new Date(entitlements.endDate).getTime() : null;
+    if (!isAuthenticated || !endDate || isExpired) return undefined;
+    const msLeft = endDate - Date.now();
+    if (msLeft <= 0 || msLeft > 3600000) return undefined;
+    const timer = setTimeout(() => {
+      refreshEntitlements();
+    }, msLeft + 500);
+    return () => clearTimeout(timer);
+  }, [isAuthenticated, entitlements?.endDate, isExpired, refreshEntitlements]);
 
   // Listen for purchase / plan-change / upgrade-prompt events anywhere in the app
   useEffect(() => {
@@ -95,6 +140,13 @@ export default function SubscriptionStatusGate() {
       setBannerDismissed(false);
       setBlockingModal(null);
       refreshEntitlements();
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          const bc = new BroadcastChannel(SYNC_CHANNEL_NAME);
+          bc.postMessage({ type: 'ENTITLEMENTS_UPDATED' });
+          bc.close();
+        }
+      } catch (_) {}
     };
     const handleUpgradePrompt = (e) => {
       const detail = e?.detail || {};
@@ -190,6 +242,7 @@ export default function SubscriptionStatusGate() {
       setBlockingModal(null);
       setBannerDismissed(true);
       await refreshEntitlements();
+      toast.success('Switched to Free plan. Existing books and files are preserved; paid features and excess slots are locked until upgrade.');
     } catch (_) {
       navigate('/pricing');
     } finally {

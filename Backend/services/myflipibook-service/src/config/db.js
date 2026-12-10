@@ -1,6 +1,7 @@
 const dns = require('dns');
 const mongoose = require('mongoose');
 global.mongoose = mongoose;
+const { createReconnectController } = require('../../../../shared/utils/mongoReconnect');
 
 // Configure reliable public DNS servers for Atlas SRV resolution
 try {
@@ -32,18 +33,23 @@ const connectDB = async () => {
       retryReads: true,
     });
     const dbTarget = conn.connection.name || conn.connection.host || 'connected';
+    resetBackoff();
     console.log(`[MyFlipibook Service] MongoDB Connected: ${dbTarget}`);
   } catch (error) {
-    console.error(`[MyFlipibook Service] Database connection error: ${error.message}`);
-    setTimeout(connectDB, 5000);
+    scheduleReconnect('error', error.message);
   } finally {
     isConnecting = false;
   }
 };
 
+const { scheduleReconnect, resetBackoff } = createReconnectController(
+  'MyFlipibook Service',
+  mongoose,
+  connectDB
+);
+
 mongoose.connection.on('disconnected', () => {
-  console.warn('[MyFlipibook Service] MongoDB disconnected. Reconnecting in 3s...');
-  setTimeout(connectDB, 3000);
+  scheduleReconnect('disconnected');
 });
 
 module.exports = connectDB;

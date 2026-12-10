@@ -1,6 +1,7 @@
 const dns = require('dns');
 const mongoose = require('mongoose');
 global.mongoose = mongoose;
+const { createReconnectController } = require('../../../../shared/utils/mongoReconnect');
 
 // Configure reliable public DNS servers for Atlas SRV resolution
 try {
@@ -26,18 +27,23 @@ const connectDB = async () => {
       serverSelectionTimeoutMS: 10000,
     });
     const dbTarget = conn.connection.name || conn.connection.host || 'connected';
+    resetBackoff();
     console.log(`[User Service] MongoDB Connected: ${dbTarget}`);
   } catch (error) {
-    console.error(`[User Service] Database connection error: ${error.message}`);
-    setTimeout(connectDB, 5000);
+    scheduleReconnect('error', error.message);
   } finally {
     isConnecting = false;
   }
 };
 
+const { scheduleReconnect, resetBackoff } = createReconnectController(
+  'User Service',
+  mongoose,
+  connectDB
+);
+
 mongoose.connection.on('disconnected', () => {
-  console.warn('[User Service] MongoDB disconnected. Reconnecting in 3s...');
-  setTimeout(connectDB, 3000);
+  scheduleReconnect('disconnected');
 });
 
 module.exports = connectDB;

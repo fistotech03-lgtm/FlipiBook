@@ -51,6 +51,7 @@ const ConverterFeatures = lazy(() => import("./pages/Features/ConverterFeatures"
 const Help = lazy(() => import("./pages/Help"));
 const Converter = lazy(() => import("./pages/Converter"));
 const Pricing = lazy(() => import("./pages/Pricing"));
+const Payment = lazy(() => import("./pages/Payment/Payment"));
 const ComingSoon = lazy(() => import("./pages/ComingSoon"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
@@ -447,6 +448,14 @@ export default function App() {
                   element={
                     <Suspense fallback={null}>
                       <Pricing />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="/payment"
+                  element={
+                    <Suspense fallback={null}>
+                      <Payment />
                     </Suspense>
                   }
                 />

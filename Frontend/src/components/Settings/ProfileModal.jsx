@@ -271,9 +271,24 @@ export default function ProfileModal({
           className="relative bg-gradient-to-b from-gray-50/70 to-white border border-gray-100 hover:border-indigo-100 rounded-[0.9vw] p-[0.85vw] mb-[0.85vw] flex items-center gap-[0.85vw] cursor-pointer transition-all hover:shadow-xs group overflow-hidden"
         >
           {/* Plan Badge Ribbon */}
-          <div className="absolute top-0 right-0 bg-[#0066ff] text-white text-[0.62vw] font-bold px-[0.75vw] py-[0.2vw] rounded-bl-[0.4vw] rounded-tr-[0.9vw] shadow-sm select-none">
-            {livePlanName || authUser?.plan || "Bronze"}
-          </div>
+          {(() => {
+            const activePlan = livePlanName || authUser?.plan || "Free";
+            const planLower = String(activePlan).trim().toLowerCase();
+            const badgeBgClass = planLower.includes("diamond")
+              ? "bg-gradient-to-r from-[#6366f1] to-[#8b5cf6]"
+              : planLower.includes("gold")
+                ? "bg-gradient-to-r from-[#f59e0b] to-[#d97706]"
+                : planLower.includes("silver")
+                  ? "bg-gradient-to-r from-[#64748b] to-[#475569]"
+                  : planLower.includes("bronze")
+                    ? "bg-gradient-to-r from-[#b45309] to-[#92400e]"
+                    : "bg-[#22a06b]";
+            return (
+              <div className={`absolute top-0 right-0 ${badgeBgClass} text-white text-[0.62vw] font-bold px-[0.75vw] py-[0.2vw] rounded-bl-[0.9vw] rounded-tr-[0.9vw] shadow-sm select-none`}>
+                {activePlan}
+              </div>
+            );
+          })()}
 
           {/* Avatar */}
           <div

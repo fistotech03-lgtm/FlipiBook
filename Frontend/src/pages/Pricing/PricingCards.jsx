@@ -1,31 +1,35 @@
 import React from 'react';
 import { Icon } from '@iconify/react';
-import { ArrowRight, Loader2 } from 'lucide-react';
 
 const formatInr = (value) => Number(value || 0).toLocaleString('en-IN');
 
 const PLAN_ICON_THEME = {
   free: {
-    icon: 'fa6-solid:medal',
-    color: '#cd7f32',
-    boxStyle: { backgroundColor: '#fdf4ed', borderColor: '#f3d4bc' }
+    icon: 'andrsrxn:medal'
   },
   basic: {
-    icon: 'fa6-solid:medal',
-    color: '#94a3b8',
-    boxStyle: { backgroundColor: '#f8fafc', borderColor: '#e2e8f0' }
+    icon: 'icon-park-outline:five-star-badge'
   },
   premium: {
-    icon: 'fa6-solid:medal',
-    color: '#eab308',
-    boxStyle: { backgroundColor: '#fefce8', borderColor: '#fde68a' }
+    icon: 'la:crown'
   },
   pro: {
-    icon: 'fa6-solid:gem',
-    color: '#38bdf8',
-    boxStyle: { backgroundColor: '#f0f9ff', borderColor: '#bae6fd' }
+    icon: 'famicons:diamond-outline'
   }
 };
+
+const NAME_TO_TIER_KEY = {
+  bronze: 'free',
+  free: 'free',
+  silver: 'basic',
+  basic: 'basic',
+  gold: 'premium',
+  premium: 'premium',
+  diamond: 'pro',
+  pro: 'pro'
+};
+
+const INDEX_TO_TIER_KEY = ['free', 'basic', 'premium', 'pro'];
 
 const PricingCards = ({
   plans = [],
@@ -68,7 +72,7 @@ const PricingCards = ({
   return (
     <section className="py-[1.5vw] px-[3vw] max-w-[90vw] mx-auto">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[1.2vw] items-stretch">
-        {plans.map((plan) => {
+        {plans.map((plan, planIdx) => {
           const isSelected = selectedCol === plan.planId;
           const isFree = Number(plan.price) === 0 || plan.billingCycle === 'free';
           const isCurrentPlan = currentPlanId && currentPlanId === plan.planId;
@@ -94,69 +98,97 @@ const PricingCards = ({
             <div
               key={plan.planId}
               onClick={() => setSelectedCol(plan.planId)}
-              className={`relative border rounded-[1vw] p-[1.5vw] shadow-sm hover:shadow-md transition-all flex flex-col justify-between cursor-pointer ${
+              className={`relative rounded-[0.9vw] p-[1.4vw] transition-all flex flex-col justify-between cursor-pointer ${
                 isSelected
-                  ? 'bg-gradient-to-b from-[#fffaf8] to-white border-2 border-[#ec5137] ring-2 ring-[#ec5137]/10'
-                  : 'bg-white border-gray-200'
+                  ? `bg-[#151822] text-white ${
+                      isCurrentPlan
+                        ? 'border-2 border-[#ec5137]/60'
+                        : 'border border-[#2a2e3d]'
+                    } shadow-[0_20px_45px_rgba(15,23,42,0.22)]`
+                  : `bg-white text-gray-900 ${
+                      isCurrentPlan
+                        ? 'border-2 border-[#ec5137]/60'
+                        : 'border border-gray-200'
+                    } shadow-xs hover:shadow-md`
               }`}
             >
-              {/* Popular Badge */}
-              {plan.isPopular && isSelected && (
-                <div className="absolute top-[0.9vw] right-[0.9vw] bg-[#ec5137] text-white px-[0.55vw] py-[0.16vw] rounded-full flex items-center gap-[0.25vw] shadow-xs">
-                  <Icon icon="fa6-solid:crown" className="w-[0.65vw] h-[0.65vw]" />
-                  <span className="text-[0.62vw] font-medium tracking-wide">Most Popular</span>
+              {/* Dark card radial glow layer */}
+              {isSelected && (
+                <div
+                  className="absolute inset-0 rounded-[0.9vw] overflow-hidden pointer-events-none"
+                  style={{
+                    backgroundImage:
+                      'radial-gradient(circle at 82% 14%, rgba(236, 81, 55, 0.36), transparent 52%), radial-gradient(circle at 18% 90%, rgba(59, 130, 246, 0.14), transparent 55%)'
+                  }}
+                />
+              )}
+
+              {/* Folded Ribbon Popular Badge */}
+              {plan.isPopular && (
+                <div className="absolute -top-[0.4vw] right-[1vw] z-20 flex items-start">
+                  <div className="bg-[#2ea45c] text-white px-[0.9vw] py-[0.3vw] rounded-b-[0.75vw] shadow-md">
+                    <span className="text-[0.68vw] font-semibold tracking-wide whitespace-nowrap">Most Popular</span>
+                  </div>
+                  <div className="w-0 h-0 border-b-[0.4vw] border-b-[#196839] border-r-[0.35vw] border-r-transparent" />
                 </div>
               )}
 
-              <div>
-                {/* Top Icon (left) & Title (right) */}
+              <div className="relative z-10">
+                {/* Top Icon (above Title, matching reference UI) */}
                 {(() => {
-                  const iconTheme = PLAN_ICON_THEME[plan.tierKey] || {};
-                  const resolvedIcon = iconTheme.icon || plan.icon || 'fa6-solid:medal';
-                  const resolvedColor = iconTheme.color || plan.iconColor;
+                  const normalizedName = String(plan.name || '').trim().toLowerCase();
+                  const resolvedTierKey =
+                    plan.tierKey ||
+                    NAME_TO_TIER_KEY[normalizedName] ||
+                    (isFree ? 'free' : INDEX_TO_TIER_KEY[planIdx]);
+                  const iconTheme = PLAN_ICON_THEME[resolvedTierKey] || {};
+                  const resolvedIcon = iconTheme.icon || plan.icon || 'lucide:award';
                   return (
-                    <div className="flex items-center gap-[0.75vw] mb-[0.7vw]">
+                    <div className="mb-[0.75vw]">
                       <div
-                        className="w-[2.5vw] h-[2.5vw] rounded-[0.6vw] border flex items-center justify-center shrink-0"
-                        style={
-                          iconTheme.boxStyle || {
-                            backgroundColor: isSelected ? '#fff5f2' : '#f9fafb',
-                            borderColor: isSelected ? '#fed7cc' : '#e5e7eb'
-                          }
-                        }
+                        className={`w-[2.2vw] h-[2.2vw] rounded-full flex items-center justify-center mb-[0.75vw] ${
+                          isSelected
+                            ? 'bg-white text-[#ec5137] shadow-xs'
+                            : 'bg-[#f8f9fa] text-gray-800 border border-gray-100'
+                        }`}
                       >
                         <Icon
                           icon={resolvedIcon}
-                          className="w-[1.3vw] h-[1.3vw]"
-                          style={resolvedColor ? { color: resolvedColor } : undefined}
+                          className="w-[1.25vw] h-[1.25vw]"
                         />
                       </div>
 
-                      <h3 className="text-[1.2vw] font-semibold text-gray-800 leading-tight">
+                      <h3 className={`text-[1.25vw] font-bold leading-tight ${isSelected ? 'text-white' : 'text-gray-900'}`}>
                         {plan.name}{' '}
-                        {plan.subtitleName ? (
-                          <span className="text-gray-400 font-medium text-[0.95vw]">{plan.subtitleName}</span>
+                        {isFree ? (
+                          <span className={`font-normal text-[0.95vw] ${isSelected ? 'text-gray-300' : 'text-gray-400'}`}>
+                            {plan.subtitleName || '(Free)'}
+                          </span>
+                        ) : plan.subtitleName ? (
+                          <span className={`font-normal text-[0.95vw] ${isSelected ? 'text-gray-300' : 'text-gray-400'}`}>
+                            {plan.subtitleName}
+                          </span>
                         ) : null}
                       </h3>
                     </div>
                   );
                 })()}
-                <p className="text-gray-500 text-[0.72vw] font-normal mb-[0.9vw] leading-relaxed">
+                <p className={`text-[0.7vw] font-normal mb-[0.9vw] leading-relaxed min-h-[2.1vw] ${isSelected ? 'text-gray-300' : 'text-gray-500'}`}>
                   {plan.description}
                 </p>
 
                 {/* Price */}
-                <div className="mb-[1.1vw]">
-                  <div className="flex items-baseline gap-[0.3vw]">
-                    <span className="text-[2vw] font-bold text-gray-800 tracking-tight leading-tight">
+                <div className="mb-[1vw]">
+                  <div className="flex items-baseline gap-[0.35vw]">
+                    <span className={`text-[2.1vw] font-bold tracking-tight leading-tight ${isSelected ? 'text-white' : 'text-gray-900'}`}>
                       {displayPrice}
                     </span>
-                    <span className="text-gray-400 font-normal text-[0.75vw]">
-                      {isFree ? '/ forever' : isAnnual ? '/ year' : '/ month'}
+                    <span className={`font-normal text-[0.72vw] ${isSelected ? 'text-gray-300' : 'text-gray-400'}`}>
+                      {isFree ? '/ lifetime' : isAnnual ? '/ year' : '/ month'}
                     </span>
                   </div>
                   {!isFree && isAnnual && annualTotalPrice > 0 && (
-                    <span className="text-[0.64vw] text-emerald-600 font-medium block mt-[0.12vw]">
+                    <span className={`text-[0.64vw] font-medium block mt-[0.12vw] ${isSelected ? 'text-emerald-300' : 'text-emerald-600'}`}>
                       {currencySymbol}{formatInr(annualMonthlyPrice)}/mo equivalent
                       {annualSavings > 0 ? ` • Save ${currencySymbol}${formatInr(annualSavings)} (${discountPercent}%)` : ''}
                     </span>
@@ -164,7 +196,7 @@ const PricingCards = ({
                 </div>
 
                 {/* Action Button */}
-                <div className="space-y-[0.35vw] mb-[1.3vw]">
+                <div className="space-y-[0.35vw] mb-[1.2vw]">
                   <button
                     type="button"
                     disabled={isProcessing || isCurrentPlan}
@@ -173,23 +205,25 @@ const PricingCards = ({
                       setSelectedCol(plan.planId);
                       onSelectPlan?.(plan);
                     }}
-                    className={`w-full py-[0.5vw] px-[0.8vw] rounded-[0.5vw] font-medium text-[0.8vw] text-center shadow-xs transition-all flex items-center justify-center gap-[0.3vw] ${
+                    className={`w-full py-[0.52vw] px-[0.8vw] rounded-[0.45vw] font-semibold text-[0.78vw] text-center shadow-xs transition-all flex items-center justify-center gap-[0.35vw] ${
                       isCurrentPlan
-                        ? 'bg-emerald-50 border border-emerald-200 text-emerald-700 cursor-default'
+                        ? isSelected
+                          ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 cursor-default'
+                          : 'bg-white border border-gray-300 text-gray-700 cursor-default'
                         : isSelected
                         ? 'bg-[#ec5137] hover:bg-[#d94229] text-white cursor-pointer'
-                        : 'border border-gray-300 hover:bg-gray-50 text-gray-700 cursor-pointer'
+                        : 'bg-white border border-gray-300 hover:bg-gray-50 text-gray-800 cursor-pointer'
                     } ${isProcessing ? 'opacity-70 cursor-wait' : ''}`}
                   >
                     {isProcessing ? (
                       <>
-                        <Loader2 className="w-[0.78vw] h-[0.78vw] animate-spin" />
+                        <Icon icon="lucide:loader-2" className="w-[0.78vw] h-[0.78vw] animate-spin" />
                         <span>Preparing checkout...</span>
                       </>
                     ) : (
                       <>
                         <span>{buttonLabel}</span>
-                        {!isCurrentPlan && plan.tier >= 3 && <ArrowRight className="w-[0.75vw] h-[0.75vw]" />}
+                        {!isCurrentPlan && !isFree && <Icon icon="lucide:arrow-right" className="w-[0.75vw] h-[0.75vw]" />}
                       </>
                     )}
                   </button>
@@ -197,20 +231,20 @@ const PricingCards = ({
 
                 {/* Features List */}
                 <div
-                  className={`space-y-[0.55vw] pt-[0.6vw] border-t ${
-                    plan.isPopular ? 'border-orange-100' : 'border-gray-100'
+                  className={`space-y-[0.55vw] pt-[0.75vw] border-t ${
+                    isSelected ? 'border-white/10' : 'border-gray-100'
                   }`}
                 >
-                  <p className="text-[0.86vw] font-semibold text-gray-900">
+                  <p className={`text-[0.82vw] font-semibold ${isSelected ? 'text-white' : 'text-gray-900'}`}>
                     {plan.highlightsTitle || 'Included highlights'}
                   </p>
-                  <ul className="space-y-[0.5vw] text-[0.72vw] text-gray-700 font-normal">
+                  <ul className={`space-y-[0.48vw] text-[0.68vw] font-normal ${isSelected ? 'text-gray-200' : 'text-gray-600'}`}>
                     {(plan.highlights || []).map((item, idx) => (
                       <li key={idx} className="flex items-start gap-[0.45vw]">
                         <Icon
-                          icon="teenyicons:tick-circle-solid"
-                          className={`w-[0.9vw] h-[0.9vw] shrink-0 mt-[0.1vw] ${
-                            isSelected ? 'text-[#ec5137]' : 'text-gray-600'
+                          icon={isSelected ? 'teenyicons:tick-circle-solid' : 'lucide:check-circle-2'}
+                          className={`w-[0.88vw] h-[0.88vw] shrink-0 mt-[0.1vw] ${
+                            isSelected ? 'text-[#ec5137]' : 'text-gray-400'
                           }`}
                         />
                         <span>{item}</span>
@@ -223,6 +257,13 @@ const PricingCards = ({
           );
         })}
       </div>
+
+      {/* Bottom Quote */}
+      <p className="text-center text-[0.76vw] text-gray-500 max-w-[46vw] mx-auto mt-[2vw] leading-relaxed">
+        “Every plan is designed to help you easily publish, customize, and share interactive flipbooks.
+        <br />
+        Choose the plan that fits your needs today, and upgrade anytime as your content and audience grow”
+      </p>
     </section>
   );
 };

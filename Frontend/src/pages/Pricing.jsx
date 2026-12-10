@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Icon } from '@iconify/react';
-import { ShieldCheck, X, Loader2, CheckCircle2, CreditCard, Smartphone, Landmark } from 'lucide-react';
 import Footer from './Footer';
 import InvoiceModal from './InvoiceModal';
 import PricingHero from './Pricing/PricingHero';
@@ -10,7 +9,7 @@ import PricingComparisonTable from './Pricing/PricingComparisonTable';
 import PricingFAQ from './Pricing/PricingFAQ';
 import { paymentApi } from '../api/paymentApi';
 import { useAuth } from '../context/AuthContext';
-import { startRazorpayPlanCheckout, syncLocalStorageQuota } from '../utils/razorpayCheckout';
+import { startRazorpayPlanCheckout } from '../utils/razorpayCheckout';
 
 // "Preview Sample Invoice" button in the trust-badge row — hidden for now, flip to true to show it
 const SHOW_SAMPLE_INVOICE = false;
@@ -36,11 +35,6 @@ const Pricing = () => {
   const [currentPlanId, setCurrentPlanId] = useState(null);
   const [isProcessingPlanId, setIsProcessingPlanId] = useState(null);
   const [statusBanner, setStatusBanner] = useState(null);
-
-  // Sandbox Checkout Modal state (used cleanly until live Razorpay kit is attached)
-  const [sandboxOrder, setSandboxOrder] = useState(null);
-  const [sandboxMethod, setSandboxMethod] = useState('UPI (Sandbox)');
-  const [isCompletingSandbox, setIsCompletingSandbox] = useState(false);
 
   // Active highlighted column (opaque planId loaded dynamically from MongoDB)
   const [selectedCol, setSelectedCol] = useState(null);
@@ -131,6 +125,22 @@ const Pricing = () => {
   const handleSelectPlanCheckout = async (plan) => {
     if (!plan) return;
     setStatusBanner(null);
+
+    const isFree = Number(plan.price) === 0 || plan.billingCycle === 'free';
+    if (!isFree) {
+      const cycle = isAnnual ? 'yearly' : 'monthly';
+      try {
+        sessionStorage.setItem(
+          'flipibook_pending_payment_selection',
+          JSON.stringify({ plan, plans, billingCycle: cycle })
+        );
+      } catch (_) {}
+      navigate(`/payment?planId=${encodeURIComponent(plan.planId)}&cycle=${cycle}`, {
+        state: { plan, plans, billingCycle: cycle }
+      });
+      return;
+    }
+
     setIsProcessingPlanId(plan.planId);
 
     await startRazorpayPlanCheckout({
@@ -149,11 +159,6 @@ const Pricing = () => {
             `Your ${plan.name} subscription is now active${result?.transaction?.invoiceNumber ? ` (Invoice ${result.transaction.invoiceNumber})` : ''}.`,
           showManageActions: true
         });
-      },
-      onSandboxCheckout: (orderData) => {
-        setIsProcessingPlanId(null);
-        setSandboxMethod('UPI (Sandbox)');
-        setSandboxOrder(orderData);
       },
       onAuthRequired: () => {
         setIsProcessingPlanId(null);
@@ -187,40 +192,6 @@ const Pricing = () => {
         });
       }
     });
-  };
-
-  const handleConfirmSandboxPurchase = async () => {
-    if (!sandboxOrder) return;
-    setIsCompletingSandbox(true);
-    try {
-      const { data } = await paymentApi.verifySandboxPayment({
-        orderId: sandboxOrder.order?.id,
-        transactionId: sandboxOrder.transactionId,
-        paymentMethod: sandboxMethod
-      });
-
-      await syncLocalStorageQuota(data?.subscription);
-      const activatedPlanId = data?.subscription?.planId || sandboxOrder.plan?.planId;
-      setCurrentPlanId(activatedPlanId);
-      setSandboxOrder(null);
-      setStatusBanner({
-        type: 'success',
-        title: `${sandboxOrder.plan?.name || 'Plan'} Purchased & Activated!`,
-        message:
-          data?.message ||
-          `Subscription is live in MongoDB with updated storage quota (${sandboxOrder.plan?.storageFormatted || 'upgraded'}).`,
-        showManageActions: true
-      });
-    } catch (err) {
-      setStatusBanner({
-        type: 'error',
-        title: 'Purchase Failed',
-        message: err?.response?.data?.message || err.message || 'Unable to verify sandbox purchase.'
-      });
-      setSandboxOrder(null);
-    } finally {
-      setIsCompletingSandbox(false);
-    }
   };
 
   return (
@@ -371,120 +342,6 @@ const Pricing = () => {
         isAnnual={isAnnual}
         plans={plans}
       />
-
-      {/* SANDBOX CHECKOUT MODAL (when Razorpay keys are not attached yet) */}
-      {sandboxOrder && (
-        <div className="fixed inset-0 z-[1000] bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-gray-200 shadow-2xl w-full max-w-md overflow-hidden">
-            {/* Header */}
-            <div className="bg-[#1e2229] text-white px-5 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#ec5137] flex items-center justify-center">
-                  <ShieldCheck className="w-4 h-4 text-white" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-bold">FlipiBook Checkout</h3>
-                    <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/30">
-                      Sandbox Test
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-400">Order {sandboxOrder.order?.id}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={isCompletingSandbox}
-                onClick={() => setSandboxOrder(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-5 space-y-4">
-              {/* Plan & Breakdown */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2 text-xs">
-                <div className="flex justify-between items-center">
-                  <span className="font-bold text-slate-900 text-sm">
-                    {sandboxOrder.plan?.name} Plan ({sandboxOrder.billingCycle === 'yearly' ? 'Annual' : 'Monthly'})
-                  </span>
-                  <span className="font-mono font-semibold text-slate-800">
-                    ₹{formatInr(sandboxOrder.pricingBreakdown?.subtotalAmount)}
-                  </span>
-                </div>
-                {sandboxOrder.pricingBreakdown?.discountAmount > 0 && (
-                  <div className="flex justify-between text-emerald-700">
-                    <span>Annual Prepay Savings</span>
-                    <span className="font-mono">-₹{formatInr(sandboxOrder.pricingBreakdown.discountAmount)}</span>
-                  </div>
-                )}
-                <div className="flex justify-between text-slate-500">
-                  <span>GST ({sandboxOrder.pricingBreakdown?.gstRate || 18}%)</span>
-                  <span className="font-mono">₹{formatInr(sandboxOrder.pricingBreakdown?.gstAmount)}</span>
-                </div>
-                <div className="pt-2 border-t border-slate-200 flex justify-between items-baseline">
-                  <span className="font-bold text-slate-900 text-sm">Total Payable</span>
-                  <span className="font-mono font-bold text-lg text-[#ec5137]">
-                    ₹{formatInr(sandboxOrder.pricingBreakdown?.amountINR || sandboxOrder.plan?.amount)} INR
-                  </span>
-                </div>
-              </div>
-
-              {/* Payment Method Selector */}
-              <div className="space-y-2">
-                <p className="text-xs font-semibold text-gray-700">Select Test Payment Method</p>
-                <div className="grid grid-cols-3 gap-2">
-                  {[
-                    { id: 'UPI (Sandbox)', label: 'UPI', IconComp: Smartphone },
-                    { id: 'Card (Sandbox)', label: 'Card', IconComp: CreditCard },
-                    { id: 'NetBanking (Sandbox)', label: 'NetBanking', IconComp: Landmark }
-                  ].map(({ id: methodId, label, IconComp }) => {
-                    const active = sandboxMethod === methodId;
-                    return (
-                      <button
-                        key={methodId}
-                        type="button"
-                        onClick={() => setSandboxMethod(methodId)}
-                        className={`flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-lg border text-xs font-medium transition-all cursor-pointer ${active
-                          ? 'bg-[#fff5f3] border-[#ec5137] text-[#ec5137] ring-1 ring-[#ec5137]/20'
-                          : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300'
-                          }`}
-                      >
-                        <IconComp className="w-4 h-4" />
-                        <span>{label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <p className="text-[11px] text-gray-500 leading-relaxed">
-                This sandbox flow simulates Razorpay verification using full server-side DB order, GST invoice, subscription activation, quota provisioning, and audit logging.
-              </p>
-
-              <button
-                type="button"
-                disabled={isCompletingSandbox}
-                onClick={handleConfirmSandboxPurchase}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#ec5137] hover:bg-[#d94229] text-white font-semibold text-sm shadow-md shadow-[#ec5137]/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
-              >
-                {isCompletingSandbox ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Activating Plan...</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Complete Test Purchase (₹{formatInr(sandboxOrder.pricingBreakdown?.amountINR || sandboxOrder.plan?.amount)})</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

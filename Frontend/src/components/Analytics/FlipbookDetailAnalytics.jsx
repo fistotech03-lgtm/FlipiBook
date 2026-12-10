@@ -9,6 +9,8 @@ import DevicesSourcesTab from './DevicesSourcesTab';
 import LocationsTab from './LocationsTab';
 import DownloadsTab from './DownloadsTab';
 import { exportProfessionalExcel, exportMultiTabAnalyticsExcel } from '../../utils/excelExportHelper';
+import { useEntitlements } from '../../store/hooks';
+import { getFeaturePlanAccess } from '../../utils/featureEntitlements';
 
 export default function FlipbookDetailAnalytics({
   flipbook,
@@ -21,6 +23,23 @@ export default function FlipbookDetailAnalytics({
   refreshing = false,
   loading = false,
 }) {
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
+  const canViewReaders = featureAccess.canViewTotalViews;
+  const canViewLeads = featureAccess.canUseLeadCaptureForms;
+  const canViewLocations = featureAccess.trackingMode === 'geo' || featureAccess.trackingMode === 'full';
+  const canViewDevices = featureAccess.trackingMode === 'full';
+  const promptDetailUpgrade = (featureLabel, requiredPlan) => {
+    window.dispatchEvent(
+      new CustomEvent('entitlement-upgrade-prompt', {
+        detail: {
+          featureLabel,
+          requiredPlan,
+          message: `${featureLabel} is included on the ${requiredPlan} plan and above (current plan: ${entitlements?.planName || 'Free'}).`,
+        },
+      })
+    );
+  };
   const [detailTab, setDetailTab] = useState('readers');
   const [detailDatePreset, setDetailDatePreset] = useState('7 Days');
   const [detailGroupBy, setDetailGroupBy] = useState('Week');
@@ -1172,25 +1191,32 @@ export default function FlipbookDetailAnalytics({
         {/* Tabs - Sticky on scroll at top-0 */}
         <div className="sticky top-0 z-30 bg-[#F6F7F9] -mx-[1.5vw] px-[1.5vw] pt-[0.5vw] border-b border-slate-200 flex items-center gap-[1.8vw] text-[0.78vw] shadow-2xs">
           {[
-            { id: 'readers', label: 'Readers' },
-            { id: 'leads', label: 'Lead Form & Enquires' },
-            { id: 'devices', label: 'Devices & Sources' },
-            { id: 'locations', label: 'Locations' },
-            { id: 'downloads', label: 'Downloads' },
+            { id: 'readers', label: 'Readers', locked: !canViewReaders, requiredPlan: 'Silver', featureLabel: 'Total Flipbook Views & Reading Time' },
+            { id: 'leads', label: 'Lead Form & Enquires', locked: !canViewLeads, requiredPlan: 'Silver', featureLabel: 'Lead Capture Forms' },
+            { id: 'devices', label: 'Devices & Sources', locked: !canViewDevices, requiredPlan: 'Diamond', featureLabel: 'Device Tracking' },
+            { id: 'locations', label: 'Locations', locked: !canViewLocations, requiredPlan: 'Gold', featureLabel: 'Geolocation Tracking' },
+            { id: 'downloads', label: 'Downloads', locked: false },
           ].map(tab => (
             <button
               key={tab.id}
               onClick={() => {
+                if (tab.locked) {
+                  promptDetailUpgrade(tab.featureLabel, tab.requiredPlan);
+                  return;
+                }
                 setDetailTab(tab.id);
                 scrollToTop();
               }}
-              className={`pb-[0.6vw] -mb-[1.5px] transition-colors relative cursor-pointer ${
+              className={`pb-[0.6vw] -mb-[1.5px] transition-colors relative cursor-pointer inline-flex items-center gap-[0.35vw] ${
                 detailTab === tab.id
                   ? 'text-[#F05338] font-medium border-b-[3px] border-[#F05338]'
                   : 'text-slate-500 font-normal hover:text-slate-900 border-b-[3px] border-transparent'
               }`}
             >
-              {tab.label}
+              <span>{tab.label}</span>
+              {tab.locked && (
+                <Icon icon="solar:crown-bold" className="w-[0.8vw] h-[0.8vw] text-[#F59E0B] shrink-0" />
+              )}
             </button>
           ))}
         </div>
@@ -1213,6 +1239,16 @@ export default function FlipbookDetailAnalytics({
         )}
 
         {detailTab === 'readers' && (
+          !canViewReaders ? (
+            <div
+              onClick={() => promptDetailUpgrade('Total Flipbook Views & Reading Time', 'Silver')}
+              className="bg-white rounded-[0.75vw] border border-slate-200/90 p-[3vw] flex flex-col items-center justify-center gap-[0.6vw] text-center cursor-pointer hover:border-amber-300 transition-colors"
+            >
+              <Icon icon="solar:crown-bold" className="w-[2vw] h-[2vw] text-[#F59E0B]" />
+              <h4 className="text-[1vw] font-semibold text-slate-800">Flipbook Views &amp; Reading Time require Silver+</h4>
+              <p className="text-[0.78vw] text-slate-500 max-w-[28vw]">Upgrade to Silver or higher to unlock reader views, average reading time, and detailed trends.</p>
+            </div>
+          ) : (
           <>
             {/* Readers Trend Heading */}
             <div className="flex items-center gap-[0.55vw] pt-[0.1vw]">
@@ -1664,6 +1700,7 @@ export default function FlipbookDetailAnalytics({
           )}
         </div>
         </>
+          )
         )}
 
         </div>

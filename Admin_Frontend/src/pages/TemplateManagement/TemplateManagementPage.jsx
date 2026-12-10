@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { Upload, FolderUp, FileCode2, X, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
 import CustomScrollbar from '../../components/CustomScrollbar';
+import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnail';
 import { useAdmin } from '../../context/AdminContext';
+import { useDesignerTemplates } from '../../context/DesignerTemplatesContext';
 import api from '../../services/apiClient';
 
 const FORMAT_PRESETS = [
@@ -16,6 +18,11 @@ const FORMAT_PRESETS = [
 export default function TemplateManagementPage() {
   const navigate = useNavigate();
   const { showToast } = useAdmin();
+  const {
+    templates: designerTemplates,
+    isLoading: loadingDesignerTemplates,
+    refreshTemplates: refreshDesignerTemplates,
+  } = useDesignerTemplates();
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('All Templates');
   const [sortBy, setSortBy] = useState('Newest First');
@@ -43,6 +50,7 @@ export default function TemplateManagementPage() {
       if (res.data?.success && Array.isArray(res.data.templates)) {
         const mapped = res.data.templates.map((t) => ({
           id: t._id || t.id,
+          routeId: t.slug || t._id || t.id,
           name: t.name,
           templateId: t.slug || (t._id ? `TMP-${String(t._id).slice(-5).toUpperCase()}` : '—'),
           category: t.category || 'Product Catalog',
@@ -51,7 +59,10 @@ export default function TemplateManagementPage() {
           submittedDate: t.createdAt
             ? new Date(t.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
             : '—',
+          sortTimestamp: t.createdAt ? new Date(t.createdAt).getTime() : 0,
           status: t.isPublished ? 'Published' : 'Draft',
+          isDesignerTemplate: false,
+          thumbnailUrl: t.thumbnail || '',
           raw: t,
         }));
         setDbTemplates(mapped);
@@ -67,7 +78,54 @@ export default function TemplateManagementPage() {
 
   useEffect(() => {
     fetchTemplates();
-  }, [fetchTemplates]);
+    refreshDesignerTemplates();
+  }, [fetchTemplates, refreshDesignerTemplates]);
+
+  const allTemplates = useMemo(() => {
+    const submittedDesigner = (designerTemplates || [])
+      .filter((item) => item.status === 'Under Review' || item.status === 'Approved' || item.hasCorrections)
+      .map((item) => {
+        const mappedStatus = item.hasCorrections
+          ? 'Correction Pending'
+          : item.status === 'Under Review' && item.correctionResubmitted
+          ? 'Updated Correction'
+          : item.status === 'Under Review'
+          ? 'Review Pending'
+          : 'Approved';
+
+        const creatorLabel =
+          typeof item.createdBy === 'string'
+            ? item.createdBy
+            : item.createdBy?.name || item.createdBy?.userId || item.createdBy?.email || 'Designer';
+
+        const dateSource = item.submittedAt || item.updatedAt || item.createdAt;
+        const submittedDate = dateSource
+          ? new Date(dateSource).toLocaleDateString('en-GB', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+            })
+          : item.createdLabel || '—';
+
+        return {
+          id: `designer-${item.id}`,
+          routeId: item.bookVId || item.id,
+          name: item.title || 'Untitled Template',
+          templateId: item.templateCode || item.bookVId || item.id,
+          category: item.category || 'Product Based',
+          createdBy: creatorLabel,
+          submittedDate,
+          sortTimestamp: dateSource ? new Date(dateSource).getTime() : 0,
+          status: mappedStatus,
+          isDesignerTemplate: true,
+          thumbnailUrl: item.thumbnailUrl || '',
+          accentColor: item.accentColor || '#EC5137',
+          raw: item,
+        };
+      });
+
+    return [...submittedDesigner, ...dbTemplates];
+  }, [designerTemplates, dbTemplates]);
 
   const handleSvgSelection = (fileList) => {
     const allFiles = Array.from(fileList || []);
@@ -95,15 +153,21 @@ export default function TemplateManagementPage() {
 
   // Stats computed from fetched templates
   const stats = useMemo(() => {
-    const publishedCount = dbTemplates.filter((t) => t.status === 'Published').length;
-    const pendingCount = dbTemplates.filter((t) => t.status === 'Review Pending').length;
-    const draftCount = dbTemplates.filter((t) => t.status === 'Draft').length;
-    const totalCount = dbTemplates.length;
+    const publishedCount = allTemplates.filter(
+      (t) => t.status === 'Published' || t.status === 'Approved'
+    ).length;
+    const pendingCount = allTemplates.filter(
+      (t) => t.status === 'Review Pending' || t.status === 'Updated Correction'
+    ).length;
+    const draftCount = allTemplates.filter(
+      (t) => t.status === 'Draft' || t.status === 'Correction Pending'
+    ).length;
+    const totalCount = allTemplates.length;
 
     return [
       {
         count: String(publishedCount),
-        label: 'Published',
+        label: 'Published / Approved',
         color: 'text-[#34A853]', // green
         bgCircle: 'bg-[#34A853]/10',
         iconColor: 'text-[#34A853]',
@@ -162,12 +226,14 @@ export default function TemplateManagementPage() {
         )
       }
     ];
-  }, [dbTemplates]);
+  }, [allTemplates]);
+
+  const STATUS_FILTERS = ['Review Pending', 'Updated Correction', 'Approved', 'Correction Pending', 'Published', 'Draft'];
 
   const categories = useMemo(() => {
-    const uniqueCats = Array.from(new Set(dbTemplates.map((t) => t.category).filter(Boolean)));
-    return ['All Templates', ...uniqueCats];
-  }, [dbTemplates]);
+    const uniqueCats = Array.from(new Set(allTemplates.map((t) => t.category).filter(Boolean)));
+    return ['All Templates', ...STATUS_FILTERS, ...uniqueCats];
+  }, [allTemplates]);
   const sortOptions = ['Newest First', 'Oldest First', 'Name (A-Z)'];
 
   // Filter and sort
@@ -175,29 +241,33 @@ export default function TemplateManagementPage() {
   const pageSize = 7;
 
   const filteredTemplates = useMemo(() => {
-    const list = dbTemplates.filter((item) => {
-      if (filterCategory !== 'All Templates' && item.category !== filterCategory) {
-        return false;
+    const list = allTemplates.filter((item) => {
+      if (filterCategory !== 'All Templates') {
+        if (STATUS_FILTERS.includes(filterCategory)) {
+          if (item.status !== filterCategory) return false;
+        } else if (item.category !== filterCategory) {
+          return false;
+        }
       }
       if (search.trim()) {
         const q = search.toLowerCase();
-        const matchName = item.name.toLowerCase().includes(q);
-        const matchId = item.templateId.toLowerCase().includes(q);
-        const matchAuthor = item.createdBy.toLowerCase().includes(q);
-        const matchCategory = item.category.toLowerCase().includes(q);
+        const matchName = String(item.name || '').toLowerCase().includes(q);
+        const matchId = String(item.templateId || '').toLowerCase().includes(q);
+        const matchAuthor = String(item.createdBy || '').toLowerCase().includes(q);
+        const matchCategory = String(item.category || '').toLowerCase().includes(q);
         return matchName || matchId || matchAuthor || matchCategory;
       }
       return true;
     });
 
     if (sortBy === 'Name (A-Z)') {
-      return [...list].sort((a, b) => a.name.localeCompare(b.name));
+      return [...list].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
     }
     if (sortBy === 'Oldest First') {
-      return [...list].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+      return [...list].sort((a, b) => (a.sortTimestamp || 0) - (b.sortTimestamp || 0));
     }
-    return list;
-  }, [dbTemplates, search, filterCategory, sortBy]);
+    return [...list].sort((a, b) => (b.sortTimestamp || 0) - (a.sortTimestamp || 0));
+  }, [allTemplates, search, filterCategory, sortBy]);
 
   const totalPages = Math.ceil(filteredTemplates.length / pageSize) || 1;
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
@@ -229,9 +299,10 @@ export default function TemplateManagementPage() {
   const renderStatusBadge = (status) => {
     switch (status) {
       case 'Published':
+      case 'Approved':
         return (
           <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#ecfdf5] text-[#10b981]">
-            Published
+            {status}
           </span>
         );
       case 'Draft':
@@ -244,6 +315,18 @@ export default function TemplateManagementPage() {
         return (
           <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#fef3e6] text-[#f58e1e]">
             Review Pending
+          </span>
+        );
+      case 'Updated Correction':
+        return (
+          <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#eff6ff] text-[#2563eb]">
+            Updated Correction
+          </span>
+        );
+      case 'Correction Pending':
+        return (
+          <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#fee2e2] text-[#ef4444]">
+            Correction Pending
           </span>
         );
       case 'Awaking Publication':
@@ -505,7 +588,7 @@ export default function TemplateManagementPage() {
                 <col className="w-[13%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
-                {loadingTemplates ? (
+                {(loadingTemplates || loadingDesignerTemplates) && allTemplates.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="py-[3vw] text-center text-slate-500">
                       <div className="inline-flex items-center gap-[0.5vw]">
@@ -525,7 +608,7 @@ export default function TemplateManagementPage() {
                   <tr
                     key={template.id}
                     onClick={() =>
-                      navigate(`/templates/${template.templateId || template.id}`, {
+                      navigate(`/templates/${template.routeId || template.templateId || template.id}`, {
                         state: { template }
                       })
                     }
@@ -533,19 +616,36 @@ export default function TemplateManagementPage() {
                   >
                     {/* Template Thumbnail */}
                     <td className="py-[1.05vw] px-[1.5vw]">
-                      <div className="w-[3.2vw] h-[2.3vw] rounded-[0.35vw] bg-[#1e2330] overflow-hidden border border-slate-200/80 shadow-2xs flex items-center justify-center p-[0.15vw]">
-                        <div className="w-full h-full flex gap-[1px] bg-gray-700 rounded-[1px] overflow-hidden">
-                          <div className="w-1/2 h-full bg-[#181c24] flex flex-col justify-center items-center p-[0.2vw]">
-                            <div className="w-[1vw] h-[0.7vw] bg-[#334155] rounded-[1px] mb-[0.2vw]" />
-                            <div className="w-[1.2vw] h-[2px] bg-[#64748b] rounded-full" />
-                          </div>
-                          <div className="w-1/2 h-full bg-white flex flex-col justify-center items-start p-[0.2vw] gap-[2px]">
-                            <div className="w-[0.9vw] h-[2px] bg-gray-400 rounded-full" />
-                            <div className="w-[0.6vw] h-[2px] bg-gray-300 rounded-full" />
-                            <div className="w-[0.8vw] h-[2px] bg-gray-300 rounded-full" />
+                      {template.isDesignerTemplate ? (
+                        <DesignerTemplateThumbnail
+                          title={template.name}
+                          accentColor={template.accentColor}
+                          thumbnailUrl={template.thumbnailUrl}
+                          className="w-[3.2vw] h-[2.3vw]"
+                        />
+                      ) : template.thumbnailUrl ? (
+                        <div className="w-[3.2vw] h-[2.3vw] rounded-[0.35vw] overflow-hidden border border-slate-200/80 shadow-2xs bg-slate-50">
+                          <img
+                            src={template.thumbnailUrl}
+                            alt={template.name}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      ) : (
+                        <div className="w-[3.2vw] h-[2.3vw] rounded-[0.35vw] bg-[#1e2330] overflow-hidden border border-slate-200/80 shadow-2xs flex items-center justify-center p-[0.15vw]">
+                          <div className="w-full h-full flex gap-[1px] bg-gray-700 rounded-[1px] overflow-hidden">
+                            <div className="w-1/2 h-full bg-[#181c24] flex flex-col justify-center items-center p-[0.2vw]">
+                              <div className="w-[1vw] h-[0.7vw] bg-[#334155] rounded-[1px] mb-[0.2vw]" />
+                              <div className="w-[1.2vw] h-[2px] bg-[#64748b] rounded-full" />
+                            </div>
+                            <div className="w-1/2 h-full bg-white flex flex-col justify-center items-start p-[0.2vw] gap-[2px]">
+                              <div className="w-[0.9vw] h-[2px] bg-gray-400 rounded-full" />
+                              <div className="w-[0.6vw] h-[2px] bg-gray-300 rounded-full" />
+                              <div className="w-[0.8vw] h-[2px] bg-gray-300 rounded-full" />
+                            </div>
                           </div>
                         </div>
-                      </div>
+                      )}
                     </td>
 
                     {/* Template Name */}
@@ -604,7 +704,7 @@ export default function TemplateManagementPage() {
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          navigate(`/templates/${template.templateId || template.id}`, {
+                          navigate(`/templates/${template.routeId || template.templateId || template.id}`, {
                             state: { template }
                           });
                         }}

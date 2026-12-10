@@ -10,7 +10,7 @@ import { optimizeImageForWeb, shouldOptimizeImage } from '../../../../utils/imag
 import { startInFlightActivity, endInFlightActivity } from '../../../../utils/storage/saveLockManager';
 import { parseAndSanitizeSvg, isSvgFile, isSvgUrl, readSvgSource } from '../../utils/svgVectorImport';
 import { decodeDataUriToBlob } from '../../utils/decodeDataUri';
-import { uploadDesignerAsset } from '../../../../utils/designerBridge';
+import { uploadDesignerAsset, isDesignerEditorRoute } from '../../../../utils/designerBridge';
 
 const VIRTUAL_FOLDERS = new Set(['recent book', 'recent', 'all books', 'all flipbooks', 'favorites', 'trash']);
 
@@ -1017,7 +1017,7 @@ export const useCanvasAssetInsertion = ({
      */
     const uploadEmbeddedSvgImages = async (groupId, pageIdx) => {
       const emailId = user?.emailId || user?.email;
-      if (!emailId) return;
+      if (!emailId && !isDesignerEditorRoute()) return;
       const findGroupImages = () => {
         const liveSvg = document.querySelector(`.page-svg-container[data-page-index="${pageIdx}"] [id^="canvas-content-"] > svg`);
         const group = liveSvg?.querySelector(`[id="${CSS.escape(groupId)}"]`);

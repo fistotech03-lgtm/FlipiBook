@@ -5,7 +5,7 @@ const TB = 1024 * GB;
 const CHECK = { type: 'check' };
 const DASH = { type: 'dash' };
 
-const CURRENT_PLAN_SCHEMA_VERSION = 12;
+const CURRENT_PLAN_SCHEMA_VERSION = 16;
 
 // Row-wise comparison table: values = [Bronze, Silver, Gold, Diamond]
 const COMPARISON_SECTIONS_SCHEMA = [
@@ -108,15 +108,16 @@ const COMPARISON_SECTIONS_SCHEMA = [
   {
     title: 'Branding & Sharing',
     rows: [
-      { key: 'customLogo', label: 'Logo Customization', values: [DASH, CHECK, CHECK, CHECK] },
+      { key: 'customLogo', label: 'Logo Customization', values: [CHECK, CHECK, CHECK, CHECK] },
       { key: 'customWatermarkPages', label: 'Custom Branding Watermark Inside Pages', values: [DASH, DASH, CHECK, CHECK] },
-      { key: 'removeLayoutWatermark', label: 'Remove Flipbook Watermark from Layout', values: [DASH, CHECK, CHECK, CHECK] },
+      { key: 'removeLayoutWatermark', label: 'Remove Flipbook Watermark from Layout', values: [DASH, DASH, CHECK, CHECK] },
       { key: 'sharingOptions', label: 'Sharing with QR Code and Direct Link', values: [DASH, 'Direct link', 'Direct link', CHECK] }
     ]
   },
   {
     title: 'Layout & Design Customization',
     rows: [
+      { key: 'layoutDesign', label: 'Layout Design', values: ['Default', '3', '5', CHECK] },
       { key: 'themesandanimation', label: 'Theme colors and background animation', values: ['Default', 'Plan-based', 'Plan-based', CHECK] },
       { key: 'customLeadForms', label: 'Customizable Lead Capture Forms', values: [DASH, 'Up to 6 fields', CHECK, CHECK] },
       { key: 'imageGalleryPopups', label: 'Image Gallery Pop-ups', values: [CHECK, CHECK, CHECK, CHECK] },
@@ -489,5 +490,6 @@ module.exports = {
   CURRENT_PLAN_SCHEMA_VERSION,
   COMPARISON_SECTIONS_SCHEMA,
   DEFAULT_PLANS,
-  buildComparisonSectionsFromPlans
+  buildComparisonSectionsFromPlans,
+  buildPlanComparisonValues
 };

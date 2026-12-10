@@ -584,6 +584,8 @@ const Model3DEditor = (props) => {
             setAutoRotate={setAutoRotate}
             autoRotateSpeed={autoRotateSpeed}
             setAutoRotateSpeed={setAutoRotateSpeed}
+            canCustomizeArRotationZoom={!plan3d.isLoaded || plan3d.canCustomizeArRotationZoom}
+            planName={plan3d.planName}
           />
         )}
 
@@ -613,6 +615,8 @@ const Model3DEditor = (props) => {
             toggleDropdown={toggleDropdown}
             handleOpenPicker={handleOpenPicker}
             renderPortalColorPicker={renderPortalColorPicker}
+            canUseRealTimeShadow={!plan3d.isLoaded || plan3d.canUseArRealTimeShadow}
+            planName={plan3d.planName}
           />
         )}
 
@@ -633,6 +637,8 @@ const Model3DEditor = (props) => {
             localHotspots={localHotspots}
             activeHotspotId={activeHotspotId}
             onHotspotClick={onHotspotClick}
+            canUseInteractiveArHotspots={!plan3d.isLoaded || plan3d.canUseInteractiveArHotspots}
+            planName={plan3d.planName}
             isPlacingHotspot={props.isPlacingHotspot}
             onAddHotspot={props.onAddHotspot}
             onEditHotspot={props.onEditHotspot}

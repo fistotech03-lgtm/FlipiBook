@@ -267,8 +267,8 @@ export const useCustomizerState = () => {
   };
 };
 
-// Temporary hold on plan feature & flipbook-count restrictions (set to false to re-enable)
-export const HOLD_PLAN_RESTRICTIONS = true;
+// Plan feature & flipbook-count restrictions enabled
+export const HOLD_PLAN_RESTRICTIONS = false;
 
 // ── Subscription & Entitlements Hook (Memory-Only, Fail-Closed) ─────────────
 export const useEntitlements = () => {

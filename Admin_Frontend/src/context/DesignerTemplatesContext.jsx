@@ -11,7 +11,9 @@ import {
   approveDesignerTemplate,
 } from '../services/api/designerApi';
 
-const DesignerTemplatesContext = createContext(null);
+const DesignerTemplatesContext =
+  globalThis.__DESIGNER_TEMPLATES_CONTEXT__ || createContext(null);
+globalThis.__DESIGNER_TEMPLATES_CONTEXT__ = DesignerTemplatesContext;
 
 export const useDesignerTemplates = () => {
   const ctx = useContext(DesignerTemplatesContext);
@@ -136,8 +138,8 @@ export function DesignerTemplatesProvider({ children }) {
     );
   };
 
-  const submitTemplate = async (idOrVId) => {
-    const res = await submitDesignerTemplate(idOrVId);
+  const submitTemplate = async (idOrVId, payload = {}) => {
+    const res = await submitDesignerTemplate(idOrVId, payload);
     const updated = res?.template;
     if (updated) {
       setTemplates((prev) => mergeUpdatedTemplate(prev, updated));
@@ -145,8 +147,8 @@ export function DesignerTemplatesProvider({ children }) {
     return updated;
   };
 
-  const sendToCorrection = async (idOrVId, correctionNote = '') => {
-    const res = await sendDesignerTemplateToCorrection(idOrVId, correctionNote);
+  const sendToCorrection = async (idOrVId, payloadOrNote = '') => {
+    const res = await sendDesignerTemplateToCorrection(idOrVId, payloadOrNote);
     const updated = res?.template;
     if (updated) {
       setTemplates((prev) => mergeUpdatedTemplate(prev, updated));

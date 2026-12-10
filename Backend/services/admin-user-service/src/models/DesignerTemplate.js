@@ -22,6 +22,34 @@ const actorSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const correctionReferenceSchema = new mongoose.Schema(
+  {
+    name: { type: String, default: '' },
+    url: { type: String, default: '' },
+    type: { type: String, default: '' }
+  },
+  { _id: false }
+);
+
+const correctionItemSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true },
+    label: { type: String, default: 'A' },
+    text: { type: String, trim: true, default: '' },
+    status: {
+      type: String,
+      enum: ['Pending', 'Completed', 'Resolved'],
+      default: 'Pending'
+    },
+    pageIndex: { type: Number, default: 0 },
+    pageLabel: { type: String, default: '' },
+    references: { type: [correctionReferenceSchema], default: [] },
+    annotation: { type: mongoose.Schema.Types.Mixed, default: null },
+    createdAt: { type: Date, default: Date.now }
+  },
+  { _id: false }
+);
+
 const designerTemplateSchema = new mongoose.Schema(
   {
     bookVId: {
@@ -113,10 +141,18 @@ const designerTemplateSchema = new mongoose.Schema(
       default: false,
       index: true
     },
+    correctionResubmitted: {
+      type: Boolean,
+      default: false
+    },
     correctionNote: {
       type: String,
       trim: true,
       default: ''
+    },
+    corrections: {
+      type: [correctionItemSchema],
+      default: []
     },
     downloads: {
       type: Number,

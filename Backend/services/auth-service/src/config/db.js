@@ -2,6 +2,7 @@ const dns = require('dns');
 const path = require('path');
 const mongoose = require('mongoose');
 global.mongoose = mongoose;
+const { createReconnectController } = require('../../../../shared/utils/mongoReconnect');
 
 let rootMongoose = null;
 try {
@@ -33,6 +34,7 @@ const connectDB = async () => {
       socketTimeoutMS: 45000,
     });
     const dbTarget = conn.connection.name || conn.connection.host || 'connected';
+    resetBackoff();
     console.log(`[Auth Service] MongoDB Connected: ${dbTarget}`);
 
     // If root Mongoose instance exists and differs from local instance, connect it too
@@ -49,17 +51,21 @@ const connectDB = async () => {
 
     return conn;
   } catch (error) {
-    console.error(`[Auth Service] Database connection error: ${error.message}`);
-    setTimeout(connectDB, 5000);
+    scheduleReconnect('error', error.message);
     return null;
   } finally {
     isConnecting = false;
   }
 };
 
+const { scheduleReconnect, resetBackoff } = createReconnectController(
+  'Auth Service',
+  mongoose,
+  connectDB
+);
+
 mongoose.connection.on('disconnected', () => {
-  console.warn('[Auth Service] MongoDB disconnected. Reconnecting in 3s...');
-  setTimeout(connectDB, 3000);
+  scheduleReconnect('disconnected');
 });
 
 module.exports = connectDB;

@@ -2796,7 +2796,7 @@ const PreviewArea = React.memo(({
                     />
                 </div>
             )}
-            {backgroundSettings?.style === 'ReactBits' && backgroundSettings.reactBitType && backgroundComponents[backgroundSettings.reactBitType] && (
+            {backgroundSettings?.reactBitType && backgroundComponents[backgroundSettings.reactBitType] && (
                 <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
                     {React.createElement(backgroundComponents[backgroundSettings.reactBitType])}
                 </div>
@@ -2833,6 +2833,7 @@ const PreviewArea = React.memo(({
                 <PreloaderOverlay
                     isLoading={true}
                     preloaderSettings={preloaderSettings}
+                    contained
                 />
             )}
 

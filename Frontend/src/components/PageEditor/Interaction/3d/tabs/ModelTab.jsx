@@ -23,6 +23,8 @@ const ModelTab = ({
   onAddHotspot,
   onEditHotspot,
   onDeleteHotspot,
+  canUseInteractiveArHotspots = true,
+  planName = 'Free',
 }) => {
   const handleAxisScrubStart = (e, axis) => {
     if (e.target.tagName !== 'INPUT') {
@@ -196,7 +198,10 @@ const ModelTab = ({
       {/* 3D Hotspots Section */}
       <div className="space-y-[0.65vw]">
         <div className="flex items-center gap-[0.6vw]">
-          <span className="text-[0.8vw] font-semibold text-gray-900 whitespace-nowrap">3D Hotspots</span>
+          <span className="text-[0.8vw] font-semibold text-gray-900 whitespace-nowrap inline-flex items-center gap-[0.3vw]">
+            3D Hotspots
+            {!canUseInteractiveArHotspots && <Icon icon="solar:crown-bold" className="w-[0.85vw] h-[0.85vw] text-[#F59E0B]" />}
+          </span>
           {localHotspots && localHotspots.length > 0 && (
             <span className="bg-orange-50 text-[#EC5137] border border-[#EC5137]/30 text-[0.68vw] font-bold px-[0.45vw] py-[0.05vw] rounded-full">
               {localHotspots.length}
@@ -206,7 +211,21 @@ const ModelTab = ({
           {typeof onAddHotspot === 'function' && (
             <button
               type="button"
-              onClick={onAddHotspot}
+              onClick={() => {
+                if (!canUseInteractiveArHotspots) {
+                  window.dispatchEvent(
+                    new CustomEvent('entitlement-upgrade-prompt', {
+                      detail: {
+                        featureLabel: 'Interactive AR Hotspots',
+                        requiredPlan: 'Diamond',
+                        message: `Interactive AR Hotspots are included on the Diamond plan (current plan: ${planName}).`,
+                      },
+                    }),
+                  );
+                  return;
+                }
+                onAddHotspot();
+              }}
               className={`px-[0.55vw] py-[0.22vw] rounded-[0.35vw] text-[0.7vw] font-semibold flex items-center gap-[0.25vw] transition-colors cursor-pointer shrink-0 ${
                 isPlacingHotspot
                   ? 'bg-gray-900 text-white'
@@ -216,6 +235,7 @@ const ModelTab = ({
             >
               <Icon icon={isPlacingHotspot ? 'lucide:x' : 'lucide:plus'} className="w-[0.78vw] h-[0.78vw]" />
               <span>{isPlacingHotspot ? 'Cancel' : 'Add Hotspot'}</span>
+              {!canUseInteractiveArHotspots && <Icon icon="solar:crown-bold" className="w-[0.75vw] h-[0.75vw] text-[#F59E0B]" />}
             </button>
           )}
         </div>

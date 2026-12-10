@@ -14,6 +14,7 @@ import ImportViaUrlModal from '../modals/ImportViaUrlModal';
 import MediaGalleryPopup from '../modals/MediaGalleryPopup';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../utils/imageOptimizer';
 import { isSvgFile } from '../utils/svgVectorImport';
+import { isDesignerEditorRoute } from '../../../utils/designerBridge';
 
 const UploadProperties = ({ activePageIndex, setActiveMainTool }) => {
   const { user } = useAuth();
@@ -56,7 +57,7 @@ const UploadProperties = ({ activePageIndex, setActiveMainTool }) => {
       return;
     }
 
-    if ((isVideo || isGif) && !user) {
+    if ((isVideo || isGif) && !user && !isDesignerEditorRoute()) {
       alert(`You must be logged in to upload ${isVideo ? 'videos' : 'GIFs'}.`);
       e.target.value = '';
       return;

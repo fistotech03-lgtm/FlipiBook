@@ -79,7 +79,11 @@ const buildComparisonFromDb = (sectionsSchema, plans) => {
           return plan.features[mappedFeat] ? { type: 'check' } : { type: 'dash' };
         }
         const val = plan?.comparisonValues?.[row.key];
-        return val !== undefined ? val : { type: 'dash' };
+        if (val !== undefined && val !== null) return val;
+        const { COMPARISON_SECTIONS_SCHEMA } = require('../config/defaultPlans');
+        const schemaSec = COMPARISON_SECTIONS_SCHEMA.find((s) => s.title === section.title);
+        const schemaRow = schemaSec?.rows?.find((r) => r.key === row.key);
+        return schemaRow?.values?.[planIdx] ?? { type: 'dash' };
       })
     }))
   }));
@@ -181,7 +185,8 @@ const syncDefaultPlans = async (force = false) => {
 const syncComparisonSectionsSchema = async () => {
   const {
     CURRENT_PLAN_SCHEMA_VERSION,
-    COMPARISON_SECTIONS_SCHEMA
+    COMPARISON_SECTIONS_SCHEMA,
+    buildPlanComparisonValues
   } = require('../config/defaultPlans');
   if (!mongoose.connection?.db) return null;
   const strippedSections = COMPARISON_SECTIONS_SCHEMA.map((section) => ({
@@ -200,6 +205,28 @@ const syncComparisonSectionsSchema = async () => {
     },
     { upsert: true }
   );
+
+  // Backfill any newly added comparisonValues keys onto existing plans without overwriting Admin edits
+  const existingPlans = await Plan.find({}).select('+tierKey').sort({ sortOrder: 1, tier: 1 });
+  const tierIdxMap = { free: 0, basic: 1, premium: 2, pro: 3 };
+  for (let i = 0; i < existingPlans.length; i += 1) {
+    const p = existingPlans[i];
+    const idx = tierIdxMap[p.tierKey] ?? Math.max(0, Math.min(3, (p.tier || i + 1) - 1));
+    const defaultsForTier = buildPlanComparisonValues(idx);
+    const currentCv = p.comparisonValues || {};
+    let changed = false;
+    const nextCv = { ...currentCv };
+    Object.entries(defaultsForTier).forEach(([k, v]) => {
+      if (nextCv[k] === undefined || (k === 'layoutDesign' && nextCv[k] === 'All')) {
+        nextCv[k] = v;
+        changed = true;
+      }
+    });
+    if (changed) {
+      await Plan.updateOne({ _id: p._id }, { $set: { comparisonValues: nextCv } });
+    }
+  }
+
   return mongoose.connection.db.collection(PLAN_CONFIG_COLLECTION).findOne({ key: COMPARISON_CONFIG_KEY });
 };
 
@@ -218,6 +245,7 @@ exports.getPlans = async (req, res) => {
         : null;
     } else if (!configDoc?.sections?.length || (configDoc.schemaVersion || 1) < CURRENT_PLAN_SCHEMA_VERSION) {
       configDoc = (await syncComparisonSectionsSchema()) || configDoc;
+      plans = await Plan.find({ isActive: true }).sort({ sortOrder: 1, tier: 1 }).lean();
     }
 
     const comparisonSections = buildComparisonFromDb(configDoc?.sections || [], plans);
@@ -341,6 +369,7 @@ exports.getAdminPlans = async (req, res) => {
         : null;
     } else if (!configDoc?.sections?.length || (configDoc.schemaVersion || 1) < CURRENT_PLAN_SCHEMA_VERSION) {
       configDoc = (await syncComparisonSectionsSchema()) || configDoc;
+      plans = await Plan.find({}).sort({ sortOrder: 1, tier: 1 }).lean();
     }
 
     const rawSections = configDoc?.sections?.length ? configDoc.sections : COMPARISON_SECTIONS_SCHEMA;

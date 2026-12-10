@@ -138,6 +138,76 @@ const parseMaxSlideshows = (val) => {
   return m && m.length > 0 ? Number(m[m.length - 1]) : -1;
 };
 
+const parseSharingMode = (val) => {
+  if (val === undefined || val === null) return 'full';
+  if (typeof val === 'object') return val.type === 'check' ? 'full' : 'none';
+  const s = String(val).trim().toLowerCase();
+  if (!s || s === 'none' || s === '-' || s === 'false' || s === '0') return 'none';
+  if (s.includes('qr') || s.includes('full') || s.includes('all') || s === 'true') return 'full';
+  if (s.includes('direct') || s.includes('link')) return 'direct-link';
+  return 'full';
+};
+
+const parseThemesAndAnimationMode = (val, planName) => {
+  if (val === undefined || val === null) return 'full';
+  if (typeof val === 'object') return val.type === 'check' ? 'full' : 'default';
+  const s = String(val).trim().toLowerCase();
+  if (!s || s === 'none' || s === '-' || s === 'false' || s === '0' || s.includes('default')) return 'default';
+  if (s.includes('full') || s.includes('all') || s.includes('unlimited') || s === 'true') return 'full';
+  if (s.includes('plan-based') || s.includes('plan based')) {
+    return String(planName || '').toLowerCase().includes('gold') ? 'gold' : 'silver';
+  }
+  return 'full';
+};
+
+const parseMaxLeadFields = (val) => {
+  if (val === undefined || val === null) return -1;
+  if (typeof val === 'object') return val.type === 'check' ? -1 : 0;
+  const s = String(val).trim().toLowerCase();
+  if (!s || s === 'none' || s === '-' || s === 'false' || s === '0') return 0;
+  if (s.includes('unlimited') || s === '-1' || s === 'true' || s === 'full' || s === 'all') return -1;
+  const m = s.match(/\d+/g);
+  return m && m.length > 0 ? Number(m[m.length - 1]) : -1;
+};
+
+const parseMaxLayoutsLimit = (val) => {
+  if (val === undefined || val === null || val === '') return -1;
+  if (typeof val === 'object') return val.type === 'check' ? -1 : 1;
+  const s = String(val).trim().toLowerCase();
+  if (!s || s === 'none' || s === '-' || s === 'false' || s === '0' || s.includes('default')) return 1;
+  if (s.includes('all') || s.includes('unlimited') || s === '-1' || s === 'true') return -1;
+  const m = s.match(/\d+/g);
+  return m && m.length > 0 ? Number(m[m.length - 1]) : 1;
+};
+
+const parseLeadDataExportMode = (val) => {
+  if (val === undefined || val === null) return 'full';
+  if (typeof val === 'object') return val.type === 'check' ? 'full' : 'none';
+  const s = String(val).trim().toLowerCase();
+  if (!s || s === 'none' || s === '-' || s === 'false' || s === '0') return 'none';
+  if (s.includes('view') && (s.includes('export') || s.includes('download'))) return 'export';
+  if (s.includes('view only') || s === 'view') return 'view';
+  return 'full';
+};
+
+const parseTrackingMode = (val) => {
+  if (val === undefined || val === null) return 'full';
+  if (typeof val === 'object') return val.type === 'check' ? 'full' : 'none';
+  const s = String(val).trim().toLowerCase();
+  if (!s || s === 'none' || s === '-' || s === 'false' || s === '0') return 'none';
+  if (s.includes('geo') && !s.includes('device')) return 'geo';
+  return 'full';
+};
+
+const parseVisibilityMode = (val) => {
+  if (val === undefined || val === null) return 'all';
+  if (typeof val === 'object') return val.type === 'check' ? 'all' : 'none';
+  const s = String(val).trim().toLowerCase();
+  if (!s || s === 'none' || s === '-' || s === 'false' || s === '0') return 'none';
+  if (s.includes('public') && s.includes('private') && !s.includes('protected')) return 'public-private';
+  return 'all';
+};
+
 export const getFeaturePlanAccess = (entitlements) => {
   const isLoaded = Boolean(entitlements?.isLoaded);
   const planName = entitlements?.planName || 'Bronze';
@@ -180,6 +250,22 @@ export const getFeaturePlanAccess = (entitlements) => {
       hotspotsMode: 'full',
       popupTemplatesMode: 'full',
       animationsMode: 'full',
+      canCustomizeLogo: true,
+      canUseCustomWatermarkPages: true,
+      canRemoveLayoutWatermark: true,
+      sharingMode: 'full',
+      themesAndAnimationMode: 'full',
+      maxLayouts: -1,
+      maxLeadFields: -1,
+      canViewTotalViews: true,
+      canViewAvgTimePerPage: true,
+      canUseLeadCaptureForms: true,
+      leadDataExportMode: 'full',
+      trackingMode: 'full',
+      visibilityMode: 'all',
+      canUseImageGalleryPopups: true,
+      canUsePageFlipEffects: true,
+      canCustomizeEditorControls: true,
       getElementLockInfo: () => ({ isLocked: false }),
     };
   }
@@ -218,6 +304,22 @@ export const getFeaturePlanAccess = (entitlements) => {
       hotspotsMode: 'none',
       popupTemplatesMode: 'none',
       animationsMode: 'none',
+      canCustomizeLogo: false,
+      canUseCustomWatermarkPages: false,
+      canRemoveLayoutWatermark: false,
+      sharingMode: 'none',
+      themesAndAnimationMode: 'default',
+      maxLayouts: 1,
+      maxLeadFields: 0,
+      canViewTotalViews: false,
+      canViewAvgTimePerPage: false,
+      canUseLeadCaptureForms: false,
+      leadDataExportMode: 'none',
+      trackingMode: 'none',
+      visibilityMode: 'none',
+      canUseImageGalleryPopups: false,
+      canUsePageFlipEffects: false,
+      canCustomizeEditorControls: false,
       getElementLockInfo: () => ({
         isLocked: true,
         requiredPlan: 'Silver',
@@ -256,6 +358,41 @@ export const getFeaturePlanAccess = (entitlements) => {
   const hotspotsMode = parseTieredMode(cv.intractionhotsports);
   const popupTemplatesMode = parseTieredMode(cv.customPopupTemplates);
   const animationsMode = parseTieredMode(cv.animations);
+  const customLogoVal = isMatrixEnabled(cv.customLogo);
+  const canCustomizeLogo = customLogoVal !== undefined ? customLogoVal : Boolean(features.customBranding);
+  const customWatermarkPagesVal = isMatrixEnabled(cv.customWatermarkPages);
+  const canUseCustomWatermarkPages = customWatermarkPagesVal !== undefined ? customWatermarkPagesVal : userPlanRank >= 2;
+  const removeLayoutWatermarkVal = isMatrixEnabled(cv.removeLayoutWatermark);
+  const canRemoveLayoutWatermark = removeLayoutWatermarkVal !== undefined ? removeLayoutWatermarkVal : Boolean(features.removeWatermark);
+  const sharingMode = cv.sharingOptions !== undefined ? parseSharingMode(cv.sharingOptions) : (userPlanRank >= 3 ? 'full' : userPlanRank >= 1 ? 'direct-link' : 'none');
+  const themesAndAnimationMode = parseThemesAndAnimationMode(cv.themesandanimation, planName);
+  const maxLayouts = cv.layoutDesign !== undefined
+    ? parseMaxLayoutsLimit(cv.layoutDesign)
+    : (userPlanRank >= 3 ? -1 : userPlanRank === 2 ? 5 : userPlanRank === 1 ? 3 : 1);
+  const maxLeadFields = cv.customLeadForms !== undefined
+    ? parseMaxLeadFields(cv.customLeadForms)
+    : (userPlanRank >= 2 ? -1 : userPlanRank === 1 ? 6 : 0);
+  const imageGalleryVal = isMatrixEnabled(cv.imageGalleryPopups);
+  const canUseImageGalleryPopups = imageGalleryVal !== undefined ? imageGalleryVal : true;
+  const pageFlipVal = isMatrixEnabled(cv.pageFlipEffects);
+  const canUsePageFlipEffects = pageFlipVal !== undefined ? pageFlipVal : true;
+  const editorControlsVal = isMatrixEnabled(cv.editorControls);
+  const canCustomizeEditorControls = editorControlsVal !== undefined ? editorControlsVal : true;
+  const totalViewsVal = isMatrixEnabled(cv.totalViews);
+  const canViewTotalViews = totalViewsVal !== undefined ? totalViewsVal : Boolean(features.analytics);
+  const avgTimeVal = isMatrixEnabled(cv.avgTimePerPage);
+  const canViewAvgTimePerPage = avgTimeVal !== undefined ? avgTimeVal : Boolean(features.analytics);
+  const leadFormsVal = isMatrixEnabled(cv.leadCaptureForms ?? cv.leadsfromcustomer);
+  const canUseLeadCaptureForms = leadFormsVal !== undefined ? leadFormsVal : Boolean(features.leadForm);
+  const leadDataExportMode = cv.leadDataExport !== undefined
+    ? parseLeadDataExportMode(cv.leadDataExport)
+    : (userPlanRank >= 3 ? 'full' : userPlanRank === 2 ? 'export' : userPlanRank === 1 ? 'view' : 'none');
+  const trackingMode = cv.geolocationDeviceTracking !== undefined
+    ? parseTrackingMode(cv.geolocationDeviceTracking)
+    : (userPlanRank >= 3 ? 'full' : userPlanRank === 2 ? 'geo' : 'none');
+  const visibilityMode = cv.visiblity !== undefined
+    ? parseVisibilityMode(cv.visiblity)
+    : (userPlanRank >= 2 ? 'all' : userPlanRank === 1 ? 'public-private' : 'none');
 
   const getElementLockInfo = (item, idx = 0) => {
     const cat = item?.category;
@@ -398,6 +535,29 @@ export const getFeaturePlanAccess = (entitlements) => {
     hotspotsMode,
     popupTemplatesMode,
     animationsMode,
+    canCustomizeLogo,
+    canUseCustomWatermarkPages,
+    canRemoveLayoutWatermark,
+    sharingMode,
+    themesAndAnimationMode,
+    maxLayouts,
+    maxLeadFields,
+    canViewTotalViews,
+    canViewAvgTimePerPage,
+    canUseLeadCaptureForms,
+    leadDataExportMode,
+    trackingMode,
+    visibilityMode,
+    canUseImageGalleryPopups,
+    canUsePageFlipEffects,
+    canCustomizeEditorControls,
     getElementLockInfo,
   };
 };
+
+/**
+ * Returns true if automatic PDF link detection (`autoLinkDetection`) is enabled
+ * for the active subscription / admin pricing matrix.
+ */
+export const canAutoDetectPdfLinks = (entitlements) =>
+  Boolean(getFeaturePlanAccess(entitlements)?.canUseAutoLinkDetection);

@@ -128,6 +128,12 @@ export default function ProfileModal({ isOpen, onClose, user }) {
             <p className="text-[0.68vw] text-gray-500 font-normal truncate mt-[0.05vw]">
               {email}
             </p>
+            {userId && (
+              <div className="inline-flex items-center gap-[0.3vw] text-[0.66vw] font-medium text-slate-600 mt-[0.2vw]">
+                <IdCard className="w-[0.8vw] h-[0.8vw] min-w-[12px] min-h-[12px] text-[#ec5137] shrink-0" />
+                <span className="truncate">{userId}</span>
+              </div>
+            )}
           </div>
         </div>
 

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Icon } from '@iconify/react';
 import { ChevronDown, Check } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import HexColorInput from '../../../../Color/HexColorInput';
@@ -29,6 +30,8 @@ const VisualsTab = ({
   toggleDropdown,
   handleOpenPicker,
   renderPortalColorPicker,
+  canUseRealTimeShadow = true,
+  planName = 'Free',
 }) => {
   const [localBgColor, setLocalBgColor] = useState(bgColor);
   const bgColorDebounceRef = useRef(null);
@@ -97,17 +100,34 @@ const VisualsTab = ({
       {/* Add Shadow */}
       <div className="space-y-[0.65vw]">
         <div className="flex items-center gap-[0.6vw]">
-          <span className="text-[0.8vw] font-semibold text-gray-900 whitespace-nowrap">Add Shadow</span>
+          <span className="text-[0.8vw] font-semibold text-gray-900 whitespace-nowrap inline-flex items-center gap-[0.3vw]">
+            Add Shadow
+            {!canUseRealTimeShadow && <Icon icon="solar:crown-bold" className="w-[0.85vw] h-[0.85vw] text-[#F59E0B]" />}
+          </span>
           <div className="h-[0.08vw] bg-gray-200 flex-1" />
           <div
-            className={`w-[2.4vw] h-[1.25vw] rounded-full p-[0.12vw] cursor-pointer transition-colors relative flex items-center shrink-0 ${addShadow ? 'bg-[#EC5137]' : 'bg-gray-300'}`}
-            onClick={() => setAddShadow(!addShadow)}
+            className={`w-[2.4vw] h-[1.25vw] rounded-full p-[0.12vw] cursor-pointer transition-colors relative flex items-center shrink-0 ${canUseRealTimeShadow && addShadow ? 'bg-[#EC5137]' : 'bg-gray-300'}`}
+            onClick={() => {
+              if (!canUseRealTimeShadow) {
+                window.dispatchEvent(
+                  new CustomEvent('entitlement-upgrade-prompt', {
+                    detail: {
+                      featureLabel: 'Real-Time Shadow',
+                      requiredPlan: 'Diamond',
+                      message: `Real-Time Shadow is included on the Diamond plan (current plan: ${planName}).`,
+                    },
+                  }),
+                );
+                return;
+              }
+              setAddShadow(!addShadow);
+            }}
           >
-            <div className={`w-[1vw] h-[1vw] bg-white rounded-full shadow-xs transform transition-transform ${addShadow ? 'translate-x-[1.15vw]' : 'translate-x-0'}`} />
+            <div className={`w-[1vw] h-[1vw] bg-white rounded-full shadow-xs transform transition-transform ${canUseRealTimeShadow && addShadow ? 'translate-x-[1.15vw]' : 'translate-x-0'}`} />
           </div>
         </div>
 
-        <div className={`space-y-[0.75vw] pl-[0.2vw] transition-opacity ${addShadow ? 'opacity-100' : 'opacity-45 pointer-events-none'}`}>
+        <div className={`space-y-[0.75vw] pl-[0.2vw] transition-opacity ${canUseRealTimeShadow && addShadow ? 'opacity-100' : 'opacity-45 pointer-events-none'}`}>
           <div className="space-y-[0.3vw]">
             <span className="text-[0.76vw] font-medium text-gray-600 block">Shadow Opacity</span>
             <div className="flex items-center gap-[0.6vw]">

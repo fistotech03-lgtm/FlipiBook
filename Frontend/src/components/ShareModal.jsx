@@ -7,6 +7,8 @@ import html2canvas from 'html2canvas';
 import ColorPicker, { default as TemplateColorPicker } from './Color';
 import { getAssetBaseUrl, getSupabaseBaseUrl, rewriteHtmlUploadsToSupabase } from '../utils/assets/assetUtils';
 import { useAuth } from '../context/AuthContext';
+import { useEntitlements } from '../store/hooks';
+import { getFeaturePlanAccess } from '../utils/featureEntitlements';
 import { analyticsApi } from '../api/analyticsApi';
 import { TemplatePreview, COVER_TEMPLATES } from './FlipbookInfoModal';
 import { FONT_FAMILIES, buildGoogleFontLinks, buildCustomFontFaceCss } from '../config/fonts';
@@ -308,6 +310,21 @@ const CustomQRCode = React.forwardRef(({
 const ShareModal = ({ isOpen, onClose, flipbookUrl, flipbookThumbnail, currentBook: propCurrentBook, flipbook, activeLayout, isTabletLayout = false, isMobileLayout = false, isAbsolutePosition = false }) => {
     const currentBook = propCurrentBook || flipbook;
     const { user } = useAuth();
+    const entitlements = useEntitlements();
+    const featureAccess = getFeaturePlanAccess(entitlements);
+    const canShareDirectLink = featureAccess.sharingMode !== 'none';
+    const canShareQrCode = featureAccess.sharingMode === 'full';
+    const promptShareUpgrade = (featureLabel, requiredPlan) => {
+        window.dispatchEvent(
+            new CustomEvent('entitlement-upgrade-prompt', {
+                detail: {
+                    featureLabel,
+                    requiredPlan,
+                    message: `${featureLabel} is included on the ${requiredPlan} plan and above (current plan: ${entitlements?.planName || 'Free'}).`,
+                },
+            })
+        );
+    };
     const [addCover, setAddCover] = useState(false);
     const [coverPictureData, setCoverPictureData] = useState(null);
 
@@ -693,6 +710,10 @@ const ShareModal = ({ isOpen, onClose, flipbookUrl, flipbookThumbnail, currentBo
     };
 
     const handleEnterEditor = () => {
+        if (!canShareQrCode) {
+            promptShareUpgrade('QR Code Sharing', 'Diamond');
+            return;
+        }
         setIsEditingQR(true);
         if (!savedConfig.hasCustomized) {
             // Apply Classic Emerald template by default if not customized yet
@@ -776,6 +797,10 @@ const ShareModal = ({ isOpen, onClose, flipbookUrl, flipbookThumbnail, currentBo
     };
 
     const downloadQRCode = async () => {
+        if (!canShareQrCode) {
+            promptShareUpgrade('QR Code Sharing', 'Diamond');
+            return;
+        }
         const targetPosterRef = isEditingQR ? posterPreviewRef : hiddenPosterRef;
         const targetText1Ref = isEditingQR ? posterText1Ref : hiddenText1Ref;
         const targetText2Ref = isEditingQR ? posterText2Ref : hiddenText2Ref;
@@ -1224,6 +1249,10 @@ const ShareModal = ({ isOpen, onClose, flipbookUrl, flipbookThumbnail, currentBo
     };
 
     const handleCopy = async () => {
+        if (!canShareDirectLink) {
+            promptShareUpgrade('Direct Link Sharing', 'Silver');
+            return;
+        }
         if (!isBookPublished) {
             alert("Please publish your flipbook first to copy or share the link.");
             return;
@@ -1267,6 +1296,10 @@ const ShareModal = ({ isOpen, onClose, flipbookUrl, flipbookThumbnail, currentBo
     };
 
     const shareModel = async (platform = 'native') => {
+        if (!canShareDirectLink) {
+            promptShareUpgrade('Direct Link Sharing', 'Silver');
+            return;
+        }
         if (!isBookPublished) {
             alert("Please publish your flipbook first to copy or share the link.");
             return;
@@ -1470,10 +1503,24 @@ const ShareModal = ({ isOpen, onClose, flipbookUrl, flipbookThumbnail, currentBo
                             {/* Share QR */}
                             <div className="flex flex-col gap-[1cqw]">
                                 <div className="flex items-center gap-[1cqw]">
-                                    <h3 className="text-[1.2cqw] font-bold text-gray-800 whitespace-nowrap">Share QR</h3>
+                                    <h3 className="text-[1.2cqw] font-bold text-gray-800 whitespace-nowrap flex items-center gap-[0.4cqw]">
+                                        Share QR
+                                        {!canShareQrCode && (
+                                            <Icon icon="solar:crown-bold" className="w-[1.1cqw] h-[1.1cqw] text-[#F59E0B]" title="Diamond plan required" />
+                                        )}
+                                    </h3>
                                     <div className="flex-1 h-[1px] bg-gray-100" />
                                 </div>
-                                <div className="flex flex-row items-center gap-[1.5cqw]">
+                                <div
+                                    className={`flex flex-row items-center gap-[1.5cqw] ${!canShareQrCode ? 'opacity-60 cursor-pointer' : ''}`}
+                                    onClickCapture={(e) => {
+                                        if (!canShareQrCode) {
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            promptShareUpgrade('QR Code Sharing', 'Diamond');
+                                        }
+                                    }}
+                                >
                                     <div
                                         className="relative w-[7cqw] h-[7cqw] bg-gray-100 rounded-[0.8cqw] overflow-hidden border border-gray-200 shadow-sm flex items-center justify-center shrink-0"
                                     >
@@ -1806,10 +1853,24 @@ const ShareModal = ({ isOpen, onClose, flipbookUrl, flipbookThumbnail, currentBo
                                 {/* Share QR */}
                                 <div className="flex flex-col gap-[0.6vw]">
                                     <div className="flex items-center gap-[0.6vw]">
-                                        <h3 className="text-[0.8vw] font-bold text-gray-800 whitespace-nowrap">Share QR</h3>
+                                        <h3 className="text-[0.8vw] font-bold text-gray-800 whitespace-nowrap flex items-center gap-[0.3vw]">
+                                            Share QR
+                                            {!canShareQrCode && (
+                                                <Icon icon="solar:crown-bold" className="w-[0.8vw] h-[0.8vw] text-[#F59E0B]" title="Diamond plan required" />
+                                            )}
+                                        </h3>
                                         <div className="flex-1 h-[1px] bg-gray-100" />
                                     </div>
-                                    <div className="flex items-center gap-[1vw]">
+                                    <div
+                                        className={`flex items-center gap-[1vw] ${!canShareQrCode ? 'opacity-60 cursor-pointer' : ''}`}
+                                        onClickCapture={(e) => {
+                                            if (!canShareQrCode) {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                promptShareUpgrade('QR Code Sharing', 'Diamond');
+                                            }
+                                        }}
+                                    >
                                         <div
                                             ref={qrRef}
                                             className="relative w-[4.1vw] h-[4.1vw] bg-gray-100 rounded-[0.4vw] overflow-hidden border border-gray-200 group cursor-pointer shadow-sm flex items-center justify-center"

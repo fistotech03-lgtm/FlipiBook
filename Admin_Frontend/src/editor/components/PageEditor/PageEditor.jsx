@@ -161,6 +161,8 @@ const PageEditor = () => {
   const [currentFrameId, setCurrentFrameId] = useState(null);
   const [activeMainTool, setActiveMainTool] = useState("select");
   const [activeTopTool, setActiveTopTool] = useState("editor");
+  const [designerCorrections, setDesignerCorrections] = useState([]);
+  const [showCorrectionsOverlay, setShowCorrectionsOverlay] = useState(false);
 
   const [alertState, setAlertState] = useState({
     isOpen: false,
@@ -1359,6 +1361,11 @@ const PageEditor = () => {
             let backendTemplate = null;
             try {
               backendTemplate = await fetchDesignerTemplateByVId(activeVId);
+              if (Array.isArray(backendTemplate?.corrections)) {
+                setDesignerCorrections(backendTemplate.corrections);
+              } else {
+                setDesignerCorrections([]);
+              }
             } catch (backendErr) {
               console.warn("[PageEditor] Could not fetch designer template from backend:", backendErr);
             }
@@ -2281,6 +2288,10 @@ const PageEditor = () => {
               currentBook?.flipbookName || location.state?.flipbookName || ""
             }
             isPopupEditor={!!popupEditContext}
+            isDesignerEditor={location.pathname.startsWith("/designer/editor")}
+            designerCorrections={designerCorrections}
+            showCorrectionsOverlay={showCorrectionsOverlay}
+            setShowCorrectionsOverlay={setShowCorrectionsOverlay}
             flipbookDimensions={
               popupEditContext
                 ? popupEditContext.dimensions || { width: 800, height: 600 }

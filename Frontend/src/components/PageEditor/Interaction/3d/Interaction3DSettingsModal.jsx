@@ -4,6 +4,7 @@ import { Icon } from '@iconify/react';
 import Model3DPreviewModal from './Interaction3DPreview';
 import Model3DEditor from './Model3DEditor';
 import HotspotModal from '../../../ThreedEditor/Components/HotspotModal';
+import { useToast } from '../../../CustomToast';
 
 const DEFAULT_3D_SETTINGS = {
   shadowStrength: 80,
@@ -51,6 +52,7 @@ const DEFAULT_3D_SETTINGS = {
 const Interaction3DSettingsModal = ({
   isOpen,
   onClose,
+  onSave,
   isARInteraction = false,
   dataUrl,
   vId,
@@ -153,6 +155,18 @@ const Interaction3DSettingsModal = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
+  const toast = useToast();
+  const [resetCameraTrigger, setResetCameraTrigger] = useState(0);
+  const [defaultCameraView, setDefaultCameraView] = useState(() => {
+    if (typeof dataUrl === 'string' && dataUrl.startsWith('{')) {
+      try {
+        return JSON.parse(dataUrl).defaultCameraView || null;
+      } catch (_) {}
+    }
+    return null;
+  });
+  const captureViewRef = useRef(null);
+
   if (!isOpen) return null;
 
   const applyValues = (vals) => {
@@ -202,6 +216,7 @@ const Interaction3DSettingsModal = ({
 
   const handleReset = () => {
     applyValues(DEFAULT_3D_SETTINGS);
+    setResetCameraTrigger((prev) => prev + 1);
   };
 
   const handleCancel = () => {
@@ -238,6 +253,8 @@ const Interaction3DSettingsModal = ({
         console.warn('Failed to persist 3D hotspots to backend:', err);
       }
     }
+    onSave?.({ defaultCameraView });
+    toast.success('3D model settings saved!');
     onClose();
   };
 
@@ -324,6 +341,9 @@ const Interaction3DSettingsModal = ({
             <div className="flex-1 min-h-0">
               <Model3DPreviewModal
                 isOpen={isOpen}
+                resetCameraTrigger={resetCameraTrigger}
+                defaultCameraView={defaultCameraView}
+                captureViewRef={captureViewRef}
                 dataUrl={dataUrl}
                 shadowStrength={shadowStrength}
                 shadowSoftness={shadowSoftness}
@@ -438,14 +458,30 @@ const Interaction3DSettingsModal = ({
 
         {/* Modal Footer */}
         <div className="px-[1.5vw] py-[0.85vw] border-t border-gray-200 bg-white flex items-center justify-between shrink-0">
-          <button
-            type="button"
-            onClick={handleReset}
-            className="px-[0.9vw] py-[0.45vw] rounded-[0.45vw] border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-700 text-[0.78vw] font-medium flex items-center gap-[0.4vw] transition-colors cursor-pointer"
-          >
-            <Icon icon="lucide:rotate-ccw" className="w-[0.9vw] h-[0.9vw]" />
-            <span>Reset to Default</span>
-          </button>
+          <div className="flex items-center gap-[0.6vw]">
+            <button
+              type="button"
+              onClick={handleReset}
+              className="px-[0.9vw] py-[0.45vw] rounded-[0.45vw] border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-700 text-[0.78vw] font-medium flex items-center gap-[0.4vw] transition-colors cursor-pointer"
+            >
+              <Icon icon="lucide:rotate-ccw" className="w-[0.9vw] h-[0.9vw]" />
+              <span>Reset to Default</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const view = captureViewRef.current?.();
+                if (view) {
+                  setDefaultCameraView(view);
+                  toast.success('Default view captured!');
+                }
+              }}
+              className="px-[0.9vw] py-[0.45vw] rounded-[0.45vw] border border-[#EC5137]/40 bg-orange-50/60 hover:bg-orange-100/70 text-[#EC5137] text-[0.78vw] font-medium flex items-center gap-[0.4vw] transition-colors cursor-pointer"
+            >
+              <Icon icon="lucide:camera" className="w-[0.9vw] h-[0.9vw]" />
+              <span>Set Default View</span>
+            </button>
+          </div>
 
           <div className="flex items-center gap-[0.65vw]">
             <button

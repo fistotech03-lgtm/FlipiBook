@@ -5,6 +5,8 @@ import ReplaceMediaModal from '../../PageEditor/modals/ReplaceMediaModal';
 import { useAuth } from '../../../context/AuthContext';
 import { getInitialUser } from '../../../utils/auth/authUtils';
 import { useToast } from '../../CustomToast';
+import { useEntitlements } from '../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../utils/featureEntitlements';
 
 import {
   shelfOptions,
@@ -45,6 +47,22 @@ const MyShelf = ({
   setIsShelfAddModalOpen,
 }) => {
   const toast = useToast();
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
+  const isShareLocked = featureAccess.isLoaded && !featureAccess.canShareShelf;
+  const openShareShelfGuarded = (open = true) => {
+    if (open && isShareLocked) {
+      window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
+        detail: {
+          featureLabel: 'Shelf Share',
+          requiredPlan: 'Silver',
+          message: `Sharing your digital bookshelf is included on the Silver plan and above (current plan: ${featureAccess.planName}).`,
+        },
+      }));
+      return;
+    }
+    setShowShareShelfModal(open);
+  };
   const [internalCurrentView, setInternalCurrentView] = useState('overview'); // 'overview' | 'shelf_detail'
   const currentView = propCurrentView !== undefined ? propCurrentView : internalCurrentView;
   const setCurrentView = (v) => {
@@ -403,7 +421,7 @@ const MyShelf = ({
             pages: typeof b.pages === 'number' ? b.pages : (b.pages?.length || 0),
             views: b.views || '1.2k',
             rating: b.rating || 4.5,
-            description: b.Customized_Settings?.FlipbookInfo?.quotes || b.quotes || '“Bring your content to life with a real, interactive experience”',
+            description: b.Customized_Settings?.FlipbookInfo?.quotes || b.quotes || '',
             category: b.Customized_Settings?.FlipbookInfo?.category || b.category || 'Product Catalogue',
             authorName: aName,
             authorPicture: aPic,
@@ -605,7 +623,7 @@ const MyShelf = ({
           pages: typeof b.pages === 'number' ? b.pages : (b.pages?.length || 0),
           views: b.views || '1.2k',
           rating: b.rating || 4.5,
-          description: b.Customized_Settings?.FlipbookInfo?.quotes || b.quotes || '“Bring your content to life with a real, interactive experience”',
+          description: b.Customized_Settings?.FlipbookInfo?.quotes || b.quotes || '',
           category: b.Customized_Settings?.FlipbookInfo?.category || b.category || 'Product Catalogue',
           authorName: aName,
           authorPicture: aPic,
@@ -1331,6 +1349,10 @@ const MyShelf = ({
           setShowAddShelfModal={setShowAddShelfModal}
           onDeleteShelf={(folderName) => setShelfToDelete(folderName)}
           onShareShelf={(folderName) => {
+            if (isShareLocked) {
+              openShareShelfGuarded(true);
+              return;
+            }
             const targetFolder = folders.find(f => f.name === folderName);
             setSelectedFolder(folderName);
             if (targetFolder?.defaultLightType) {
@@ -1338,6 +1360,7 @@ const MyShelf = ({
             }
             setShowShareShelfModal(true);
           }}
+          isShareLocked={isShareLocked}
           onOpenShelf={handleOpenShelf}
           isLoading={isLoading}
         />
@@ -1356,7 +1379,10 @@ const MyShelf = ({
             setActiveShelfStyle={handleSetActiveShelfStyle}
             isShelfFullscreen={isShelfFullscreen}
             toggleShelfFullscreen={toggleShelfFullscreen}
-            setShowShareShelfModal={setShowShareShelfModal}
+            setShowShareShelfModal={openShareShelfGuarded}
+            isShareLocked={isShareLocked}
+            maxShelfTemplates={featureAccess.maxShelfTemplates}
+            planName={featureAccess.planName}
             applyShelfStyle={applyShelfStyle}
             hasUnsavedChanges={hasUnsavedChanges}
             isSaving={isSaving}

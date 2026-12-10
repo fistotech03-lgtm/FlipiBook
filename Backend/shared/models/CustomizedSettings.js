@@ -36,7 +36,7 @@ const customizedSettingsSchema = new mongoose.Schema(
       category: { type: String, default: '' },
       language: { type: String, default: '' },
       tags: [{ type: String }],
-      quotes: { type: String, default: '“Bring your content to life with a real, interactive experience”' },
+      quotes: { type: String, default: '' },
       about: { type: String, default: '' },
       publisher: { type: String, default: '' },
       publishedAt: { type: Date, default: null },
@@ -70,7 +70,12 @@ const customizedSettingsSchema = new mongoose.Schema(
         src: { type: String, default: '' },
         type: { type: String, default: 'Fit' },
         opacity: { type: Number, default: 64 },
+        scale: { type: Number, default: 100 },
+        rotate: { type: Number, default: 0 },
         position: { type: String, default: 'Bottom Right' },
+        positionX: { type: Number, default: 0 },
+        positionY: { type: Number, default: 0 },
+        platformWatermark: { type: mongoose.Schema.Types.Mixed, default: null },
         cropData: { type: mongoose.Schema.Types.Mixed, default: null },
         adjustments: {
           exposure: { type: Number, default: 0 },
@@ -119,7 +124,10 @@ const customizedSettingsSchema = new mongoose.Schema(
         ]
       },
       image: { type: String, default: '' },
+      imageSize: { type: String, default: '' },
+      imageName: { type: String, default: '' },
       video: { type: String, default: '' },
+      mediaBgColor: { type: String, default: '#FFFFFF' },
       fit: { type: String, default: 'Cover' },
       cropData: { type: mongoose.Schema.Types.Mixed, default: null },
       adjustments: {

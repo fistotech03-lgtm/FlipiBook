@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '@iconify/react';
 import { X } from 'lucide-react';
+import { useEntitlements } from '../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../utils/featureEntitlements';
 
 // Import all 18 SVGs from assets
 import openLinkSvg from '../../../assets/hotspot preset icon/icons/openlink.svg';
@@ -201,12 +203,40 @@ const HotspotPresetPopup = ({ onClose, onSelectPreset }) => {
             </div>
           ) : (
             <div className="grid grid-cols-4 gap-y-[0.6vh] gap-x-[0.5vw]">
-              {hotspotItems.map((preset) => (
+              {(() => {
+                const entitlements = useEntitlements();
+                const featureAccess = getFeaturePlanAccess(entitlements);
+                const hotspotsMode = featureAccess.hotspotsMode;
+                return hotspotItems.map((preset, idx) => {
+                  const isLocked =
+                    featureAccess.isLoaded &&
+                    (hotspotsMode === 'none' ||
+                      (hotspotsMode === 'default' && idx >= 4) ||
+                      (hotspotsMode === 'plan-based' && idx >= 10));
+                  const reqPlan =
+                    hotspotsMode === 'none'
+                      ? 'Silver'
+                      : hotspotsMode === 'default'
+                      ? 'Gold'
+                      : 'Diamond';
+                  const openUpgrade = () => {
+                    window.dispatchEvent(
+                      new CustomEvent('entitlement-upgrade-prompt', {
+                        detail: {
+                          featureLabel: 'Hotspots Interaction',
+                          requiredPlan: reqPlan,
+                          message: `This hotspot preset requires the ${reqPlan} plan or above (current plan: ${featureAccess.planName}).`,
+                        },
+                      })
+                    );
+                  };
+                  return (
                 <div 
                   key={preset.id}
-                  className="group flex flex-col items-center cursor-grab active:cursor-grabbing hover:bg-gray-50 rounded-[0.5vw] p-[0.35vw] transition-colors"
-                  draggable="true"
-                  onDragStart={(e) => {
+                  onClick={isLocked ? (e) => { e.stopPropagation(); openUpgrade(); } : undefined}
+                  className="relative group flex flex-col items-center cursor-pointer active:cursor-grabbing hover:bg-gray-50 rounded-[0.5vw] p-[0.35vw] transition-colors"
+                  draggable={!isLocked}
+                  onDragStart={isLocked ? (e) => e.preventDefault() : (e) => {
                     const data = {
                       type: 'hotspot',
                       icon: { presetId: preset.id, src: preset.src }
@@ -215,6 +245,11 @@ const HotspotPresetPopup = ({ onClose, onSelectPreset }) => {
                     e.dataTransfer.effectAllowed = 'copy';
                   }}
                 >
+                  {isLocked && (
+                    <span className="absolute top-[0.15vw] right-[0.15vw] z-10 w-[1.05vw] h-[1.05vw] rounded-full bg-white/95 shadow-xs flex items-center justify-center">
+                      <Icon icon="solar:crown-bold" className="w-[0.68vw] h-[0.68vw] text-[#F59E0B]" />
+                    </span>
+                  )}
                   <div className="w-[2.8vw] h-[2.8vw] flex items-center justify-center rounded-full pointer-events-none">
                     <img src={preset.src} alt={preset.label} className="w-full h-full object-contain pointer-events-none" />
                   </div>
@@ -222,7 +257,9 @@ const HotspotPresetPopup = ({ onClose, onSelectPreset }) => {
                     {preset.label}
                   </span>
                 </div>
-              ))}
+                  );
+                });
+              })()}
             </div>
           )}
         </div>

@@ -758,6 +758,7 @@ export const convertDocumentPages = async (file, maxPages = Infinity, backendUrl
       blob: img.blob,
       width: img.width,
       height: img.height,
+      links: img.links || [],
       isVector: !!img.isVector
     }));
     mapped.totalPages = images.totalPages || mapped.length;

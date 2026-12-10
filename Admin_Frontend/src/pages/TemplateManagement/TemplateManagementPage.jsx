@@ -54,6 +54,7 @@ export default function TemplateManagementPage() {
           name: t.name,
           templateId: t.slug || (t._id ? `TMP-${String(t._id).slice(-5).toUpperCase()}` : '—'),
           category: t.category || 'Product Catalog',
+          planTier: t.planTier || 'Free',
           createdBy: t.type === 'popup' ? 'Popup' : 'Book',
           submittedDate: t.createdAt
             ? new Date(t.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -549,14 +550,15 @@ export default function TemplateManagementPage() {
       <div className="flex-1 min-h-0 flex flex-col bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden">
         <table className="w-full table-fixed text-left border-collapse text-[0.76vw] shrink-0">
             <colgroup>
-              <col className="w-[8%]" />
-              <col className="w-[18%]" />
-              <col className="w-[14%]" />
+              <col className="w-[7%]" />
+              <col className="w-[15%]" />
               <col className="w-[12%]" />
-              <col className="w-[10%]" />
-              <col className="w-[13%]" />
               <col className="w-[11%]" />
-              <col className="w-[14%]" />
+              <col className="w-[10%]" />
+              <col className="w-[9%]" />
+              <col className="w-[12%]" />
+              <col className="w-[11%]" />
+              <col className="w-[13%]" />
             </colgroup>
             <thead className="bg-slate-50">
               <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
@@ -564,6 +566,7 @@ export default function TemplateManagementPage() {
                 <th className="py-[0.7vw] px-[1.2vw]">Template Name</th>
                 <th className="py-[0.7vw] px-[1.2vw]">Template ID</th>
                 <th className="py-[0.7vw] px-[1.2vw]">Category</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Plan</th>
                 <th className="py-[0.7vw] px-[1.2vw]">Created By</th>
                 <th className="py-[0.7vw] px-[1.2vw]">Submitted Date</th>
                 <th className="py-[0.7vw] px-[1.2vw] text-center">Status</th>
@@ -574,19 +577,20 @@ export default function TemplateManagementPage() {
           <CustomScrollbar direction="vertical" className="flex-1 min-h-0">
             <table className="w-full table-fixed text-left border-collapse text-[0.76vw]">
               <colgroup>
-                <col className="w-[8%]" />
-                <col className="w-[18%]" />
-                <col className="w-[14%]" />
+                <col className="w-[7%]" />
+                <col className="w-[15%]" />
                 <col className="w-[12%]" />
-                <col className="w-[10%]" />
-                <col className="w-[13%]" />
                 <col className="w-[11%]" />
-                <col className="w-[14%]" />
+                <col className="w-[10%]" />
+                <col className="w-[9%]" />
+                <col className="w-[12%]" />
+                <col className="w-[11%]" />
+                <col className="w-[13%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
                 {(loadingTemplates || loadingDesignerTemplates) && allTemplates.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-[3vw] text-center text-slate-500">
+                    <td colSpan={9} className="py-[3vw] text-center text-slate-500">
                       <div className="inline-flex items-center gap-[0.5vw]">
                         <Loader2 className="w-[1.1vw] h-[1.1vw] animate-spin text-[#F05338]" />
                         <span>Loading templates...</span>
@@ -595,7 +599,7 @@ export default function TemplateManagementPage() {
                   </tr>
                 ) : paginatedTemplates.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-[3vw] text-center text-slate-500">
+                    <td colSpan={9} className="py-[3vw] text-center text-slate-500">
                       No templates found.
                     </td>
                   </tr>
@@ -657,6 +661,26 @@ export default function TemplateManagementPage() {
                     {/* Category */}
                     <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
                       {template.category}
+                    </td>
+
+                    {/* Plan */}
+                    <td className="py-[1.05vw] px-[1.2vw]">
+                      {(() => {
+                        const tier = template.planTier || 'Free';
+                        const badgeClass =
+                          tier === 'Diamond'
+                            ? 'bg-purple-50 text-purple-700 border-purple-200'
+                            : tier === 'Gold'
+                            ? 'bg-amber-50 text-amber-700 border-amber-200'
+                            : tier === 'Silver'
+                            ? 'bg-slate-100 text-slate-700 border-slate-200'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                        return (
+                          <span className={`inline-flex items-center px-[0.6vw] py-[0.18vw] rounded-full text-[0.68vw] font-medium border ${badgeClass}`}>
+                            {tier}
+                          </span>
+                        );
+                      })()}
                     </td>
 
                     {/* Created By */}

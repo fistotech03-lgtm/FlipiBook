@@ -223,6 +223,7 @@ const formatBookResponse = (t) => {
     description: t.description || "",
     pagesCount: t.pagesCount || (t.pages ? t.pages.length : 0),
     totalSize: t.totalSize || 0,
+    planTier: t.planTier || "Free",
     thumbnail: t.thumbnail || t.pages?.[0]?.url || "",
     pages: (t.pages || []).map((p) => p.url),
     pageDetails: t.pages || [],
@@ -527,7 +528,7 @@ exports.uploadTemplate = async (req, res) => {
 exports.togglePublishTemplate = async (req, res) => {
   try {
     const { id } = req.params;
-    const { isPublished, name, category, description, badge, popular } =
+    const { isPublished, name, category, description, badge, popular, planTier } =
       req.body || {};
 
     const query = mongoose.Types.ObjectId.isValid(id)
@@ -546,6 +547,9 @@ exports.togglePublishTemplate = async (req, res) => {
       update.description = description.trim();
     if (typeof badge === "string") update.badge = badge.trim();
     if (typeof popular === "boolean") update.popular = popular;
+    if (typeof planTier === "string" && ["Free", "Silver", "Gold", "Diamond"].includes(planTier.trim())) {
+      update.planTier = planTier.trim();
+    }
 
     const updated = await Template.findOneAndUpdate(
       query,

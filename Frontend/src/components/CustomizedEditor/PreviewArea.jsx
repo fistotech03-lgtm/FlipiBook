@@ -20,6 +20,8 @@ import tabFrameSvg from '../../assets/cover/Tab 1.svg';
 import { useCustomizerState, useActiveBook } from '../../store/hooks';
 import { PageNumberingContext } from './previewAreaModules/pageNumbering';
 import { resolveBanner } from '../../utils/profile/profileMedia';
+import CroppedImage from '../Settings/CroppedImage';
+import { clearPageDocCache } from './FlipBookEngine/utils/flipBookHelpers';
 
 const PreviewArea = React.memo(({
     pages = [],
@@ -1607,8 +1609,18 @@ const PreviewArea = React.memo(({
                 'Stretch': '100% 100%'
             };
 
-            // Apply crop to background via clip-path and transform for consistency
-            const bgCrop = backgroundSettings.cropData;
+            // Apply crop only when fit === 'Crop' so Fit / Fill / Stretch render the original uncropped image
+            const isCropFit = backgroundSettings.fit === 'Crop';
+            const bgCrop = isCropFit ? backgroundSettings.cropData : null;
+            const isNonDestructiveCrop = Boolean(bgCrop && typeof bgCrop.zoom === 'number');
+
+            if (isNonDestructiveCrop) {
+                return {
+                    filter: filterStr,
+                    opacity
+                };
+            }
+
             const cropStyle = (bgCrop && bgCrop.inset) ? {
                 clipPath: bgCrop.inset,
                 WebkitClipPath: bgCrop.inset,
@@ -1617,7 +1629,6 @@ const PreviewArea = React.memo(({
             } : {};
 
             return {
-                backgroundColor: finalColor,
                 backgroundImage: `url(${backgroundSettings.image})`,
                 backgroundSize: (bgCrop && bgCrop.inset) ? '100% 100%' : (fitMap[backgroundSettings.fit] || 'cover'),
                 backgroundPosition: 'center',
@@ -1734,6 +1745,7 @@ const PreviewArea = React.memo(({
 
     useEffect(() => {
         watermarkSettingsRef.current = watermarkSettings;
+        clearPageDocCache();
 
         // Dynamically update the watermark in all iframes to prevent flickering
         const iframes = document.querySelectorAll('iframe');
@@ -1840,8 +1852,12 @@ const PreviewArea = React.memo(({
                     container.style.opacity = opacity;
                     container.style.display = ws?.src ? 'block' : 'none';
 
-                    if (img.src !== ws?.src) {
-                        img.src = ws?.src || '';
+                    const resolvedWmSrc = ws?.src
+                        ? (ws.src.startsWith('data:') || ws.src.startsWith('blob:') ? ws.src : resolveUploadsPath(ws.src))
+                        : '';
+                    if (img.getAttribute('data-raw-src') !== resolvedWmSrc) {
+                        img.setAttribute('data-raw-src', resolvedWmSrc);
+                        img.src = resolvedWmSrc;
                     }
 
                     const scale = (ws?.scale ?? 100) / 100;
@@ -2736,9 +2752,35 @@ const PreviewArea = React.memo(({
         setShowAddNotesPopupMemo
     };
 
+    const isNonDestructiveBgCrop =
+        backgroundSettings?.style === 'Image' &&
+        Boolean(backgroundSettings.image) &&
+        backgroundSettings.fit === 'Crop' &&
+        Boolean(backgroundSettings.cropData && typeof backgroundSettings.cropData.zoom === 'number');
+
+    const isMediaBackdropActive =
+        (backgroundSettings?.style === 'Image' && Boolean(backgroundSettings.image)) ||
+        (backgroundSettings?.style === 'Video' && Boolean(backgroundSettings.video || backgroundSettings.media || backgroundSettings.image));
+
     const backgroundLayers = (
         <>
-            <div className="absolute inset-0 z-0 pointer-events-none" style={backgroundStyle} />
+            {isMediaBackdropActive && (
+                <div
+                    className="absolute inset-0 z-0 pointer-events-none"
+                    style={{ backgroundColor: backgroundSettings.mediaBgColor || '#FFFFFF' }}
+                />
+            )}
+            {backgroundSettings?.style !== 'Video' && (
+                <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden" style={backgroundStyle}>
+                    {isNonDestructiveBgCrop && (
+                        <CroppedImage
+                            src={backgroundSettings.image}
+                            crop={backgroundSettings.cropData}
+                            alt="Background"
+                        />
+                    )}
+                </div>
+            )}
             {backgroundSettings?.style === 'Video' && (backgroundSettings.video || backgroundSettings.media || backgroundSettings.image) && (
                 <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden" style={{ opacity: (backgroundSettings?.opacity ?? 100) / 100 }}>
                     <video

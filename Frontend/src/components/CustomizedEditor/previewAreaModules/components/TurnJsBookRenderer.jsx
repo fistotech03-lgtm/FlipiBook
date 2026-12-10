@@ -274,6 +274,7 @@ const TurnJsBookRenderer = React.memo(({
                 singlePage={singlePage}
                 pageOpacity={pageOpacity}
                 useMouseEvents={settings?.navigation?.dragToTurn ?? true}
+                watermarkSettings={watermarkSettings}
                 onBookReady={onBookReady}
                 bookShadow={shadowActive && shadowStyle && shadowStyle !== 'none' ? shadowStyle : 'none'}
                 bookShadowFilter={shadowActive && shadowFilter && shadowFilter !== 'none' ? shadowFilter : 'none'}

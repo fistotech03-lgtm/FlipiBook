@@ -108,6 +108,141 @@ async function bufferToWebP(pngBuffer, outPath, quality = 85, resizeWidth = 0) {
   }
 }
 
+const TLD_LIST =
+  'com|org|net|io|co|in|ai|dev|app|edu|gov|info|biz|me|us|uk|ca|au|de|fr|jp|tv|xyz|tech|online|site|store|cloud|shop|pro|club|design|studio|agency|media|digital|live|news|blog|gg|ly|to|cc|so|fm|sh|vc|co\\.uk|co\\.in|com\\.au|org\\.uk|ac\\.uk';
+
+const URL_REGEX = new RegExp(
+  `\\b((?:https?:\\/\\/|www\\.)[^\\s<>"')\\]]+|mailto:[^\\s<>"')\\]]+|[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}|(?:[a-zA-Z0-9-]+\\.)+(?:${TLD_LIST})(?:\\/[^\\s<>"')\\]]*)?)\\b`,
+  'gi'
+);
+const EMAIL_ONLY_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+const BARE_DOMAIN_RE = new RegExp(
+  `^(?:[a-zA-Z0-9-]+\\.)+(?:${TLD_LIST})(?:\\/[^\\s<>"')\\]]*)?$`,
+  'i'
+);
+
+function normalizeDetectedUrl(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  const cleaned = raw.trim().replace(/[.,;:!?)]+$/, '');
+  if (!cleaned) return null;
+  const lower = cleaned.toLowerCase();
+  if (lower.startsWith('javascript:') || lower.startsWith('data:') || lower.startsWith('vbscript:')) {
+    return null;
+  }
+  if (lower.startsWith('http://') || lower.startsWith('https://') || lower.startsWith('mailto:') || lower.startsWith('tel:')) {
+    return cleaned;
+  }
+  if (lower.startsWith('www.')) {
+    return `https://${cleaned}`;
+  }
+  if (EMAIL_ONLY_RE.test(cleaned)) {
+    return `mailto:${cleaned}`;
+  }
+  if (BARE_DOMAIN_RE.test(cleaned)) {
+    return `https://${cleaned}`;
+  }
+  return null;
+}
+
+function escapeXmlAttr(val) {
+  return String(val || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function rectsOverlap(a, b) {
+  const overlapX = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x));
+  const overlapY = Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+  const area = overlapX * overlapY;
+  const minArea = Math.min(a.width * a.height, b.width * b.height);
+  return minArea > 0 && area / minArea > 0.45;
+}
+
+function clampRectMm(x, y, width, height, pageW, pageH) {
+  const rx = Math.max(0, Math.min(pageW, x));
+  const ry = Math.max(0, Math.min(pageH, y));
+  const rw = Math.max(0, Math.min(pageW - rx, width));
+  const rh = Math.max(0, Math.min(pageH - ry, height));
+  if (rw < 0.8 || rh < 0.8) return null;
+  return {
+    x: Number(rx.toFixed(2)),
+    y: Number(ry.toFixed(2)),
+    width: Number(rw.toFixed(2)),
+    height: Number(rh.toFixed(2)),
+  };
+}
+
+/**
+ * Extracts external PDF /Link annotations + plain-text URLs using MuPDF.
+ */
+function extractPageLinksFromMuPdf(page, bounds, widthMm, heightMm, textJsonStr) {
+  const results = [];
+  const ptToMm = 25.4 / 72;
+  const bx0 = bounds[0] || 0;
+  const by0 = bounds[1] || 0;
+
+  // 1. Explicit external PDF links
+  try {
+    const rawLinks = page.getLinks ? page.getLinks() : [];
+    for (const lnk of rawLinks || []) {
+      const isExt = typeof lnk.isExternal === 'function' ? lnk.isExternal() : true;
+      if (!isExt) continue;
+      const uri = typeof lnk.getURI === 'function' ? lnk.getURI() : lnk.uri;
+      const url = normalizeDetectedUrl(uri);
+      if (!url) continue;
+      const lb = typeof lnk.getBounds === 'function' ? lnk.getBounds() : null;
+      if (!Array.isArray(lb) || lb.length < 4) continue;
+
+      const rect = clampRectMm(
+        (lb[0] - bx0) * ptToMm,
+        (lb[1] - by0) * ptToMm,
+        (lb[2] - lb[0]) * ptToMm,
+        (lb[3] - lb[1]) * ptToMm,
+        widthMm,
+        heightMm
+      );
+      if (rect) results.push({ url, ...rect });
+    }
+  } catch (_) {}
+
+  // 2. Plain-text URLs / emails from MuPDF structured text JSON
+  try {
+    const parsed = JSON.parse(textJsonStr || '{"blocks":[]}');
+    for (const block of parsed?.blocks || []) {
+      for (const line of block?.lines || []) {
+        const text = line?.text;
+        const bbox = line?.bbox;
+        if (!text || text.length < 4 || !bbox || !(bbox.w > 0) || !(bbox.h > 0)) continue;
+
+        URL_REGEX.lastIndex = 0;
+        let match;
+        while ((match = URL_REGEX.exec(text)) !== null) {
+          const url = normalizeDetectedUrl(match[0]);
+          if (!url) continue;
+          const startFrac = match.index / text.length;
+          const endFrac = (match.index + match[0].length) / text.length;
+
+          const rect = clampRectMm(
+            ((bbox.x + startFrac * bbox.w) - bx0) * ptToMm,
+            (bbox.y - by0) * ptToMm,
+            ((endFrac - startFrac) * bbox.w) * ptToMm,
+            bbox.h * ptToMm,
+            widthMm,
+            heightMm
+          );
+          if (rect && !results.some((existing) => rectsOverlap(existing, rect))) {
+            results.push({ url, ...rect });
+          }
+        }
+      }
+    }
+  } catch (_) {}
+
+  return results;
+}
+
 /**
  * Extracts a single page using MuPDF:
  * - High-Res WebP (2400px Retina quality)
@@ -154,6 +289,9 @@ async function extractSinglePage(doc, pageIndex, outDir, mupdf) {
     bufferToWebP(thumbPngBytes, thumbPath, 75)
   ]);
 
+  // 4. Extract external PDF links & plain-text URLs
+  const links = extractPageLinksFromMuPdf(page, bounds, widthMm, heightMm, textJsonStr);
+
   return {
     pageNumber: pageNum,
     image: `${pageNum}.webp`,
@@ -161,7 +299,8 @@ async function extractSinglePage(doc, pageIndex, outDir, mupdf) {
     text: `${pageNum}_text.json`,
     width: widthMm,
     height: heightMm,
-    hasInteractive: false
+    links,
+    hasInteractive: links.length > 0
   };
 }
 
@@ -299,7 +438,17 @@ async function processExtractionJob(job) {
               if (mongoose.connection && mongoose.connection.db) {
                 const currentPagesFormatted = allPages.filter(Boolean).map(ap => {
                   const webpUrl = `${baseUrl}${ap.pageNumber}.webp`;
-                  const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${widthMm || 210} ${heightMm || 297}" width="100%" height="100%" style="overflow: visible"><g id="g-page-${ap.pageNumber}" data-name="Page ${ap.pageNumber}"><image id="img-page-${ap.pageNumber}" x="0" y="0" width="${widthMm || 210}" height="${heightMm || 297}" href="${webpUrl}" preserveAspectRatio="none" style="image-rendering: -webkit-optimize-contrast; image-rendering: high-quality;" /></g></svg>`;
+                  const pw = widthMm || 210;
+                  const ph = heightMm || 297;
+                  const linkNodes = Array.isArray(ap.links) && ap.links.length > 0
+                    ? `<g data-name="PDF Links" data-type="pdf-link-layer" data-locked="true">${ap.links
+                        .map((l) => {
+                          const safeUrl = escapeXmlAttr(l.url);
+                          return `<rect x="${l.x}" y="${l.y}" width="${l.width}" height="${l.height}" fill="transparent" data-locked="true" data-pdf-link="true" data-interaction="open-link" data-interaction-value="${safeUrl}" data-interaction-link-behavior="new" style="cursor: pointer; pointer-events: all;"><title>${safeUrl}</title></rect>`;
+                        })
+                        .join('')}</g>`
+                    : '';
+                  const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${pw} ${ph}" width="100%" height="100%" style="overflow: visible"><g id="g-page-${ap.pageNumber}" data-name="Page ${ap.pageNumber}"><image id="img-page-${ap.pageNumber}" x="0" y="0" width="${pw}" height="${ph}" href="${webpUrl}" preserveAspectRatio="none" style="image-rendering: -webkit-optimize-contrast; image-rendering: high-quality;" />${linkNodes}</g></svg>`;
                   return {
                     id: ap.pageNumber,
                     pageNumber: ap.pageNumber,
@@ -352,16 +501,33 @@ async function processExtractionJob(job) {
     try {
       const mongoose = require('mongoose');
       if (mongoose.connection && mongoose.connection.db) {
-        const formattedDbPages = finalPages.map(p => ({
-          id: p.pageNumber,
-          pageNumber: p.pageNumber,
-          name: `Page ${p.pageNumber}`,
-          fileName: `${p.pageNumber}.webp`,
-          imageUrl: `${manifest.baseUrl}${p.pageNumber}.webp`,
-          content: `<div style="position:relative;width:100%;height:100%;"><img src="${manifest.baseUrl}${p.pageNumber}.webp" style="width:100%;height:100%;object-fit:contain;display:block;" alt="Page ${p.pageNumber}" /></div>`,
-          html: `<div style="position:relative;width:100%;height:100%;"><img src="${manifest.baseUrl}${p.pageNumber}.webp" style="width:100%;height:100%;object-fit:contain;display:block;" alt="Page ${p.pageNumber}" /></div>`,
-          isPlaceholder: false
-        }));
+        const formattedDbPages = finalPages.map(p => {
+          const pw = p.width || widthMm || 210;
+          const ph = p.height || heightMm || 297;
+          const linkAnchors = Array.isArray(p.links) && p.links.length > 0
+            ? p.links
+                .map((l) => {
+                  const safeUrl = escapeXmlAttr(l.url);
+                  const leftPct = ((l.x / pw) * 100).toFixed(2);
+                  const topPct = ((l.y / ph) * 100).toFixed(2);
+                  const wPct = ((l.width / pw) * 100).toFixed(2);
+                  const hPct = ((l.height / ph) * 100).toFixed(2);
+                  return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" title="${safeUrl}" data-pdf-link="true" data-interaction="open-link" data-interaction-value="${safeUrl}" data-interaction-link-behavior="new" style="position:absolute;left:${leftPct}%;top:${topPct}%;width:${wPct}%;height:${hPct}%;cursor:pointer;z-index:2;display:block;"></a>`;
+                })
+                .join('')
+            : '';
+          const html = `<div style="position:relative;width:100%;height:100%;"><img src="${manifest.baseUrl}${p.pageNumber}.webp" style="width:100%;height:100%;object-fit:contain;display:block;" alt="Page ${p.pageNumber}" />${linkAnchors}</div>`;
+          return {
+            id: p.pageNumber,
+            pageNumber: p.pageNumber,
+            name: `Page ${p.pageNumber}`,
+            fileName: `${p.pageNumber}.webp`,
+            imageUrl: `${manifest.baseUrl}${p.pageNumber}.webp`,
+            content: html,
+            html,
+            isPlaceholder: false
+          };
+        });
 
         await mongoose.connection.db.collection('flipbooks').updateOne(
           { v_id: bookId },

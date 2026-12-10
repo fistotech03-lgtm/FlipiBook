@@ -23,7 +23,12 @@ const DEFAULT_BRANDING = {
     src: '',
     type: 'Fit',
     opacity: 64,
+    scale: 100,
+    rotate: 0,
     position: 'Bottom Right',
+    positionX: 0,
+    positionY: 0,
+    platformWatermark: null,
     cropData: null,
     adjustments: {
       exposure: 0,
@@ -59,7 +64,10 @@ const DEFAULT_BACKGROUND = {
     { offset: 100, color: '#D1D5DB', opacity: 100 }
   ],
   image: '',
+  imageSize: '',
+  imageName: '',
   video: '',
+  mediaBgColor: '#FFFFFF',
   fit: 'Cover',
   cropData: null,
   adjustments: {

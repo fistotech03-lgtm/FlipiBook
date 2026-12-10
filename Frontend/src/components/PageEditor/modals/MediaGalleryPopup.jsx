@@ -11,10 +11,14 @@ import { useAuth } from '../../../context/AuthContext';
 import StorageLimitModal from '../../StorageLimitModal';
 import CustomScrollbar from '../../CustomScrollbar';
 import { validateStorageBeforeUpload } from '../../../utils/storage/storageValidation';
+import { useEntitlements } from '../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../utils/featureEntitlements';
 
 const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGalleryType, imageOnly = false }) => {
   const toast = useToast();
   const { user } = useAuth();
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
   const [galleryType, setGalleryType] = useState(() => {
     return initialGalleryType || (imageOnly ? 'Image Gallery' : 'All');
   });
@@ -168,6 +172,32 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
       for (let i = 0; i < e.target.files.length; i++) {
         const file = e.target.files[i];
         const lowerName = file.name.toLowerCase();
+        const isVideoFile = file.type.startsWith('video/') || /\.(mp4|webm|mov|mkv)$/i.test(lowerName);
+        const isGifFile = file.type === 'image/gif' || lowerName.endsWith('.gif');
+        if (isVideoFile && featureAccess.isLoaded && !featureAccess.canUseVideosAndAudio) {
+          window.dispatchEvent(
+            new CustomEvent('entitlement-upgrade-prompt', {
+              detail: {
+                featureLabel: 'Multimedia Assets (Videos)',
+                requiredPlan: 'Gold',
+                message: `Video uploads are included on Gold and Diamond plans (current plan: ${featureAccess.planName}).`,
+              },
+            })
+          );
+          return;
+        }
+        if (isGifFile && featureAccess.isLoaded && !featureAccess.canUseIconsAndGifs) {
+          window.dispatchEvent(
+            new CustomEvent('entitlement-upgrade-prompt', {
+              detail: {
+                featureLabel: 'Multimedia Assets (GIFs)',
+                requiredPlan: 'Silver',
+                message: `GIF uploads are included on Silver and above (current plan: ${featureAccess.planName}).`,
+              },
+            })
+          );
+          return;
+        }
         const isAllowedType = file.type.startsWith('image/') || file.type.startsWith('video/') || isSvgFile(file);
         if (!isAllowedType || lowerName.endsWith('.glb') || lowerName.endsWith('.gltf') || lowerName.endsWith('.pdf')) {
           toast.error('Only Image, Video, and GIF formats are allowed.');

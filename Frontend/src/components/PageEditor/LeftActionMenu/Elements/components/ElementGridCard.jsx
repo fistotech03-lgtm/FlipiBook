@@ -1,11 +1,13 @@
 import React, { useRef } from 'react';
+import { Icon } from '@iconify/react';
 
 /**
  * ElementGridCard
  * Renders an individual draggable & clickable element card in the Add Elements grid
  */
-export function ElementGridCard({ item, onInsert }) {
+export function ElementGridCard({ item, onInsert, lockInfo = null }) {
   const previewRef = useRef(null);
+  const isLocked = Boolean(lockInfo?.isLocked);
 
   if (!item) return null;
 
@@ -118,18 +120,37 @@ export function ElementGridCard({ item, onInsert }) {
       type="button"
       onClick={(e) => {
         e.stopPropagation();
+        if (isLocked) {
+          window.dispatchEvent(
+            new CustomEvent('entitlement-upgrade-prompt', {
+              detail: {
+                featureLabel: lockInfo.featureLabel || item.name,
+                requiredPlan: lockInfo.requiredPlan || 'Silver',
+                message:
+                  lockInfo.message ||
+                  `${lockInfo.featureLabel || item.name} requires the ${lockInfo.requiredPlan || 'Silver'} plan.`,
+              },
+            })
+          );
+          return;
+        }
         if (onInsert) onInsert(item);
       }}
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
-      draggable={true}
-      onDragStart={handleDragStart}
+      draggable={!isLocked}
+      onDragStart={isLocked ? (e) => e.preventDefault() : handleDragStart}
       onDragEnd={handleDragEnd}
-      title={`Click to add or drag to place ${item.name}`}
-      className="w-full flex flex-col items-center group cursor-grab active:cursor-grabbing select-none focus:outline-none"
+      title={isLocked ? `Upgrade to ${lockInfo.requiredPlan} to unlock` : `Click to add or drag to place ${item.name}`}
+      className="w-full flex flex-col items-center group cursor-pointer active:cursor-grabbing select-none focus:outline-none"
     >
       {/* Icon Card Box */}
-      <div className="w-full aspect-square bg-white border border-gray-200 group-hover:border-[#ea543a] group-hover:shadow-md rounded-2xl p-[0.1vw] flex items-center justify-center transition-all duration-150 group-hover:-translate-y-0.5 active:scale-95 box-border overflow-hidden">
+      <div className="relative w-full aspect-square bg-white border border-gray-200 group-hover:border-[#ea543a] group-hover:shadow-md rounded-2xl p-[0.1vw] flex items-center justify-center transition-all duration-150 group-hover:-translate-y-0.5 active:scale-95 box-border overflow-hidden">
+        {isLocked && (
+          <span className="absolute top-[0.3vw] right-[0.3vw] z-10 w-[1.15vw] h-[1.15vw] rounded-full bg-white/95 shadow-xs flex items-center justify-center">
+            <Icon icon="solar:crown-bold" className="w-[0.75vw] h-[0.75vw] text-[#F59E0B]" />
+          </span>
+        )}
         <div
           ref={previewRef}
           className="w-full h-full flex items-center justify-center pointer-events-none bg-transparent"

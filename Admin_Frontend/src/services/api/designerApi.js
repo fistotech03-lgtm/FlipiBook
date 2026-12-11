@@ -7,11 +7,6 @@ export const getDesignerTemplates = async (params = {}) => {
   return res.data;
 };
 
-export const getNextDesignerTemplateCode = async () => {
-  const res = await api.get(`${BASE}/templates/next-code`);
-  return res.data;
-};
-
 export const createDesignerTemplate = async (payload) => {
   const res = await api.post(`${BASE}/templates`, payload);
   return res.data;

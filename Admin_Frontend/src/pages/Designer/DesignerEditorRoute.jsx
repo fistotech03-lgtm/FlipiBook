@@ -47,7 +47,8 @@ export default function DesignerEditorRoute() {
       backTo: '/designer/my-templates',
       backLabel: 'Go back to Templates',
       templateStatus: activeTemplate?.status || 'Draft',
-      onSaveTemplate: async ({ bookVId, pagesCount, pages, activePageIndex, width, height, pageName }) => {
+      hasCorrections: Boolean(activeTemplate?.hasCorrections),
+      onSaveTemplate: async ({ bookVId, pagesCount, pages, activePageIndex, width, height, pageName, silent = false }) => {
         const targetVId = bookVId || activeTemplate?.bookVId || v_id;
         try {
           if (targetVId && Array.isArray(pages)) {
@@ -62,7 +63,9 @@ export default function DesignerEditorRoute() {
           } else if (activeTemplate && pagesCount) {
             await updateTemplate(activeTemplate.id, { pages: pagesCount });
           }
-          showToast('Template saved.', 'success');
+          if (!silent) {
+            showToast('Template saved.', 'success');
+          }
           return true;
         } catch (err) {
           showToast(err?.response?.data?.message || 'Failed to save template pages.', 'error');
@@ -71,18 +74,27 @@ export default function DesignerEditorRoute() {
       },
       onSubmitForReview: async ({ bookVId, pagesCount } = {}) => {
         const targetId = activeTemplate?.id || bookVId || v_id;
+        const isCorrectionSubmission = Boolean(activeTemplate?.hasCorrections);
         if (targetId) {
           try {
             if (activeTemplate && pagesCount && activeTemplate.pages !== pagesCount) {
               await updateTemplate(activeTemplate.id, { pages: pagesCount });
             }
-            await submitTemplate(targetId);
+            await submitTemplate(
+              targetId,
+              isCorrectionSubmission ? { isCorrectionSubmission: true } : {}
+            );
           } catch (err) {
             showToast(err?.response?.data?.message || 'Failed to submit template for review.', 'error');
             return false;
           }
         }
-        showToast('Template submitted for review!', 'success');
+        showToast(
+          isCorrectionSubmission
+            ? 'Updated corrections submitted for review!'
+            : 'Template submitted for review!',
+          'success'
+        );
         return true;
       },
       onDeleteTemplate: async () => {

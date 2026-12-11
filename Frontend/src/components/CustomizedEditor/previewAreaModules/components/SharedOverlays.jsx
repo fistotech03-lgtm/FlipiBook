@@ -328,7 +328,7 @@ const SharedOverlays = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="absolute inset-0 z-[100000] bg-black/80 flex items-center justify-center p-[2vw]"
+          className="absolute inset-0 z-[100000] bg-black/80 flex items-center justify-center p-2 md:p-[2vw]"
           onClick={() => setActive3DModelUrl(null)}
         >
           <motion.div
@@ -336,15 +336,15 @@ const SharedOverlays = ({
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.95, opacity: 0 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
-            className="relative w-full h-full max-w-[80vw] max-h-[80vh] bg-white rounded-[1vw] shadow-2xl flex flex-col overflow-hidden pointer-events-auto"
+            className="relative w-full h-full max-w-[96vw] md:max-w-[82vw] max-h-[82dvh] md:max-h-[82vh] bg-transparent flex flex-col overflow-visible pointer-events-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="absolute top-[1vw] right-[1vw] z-50 flex gap-[1vw]">
+            <div className="absolute -top-3 right-2 md:top-[1.4vw] md:right-[1.4vw] z-50 flex gap-[1vw]">
               <button
                 onClick={() => setActive3DModelUrl(null)}
-                className="w-[2.5vw] h-[2.5vw] bg-white hover:bg-gray-100 rounded-full flex items-center justify-center shadow-md transition-colors"
+                className="w-8 h-8 md:w-[2.5vw] md:h-[2.5vw] bg-white hover:bg-gray-100 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer"
               >
-                <Icon icon="lucide:x" className="w-[1.2vw] h-[1.2vw] text-gray-800" />
+                <Icon icon="lucide:x" className="w-4 h-4 md:w-[1.2vw] md:h-[1.2vw] text-gray-800" />
               </button>
             </div>
             <div className="flex-1 w-full h-full relative">
@@ -518,32 +518,74 @@ const SharedOverlays = ({
 
         if (!isLeadFormEnabled || !isEnquiryBtnEnabled) return null;
 
-        const pos = enquiryBtn?.position || 'bottom-right';
+        const pos = enquiryBtn?.position || 'top-right';
         const layoutNum = Number(activeLayout);
-        const isLayout6Or2BottomRight = (layoutNum === 6 || layoutNum === 2) && pos === 'bottom-right';
-        const hasWatermarkAbovePageBox =
-          isLayout6Or2BottomRight &&
-          (Boolean(watermarkSettings?.platformWatermark?.src) || otherSetupSettings?.hideProductWatermark !== true) &&
-          (settings?.navigation?.pageQuickAccess ?? true);
+        const hasPageQuickAccess = settings?.navigation?.pageQuickAccess ?? true;
+        const isBottomRightPageBoxLayout = (layoutNum === 2 || layoutNum === 6) && hasPageQuickAccess;
+        const isProductWatermarkVisible = !(otherSetupSettings?.hideProductWatermark === true && canRemoveLayoutWatermark);
+        const hasBrandingPlatformWm = Boolean(watermarkSettings?.platformWatermark?.src);
+
         let enquiryBottomStyle;
-        if (hasWatermarkAbovePageBox) {
-          if (isTablet) {
-            enquiryBottomStyle = '30%';
-          } else if (isMobile) {
-            enquiryBottomStyle = layoutNum === 2 && isMobileLandscape ? 'calc(7vh + 7vw)' : undefined;
-          } else {
-            enquiryBottomStyle = layoutNum === 6
-              ? 'calc(9.5vh + 8vw)'
-              : (isFullscreen ? 'calc(10.5vh + 7.8vw)' : 'calc(8.5vh + 7.8vw)');
+        if (pos === 'bottom-right') {
+          if (isProductWatermarkVisible) {
+            // Stack Enquiry Now neatly above the Powered by FlipiBook watermark
+            if (isBottomRightPageBoxLayout) {
+              if (isTablet) {
+                enquiryBottomStyle = hasBrandingPlatformWm ? '31%' : '24%';
+              } else if (isMobile) {
+                if (layoutNum === 2 && isMobileLandscape) {
+                  enquiryBottomStyle = hasBrandingPlatformWm ? 'calc(7vh + 10vw)' : 'calc(7vh + 6vw)';
+                } else if (layoutNum === 6) {
+                  enquiryBottomStyle = hasBrandingPlatformWm ? '11.5rem' : '8.5rem';
+                } else {
+                  enquiryBottomStyle = hasBrandingPlatformWm ? '8rem' : '6rem';
+                }
+              } else if (layoutNum === 6) {
+                enquiryBottomStyle = hasBrandingPlatformWm ? 'calc(9.5vh + 10.6vw)' : 'calc(9.5vh + 5.9vw)';
+              } else {
+                enquiryBottomStyle = isFullscreen
+                  ? (hasBrandingPlatformWm ? 'calc(10.5vh + 10.3vw)' : 'calc(10.5vh + 5.7vw)')
+                  : (hasBrandingPlatformWm ? 'calc(8.5vh + 10.3vw)' : 'calc(8.5vh + 5.7vw)');
+              }
+            } else if (isTablet) {
+              enquiryBottomStyle = hasBrandingPlatformWm ? '12vw' : '7.5vw';
+            } else if (isMobile) {
+              enquiryBottomStyle = hasBrandingPlatformWm
+                ? (layoutNum === 6 ? '9.5rem' : '7.5rem')
+                : (layoutNum === 6 ? '8rem' : '6rem');
+            } else {
+              enquiryBottomStyle = hasBrandingPlatformWm ? '12.2vw' : '7.7vw';
+            }
+          } else if (hasBrandingPlatformWm) {
+            // Product watermark removed: move down to sit just above custom branding watermark
+            if (isBottomRightPageBoxLayout) {
+              if (isTablet) {
+                enquiryBottomStyle = '24%';
+              } else if (isMobile) {
+                enquiryBottomStyle = layoutNum === 2 && isMobileLandscape ? 'calc(7vh + 6vw)' : (layoutNum === 6 ? '9rem' : '6rem');
+              } else if (layoutNum === 6) {
+                enquiryBottomStyle = 'calc(9.5vh + 7.5vw)';
+              } else {
+                enquiryBottomStyle = isFullscreen ? 'calc(10.5vh + 7.2vw)' : 'calc(8.5vh + 7.2vw)';
+              }
+            } else {
+              enquiryBottomStyle = isTablet ? '9vw' : (isMobile ? (layoutNum === 6 ? '7.5rem' : '5.5rem') : '9vw');
+            }
           }
         }
+
+        const isBottomLeftPageBoxLayout = [1, 3, 4, 7].includes(layoutNum) && hasPageQuickAccess;
+        const rightEdgeClass = isTablet ? 'right-[1.5vw]' : (isMobile ? 'right-4' : 'right-[2vw]');
+        const bottomLeftClass = isBottomLeftPageBoxLayout
+          ? (isTablet ? 'bottom-[7vh] left-[8.8vw]' : (isMobile ? 'bottom-16 left-24' : 'bottom-[8vh] left-[9vw]'))
+          : (isTablet ? 'bottom-[4vw] left-[1.5vw]' : (isMobile ? 'bottom-16 left-4' : 'bottom-[4.5vw] left-[2vw]'));
         const positionClasses = {
           'top-left': isTablet ? 'top-[4vw] left-[1.5vw]' : (isMobile ? 'top-14 left-4' : 'top-[4.5vw] left-[2vw]'),
           'top-right': isTablet ? 'top-[4vw] right-[1.5vw]' : (isMobile ? 'top-14 right-4' : 'top-[4.5vw] right-[2vw]'),
-          'bottom-left': isTablet ? 'bottom-[4vw] left-[1.5vw]' : (isMobile ? 'bottom-16 left-4' : 'bottom-[4.5vw] left-[2vw]'),
-          'bottom-right': hasWatermarkAbovePageBox
-            ? (isTablet ? 'right-[1.5vw]' : (isMobile ? (layoutNum === 2 && isMobileLandscape ? 'right-4' : (layoutNum === 6 ? 'bottom-44 right-4' : 'bottom-36 right-4')) : 'right-[2vw]'))
-            : isLayout6Or2BottomRight
+          'bottom-left': bottomLeftClass,
+          'bottom-right': enquiryBottomStyle
+            ? rightEdgeClass
+            : isBottomRightPageBoxLayout
               ? (isTablet ? 'bottom-[8vw] right-[1.5vw]' : (isMobile ? 'bottom-24 right-4' : 'bottom-[8vw] right-[2vw]'))
               : (isTablet ? 'bottom-[4vw] right-[1.5vw]' : (isMobile ? 'bottom-16 right-4' : 'bottom-[4.5vw] right-[2vw]'))
         }[pos] || (isTablet ? 'bottom-[4vw] right-[1.5vw]' : (isMobile ? 'bottom-16 right-4' : 'bottom-[4.5vw] right-[2vw]'));

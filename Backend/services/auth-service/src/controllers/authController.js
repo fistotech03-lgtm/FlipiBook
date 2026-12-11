@@ -799,6 +799,8 @@ const verifySignupOtp = async (req, res) => {
       name: pendingSignup.name || "",
       emailId: cleanEmail,
       password: pendingSignup.password,
+      termsAcceptedAt: new Date(),
+      termsAcceptedVersion: "v1",
     });
 
     await user.save();
@@ -1188,8 +1190,9 @@ const googleLogin = async (req, res) => {
     const verifiedPicture = googleProfile.picture || req.body.picture || "";
 
     let user = await User.findOne({ emailId: cleanEmail });
+    const isNewUser = !user;
 
-    // From the Sign Up tab: never log into an existing account
+    // From an explicit Sign Up flow: never log into an existing account
     if (mode === "signup" && user) {
       return res.status(409).json({
         success: false,
@@ -1198,22 +1201,15 @@ const googleLogin = async (req, res) => {
       });
     }
 
-    // From the Sign In tab: if account does not exist, do not auto-create, return 401
-    if (mode === "signin" && !user) {
-      return res.status(401).json({
-        success: false,
-        code: "INVALID_CREDENTIALS",
-        message: "Authentication failed. Please check your account or sign up.",
-      });
-    }
-
     if (!user) {
-      // For Google sign up, leave password empty (user can add password later via OTP)
+      // Unified Google login/signup: create account automatically on first sign-in
       user = new User({
         name: verifiedName,
         emailId: cleanEmail,
         password: "",
         picture: verifiedPicture,
+        termsAcceptedAt: new Date(),
+        termsAcceptedVersion: "v1",
       });
 
       await user.save();
@@ -1356,7 +1352,8 @@ const googleLogin = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "Google login successful",
+      isNewUser,
+      message: isNewUser ? "Welcome! Account created with Google." : "Google login successful",
       user: {
         userID: user.userID || "",
         name: user.name,

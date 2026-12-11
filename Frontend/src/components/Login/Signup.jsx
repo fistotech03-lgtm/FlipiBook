@@ -3,20 +3,16 @@ import { useNavigate } from 'react-router-dom';
 import { User, Eye, EyeOff, ArrowRight, Loader2, ArrowLeft } from 'lucide-react';
 import { Icon } from '@iconify/react';
 import axios from 'axios';
-import { useGoogleLogin } from '@react-oauth/google';
 
 import { useToast } from '../CustomToast';
 import { useAuth } from '../../context/AuthContext';
 import { getErrorMessage, setSessionToken } from '../../utils/auth/authUtils';
-import { getClientDeviceInfo, getPublicClientIpAndLocation } from '../../utils/auth/deviceUtils';
-import { prefetchMyFlipbooks } from '../../queryClient';
 
 export default function Signup({ onSwitchToSignin }) {
   const { setUser, setAuthModalMode } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [agreedToTerms, setAgreedToTerms] = useState(true);
 
   // OTP Verification States
@@ -49,68 +45,6 @@ export default function Signup({ onSwitchToSignin }) {
 
   const handleChange = (e) => {
     setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
-  };
-
-  // Google OAuth Signup
-  let googleSignupFn;
-  try {
-    googleSignupFn = useGoogleLogin({
-      onSuccess: async (tokenResponse) => {
-        setIsGoogleLoading(true);
-        try {
-          const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-          const deviceInfo = getClientDeviceInfo();
-          const netInfo = await getPublicClientIpAndLocation();
-          const res = await axios.post(
-            `${backendUrl}/api/auth/google-login`,
-            {
-              accessToken: tokenResponse.access_token,
-              mode: 'signup',
-              ...deviceInfo,
-              ...(netInfo?.ip ? { ipAddress: netInfo.ip } : {}),
-              ...(netInfo?.location ? { location: netInfo.location } : {}),
-            },
-            { withCredentials: true }
-          );
-
-          if (res.data?.success) {
-            if (res.data.token) {
-              setSessionToken(res.data.token);
-            }
-            setUser(res.data.user);
-            prefetchMyFlipbooks(res.data.user?.emailId || res.data.user?.email);
-            toast.success('Registration successful with Google!');
-            setAuthModalMode('onboard');
-          }
-        } catch (err) {
-          console.error('Google Auth Error:', err);
-          const errorMsg = getErrorMessage(err, 'Google Registration failed. Please try again.');
-          toast.error(errorMsg);
-
-          // If account already exists, auto-switch to Sign in tab
-          if (err.response?.data?.code === 'ACCOUNT_EXISTS' && onSwitchToSignin) {
-            setTimeout(() => {
-              onSwitchToSignin();
-            }, 800);
-          }
-        } finally {
-          setIsGoogleLoading(false);
-        }
-      },
-      onError: () => toast.error('Google Registration Cancelled')
-    });
-  } catch {
-    googleSignupFn = () => toast.error('Google OAuth is not configured yet');
-  }
-
-  const handleGoogleClick = () => {
-    if (typeof googleSignupFn === 'function') {
-      try {
-        googleSignupFn();
-      } catch {
-        toast.error('Google Sign-in failed to initialize');
-      }
-    }
   };
 
   // Step 1: Send Signup OTP
@@ -313,7 +247,7 @@ export default function Signup({ onSwitchToSignin }) {
               type="text"
               name="name"
               autoComplete="name"
-              disabled={isLoading || isGoogleLoading}
+              disabled={isLoading}
               value={formData.name}
               onChange={handleChange}
               placeholder="Full Name"
@@ -330,7 +264,7 @@ export default function Signup({ onSwitchToSignin }) {
               type="email"
               name="email"
               autoComplete="email"
-              disabled={isLoading || isGoogleLoading}
+              disabled={isLoading}
               value={formData.email}
               onChange={handleChange}
               placeholder="Email Address"
@@ -348,7 +282,7 @@ export default function Signup({ onSwitchToSignin }) {
               type={showPassword ? 'text' : 'password'}
               name="password"
               autoComplete="new-password"
-              disabled={isLoading || isGoogleLoading}
+              disabled={isLoading}
               value={formData.password}
               onChange={handleChange}
               placeholder="Password"
@@ -373,7 +307,7 @@ export default function Signup({ onSwitchToSignin }) {
               type={showConfirmPassword ? 'text' : 'password'}
               name="confirmPassword"
               autoComplete="new-password"
-              disabled={isLoading || isGoogleLoading}
+              disabled={isLoading}
               value={formData.confirmPassword}
               onChange={handleChange}
               placeholder="Confirm Password"
@@ -394,7 +328,7 @@ export default function Signup({ onSwitchToSignin }) {
             <input
               type="checkbox"
               checked={agreedToTerms}
-              disabled={isLoading || isGoogleLoading}
+              disabled={isLoading}
               onChange={(e) => setAgreedToTerms(e.target.checked)}
               className="mt-[0.1vw] h-[0.9vw] w-[0.9vw] rounded-[0.2vw] border-gray-300 text-[#EC5137] focus:ring-orange-200 cursor-pointer accent-[#EC5137]"
             />
@@ -412,7 +346,6 @@ export default function Signup({ onSwitchToSignin }) {
               type="submit"
               disabled={
                 isLoading ||
-                isGoogleLoading ||
                 !formData.email?.trim() ||
                 !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim()) ||
                 !formData.password?.trim() ||
@@ -429,55 +362,6 @@ export default function Signup({ onSwitchToSignin }) {
                 <>
                   <span>Get Verification Code</span>
                   <ArrowRight className="w-[0.9vw] h-[0.9vw]" />
-                </>
-              )}
-            </button>
-          </div>
-
-          {/* Divider */}
-          <div className="relative text-center my-[0.3vw]">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-gray-100" />
-            </div>
-            <span className="relative px-[0.6vw] bg-white text-[0.8vw] font-inter text-gray-400 font-medium">
-              or sign up with
-            </span>
-          </div>
-
-          {/* Google Signup Button */}
-          <div>
-            <button
-              type="button"
-              onClick={handleGoogleClick}
-              disabled={isLoading || isGoogleLoading}
-              className="w-full py-[0.6vw] px-[0.8vw] bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-[0.78vw] font-inter font-medium rounded-[0.65vw] transition-colors flex items-center justify-center gap-[0.5vw] shadow-xs disabled:opacity-50 cursor-pointer"
-            >
-              {isGoogleLoading ? (
-                <>
-                  <Loader2 className="w-[0.9vw] h-[0.9vw] animate-spin text-[#EC5137]" />
-                  <span>Signing up...</span>
-                </>
-              ) : (
-                <>
-                  <svg className="w-[1.1vw] h-[1.1vw]" viewBox="0 0 24 24">
-                    <path
-                      fill="#4285F4"
-                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3 0-5.5-2.4-6.4-5.2L1.9 16C3.7 19.7 7.5 23 12 23z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.6 14.8c-.3-.8-.4-1.8-.4-2.8s.1-2 .4-2.8L1.9 6.3C.7 8.7 0 10.3 0 12s.7 3.3 1.9 5.7l3.7-2.9z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                    />
-                  </svg>
-                  <span>Sign-up with Google</span>
                 </>
               )}
             </button>
@@ -551,7 +435,7 @@ export default function Signup({ onSwitchToSignin }) {
           <div className="text-center">
             <button
               type="button"
-              disabled={isLoading || isGoogleLoading}
+              disabled={isLoading}
               onClick={() => setIsOtpSent(false)}
               className="inline-flex items-center gap-[0.3vw] text-[0.75vw] font-inter text-gray-500 hover:text-gray-800 transition-colors cursor-pointer disabled:opacity-50"
             >
@@ -567,7 +451,7 @@ export default function Signup({ onSwitchToSignin }) {
         Already have an Account ?{' '}
         <button
           type="button"
-          disabled={isLoading || isGoogleLoading}
+          disabled={isLoading}
           onClick={onSwitchToSignin}
           className="font-semibold text-[#EC5137] hover:underline cursor-pointer disabled:opacity-50"
         >

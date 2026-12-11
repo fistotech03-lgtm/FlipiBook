@@ -38,6 +38,7 @@ const EditorNavbar = ({
   isAutoSaveEnabled: isAutoSaveEnabledProp,
   onToggleAutoSave: onToggleAutoSaveProp,
   isSaving: isSavingProp,
+  isSubmitting = false,
   activeDevice: activeDeviceProp,
   setActiveDevice: setActiveDeviceProp,
   currentBook: currentBookProp,
@@ -544,32 +545,71 @@ const EditorNavbar = ({
           )}
 
           {/* Publish / Submit For Review Split Button - Hidden inside 3D Editor */}
-          {!isThreedEditor && (
+          {!isThreedEditor && (() => {
+            const templateStatus = designerMode?.templateStatus || "Draft";
+            const isUnderReviewNoChanges =
+              isDesignerEditor &&
+              templateStatus === "Under Review" &&
+              !hasUnsavedChanges &&
+              !isSubmitting;
+            const isSubmitDisabled = isDesignerEditor && (isSubmitting || isUnderReviewNoChanges);
+            const designerSubmitLabel = isSubmitting
+              ? "Submitting..."
+              : isUnderReviewNoChanges
+              ? "Under Review"
+              : designerMode?.hasCorrections
+              ? "Submit Correction"
+              : "Submit For Review";
+            const designerSubmitTooltip = isSubmitting
+              ? "Submitting template for review..."
+              : isUnderReviewNoChanges
+              ? "Template submitted and awaiting review"
+              : designerMode?.hasCorrections
+              ? "Submit updated corrections for review"
+              : "Submit Template For Review";
+
+            return (
             <div className="relative flex items-center">
               <div
-                className={`h-[2.3vw] flex items-center bg-[#EC5137] text-white shadow-xs ${
+                className={`h-[2.3vw] flex items-center text-white shadow-xs ${
                   isDesignerEditor ? "rounded-full" : "rounded-[0.5vw]"
+                } ${
+                  isUnderReviewNoChanges
+                    ? "bg-emerald-600"
+                    : "bg-[#EC5137]"
                 }`}
               >
                 <div className="relative group/publish-tooltip flex items-center h-full">
                   <button
                     onClick={onPublish}
-                    className={`h-full flex items-center gap-[0.4vw] px-[0.95vw] hover:bg-[#D5452E] transition-all duration-200 active:scale-95 cursor-pointer ${
+                    disabled={isSubmitDisabled}
+                    className={`h-full flex items-center gap-[0.4vw] px-[0.95vw] transition-all duration-200 ${
                       isDesignerEditor ? "rounded-l-full" : "rounded-l-[0.5vw]"
+                    } ${
+                      isSubmitDisabled
+                        ? "opacity-90 cursor-not-allowed"
+                        : "hover:bg-[#D5452E] active:scale-95 cursor-pointer"
                     }`}
                   >
                     {isDesignerEditor ? (
-                      <FileUp className="w-[0.95vw] h-[0.95vw]" />
+                      isSubmitting ? (
+                        <Loader2 className="w-[0.95vw] h-[0.95vw] animate-spin" />
+                      ) : isUnderReviewNoChanges ? (
+                        <Icon icon="reicon:tick-circle-filled" className="w-[0.95vw] h-[0.95vw] text-white" />
+                      ) : (
+                        <FileUp className="w-[0.95vw] h-[0.95vw]" />
+                      )
                     ) : (
                       <Icon icon="entypo:publish" className="w-[1vw] h-[1vw]" />
                     )}
                     <span className="font-medium text-[0.8vw] whitespace-nowrap">
                       {isDesignerEditor
-                        ? "Submit For Review"
+                        ? designerSubmitLabel
                         : currentBook?.isPublished ||
                           currentBook?.published ||
                           currentBook?.is_published ||
                           currentBook?.status === "publish" ||
+                          currentBook?.status === "published" ||
                           currentBook?.meta?.isPublished
                           ? "Unpublish"
                           : "Publish"}
@@ -579,11 +619,12 @@ const EditorNavbar = ({
                     <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />
                     <div className="bg-gray-900/90 text-white text-[0.65vw] font-medium px-[0.5vw] py-[0.25vw] rounded-[0.3vw] shadow-md backdrop-blur-xs">
                       {isDesignerEditor
-                        ? "Submit Template For Review"
+                        ? designerSubmitTooltip
                         : currentBook?.isPublished ||
                           currentBook?.published ||
                           currentBook?.is_published ||
                           currentBook?.status === "publish" ||
+                          currentBook?.status === "published" ||
                           currentBook?.meta?.isPublished
                           ? "Unpublish Project"
                           : "Publish Project"}
@@ -596,8 +637,12 @@ const EditorNavbar = ({
                 <div className="relative group/chevron-tooltip flex items-center h-full">
                   <button
                     onClick={() => setIsPublishMenuOpen(!isPublishMenuOpen)}
-                    className={`h-full px-[0.5vw] hover:bg-[#D5452E] transition-all duration-200 active:scale-95 flex items-center justify-center cursor-pointer ${
+                    className={`h-full px-[0.5vw] transition-all duration-200 active:scale-95 flex items-center justify-center cursor-pointer ${
                       isDesignerEditor ? "rounded-r-full" : "rounded-r-[0.5vw]"
+                    } ${
+                      isUnderReviewNoChanges
+                        ? "hover:bg-emerald-700"
+                        : "hover:bg-[#D5452E]"
                     }`}
                   >
                     <ChevronDown
@@ -671,7 +716,8 @@ const EditorNavbar = ({
                 </>
               )}
             </div>
-          )}
+            );
+          })()}
 
           {/* Separator & Account/Settings Utilities */}
           {(customRightActions || !isDesignerEditor) && (

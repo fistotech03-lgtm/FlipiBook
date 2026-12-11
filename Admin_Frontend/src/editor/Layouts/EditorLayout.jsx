@@ -181,7 +181,7 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
     }
   };
 
-  const handleSave = async (isManual = true) => {
+  const handleSave = async (isManual = true, { silent = false } = {}) => {
     if (designerMode) {
       try {
         setIsSaving(true);
@@ -210,6 +210,7 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
           width: currentBook?.width,
           height: currentBook?.height,
           pageName,
+          silent,
         });
         if (savedOk === false) {
           return false;
@@ -237,15 +238,26 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
   };
 
   const [isUnpublishing, setIsUnpublishing] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handlePublish = async () => {
     if (designerMode) {
-      const savedOk = await handleSave(true);
-      if (savedOk === false) return;
-      await designerMode.onSubmitForReview?.({
-        bookVId: currentBook?.v_id,
-        pagesCount: exportContext?.pages?.length,
-      });
+      if (isSubmitting) return;
+      setIsSubmitting(true);
+      try {
+        if (hasUnsavedChanges) {
+          const savedOk = await handleSave(true, { silent: true });
+          if (savedOk === false) return;
+        }
+        const pathParts = window.location.pathname.split('/');
+        const activeVId = currentBook?.v_id || pathParts[pathParts.length - 1];
+        await designerMode.onSubmitForReview?.({
+          bookVId: activeVId,
+          pagesCount: exportContext?.pages?.length,
+        });
+      } finally {
+        setIsSubmitting(false);
+      }
       return;
     }
 
@@ -519,6 +531,7 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
         onToggleAutoSave={toggleAutoSave}
         currentBook={currentBook}
         isSaving={isSaving}
+        isSubmitting={isSubmitting}
         activeDevice={activeDevice}
         setActiveDevice={setActiveDevice}
         customRightActions={customRightActions}

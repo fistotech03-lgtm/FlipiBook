@@ -35,6 +35,7 @@ export default function DesignerPreviewRoute() {
     const loadLocal = async () => {
       const searchParams = new URLSearchParams(location.search);
       const v_id = searchParams.get('v_id');
+      const preferBackend = searchParams.get('source') === 'backend';
 
       if (!v_id) {
         if (!cancelled) {
@@ -44,37 +45,48 @@ export default function DesignerPreviewRoute() {
         return;
       }
 
-      try {
-        const cached = await getPageEditorState(v_id);
-        if (!cancelled && cached && Array.isArray(cached.pages) && cached.pages.length > 0) {
-          const visiblePages = cached.pages
-            .filter((p) => String(p.hide) !== '1' && p.isHidden !== true && String(p.isHidden) !== 'true')
-            .map((p) => ({ ...p, content: p.html || p.content || '' }));
+      const toPreviewPages = (list) =>
+        list
+          .filter((p) => String(p.hide) !== '1' && p.isHidden !== true && String(p.isHidden) !== 'true')
+          .map((p) => ({ ...p, content: p.html || p.content || '' }));
 
+      try {
+        const [cached, backendRes] = await Promise.all([
+          getPageEditorState(v_id).catch(() => null),
+          getDesignerTemplate(v_id).catch(() => null),
+        ]);
+
+        const tpl = backendRes?.template || null;
+        const hasCached = Boolean(cached && Array.isArray(cached.pages) && cached.pages.length > 0);
+        const hasBackend = Boolean(tpl && Array.isArray(tpl.pagesData) && tpl.pagesData.length > 0);
+
+        const cachedTs = Number(cached?.timestamp) || 0;
+        const backendTs = tpl?.updatedAt ? new Date(tpl.updatedAt).getTime() : 0;
+        const useBackend = preferBackend
+          ? hasBackend
+          : hasBackend && (!hasCached || backendTs > cachedTs);
+
+        if (!cancelled && useBackend) {
+          setLocalPreview({
+            v_id,
+            pageName: tpl.title || 'Preview',
+            pages: toPreviewPages(tpl.pagesData),
+            activePageIndex: typeof tpl.activePageIndex === 'number' ? tpl.activePageIndex : 0,
+          });
+          return;
+        }
+
+        if (!cancelled && hasCached) {
           setLocalPreview({
             v_id,
             pageName: cached.pageName || cached.bookName || 'Preview',
-            pages: visiblePages,
+            pages: toPreviewPages(cached.pages),
             activePageIndex: typeof cached.activePageIndex === 'number' ? cached.activePageIndex : 0,
           });
           return;
         }
 
-        // Fall back to backend template if IndexedDB cache isn't present
-        const res = await getDesignerTemplate(v_id);
-        const tpl = res?.template;
-        if (!cancelled && tpl && Array.isArray(tpl.pagesData) && tpl.pagesData.length > 0) {
-          const visiblePages = tpl.pagesData
-            .filter((p) => String(p.hide) !== '1' && p.isHidden !== true && String(p.isHidden) !== 'true')
-            .map((p) => ({ ...p, content: p.html || p.content || '' }));
-
-          setLocalPreview({
-            v_id,
-            pageName: tpl.title || 'Preview',
-            pages: visiblePages,
-            activePageIndex: typeof tpl.activePageIndex === 'number' ? tpl.activePageIndex : 0,
-          });
-        } else if (!cancelled) {
+        if (!cancelled) {
           setLocalPreview(null);
         }
       } catch (err) {

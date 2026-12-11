@@ -38,11 +38,8 @@ export default function DesignerMyTemplatesPage() {
     updateTemplate,
     deleteTemplate,
     submitTemplate,
-    sendToCorrection,
-    approveTemplate,
   } = useDesignerTemplates();
-  const { adminUser, hasPermission, showToast } = useAdmin();
-  const canReview = Boolean(adminUser?.isSuperAdmin || hasPermission('Template Management'));
+  const { showToast } = useAdmin();
 
   const [search, setSearch] = useState('');
   const [filterBy, setFilterBy] = useState('All Templates');
@@ -54,8 +51,6 @@ export default function DesignerMyTemplatesPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState(null);
   const [correctionPreview, setCorrectionPreview] = useState(null);
-  const [sendCorrectionTarget, setSendCorrectionTarget] = useState(null);
-  const [sendCorrectionNote, setSendCorrectionNote] = useState('');
   const [isActionLoading, setIsActionLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 7;
@@ -691,75 +686,6 @@ export default function DesignerMyTemplatesPage() {
         initialTemplate={editingTemplate}
         defaultTemplateCode={nextTemplateCode}
       />
-
-      {/* Send to Correction Modal */}
-      {sendCorrectionTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4">
-          <div className="w-full max-w-[420px] bg-white rounded-[0.85vw] shadow-xl border border-slate-200 p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-slate-900">Send to Correction</h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setSendCorrectionTarget(null);
-                  setSendCorrectionNote('');
-                }}
-                className="text-xs text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-            <p className="text-xs text-slate-500">
-              {sendCorrectionTarget.title} ({sendCorrectionTarget.templateCode})
-            </p>
-            <textarea
-              rows={3}
-              value={sendCorrectionNote}
-              onChange={(e) => setSendCorrectionNote(e.target.value)}
-              placeholder="Enter correction note (optional)..."
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-[#F05338]"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setSendCorrectionTarget(null);
-                  setSendCorrectionNote('');
-                }}
-                className="px-4 py-2 rounded-[0.5vw] text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={isActionLoading}
-                onClick={async () => {
-                  try {
-                    setIsActionLoading(true);
-                    await sendToCorrection(
-                      sendCorrectionTarget.id,
-                      sendCorrectionNote.trim() || 'Marked for layout and design corrections.'
-                    );
-                    showToast('Template sent to correction.', 'warning');
-                    setSendCorrectionTarget(null);
-                    setSendCorrectionNote('');
-                  } catch (err) {
-                    showToast(
-                      err?.response?.data?.message || 'Failed to send template to correction.',
-                      'error'
-                    );
-                  } finally {
-                    setIsActionLoading(false);
-                  }
-                }}
-                className="px-4 py-2 rounded-[0.5vw] text-xs font-medium bg-[#F05338] text-white hover:bg-[#d94127] disabled:opacity-60 cursor-pointer"
-              >
-                {isActionLoading ? 'Sending...' : 'Send to Correction'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Correction Note Modal */}
       {correctionPreview && (

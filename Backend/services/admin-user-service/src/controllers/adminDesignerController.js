@@ -467,7 +467,30 @@ const duplicateTemplate = async (req, res) => {
  */
 const deleteTemplate = async (req, res) => {
   try {
-    const doc = await DesignerTemplate.findOneAndDelete(buildIdOrVIdQuery(req.params.idOrVId)).lean();
+    const query = buildIdOrVIdQuery(req.params.idOrVId);
+    const existing = await DesignerTemplate.findOne(query).lean();
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: 'Designer template not found.'
+      });
+    }
+
+    const hasTemplateManagement =
+      Array.isArray(req.admin?.permissions) &&
+      req.admin.permissions.some(
+        (p) => p.enabled && String(p.name || '').toLowerCase().trim() === 'template management'
+      );
+    const canDeleteReviewedTemplate = Boolean(req.admin?.isSuperAdmin || hasTemplateManagement);
+
+    if (!canDeleteReviewedTemplate && (existing.status !== 'Draft' || existing.hasCorrections)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied: Only Admin or Super Admin can delete submitted, correction-pending, or approved templates.'
+      });
+    }
+
+    const doc = await DesignerTemplate.findOneAndDelete({ _id: existing._id }).lean();
     if (!doc) {
       return res.status(404).json({
         success: false,

@@ -5,13 +5,16 @@ import {
   Loader2,
   MousePointer,
   PenTool,
+  Send,
   Square,
   Target,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import CustomColorPicker from '../../components/CustomColorPicker';
 import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnail';
+import FlipbookPreviewBar from '../../components/FlipbookPreviewBar';
 import TurnBook from '../../components/TurnBook';
 import { uploadDesignerTemplateAsset } from '../../services/api/designerApi';
 
@@ -63,7 +66,8 @@ const getNextLabel = (list) => {
 
 function AnnotationSvgShape({ annotation, label, isSelected, onClick }) {
   if (!annotation) return null;
-  const { tool = 'callout', color = DEFAULT_COLOR, strokeWidth = 2, x1 = 50, y1 = 50, x2 = 60, y2 = 40, points = [] } = annotation;
+  const { tool = 'callout', color = DEFAULT_COLOR, opacity = 100, strokeWidth = 2, x1 = 50, y1 = 50, x2 = 60, y2 = 40, points = [] } = annotation;
+  const strokeAlpha = Math.max(0, Math.min(1, Number(opacity ?? 100) / 100));
 
   const badgeX =
     tool === 'callout'
@@ -88,6 +92,7 @@ function AnnotationSvgShape({ annotation, label, isSelected, onClick }) {
   return (
     <g
       className={onClick ? 'cursor-pointer pointer-events-auto' : 'pointer-events-none'}
+      opacity={strokeAlpha}
       onClick={(e) => {
         if (onClick) {
           e.stopPropagation();
@@ -206,8 +211,6 @@ export default function TemplateCorrectionWorkspace({
   saving,
   isApproved,
   onUpdateAllCorrections,
-  onApproveTemplate,
-  onCancel,
   showToast,
 }) {
   const [corrections, setCorrections] = useState(() =>
@@ -220,15 +223,18 @@ export default function TemplateCorrectionWorkspace({
   const [draftAnnotation, setDraftAnnotation] = useState(null);
   const [uploadingRef, setUploadingRef] = useState(false);
 
-  const [activeTool, setActiveTool] = useState('callout'); // 'pointer' | 'pen' | 'callout' | 'circle' | 'rect'
+  const [activeTool, setActiveTool] = useState('pointer'); // 'pointer' | 'pen' | 'callout' | 'circle' | 'rect'
   const [strokeWidth, setStrokeWidth] = useState(2);
   const [strokeColor, setStrokeColor] = useState(DEFAULT_COLOR);
+  const [strokeOpacity, setStrokeOpacity] = useState(100);
+  const [showColorPicker, setShowColorPicker] = useState(false);
   const [drawing, setDrawing] = useState(null);
   const [showNewForm, setShowNewForm] = useState(true);
   const [hasUnsavedCorrectionChanges, setHasUnsavedCorrectionChanges] = useState(false);
 
   const overlayRef = useRef(null);
   const refInputRef = useRef(null);
+  const previewContainerRef = useRef(null);
 
   useEffect(() => {
     const list = Array.isArray(template?.corrections) ? template.corrections.filter(Boolean) : [];
@@ -292,6 +298,7 @@ export default function TemplateCorrectionWorkspace({
     setDrawing({
       tool: activeTool,
       color: strokeColor,
+      opacity: strokeOpacity,
       strokeWidth,
       x1: pt.x,
       y1: pt.y,
@@ -505,7 +512,8 @@ export default function TemplateCorrectionWorkspace({
     { id: 'rect', label: 'Rectangle Marker', icon: Square },
   ];
 
-  const hasUnsavedOrPending = pendingCount > 0 || Boolean(draftText.trim() || draftAnnotation);
+  const hasDraftContent = Boolean(draftText.trim() || draftAnnotation || draftReferences.length > 0);
+  const totalCorrectionsToSend = corrections.length + (hasDraftContent && !editingId ? 1 : 0);
   const isResubmittedReviewView =
     Boolean(template?.correctionResubmitted) && corrections.length > 0 && !showNewForm;
   const isSentCorrectionsSummaryView =
@@ -515,15 +523,19 @@ export default function TemplateCorrectionWorkspace({
     !showNewForm &&
     !hasUnsavedCorrectionChanges;
   const canUpdateAllCorrections =
-    hasUnsavedCorrectionChanges ||
-    Boolean(draftText.trim() || draftAnnotation || draftReferences.length > 0) ||
-    (pendingCount > 0 && !isSentCorrectionsSummaryView);
+    !isApproved &&
+    (hasUnsavedCorrectionChanges ||
+      hasDraftContent ||
+      (pendingCount > 0 && !isSentCorrectionsSummaryView));
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-[1.15vw] items-start">
       {/* LEFT COLUMN: Flipbook Preview + Annotation Toolbar */}
       <div className="lg:col-span-8 space-y-[0.75vw]">
-        <div className="w-full bg-[#EBEBEB] rounded-[0.85vw] p-[1.6vw] flex flex-col items-center justify-center border border-slate-200/80 relative overflow-hidden">
+        <div
+          ref={previewContainerRef}
+          className="w-full bg-[#EBEBEB] rounded-[0.85vw] p-[1.6vw] flex flex-col items-center justify-center border border-slate-200/80 relative overflow-hidden [&:fullscreen]:h-screen [&:fullscreen]:w-screen [&:fullscreen]:rounded-none [&:fullscreen]:justify-between"
+        >
           <div
             className={`relative flex items-center justify-center ${
               previewPages.length === 1
@@ -661,20 +673,19 @@ export default function TemplateCorrectionWorkspace({
             )}
           </div>
 
-          {/* Bottom Book Page Indicator */}
-          {previewPages.length > 0 && (
-            <div className="mt-[1.1vw] pt-[0.2vw] flex items-center justify-center">
-              <span className="px-[0.9vw] py-[0.3vw] rounded-full bg-white/90 border border-slate-200/80 text-[0.74vw] font-medium text-slate-600 shadow-2xs">
-                {previewPages.length === 1
-                  ? 'Page 1 of 1'
-                  : currentPageIdx === 0
-                  ? `Page 1 of ${previewPages.length}`
-                  : previewPages.length % 2 === 0 && currentPageIdx >= previewPages.length - 1
-                  ? `Page ${previewPages.length} of ${previewPages.length}`
-                  : `Pages ${currentPageIdx + 1}–${Math.min(currentPageIdx + 2, previewPages.length)} of ${previewPages.length}`}
-              </span>
-            </div>
-          )}
+          {/* Bottom Book Playback & Progress Controls */}
+          <FlipbookPreviewBar
+            bookRef={bookRef}
+            containerRef={previewContainerRef}
+            currentPageIdx={currentPageIdx}
+            totalPages={previewPages.length}
+            onPageChange={setCurrentPageIdx}
+            onOpenPreview={
+              template?.bookVId
+                ? () => window.open(`/preview?v_id=${encodeURIComponent(template.bookVId)}&source=backend`, '_blank')
+                : undefined
+            }
+          />
         </div>
 
         {/* Bottom-Left Annotation Toolbar */}
@@ -726,20 +737,31 @@ export default function TemplateCorrectionWorkspace({
             </div>
 
             {/* Stroke Color */}
-            <label className="flex items-center gap-[0.4vw] text-[0.74vw] text-slate-600 cursor-pointer">
+            <div className="relative flex items-center gap-[0.4vw] text-[0.74vw] text-slate-600">
               <span>Color :</span>
-              <span
-                className="w-[2.2vw] h-[1.35vw] rounded-[0.3vw] border border-slate-300 shadow-2xs inline-block overflow-hidden"
-                style={{ backgroundColor: strokeColor }}
-              >
-                <input
-                  type="color"
-                  value={strokeColor}
-                  onChange={(e) => setStrokeColor(e.target.value)}
-                  className="opacity-0 w-full h-full cursor-pointer"
-                />
-              </span>
-            </label>
+              <button
+                type="button"
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={() => setShowColorPicker((prev) => !prev)}
+                className="w-[2.2vw] h-[1.35vw] rounded-[0.3vw] border border-slate-300 shadow-2xs inline-block cursor-pointer transition hover:border-slate-400"
+                style={{
+                  backgroundColor: strokeColor,
+                  opacity: strokeOpacity / 100,
+                }}
+                title={`Color: ${strokeColor}`}
+              />
+              {showColorPicker && (
+                <div className="absolute left-full -top-[4.5vw] ml-[0.65vw] z-50">
+                  <CustomColorPicker
+                    color={strokeColor}
+                    onChange={(newHex) => setStrokeColor(newHex)}
+                    opacity={strokeOpacity}
+                    onOpacityChange={(newOpacity) => setStrokeOpacity(newOpacity)}
+                    onClose={() => setShowColorPicker(false)}
+                  />
+                </div>
+              )}
+            </div>
           </div>
 
           <p className="text-[0.72vw] text-slate-500">
@@ -775,12 +797,20 @@ export default function TemplateCorrectionWorkspace({
         {isResubmittedReviewView || isSentCorrectionsSummaryView ? (
           <div className="space-y-[0.65vw]">
             {isSentCorrectionsSummaryView && (
-              <div className="flex items-center justify-between px-[0.8vw] py-[0.5vw] rounded-[0.55vw] bg-emerald-50 border border-emerald-200 text-[0.72vw] text-emerald-700 font-medium">
+              <div className="flex items-center justify-between px-[0.8vw] py-[0.5vw] rounded-[0.55vw] bg-amber-50 border border-amber-200 text-[0.72vw] text-amber-800 font-medium">
                 <span className="inline-flex items-center gap-[0.35vw]">
-                  <Check className="w-[0.9vw] h-[0.9vw]" />
-                  <span>Corrections Updated &amp; Sent to Designer</span>
+                  <Send className="w-[0.85vw] h-[0.85vw] text-amber-600" />
+                  <span>Sent to Designer • Awaiting Revision</span>
                 </span>
                 <span>{corrections.length} item{corrections.length > 1 ? 's' : ''}</span>
+              </div>
+            )}
+            {isResubmittedReviewView && (
+              <div className="flex items-center justify-between px-[0.8vw] py-[0.5vw] rounded-[0.55vw] bg-blue-50 border border-blue-200 text-[0.72vw] text-blue-700 font-medium">
+                <span className="inline-flex items-center gap-[0.35vw]">
+                  <Check className="w-[0.9vw] h-[0.9vw]" />
+                  <span>Designer Resubmitted • Review below or Approve below</span>
+                </span>
               </div>
             )}
             <div className="max-h-[26vw] overflow-y-auto space-y-[0.65vw] pr-[0.15vw]">
@@ -1102,59 +1132,51 @@ export default function TemplateCorrectionWorkspace({
         </>
         )}
 
-        {/* Bottom-Right Final Actions */}
-        <div className="space-y-[0.5vw] pt-[0.2vw]">
-          <div className="flex items-center gap-[0.55vw]">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={onCancel}
-              className="inline-flex items-center justify-center gap-[0.3vw] px-[1vw] py-[0.5vw] rounded-[0.5vw] border border-slate-200 bg-white hover:bg-slate-50 text-[0.75vw] font-medium text-slate-700 cursor-pointer"
-            >
-              <X className="w-[0.82vw] h-[0.82vw]" />
-              <span>Cancel</span>
-            </button>
-            <button
-              type="button"
-              disabled={saving || !canUpdateAllCorrections}
-              onClick={handleFinalUpdateAll}
-              className={`flex-1 inline-flex items-center justify-center gap-[0.4vw] px-[1vw] py-[0.5vw] rounded-[0.5vw] text-[0.75vw] font-medium transition ${
-                saving || !canUpdateAllCorrections
-                  ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                  : 'bg-[#F05338] hover:bg-[#d94127] text-white shadow-xs cursor-pointer'
-              }`}
-            >
-              <span>
-                {saving
-                  ? 'Updating...'
-                  : isSentCorrectionsSummaryView
-                  ? 'Corrections Updated ✓'
-                  : 'Update All Corrections →'}
-              </span>
-            </button>
-          </div>
-
+        {/* Bottom-Right Correction Submit Action */}
+        <div className="space-y-[0.35vw] pt-[0.2vw]">
           <button
             type="button"
-            disabled={saving || isApproved || hasUnsavedOrPending}
-            onClick={onApproveTemplate}
-            title={
-              hasUnsavedOrPending
-                ? 'Resolve or clear pending corrections before approving'
-                : 'Approve this template'
-            }
-            className={`w-full inline-flex items-center justify-center gap-[0.4vw] px-[1vw] py-[0.52vw] rounded-[0.5vw] text-[0.75vw] font-medium transition ${
-              saving || isApproved || hasUnsavedOrPending
-                ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                : 'bg-[#F05338] hover:bg-[#d94127] text-white shadow-xs cursor-pointer'
+            disabled={saving || !canUpdateAllCorrections}
+            onClick={handleFinalUpdateAll}
+            className={`w-full inline-flex items-center justify-center gap-[0.45vw] px-[1vw] py-[0.55vw] rounded-[0.5vw] text-[0.76vw] font-semibold transition ${
+              saving || !canUpdateAllCorrections
+                ? isSentCorrectionsSummaryView
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
+                  : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                : 'bg-[#F05338] hover:bg-[#d94127] text-white shadow-xs active:scale-[0.99] cursor-pointer'
             }`}
           >
-            <span>
-              {isApproved
-                ? 'Template Approved ✓'
-                : 'Approve This Template for Upload →'}
-            </span>
+            {saving ? (
+              <>
+                <Loader2 className="w-[0.9vw] h-[0.9vw] animate-spin" />
+                <span>Sending to Designer...</span>
+              </>
+            ) : isSentCorrectionsSummaryView ? (
+              <>
+                <Check className="w-[0.9vw] h-[0.9vw]" />
+                <span>Corrections Sent to Designer</span>
+              </>
+            ) : (
+              <>
+                <Send className="w-[0.85vw] h-[0.85vw]" />
+                <span>
+                  {template?.hasCorrections
+                    ? `Update & Send to Designer${totalCorrectionsToSend > 0 ? ` (${totalCorrectionsToSend})` : ''}`
+                    : `Send Corrections to Designer${totalCorrectionsToSend > 0 ? ` (${totalCorrectionsToSend})` : ''}`}
+                </span>
+              </>
+            )}
           </button>
+
+          <p className="text-[0.68vw] text-slate-400 text-center">
+            {isApproved
+              ? 'This template is already approved.'
+              : isSentCorrectionsSummaryView
+              ? 'Use Edit or + Add Another Correction above to update and resend.'
+              : canUpdateAllCorrections
+              ? 'Updates all marked corrections and sends the template back to the designer.'
+              : 'Mark or add a correction above to send this template back to the designer.'}
+          </p>
         </div>
       </div>
     </div>

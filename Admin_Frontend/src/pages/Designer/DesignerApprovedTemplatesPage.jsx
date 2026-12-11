@@ -31,6 +31,14 @@ export default function DesignerApprovedTemplatesPage() {
 
   const controlsRef = useRef(null);
 
+  const handleOpenPreview = (item) => {
+    if (item?.bookVId) {
+      window.open(`/preview?v_id=${encodeURIComponent(item.bookVId)}&source=backend`, '_blank');
+      return;
+    }
+    setPreviewItem(item);
+  };
+
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (controlsRef.current && !controlsRef.current.contains(e.target)) {
@@ -318,7 +326,7 @@ export default function DesignerApprovedTemplatesPage() {
                   paginatedTemplates.map((item) => (
                     <tr
                       key={item.id}
-                      onClick={() => setPreviewItem(item)}
+                      onClick={() => handleOpenPreview(item)}
                       className="group hover:bg-[#fafafa] transition-colors duration-150 cursor-pointer"
                     >
                       <td className="py-[1.05vw] px-[1.5vw]">
@@ -353,7 +361,7 @@ export default function DesignerApprovedTemplatesPage() {
                         <div className="inline-flex items-center justify-center gap-[0.4vw]">
                           <button
                             type="button"
-                            onClick={() => setPreviewItem(item)}
+                            onClick={() => handleOpenPreview(item)}
                             className="inline-flex items-center gap-[0.3vw] px-[0.85vw] py-[0.42vw] rounded-[0.55vw] bg-[#fef2f2] text-[#ef4444] hover:bg-[#fee2e2] transition text-[0.72vw] font-medium whitespace-nowrap cursor-pointer"
                           >
                             <span>Preview</span>

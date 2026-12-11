@@ -316,7 +316,7 @@ export const createDefaultLeadFormSettings = (currentBook, locationState) => {
         textOpacity: loaded.enquiryButton?.textOpacity ?? 100,
         iconColor: loaded.enquiryButton?.iconColor || '#FFFFFF',
         iconOpacity: loaded.enquiryButton?.iconOpacity ?? 100,
-        position: loaded.enquiryButton?.position || 'bottom-right'
+        position: loaded.enquiryButton?.position || 'top-right'
       },
       leadNotification: loaded.leadNotification || {}
     };
@@ -360,7 +360,7 @@ export const createDefaultLeadFormSettings = (currentBook, locationState) => {
       textOpacity: 100,
       iconColor: '#FFFFFF',
       iconOpacity: 100,
-      position: 'bottom-right'
+      position: 'top-right'
     },
     leadNotification: {}
   };

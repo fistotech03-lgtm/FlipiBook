@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Icon } from '@iconify/react';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
-import { OrbitControls, useGLTF, Environment, ContactShadows } from '@react-three/drei';
+import { OrbitControls, useGLTF, Environment, ContactShadows, Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { CustomQRCode } from './Model3DEditor';
 import ColorPicker from '../../../Color';
@@ -24,7 +24,7 @@ class ModelErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="w-full h-full flex items-center justify-center text-gray-400 text-[0.9vw] font-medium">
+        <div className="w-full h-full flex items-center justify-center text-gray-500 text-sm sm:text-base md:text-[1.1vw] font-medium">
           Model not found
         </div>
       );
@@ -706,7 +706,16 @@ const GlbModelViewer = React.memo(({
       }}
       style={{ background: 'transparent', width: '100%', height: '100%' }}
     >
-      <React.Suspense fallback={null}>
+      <React.Suspense
+        fallback={
+          <Html center>
+            <div className="flex flex-col items-center justify-center gap-2 pointer-events-none select-none">
+              <div className="w-8 h-8 rounded-full border-3 border-gray-200 border-t-[#EC5137] animate-spin" />
+              <span className="text-xs font-medium text-gray-500 whitespace-nowrap">Loading 3D model...</span>
+            </div>
+          </Html>
+        }
+      >
         <ModelScene 
           url={finalUrl}
           autoRotate={autoRotate}
@@ -794,6 +803,10 @@ const Model3DPreviewModal = (props) => {
   const [localBgColor, setLocalBgColor] = useState(initialBgColor);
   const [showBgColorPicker, setShowBgColorPicker] = useState(false);
   const [bottomText, setBottomText] = useState(initialBottomText);
+
+  useEffect(() => {
+    setBottomText(initialBottomText);
+  }, [initialBottomText]);
   const [localHotspots, setLocalHotspots] = useState(initialHotspots || []);
   const [internalActiveHotspotId, setInternalActiveHotspotId] = useState(null);
   const [localAutoRotate, setLocalAutoRotate] = useState(autoRotate);
@@ -859,10 +872,12 @@ const Model3DPreviewModal = (props) => {
       const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
       axios.get(`${backendUrl}/api/3d-models/get-model/${targetVId}`, { withCredentials: true })
         .then(res => {
-           if (res.data && res.data.displayName) {
-               setBottomText(res.data.displayName);
-           } else if (res.data && res.data.name) {
-               setBottomText(res.data.name);
+           if (!initialBottomText) {
+             if (res.data && res.data.displayName) {
+                 setBottomText(res.data.displayName);
+             } else if (res.data && res.data.name) {
+                 setBottomText(res.data.name);
+             }
            }
            if (!isHotspotsControlled && res.data && Array.isArray(res.data.hotspots) && res.data.hotspots.length > 0) {
                setLocalHotspots(res.data.hotspots);
@@ -951,21 +966,18 @@ const Model3DPreviewModal = (props) => {
   if (!isOpen) return null;
 
   return (
-    <div className="w-full h-full bg-transparent flex flex-col overflow-hidden p-[0.5vw]">
-      <div className="flex-1 bg-white rounded-[1vw] shadow-md relative overflow-hidden flex flex-col pointer-events-auto border border-gray-200">
+    <div className="w-full h-full bg-transparent flex flex-col items-center justify-center overflow-hidden p-2 md:p-[0.5vw]">
+      <div className="w-full h-full max-h-[72dvh] md:max-h-none bg-white rounded-2xl md:rounded-[1vw] shadow-md relative overflow-hidden flex flex-col pointer-events-auto border border-gray-200">
         
         {/* Top Overlays */}
-        <div className="absolute top-[2vw] left-[2.5vw] z-10 flex items-center gap-[1vw] pointer-events-none">
-          <span className={`text-[1.1vw] font-medium ${isDarkBg ? 'text-white' : 'text-gray-800'}`}>{topText}</span>
-        </div>
+        <div className="absolute top-3 left-3.5 right-3.5 md:top-[1.6vw] md:left-[2.5vw] md:right-[4.5vw] z-20 flex items-center justify-between gap-2 pointer-events-none">
+          <span className={`text-sm sm:text-base md:text-[1.1vw] font-medium truncate min-w-0 ${isDarkBg ? 'text-white' : 'text-gray-800'}`}>{topText}</span>
 
-        {/* Top-Right Auto Rotate Toggle */}
-        <div className="absolute top-[1.6vw] right-[4.5vw] z-20 pointer-events-auto">
           <button
             type="button"
             onClick={() => setLocalAutoRotate((prev) => !prev)}
             title={localAutoRotate ? 'Turn off Auto Rotate' : 'Turn on Auto Rotate'}
-            className={`flex items-center gap-[0.4vw] px-[0.8vw] py-[0.38vw] rounded-full text-[0.75vw] font-medium border shadow-xs transition-colors cursor-pointer ${
+            className={`pointer-events-auto shrink-0 flex items-center gap-1.5 md:gap-[0.4vw] px-2.5 py-1 md:px-[0.8vw] md:py-[0.38vw] rounded-full text-xs md:text-[0.75vw] font-medium border shadow-xs transition-colors cursor-pointer whitespace-nowrap ${
               localAutoRotate
                 ? 'bg-[#EC5137] text-white border-[#EC5137]'
                 : isDarkBg
@@ -973,7 +985,7 @@ const Model3DPreviewModal = (props) => {
                   : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
             }`}
           >
-            <Icon icon="lucide:rotate-cw" className={`w-[0.85vw] h-[0.85vw] ${localAutoRotate ? 'animate-spin' : ''}`} style={localAutoRotate ? { animationDuration: '4s' } : undefined} />
+            <Icon icon="lucide:rotate-cw" className={`w-3.5 h-3.5 md:w-[0.85vw] md:h-[0.85vw] ${localAutoRotate ? 'animate-spin' : ''}`} style={localAutoRotate ? { animationDuration: '4s' } : undefined} />
             <span>Auto Rotate</span>
           </button>
         </div>
@@ -1069,15 +1081,23 @@ const Model3DPreviewModal = (props) => {
           </div>
 
           {/* Bottom Center: Machine text */}
-          <div className="flex items-center gap-[0.5vw] pointer-events-auto cursor-pointer absolute left-1/2 -translate-x-1/2 bottom-[0.5vw]">
-            <span className={`text-[1.1vw] font-semibold ${isDarkBg ? 'text-gray-200' : 'text-gray-500'}`}>{bottomText}</span>
+          <div className="flex-1 min-w-0 flex items-center justify-center gap-1.5 md:gap-[0.5vw] pointer-events-auto cursor-pointer px-2 md:px-0 md:flex-none md:absolute md:left-1/2 md:-translate-x-1/2 md:bottom-[0.5vw] md:max-w-[40vw]">
+            <span className={`text-xs sm:text-sm md:text-[1.1vw] font-semibold truncate ${isDarkBg ? 'text-gray-200' : 'text-gray-500'}`}>{bottomText}</span>
           </div>
 
           {/* Bottom Right: QR Code */}
           <div className="flex flex-col items-center min-w-[10vw]">
             {enableAR && (
-              <div className="flex flex-col items-center gap-[0.2vw] pointer-events-auto cursor-pointer">
-                 <div className="w-[4.5vw] h-[4.5vw] rounded-[0.5vw] p-[0.3vw] shadow-sm flex items-center justify-center" style={{ backgroundColor: qrBgType === 'Solid' ? qrBgColor : 'transparent' }}>
+              <div
+                onClick={() => {
+                  if (safeQrValue && safeQrValue.startsWith('http')) {
+                    window.open(safeQrValue, '_blank', 'noopener,noreferrer');
+                  }
+                }}
+                title="Open AR View"
+                className="flex flex-col items-center gap-1 md:gap-[0.2vw] pointer-events-auto cursor-pointer"
+              >
+                 <div className="w-12 h-12 sm:w-14 sm:h-14 md:w-[4.5vw] md:h-[4.5vw] rounded-lg md:rounded-[0.5vw] p-1 md:p-[0.3vw] shadow-sm flex items-center justify-center" style={{ backgroundColor: qrBgType === 'Solid' ? qrBgColor : 'transparent' }}>
                    <CustomQRCode 
                       value={safeQrValue} 
                       size={1024} 
@@ -1091,7 +1111,7 @@ const Model3DPreviewModal = (props) => {
                       logo={qrLogo}
                    />
                  </div>
-                 <span className={`text-[0.9vw] font-medium ${isDarkBg ? 'text-gray-200' : 'text-gray-800'}`}>{qrText || "Scan Me"}</span>
+                 <span className={`text-xs md:text-[0.9vw] font-medium whitespace-nowrap ${isDarkBg ? 'text-gray-200' : 'text-gray-800'}`}>{qrText || "Scan Me"}</span>
               </div>
             )}
           </div>

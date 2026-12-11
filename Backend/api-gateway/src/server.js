@@ -158,18 +158,14 @@ const storageStaticMiddleware = async (req, res, next) => {
     } catch (_) {}
   }
 
-  if (!scopedUserFolder) {
-    return next();
-  }
-
   // 2. Scoped user-folder fallback (only when URL omitted the user folder prefix)
-  if (parts[0]?.toLowerCase() !== scopedUserFolder.toLowerCase()) {
+  if (scopedUserFolder && parts[0]?.toLowerCase() !== scopedUserFolder.toLowerCase()) {
     const scopedDirect = safeJoinStorage(scopedUserFolder, strippedRel);
     if (await isFileAsync(scopedDirect)) return sendStaticFile(res, scopedDirect);
   }
 
   // 3. Fast-stream waiter for book pages currently being generated within the user's own folder
-  const bookPageMatch = strippedRel.match(/books[/\\](?:[^/\\]+[/\\])?([^/\\]+)[/\\]pages[/\\](?:webp_page[/\\])?(\d+)\.(webp|json)$/i);
+  const bookPageMatch = scopedUserFolder ? strippedRel.match(/books[/\\](?:[^/\\]+[/\\])?([^/\\]+)[/\\]pages[/\\](?:webp_page[/\\])?(\d+)\.(webp|json)$/i) : null;
   if (bookPageMatch) {
     const [, bookId, pageNum, ext] = bookPageMatch;
     const fileName = `${pageNum}.${ext}`;
@@ -225,10 +221,38 @@ const storageStaticMiddleware = async (req, res, next) => {
       return null;
     };
 
-    const userBooksDir = safeJoinStorage(scopedUserFolder, 'books');
-    if (await isDirAsync(userBooksDir)) {
-      const found = await scanForFileAsync(userBooksDir);
-      if (found) return sendStaticFile(res, found);
+    if (scopedUserFolder) {
+      const userBooksDir = safeJoinStorage(scopedUserFolder, 'books');
+      if (await isDirAsync(userBooksDir)) {
+        const found = await scanForFileAsync(userBooksDir);
+        if (found) return sendStaticFile(res, found);
+      }
+
+      // Also check <userFolder>/3D_Models/<filename> for 3D_Model assets
+      if (assetMatch[1].toLowerCase() === '3d_model') {
+        const direct3d = safeJoinStorage(scopedUserFolder, '3D_Models', assetMatch[2]);
+        if (await isFileAsync(direct3d)) return sendStaticFile(res, direct3d);
+      }
+    }
+
+    // If scopedUserFolder is missing or does not exist on disk (e.g. sanitized email), check FLIPI* userID folders
+    const scopedDir = scopedUserFolder ? safeJoinStorage(scopedUserFolder) : null;
+    if (!scopedDir || !(await isDirAsync(scopedDir))) {
+      try {
+        const rootEntries = await fs.promises.readdir(resolvedStorageRoot, { withFileTypes: true });
+        for (const ent of rootEntries) {
+          if (!ent.isDirectory() || !/^FLIPI/i.test(ent.name)) continue;
+          if (assetMatch[1].toLowerCase() === '3d_model') {
+            const candidate3d = safeJoinStorage(ent.name, '3D_Models', assetMatch[2]);
+            if (await isFileAsync(candidate3d)) return sendStaticFile(res, candidate3d);
+          }
+          const candidateBooks = safeJoinStorage(ent.name, 'books');
+          if (await isDirAsync(candidateBooks)) {
+            const found = await scanForFileAsync(candidateBooks);
+            if (found) return sendStaticFile(res, found);
+          }
+        }
+      } catch (e) {}
     }
   }
 

@@ -322,7 +322,7 @@ const SharedOverlays = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="absolute inset-0 z-[100000] bg-black/80 flex items-center justify-center p-[2vw]"
+          className="absolute inset-0 z-[100000] bg-black/80 flex items-center justify-center p-2 md:p-[2vw]"
           onClick={() => setActive3DModelUrl(null)}
         >
           <motion.div
@@ -330,15 +330,15 @@ const SharedOverlays = ({
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.95, opacity: 0 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
-            className="relative w-full h-full max-w-[80vw] max-h-[80vh] bg-white rounded-[1vw] shadow-2xl flex flex-col overflow-hidden pointer-events-auto"
+            className="relative w-full h-full max-w-[96vw] md:max-w-[82vw] max-h-[82dvh] md:max-h-[82vh] bg-transparent flex flex-col overflow-visible pointer-events-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="absolute top-[1vw] right-[1vw] z-50 flex gap-[1vw]">
+            <div className="absolute -top-3 right-2 md:top-[1.4vw] md:right-[1.4vw] z-50 flex gap-[1vw]">
               <button
                 onClick={() => setActive3DModelUrl(null)}
-                className="w-[2.5vw] h-[2.5vw] bg-white hover:bg-gray-100 rounded-full flex items-center justify-center shadow-md transition-colors"
+                className="w-8 h-8 md:w-[2.5vw] md:h-[2.5vw] bg-white hover:bg-gray-100 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer"
               >
-                <Icon icon="lucide:x" className="w-[1.2vw] h-[1.2vw] text-gray-800" />
+                <Icon icon="lucide:x" className="w-4 h-4 md:w-[1.2vw] md:h-[1.2vw] text-gray-800" />
               </button>
             </div>
             <div className="flex-1 w-full h-full relative">

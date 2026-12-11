@@ -1202,9 +1202,10 @@ const Sound = ({
             // Re-calculate on resize to make it responsive
             window.addEventListener('resize', updatePos);
             return () => window.removeEventListener('resize', updatePos);
-        } else if (isOpen && !isMobile && !isTablet && layout === 2) {
+        } else if (isOpen && !isMobile && !isTablet && (layout === 1 || layout === 2)) {
+            const selector = layout === 1 ? '.layout1-music-icon-anchor' : '.layout2-music-icon-anchor';
             const updatePos = () => {
-                const anchor = document.querySelector('.layout2-music-icon-anchor');
+                const anchor = document.querySelector(selector);
                 const container = soundContainerRef.current;
                 if (anchor && container) {
                     const rect = anchor.getBoundingClientRect();
@@ -1212,8 +1213,13 @@ const Sound = ({
                     const scaleX = container.offsetWidth ? containerRect.width / container.offsetWidth : 1;
                     const scaleY = container.offsetHeight ? containerRect.height / container.offsetHeight : 1;
                     const left = (rect.left - containerRect.left + (rect.width / 2)) / scaleX;
-                    const top = (rect.bottom - containerRect.top) / scaleY + 12;
-                    setDynamicPos({ left, top, ready: true });
+                    if (layout === 1) {
+                        const bottom = (containerRect.bottom - rect.top) / scaleY + 14;
+                        setDynamicPos({ left, bottom, ready: true });
+                    } else {
+                        const top = (rect.bottom - containerRect.top) / scaleY + 12;
+                        setDynamicPos({ left, top, ready: true });
+                    }
                 } else {
                     setDynamicPos({ ready: false });
                 }
@@ -1608,7 +1614,7 @@ const Sound = ({
         if (layout === 7) return addTextBelowIcons ? 'bottom-[10vh] left-[calc(50%_+_7.5vw)] -translate-x-1/2' : 'bottom-[7.5vh] left-[calc(50%_+_7.5vw)] -translate-x-1/2';
 
         // Default (Layout 1)
-        return isTablet ? 'bottom-[3vw] right-[17vw]' : (isSidebarOpen ? 'bottom-[3.8vw] right-[18vw]' : 'bottom-[3.8vw] right-[25vw]');
+        return isTablet ? 'bottom-[3vw] right-[17vw]' : (isSidebarOpen ? 'bottom-[3.8vw] right-[13.5vw]' : 'bottom-[3.8vw] right-[19.5vw]');
     };
 
     const commonProps = {
@@ -1992,8 +1998,8 @@ const Sound = ({
             <div ref={soundContainerRef} className={`absolute inset-0 ${layout === 6 && !isTablet && !isMobile ? 'z-[90]' : 'z-[3000]'} overflow-hidden flex items-center justify-center pointer-events-none`}>
                 <div className={`absolute inset-0 ${layout === 6 && !isTablet && !isMobile ? 'z-[91]' : 'z-[3001]'} pointer-events-auto cursor-default`} onClick={onClose} />
                 <div
-                    className={`fisto-menu-content absolute ${(!dynamicPos.ready || (layout !== 1 && layout !== 2) || (layout === 1 && !isTablet) || (layout === 2 && (isMobile || isTablet))) ? getPosition() : ''} ${layout === 6 && !isTablet && !isMobile ? 'z-[92]' : 'z-[3002]'} pointer-events-auto`}
-                    style={(dynamicPos.ready && isTablet && layout === 1) ? {
+                    className={`fisto-menu-content absolute ${(!dynamicPos.ready || (layout !== 1 && layout !== 2) || (layout === 1 && isMobile) || (layout === 2 && (isMobile || isTablet))) ? getPosition() : ''} ${layout === 6 && !isTablet && !isMobile ? 'z-[92]' : 'z-[3002]'} pointer-events-auto`}
+                    style={(dynamicPos.ready && layout === 1 && !isMobile) ? {
                         bottom: `${dynamicPos.bottom}px`,
                         left: `${dynamicPos.left}px`,
                         transform: 'translateX(-50%)'

@@ -351,9 +351,21 @@ const PreviewArea = React.memo(({
         };
         const menuBar = menuBarSettings || otherSetupSettings?.menuBar || otherSetupSettings?.menuBarSettings || defaultMenuBarSettings;
         const nav = menuBar?.navigation || {};
+        const layoutKey = String(activeLayout || 1).replace(/\D/g, '') || '1';
+        const resolvedAddTextBelowIcons =
+            otherSetupSettings?.toolbar?.addTextBelowIconsByLayout?.[layoutKey] ??
+            menuBar?.toolbar?.addTextBelowIconsByLayout?.[layoutKey] ??
+            otherSetupSettings?.toolbar?.addTextBelowIcons ??
+            menuBar?.toolbar?.addTextBelowIcons ??
+            false;
         return {
             ...otherSetupSettings,
             ...menuBar,
+            toolbar: {
+                ...(otherSetupSettings?.toolbar || {}),
+                ...(menuBar?.toolbar || {}),
+                addTextBelowIcons: resolvedAddTextBelowIcons
+            },
             navigation: {
                 ...defaultMenuBarSettings.navigation,
                 ...(otherSetupSettings?.navigation || {}),
@@ -398,7 +410,7 @@ const PreviewArea = React.memo(({
                 ...(menuBar?.brandingProfile || {})
             }
         };
-    }, [menuBarSettings, otherSetupSettings]);
+    }, [menuBarSettings, otherSetupSettings, activeLayout]);
 
     const bookRef = useRef();
     const containerRef = useRef();
@@ -1156,12 +1168,26 @@ const PreviewArea = React.memo(({
     }, [activeLayout]);
 
     // Open TOC popup when triggered from MenuBar settings icon click
+    const lastExternalShowTOCRef = useRef(externalShowTOC || 0);
     useEffect(() => {
-        if (externalShowTOC) {
+        if (externalShowTOC && externalShowTOC !== lastExternalShowTOCRef.current) {
+            lastExternalShowTOCRef.current = externalShowTOC;
             closeToolbarPopups('toc');
             setShowTOC(true);
         }
     }, [externalShowTOC, closeToolbarPopups]);
+
+    // Open Gallery popup when triggered from Gallery settings / properties
+    const galleryMountedAtRef = useRef(Date.now());
+    const lastGalleryPreviewOpenRef = useRef(otherSetupSettings?.gallery?.previewOpen || null);
+    useEffect(() => {
+        const previewOpen = otherSetupSettings?.gallery?.previewOpen;
+        if (previewOpen && previewOpen >= galleryMountedAtRef.current && previewOpen !== lastGalleryPreviewOpenRef.current) {
+            lastGalleryPreviewOpenRef.current = previewOpen;
+            closeToolbarPopups('gallery');
+            setShowGalleryPopup(true);
+        }
+    }, [otherSetupSettings?.gallery?.previewOpen, closeToolbarPopups]);
 
     const setShowTOCMemo = useCallback((val) => {
         if (val) closeToolbarPopups('toc');
@@ -1980,6 +2006,7 @@ const PreviewArea = React.memo(({
         isZoomEnabled,
         zoomPan,
         setZoomPan,
+        isTablet,
         offset: isSinglePage ? 0 : offset,
     }), [
         augmentedPages, incomingVId, incomingVIdProp, currentBook?.v_id,
@@ -1991,7 +2018,7 @@ const PreviewArea = React.memo(({
         memoizedBuildPageDoc, activeLayout, interactionZoom, activeTooltip,
         isTurnJs, actualPhysicalZoom, watermarkSettings, interactionZoomStyle,
         handleBookReady, currentZoom, setCurrentZoom, maxZoom, twoClickToZoom,
-        isZoomEnabled, zoomPan, offset
+        isZoomEnabled, zoomPan, isTablet, offset
     ]);
 
 

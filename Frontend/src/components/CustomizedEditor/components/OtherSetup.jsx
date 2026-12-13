@@ -226,7 +226,8 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
         ...prev,
         gallery: {
           ...currentGallery,
-          [field]: updatedFieldValue
+          [field]: updatedFieldValue,
+          ...(field !== 'previewOpen' ? { previewOpen: Date.now() } : {})
         },
         menuBar: {
           ...prev?.menuBar,

@@ -50,6 +50,7 @@ const TurnJsBookRenderer = React.memo(({
     isZoomEnabled = true,
     zoomPan = { x: 0, y: 0 },
     setZoomPan,
+    isTablet = false,
     offset = 0,
 }) => {
     const onLandedRef = useRef(() => {});
@@ -313,6 +314,8 @@ const TurnJsBookRenderer = React.memo(({
                                 font={settings?.navigation?.bookmarkSettings?.font || 'Poppins'}
                                 flipTime={flipTime}
                                 singlePage={singlePage}
+                                isTablet={isTablet}
+                                bookHeight={HEIGHT}
                                 onClick={() => {
                                     onPageClick && onPageClick(pageIndex);
                                 }}

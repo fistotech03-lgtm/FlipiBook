@@ -361,7 +361,7 @@ const TabletLayout5 = ({
 
                 {/* The Actual Book Content */}
                 <div 
-                    className="flex items-center justify-center shrink-0 z-0 relative"
+                    className="flex items-center justify-center shrink-0 z-20 relative"
                     style={{ translate: `${offset}px 0`, transition: 'translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.5s ease-out', transformOrigin: 'center center' }}
                 >
                     {children}

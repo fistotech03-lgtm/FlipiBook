@@ -324,14 +324,21 @@ export const useCustomizedEditorData = ({
                   };
                 });
 
+                const isPoisonedSheetPage = (p) => {
+                  if (!p) return false;
+                  if (p.isTransparentSheet || p.isPad || p.sheetData || String(p.id || '').startsWith('ts-')) return true;
+                  const h = p.html || p.content || '';
+                  return typeof h === 'string' && h.includes('background-image:url(') && !/<svg\b/i.test(h);
+                };
+
                 for (const { slotIdx, page } of mappedEntries) {
                   if (slotIdx >= 0 && slotIdx < next.length) {
                     const current = next[slotIdx];
                     const isBlank = !page.html || page.html.includes('createDefaultPageData') || page.html.includes('rect width="100%" height="100%" fill="#fff"');
                     if (isBlank) {
-                      if (current && current.html && !current.isPlaceholder && !current.html.includes('createDefaultPageData')) {
+                      if (current && current.html && !current.isPlaceholder && !current.html.includes('createDefaultPageData') && !isPoisonedSheetPage(current)) {
                         next[slotIdx] = { ...page, html: current.html, content: current.content || current.html, isPlaceholder: false };
-                      } else if (cached?.pages?.[slotIdx]?.html && !cached.pages[slotIdx].isPlaceholder && !cached.pages[slotIdx].html.includes('createDefaultPageData')) {
+                      } else if (cached?.pages?.[slotIdx]?.html && !cached.pages[slotIdx].isPlaceholder && !cached.pages[slotIdx].html.includes('createDefaultPageData') && !isPoisonedSheetPage(cached.pages[slotIdx])) {
                         const cp = cached.pages[slotIdx];
                         next[slotIdx] = { ...page, html: cp.html || cp.content, content: cp.content || cp.html, isPlaceholder: false };
                       } else {
@@ -343,6 +350,7 @@ export const useCustomizedEditorData = ({
                   }
                 }
 
+                saveAllPagesToIDB(v_id, next).catch(() => {});
                 return next;
               });
             }

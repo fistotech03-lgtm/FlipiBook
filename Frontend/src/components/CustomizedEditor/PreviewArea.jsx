@@ -602,9 +602,11 @@ const PreviewArea = React.memo(({
 
     const isTurnJs = !bookAppearanceSettings?.hardCover;
     const [actualPhysicalZoom, setActualPhysicalZoom] = useState(1);
-    // Page dimensions (A4 ratio) dynamically scaled
-    const [WIDTH, setWIDTH] = useState(400);
-    const [HEIGHT, setHEIGHT] = useState(566);
+    // Page dimensions (A4 ratio) dynamically scaled per device so switching Desktop ↔ Tablet ↔ Mobile
+    // mounts at the target device's exact size immediately without a 1-frame stale-dimension snap.
+    const [deviceDims, setDeviceDims] = useState({});
+    const WIDTH = deviceDims[activeDevice]?.width ?? 400;
+    const HEIGHT = deviceDims[activeDevice]?.height ?? 566;
     const currentZoom = useMemo(() => manualZoom * (activeDevice === 'Desktop' ? 1 : fitScale), [manualZoom, fitScale, activeDevice]);
 
     useEffect(() => {
@@ -682,7 +684,7 @@ const PreviewArea = React.memo(({
 
     // Note: Scroll wheel navigation is handled by DeviceLayoutRenderer layouts with proper debouncing and animation locks
 
-    useEffect(() => {
+    React.useLayoutEffect(() => {
         if (!screenRef.current) {
             setFitScale(1);
             return;
@@ -725,8 +727,11 @@ const PreviewArea = React.memo(({
                 const newW = Math.round(baseW * scale);
                 const newH = Math.round(baseH * scale);
                 if (newW > 10 && newH > 10) {
-                    setWIDTH(prev => (Math.abs(prev - newW) >= 2 ? newW : prev));
-                    setHEIGHT(prev => (Math.abs(prev - newH) >= 2 ? newH : prev));
+                    setDeviceDims(prev => {
+                        const cur = prev[activeDevice];
+                        if (cur && cur.width === newW && cur.height === newH) return prev;
+                        return { ...prev, [activeDevice]: { width: newW, height: newH } };
+                    });
                     setActualPhysicalZoom(prev => (Math.abs(prev - physicalZoom) > 0.01 ? physicalZoom : prev));
                 }
             }
@@ -747,7 +752,7 @@ const PreviewArea = React.memo(({
         document.addEventListener('fullscreenchange', onFSChange);
         document.addEventListener('webkitfullscreenchange', onFSChange);
 
-        scheduleCompute();
+        computeFitScale();
 
         return () => {
             if (rafId) cancelAnimationFrame(rafId);
@@ -1675,6 +1680,9 @@ const PreviewArea = React.memo(({
 
     const customHardPages = useMemo(() => rawCustomHardPages || [], [rawCustomHardPages]);
 
+    const currentPageRef = useRef(currentPage);
+    currentPageRef.current = currentPage;
+
     const updateCenteringOffset = useCallback((logicalIndex) => {
         if (isSinglePage) {
             setOffset(0);
@@ -1691,6 +1699,10 @@ const PreviewArea = React.memo(({
         }
         setOffset(newOffset);
     }, [isSinglePage, augmentedPages.length, pages.length, WIDTH]);
+
+    React.useLayoutEffect(() => {
+        updateCenteringOffset(currentPageRef.current);
+    }, [updateCenteringOffset]);
 
     const onFlip = useCallback((e) => {
         // Skip echoing back to setTargetPage while we are in a programmatic external jump
@@ -2007,6 +2019,7 @@ const PreviewArea = React.memo(({
         zoomPan,
         setZoomPan,
         isTablet,
+        isMobile,
         offset: isSinglePage ? 0 : offset,
     }), [
         augmentedPages, incomingVId, incomingVIdProp, currentBook?.v_id,
@@ -2018,7 +2031,7 @@ const PreviewArea = React.memo(({
         memoizedBuildPageDoc, activeLayout, interactionZoom, activeTooltip,
         isTurnJs, actualPhysicalZoom, watermarkSettings, interactionZoomStyle,
         handleBookReady, currentZoom, setCurrentZoom, maxZoom, twoClickToZoom,
-        isZoomEnabled, zoomPan, isTablet, offset
+        isZoomEnabled, zoomPan, isTablet, isMobile, offset
     ]);
 
 

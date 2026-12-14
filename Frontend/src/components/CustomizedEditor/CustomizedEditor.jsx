@@ -417,9 +417,18 @@ const CustomizedEditor = () => {
         for (const [strIdx, pageData] of Object.entries(windowPages)) {
           const idx = Number(strIdx);
           if (idx < 0 || idx >= next.length) continue;
+          if (
+            pageData?.isTransparentSheet ||
+            pageData?.isPad ||
+            pageData?.sheetData ||
+            String(pageData?.id || '').startsWith('ts-')
+          ) {
+            continue;
+          }
           const current = next[idx];
           const freshHtml = pageData.html || pageData.content || '';
-          const isFreshPlaceholder = pageData.isPlaceholder || freshHtml.includes('generateSkeletonPageSvg') || freshHtml.includes('createDefaultPageData');
+          const isSheetHtml = typeof freshHtml === 'string' && freshHtml.includes('background-image:url(') && !/<svg\b/i.test(freshHtml);
+          const isFreshPlaceholder = pageData.isPlaceholder || isSheetHtml || freshHtml.includes('generateSkeletonPageSvg') || freshHtml.includes('createDefaultPageData');
           if (freshHtml && current.html !== freshHtml && !isFreshPlaceholder) {
             next[idx] = {
               ...current,

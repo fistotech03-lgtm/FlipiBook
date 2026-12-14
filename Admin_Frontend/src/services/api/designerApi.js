@@ -54,6 +54,16 @@ export const approveDesignerTemplate = async (idOrVId) => {
   return res.data;
 };
 
+export const adminApproveDesignerTemplate = async (idOrVId) => {
+  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/admin-approve`);
+  return res.data;
+};
+
+export const rejectDesignerTemplate = async (idOrVId, reason = '') => {
+  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/reject`, { reason });
+  return res.data;
+};
+
 export const saveDesignerTemplatePages = async (bookVId, payload) => {
   const res = await api.put(`${BASE}/templates/${encodeURIComponent(bookVId)}/pages`, payload);
   return res.data;

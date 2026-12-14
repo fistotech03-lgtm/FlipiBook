@@ -1,6 +1,6 @@
-import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Upload, FolderUp, FileCode2, X, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
 import CustomScrollbar from '../../components/CustomScrollbar';
 import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnail';
@@ -8,16 +8,10 @@ import { useAdmin } from '../../context/AdminContext';
 import { useDesignerTemplates } from '../../context/DesignerTemplatesContext';
 import api from '../../services/apiClient';
 
-const FORMAT_PRESETS = [
-  { id: 'a4-portrait', formatId: 'corporate', formatLabel: 'A4', dim: 'A4 (Portrait)', width: 210, height: 297 },
-  { id: 'a4-landscape', formatId: 'corporate', formatLabel: 'A4', dim: 'A4 (Landscape)', width: 297, height: 210 },
-  { id: 'square', formatId: 'square', formatLabel: 'Square', dim: 'Square (1:1)', width: 210, height: 210 },
-  { id: 'letter', formatId: 'letter', formatLabel: 'Letter', dim: 'US Letter', width: 216, height: 279 },
-];
-
 export default function TemplateManagementPage() {
   const navigate = useNavigate();
-  const { showToast } = useAdmin();
+  const { adminUser, showToast } = useAdmin();
+  const isSuperAdmin = Boolean(adminUser?.isSuperAdmin);
   const {
     templates: designerTemplates,
     isLoading: loadingDesignerTemplates,
@@ -28,20 +22,8 @@ export default function TemplateManagementPage() {
   const [sortBy, setSortBy] = useState('Newest First');
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
-  const [uploadOpen, setUploadOpen] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadName, setUploadName] = useState('');
-  const [uploadType, setUploadType] = useState('book');
-  const [uploadCategory, setUploadCategory] = useState('Product Catalog');
-  const [uploadFormatId, setUploadFormatId] = useState('a4-portrait');
-  const [uploadBadge, setUploadBadge] = useState('');
-  const [uploadDescription, setUploadDescription] = useState('');
-  const [uploadPopular, setUploadPopular] = useState(true);
-  const [uploadFiles, setUploadFiles] = useState([]);
   const [dbTemplates, setDbTemplates] = useState([]);
   const [loadingTemplates, setLoadingTemplates] = useState(true);
-  const fileInputRef = useRef(null);
-  const folderInputRef = useRef(null);
 
   const fetchTemplates = useCallback(async () => {
     try {
@@ -78,19 +60,33 @@ export default function TemplateManagementPage() {
 
   useEffect(() => {
     fetchTemplates();
-    refreshDesignerTemplates();
+    refreshDesignerTemplates({ scope: 'management' });
   }, [fetchTemplates, refreshDesignerTemplates]);
 
   const allTemplates = useMemo(() => {
     const submittedDesigner = (designerTemplates || [])
-      .filter((item) => item.status === 'Under Review' || item.status === 'Approved' || item.hasCorrections)
+      .filter((item) =>
+        isSuperAdmin
+          ? item.status === 'Under Review' ||
+            item.status === 'Super Admin Approved' ||
+            item.status === 'Approved' ||
+            item.hasCorrections
+          : item.status === 'Super Admin Approved' ||
+            item.status === 'Approved' ||
+            (item.hasCorrections && Boolean(item.superAdminApprovedAt))
+      )
       .map((item) => {
         const mappedStatus = item.hasCorrections
           ? 'Correction Pending'
-          : item.status === 'Under Review' && item.correctionResubmitted
+          : item.correctionResubmitted &&
+            (item.status === 'Under Review' || item.status === 'Super Admin Approved')
           ? 'Updated Correction'
           : item.status === 'Under Review'
           ? 'Review Pending'
+          : item.status === 'Super Admin Approved'
+          ? isSuperAdmin
+            ? 'Super Admin Approved'
+            : 'Review Pending'
           : 'Approved';
 
         const creatorLabel =
@@ -125,31 +121,7 @@ export default function TemplateManagementPage() {
       });
 
     return [...submittedDesigner, ...dbTemplates];
-  }, [designerTemplates, dbTemplates]);
-
-  const handleSvgSelection = (fileList) => {
-    const allFiles = Array.from(fileList || []);
-    if (allFiles.length === 0) return;
-
-    const svgFiles = allFiles.filter(
-      (f) => /\.svg$/i.test(f.name) || f.type === 'image/svg+xml'
-    );
-    const skippedCount = allFiles.length - svgFiles.length;
-
-    if (svgFiles.length === 0) {
-      showToast('Only SVG (.svg) files are allowed', 'error');
-      return;
-    }
-
-    if (skippedCount > 0) {
-      showToast(`${skippedCount} non-SVG file(s) skipped. Loaded ${svgFiles.length} SVG file(s).`, 'warning');
-    }
-
-    setUploadFiles(svgFiles);
-    if (!uploadName.trim() && svgFiles.length === 1) {
-      setUploadName(svgFiles[0].name.replace(/\.svg$/i, ''));
-    }
-  };
+  }, [designerTemplates, dbTemplates, isSuperAdmin]);
 
   // Stats computed from fetched templates
   const stats = useMemo(() => {
@@ -228,7 +200,7 @@ export default function TemplateManagementPage() {
     ];
   }, [allTemplates]);
 
-  const STATUS_FILTERS = ['Review Pending', 'Updated Correction', 'Approved', 'Correction Pending', 'Published', 'Draft'];
+  const STATUS_FILTERS = ['Review Pending', 'Super Admin Approved', 'Updated Correction', 'Approved', 'Correction Pending', 'Published', 'Draft'];
 
   const categories = useMemo(() => {
     const uniqueCats = Array.from(new Set(allTemplates.map((t) => t.category).filter(Boolean)));
@@ -317,6 +289,12 @@ export default function TemplateManagementPage() {
             Review Pending
           </span>
         );
+      case 'Super Admin Approved':
+        return (
+          <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#eef2ff] text-[#4f46e5]">
+            Super Admin Approved
+          </span>
+        );
       case 'Updated Correction':
         return (
           <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#eff6ff] text-[#2563eb]">
@@ -384,7 +362,7 @@ export default function TemplateManagementPage() {
 
       {/* Toolbar Card (matching TicketsModerationPage) */}
       <div className="bg-white rounded-[0.75vw] border border-slate-200/90 p-[0.9vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col md:flex-row md:items-center justify-between gap-[0.8vw] shrink-0">
-          {/* Search Bar + Upload Button on the Left */}
+          {/* Search Bar on the Left */}
           <div className="flex items-center gap-[0.7vw] flex-wrap">
             <div className="relative w-full md:w-[24vw]">
               <svg
@@ -407,15 +385,6 @@ export default function TemplateManagementPage() {
                 className="w-full pl-[2.4vw] pr-[1vw] py-[0.45vw] bg-white border-[1.5px] border-slate-300 hover:border-slate-400 rounded-[0.55vw] text-[0.78vw] text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#F05338] focus:ring-2 focus:ring-[#F05338]/10 transition-all font-normal shadow-xs"
               />
             </div>
-
-            <button
-              type="button"
-              onClick={() => setUploadOpen(true)}
-              className="inline-flex items-center gap-[0.4vw] px-[0.95vw] py-[0.45vw] bg-[#F05338] hover:bg-[#d94127] text-white rounded-[0.55vw] text-[0.76vw] font-medium shadow-xs transition-all cursor-pointer active:scale-95 shrink-0"
-            >
-              <Upload className="w-[0.85vw] h-[0.85vw]" />
-              <span>Upload</span>
-            </button>
           </div>
 
           {/* Right Actions: Filter by & Sort by */}
@@ -787,282 +756,6 @@ export default function TemplateManagementPage() {
           </div>
         </div>
       </div>
-
-      {/* Upload Template Modal */}
-      {uploadOpen && (
-        <div
-          className="fixed inset-0 z-[1000] flex items-center justify-center p-[1vw] bg-black/40 backdrop-blur-[2px] animate-in fade-in duration-150"
-          onClick={() => setUploadOpen(false)}
-        >
-          <div
-            className="bg-white rounded-[0.75vw] border border-slate-200 shadow-[0_16px_48px_rgba(0,0,0,0.16)] w-full max-w-[34vw] max-h-[90vh] overflow-y-auto p-[1.3vw] space-y-[0.9vw]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-[1vw] font-semibold text-slate-900">Upload Template</h3>
-              <button
-                type="button"
-                onClick={() => setUploadOpen(false)}
-                className="p-[0.3vw] rounded-[0.4vw] text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-              >
-                <X className="w-[0.95vw] h-[0.95vw]" />
-              </button>
-            </div>
-
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!uploadName.trim()) {
-                  showToast('Please enter a template name', 'warning');
-                  return;
-                }
-                if (uploadFiles.length === 0) {
-                  showToast('Please select at least one SVG file or folder', 'warning');
-                  return;
-                }
-
-                const preset = FORMAT_PRESETS.find((p) => p.id === uploadFormatId) || FORMAT_PRESETS[0];
-                const formData = new FormData();
-                formData.append('name', uploadName.trim());
-                formData.append('type', uploadType);
-                formData.append('category', uploadCategory);
-                formData.append('badge', uploadBadge.trim() || uploadCategory);
-                formData.append('formatId', preset.formatId);
-                formData.append('formatLabel', preset.formatLabel);
-                formData.append('dim', preset.dim);
-                formData.append('width', String(preset.width));
-                formData.append('height', String(preset.height));
-                formData.append('description', uploadDescription.trim());
-                formData.append('popular', String(uploadPopular));
-                formData.append('isPublished', 'false');
-                uploadFiles.forEach((f) => formData.append('files', f));
-
-                try {
-                  setIsUploading(true);
-                  const res = await api.post('/api/templates/upload', formData, {
-                    headers: { 'Content-Type': 'multipart/form-data' },
-                  });
-                  if (res.data?.success) {
-                    showToast(`Template "${uploadName.trim()}" uploaded as Draft (isPublished: false)`, 'success');
-                    setUploadName('');
-                    setUploadBadge('');
-                    setUploadDescription('');
-                    setUploadFiles([]);
-                    setUploadOpen(false);
-                    fetchTemplates();
-                  } else {
-                    showToast(res.data?.message || 'Upload failed', 'error');
-                  }
-                } catch (err) {
-                  showToast(err?.response?.data?.message || err.message || 'Failed to upload template', 'error');
-                } finally {
-                  setIsUploading(false);
-                }
-              }}
-              className="space-y-[0.75vw]"
-            >
-              <div className="grid grid-cols-2 gap-[0.65vw]">
-                <div>
-                  <label className="block text-[0.74vw] font-medium text-slate-700 mb-[0.25vw]">
-                    Template Name <span className="text-[#F05338]">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={uploadName}
-                    onChange={(e) => setUploadName(e.target.value)}
-                    placeholder="Enter template name..."
-                    className="w-full px-[0.8vw] py-[0.42vw] bg-white border-[1.5px] border-slate-300 rounded-[0.5vw] text-[0.76vw] text-slate-800 focus:outline-none focus:border-[#F05338]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[0.74vw] font-medium text-slate-700 mb-[0.25vw]">
-                    Template Type
-                  </label>
-                  <select
-                    value={uploadType}
-                    onChange={(e) => setUploadType(e.target.value)}
-                    className="w-full px-[0.8vw] py-[0.42vw] bg-white border-[1.5px] border-slate-300 rounded-[0.5vw] text-[0.76vw] text-slate-800 focus:outline-none focus:border-[#F05338]"
-                  >
-                    <option value="book">Book Template</option>
-                    <option value="popup">Pop-up Template</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-[0.65vw]">
-                <div>
-                  <label className="block text-[0.74vw] font-medium text-slate-700 mb-[0.25vw]">
-                    Category
-                  </label>
-                  <select
-                    value={uploadCategory}
-                    onChange={(e) => setUploadCategory(e.target.value)}
-                    className="w-full px-[0.8vw] py-[0.42vw] bg-white border-[1.5px] border-slate-300 rounded-[0.5vw] text-[0.76vw] text-slate-800 focus:outline-none focus:border-[#F05338]"
-                  >
-                    <option value="Product Catalog">Product Catalog</option>
-                    <option value="Business">Business</option>
-                    <option value="Portfolio">Portfolio</option>
-                    <option value="Industrial">Industrial</option>
-                    <option value="Restaurant">Restaurant</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[0.74vw] font-medium text-slate-700 mb-[0.25vw]">
-                    Format &amp; Dimensions
-                  </label>
-                  <select
-                    value={uploadFormatId}
-                    onChange={(e) => setUploadFormatId(e.target.value)}
-                    className="w-full px-[0.8vw] py-[0.42vw] bg-white border-[1.5px] border-slate-300 rounded-[0.5vw] text-[0.76vw] text-slate-800 focus:outline-none focus:border-[#F05338]"
-                  >
-                    {FORMAT_PRESETS.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.dim} ({p.width}×{p.height})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-[0.65vw] items-end">
-                <div>
-                  <label className="block text-[0.74vw] font-medium text-slate-700 mb-[0.25vw]">
-                    Badge <span className="text-slate-400 font-normal">(optional)</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={uploadBadge}
-                    onChange={(e) => setUploadBadge(e.target.value)}
-                    placeholder="e.g. New, Pro, Business"
-                    className="w-full px-[0.8vw] py-[0.42vw] bg-white border-[1.5px] border-slate-300 rounded-[0.5vw] text-[0.76vw] text-slate-800 focus:outline-none focus:border-[#F05338]"
-                  />
-                </div>
-
-                <label className="flex items-center gap-[0.45vw] py-[0.45vw] px-[0.6vw] rounded-[0.5vw] bg-slate-50 border border-slate-200 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={uploadPopular}
-                    onChange={(e) => setUploadPopular(e.target.checked)}
-                    className="accent-[#F05338] w-[0.9vw] h-[0.9vw] cursor-pointer"
-                  />
-                  <span className="text-[0.74vw] font-medium text-slate-700">Mark as Popular</span>
-                </label>
-              </div>
-
-              <div>
-                <label className="block text-[0.74vw] font-medium text-slate-700 mb-[0.25vw]">
-                  Description
-                </label>
-                <textarea
-                  rows={2}
-                  value={uploadDescription}
-                  onChange={(e) => setUploadDescription(e.target.value)}
-                  placeholder="Short description for this template..."
-                  className="w-full px-[0.8vw] py-[0.42vw] bg-white border-[1.5px] border-slate-300 rounded-[0.5vw] text-[0.76vw] text-slate-800 focus:outline-none focus:border-[#F05338] resize-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[0.76vw] font-medium text-slate-700 mb-[0.35vw]">
-                  SVG File(s) or Folder <span className="text-slate-400 font-normal">(.svg only)</span>
-                </label>
-
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".svg,image/svg+xml"
-                  multiple
-                  className="hidden"
-                  onChange={(e) => {
-                    handleSvgSelection(e.target.files);
-                    e.target.value = '';
-                  }}
-                />
-                <input
-                  ref={folderInputRef}
-                  type="file"
-                  webkitdirectory=""
-                  directory=""
-                  multiple
-                  className="hidden"
-                  onChange={(e) => {
-                    handleSvgSelection(e.target.files);
-                    e.target.value = '';
-                  }}
-                />
-
-                <div className="grid grid-cols-2 gap-[0.6vw]">
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex items-center justify-center gap-[0.4vw] px-[0.75vw] py-[0.6vw] rounded-[0.5vw] border-[1.5px] border-dashed border-slate-300 hover:border-[#F05338] hover:bg-orange-50/40 text-[0.74vw] font-medium text-slate-700 transition cursor-pointer"
-                  >
-                    <FileCode2 className="w-[0.95vw] h-[0.95vw] text-[#F05338]" />
-                    <span>Select SVG File(s)</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => folderInputRef.current?.click()}
-                    className="flex items-center justify-center gap-[0.4vw] px-[0.75vw] py-[0.6vw] rounded-[0.5vw] border-[1.5px] border-dashed border-slate-300 hover:border-[#F05338] hover:bg-orange-50/40 text-[0.74vw] font-medium text-slate-700 transition cursor-pointer"
-                  >
-                    <FolderUp className="w-[0.95vw] h-[0.95vw] text-[#F05338]" />
-                    <span>Select Folder</span>
-                  </button>
-                </div>
-
-                {uploadFiles.length > 0 && (
-                  <div className="mt-[0.55vw] bg-slate-50 border border-slate-200 rounded-[0.5vw] p-[0.6vw] space-y-[0.35vw]">
-                    <div className="flex items-center justify-between text-[0.72vw]">
-                      <span className="font-medium text-slate-700">
-                        {uploadFiles.length} SVG file{uploadFiles.length > 1 ? 's' : ''} selected
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setUploadFiles([])}
-                        className="text-red-500 hover:text-red-600 font-medium cursor-pointer"
-                      >
-                        Clear
-                      </button>
-                    </div>
-                    <div className="max-h-[6.5vw] overflow-y-auto space-y-[0.2vw]">
-                      {uploadFiles.map((f, idx) => (
-                        <div
-                          key={`${f.name}-${idx}`}
-                          className="text-[0.7vw] text-slate-600 truncate flex items-center gap-[0.35vw]"
-                        >
-                          <FileCode2 className="w-[0.75vw] h-[0.75vw] text-slate-400 shrink-0" />
-                          <span className="truncate">{f.webkitRelativePath || f.name}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex items-center justify-end gap-[0.6vw] pt-[0.4vw]">
-                <button
-                  type="button"
-                  onClick={() => setUploadOpen(false)}
-                  className="px-[0.9vw] py-[0.42vw] text-[0.76vw] font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-[0.5vw] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isUploading}
-                  className="inline-flex items-center gap-[0.4vw] px-[1vw] py-[0.42vw] text-[0.76vw] font-medium text-white bg-[#F05338] hover:bg-[#d94127] rounded-[0.5vw] shadow-xs cursor-pointer disabled:opacity-60"
-                >
-                  {isUploading && <Loader2 className="w-[0.85vw] h-[0.85vw] animate-spin" />}
-                  <span>{isUploading ? 'Uploading...' : 'Upload Template'}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

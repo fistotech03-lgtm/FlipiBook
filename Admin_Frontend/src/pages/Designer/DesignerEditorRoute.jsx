@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import 'swiper/css/bundle';
@@ -28,6 +28,7 @@ export default function DesignerEditorRoute() {
   const navigate = useNavigate();
   const { v_id } = useParams();
   const dispatch = useDispatch();
+  const [loadedTemplate, setLoadedTemplate] = useState(null);
 
   useEffect(() => {
     if (!fontsInjected) {
@@ -42,14 +43,25 @@ export default function DesignerEditorRoute() {
     [templates, v_id]
   );
 
+  const effectiveTemplate = activeTemplate || loadedTemplate;
+
   const designerMode = useMemo(
     () => ({
       backTo: '/designer/my-templates',
       backLabel: 'Go back to Templates',
-      templateStatus: activeTemplate?.status || 'Draft',
-      hasCorrections: Boolean(activeTemplate?.hasCorrections),
+      templateStatus: effectiveTemplate?.status || 'Draft',
+      hasCorrections: Boolean(effectiveTemplate?.hasCorrections),
+      onTemplateLoaded: (tpl) => {
+        if (tpl) setLoadedTemplate(tpl);
+      },
+      onAfterSave: async ({ silent = false } = {}) => {
+        await refreshTemplates();
+        if (!silent) {
+          showToast('Template saved.', 'success');
+        }
+      },
       onSaveTemplate: async ({ bookVId, pagesCount, pages, activePageIndex, width, height, pageName, silent = false }) => {
-        const targetVId = bookVId || activeTemplate?.bookVId || v_id;
+        const targetVId = bookVId || effectiveTemplate?.bookVId || v_id;
         try {
           if (targetVId && Array.isArray(pages)) {
             await saveDesignerTemplatePages(targetVId, {
@@ -60,8 +72,8 @@ export default function DesignerEditorRoute() {
               pageName,
             });
             await refreshTemplates();
-          } else if (activeTemplate && pagesCount) {
-            await updateTemplate(activeTemplate.id, { pages: pagesCount });
+          } else if (effectiveTemplate && pagesCount) {
+            await updateTemplate(effectiveTemplate.id, { pages: pagesCount });
           }
           if (!silent) {
             showToast('Template saved.', 'success');
@@ -73,17 +85,20 @@ export default function DesignerEditorRoute() {
         }
       },
       onSubmitForReview: async ({ bookVId, pagesCount } = {}) => {
-        const targetId = activeTemplate?.id || bookVId || v_id;
-        const isCorrectionSubmission = Boolean(activeTemplate?.hasCorrections);
+        const targetId = effectiveTemplate?.id || bookVId || v_id;
+        const isCorrectionSubmission = Boolean(effectiveTemplate?.hasCorrections);
         if (targetId) {
           try {
-            if (activeTemplate && pagesCount && activeTemplate.pages !== pagesCount) {
-              await updateTemplate(activeTemplate.id, { pages: pagesCount });
+            if (effectiveTemplate && pagesCount && effectiveTemplate.pages !== pagesCount) {
+              await updateTemplate(effectiveTemplate.id, { pages: pagesCount });
             }
-            await submitTemplate(
+            const updated = await submitTemplate(
               targetId,
               isCorrectionSubmission ? { isCorrectionSubmission: true } : {}
             );
+            if (updated) {
+              setLoadedTemplate(updated);
+            }
           } catch (err) {
             showToast(err?.response?.data?.message || 'Failed to submit template for review.', 'error');
             return false;
@@ -98,9 +113,9 @@ export default function DesignerEditorRoute() {
         return true;
       },
       onDeleteTemplate: async () => {
-        if (activeTemplate) {
+        if (effectiveTemplate) {
           try {
-            await deleteTemplate(activeTemplate.id);
+            await deleteTemplate(effectiveTemplate.id);
             showToast('Template deleted.', 'info');
           } catch (err) {
             showToast(err?.response?.data?.message || 'Failed to delete template.', 'error');
@@ -110,7 +125,7 @@ export default function DesignerEditorRoute() {
         navigate('/designer/my-templates');
       },
     }),
-    [activeTemplate, v_id, updateTemplate, submitTemplate, deleteTemplate, refreshTemplates, showToast, navigate]
+    [effectiveTemplate, v_id, updateTemplate, submitTemplate, deleteTemplate, refreshTemplates, showToast, navigate]
   );
 
   if (isValidatingSession) {

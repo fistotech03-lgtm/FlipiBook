@@ -2,7 +2,7 @@ import React, { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAdmin } from './context/AdminContext';
 import { DesignerTemplatesProvider } from './context/DesignerTemplatesContext';
-import { getDefaultAdminRoute, isDesignerOnlyUser } from './store/slices/adminAuthSlice';
+import { getDefaultAdminRoute, hasAdminModulePermission, isDesignerOnlyUser } from './store/slices/adminAuthSlice';
 import AdminSidebar from './components/AdminSidebar';
 import DesignerSidebar from './components/DesignerSidebar';
 import DashboardPage from './pages/DashboardPage';
@@ -25,6 +25,24 @@ import DesignerPreviewRoute from './pages/Designer/DesignerPreviewRoute';
 import AdminLoginPage from './pages/AdminLoginPage';
 
 const PageEditor = lazy(() => import('./editor/components/PageEditor/PageEditor'));
+
+function PermissionRoute({ moduleKey, adminUser, children }) {
+  if (!hasAdminModulePermission(adminUser, moduleKey)) {
+    const fallbackRoute = getDefaultAdminRoute(adminUser);
+    if (!fallbackRoute) {
+      return (
+        <div className="w-full h-full flex flex-col items-center justify-center text-center p-8">
+          <h2 className="text-lg font-semibold text-gray-800">No Module Access</h2>
+          <p className="text-sm text-gray-500 mt-1">
+            Your role does not currently have any enabled modules. Contact Super Admin for access.
+          </p>
+        </div>
+      );
+    }
+    return <Navigate to={fallbackRoute} replace />;
+  }
+  return children;
+}
 
 function ProtectedLayout() {
   const { adminUser, isValidatingSession } = useAdmin();
@@ -55,23 +73,135 @@ function ProtectedLayout() {
       {/* Right Main Content Canvas */}
       <main className="flex-1 h-screen overflow-y-auto bg-white p-[2vw] font-sans">
         <Routes>
-          <Route path="/" element={<DashboardPage />} />
-          <Route path="/users" element={<UserManagementPage />} />
-          <Route path="/users/:id" element={<UserDetailPage />} />
-          <Route path="/user-pricing" element={<UserPricingPage />} />
-          <Route path="/templates" element={<TemplateManagementPage />} />
-          <Route path="/templates/:id" element={<TemplateDetails />} />
-          <Route path="/management" element={<ManagementPage />} />
-          <Route path="/management/role-access" element={<AdminRoleAccessPage />} />
-          <Route path="/management/users" element={<AdminUserPage />} />
-          <Route path="/3d-editor-assets" element={<ThreeDAssetsPage />} />
-          <Route path="/forum" element={<ForumModerationPage />} />
-          <Route path="/tickets" element={<TicketsModerationPage />} />
-          <Route path="/designer" element={<Navigate to="/designer/my-templates" replace />} />
-          <Route path="/designer/dashboard" element={<DesignerDashboardPage />} />
-          <Route path="/designer/my-templates" element={<DesignerMyTemplatesPage />} />
-          <Route path="/designer/approved-templates" element={<DesignerApprovedTemplatesPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route
+            path="/"
+            element={
+              <PermissionRoute moduleKey="dashboard" adminUser={adminUser}>
+                <DashboardPage />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="/users"
+            element={
+              <PermissionRoute moduleKey="user management" adminUser={adminUser}>
+                <UserManagementPage />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="/users/:id"
+            element={
+              <PermissionRoute moduleKey="user management" adminUser={adminUser}>
+                <UserDetailPage />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="/user-pricing"
+            element={
+              <PermissionRoute moduleKey="user pricing" adminUser={adminUser}>
+                <UserPricingPage />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="/templates"
+            element={
+              <PermissionRoute moduleKey="template management" adminUser={adminUser}>
+                <TemplateManagementPage />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="/templates/:id"
+            element={
+              <PermissionRoute moduleKey="template management" adminUser={adminUser}>
+                <TemplateDetails />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="/management"
+            element={
+              <PermissionRoute moduleKey="management" adminUser={adminUser}>
+                <ManagementPage />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="/management/role-access"
+            element={
+              <PermissionRoute moduleKey="management - role access" adminUser={adminUser}>
+                <AdminRoleAccessPage />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="/management/users"
+            element={
+              <PermissionRoute moduleKey="management - user" adminUser={adminUser}>
+                <AdminUserPage />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="/3d-editor-assets"
+            element={
+              <PermissionRoute moduleKey="3d editor assets" adminUser={adminUser}>
+                <ThreeDAssetsPage />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="/forum"
+            element={
+              <PermissionRoute moduleKey="forum & feedback" adminUser={adminUser}>
+                <ForumModerationPage />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="/tickets"
+            element={
+              <PermissionRoute moduleKey="support tickets" adminUser={adminUser}>
+                <TicketsModerationPage />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="/designer"
+            element={
+              <PermissionRoute moduleKey="designer" adminUser={adminUser}>
+                <Navigate to="/designer/my-templates" replace />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="/designer/dashboard"
+            element={
+              <PermissionRoute moduleKey="designer" adminUser={adminUser}>
+                <DesignerDashboardPage />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="/designer/my-templates"
+            element={
+              <PermissionRoute moduleKey="designer" adminUser={adminUser}>
+                <DesignerMyTemplatesPage />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="/designer/approved-templates"
+            element={
+              <PermissionRoute moduleKey="designer" adminUser={adminUser}>
+                <DesignerApprovedTemplatesPage />
+              </PermissionRoute>
+            }
+          />
+          <Route path="*" element={<Navigate to={getDefaultAdminRoute(adminUser) || '/'} replace />} />
         </Routes>
       </main>
     </div>
@@ -96,7 +226,7 @@ export default function App() {
         <Route
           path="/login"
           element={
-            adminUser ? <Navigate to={getDefaultAdminRoute(adminUser)} replace /> : <AdminLoginPage />
+            adminUser ? <Navigate to={getDefaultAdminRoute(adminUser) || '/'} replace /> : <AdminLoginPage />
           }
         />
 

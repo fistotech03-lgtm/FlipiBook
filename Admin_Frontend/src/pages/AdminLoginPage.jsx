@@ -48,7 +48,7 @@ export default function AdminLoginPage() {
       const res = await login(cleanUserId, password);
       if (res?.success) {
         showToast('Login successful! Welcome back.', 'success');
-        navigate(getDefaultAdminRoute(res.user), { replace: true });
+        navigate(getDefaultAdminRoute(res.user) || '/', { replace: true });
       } else {
         setErrorMsg(res?.message || 'Invalid User ID or Password');
       }

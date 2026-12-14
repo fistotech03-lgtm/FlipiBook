@@ -9,6 +9,8 @@ import {
   submitDesignerTemplate,
   sendDesignerTemplateToCorrection,
   approveDesignerTemplate,
+  adminApproveDesignerTemplate,
+  rejectDesignerTemplate,
 } from '../services/api/designerApi';
 
 const DesignerTemplatesContext =
@@ -165,6 +167,24 @@ export function DesignerTemplatesProvider({ children }) {
     return updated;
   };
 
+  const adminApproveTemplate = async (idOrVId) => {
+    const res = await adminApproveDesignerTemplate(idOrVId);
+    const updated = res?.template;
+    if (updated) {
+      setTemplates((prev) => mergeUpdatedTemplate(prev, updated));
+    }
+    return updated;
+  };
+
+  const rejectTemplate = async (idOrVId, reason = '') => {
+    const res = await rejectDesignerTemplate(idOrVId, reason);
+    const updated = res?.template;
+    if (updated) {
+      setTemplates((prev) => mergeUpdatedTemplate(prev, updated));
+    }
+    return updated;
+  };
+
   return (
     <DesignerTemplatesContext.Provider
       value={{
@@ -180,6 +200,8 @@ export function DesignerTemplatesProvider({ children }) {
         submitTemplate,
         sendToCorrection,
         approveTemplate,
+        adminApproveTemplate,
+        rejectTemplate,
       }}
     >
       {children}

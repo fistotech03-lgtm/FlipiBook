@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAdmin } from '../../../context/AdminContext';
 import AdminHeaderActions from '../../../components/AdminHeaderActions';
 import AdminDropdown from '../../../components/AdminDropdown';
+import AlertModal from '../../../components/AlertModal';
 import {
   Search,
   Plus,
@@ -11,7 +12,8 @@ import {
   ChevronRight,
   ShieldAlert,
   Eye,
-  EyeOff
+  EyeOff,
+  Loader2
 } from 'lucide-react';
 import {
   getAdminRoles,
@@ -24,6 +26,19 @@ import {
 const isDesignerDesignation = (val) => {
   const clean = String(val || '').trim().toLowerCase();
   return clean === 'design' || clean.includes('designer');
+};
+
+const isSuperAdminUser = (u) => {
+  if (!u) return false;
+  const id = String(u.userId || '').trim().toUpperCase();
+  const desig = String(u.designation || '').trim().toLowerCase();
+  const role = String(u.role || '').trim().toLowerCase();
+  return (
+    id === 'FLIP_ADMIN01' ||
+    desig === 'super admin' ||
+    role === 'super_admin' ||
+    role === 'super admin'
+  );
 };
 
 const generateUserId = (num, designation = '') =>
@@ -74,6 +89,8 @@ export default function AdminUserPage() {
   };
 
   // Fetch from MongoDB backend on mount
+  const [isLoadingUsers, setIsLoadingUsers] = useState(true);
+
   useEffect(() => {
     const fetchBackendData = async () => {
       try {
@@ -125,6 +142,8 @@ export default function AdminUserPage() {
         }
       } catch (err) {
         console.error('Failed to load users from backend:', err);
+      } finally {
+        setIsLoadingUsers(false);
       }
     };
 
@@ -182,12 +201,23 @@ export default function AdminUserPage() {
   const [userToDelete, setUserToDelete] = useState(null);
 
   const handleDelete = (id) => {
+    const target = users.find((u) => u.userId === id);
+    if (isSuperAdminUser(target) || String(id || '').trim().toUpperCase() === 'FLIP_ADMIN01') {
+      showToast('Super Admin account cannot be deleted', 'error');
+      return;
+    }
     setUserToDelete(id);
   };
 
   const confirmDelete = async () => {
     if (!userToDelete) return;
     const id = userToDelete;
+    const target = users.find((u) => u.userId === id);
+    if (isSuperAdminUser(target) || String(id || '').trim().toUpperCase() === 'FLIP_ADMIN01') {
+      setUserToDelete(null);
+      showToast('Super Admin account cannot be deleted', 'error');
+      return;
+    }
     const updated = users.filter((u) => u.userId !== id);
     setUsers(updated);
     setUserToDelete(null);
@@ -413,35 +443,51 @@ export default function AdminUserPage() {
           </div>
         </div>
 
-        {/* Inner Table Frame (matching LeadFormAnalytics) */}
-        <div className="rounded-[0.65vw] border border-slate-200 overflow-x-auto">
+        {/* Inner Table Frame (matching Template Management) */}
+        <div className="rounded-[0.65vw] border border-slate-200/80 overflow-x-auto">
           <table className="w-full text-left border-collapse table-auto text-[0.76vw]">
             {/* Table Head */}
-            <thead>
-              <tr className="bg-slate-50/80 text-slate-600 font-semibold border-b border-slate-200 text-[0.72vw] uppercase tracking-wide">
-                <th className="py-[0.55vw] px-[1vw] w-12 text-center font-semibold">S.NO</th>
-                <th className="py-[0.55vw] px-[1vw] font-semibold">User ID</th>
-                <th className="py-[0.55vw] px-[1vw] font-semibold">Name</th>
-                <th className="py-[0.55vw] px-[1vw] font-semibold">Designation</th>
-                <th className="py-[0.55vw] px-[1vw] font-semibold">Email</th>
-                <th className="py-[0.55vw] px-[1vw] font-semibold">Password</th>
+            <thead className="bg-[#f8fafc] border-b border-slate-200/80 text-[0.7vw] font-semibold text-slate-500 uppercase tracking-wider">
+              <tr>
+                <th className="py-[0.7vw] px-[1vw] w-12 text-center">S.NO</th>
+                <th className="py-[0.7vw] px-[1vw]">User ID</th>
+                <th className="py-[0.7vw] px-[1vw]">Name</th>
+                <th className="py-[0.7vw] px-[1vw]">Designation</th>
+                <th className="py-[0.7vw] px-[1vw]">Email</th>
+                <th className="py-[0.7vw] px-[1vw]">Password</th>
                 <th
                   onClick={() => setSortAsc(!sortAsc)}
-                  className="py-[0.55vw] px-[1vw] cursor-pointer hover:text-gray-900 transition select-none font-semibold"
+                  className="py-[0.7vw] px-[1vw] cursor-pointer hover:text-slate-800 transition select-none"
                 >
                   <div className="flex items-center gap-1">
                     <span>Created Date</span>
-                    <span className="text-blue-600 font-semibold">↑</span>
+                    <span className="text-[#F05338] font-semibold">{sortAsc ? '↑' : '↓'}</span>
                   </div>
                 </th>
-                <th className="py-[0.55vw] px-[1vw] text-center font-semibold">Status</th>
-                <th className="py-[0.55vw] px-[1vw] text-center font-semibold">Action</th>
+                <th className="py-[0.7vw] px-[1vw] text-center">Status</th>
+                <th className="py-[0.7vw] px-[1vw] text-center">Action</th>
               </tr>
             </thead>
 
             {/* Table Body */}
-            <tbody className="divide-y divide-[#f5f5f5] bg-white text-[0.78vw] font-normal">
-              {paginatedUsers.map((u, idx) => (
+            <tbody className="divide-y divide-slate-100 bg-white text-[0.76vw] font-normal text-slate-700">
+              {isLoadingUsers ? (
+                <tr>
+                  <td colSpan={9} className="py-[3vw] text-center text-slate-500">
+                    <div className="inline-flex items-center gap-[0.5vw]">
+                      <Loader2 className="w-[1.1vw] h-[1.1vw] animate-spin text-[#F05338]" />
+                      <span>Loading users...</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : paginatedUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="py-[2.5vw] text-center text-slate-500">
+                    No users found.
+                  </td>
+                </tr>
+              ) : (
+                paginatedUsers.map((u, idx) => (
                 <tr
                   key={u.id || u.userId || idx}
                   className="group hover:bg-[#fafafa] transition-colors duration-150 text-[#4b5563]"
@@ -549,54 +595,75 @@ export default function AdminUserPage() {
                         <Edit2 className="w-[0.85vw] h-[0.85vw]" />
                       </button>
 
-                      {/* Delete */}
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(u.userId)}
-                        className="p-[0.2vw] rounded hover:bg-red-50 text-red-400 hover:text-red-600 transition cursor-pointer"
-                        title="Delete User"
-                      >
-                        <Trash2 className="w-[0.85vw] h-[0.85vw]" />
-                      </button>
+                      {/* Delete (disabled/hidden for Super Admin) */}
+                      {!isSuperAdminUser(u) && (
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(u.userId)}
+                          className="p-[0.2vw] rounded hover:bg-red-50 text-red-400 hover:text-red-600 transition cursor-pointer"
+                          title="Delete User"
+                        >
+                          <Trash2 className="w-[0.85vw] h-[0.85vw]" />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>
 
-        {/* Table Footer with Pagination */}
-        <div className="flex items-center justify-between pt-[0.6vw] text-[0.75vw] text-gray-500 font-medium">
-          <div>
-            Showing {filteredUsers.length === 0 ? 0 : startIndex + 1} to {Math.min(startIndex + PAGE_SIZE, filteredUsers.length)} of {filteredUsers.length} entries
-          </div>
+        {/* Pagination Controls (matching Template Management) */}
+        <div className="flex items-center justify-between text-[0.74vw] text-slate-600 pt-[0.75vw] border-t border-slate-100">
+          <span>
+            Showing {filteredUsers.length > 0 ? startIndex + 1 : 0}–
+            {Math.min(startIndex + PAGE_SIZE, filteredUsers.length)} of {filteredUsers.length} Users
+          </span>
 
-          <div className="flex items-center gap-[0.8vw]">
+          <div className="flex items-center gap-[0.3vw]">
             <button
               type="button"
               disabled={safePage <= 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className={`flex items-center gap-[0.3vw] text-[0.75vw] transition ${
-                safePage <= 1 ? 'text-gray-300 cursor-not-allowed' : 'text-gray-600 hover:text-gray-900 cursor-pointer'
+              className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
+                safePage <= 1
+                  ? 'text-slate-300 cursor-not-allowed bg-slate-50'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
               }`}
+              aria-label="Previous page"
             >
-              <ChevronLeft className="w-[0.75vw] h-[0.75vw]" />
-              <span>Previous</span>
+              <ChevronLeft className="w-[0.9vw] h-[0.9vw]" />
             </button>
-            <span className="text-gray-700 font-semibold text-[0.75vw]">
-              Page {safePage} of {totalPages}
-            </span>
+
+            {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+              <button
+                key={page}
+                type="button"
+                onClick={() => setCurrentPage(page)}
+                className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.76vw] font-medium transition-colors ${
+                  safePage === page
+                    ? 'bg-[#F05338] text-white shadow-xs cursor-pointer'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+                }`}
+              >
+                {page}
+              </button>
+            ))}
+
             <button
               type="button"
               disabled={safePage >= totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className={`flex items-center gap-[0.3vw] text-[0.75vw] transition ${
-                safePage >= totalPages ? 'text-gray-300 cursor-not-allowed' : 'text-gray-600 hover:text-gray-900 cursor-pointer'
+              className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
+                safePage >= totalPages
+                  ? 'text-slate-300 cursor-not-allowed bg-slate-50'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
               }`}
+              aria-label="Next page"
             >
-              <span>Next</span>
-              <ChevronRight className="w-[0.75vw] h-[0.75vw]" />
+              <ChevronRight className="w-[0.9vw] h-[0.9vw]" />
             </button>
           </div>
         </div>
@@ -745,37 +812,17 @@ export default function AdminUserPage() {
       )}
 
       {/* Confirmation Dialog for Deleting User */}
-      {userToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-2xl border border-gray-100 p-6 w-[24rem] max-w-[90vw] animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center gap-3 text-red-600 mb-3">
-              <div className="w-10 h-10 rounded-full bg-red-50 flex items-center justify-center shrink-0">
-                <Trash2 className="w-5 h-5 text-red-600" />
-              </div>
-              <h3 className="text-base font-bold text-gray-900">Delete Staff User</h3>
-            </div>
-            <p className="text-sm text-gray-500 mb-6 leading-relaxed">
-              Are you sure you want to delete user <span className="font-semibold text-gray-800">{userToDelete}</span>? This action cannot be undone.
-            </p>
-            <div className="flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setUserToDelete(null)}
-                className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={confirmDelete}
-                className="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-xl transition shadow-xs"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <AlertModal
+        isOpen={Boolean(userToDelete)}
+        onClose={() => setUserToDelete(null)}
+        onConfirm={confirmDelete}
+        type="danger"
+        title="Delete Staff User"
+        message={`Are you sure you want to delete user ${userToDelete}? This action cannot be undone.`}
+        showCancel
+        confirmText="Delete"
+        cancelText="Cancel"
+      />
     </div>
   );
 }

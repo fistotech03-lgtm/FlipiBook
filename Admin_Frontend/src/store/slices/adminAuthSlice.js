@@ -217,7 +217,49 @@ export const isDesignerOnlyUser = (adminUser) => {
   return (hasDesigner || isDesignerRole) && !hasOtherAdminModules;
 };
 
-export const getDefaultAdminRoute = (adminUser) =>
-  isDesignerOnlyUser(adminUser) ? '/designer/my-templates' : '/';
+export const hasAdminModulePermission = (adminUser, moduleKey) => {
+  if (!adminUser) return false;
+  if (checkIsSuperAdmin(adminUser)) return true;
+
+  const permMap = Array.isArray(adminUser.permissions)
+    ? adminUser.permissions.reduce((acc, p) => {
+        const key = String(p?.name || p?.id || '').toLowerCase().trim();
+        if (key) acc[key] = Boolean(p.enabled);
+        return acc;
+      }, {})
+    : {};
+
+  const normalizedKey = String(moduleKey || '').toLowerCase().trim();
+  if (normalizedKey === 'management') {
+    return (
+      permMap['management'] !== false &&
+      (permMap['management - role access'] !== false || permMap['management - user'] !== false)
+    );
+  }
+
+  return permMap[normalizedKey] !== false;
+};
+
+const ADMIN_MODULE_ROUTES = [
+  { key: 'dashboard', path: '/' },
+  { key: '3d editor assets', path: '/3d-editor-assets' },
+  { key: 'user management', path: '/users' },
+  { key: 'user pricing', path: '/user-pricing' },
+  { key: 'template management', path: '/templates' },
+  { key: 'forum & feedback', path: '/forum' },
+  { key: 'support tickets', path: '/tickets' },
+  { key: 'designer', path: '/designer/my-templates' },
+  { key: 'management - role access', path: '/management/role-access' },
+  { key: 'management - user', path: '/management/users' },
+];
+
+export const getDefaultAdminRoute = (adminUser) => {
+  if (!adminUser) return '/login';
+  if (isDesignerOnlyUser(adminUser)) return '/designer/my-templates';
+  const firstAllowed = ADMIN_MODULE_ROUTES.find((item) =>
+    hasAdminModulePermission(adminUser, item.key)
+  );
+  return firstAllowed ? firstAllowed.path : null;
+};
 
 export default adminAuthSlice.reducer;

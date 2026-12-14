@@ -168,8 +168,122 @@ const updateRolePermissions = async (req, res) => {
   }
 };
 
+const isProtectedSuperAdminRole = (roleName) =>
+  /^super[\s_]*admin$/i.test(String(roleName || '').trim());
+
+const findRoleByParam = async (id) => {
+  const cleanId = String(id || '').trim();
+  if (!cleanId) return null;
+  if (mongoose.Types.ObjectId.isValid(cleanId)) {
+    const byObjId = await AdminRole.findById(cleanId);
+    if (byObjId) return byObjId;
+  }
+  return AdminRole.findOne({ roleId: cleanId });
+};
+
+// PUT /api/admin/roles/:id
+const updateRole = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { Role, roleName } = req.body || {};
+    const nextName = String(Role || roleName || '').trim();
+
+    if (!nextName) {
+      return res.status(400).json({ success: false, message: 'Role Name is required' });
+    }
+
+    const existing = await findRoleByParam(id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Role not found' });
+    }
+
+    if (isProtectedSuperAdminRole(existing.Role)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Super Admin role cannot be modified'
+      });
+    }
+
+    const duplicate = await AdminRole.findOne({
+      _id: { $ne: existing._id },
+      Role: new RegExp(`^${nextName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
+    }).lean();
+    if (duplicate) {
+      return res.status(409).json({
+        success: false,
+        message: `Role "${nextName}" already exists`
+      });
+    }
+
+    const oldName = existing.Role;
+    existing.Role = nextName;
+    await existing.save();
+
+    if (oldName && oldName !== nextName) {
+      const escapedOld = oldName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      await AdminUser.updateMany(
+        {
+          $or: [
+            { designation: oldName },
+            { designation: new RegExp(`^${escapedOld}$`, 'i') },
+            { designation: String(existing._id) }
+          ]
+        },
+        { $set: { designation: nextName } }
+      ).catch(() => {});
+    }
+
+    return res.status(200).json({ success: true, role: existing });
+  } catch (err) {
+    console.error('[updateRole error]:', err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// DELETE /api/admin/roles/:id
+const deleteRole = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const existing = await findRoleByParam(id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Role not found' });
+    }
+
+    if (isProtectedSuperAdminRole(existing.Role)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Super Admin role cannot be deleted'
+      });
+    }
+
+    const escapedName = String(existing.Role || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const assignedCount = await AdminUser.countDocuments({
+      $or: [
+        { designation: existing.Role },
+        ...(escapedName ? [{ designation: new RegExp(`^${escapedName}$`, 'i') }] : []),
+        { designation: String(existing._id) }
+      ]
+    });
+
+    if (assignedCount > 0) {
+      return res.status(409).json({
+        success: false,
+        message: `Cannot delete "${existing.Role}" while ${assignedCount} user(s) are assigned to it.`
+      });
+    }
+
+    await AdminRole.deleteOne({ _id: existing._id });
+    return res.status(200).json({ success: true, message: 'Role deleted successfully' });
+  } catch (err) {
+    console.error('[deleteRole error]:', err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
 module.exports = {
   getRoles,
   createRole,
+  updateRole,
+  deleteRole,
   updateRolePermissions
 };

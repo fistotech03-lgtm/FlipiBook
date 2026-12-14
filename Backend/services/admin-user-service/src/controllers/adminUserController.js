@@ -272,7 +272,26 @@ const updateAdminUserPassword = async (req, res) => {
 const deleteAdminUser = async (req, res) => {
   try {
     const { id } = req.params;
-    await AdminUser.findOneAndDelete(buildAdminUserQuery(id));
+    const query = buildAdminUserQuery(id);
+    const target = await AdminUser.findOne(query).lean();
+    if (!target) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const isSuperAdmin =
+      String(target.userId || '').trim().toUpperCase() === 'FLIP_ADMIN01' ||
+      /^super[\s_]*admin$/i.test(String(target.designation || '').trim()) ||
+      /^super[\s_]*admin$/i.test(String(target.role || '').trim()) ||
+      String(target.email || '').trim().toLowerCase() === 'adminflipibook2026@gmail.com';
+
+    if (isSuperAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Super Admin account cannot be deleted'
+      });
+    }
+
+    await AdminUser.findOneAndDelete(query);
     return res.status(200).json({ success: true, message: 'User deleted successfully' });
   } catch (err) {
     console.error('[AdminUserController deleteAdminUser error]:', err);

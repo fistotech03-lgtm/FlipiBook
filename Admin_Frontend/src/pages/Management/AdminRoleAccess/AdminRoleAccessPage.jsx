@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Shield, X, Save, Check } from 'lucide-react';
+import { Plus, Shield, X, Save, Check, Search, Edit2, Trash2, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import AdminHeaderActions from '../../../components/AdminHeaderActions';
 import AdminDropdown from '../../../components/AdminDropdown';
+import AlertModal from '../../../components/AlertModal';
 import {
   getAdminRoles,
   createAdminRole,
+  updateAdminRole,
+  deleteAdminRole,
   updateAdminRolePermissions,
   getManagementStaffUsers
 } from '../../../services/adminApi';
@@ -134,6 +137,7 @@ export default function AdminRoleAccessPage() {
   const [rolesList, setRolesList] = useState([]);
   const [usersList, setUsersList] = useState([]);
   const [permissionsMap, setPermissionsMap] = useState({});
+  const [isLoadingRoles, setIsLoadingRoles] = useState(true);
 
   // Fetch roles and users from MongoDB backend on mount
   useEffect(() => {
@@ -159,8 +163,11 @@ export default function AdminRoleAccessPage() {
               if (r.appliedPersonId) permMap[r.appliedPersonId] = fullPerms;
             }
             return {
+              _id: r._id,
               id: r.roleId || r._id,
-              name: roleName
+              roleId: r.roleId || r._id,
+              name: roleName,
+              createdDate: r.createdDate || r.createdAt || null
             };
           });
           setRolesList(mappedRoles);
@@ -199,6 +206,8 @@ export default function AdminRoleAccessPage() {
         }
       } catch (err) {
         console.error('Error fetching role access from backend:', err);
+      } finally {
+        setIsLoadingRoles(false);
       }
     };
 
@@ -368,6 +377,91 @@ export default function AdminRoleAccessPage() {
   const totalCount = visiblePermissions.length;
   const enabledPercentage = totalCount > 0 ? Math.round((enabledCount / totalCount) * 100) : 0;
 
+  // Split-screen Role Management state
+  const [roleSearch, setRoleSearch] = useState('');
+  const [rolePage, setRolePage] = useState(1);
+  const ROLE_PAGE_SIZE = 4;
+  const [editingRole, setEditingRole] = useState(null);
+  const [roleToDelete, setRoleToDelete] = useState(null);
+  const [isDeletingRole, setIsDeletingRole] = useState(false);
+  const [roleAlert, setRoleAlert] = useState({ isOpen: false, type: 'danger', title: '', message: '' });
+
+  const handleSelectRole = (roleName) => {
+    setDesignation(roleName);
+    if (isSuperAdminRole(roleName)) {
+      setApplyTo('super_admin');
+      return;
+    }
+    const assigned = getAssignedUsersForDesignation(roleName, usersList, rolesList);
+    if (assigned.length >= 2) {
+      setApplyTo(`All ${roleName}`);
+    } else if (assigned.length === 1) {
+      setApplyTo(assigned[0].userId);
+    } else {
+      setApplyTo('');
+    }
+  };
+
+  const handleConfirmDeleteRole = async () => {
+    if (!roleToDelete) return;
+    setIsDeletingRole(true);
+    try {
+      const targetId = roleToDelete._id || roleToDelete.id;
+      const res = await deleteAdminRole(targetId);
+      if (!res?.success) {
+        setRoleToDelete(null);
+        setRoleAlert({
+          isOpen: true,
+          type: 'danger',
+          title: 'Cannot Delete Role',
+          message: res?.message || 'Unable to delete role.'
+        });
+        return;
+      }
+
+      const deletedName = roleToDelete.name;
+      setRolesList((prev) => prev.filter((r) => (r._id || r.id) !== targetId));
+      if (String(designation || '').toLowerCase() === String(deletedName || '').toLowerCase()) {
+        setDesignation('');
+        setApplyTo('');
+      }
+      setRoleToDelete(null);
+    } catch (err) {
+      const msg = err?.response?.data?.message || err.message || 'Failed to delete role.';
+      setRoleToDelete(null);
+      setRoleAlert({
+        isOpen: true,
+        type: 'danger',
+        title: 'Cannot Delete Role',
+        message: msg
+      });
+    } finally {
+      setIsDeletingRole(false);
+    }
+  };
+
+  const filteredRolesList = React.useMemo(() => {
+    const q = roleSearch.trim().toLowerCase();
+    return rolesList
+      .filter((r) => !isSuperAdminRole(r.name))
+      .filter((r) => {
+        if (!q) return true;
+        return (
+          String(r.name || '').toLowerCase().includes(q) ||
+          String(r.roleId || r.id || '').toLowerCase().includes(q)
+        );
+      });
+  }, [rolesList, roleSearch]);
+
+  const totalRolePages = Math.max(1, Math.ceil(filteredRolesList.length / ROLE_PAGE_SIZE));
+  const safeRolePage = Math.min(rolePage, totalRolePages);
+  const roleStartIndex = (safeRolePage - 1) * ROLE_PAGE_SIZE;
+  const paginatedRolesList = filteredRolesList.slice(roleStartIndex, roleStartIndex + ROLE_PAGE_SIZE);
+
+  useEffect(() => {
+    setRolePage(1);
+  }, [roleSearch]);
+
   // Permissions Card is editable only when both a designation and a target (person/group) are selected
   const isAdminSelected = isSuperAdminRole(designation);
   const isEditable = Boolean(designation && (isAdminSelected || applyTo));
@@ -381,85 +475,214 @@ export default function AdminRoleAccessPage() {
             Role Access
           </h1>
           <p className="text-[0.76vw] text-slate-600 font-normal mt-[0.1vw]">
-            Manage permissions, feature matrix, and designation-level access.
+            Manage roles, designations, and module-level access permissions.
           </p>
         </div>
 
         <AdminHeaderActions />
       </div>
 
-      {/* Action Bar Card (matching LeadFormAnalytics) */}
-      <div className="w-full bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] px-[1.1vw] py-[0.9vw] flex items-center justify-between">
-        {/* Left Filters */}
-        <div className="flex items-center gap-[1.5vw]">
-          {/* Select Designation(s) */}
+      {/* TOP HALF: Main Roles List (Template Management Table Style + Pagination) */}
+      <div className="w-full bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden">
+        {/* Card Header */}
+        <div className="px-[1.25vw] py-[0.9vw] border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-[0.65vw]">
-            <span className="text-[0.78vw] font-medium text-slate-700">
-              Select Designation(s):
+            <span className="w-[0.3vw] h-[1.2vw] bg-[#F05338] rounded-full inline-block" />
+            <h2 className="text-[1vw] font-bold text-[#1e293b]">
+              Roles &amp; Designations
+            </h2>
+            <span className="bg-slate-100 text-slate-600 text-[0.72vw] font-semibold px-[0.6vw] py-[0.15vw] rounded-full border border-slate-200/80">
+              {filteredRolesList.length}
             </span>
-            <AdminDropdown
-              options={designationsList.map((d) => ({ label: d, value: d }))}
-              value={designation}
-              placeholder={designationsList.length === 0 ? 'No Designations (Add Role first)' : 'Select Designation'}
-              onChange={(val) => {
-                setDesignation(val);
-                if (isSuperAdminRole(val)) {
-                  setApplyTo('super_admin');
-                  return;
-                }
-                const assigned = getAssignedUsersForDesignation(val, usersList, rolesList);
-                if (assigned.length >= 2) {
-                  setApplyTo(`All ${val}`);
-                } else if (assigned.length === 1) {
-                  setApplyTo(assigned[0].userId);
-                } else {
-                  setApplyTo('');
-                }
-              }}
-              width="13vw"
-            />
           </div>
 
-          {/* Apply To */}
-          <div className="flex items-center gap-[0.7vw]">
-            <span className="text-[0.85vw] font-bold text-[#1e293b]">
-              Apply To:
-            </span>
-            {isAdminSelected ? (
-              <div className="flex items-center px-[0.9vw] py-[0.55vw] bg-[#f8fafc] border border-gray-200 rounded-[0.55vw] text-[0.85vw] font-medium text-gray-700 min-w-[12vw] select-none shadow-2xs">
-                <span>Fist-O</span>
-              </div>
-            ) : (
-              <AdminDropdown
-                options={applyToOptions}
-                value={applyTo}
-                placeholder="Select Target"
-                onChange={(val) => setApplyTo(val)}
-                width="14vw"
+          <div className="flex items-center gap-[0.8vw]">
+            <div className="relative">
+              <Search className="w-[0.85vw] h-[0.85vw] text-slate-400 absolute left-[0.75vw] top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={roleSearch}
+                onChange={(e) => setRoleSearch(e.target.value)}
+                placeholder="Search roles..."
+                className="pl-[2.1vw] pr-[0.9vw] py-[0.45vw] bg-[#f8fafc] border border-slate-200 rounded-[0.45vw] text-[0.76vw] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#F05338] w-[15vw]"
               />
-            )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditingRole(null);
+                setNewRoleName('');
+                setShowAddRoleModal(true);
+              }}
+              className="flex items-center gap-[0.45vw] px-[1.1vw] py-[0.48vw] bg-[#F05338] hover:bg-[#d94229] text-white text-[0.78vw] font-semibold rounded-[0.45vw] shadow-xs transition duration-150 cursor-pointer"
+            >
+              <Plus className="w-[0.9vw] h-[0.9vw]" />
+              <span>Add Roles</span>
+            </button>
           </div>
         </div>
 
-        {/* Right Add Roles Button */}
-        <div>
-          <button
-            type="button"
-            onClick={() => setShowAddRoleModal(true)}
-            className="flex items-center gap-[0.45vw] px-[1.2vw] py-[0.55vw] bg-[#0f172a] hover:bg-slate-800 text-white text-[0.82vw] font-semibold rounded-[0.55vw] shadow-xs hover:shadow transition duration-150 cursor-pointer"
-          >
-            <Plus className="w-[0.95vw] h-[0.95vw]" />
-            <span>Add Roles</span>
-          </button>
+        {/* Table */}
+        <div className="w-full overflow-x-auto">
+          <table className="w-full table-fixed text-left border-collapse text-[0.76vw]">
+            <colgroup>
+              <col className="w-[7%]" />
+              <col className="w-[16%]" />
+              <col className="w-[33%]" />
+              <col className="w-[16%]" />
+              <col className="w-[16%]" />
+              <col className="w-[12%]" />
+            </colgroup>
+            <thead className="bg-[#f8fafc] border-b border-slate-200/80 text-[0.7vw] font-semibold text-slate-500 uppercase tracking-wider">
+              <tr>
+                <th className="py-[0.7vw] px-[1.2vw]">S.No</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Role ID</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Role / Designation Name</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Assigned Users</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Created Date</th>
+                <th className="py-[0.7vw] px-[1vw] text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
+              {isLoadingRoles ? (
+                <tr>
+                  <td colSpan={6} className="py-[2.5vw] text-center text-slate-500">
+                    <div className="inline-flex items-center gap-[0.5vw]">
+                      <Loader2 className="w-[1.1vw] h-[1.1vw] animate-spin text-[#F05338]" />
+                      <span>Loading roles...</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : paginatedRolesList.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-[2.2vw] text-center text-slate-500">
+                    No roles found. Click &ldquo;+ Add Roles&rdquo; to create one.
+                  </td>
+                </tr>
+              ) : (
+                paginatedRolesList.map((r, idx) => {
+                  const assignedUsers = getAssignedUsersForDesignation(r.name, usersList, rolesList);
+                  const formattedDate = r.createdDate
+                    ? new Date(r.createdDate).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric'
+                      })
+                    : '—';
+
+                  return (
+                    <tr
+                      key={r._id || r.id || idx}
+                      className="hover:bg-[#fafafa] transition-colors duration-150"
+                    >
+                      <td className="py-[0.8vw] px-[1.2vw] text-slate-500 font-medium">
+                        {roleStartIndex + idx + 1}
+                      </td>
+                      <td className="py-[0.8vw] px-[1.2vw] font-mono text-[0.74vw] text-slate-600">
+                        {r.roleId || r.id || '—'}
+                      </td>
+                      <td className="py-[0.8vw] px-[1.2vw] font-medium text-[#111827]">
+                        <span>{r.name}</span>
+                      </td>
+                      <td className="py-[0.8vw] px-[1.2vw] text-slate-600">
+                        {assignedUsers.length} {assignedUsers.length === 1 ? 'user' : 'users'}
+                      </td>
+                      <td className="py-[0.8vw] px-[1.2vw] text-slate-500">{formattedDate}</td>
+                      <td
+                        className="py-[0.8vw] px-[1vw] text-center"
+                      >
+                        <div className="flex items-center justify-center gap-[0.65vw]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingRole(r);
+                              setNewRoleName(r.name || '');
+                              setShowAddRoleModal(true);
+                            }}
+                            className="p-[0.25vw] rounded hover:bg-blue-50 text-blue-500 hover:text-blue-700 transition cursor-pointer"
+                            title="Edit Role"
+                          >
+                            <Edit2 className="w-[0.85vw] h-[0.85vw]" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRoleToDelete(r)}
+                            className="p-[0.25vw] rounded hover:bg-red-50 text-red-400 hover:text-red-600 transition cursor-pointer"
+                            title="Delete Role"
+                          >
+                            <Trash2 className="w-[0.85vw] h-[0.85vw]" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination Controls (matching Template Management) */}
+        <div className="flex items-center justify-between text-[0.74vw] text-slate-600 px-[1.2vw] py-[0.7vw] border-t border-slate-100">
+          <span>
+            Showing {filteredRolesList.length > 0 ? roleStartIndex + 1 : 0}–
+            {Math.min(roleStartIndex + ROLE_PAGE_SIZE, filteredRolesList.length)} of {filteredRolesList.length} Roles
+          </span>
+
+          <div className="flex items-center gap-[0.3vw]">
+            <button
+              type="button"
+              disabled={safeRolePage <= 1}
+              onClick={() => setRolePage((p) => Math.max(1, p - 1))}
+              className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
+                safeRolePage <= 1
+                  ? 'text-slate-300 cursor-not-allowed bg-slate-50'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+              }`}
+              aria-label="Previous page"
+            >
+              <ChevronLeft className="w-[0.9vw] h-[0.9vw]" />
+            </button>
+
+            {Array.from({ length: totalRolePages }, (_, i) => i + 1).map((page) => (
+              <button
+                key={page}
+                type="button"
+                onClick={() => setRolePage(page)}
+                className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.76vw] font-medium transition-colors ${
+                  safeRolePage === page
+                    ? 'bg-[#F05338] text-white shadow-xs cursor-pointer'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+                }`}
+              >
+                {page}
+              </button>
+            ))}
+
+            <button
+              type="button"
+              disabled={safeRolePage >= totalRolePages}
+              onClick={() => setRolePage((p) => Math.min(totalRolePages, p + 1))}
+              className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
+                safeRolePage >= totalRolePages
+                  ? 'text-slate-300 cursor-not-allowed bg-slate-50'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+              }`}
+              aria-label="Next page"
+            >
+              <ChevronRight className="w-[0.9vw] h-[0.9vw]" />
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Permissions Card */}
-      <div className={`w-full bg-white rounded-[0.8vw] border border-gray-100 shadow-xs p-[1.6vw] space-y-[1.4vw] transition-opacity duration-200 ${!isEditable ? 'opacity-60' : 'opacity-100'
+      {/* BOTTOM HALF: Modules & Access Card */}
+      <div className={`w-full bg-white rounded-[0.8vw] border border-gray-100 shadow-xs p-[1.5vw] space-y-[1.3vw] transition-opacity duration-200 ${!isEditable ? 'opacity-65' : 'opacity-100'
         }`}>
         {/* Section Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-[0.8vw]">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-[0.8vw]">
             {/* Blue pill accent */}
             <span className="w-[0.32vw] h-[1.3vw] bg-[#2563eb] rounded-full inline-block"></span>
             <h2 className="text-[1.05vw] font-bold text-[#1e293b]">
@@ -470,17 +693,40 @@ export default function AdminRoleAccessPage() {
             </span>
             {!designation ? (
               <span className="text-[0.72vw] text-amber-600 bg-amber-50 border border-amber-200 px-[0.6vw] py-[0.15vw] rounded-full font-medium">
-                Please select a Designation above to configure access
+                Please select a Role to configure access
               </span>
             ) : (!isAdminSelected && !applyTo) ? (
               <span className="text-[0.72vw] text-blue-600 bg-blue-50 border border-blue-200 px-[0.6vw] py-[0.15vw] rounded-full font-medium">
-                Please select an Apply To target/person to configure permissions
+                Please select an Apply To target/person
               </span>
             ) : null}
           </div>
 
-          {/* Quick action buttons */}
-          <div className="flex items-center gap-[0.6vw]">
+          {/* Role Dropdown + Apply To Dropdown + Quick action buttons */}
+          <div className="flex flex-wrap items-center gap-[0.75vw]">
+            <div className="flex items-center gap-[0.45vw]">
+              <span className="text-[0.76vw] font-semibold text-[#1e293b]">Role:</span>
+              <AdminDropdown
+                options={designationsList.map((d) => ({ label: d, value: d }))}
+                value={designation}
+                placeholder={designationsList.length === 0 ? 'No Roles' : 'Select Role'}
+                onChange={(val) => handleSelectRole(val)}
+                width="11.5vw"
+              />
+            </div>
+
+            {!isAdminSelected && (
+              <div className="flex items-center gap-[0.45vw]">
+                <span className="text-[0.76vw] font-semibold text-[#1e293b]">Apply To:</span>
+                <AdminDropdown
+                  options={applyToOptions}
+                  value={applyTo}
+                  placeholder="Select User"
+                  onChange={(val) => setApplyTo(val)}
+                  width="11.5vw"
+                />
+              </div>
+            )}
             <button
               type="button"
               disabled={!isEditable}
@@ -561,7 +807,7 @@ export default function AdminRoleAccessPage() {
         </div>
       </div>
 
-      {/* Add Role Modal */}
+      {/* Add / Edit Role Modal */}
       {showAddRoleModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
           <div className="bg-white rounded-[1vw] border border-gray-100 shadow-xl w-full max-w-[28vw] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
@@ -573,16 +819,22 @@ export default function AdminRoleAccessPage() {
                 </div>
                 <div>
                   <h3 className="text-[1vw] font-bold text-[#1e293b]">
-                    Add New Role
+                    {editingRole ? 'Edit Role' : 'Add New Role'}
                   </h3>
                   <p className="text-[0.72vw] text-gray-400">
-                    Create a new system role for access control
+                    {editingRole
+                      ? 'Update role / designation name'
+                      : 'Create a new system role for access control'}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setShowAddRoleModal(false)}
+                onClick={() => {
+                  setShowAddRoleModal(false);
+                  setEditingRole(null);
+                  setNewRoleName('');
+                }}
                 className="text-gray-400 hover:text-gray-600 p-[0.3vw] rounded-[0.4vw] hover:bg-gray-100 transition cursor-pointer"
               >
                 <X className="w-[1.1vw] h-[1.1vw]" />
@@ -603,7 +855,9 @@ export default function AdminRoleAccessPage() {
                   className="w-full bg-[#f8fafc] border border-gray-200 text-[#1e293b] text-[0.82vw] rounded-[0.55vw] px-[1vw] py-[0.55vw] focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
                 <p className="text-[0.7vw] text-gray-400">
-                  This role will automatically be added into the Designation list.
+                  {editingRole
+                    ? 'Renaming updates any staff users assigned to this designation.'
+                    : 'This role will automatically be added into the Designation list.'}
                 </p>
               </div>
             </div>
@@ -614,6 +868,7 @@ export default function AdminRoleAccessPage() {
                 type="button"
                 onClick={() => {
                   setShowAddRoleModal(false);
+                  setEditingRole(null);
                   setNewRoleName('');
                 }}
                 className="text-[0.8vw] font-semibold text-[#475569] hover:bg-gray-100 px-[1.1vw] py-[0.5vw] rounded-[0.5vw] transition cursor-pointer"
@@ -624,48 +879,124 @@ export default function AdminRoleAccessPage() {
                 type="button"
                 disabled={!newRoleName.trim()}
                 onClick={async () => {
-                  if (newRoleName.trim()) {
-                    const roleTitle = newRoleName.trim();
+                  const roleTitle = newRoleName.trim();
+                  if (!roleTitle) return;
 
-                    // 1. Save directly to MongoDB 'adminroles' collection
+                  if (editingRole) {
                     try {
-                      const res = await createAdminRole({
-                        roleId: nextRoleId,
-                        roleName: roleTitle,
+                      const targetId = editingRole._id || editingRole.id;
+                      const res = await updateAdminRole(targetId, {
                         Role: roleTitle,
-                        designation: roleTitle
+                        roleName: roleTitle
                       });
                       if (!res?.success) {
-                        alert(`Failed to create role: ${res?.message || 'Server error'}`);
+                        setRoleAlert({
+                          isOpen: true,
+                          type: 'danger',
+                          title: 'Update Failed',
+                          message: res?.message || 'Unable to update role.'
+                        });
                         return;
                       }
-                      const createdId = res?.role?.roleId || nextRoleId;
-                      const newRoleObj = {
-                        id: createdId,
-                        name: roleTitle
-                      };
-                      const updated = [...rolesList, newRoleObj];
-                      setRolesList(updated);
-                    } catch (e) {
-                      console.error('Backend role create failed:', e);
-                      const errorMsg = e.response?.data?.message || e.message || 'Server error';
-                      alert(`Error creating role in database: ${errorMsg}`);
-                    }
 
-                    setDesignation(roleTitle);
-                    setApplyTo('');
+                      const oldName = editingRole.name;
+                      setRolesList((prev) =>
+                        prev.map((r) => ((r._id || r.id) === targetId ? { ...r, name: roleTitle } : r))
+                      );
+                      setUsersList((prev) =>
+                        prev.map((u) =>
+                          String(u.designation || '').toLowerCase() === String(oldName || '').toLowerCase()
+                            ? { ...u, designation: roleTitle }
+                            : u
+                        )
+                      );
+                      if (String(designation || '').toLowerCase() === String(oldName || '').toLowerCase()) {
+                        setDesignation(roleTitle);
+                      }
+                      setShowAddRoleModal(false);
+                      setEditingRole(null);
+                      setNewRoleName('');
+                    } catch (e) {
+                      setRoleAlert({
+                        isOpen: true,
+                        type: 'danger',
+                        title: 'Update Failed',
+                        message: e?.response?.data?.message || e.message || 'Server error'
+                      });
+                    }
+                    return;
+                  }
+
+                  try {
+                    const res = await createAdminRole({
+                      roleId: nextRoleId,
+                      roleName: roleTitle,
+                      Role: roleTitle,
+                      designation: roleTitle
+                    });
+                    if (!res?.success) {
+                      setRoleAlert({
+                        isOpen: true,
+                        type: 'danger',
+                        title: 'Create Failed',
+                        message: res?.message || 'Server error'
+                      });
+                      return;
+                    }
+                    const createdId = res?.role?.roleId || nextRoleId;
+                    const newRoleObj = {
+                      _id: res?.role?._id,
+                      id: createdId,
+                      roleId: createdId,
+                      name: roleTitle,
+                      createdDate: res?.role?.createdDate || new Date().toISOString()
+                    };
+                    setRolesList((prev) => [...prev, newRoleObj]);
+                    handleSelectRole(roleTitle);
                     setShowAddRoleModal(false);
                     setNewRoleName('');
+                  } catch (e) {
+                    console.error('Backend role create failed:', e);
+                    setRoleAlert({
+                      isOpen: true,
+                      type: 'danger',
+                      title: 'Create Failed',
+                      message: e?.response?.data?.message || e.message || 'Server error'
+                    });
                   }
                 }}
                 className="bg-[#0f172a] hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[0.8vw] font-semibold px-[1.2vw] py-[0.5vw] rounded-[0.5vw] shadow-xs transition cursor-pointer"
               >
-                Create Role
+                {editingRole ? 'Save Role' : 'Create Role'}
               </button>
             </div>
           </div>
         </div>
       )}
+
+      {/* Delete Role Confirmation */}
+      <AlertModal
+        isOpen={Boolean(roleToDelete)}
+        onClose={() => setRoleToDelete(null)}
+        onConfirm={handleConfirmDeleteRole}
+        type="danger"
+        title="Delete Role"
+        message={`Are you sure you want to delete role "${roleToDelete?.name || ''}"? This action cannot be undone.`}
+        showCancel
+        confirmText="Delete"
+        cancelText="Cancel"
+        isLoading={isDeletingRole}
+      />
+
+      {/* General Role Alert */}
+      <AlertModal
+        isOpen={roleAlert.isOpen}
+        onClose={() => setRoleAlert((prev) => ({ ...prev, isOpen: false }))}
+        type={roleAlert.type}
+        title={roleAlert.title}
+        message={roleAlert.message}
+        confirmText="Okay"
+      />
     </div>
   );
 }

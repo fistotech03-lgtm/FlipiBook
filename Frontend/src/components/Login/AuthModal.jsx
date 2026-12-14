@@ -1,11 +1,10 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import AuthCard from './AuthCard';
 import OnboardModalContent from '../../pages/Onboarding/OnboardModalContent';
 
 export default function AuthModal() {
   const { isAuthModalOpen, closeAuthModal, authModalMode } = useAuth();
-  const videoRef = useRef(null);
 
   const isOnboardMode = authModalMode === 'onboard';
 
@@ -20,14 +19,6 @@ export default function AuthModal() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isAuthModalOpen, closeAuthModal]);
-
-  useEffect(() => {
-    if (isAuthModalOpen && videoRef.current && !isOnboardMode) {
-      videoRef.current.play().catch((err) => {
-        console.warn('Autoplay notice:', err);
-      });
-    }
-  }, [isAuthModalOpen, isOnboardMode]);
 
   if (!isAuthModalOpen) return null;
 
@@ -47,23 +38,19 @@ export default function AuthModal() {
           <OnboardModalContent onClose={closeAuthModal} />
         </div>
       ) : (
-        /* Standard 70vw x 80vh Modal Window with Video & Auth Card */
+        /* Standard 70vw x 80vh Modal Window with WebP Background & Auth Card */
         <div
-          className="relative w-[70vw] h-[80vh] rounded-[1.8vw] overflow-hidden shadow-[0_1.5vw_4vw_rgba(0,0,0,0.6)] flex items-center justify-end pr-[2.5vw] cursor-default select-text"
+          className="relative w-[70vw] h-[80vh] rounded-[1.8vw] overflow-hidden bg-[#f3f4f6] shadow-[0_1.5vw_4vw_rgba(0,0,0,0.6)] flex items-center justify-end pr-[2.5vw] cursor-default select-text"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Background Video with Laptop on the Left */}
-          <video
-            ref={videoRef}
-            autoPlay
-            loop
-            muted
-            playsInline
-            src="/Login/loginBG.webm"
+          {/* Background Image with Laptop on the Left */}
+          <img
+            src="/Login/loginBG.webp"
+            alt="FlipiBook Background"
+            loading="eager"
+            decoding="async"
             className="absolute inset-0 w-full h-full object-cover z-0 pointer-events-none"
-          >
-            <source src="/Login/loginBG.webm" type="video/webm" />
-          </video>
+          />
 
           {/* Top-Left Logo inside Modal */}
           <div className="absolute top-[1.8vw] left-[1.8vw] z-10 pointer-events-none">

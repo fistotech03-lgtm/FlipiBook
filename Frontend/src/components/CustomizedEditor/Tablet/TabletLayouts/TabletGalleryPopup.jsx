@@ -121,7 +121,7 @@ const TabletGalleryPopup = ({ onClose, settings = {}, popupSettings = {} }) => {
   if (!images || images.length === 0) {
     return (
       <div
-        className="absolute inset-0 z-[200] flex flex-col items-center justify-center p-[2cqw]"
+        className="absolute inset-0 z-[5000] flex flex-col items-center justify-center p-[2cqw]"
         style={{ backgroundColor: overlayBgColor, backdropFilter: 'blur(5px)' }}
         onClick={onClose}
       >
@@ -150,7 +150,7 @@ const TabletGalleryPopup = ({ onClose, settings = {}, popupSettings = {} }) => {
 
   return (
     <div
-      className="absolute inset-0 z-[200] flex flex-col items-center justify-center p-[2cqw]"
+      className="absolute inset-0 z-[5000] flex flex-col items-center justify-center p-[2cqw]"
       style={{ backgroundColor: overlayBgColor, backdropFilter: 'blur(5px)' }}
       onClick={onClose}
     >

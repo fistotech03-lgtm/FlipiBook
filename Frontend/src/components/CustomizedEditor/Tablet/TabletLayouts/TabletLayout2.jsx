@@ -589,14 +589,14 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
         )}
 
         {/* The Book */}
-        <div className="absolute inset-0 w-full h-full flex items-center justify-center z-0 overflow-hidden">
+        <div className="absolute inset-0 w-full h-full flex items-center justify-center z-20 pointer-events-none overflow-hidden">
            <div 
               style={{ 
                 translate: `${offset}px 0`, 
                 transition: 'translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.3s ease-out',
                 transformOrigin: 'center center'
               }} 
-              className={children ? "flex items-center justify-center shrink-0" : "flex items-center justify-center w-full h-full"}
+              className={children ? "flex items-center justify-center shrink-0 pointer-events-auto" : "flex items-center justify-center w-full h-full pointer-events-auto"}
            >
              {children ? (
                children

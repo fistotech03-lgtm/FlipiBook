@@ -33,7 +33,7 @@ const getLayoutColorRgba = (tokenId, defaultRgb, defaultOpacity) => {
     return `rgba(var(--${tokenId}-rgb, ${defaultRgb}), var(--${tokenId}-opacity, ${defaultOpacity}))`;
 };
 
-const ToolbarBtn = ({ id, icon, label, onClick, bg, color, addTextBelowIcons = false, textFont, textColor }) => (
+const ToolbarBtn = ({ id, icon, label, onClick, bg, color, addTextBelowIcons = false, textFont, textColor, hideTooltip = false }) => (
     <div className="relative group flex flex-col items-center justify-start">
         <button
             id={id}
@@ -41,7 +41,7 @@ const ToolbarBtn = ({ id, icon, label, onClick, bg, color, addTextBelowIcons = f
             className="flex items-center justify-center rounded-full transition-transform hover:scale-110 active:scale-95 shadow-sm"
             style={{ backgroundColor: bg || '#555555', color: color || getLayoutColor('toolbar-text-main', '#FFFFFF'), width: '3cqw', height: '3cqw' }}
         >
-            <Icon icon={icon} className="w-[1.6cqw] h-[1.6cqw]" />
+            <Icon icon={icon} className="w-[1.6cqw] h-[1.6cqw]" color={color || getLayoutColor('toolbar-text-main', '#FFFFFF')} />
         </button>
         {label && (
             <span
@@ -52,7 +52,7 @@ const ToolbarBtn = ({ id, icon, label, onClick, bg, color, addTextBelowIcons = f
                 {label}
             </span>
         )}
-        {!addTextBelowIcons && label && (
+        {!addTextBelowIcons && !hideTooltip && label && (
             <div
                 className="absolute top-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]"
                 style={{
@@ -223,6 +223,7 @@ const TabletLayout8 = ({
     const secondaryColor = getLayoutColor('toolbar-text-main', '#FFFFFF');
     const labelColor = isLightHex(toolbarBgHex) ? secondaryColor : primaryColor;
     const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
+    const isAnyPopupOpen = Boolean(showTOC || showThumbnailBar || showGalleryPopup || showProfilePopup || showSoundPopup || showExportPopup || isShareOpen);
     const textFont = settings?.navigation?.addTextToIconsSettings?.font || settings?.addTextToIconsSettings?.font || settings?.toolbar?.textProperties?.font || 'Arial';
 
     return (
@@ -359,6 +360,7 @@ const TabletLayout8 = ({
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
                                 textColor={labelColor}
+                                hideTooltip={isAnyPopupOpen}
                             />
                         )}
                         {(settings?.navigation?.pageThumbnails ?? true) && (
@@ -372,6 +374,7 @@ const TabletLayout8 = ({
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
                                 textColor={labelColor}
+                                hideTooltip={isAnyPopupOpen}
                             />
                         )}
                         {(settings?.media?.autoFlip ?? true) && (
@@ -383,6 +386,7 @@ const TabletLayout8 = ({
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
                                 textColor={labelColor}
+                                hideTooltip={isAnyPopupOpen}
                             />
                         )}
                         {(settings?.toolbar?.gallery ?? settings?.interaction?.gallery ?? true) && (
@@ -394,6 +398,7 @@ const TabletLayout8 = ({
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
                                 textColor={labelColor}
+                                hideTooltip={isAnyPopupOpen}
                             />
                         )}
                         <div className="relative" id="layout8-sound-icon-anchor">
@@ -408,6 +413,7 @@ const TabletLayout8 = ({
                                     addTextBelowIcons={addTextBelowIcons}
                                     textFont={textFont}
                                     textColor={labelColor}
+                                    hideTooltip={isAnyPopupOpen}
                                 />
                             )}
                         </div>
@@ -434,7 +440,7 @@ const TabletLayout8 = ({
                                     >
                                         <Icon icon="ph:magnifying-glass-minus-bold" className="w-[1.35cqw] h-[1.35cqw]" />
                                     </button>
-                                    {!addTextBelowIcons && (
+                                    {!addTextBelowIcons && !isAnyPopupOpen && (
                                         <div
                                             className="absolute top-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]"
                                             style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)', fontFamily: textFont }}
@@ -456,7 +462,7 @@ const TabletLayout8 = ({
                                     >
                                         <Icon icon="ph:magnifying-glass-plus-bold" className="w-[1.35cqw] h-[1.35cqw]" />
                                     </button>
-                                    {!addTextBelowIcons && (
+                                    {!addTextBelowIcons && !isAnyPopupOpen && (
                                         <div
                                             className="absolute top-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]"
                                             style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)', fontFamily: textFont }}
@@ -508,6 +514,7 @@ const TabletLayout8 = ({
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
                                 textColor={labelColor}
+                                hideTooltip={isAnyPopupOpen}
                             />
                         )}
                         {(settings?.interaction?.download ?? settings?.shareExport?.download ?? true) && (
@@ -519,6 +526,7 @@ const TabletLayout8 = ({
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
                                 textColor={labelColor}
+                                hideTooltip={isAnyPopupOpen}
                             />
                         )}
                         {(settings?.interaction?.fullScreen ?? settings?.viewing?.fullScreen ?? true) && (
@@ -530,6 +538,7 @@ const TabletLayout8 = ({
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
                                 textColor={labelColor}
+                                hideTooltip={isAnyPopupOpen}
                             />
                         )}
                     </div>
@@ -563,7 +572,7 @@ const TabletLayout8 = ({
 
                 {/* The Actual Book Content */}
                 <div
-                    className="flex items-center justify-center shrink-0 z-0 relative"
+                    className="flex items-center justify-center shrink-0 z-20 relative"
                     style={{ translate: `${offset}px 0`, transition: 'translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.5s ease-out', transformOrigin: 'center center' }}
                 >
                     {children}

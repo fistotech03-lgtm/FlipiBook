@@ -370,7 +370,7 @@ const SharedOverlays = ({
         const isBottomRightPageBoxLayout = (layoutNum === 2 || layoutNum === 6) && hasPageQuickAccess;
         const hasBrandingPlatformWm = Boolean(watermarkSettings?.platformWatermark?.src);
 
-        let bottomClass = isTablet ? 'bottom-[4.5vw]' : (isMobile ? (layoutNum === 6 ? 'bottom-24' : 'bottom-16') : 'bottom-[4.5vw]');
+        let bottomClass = isTablet ? 'bottom-[4.5vw]' : (isMobile ? (layoutNum === 7 ? 'bottom-36' : layoutNum === 5 ? 'bottom-28' : [1, 2, 3, 4, 6, 8].includes(layoutNum) ? 'bottom-24' : 'bottom-16') : 'bottom-[4.5vw]');
         let bottomStyle;
         if (isBottomRightPageBoxLayout) {
           if (isTablet) {
@@ -393,7 +393,7 @@ const SharedOverlays = ({
           }
         } else if (hasBrandingPlatformWm) {
           bottomClass = '';
-          bottomStyle = isTablet ? '9vw' : (isMobile ? (layoutNum === 6 ? '7.5rem' : '5.5rem') : '9vw');
+          bottomStyle = isTablet ? '9vw' : (isMobile ? (layoutNum === 7 ? '10.5rem' : layoutNum === 5 ? '8.5rem' : [1, 2, 3, 4, 6, 8].includes(layoutNum) ? '7.5rem' : '5.5rem') : '9vw');
         }
         const rightClass = isTablet ? 'right-[2vw]' : (isMobile ? 'right-4' : 'right-[2vw]');
 
@@ -453,7 +453,7 @@ const SharedOverlays = ({
         const isBottomRightPageBoxLayout = (layoutNum === 2 || layoutNum === 6) && hasPageQuickAccess;
 
         // In layouts with bottom bars or bottom-right page quick access, position safely above them
-        let bottomClass = isTablet ? 'bottom-[4.5vw]' : (isMobile ? (layoutNum === 6 ? 'bottom-24' : 'bottom-16') : 'bottom-[4.5vw]');
+        let bottomClass = isTablet ? 'bottom-[4.5vw]' : (isMobile ? (layoutNum === 7 ? 'bottom-36' : layoutNum === 5 ? 'bottom-28' : [1, 2, 3, 4, 6, 8].includes(layoutNum) ? 'bottom-24' : 'bottom-16') : 'bottom-[4.5vw]');
         let bottomStyle;
         if (isBottomRightPageBoxLayout) {
           if (isTablet) {

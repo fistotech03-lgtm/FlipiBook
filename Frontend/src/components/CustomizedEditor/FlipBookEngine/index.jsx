@@ -21,11 +21,7 @@ import React, {
   useMemo,
 } from "react";
 import HTMLFlipBook from "react-pageflip";
-import {
-  PageWindowManager,
-  saveAllPagesToIDB,
-  getPageFromIDB,
-} from "../../../utils/customizedEditor/pageWindowStore";
+import { getPageFromIDB } from "../../../utils/customizedEditor/pageWindowStore";
 import { usePageBuilderWorker } from "../../../hooks/usePageBuilderWorker";
 import {
   getCachedRaster,
@@ -174,7 +170,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
   // Global Google Fonts Preloader: Preloads all fonts used across pages into document head
   // so pages during peel/flip render with the exact font immediately without fallback flicker
   useEffect(() => {
-    if (!pages || pages.length === 0) return;
+    if (showingTurnJs || !pages || pages.length === 0) return;
     const fontsToLoad = new Set();
     pages.forEach((p) => {
       const html = p.html || p.content || "";
@@ -235,42 +231,8 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
     }
   }, [pages]);
 
-  /* ── Virtual Sliding Window (Strategy 1) ──────────────────────────────
-   * PageWindowManager keeps only WINDOW_SIZE pages in RAM.
-   * When v_id is available, all pages are saved to IDB individually and
-   * loaded on demand as the user flips or jumps.
-   * When v_id is null (preview mode), falls back to full pages in memory.
-   * ─────────────────────────────────────────────────────────────────────*/
-  const windowManagerRef = useRef(null);
-  const [isWindowLoading, setIsWindowLoading] = useState(false);
-
-  // Initialise / re-initialise the window manager when v_id or pages change
-  useEffect(() => {
-    if (!v_id || pages.length === 0) return;
-
-    const isNewBook =
-      !windowManagerRef.current || windowManagerRef.current.v_id !== v_id;
-    if (isNewBook) {
-      windowManagerRef.current?.dispose();
-      windowManagerRef.current = new PageWindowManager(
-        v_id,
-        pages.length,
-        pages,
-      );
-      // Persist all pages to IDB in background (batched, non-blocking)
-      saveAllPagesToIDB(v_id, pages);
-    } else {
-      // On page update (edit/auto-save): update window manager's in-memory copy
-      const mgr = windowManagerRef.current;
-      mgr.totalPages = pages.length;
-      pages.forEach((page, idx) => {
-        if (mgr.isInWindow(idx)) mgr.updatePage(idx, page);
-      });
-    }
-  }, [v_id, pages]);
-
-  // Cleanup on unmount
-  useEffect(() => () => windowManagerRef.current?.dispose(), []);
+  // FlipBookEngine renders from augmentedPages props (which include synthetic transparent sheets
+  // and padding); never overwrite the raw editor-page IDB store with augmentedPages indices.
 
   /* ── Web Worker for page-building (Strategy 2) ─────────────────────── */
   const { buildDoc: workerBuildDoc } = usePageBuilderWorker(
@@ -383,7 +345,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
   );
 
   useEffect(() => {
-    if (!pages || pages.length === 0) return;
+    if (showingTurnJs || !pages || pages.length === 0) return;
 
     const getNextSolidPage = (startIndex, direction) => {
       let idx = startIndex;
@@ -658,7 +620,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
   const prewarmedSetRef = useRef(new Set());
   // GPU Texture Pre-warmer: Pre-decodes upcoming/preceding 2 pages in background so turns are instant
   useEffect(() => {
-    if (!pages || pages.length === 0) return;
+    if (showingTurnJs || !pages || pages.length === 0) return;
     const radius = 4;
     const start = Math.max(0, currentPage - radius);
     const end = Math.min(pages.length - 1, currentPage + radius);
@@ -874,6 +836,14 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
 
       const memPage = augmentedPages[pageIdx];
       const memContent = memPage?.html || memPage?.content || "";
+      if (memPage?.isTransparentSheet || memPage?.isPad) {
+        applyPageVisual(staticBg, memContent, pageNum);
+        renderedContentMapRef.current.set(
+          pageNum,
+          `${pageNum}::${memContent.length}:${memPage?.sheetData ? JSON.stringify(memPage.sheetData) : ""}`,
+        );
+        return;
+      }
       const memIsPlaceholder =
         !memContent ||
         memPage?.isPlaceholder ||
@@ -906,9 +876,20 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
         return;
       }
 
-      getPageFromIDB(v_id, pageIdx)
+      const rawIdbIdx =
+        typeof memPage?.logicalPageIndex === "number"
+          ? memPage.logicalPageIndex
+          : pageIdx;
+      getPageFromIDB(v_id, rawIdbIdx)
         .then((pageData) => {
-          if (!pageData) return;
+          if (
+            !pageData ||
+            pageData.isTransparentSheet ||
+            pageData.isPad ||
+            pageData.sheetData ||
+            String(pageData.id || "").startsWith("ts-")
+          )
+            return;
           const content = pageData.html || pageData.content || "";
           const idbIsPlaceholder =
             !content ||
@@ -1455,6 +1436,68 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
     bookEl.current.appendChild(pageFragment);
 
     const totalPages = augmented.length;
+    const populateSingleBackside = (targetPageNum) => {
+      if (!singlePage) return;
+      try {
+        const turnData = $book.data();
+        const tempPage = turnData?.pageObjs?.[0];
+        if (!tempPage || !tempPage.length) return;
+        const pageItem = augmented[targetPageNum - 1];
+        tempPage.empty();
+
+        if (pageItem?.isTransparentSheet) {
+          tempPage[0].style.backgroundColor = 'transparent';
+          const fiber = document.createElement('div');
+          fiber.className = 'fbe-sheet-fiber';
+          applySheetStyle(fiber, pageItem.sheetData);
+          tempPage[0].appendChild(fiber);
+          if (pageItem.sheetData?.image) {
+            const sd = pageItem.sheetData;
+            const sImgScale = sd.scale !== undefined ? sd.scale / 100 : 1;
+            const sImgRotate = sd.rotate !== undefined ? sd.rotate : 0;
+            const sImgOpacity = sd.opacity !== undefined ? sd.opacity / 100 : 1;
+            const sOffsetX = sd.offsetX || 0;
+            const sOffsetY = sd.offsetY || 0;
+            const imgWrap = document.createElement('div');
+            imgWrap.style.cssText = `position:relative;z-index:1;width:100%;height:100%;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:${sImgOpacity};transform:translate(${-sOffsetX}%, ${sOffsetY}%) scale(${sImgScale}) rotate(${sImgRotate}deg) scaleX(-1);`;
+            imgWrap.innerHTML = `<div style="width:80%;height:80%;background-image:url('${sd.image}');background-size:contain;background-position:center;background-repeat:no-repeat;"></div>`;
+            tempPage[0].appendChild(imgWrap);
+          }
+          return;
+        }
+
+        tempPage[0].style.backgroundColor = '';
+        let backImgSrc = '';
+        const staticBg = staticBgElementsMapRef.current?.get(targetPageNum);
+        const domImg = staticBg?.querySelector ? staticBg.querySelector('img') : null;
+        if (domImg && domImg.src) {
+          backImgSrc = domImg.src;
+        }
+        if (!backImgSrc && v_id) {
+          backImgSrc = getCachedRaster(targetPageNum, v_id) || '';
+        }
+        if (!backImgSrc && pageItem) {
+          const raw = pageItem.html || pageItem.content || '';
+          backImgSrc = pageItem.imageUrl || extractPageTexture(raw, targetPageNum) || '';
+          if (!backImgSrc && typeof raw === 'string' && raw.includes('src=')) {
+            backImgSrc = raw.match(/src=["']([^"']+)["']/)?.[1] || '';
+          }
+        }
+        if (!backImgSrc) {
+          const fallbackEl = document.querySelector(`.fbe-page[data-page-index="${targetPageNum - 1}"] img`);
+          if (fallbackEl && fallbackEl.src) backImgSrc = fallbackEl.src;
+        }
+        if (backImgSrc) {
+          tempPage.html(
+            `<div style="position:relative;width:100%;height:100%;overflow:hidden;background:#ffffff;">` +
+              `<img src="${backImgSrc}" style="width:100%;height:100%;object-fit:cover;display:block;transform:scaleX(-1);opacity:0.25;filter:blur(0.5px);pointer-events:none;" alt="" />` +
+              `<div style="position:absolute;inset:0;background:linear-gradient(to right, rgba(255,255,255,0.7), rgba(255,255,255,0.45));pointer-events:none;"></div>` +
+            `</div>`
+          );
+        }
+      } catch (_) {}
+    };
+
     $book.turn({
       width: singlePage ? width : width * 2,
       height,
@@ -1489,48 +1532,9 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
             }
           }
           if (corner) lastPeelRef.current = pageObject || null;
-          const populateSingleBackside = (targetPageNum) => {
-            if (!singlePage) return;
-            try {
-              const turnData = $book.data();
-              const tempPage = turnData?.pageObjs?.[0];
-              if (tempPage && tempPage.length) {
-                const pageItem = augmented[targetPageNum - 1];
-                let backImgSrc = '';
-                const staticBg = staticBgElementsMapRef.current?.get(targetPageNum);
-                const domImg = staticBg?.querySelector ? staticBg.querySelector('img') : null;
-                if (domImg && domImg.src) {
-                  backImgSrc = domImg.src;
-                }
-                if (!backImgSrc && v_id) {
-                  backImgSrc = getCachedRaster(targetPageNum, v_id) || '';
-                }
-                if (!backImgSrc && pageItem) {
-                  const raw = pageItem.html || pageItem.content || '';
-                  backImgSrc = pageItem.imageUrl || extractPageTexture(raw, targetPageNum) || '';
-                  if (!backImgSrc && typeof raw === 'string' && raw.includes('src=')) {
-                    backImgSrc = raw.match(/src=["']([^"']+)["']/)?.[1] || '';
-                  }
-                }
-                if (!backImgSrc) {
-                  const fallbackEl = document.querySelector(`.fbe-page[data-page-index="${targetPageNum - 1}"] img`);
-                  if (fallbackEl && fallbackEl.src) backImgSrc = fallbackEl.src;
-                }
-                tempPage.empty();
-                if (backImgSrc) {
-                  tempPage.html(
-                    `<div style="position:relative;width:100%;height:100%;overflow:hidden;background:#ffffff;">` +
-                      `<img src="${backImgSrc}" style="width:100%;height:100%;object-fit:cover;display:block;transform:scaleX(-1);opacity:0.25;filter:blur(0.5px);pointer-events:none;" alt="" />` +
-                      `<div style="position:absolute;inset:0;background:linear-gradient(to right, rgba(255,255,255,0.7), rgba(255,255,255,0.45));pointer-events:none;"></div>` +
-                    `</div>`
-                  );
-                }
-              }
-            } catch (_) {}
-          };
 
           if (singlePage) {
-            const curP = pageObject?.page || currentPage + 1;
+            const curP = pageObject?.page || currentPageRef.current + 1;
             const isLeft = corner && (corner.charAt(1) === 'l' || corner === 'tl' || corner === 'bl');
             const targetPageNum = isLeft ? Math.max(1, curP - 1) : Math.min(augmented.length, curP);
             populateSingleBackside(targetPageNum);
@@ -1593,40 +1597,9 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
         },
         turning: (e, turnPage, view) => {
           if (singlePage) {
-            const curP = currentPage + 1;
+            const curP = currentPageRef.current + 1;
             const targetP = turnPage > curP ? curP : Math.max(1, turnPage);
-            try {
-              const turnData = $book.data();
-              const tempPage = turnData?.pageObjs?.[0];
-              if (tempPage && tempPage.length) {
-                const pageItem = augmented[targetP - 1];
-                let backImgSrc = '';
-                const staticBg = staticBgElementsMapRef.current?.get(targetP);
-                const domImg = staticBg?.querySelector ? staticBg.querySelector('img') : null;
-                if (domImg && domImg.src) backImgSrc = domImg.src;
-                if (!backImgSrc && v_id) backImgSrc = getCachedRaster(targetP, v_id) || '';
-                if (!backImgSrc && pageItem) {
-                  const raw = pageItem.html || pageItem.content || '';
-                  backImgSrc = pageItem.imageUrl || extractPageTexture(raw, targetP) || '';
-                  if (!backImgSrc && typeof raw === 'string' && raw.includes('src=')) {
-                    backImgSrc = raw.match(/src=["']([^"']+)["']/)?.[1] || '';
-                  }
-                }
-                if (!backImgSrc) {
-                  const fallbackEl = document.querySelector(`.fbe-page[data-page-index="${targetP - 1}"] img`);
-                  if (fallbackEl && fallbackEl.src) backImgSrc = fallbackEl.src;
-                }
-                tempPage.empty();
-                if (backImgSrc) {
-                  tempPage.html(
-                    `<div style="position:relative;width:100%;height:100%;overflow:hidden;background:#ffffff;">` +
-                      `<img src="${backImgSrc}" style="width:100%;height:100%;object-fit:cover;display:block;transform:scaleX(-1);opacity:0.25;filter:blur(0.5px);pointer-events:none;" alt="" />` +
-                      `<div style="position:absolute;inset:0;background:linear-gradient(to right, rgba(255,255,255,0.7), rgba(255,255,255,0.45));pointer-events:none;"></div>` +
-                    `</div>`
-                  );
-                }
-              }
-            } catch (_) {}
+            populateSingleBackside(targetP);
           }
           if (
             !singlePage &&
@@ -1758,6 +1731,15 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
     }
     [initPage, initPage + 1, initPage + 2].forEach((p) => preloadPageToDom(p));
     markUnderSheetRef.current();
+    try {
+      const initView = $book.turn("view") || [];
+      if (bookEl.current) {
+        bookEl.current.toggleAttribute(
+          "data-spread",
+          !singlePage && initView[0] > 0 && initView[1] > 0,
+        );
+      }
+    } catch (_) {}
 
     if (typeof onBookReady === "function") {
       requestAnimationFrame(() => {
@@ -1870,6 +1852,11 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
           $book.turn("display", wantedDisplay);
         }
         $book.turn("size", singlePage ? width : width * 2, height);
+        const view = $book.turn("view") || [];
+        bookEl.current.toggleAttribute(
+          "data-spread",
+          !singlePage && view[0] > 0 && view[1] > 0,
+        );
       } catch (e) {
         /* ignore */
       }
@@ -2289,18 +2276,20 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
         </div>
       )}
 
-      {/* ── CLONE UNDERLAY for Transparent Sheets ── */}
-      <CloneUnderlay
-        showingTurnJs={showingTurnJs}
-        showingReactFlip={showingReactFlip}
-        singlePage={singlePage}
-        width={width}
-        height={height}
-        hardCoverZoom={hardCoverZoom}
-        cloneUnderlay={cloneUnderlay}
-        buildPageDoc={buildPageDoc}
-        externalBuildPageDoc={externalBuildPageDoc}
-      />
+      {/* ── CLONE UNDERLAY for Transparent Sheets (React-PageFlip fallback only) ── */}
+      {showingReactFlip && (
+        <CloneUnderlay
+          showingTurnJs={showingTurnJs}
+          showingReactFlip={showingReactFlip}
+          singlePage={singlePage}
+          width={width}
+          height={height}
+          hardCoverZoom={hardCoverZoom}
+          cloneUnderlay={cloneUnderlay}
+          buildPageDoc={buildPageDoc}
+          externalBuildPageDoc={externalBuildPageDoc}
+        />
+      )}
       {/* ── TURN.JS ENGINE — centering wrapper ── */}
       {showingTurnJs && (
         <div

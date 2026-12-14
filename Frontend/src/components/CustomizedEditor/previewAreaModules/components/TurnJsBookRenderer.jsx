@@ -50,13 +50,15 @@ const TurnJsBookRenderer = React.memo(({
     isZoomEnabled = true,
     zoomPan = { x: 0, y: 0 },
     setZoomPan,
+    isTablet = false,
+    isMobile = false,
     offset = 0,
 }) => {
     const onLandedRef = useRef(() => {});
     const turnOnFlip = useCallback((evt) => {
         const logicalIndex = typeof evt === 'object' && evt !== null ? evt.data : evt;
         if (onFlip) onFlip({ data: logicalIndex });
-        onLandedRef.current(); // page has landed: bookmarks may fade back in
+        onLandedRef.current(logicalIndex); // page has landed: bookmarks may fade back in
     }, [onFlip]);
 
     // Direction of the turn in progress ('next' | 'prev'): from turn.js's target page, or from the
@@ -67,13 +69,17 @@ const TurnJsBookRenderer = React.memo(({
     const applyTurningLeafRef = useRef(() => {});
     const turningFiredRef = useRef(false); // a real turn (not just a peel) is under way
     const peelLeafRef = useRef(null); // exact leaf being peeled, from turn.js's own 'start' event
+    const pendingTargetRef = useRef(null);
+    const landedPageRef = useRef(null);
+    const hiddenLeavesRef = useRef(new Set());
 
     const turnOnTurning = useCallback((evt) => {
         const logicalIndex = typeof evt === 'object' && evt !== null ? evt.data : evt;
-        if (typeof logicalIndex === 'number' && typeof currentPageRef.current === 'number' && logicalIndex !== currentPageRef.current) {
-            turnDirRef.current = logicalIndex > currentPageRef.current ? 'next' : 'prev';
+        const effectiveFrom = pendingTargetRef.current !== null ? pendingTargetRef.current : currentPageRef.current;
+        if (typeof logicalIndex === 'number' && typeof effectiveFrom === 'number' && logicalIndex !== effectiveFrom) {
+            turnDirRef.current = logicalIndex > effectiveFrom ? 'next' : 'prev';
             turningFiredRef.current = true;
-            applyTurningLeafRef.current(true);
+            applyTurningLeafRef.current(true, effectiveFrom, logicalIndex);
         }
         if (onTurning) onTurning({ data: logicalIndex });
     }, [onTurning]);
@@ -106,34 +112,65 @@ const TurnJsBookRenderer = React.memo(({
     const turnStartPageRef = useRef(null);
     const revealTimerRef = useRef(null);
     const movingRef = useRef(false);
-    const [hiddenLeaf, setHiddenLeaf] = useState(null);
+    const [hiddenLeaves, setHiddenLeaves] = useState(() => new Set());
+    hiddenLeavesRef.current = hiddenLeaves;
 
-    const reveal = () => {
+    const reveal = useCallback(() => {
         clearTimeout(revealTimerRef.current);
         turnStartPageRef.current = null;
         turnDirRef.current = null;
         turningFiredRef.current = false;
         peelLeafRef.current = null;
-        setHiddenLeaf(null);
-    };
+        pendingTargetRef.current = null;
+        landedPageRef.current = null;
+        setHiddenLeaves((prev) => (prev.size === 0 ? prev : new Set()));
+    }, []);
 
-    // Reveal only once the engine reports the page has landed (its onFlip), never on the turning
-    // classes (the engine clears those mid-animation when the spread view updates).
-    onLandedRef.current = () => {
-        if (turnStartPageRef.current === null) return;
+    // Reveal only once the engine reports the page has landed AND React has committed the new
+    // currentPage so a tab never flashes on its old side.
+    onLandedRef.current = (landedLogical) => {
+        if (turnStartPageRef.current === null && hiddenLeavesRef.current.size === 0) return;
         clearTimeout(revealTimerRef.current);
-        revealTimerRef.current = setTimeout(reveal, 60);
+        if (typeof landedLogical === 'number' && landedLogical !== currentPageRef.current) {
+            landedPageRef.current = landedLogical;
+            revealTimerRef.current = setTimeout(reveal, 120);
+        } else {
+            reveal();
+        }
     };
 
-    applyTurningLeafRef.current = (fromTurning = false) => {
-        if (turnStartPageRef.current === null) {
+    applyTurningLeafRef.current = (fromTurning = false, fromOverride = null, toOverride = null) => {
+        if (fromTurning && typeof fromOverride === 'number' && typeof toOverride === 'number') {
+            // Exact jump/turn range: update start/target even if a previous turn hadn't finished revealing yet
+            turnStartPageRef.current = fromOverride;
+            pendingTargetRef.current = toOverride;
+            landedPageRef.current = null;
+        } else if (turnStartPageRef.current === null) {
             if (!fromTurning) return;
             turnStartPageRef.current = currentPageRef.current; // button/jump turn: starts here
+        } else if (!fromTurning && turningFiredRef.current) {
+            // turnOnTurning already set the exact turning leaves; don't let MutationObserver overwrite with a single-leaf guess
+            return;
         }
+
         clearTimeout(revealTimerRef.current);
         // Safety net: never leave a bookmark hidden if a landing event is missed
         revealTimerRef.current = setTimeout(reveal, 3000);
         const cp = Math.max(0, turnStartPageRef.current || 0);
+
+        if (!singlePage && fromTurning && typeof toOverride === 'number') {
+            const minLeaf = Math.floor(Math.min(cp, toOverride) / 2);
+            const maxLeaf = Math.floor(Math.max(cp, toOverride) / 2);
+            const nextHidden = new Set();
+            for (let leaf = minLeaf; leaf <= maxLeaf; leaf++) {
+                if ((cp >= 2 * leaf + 1) !== (toOverride >= 2 * leaf + 1)) {
+                    nextHidden.add(leaf);
+                }
+            }
+            setHiddenLeaves(nextHidden);
+            return;
+        }
+
         // A lone front cover can only turn forward and a lone back cover only backward (the book is
         // shifted to centre them, so the pointer side is not reliable there).
         const total = pagesCount || augmentedPages?.length || 0;
@@ -143,8 +180,10 @@ const TurnJsBookRenderer = React.memo(({
             || pointerDirRef.current;
         // The peeled leaf is exact when turn.js told us; otherwise a forward turn flips the leaf of the
         // right page and a backward turn un-flips the leaf of the left page.
-        if (peelLeafRef.current !== null) setHiddenLeaf(peelLeafRef.current);
-        else setHiddenLeaf(dir === 'prev' ? Math.floor((cp - 1) / 2) : Math.floor((cp + 1) / 2));
+        const leaf = peelLeafRef.current !== null
+            ? peelLeafRef.current
+            : (dir === 'prev' ? Math.floor((cp - 1) / 2) : Math.floor((cp + 1) / 2));
+        setHiddenLeaves(new Set([leaf]));
     };
 
     useEffect(() => {
@@ -213,7 +252,10 @@ const TurnJsBookRenderer = React.memo(({
     }, []);
     useEffect(() => {
         currentPageRef.current = currentPage;
-    }, [currentPage]);
+        if (landedPageRef.current !== null && landedPageRef.current === currentPage) {
+            reveal();
+        }
+    }, [currentPage, reveal]);
 
 
 
@@ -286,7 +328,7 @@ const TurnJsBookRenderer = React.memo(({
                     // Follow the engine's drag nudge so tabs stay glued to the page while it is pulled by hand
                     translate: 'var(--fbe-book-nudge, 0px) 0',
                     transition: 'translate var(--fbe-book-nudge-dur, 0s) cubic-bezier(0.45, 0, 0.2, 1)',
-                    width: '100%', height: '100%', left: '0%', zIndex: 200, perspective: '2000px' }}
+                    width: '100%', height: '100%', left: '0%', zIndex: 200 }}
             >
                 {(() => {
                     if (settings?.navigation?.bookmark === false) return null;
@@ -306,13 +348,16 @@ const TurnJsBookRenderer = React.memo(({
                                 color={color}
                                 pageIndex={pageIndex}
                                 currentPage={currentPage}
-                                hidden={hiddenLeaf !== null && Math.floor(pageIndex / 2) === hiddenLeaf}
+                                hidden={hiddenLeaves.has(Math.floor(pageIndex / 2))}
                                 index={idx}
                                 spacing={bookmarkSpacing}
                                 styleIdx={settings?.navigation?.bookmarkSettings?.style || 1}
                                 font={settings?.navigation?.bookmarkSettings?.font || 'Poppins'}
                                 flipTime={flipTime}
                                 singlePage={singlePage}
+                                isTablet={isTablet}
+                                isMobile={isMobile}
+                                bookHeight={HEIGHT}
                                 onClick={() => {
                                     onPageClick && onPageClick(pageIndex);
                                 }}

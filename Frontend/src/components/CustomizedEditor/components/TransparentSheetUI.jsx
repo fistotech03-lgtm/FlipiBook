@@ -240,7 +240,7 @@ const SheetCard = ({ sheet, onUpdate, onDelete, pages = [], folder, flipbookName
              {sheet.image ? (
                <div className="flex items-center gap-[1vw] mt-[0.5vw]">
                   <div className="w-[7.5vw] h-[4vw] rounded-[0.2vw] overflow-hidden bg-gray-100 border border-gray-200 flex-shrink-0 flex items-center justify-center">
-                       <img src={sheet.image} className="w-full h-full object-cover" alt="Sheet" />
+                       <img src={sheet.image} className="w-full h-full object-contain" alt="Sheet" />
                   </div>
                   <div className="flex flex-col">
                      <span className="text-[0.7vw] text-gray-700 mb-[0.1vw] truncate w-[9vw]">{sheet.imageName || 'Image Name .jpg'}</span>

@@ -6,10 +6,6 @@ export const ElementsIcon = ({ className = "w-[1.1vw] h-[1.1vw]" }) => (
   <Icon icon="ph:diamonds-four" className={className} />
 );
 
-export const TempletsIcon = ({ className = "w-[1.1vw] h-[1.1vw]" }) => (
-  <Icon icon="lucide:layout-template" className={className} />
-);
-
 export const ImagesMenuIcon = ({ className = "w-[1.1vw] h-[1.1vw]" }) => (
   <Icon icon="lucide:image" className={className} />
 );
@@ -23,8 +19,6 @@ export const LeftActionMenu = ({
   isPdfProject = false,
   isPdfMode = false,
   isRulerEnabled = true,
-  activePageIndex = 0,
-  onOpenTemplateModal,
   isImagesModalOpen = false,
   onToggleImagesModal,
   onCloseImagesModal,
@@ -63,13 +57,6 @@ export const LeftActionMenu = ({
 
   // Handle menu item click
   const handleItemClick = (menuKey) => {
-    if (menuKey === 'templets') {
-      if (onCloseImagesModal) onCloseImagesModal();
-      if (onCloseElementsModal) onCloseElementsModal();
-      if (onCloseIconsModal) onCloseIconsModal();
-      if (onOpenTemplateModal) onOpenTemplateModal(activePageIndex);
-      return;
-    }
     if (menuKey === 'images') {
       if (onCloseElementsModal) onCloseElementsModal();
       if (onCloseIconsModal) onCloseIconsModal();
@@ -100,19 +87,9 @@ export const LeftActionMenu = ({
         top: rulerActive ? '2.2vw' : '1vw',
       }}
     >
-      {/* ── Main Vertical Menu (Template, Images, Elements, Icons) ── */}
+      {/* ── Main Vertical Menu (Images, Elements, Icons) ── */}
       <div className="bg-white rounded-[0.7vw] border border-gray-300 shadow-sm p-[0.28vw] flex flex-col items-center gap-[0.45vw] w-[3.4vw]">
-        {/* 1. Templets */}
-        <button
-          onClick={() => handleItemClick('templets')}
-          title="Templates"
-          className="flex flex-col items-center justify-center w-full aspect-square p-[0.2vw] rounded-[0.42vw] transition-all cursor-pointer group text-[#9EA1A7] hover:bg-black hover:text-white"
-        >
-          <TempletsIcon className="w-[1.05vw] h-[1.05vw] transition-colors text-[#9EA1A7] group-hover:text-white" />
-          <span className="text-[0.54vw] leading-none mt-[0.25vw] font-medium tracking-tight transition-colors text-gray-600 group-hover:text-white">Templates</span>
-        </button>
-
-        {/* 2. Images */}
+        {/* 1. Images */}
         <button
           onClick={() => handleItemClick('images')}
           title="Images"

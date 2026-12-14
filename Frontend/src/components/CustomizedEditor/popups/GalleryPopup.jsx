@@ -124,12 +124,12 @@ const GalleryPopup = ({ onClose, settings = {}, popupSettings = {}, isTablet, is
   if (!images || images.length === 0) {
     return (
       <div
-        className={`absolute inset-0 z-[200] flex flex-col items-center justify-center ${isMobile ? 'p-[15px]' : isTablet ? 'p-[1vw]' : 'p-[2vw]'}`}
+        className={`absolute inset-0 z-[5000] flex flex-col items-center justify-center ${isMobile ? 'p-[15px]' : isTablet ? 'p-[1vw]' : 'p-[2vw]'}`}
         style={{ backgroundColor: overlayBgColor, backdropFilter: 'blur(5px)' }}
         onClick={onClose}
       >
         <div
-          className={`relative w-full shadow-2xl flex flex-col items-center justify-center ${isMobile ? 'w-[95%] h-[55%] rounded-[16px]' : isTablet ? 'w-[90%] max-w-[680px] h-[55vh] min-h-[340px] rounded-[12px]' : 'max-w-[85vw] h-[75vh] rounded-[0.5vw]'}`}
+          className={`relative w-full max-h-full shadow-2xl flex flex-col items-center justify-center ${isMobile ? 'w-[95%] h-[55%] rounded-[16px]' : isTablet ? 'w-[90%] max-w-[680px] h-[55vh] min-h-[340px] rounded-[12px]' : 'max-w-[85vw] h-[75vh] rounded-[0.5vw]'}`}
           style={{
             backgroundColor: popupBgColor,
             backdropFilter: 'blur(12px)',
@@ -157,13 +157,13 @@ const GalleryPopup = ({ onClose, settings = {}, popupSettings = {}, isTablet, is
 
   return (
     <div
-      className={`absolute inset-0 z-[200] flex flex-col items-center justify-center ${isMobile ? 'p-[15px]' : isTablet ? 'p-[1vw]' : 'p-[2vw]'}`}
+      className={`absolute inset-0 z-[5000] flex flex-col items-center justify-center ${isMobile ? 'p-[15px]' : isTablet ? 'p-[1vw]' : 'p-[2vw]'}`}
       style={{ backgroundColor: overlayBgColor, backdropFilter: 'blur(5px)' }}
       onClick={onClose}
     >
       {/* The White Box */}
       <div
-        className={`relative w-full shadow-2xl flex flex-col overflow-hidden ${isMobile ? 'w-[95%] h-[55%] rounded-[16px]' : isTablet ? 'w-[90%] max-w-[680px] h-[55vh] min-h-[340px] rounded-[12px]' : 'max-w-[85vw] h-[75vh] rounded-[0.5vw]'}`}
+        className={`relative w-full max-h-full shadow-2xl flex flex-col overflow-hidden ${isMobile ? 'w-[95%] h-[55%] rounded-[16px]' : isTablet ? 'w-[90%] max-w-[680px] h-[55vh] min-h-[340px] rounded-[12px]' : 'max-w-[85vw] h-[75vh] rounded-[0.5vw]'}`}
         style={{
           backgroundColor: popupBgColor,
           backdropFilter: 'blur(12px)',

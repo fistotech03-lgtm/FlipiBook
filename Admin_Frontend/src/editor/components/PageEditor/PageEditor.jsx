@@ -19,7 +19,6 @@ import Layer from "./panels/Layer";
 import MainEditor from "./MainEditor.jsx";
 import RightSidebar from "./panels/RightSidebar";
 import TooltipCustomization from "./Interaction/TooltipCustomization";
-import TemplateModal from "./modals/TemplateModal";
 const FlipbookPreview = React.lazy(() => import("./modals/FlipbookPreview"));
 import AlertModal from "../AlertModal";
 import PopupTemplateSelection from "./Interaction/PopupTemplateSelection";
@@ -1222,7 +1221,8 @@ const PageEditor = () => {
             }
           : null;
 
-      if (newBookConfig?.isNewBook) {
+      const isDesignerEditorPath = location.pathname.startsWith("/designer/editor");
+      if (newBookConfig?.isNewBook && !isDesignerEditorPath) {
         console.log("[PageEditor] Instantly initializing new book:", activeVId);
         const count = newBookConfig.pageCount || 12;
         const newBookPages = Array.from({ length: count }, (_, i) => {
@@ -1292,7 +1292,15 @@ const PageEditor = () => {
 
         if (isQueryNewBook && typeof window !== "undefined") {
           const cleanPath = `/designer/editor/${encodeURIComponent(newBookConfig.folder_v_id || folder || "default")}/${activeVId}`;
-          window.history.replaceState(window.history.state, "", cleanPath);
+          const cleanedHistoryState = window.history.state
+            ? {
+                ...window.history.state,
+                usr: window.history.state.usr
+                  ? { ...window.history.state.usr, isNewBook: false }
+                  : undefined,
+              }
+            : null;
+          window.history.replaceState(cleanedHistoryState, "", cleanPath);
         }
 
         // If auto-save is enabled, ask permission before auto-saving a newly opened template
@@ -1387,12 +1395,25 @@ const PageEditor = () => {
 
             if (backendTemplate && Array.isArray(backendTemplate.pagesData) && backendTemplate.pagesData.length > 0) {
               const parser = new DOMParser();
-              const hydratedPages = backendTemplate.pagesData.map((p, idx) => {
+              const storagePrefix = backendTemplate?.storagePath
+                ? `/storage/${String(backendTemplate.storagePath).replace(/^\/+|\/+$/g, "")}/assets/`
+                : "";
+              const sourceBackendPages =
+                backendTemplate?.templateType === 'popup' || designerMode?.templateType === 'popup'
+                  ? backendTemplate.pagesData.slice(0, 1)
+                  : backendTemplate.pagesData;
+              const hydratedPages = sourceBackendPages.map((p, idx) => {
                 const pageId = p.v_id || p.id || `page_${idx + 1}_${activeVId}`;
+                let pageHtml = p.html || "";
+                if (storagePrefix && pageHtml) {
+                  pageHtml = pageHtml
+                    .replace(/(src|href|xlink:href)=(['"])\.\.\/assets\/(Image|video|gif|audio|3D_Model|download)\//gi, `$1=$2${storagePrefix}$3/`)
+                    .replace(/(src|href|xlink:href)=(['"])\/?assets\/(Image|video|gif|audio|3D_Model|download)\//gi, `$1=$2${storagePrefix}$3/`);
+                }
                 let layers = Array.isArray(p.layers) ? p.layers : [];
-                if (layers.length === 0 && p.html) {
+                if (layers.length === 0 && pageHtml) {
                   try {
-                    const doc = parser.parseFromString(p.html, "text/html");
+                    const doc = parser.parseFromString(pageHtml, "text/html");
                     const svg = doc.querySelector("svg");
                     if (svg) layers = parseLayersFromSVG(svg);
                   } catch {
@@ -1403,7 +1424,7 @@ const PageEditor = () => {
                   id: pageId,
                   v_id: pageId,
                   name: p.name || `Page ${idx + 1}`,
-                  html: p.html || "",
+                  html: pageHtml,
                   layers,
                 };
               });
@@ -1434,6 +1455,7 @@ const PageEditor = () => {
                 height: resolvedHeight,
                 bookType: "template",
                 isTemplate: true,
+                templateType: backendTemplate?.templateType || designerMode?.templateType || "book",
               }));
               try {
                 await savePageEditorState({
@@ -1466,6 +1488,7 @@ const PageEditor = () => {
                 height: resolvedHeight || prev?.height || 297,
                 bookType: "template",
                 isTemplate: true,
+                templateType: backendTemplate?.templateType || designerMode?.templateType || "book",
               }));
               isFirstLoadRef.current = false;
               setHasUnsavedChanges(false);
@@ -1474,7 +1497,11 @@ const PageEditor = () => {
             }
 
             // No backend pages or local cache yet — initialize blank pages
-            const count = Math.max(1, Number(backendTemplate?.pages) || Number(location.state?.pageCount) || 20);
+            const isPopupTpl =
+              backendTemplate?.templateType === 'popup' || designerMode?.templateType === 'popup';
+            const count = isPopupTpl
+              ? 1
+              : Math.max(1, Number(backendTemplate?.pages) || Number(location.state?.pageCount) || 20);
             const localPages = Array.from({ length: count }, (_item, i) => {
               const name = `Page ${i + 1}`;
               const def = createDefaultPageDataRef.current(
@@ -1511,6 +1538,7 @@ const PageEditor = () => {
               height: resolvedHeight,
               bookType: "template",
               isTemplate: true,
+              templateType: backendTemplate?.templateType || designerMode?.templateType || "book",
             }));
             isFirstLoadRef.current = false;
             setHasUnsavedChanges(false);
@@ -2215,6 +2243,7 @@ const PageEditor = () => {
             setActivePageIndex={setActivePageIndex}
             activeTopTool={activeTopTool}
             isDoublePage={isDoublePage}
+            isSinglePageOnly={designerMode?.templateType === 'popup' || currentBook?.templateType === 'popup'}
             insertPageAfter={insertPageAfter}
             duplicatePage={duplicatePage}
             renamePage={renamePage}
@@ -2352,27 +2381,6 @@ const PageEditor = () => {
             "Untitled Flipbook"
           }
         />
-
-        {showTemplateModal && (
-          <TemplateModal
-            showTemplateModal={showTemplateModal}
-            setShowTemplateModal={setShowTemplateModal}
-            clearCanvas={() =>
-              clearPage(
-                templateTargetIndex !== null
-                  ? templateTargetIndex
-                  : activePageIndex,
-              )
-            }
-            loadTemplate={loadTemplate}
-            pages={pages}
-            activePageIndex={activePageIndex}
-            templateTargetIndex={templateTargetIndex}
-            currentBook={currentBook}
-            flipbookDimensions={getFlipbookDimensions()}
-            onAddTemplatePages={handleAddTemplatePages}
-          />
-        )}
 
         {showPreview && (
           <React.Suspense fallback={null}>

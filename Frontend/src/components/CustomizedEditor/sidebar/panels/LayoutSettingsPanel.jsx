@@ -328,7 +328,8 @@ const TocItem = ({ item, index, isEditing, onUpdate, onDelete, activeTOCItem, se
 };
 
 
-const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, bookAppearanceSettings, pages = [], folderName, bookName, onTocSettingsClick }) => {
+const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, bookAppearanceSettings, pages = [], folderName, bookName, activeLayout, onTocSettingsClick }) => {
+  const layoutKey = String(activeLayout ?? 1).replace(/\D/g, '') || '1';
   const entitlements = useEntitlements();
   const { canCustomizeEditorControls } = getFeaturePlanAccess(entitlements);
   const [expandedSection, setExpandedSection] = useState(null);
@@ -465,7 +466,7 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
         <div className="space-y-[0.325vw]">
           <MenuItem
             label="Show Icon Labels"
-            enabled={otherSettings?.toolbar?.addTextBelowIcons ?? false}
+            enabled={otherSettings?.toolbar?.addTextBelowIconsByLayout?.[layoutKey] ?? otherSettings?.toolbar?.addTextBelowIcons ?? false}
             hasSettings={true}
             isExpanded={expandedSection === 'addTextToIcons'}
             onToggleSettings={() => toggleSection('addTextToIcons')}
@@ -476,7 +477,10 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
                   ...prev,
                   toolbar: {
                     ...(prev?.toolbar || {}),
-                    addTextBelowIcons: val
+                    addTextBelowIconsByLayout: {
+                      ...(prev?.toolbar?.addTextBelowIconsByLayout || {}),
+                      [layoutKey]: val
+                    }
                   }
                 }));
               }

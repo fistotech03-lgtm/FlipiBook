@@ -6,7 +6,7 @@ import BrandLogo from '../common/BrandLogo';
 
 
 const ToolbarBtn = ({ icon, label, onClick, isActive, className = '', id, toolbarProps }) => {
-    const { primaryColor, getLayoutColor, isSidebarOpen, isTablet, addTextBelowIcons, textFont } = toolbarProps;
+    const { primaryColor, getLayoutColor, isSidebarOpen, isTablet, addTextBelowIcons, textFont, isAnyPopupOpen } = toolbarProps;
     const bgColor = isActive ? getLayoutColor('toolbar-text-main', '#FFFFFF') : getLayoutColor('toolbar-bg', primaryColor);
     const iconColor = isActive ? getLayoutColor('toolbar-bg', primaryColor) : getLayoutColor('toolbar-text-main', '#FFFFFF');
 
@@ -29,7 +29,7 @@ const ToolbarBtn = ({ icon, label, onClick, isActive, className = '', id, toolba
                     style={{ color: getLayoutColor('toolbar-bg', primaryColor), fontFamily: textFont }}
                 >{label}</span>
             )}
-            {!addTextBelowIcons && label && (
+            {!addTextBelowIcons && label && !isActive && !isAnyPopupOpen && (
                 <div className="absolute top-[calc(100%+0.5vw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]"
                     style={{
                         background: 'rgba(10, 10, 12, 0.55)',
@@ -489,7 +489,8 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
     const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
     const textFont = settings?.toolbar?.textProperties?.font || 'inherit';
 
-    const toolbarProps = { primaryColor, getLayoutColor, isSidebarOpen, isTablet, addTextBelowIcons, textFont };
+    const isAnyPopupOpen = Boolean(showTOC || showThumbnails || showGalleryPopup || showProfilePopup || showViewBookmarkPopup || showSoundPopup || showTopBookmarkOptions || showTopNotesOptions);
+    const toolbarProps = { primaryColor, getLayoutColor, isSidebarOpen, isTablet, addTextBelowIcons, textFont, isAnyPopupOpen };
 
     return (
         <div
@@ -701,6 +702,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                     >
                                         <Icon icon="lucide:zoom-out" style={{ width: isSidebarOpen ? '0.9vw' : '1.1vw', height: isSidebarOpen ? '0.9vw' : '1.1vw' }} color={getLayoutColor('toolbar-text-main', '#FFFFFF')} />
                                     </button>
+                                    {!isAnyPopupOpen && (
                                     <div className="absolute top-[calc(100%+0.5vw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]"
                                         style={{
                                             background: 'rgba(10, 10, 12, 0.55)',
@@ -718,6 +720,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                         Zoom Out
                                         <div className="absolute bottom-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-b-[0.35vw] border-l-[0.35vw] border-r-[0.35vw]" style={{ borderBottomColor: 'rgba(10, 10, 12, 0.55)' }}></div>
                                     </div>
+                                    )}
                                 </div>
                                 <span className={`${isSidebarOpen ? 'text-[0.65vw]' : 'text-[0.8vw]'} font-bold ${isSidebarOpen ? 'min-w-[2vw]' : 'min-w-[2.5vw]'} text-center`} style={{ color: getLayoutColor('toolbar-bg', primaryColor) }}>
                                     {Math.round((currentZoom || 1) * 100)}%
@@ -730,6 +733,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                     >
                                         <Icon icon="lucide:zoom-in" style={{ width: isSidebarOpen ? '0.9vw' : '1.1vw', height: isSidebarOpen ? '0.9vw' : '1.1vw' }} />
                                     </button>
+                                    {!isAnyPopupOpen && (
                                     <div className="absolute top-[calc(100%+0.5vw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]"
                                         style={{
                                             background: 'rgba(10, 10, 12, 0.55)',
@@ -747,6 +751,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                         Zoom In
                                         <div className="absolute bottom-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-b-[0.35vw] border-l-[0.35vw] border-r-[0.35vw]" style={{ borderBottomColor: 'rgba(10, 10, 12, 0.55)' }}></div>
                                     </div>
+                                    )}
                                 </div>
                                 <div className="group relative flex items-center justify-center h-full">
                                     <button
@@ -759,6 +764,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                     >
                                         Reset
                                     </button>
+                                    {!isAnyPopupOpen && (
                                     <div className="absolute top-[calc(100%+0.5vw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]"
                                         style={{
                                             background: 'rgba(10, 10, 12, 0.55)',
@@ -776,6 +782,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                         Reset Zoom
                                         <div className="absolute bottom-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-b-[0.35vw] border-l-[0.35vw] border-r-[0.35vw]" style={{ borderBottomColor: 'rgba(10, 10, 12, 0.55)' }}></div>
                                     </div>
+                                    )}
                                 </div>
                             </div>
                         )}
@@ -886,14 +893,14 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                             <path transform="scale(0.00128205, 0.005128205) translate(235.54, 67) scale(0.85, 0.9) translate(-361.9, -67)" d="M328.818 33.0909C328.818 14.8153 343.633 0 361.909 0C380.185 0 395 14.8153 395 33.0909V41.7377C395.011 60.2573 398.967 66.6391 417 67H304C322.752 67 328.818 52.7213 328.818 41.7377V33.0909Z" />
                                         </clipPath>
                                     </defs>
-                                    <path d="M0 87C0 75.9543 8.95431 67 20 67H760C771.046 67 780 75.9543 780 87V175C780 186.046 771.046 195 760 195H20C8.9543 195 0 186.046 0 175V87Z" fill={getLayoutColor('thumbnail-outer-v2', getLayoutColor('dropdown-bg', primaryColor))} fillOpacity={getLayoutOpacity('thumbnail-outer-v2', getLayoutOpacity('dropdown-bg', 0.8))}/>
-                                    <path transform="translate(235.54, 67) scale(0.85, 0.9) translate(-361.9, -67)" d="M328.818 33.0909C328.818 14.8153 343.633 0 361.909 0C380.185 0 395 14.8153 395 33.0909V41.7377C395.011 60.2573 398.967 66.6391 417 67H304C322.752 67 328.818 52.7213 328.818 41.7377V33.0909Z" fill={getLayoutColor('thumbnail-outer-v2', getLayoutColor('dropdown-bg', primaryColor))} fillOpacity={getLayoutOpacity('thumbnail-outer-v2', getLayoutOpacity('dropdown-bg', 0.8))}/>
+                                    <path d="M0 87C0 75.9543 8.95431 67 20 67H760C771.046 67 780 75.9543 780 87V175C780 186.046 771.046 195 760 195H20C8.9543 195 0 186.046 0 175V87Z" fill={getLayoutColor('toc-bg', getLayoutColor('dropdown-bg', primaryColor))} fillOpacity={getLayoutOpacity('toc-bg', getLayoutOpacity('dropdown-bg', 1))}/>
+                                    <path transform="translate(235.54, 67) scale(0.85, 0.9) translate(-361.9, -67)" d="M328.818 33.0909C328.818 14.8153 343.633 0 361.909 0C380.185 0 395 14.8153 395 33.0909V41.7377C395.011 60.2573 398.967 66.6391 417 67H304C322.752 67 328.818 52.7213 328.818 41.7377V33.0909Z" fill={getLayoutColor('toc-bg', getLayoutColor('dropdown-bg', primaryColor))} fillOpacity={getLayoutOpacity('toc-bg', getLayoutOpacity('dropdown-bg', 1))}/>
                                 </svg>
                             </div>
 
                             {/* Content Layer */}
                             <div
-                                className="relative z-10 w-full h-full flex items-center pt-[4.2vw] pb-[0vw] px-[1vw] backdrop-blur-md"
+                                className="relative z-10 w-full h-full flex items-center pt-[4.2vw] pb-[0vw] px-[1vw]"
                                 style={{ 
                                     clipPath: 'url(#thumb-shape-clip)', 
                                     WebkitClipPath: 'url(#thumb-shape-clip)' 

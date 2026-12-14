@@ -1264,7 +1264,7 @@ const Grid1Layout = React.memo((props) => {
                                             }
                                         },
                                         { color: getLayoutColor('toolbar-icon', '#FFFFFF'), opacity: 'var(--toolbar-icon-opacity, 1)' },
-                                        '',
+                                        'layout1-music-icon-anchor',
                                         showSoundPopup
                                     )}
                                 </div>

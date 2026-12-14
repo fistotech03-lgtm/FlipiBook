@@ -441,3 +441,35 @@ export const deleteBookEditorState = async (v_id) => {
     console.warn("[dbUtils] Delete Book Editor State Error:", err);
   }
 };
+
+const LAST_USED_FONT_KEY = 'last_used_font_family';
+let cachedLastUsedFontFamily = null;
+
+export const getLastUsedFontFamilySync = () => cachedLastUsedFontFamily || 'Outfit';
+
+export const hydrateLastUsedFontFamily = async () => {
+  try {
+    const saved = await getFromDB(LAST_USED_FONT_KEY);
+    if (typeof saved === 'string' && saved.trim()) {
+      cachedLastUsedFontFamily = saved.trim();
+    }
+  } catch (err) {
+    console.warn("[dbUtils] Load Last Used Font Error:", err);
+  }
+  return cachedLastUsedFontFamily || 'Outfit';
+};
+
+export const saveLastUsedFontFamily = async (fontFamily) => {
+  const clean = String(fontFamily || '').replace(/['"]/g, '').split(',')[0].trim();
+  if (!clean) return;
+  cachedLastUsedFontFamily = clean;
+  try {
+    await saveToDB(LAST_USED_FONT_KEY, clean);
+  } catch (err) {
+    console.warn("[dbUtils] Save Last Used Font Error:", err);
+  }
+};
+
+if (typeof window !== 'undefined') {
+  hydrateLastUsedFontFamily();
+}

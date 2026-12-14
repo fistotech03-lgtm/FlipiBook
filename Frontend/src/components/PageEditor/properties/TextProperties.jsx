@@ -14,6 +14,7 @@ import {
   ArrowLeftRight, ArrowUpDown, Maximize, Check, Search, X
 } from 'lucide-react';
 import { FONT_FAMILIES, loadGoogleFont, getFontWeights } from '../../../config/fonts';
+import { saveLastUsedFontFamily } from '../../../utils/storage/dbUtils';
 
 // Font loading + the font list live in the single registry: src/config/fonts.js
 export { loadGoogleFont };
@@ -2590,6 +2591,7 @@ const TextProperties = ({
       const cleanFf = value.replace(/['"]/g, '').split(',')[0].trim();
       setFontFamily(cleanFf);
       loadGoogleFont(cleanFf);
+      saveLastUsedFontFamily(cleanFf);
     }
     if (property === 'fontSize') setFontSize(parsePtValue(value));
     if (property === 'fontWeight') {

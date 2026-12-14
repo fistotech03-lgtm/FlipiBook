@@ -1139,10 +1139,12 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                     className={`absolute ${isMobile ? 'top-[155px] right-[15px]' : isTablet ? 'bottom-[60px] left-[15px]' : 'bottom-[8vh] left-[1vw]'} z-[1006] pointer-events-auto`}
                 >
                     <div
-                        className={`${isMobile ? 'rounded-2xl w-[235px]' : isTablet ? 'rounded-[8px] w-[170px]' : 'rounded-[0.7vw] w-[13vw]'} shadow-2xl overflow-hidden relative backdrop-blur-xl animate-in fade-in slide-in-from-top-4 duration-200`}
+                        className={`${isMobile ? 'rounded-2xl w-[235px]' : isTablet ? 'rounded-[8px] w-[170px]' : 'rounded-[0.7vw] w-[13vw]'} overflow-hidden relative animate-in fade-in slide-in-from-top-4 duration-200`}
                         style={{
-                            backgroundColor: `rgba(var(--toc-bg-rgb, 87, 92, 156), calc(var(--toc-bg-opacity, 1) * 0.8))`,
-                            border: '1px solid rgba(255, 255, 255, 0.2)'
+                            backgroundColor: `rgba(var(--dropdown-bg-rgb, 87, 92, 156), calc(var(--dropdown-bg-opacity, 1) * 0.8))`,
+                            boxShadow: '0 0.5vw 2vw rgba(0,0,0,0.15)',
+                            border: '1px solid rgba(255, 255, 255, 0.2)',
+                            backdropFilter: 'blur(12px)',
                         }}
                         onClick={(e) => e.stopPropagation()}
                     >
@@ -1274,15 +1276,17 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                         ${isLayout2 || (isMobile && isLandscape && !isLayout1)
                             ? 'backdrop-blur-xl border border-white/50 p-1 rounded-xl shadow-[0_8px_30px_rgba(0,0,0,0.25)]'
                             : isLayout1
-                                ? `${isMobile ? `rounded-2xl ${isLandscape ? 'w-[150px]' : 'w-[190px]'}` : 'rounded-[1.2vw] w-[13vw]'} shadow-2xl overflow-hidden relative backdrop-blur-xl`
+                                ? `${isMobile ? `rounded-2xl ${isLandscape ? 'w-[150px]' : 'w-[190px]'}` : 'rounded-[0.7vw] w-[13vw]'} overflow-hidden relative`
                                 : `rounded-[1vw] shadow-2xl ${isMobile ? 'p-3 w-[280px]' : 'p-[0.8vw] ' + (Number(activeLayout) === 6 ? 'w-[17.5vw]' : Number(activeLayout) === 4 ? 'w-[18vw]' : 'w-[13vw]')}`
                         } 
                         animate-in fade-in slide-in-from-top-4 duration-200
                         ${(isMobile && !isLandscape && Number(activeLayout) === 5) ? 'w-[280px]' : ''}
                     `}
                     style={{
-                        backgroundColor: (isLayout1) ? `rgba(var(--toc-bg-rgb, 87, 92, 156), calc(var(--toc-bg-opacity, 1) * 0.8))` : (isLayout2 || (isMobile && isLandscape) ? undefined : getLayoutColorRgba('toc-bg', '87, 92, 156', '0.8')),
-                        border: isLayout1 ? '1px solid rgba(255, 255, 255, 0.2)' : undefined
+                        backgroundColor: (isLayout1) ? `rgba(var(--dropdown-bg-rgb, 87, 92, 156), calc(var(--dropdown-bg-opacity, 1) * 0.8))` : (isLayout2 || (isMobile && isLandscape) ? undefined : getLayoutColorRgba('toc-bg', '87, 92, 156', '0.8')),
+                        boxShadow: isLayout1 ? '0 0.5vw 2vw rgba(0,0,0,0.15)' : undefined,
+                        border: isLayout1 ? '1px solid rgba(255, 255, 255, 0.2)' : undefined,
+                        backdropFilter: isLayout1 ? 'blur(12px)' : undefined,
                     }}
                     onClick={(e) => e.stopPropagation()}
                 >

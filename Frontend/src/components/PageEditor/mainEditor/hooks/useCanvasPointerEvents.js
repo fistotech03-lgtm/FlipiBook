@@ -18,6 +18,7 @@ import { useInlineTextEditor } from './useInlineTextEditor';
 import { resolveGroupTarget, findGroupAtPoint, isStrokeOnly } from '../utils/hitTargetResolver';
 import editCacheManager from '../../utils/EditCacheManager';
 import { updateShapeMaskTransform } from '../../LeftActionMenu/Elements/utils/shapeMaskUtils';
+import { getLastUsedFontFamilySync, hydrateLastUsedFontFamily } from '../../../../utils/storage/dbUtils';
 import { drawShapeImageAdjustOverlay } from '../../penTool/penOverlayEngine';
 import { hasCustomImageInShape } from '../../LeftActionMenu/Elements/utils/imageFramingUtils';
 import { findByIdIn } from '../../utils/findById';
@@ -1026,7 +1027,9 @@ export const useCanvasPointerEvents = ({
         fo.setAttribute('fill', '#000000');
         fo.setAttribute('stroke', 'none');
         fo.setAttribute('stroke-width', '0');
-        fo.setAttribute('font-family', "'Outfit', sans-serif");
+        const activeFontFamily = getLastUsedFontFamilySync();
+        const fontFamilyCss = `'${activeFontFamily}', sans-serif`;
+        fo.setAttribute('font-family', fontFamilyCss);
         fo.setAttribute('font-size', '24pt');
         fo.setAttribute('font-weight', 'normal');
         fo.setAttribute('data-font-weight', 'normal');
@@ -1041,7 +1044,7 @@ export const useCanvasPointerEvents = ({
         div.style.minHeight = '100%';
         div.style.display = 'block'; // keep styled runs inline (no flex column)
         div.style.color = '#000000';
-        div.style.fontFamily = "'Outfit', sans-serif";
+        div.style.fontFamily = fontFamilyCss;
         div.style.fontSize = '24pt';
         div.style.fontWeight = 'normal';
         div.setAttribute('data-font-weight', 'normal');

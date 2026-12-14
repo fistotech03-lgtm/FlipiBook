@@ -173,13 +173,24 @@ export default function TemplateDetails() {
 
   const previewPages = useMemo(() => {
     if (isDesignerTemplate) {
-      return designerPages.map((p, idx) => ({
-        id: p.id || p.v_id || `page-${idx}`,
-        html: p.html || p.content || '',
-      }));
+      const storagePrefix = template?.storagePath
+        ? `/storage/${String(template.storagePath).replace(/^\/+|\/+$/g, '')}/assets/`
+        : '';
+      return designerPages.map((p, idx) => {
+        let html = p.html || p.content || '';
+        if (storagePrefix && html) {
+          html = html
+            .replace(/(src|href|xlink:href)=(['"])\.\.\/assets\/(Image|video|gif|audio|3D_Model|download)\//gi, `$1=$2${storagePrefix}$3/`)
+            .replace(/(src|href|xlink:href)=(['"])\/?assets\/(Image|video|gif|audio|3D_Model|download)\//gi, `$1=$2${storagePrefix}$3/`);
+        }
+        return {
+          id: p.id || p.v_id || `page-${idx}`,
+          html,
+        };
+      });
     }
     return pageUrls;
-  }, [isDesignerTemplate, designerPages, pageUrls]);
+  }, [isDesignerTemplate, designerPages, pageUrls, template?.storagePath]);
 
   const previewPageWidth = isDesignerTemplate
     ? (template?.editorWidth || (template?.orientation === 'Landscape' ? 842 : 595))

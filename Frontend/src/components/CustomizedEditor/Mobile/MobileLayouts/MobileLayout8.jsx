@@ -313,6 +313,11 @@ const MobileLayout8 = (props) => {
     }, [activeLayout]);
 
     const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
+    const isAnyPopupOpen = Boolean(
+        showThumbnailBar || showTOC || showTopNotesOptions || showSoundPopup || props.showSoundPopup ||
+        showSharePopup || props.showSharePopup || showExportPopup || props.showExportPopup ||
+        showProfilePopup || showMoreMenu || showLocalBookmarkMenu || showViewBookmarkPopup || props.showGalleryPopup
+    );
     const textFont = settings?.toolbar?.textProperties?.font || 'inherit';
 
     const showFirstLast = settings?.navigation?.startEndNav !== false && settings?.navigation?.firstLastButtons !== false && settings?.navigation?.firstLastPageButtons !== false;
@@ -842,7 +847,11 @@ const MobileLayout8 = (props) => {
                                     color: isActive ? getLayoutColor('toolbar-bg', '#555555') : getLayoutColor('toolbar-text-main', '#FFFFFF')
                                 }}
                             >
-                                <Icon icon={btn.icon} className="w-[15px] h-[15px]" />
+                                <Icon
+                                    icon={btn.icon}
+                                    className="w-[15px] h-[15px]"
+                                    color={isActive ? getLayoutColor('toolbar-bg', '#555555') : getLayoutColor('toolbar-text-main', '#FFFFFF')}
+                                />
                             </button>
                             {addTextBelowIcons && btn.label && (
                                 <span
@@ -852,7 +861,7 @@ const MobileLayout8 = (props) => {
                                     {btn.label}
                                 </span>
                             )}
-                            {!addTextBelowIcons && btn.label && (
+                            {!addTextBelowIcons && !isActive && !isAnyPopupOpen && btn.label && (
                                 <div
                                     className="absolute top-[calc(100%+6px)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]"
                                     style={{

@@ -834,7 +834,7 @@ const ShapeProperties = ({
   const rawStrokeWeight = isIconShape
     ? parseFloat(selectedElementProps?.strokeWidth || 0)
     : parseFloat(selectedElementProps?.['data-stroke-width'] || selectedElementProps?.['stroke-width'] || selectedElementProps?.strokeWidth || 0);
-  const safeStrokeWeight = isNaN(rawStrokeWeight) ? 0 : rawStrokeWeight;
+  const safeStrokeWeight = (safeStroke === 'none' || isNaN(rawStrokeWeight)) ? 0 : rawStrokeWeight;
 
   const backgroundColor = {
     fill: safeFill,
@@ -1015,6 +1015,21 @@ const ShapeProperties = ({
     if (backgroundColor.stroke !== next.stroke) {
       updates['stroke'] = next.stroke;
       updates['data-stroke-color'] = next.stroke;
+      if (next.stroke === 'none') {
+        next.strokeWeight = 0;
+        updates['data-stroke-width'] = '0';
+        updates['stroke-width'] = '0';
+        updates['strokeWidth'] = '0';
+      } else if (backgroundColor.stroke === 'none' && (!next.strokeWeight || next.strokeWeight <= 0)) {
+        const defaultSw = 2.5;
+        const pos = next.strokePosition || 'Inside';
+        const effectiveSw = (!isIconShape && (pos === 'Outside' || pos === 'Inside')) ? defaultSw * 2 : defaultSw;
+        next.strokeWeight = defaultSw;
+        updates['data-stroke-width'] = String(defaultSw);
+        updates['stroke-width'] = String(effectiveSw);
+        updates['strokeWidth'] = String(effectiveSw);
+        if (!isIconShape) updates['vector-effect'] = 'non-scaling-stroke';
+      }
     }
     if (backgroundColor.strokeOpacity !== next.strokeOpacity) updates['stroke-opacity'] = (next.strokeOpacity / 100).toString();
     if (backgroundColor.strokeWeight !== next.strokeWeight || backgroundColor.strokePosition !== next.strokePosition) {

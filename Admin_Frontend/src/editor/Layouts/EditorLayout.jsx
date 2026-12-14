@@ -183,6 +183,19 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
 
   const handleSave = async (isManual = true, { silent = false } = {}) => {
     if (designerMode) {
+      if (saveHandlerRef.current) {
+        try {
+          setIsSaving(true);
+          const savedOk = await saveHandlerRef.current(isManual);
+          if (savedOk === false) {
+            return false;
+          }
+          await designerMode.onAfterSave?.({ silent });
+          return true;
+        } finally {
+          setIsSaving(false);
+        }
+      }
       try {
         setIsSaving(true);
         window.__flushPendingPageSaves?.({ sync: false });
@@ -502,8 +515,9 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
     activeDevice,
     setActiveDevice,
     isExportModalOpen,
-    setExportContext
-  }), [isAutoSaveEnabled, isSaving, hasUnsavedChanges, canSave, threedState, currentBook, activeDevice, isExportModalOpen]);
+    setExportContext,
+    designerMode
+  }), [isAutoSaveEnabled, isSaving, hasUnsavedChanges, canSave, threedState, currentBook, activeDevice, isExportModalOpen, designerMode]);
 
   // Fail-closed refresh gate: wait until server entitlements settle before rendering editor tools
   if (isAuthenticated && !entitlements.isLoaded) {

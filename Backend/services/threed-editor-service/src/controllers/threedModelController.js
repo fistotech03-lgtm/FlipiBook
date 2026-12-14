@@ -177,8 +177,20 @@ const getModelById = async (req, res) => {
     const interactionModel = await InteractionThreedModel.findOne({ v_id: modelId });
     if (interactionModel) {
       const modelObj = interactionModel.toObject ? interactionModel.toObject() : interactionModel;
+      let resolvedUserID = modelObj.userID || null;
+      if (!resolvedUserID && modelObj.userEmail) {
+        try {
+          const mongoose = require('mongoose');
+          const u = await mongoose.connection.db.collection('users').findOne(
+            { emailId: String(modelObj.userEmail).toLowerCase() },
+            { projection: { userID: 1 } }
+          );
+          if (u?.userID) resolvedUserID = u.userID;
+        } catch (_) {}
+      }
       return res.status(200).json({
         ...modelObj,
+        ...(resolvedUserID ? { userID: resolvedUserID } : {}),
         modelId: interactionModel.v_id,
         name: interactionModel.fileName,
         displayName: interactionModel.displayName || null,
@@ -572,7 +584,7 @@ const saveSettings = async (req, res) => {
  */
 const saveHotspots = async (req, res) => {
   try {
-    const { modelId, hotspots } = req.body;
+    const { modelId, hotspots, displayName } = req.body;
     if (!modelId) {
       return res.status(400).json({ message: 'modelId is required' });
     }
@@ -596,9 +608,15 @@ const saveHotspots = async (req, res) => {
         }))
       : [];
 
+    const updateFields = {
+      hotspots: cleanHotspots,
+      updatedAt: new Date(),
+      ...(displayName ? { displayName: String(displayName).trim() } : {}),
+    };
+
     let updated = await ThreedModel.findOneAndUpdate(
       { modelId },
-      { $set: { hotspots: cleanHotspots, updatedAt: new Date() } },
+      { $set: updateFields },
       { new: true }
     );
     if (!updated) {
@@ -607,7 +625,7 @@ const saveHotspots = async (req, res) => {
         : { v_id: modelId };
       updated = await InteractionThreedModel.findOneAndUpdate(
         interactionQuery,
-        { $set: { hotspots: cleanHotspots, updatedAt: new Date() } },
+        { $set: updateFields },
         { new: true }
       );
     }

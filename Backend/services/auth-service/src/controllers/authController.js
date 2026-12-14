@@ -65,19 +65,39 @@ const resolveUserMaxDevices = async (user) => {
     if (user.userID) subConds.push({ userID: user.userID });
     if (user.emailId) subConds.push({ emailId: user.emailId.toLowerCase() });
 
-    const sub = subConds.length
+    const userSubFilter = subConds.length
+      ? (subConds.length === 1 ? subConds[0] : { $or: subConds })
+      : null;
+
+    // Prefer active/trialing subscription first so cancelled/expired records don't shadow an active plan
+    let sub = userSubFilter
       ? await db.collection("usersubscriptions").findOne(
-          subConds.length === 1 ? subConds[0] : { $or: subConds },
+          { $and: [userSubFilter, { status: { $in: ["active", "trialing"] } }] },
           { sort: { updatedAt: -1, createdAt: -1 } }
         )
       : null;
 
-    let planDoc = null;
-    if (sub?.planId) {
-      planDoc = await db.collection("plans").findOne({ planId: sub.planId });
+    if (!sub && userSubFilter) {
+      sub = await db.collection("usersubscriptions").findOne(
+        userSubFilter,
+        { sort: { updatedAt: -1, createdAt: -1 } }
+      );
     }
-    if (!planDoc && sub?.planName) {
-      planDoc = await db.collection("plans").findOne({ name: new RegExp(`^${sub.planName}$`, "i") });
+
+    let planDoc = null;
+    const candidatePlanId = sub?.planId || user.planId;
+    const candidatePlanName = sub?.planName || user.planName || user.plan || user.tier;
+
+    if (candidatePlanId) {
+      planDoc = await db.collection("plans").findOne({ planId: candidatePlanId });
+    }
+    if (!planDoc && candidatePlanName) {
+      planDoc = await db.collection("plans").findOne({
+        $or: [
+          { name: new RegExp(`^${String(candidatePlanName).trim()}$`, "i") },
+          { tierKey: new RegExp(`^${String(candidatePlanName).trim()}$`, "i") }
+        ]
+      });
     }
     if (!planDoc) {
       planDoc = await db.collection("plans").findOne(
@@ -87,7 +107,7 @@ const resolveUserMaxDevices = async (user) => {
     }
 
     const maxDevices = Math.max(1, Number(planDoc?.limits?.maxDevices ?? sub?.limitsSnapshot?.maxDevices ?? 1));
-    const planName = planDoc?.name || sub?.planName || "Bronze";
+    const planName = planDoc?.name || candidatePlanName || "Bronze";
     return { maxDevices, planName };
   } catch (err) {
     console.warn("[Device Limit] Error resolving maxDevices:", err.message);
@@ -123,18 +143,65 @@ const enforceDeviceLimitForLogin = async ({ req, res, user, clientDeviceId }) =>
   const { maxDevices, planName } = await resolveUserMaxDevices(user);
   const { replaceSessionId, logoutAllOtp, deviceOtp } = req.body || {};
 
-  const activeLogs = await LoginLog.find({
-    $or: [
-      ...(user.userID ? [{ userId: user.userID }] : []),
-      ...(user._id ? [{ userObjectId: user._id }] : []),
-      ...(user.emailId ? [{ emailId: user.emailId.toLowerCase() }] : [])
-    ],
+  const userMatchOr = [
+    ...(user.userID ? [{ userId: user.userID }] : []),
+    ...(user._id ? [{ userObjectId: user._id }] : []),
+    ...(user.emailId ? [{ emailId: user.emailId.toLowerCase() }] : [])
+  ];
+
+  // Auto-expire stale ACTIVE sessions older than the 7-day refresh token window
+  const staleCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  if (userMatchOr.length > 0) {
+    await LoginLog.updateMany(
+      {
+        status: "ACTIVE",
+        isRevoked: { $ne: true },
+        $and: [
+          { $or: userMatchOr },
+          {
+            $or: [
+              { lastActiveAt: { $lt: staleCutoff } },
+              { lastActiveAt: { $exists: false }, loginTime: { $lt: staleCutoff } }
+            ]
+          }
+        ]
+      },
+      { $set: { status: "EXPIRED" } }
+    ).catch(() => {});
+  }
+
+  const rawActiveLogs = await LoginLog.find({
+    $or: userMatchOr,
     deviceId: { $ne: clientDeviceId },
     status: "ACTIVE",
     isRevoked: { $ne: true }
   })
     .sort({ lastActiveAt: -1, loginTime: -1 })
     .lean();
+
+  // Filter out sessions whose RefreshToken is explicitly revoked or expired
+  const now = new Date();
+  const sessionIds = rawActiveLogs.map((l) => l.sessionId).filter(Boolean);
+  const deadSessionSet = new Set();
+  if (sessionIds.length > 0) {
+    const tokenDocs = await RefreshToken.find(
+      { sessionId: { $in: sessionIds } },
+      "sessionId isRevoked expiresAt"
+    ).lean();
+    for (const t of tokenDocs) {
+      if (t.isRevoked || (t.expiresAt && new Date(t.expiresAt) < now)) {
+        deadSessionSet.add(String(t.sessionId));
+      }
+    }
+    if (deadSessionSet.size > 0) {
+      await LoginLog.updateMany(
+        { sessionId: { $in: Array.from(deadSessionSet) }, status: "ACTIVE" },
+        { $set: { status: "EXPIRED", isRevoked: true, revokedAt: now } }
+      ).catch(() => {});
+    }
+  }
+
+  const activeLogs = rawActiveLogs.filter((l) => !l.sessionId || !deadSessionSet.has(String(l.sessionId)));
 
   // Deduplicate by deviceId (keep most recent session per distinct device)
   const deviceMap = new Map();
@@ -799,6 +866,8 @@ const verifySignupOtp = async (req, res) => {
       name: pendingSignup.name || "",
       emailId: cleanEmail,
       password: pendingSignup.password,
+      termsAcceptedAt: new Date(),
+      termsAcceptedVersion: "v1",
     });
 
     await user.save();
@@ -1188,8 +1257,9 @@ const googleLogin = async (req, res) => {
     const verifiedPicture = googleProfile.picture || req.body.picture || "";
 
     let user = await User.findOne({ emailId: cleanEmail });
+    const isNewUser = !user;
 
-    // From the Sign Up tab: never log into an existing account
+    // From an explicit Sign Up flow: never log into an existing account
     if (mode === "signup" && user) {
       return res.status(409).json({
         success: false,
@@ -1198,22 +1268,15 @@ const googleLogin = async (req, res) => {
       });
     }
 
-    // From the Sign In tab: if account does not exist, do not auto-create, return 401
-    if (mode === "signin" && !user) {
-      return res.status(401).json({
-        success: false,
-        code: "INVALID_CREDENTIALS",
-        message: "Authentication failed. Please check your account or sign up.",
-      });
-    }
-
     if (!user) {
-      // For Google sign up, leave password empty (user can add password later via OTP)
+      // Unified Google login/signup: create account automatically on first sign-in
       user = new User({
         name: verifiedName,
         emailId: cleanEmail,
         password: "",
         picture: verifiedPicture,
+        termsAcceptedAt: new Date(),
+        termsAcceptedVersion: "v1",
       });
 
       await user.save();
@@ -1356,7 +1419,8 @@ const googleLogin = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "Google login successful",
+      isNewUser,
+      message: isNewUser ? "Welcome! Account created with Google." : "Google login successful",
       user: {
         userID: user.userID || "",
         name: user.name,

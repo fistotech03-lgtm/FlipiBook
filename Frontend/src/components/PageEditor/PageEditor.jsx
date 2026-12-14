@@ -1629,11 +1629,13 @@ const PageEditor = () => {
                 location.state?.flipbookName ||
                 "Untitled Flipbook";
               const userFolder = res.data.meta?.userID || sanitizedEmail;
-              const projectBaseUrl = getSupabaseBaseUrl(
-                userFolder,
-                actualFolderName,
-                bookName,
-              );
+              const projectBaseUrl = res.data.meta?.baseUrl
+                ? `${import.meta.env.VITE_BACKEND_URL || ''}${res.data.meta.baseUrl}`
+                : getSupabaseBaseUrl(
+                    userFolder,
+                    actualFolderName,
+                    bookName,
+                  );
 
               const fetchedMeta = res.data.meta || {};
               const fetchedSettings = res.data.settings || {};

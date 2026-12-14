@@ -70,6 +70,7 @@ const formatTemplate = (doc, { includePages = false } = {}) => {
     editorWidth: Number(obj.editorWidth) || 210,
     editorHeight: Number(obj.editorHeight) || 297,
     status: obj.status || 'Draft',
+    rejectionNote: obj.rejectionNote || '',
     hasCorrections: Boolean(obj.hasCorrections),
     correctionResubmitted: Boolean(obj.correctionResubmitted),
     correctionNote: obj.correctionNote || '',
@@ -77,6 +78,8 @@ const formatTemplate = (doc, { includePages = false } = {}) => {
     downloads: Number(obj.downloads) || 0,
     createdBy: obj.createdBy || null,
     submittedAt: obj.submittedAt || null,
+    superAdminApprovedBy: obj.superAdminApprovedBy || null,
+    superAdminApprovedAt: obj.superAdminApprovedAt || null,
     reviewedBy: obj.reviewedBy || null,
     reviewedAt: obj.reviewedAt || null,
     approvedAt: obj.approvedAt || null,
@@ -99,11 +102,36 @@ const formatTemplate = (doc, { includePages = false } = {}) => {
  */
 const listTemplates = async (req, res) => {
   try {
-    const { status, hasCorrections, category, search, mineOnly } = req.query;
+    const { status, hasCorrections, category, search, mineOnly, scope } = req.query;
     const filter = {};
 
     if (status && status !== 'all') {
       filter.status = status;
+    }
+
+    const perms = Array.isArray(req.admin?.permissions) ? req.admin.permissions : [];
+    const hasDesignerPerm = perms.some(
+      (p) => p?.enabled && String(p.name || '').toLowerCase().trim() === 'designer'
+    );
+    const isManagementView =
+      !req.admin?.isSuperAdmin &&
+      mineOnly !== 'true' &&
+      (scope === 'management' || !hasDesignerPerm);
+
+    // Non-Super Admin reviewers (Admin) can only view templates after Super Admin approval
+    if (isManagementView) {
+      const allowedAdminStatuses = ['Super Admin Approved', 'Approved'];
+      if (status && allowedAdminStatuses.includes(status)) {
+        filter.status = status;
+      } else {
+        filter.$and = filter.$and || [];
+        filter.$and.push({
+          $or: [
+            { status: { $in: allowedAdminStatuses } },
+            { hasCorrections: true, superAdminApprovedAt: { $ne: null } }
+          ]
+        });
+      }
     }
 
     if (hasCorrections === 'true') {
@@ -267,6 +295,23 @@ const getTemplateById = async (req, res) => {
         success: false,
         message: 'Designer template not found.'
       });
+    }
+
+    if (!req.admin?.isSuperAdmin) {
+      const actor = getActor(req);
+      const isCreator =
+        (actor.email && doc.createdBy?.email === actor.email) ||
+        (actor.userId && doc.createdBy?.userId === actor.userId);
+      const isVisibleToAdmin =
+        doc.status === 'Super Admin Approved' ||
+        doc.status === 'Approved' ||
+        (doc.hasCorrections && Boolean(doc.superAdminApprovedAt));
+      if (!isCreator && !isVisibleToAdmin) {
+        return res.status(403).json({
+          success: false,
+          message: 'This template has not been approved by Super Admin yet.'
+        });
+      }
     }
 
     return res.json({
@@ -680,9 +725,12 @@ const submitTemplateForReview = async (req, res) => {
       Boolean(doc.hasCorrections) ||
       (Array.isArray(doc.corrections) && doc.corrections.some((c) => c && c.status === 'Pending'));
 
-    doc.status = 'Under Review';
+    doc.status = isCorrectionSubmission && doc.superAdminApprovedAt
+      ? 'Super Admin Approved'
+      : 'Under Review';
     doc.hasCorrections = false;
     doc.correctionResubmitted = isCorrectionSubmission;
+    doc.rejectionNote = '';
     doc.submittedAt = new Date();
 
     if (isCorrectionSubmission && Array.isArray(doc.corrections) && doc.corrections.length > 0) {
@@ -806,6 +854,13 @@ const sendTemplateToCorrection = async (req, res) => {
  */
 const approveTemplate = async (req, res) => {
   try {
+    if (!req.admin?.isSuperAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only Super Admin can approve submitted templates.'
+      });
+    }
+
     const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.idOrVId));
     if (!doc) {
       return res.status(404).json({
@@ -815,10 +870,57 @@ const approveTemplate = async (req, res) => {
     }
 
     const now = new Date();
+    doc.status = 'Super Admin Approved';
+    doc.hasCorrections = false;
+    doc.correctionResubmitted = false;
+    doc.correctionNote = '';
+    doc.rejectionNote = '';
+    doc.superAdminApprovedBy = getActor(req);
+    doc.superAdminApprovedAt = now;
+
+    await doc.save();
+
+    return res.json({
+      success: true,
+      message: 'Template approved by Super Admin and sent for Admin review.',
+      template: formatTemplate(doc)
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] approveTemplate error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to approve template',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * POST /api/admin/designer/templates/:idOrVId/admin-approve
+ */
+const adminApproveTemplate = async (req, res) => {
+  try {
+    const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.idOrVId));
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        message: 'Designer template not found.'
+      });
+    }
+
+    if (doc.status !== 'Super Admin Approved') {
+      return res.status(400).json({
+        success: false,
+        message: 'Template must be approved by Super Admin before Admin approval.'
+      });
+    }
+
+    const now = new Date();
     doc.status = 'Approved';
     doc.hasCorrections = false;
     doc.correctionResubmitted = false;
     doc.correctionNote = '';
+    doc.rejectionNote = '';
     if (Array.isArray(doc.corrections) && doc.corrections.length > 0) {
       doc.corrections = doc.corrections.map((c) => ({
         ...(typeof c.toObject === 'function' ? c.toObject() : c),
@@ -845,10 +947,55 @@ const approveTemplate = async (req, res) => {
       template: formatTemplate(doc)
     });
   } catch (error) {
-    console.error('[AdminDesignerController] approveTemplate error:', error);
+    console.error('[AdminDesignerController] adminApproveTemplate error:', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to approve template',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * POST /api/admin/designer/templates/:idOrVId/reject
+ */
+const rejectTemplate = async (req, res) => {
+  try {
+    if (!req.admin?.isSuperAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only Super Admin can reject submitted templates.'
+      });
+    }
+
+    const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.idOrVId));
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        message: 'Designer template not found.'
+      });
+    }
+
+    const reason = String(req.body?.reason || req.body?.rejectionNote || '').trim();
+    doc.status = 'Rejected';
+    doc.hasCorrections = false;
+    doc.correctionResubmitted = false;
+    doc.rejectionNote = reason || 'Rejected by Super Admin.';
+    doc.reviewedBy = getActor(req);
+    doc.reviewedAt = new Date();
+
+    await doc.save();
+
+    return res.json({
+      success: true,
+      message: 'Template rejected.',
+      template: formatTemplate(doc)
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] rejectTemplate error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to reject template',
       error: error.message
     });
   }
@@ -866,5 +1013,7 @@ module.exports = {
   uploadTemplateAssets,
   submitTemplateForReview,
   sendTemplateToCorrection,
-  approveTemplate
+  approveTemplate,
+  adminApproveTemplate,
+  rejectTemplate
 };

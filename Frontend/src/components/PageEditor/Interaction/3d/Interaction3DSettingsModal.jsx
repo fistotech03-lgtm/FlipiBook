@@ -245,7 +245,8 @@ const Interaction3DSettingsModal = ({
           `${backendUrl}/api/3d-models/save-hotspots`,
           {
             modelId: resolvedVId,
-            hotspots
+            hotspots,
+            displayName: bottomText
           },
           { withCredentials: true }
         );

@@ -166,11 +166,27 @@ export const GlbThumbnail = ({ dataUrl }) => {
     setHasError(false);
 
     // Convert base64 data URL to Blob URL to prevent memory leaks and parsing issues in useGLTF
-    fetch(dataUrl)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.blob();
-      })
+    const tryFetch = async (targetUrl) => {
+      const res = await fetch(targetUrl);
+      if (res.ok) return res.blob();
+      // Fallback: if URL used sanitized email folder instead of userID (e.g. FLIPI0001), retry with userID
+      if (res.status === 404 && typeof targetUrl === 'string' && targetUrl.includes('/storage/')) {
+        try {
+          const u = JSON.parse(localStorage.getItem('user') || '{}');
+          const uid = u?.userID || u?.userId;
+          if (uid) {
+            const rewritten = targetUrl.replace(/\/storage\/[^/]+\//, `/storage/${uid}/`);
+            if (rewritten !== targetUrl) {
+              const retryRes = await fetch(rewritten);
+              if (retryRes.ok) return retryRes.blob();
+            }
+          }
+        } catch (_) {}
+      }
+      throw new Error(`HTTP ${res.status}`);
+    };
+
+    tryFetch(dataUrl)
       .then((blob) => {
         if (!active) return;
         url = URL.createObjectURL(blob);

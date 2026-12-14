@@ -17,7 +17,7 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 'loopback, linklocal, uniquelocal');
 
-// 1. Security headers & CORS
+ // 1. Security headers & CORS
 app.use(securityHeadersMiddleware);
 app.use(corsMiddleware);
 

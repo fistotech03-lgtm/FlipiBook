@@ -905,14 +905,14 @@ const Grid1Layout = React.memo((props) => {
                         style={{
                             backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'),
                             opacity: 'var(--toolbar-text-main-opacity, 1)',
-                            left: isMobileLandscape ? '3vw' : (isSidebarOpen ? '0.5vw' : '1vw'),
-                            bottom: isFullscreen ? (isMobileLandscape || isTablet ? 'calc(5vh + 1.25vw)' : 'calc(6.5vh + 1.25vw)') : '1.5vh',
+                            left: isMobileLandscape ? '3vw' : '1vw',
+                            bottom: '1.5vh',
                             borderRadius: isMobileLandscape ? '0.5vw' : isTablet ? '0.7vw' : '1vw',
-                            padding: isMobileLandscape ? '0.2vw 0.4vw' : isTablet ? '0.3vw 0.5vw' : ((isSidebarOpen && !isFullscreen) ? '0.2vw 0.45vw' : '0.35vw 0.7vw')
+                            padding: isMobileLandscape ? '0.2vw 0.4vw' : isTablet ? '0.3vw 0.5vw' : '0.35vw 0.7vw'
                         }}
                     >
                         <span
-                            className={`${isMobileLandscape ? 'text-[0.55vw]' : isTablet ? 'text-[0.65vw]' : ((isSidebarOpen && !isFullscreen) ? 'text-[0.6vw]' : 'text-[0.75vw]')} font-bold transition-colors`}
+                            className={`${isMobileLandscape ? 'text-[0.55vw]' : isTablet ? 'text-[0.65vw]' : 'text-[0.75vw]'} font-bold transition-colors`}
                             style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
                         >Page </span>
                         <input
@@ -939,7 +939,7 @@ const Grid1Layout = React.memo((props) => {
                                     setPageInputValue(String(currentPage + 1));
                                 }
                             }}
-                            className={`${isMobileLandscape ? 'text-[0.55vw] mx-[0.2vw] px-[0.1vw] py-[0.05vw]' : isTablet ? 'text-[0.65vw] mx-[0.3vw] px-[0.15vw] py-[0.05vw]' : ((isSidebarOpen && !isFullscreen) ? 'text-[0.6vw] mx-[0.2vw] px-[0.15vw] py-[0vw]' : 'text-[0.75vw] mx-[0.35vw] px-[0.2vw] py-[0.05vw]')} font-bold rounded-[0.2vw] outline-none text-center transition-colors shadow-inner box-border`}
+                            className={`${isMobileLandscape ? 'text-[0.55vw] mx-[0.2vw] px-[0.1vw] py-[0.05vw]' : isTablet ? 'text-[0.65vw] mx-[0.3vw] px-[0.15vw] py-[0.05vw]' : 'text-[0.75vw] mx-[0.35vw] px-[0.2vw] py-[0.05vw]'} font-bold rounded-[0.2vw] outline-none text-center transition-colors shadow-inner box-border`}
                             style={{
                                 color: getLayoutColor('toolbar-bg', '#555555'),
                                 backgroundColor: getLayoutColorAlpha('toolbar-bg', '87, 92, 156', 0.1),
@@ -963,7 +963,7 @@ const Grid1Layout = React.memo((props) => {
                             }}
                         />
                         <span
-                            className={`${isMobileLandscape ? 'text-[0.55vw]' : isTablet ? 'text-[0.65vw]' : ((isSidebarOpen && !isFullscreen) ? 'text-[0.6vw]' : 'text-[0.75vw]')} font-bold transition-colors`}
+                            className={`${isMobileLandscape ? 'text-[0.55vw]' : isTablet ? 'text-[0.65vw]' : 'text-[0.75vw]'} font-bold transition-colors`}
                             style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
                         > / {pages.length}</span>
                     </div>

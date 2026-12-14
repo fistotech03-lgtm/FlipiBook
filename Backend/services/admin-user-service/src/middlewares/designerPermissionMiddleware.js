@@ -102,8 +102,35 @@ const requireModuleAccess = (...allowedModules) => {
 const requireDesignerAccess = requireModuleAccess('Designer', 'Template Management');
 const requireReviewerAccess = requireModuleAccess('Template Management');
 
+const requireSuperAdminAccess = async (req, res, next) => {
+  try {
+    const ctx = await resolveAdminContext(req);
+    if (ctx.status) {
+      return res.status(ctx.status).json({
+        success: false,
+        message: ctx.message
+      });
+    }
+    if (!ctx.isSuperAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied: Only Super Admin can perform this action.'
+      });
+    }
+    return next();
+  } catch (error) {
+    console.error('[DesignerPermissionMiddleware] SuperAdmin check error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal permission verification error',
+      error: error.message
+    });
+  }
+};
+
 module.exports = {
   requireModuleAccess,
   requireDesignerAccess,
-  requireReviewerAccess
+  requireReviewerAccess,
+  requireSuperAdminAccess
 };

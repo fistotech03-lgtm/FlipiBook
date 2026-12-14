@@ -313,7 +313,7 @@ const customizedSettingsSchema = new mongoose.Schema(
         textOpacity: { type: Number, default: 100 },
         iconColor: { type: String, default: '#FFFFFF' },
         iconOpacity: { type: Number, default: 100 },
-        position: { type: String, default: 'bottom-right' }
+        position: { type: String, default: 'top-right' }
       }
     },
 

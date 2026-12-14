@@ -1113,7 +1113,7 @@ const LeadForm = ({ onBack, settings, onUpdate, pages = [], folderName, bookName
                       { id: 'bottom-left', label: 'Bottom Left', icon: 'lucide:arrow-down-left' },
                       { id: 'bottom-right', label: 'Bottom Right', icon: 'lucide:arrow-down-right' }
                     ].map((pos) => {
-                      const currentPos = settings.enquiryButton?.position || 'bottom-right';
+                      const currentPos = settings.enquiryButton?.position || 'top-right';
                       const isSelected = currentPos === pos.id;
                       return (
                         <button

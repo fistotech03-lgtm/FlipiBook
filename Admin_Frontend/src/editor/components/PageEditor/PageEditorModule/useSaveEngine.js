@@ -19,7 +19,7 @@ import { startInFlightActivity, endInFlightActivity, createRevisionSequencer } f
 import { notifyBookSaved } from "../../../utils/common/editorSyncChannel";
 import { buildCustomFontFaceCss } from '../../../config/fonts';
 import { decodeDataUriToBlob } from '../utils/decodeDataUri';
-import { uploadDesignerAsset, persistDesignerTemplatePages } from '../../../utils/designerBridge';
+import { uploadDesignerAsset, persistDesignerTemplatePages, isDesignerEditorRoute } from '../../../utils/designerBridge';
 
 const VIRTUAL_FOLDERS = new Set([
   "recent book",
@@ -1210,15 +1210,17 @@ export const useSaveEngine = ({
           (isFolId(currentFolderParam) ? currentFolderParam : 'default');
 
         const activeBookVId = lastRes.data?.v_id || v_id;
-        if (!v_id || (currentFolderParam && !isFolId(currentFolderParam)) || currentFolderParam !== folderVId) {
+        if (!isDesignerEditorRoute() && (!v_id || (currentFolderParam && !isFolId(currentFolderParam)) || currentFolderParam !== folderVId)) {
           const newUrl = `/editor/${encodeURIComponent(folderVId)}/${activeBookVId}`;
           navigate(newUrl, { replace: true, state: location?.state });
         }
+        return true;
       }
+      return false;
     } catch (err) {
       if (axios.isCancel(err)) {
         console.log(`[Save] In-flight save #${saveTicket} cancelled in favor of newer save.`);
-        return;
+        return false;
       }
       console.error("Failed to save flipbook:", err);
       const errorMsg =
@@ -1229,6 +1231,7 @@ export const useSaveEngine = ({
           ? "Save failed: The content size is too large for the server."
           : `Failed to save flipbook: ${errorMsg}`,
       );
+      return false;
     } finally {
       endInFlightActivity(saveActivityId);
       setIsSaving(false);

@@ -3,7 +3,8 @@ const router = express.Router();
 const adminDesignerController = require('../controllers/adminDesignerController');
 const {
   requireDesignerAccess,
-  requireReviewerAccess
+  requireReviewerAccess,
+  requireSuperAdminAccess
 } = require('../middlewares/designerPermissionMiddleware');
 const { uploadDesignerAsset } = require('../middlewares/designerUploadMiddleware');
 
@@ -28,6 +29,8 @@ router.post(
 // Review Workflow
 router.post('/templates/:idOrVId/submit', requireDesignerAccess, adminDesignerController.submitTemplateForReview);
 router.post('/templates/:idOrVId/correction', requireReviewerAccess, adminDesignerController.sendTemplateToCorrection);
-router.post('/templates/:idOrVId/approve', requireReviewerAccess, adminDesignerController.approveTemplate);
+router.post('/templates/:idOrVId/approve', requireSuperAdminAccess, adminDesignerController.approveTemplate);
+router.post('/templates/:idOrVId/admin-approve', requireReviewerAccess, adminDesignerController.adminApproveTemplate);
+router.post('/templates/:idOrVId/reject', requireSuperAdminAccess, adminDesignerController.rejectTemplate);
 
 module.exports = router;

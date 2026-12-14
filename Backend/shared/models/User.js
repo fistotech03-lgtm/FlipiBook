@@ -77,6 +77,15 @@ const userSchema = new mongoose.Schema(
       type: Number,
       default: 100 * 1024 * 1024
     },
+    termsAcceptedAt: {
+      type: Date,
+      default: null
+    },
+    termsAcceptedVersion: {
+      type: String,
+      default: null,
+      trim: true
+    },
     otp: {
       code: {
         type: String,

@@ -229,7 +229,7 @@ const DEFAULT_LEAD_FORM = {
     textOpacity: 100,
     iconColor: '#FFFFFF',
     iconOpacity: 100,
-    position: 'bottom-right'
+    position: 'top-right'
   }
 };
 

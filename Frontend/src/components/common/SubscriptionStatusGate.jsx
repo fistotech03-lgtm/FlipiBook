@@ -2,13 +2,14 @@ import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
-import { AlertTriangle, ShieldAlert, Clock, Crown, ArrowRight, X, Loader2 } from 'lucide-react';
+import { AlertTriangle, ShieldAlert, Clock, ArrowRight, X, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 import { useEntitlements, HOLD_PLAN_RESTRICTIONS } from '../../store/hooks';
 import { setBlockedFromGatewayError } from '../../store/slices/subscriptionSlice';
 import { paymentApi } from '../../api/paymentApi';
 import { syncLocalStorageQuota } from '../../utils/razorpayCheckout';
+import PremiumUpgradeModal from './PremiumUpgradeModal';
 
 const SKIP_BANNER_PATHS = ['/pricing', '/share', '/preview'];
 const FOCUS_REFETCH_THROTTLE_MS = 5000;
@@ -340,8 +341,21 @@ export default function SubscriptionStatusGate() {
         </div>
       )}
 
-      {/* 2. Blocking / Upgrade Modal */}
-      {blockingModal && (
+      {/* 2. Premium Feature Upgrade Modal */}
+      <PremiumUpgradeModal
+        isOpen={Boolean(blockingModal && blockingModal.isUpgradeOnly)}
+        onClose={() => setBlockingModal(null)}
+        title={blockingModal?.title}
+        message={blockingModal?.message}
+        requiredPlan={blockingModal?.requiredPlan}
+        onUpgrade={() => {
+          setBlockingModal(null);
+          navigate('/pricing');
+        }}
+      />
+
+      {/* 3. Account Blocked / Plan Expired Modal */}
+      {blockingModal && !blockingModal.isUpgradeOnly && (
         <div className="fixed inset-0 z-[1100] bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-gray-200 shadow-2xl w-full max-w-md overflow-hidden">
             <div
@@ -352,8 +366,6 @@ export default function SubscriptionStatusGate() {
               <div className="flex items-center gap-2.5">
                 {blockingModal.isAccountBlocked ? (
                   <ShieldAlert className="w-5 h-5" />
-                ) : blockingModal.isUpgradeOnly ? (
-                  <Crown className="w-5 h-5" />
                 ) : (
                   <AlertTriangle className="w-5 h-5" />
                 )}

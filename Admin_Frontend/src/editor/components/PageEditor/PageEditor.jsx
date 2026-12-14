@@ -94,6 +94,7 @@ const PageEditor = () => {
     setCurrentBook,
     isExportModalOpen,
     setExportContext,
+    designerMode,
   } = useOutletContext();
 
   // ── Core States ────────────────────────────────────────────────────────────
@@ -1361,6 +1362,9 @@ const PageEditor = () => {
             let backendTemplate = null;
             try {
               backendTemplate = await fetchDesignerTemplateByVId(activeVId);
+              if (backendTemplate) {
+                designerMode?.onTemplateLoaded?.(backendTemplate);
+              }
               if (Array.isArray(backendTemplate?.corrections)) {
                 setDesignerCorrections(backendTemplate.corrections);
               } else {

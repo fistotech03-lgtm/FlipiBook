@@ -36,6 +36,8 @@ export default function TemplateDetails() {
     deleteTemplate: deleteDesignerTemplateCtx,
     sendToCorrection: sendDesignerToCorrectionCtx,
     approveTemplate: approveDesignerTemplateCtx,
+    adminApproveTemplate: adminApproveDesignerTemplateCtx,
+    rejectTemplate: rejectDesignerTemplateCtx,
   } = useDesignerTemplates();
 
   const initialRaw = location.state?.template?.raw || null;
@@ -48,6 +50,8 @@ export default function TemplateDetails() {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
   const [currentPageIdx, setCurrentPageIdx] = useState(0);
   const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
   const bookRef = useRef(null);
@@ -187,13 +191,20 @@ export default function TemplateDetails() {
   const designerStatusLabel = useMemo(() => {
     if (!isDesignerTemplate) return isPublished ? 'Published' : 'Approved';
     if (template?.hasCorrections) return 'Correction Pending';
-    if (template?.status === 'Under Review' && template?.correctionResubmitted) {
+    if (
+      template?.correctionResubmitted &&
+      (template?.status === 'Under Review' || template?.status === 'Super Admin Approved')
+    ) {
       return 'Updated Correction';
     }
     if (template?.status === 'Under Review') return 'Review Pending';
+    if (template?.status === 'Super Admin Approved') {
+      return isSuperAdmin ? 'Super Admin Approved' : 'Review Pending';
+    }
     if (template?.status === 'Approved') return 'Approved';
+    if (template?.status === 'Rejected') return 'Rejected';
     return template?.status || 'Draft';
-  }, [isDesignerTemplate, isPublished, template]);
+  }, [isDesignerTemplate, isPublished, isSuperAdmin, template]);
 
   const designerStatusBadgeClass = useMemo(() => {
     if (!isDesignerTemplate) {
@@ -202,17 +213,28 @@ export default function TemplateDetails() {
     if (template?.hasCorrections) {
       return 'bg-[#fee2e2] text-[#ef4444] border border-red-200/70';
     }
-    if (template?.status === 'Under Review' && template?.correctionResubmitted) {
+    if (
+      template?.correctionResubmitted &&
+      (template?.status === 'Under Review' || template?.status === 'Super Admin Approved')
+    ) {
       return 'bg-[#eff6ff] text-[#2563eb] border border-blue-200/70';
     }
     if (template?.status === 'Under Review') {
       return 'bg-[#fef3e6] text-[#f58e1e] border border-orange-200/70';
     }
+    if (template?.status === 'Super Admin Approved') {
+      return isSuperAdmin
+        ? 'bg-[#eef2ff] text-[#4f46e5] border border-indigo-200/70'
+        : 'bg-[#fef3e6] text-[#f58e1e] border border-orange-200/70';
+    }
     if (template?.status === 'Approved') {
       return 'bg-emerald-50 text-emerald-700 border border-emerald-200/70';
     }
+    if (template?.status === 'Rejected') {
+      return 'bg-red-50 text-red-600 border border-red-200/70';
+    }
     return 'bg-slate-100 text-slate-600 border border-slate-200/70';
-  }, [isDesignerTemplate, template]);
+  }, [isDesignerTemplate, isSuperAdmin, template]);
 
   const handleUpdatePublish = async (nextPublishState) => {
     const targetId = template?._id || template?.id || id;
@@ -283,10 +305,46 @@ export default function TemplateDetails() {
       const updated = await approveDesignerTemplateCtx(targetId);
       if (updated) {
         syncFormFromTemplate(updated, { preservePageIndex: true });
+        showToast('Approved by Super Admin. Sent to Admin for final review.', 'success');
+      }
+    } catch (err) {
+      showToast(err?.response?.data?.message || 'Failed to approve template', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAdminApproveDesignerTemplate = async () => {
+    const targetId = template?._id || template?.id || template?.bookVId || id;
+    if (!targetId) return;
+    try {
+      setSaving(true);
+      const updated = await adminApproveDesignerTemplateCtx(targetId);
+      if (updated) {
+        syncFormFromTemplate(updated, { preservePageIndex: true });
         showToast('Template approved successfully', 'success');
       }
     } catch (err) {
       showToast(err?.response?.data?.message || 'Failed to approve template', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRejectDesignerTemplate = async () => {
+    const targetId = template?._id || template?.id || template?.bookVId || id;
+    if (!targetId) return;
+    try {
+      setSaving(true);
+      const updated = await rejectDesignerTemplateCtx(targetId, rejectReason.trim());
+      if (updated) {
+        syncFormFromTemplate(updated, { preservePageIndex: true });
+        setRejectModalOpen(false);
+        setRejectReason('');
+        showToast('Template rejected', 'warning');
+      }
+    } catch (err) {
+      showToast(err?.response?.data?.message || 'Failed to reject template', 'error');
     } finally {
       setSaving(false);
     }
@@ -926,12 +984,18 @@ export default function TemplateDetails() {
           <span>
             {isDesignerTemplate
               ? template?.status === 'Approved'
-                ? 'This template has been approved.'
+                ? 'This template has been approved by both Super Admin and Admin.'
+                : template?.status === 'Rejected'
+                ? 'This template was rejected by Super Admin.'
                 : hasPendingDesignerCorrections
                 ? 'Waiting for designer to complete corrections marked in Section 01 before approval.'
+                : template?.status === 'Super Admin Approved'
+                ? isSuperAdmin
+                  ? 'Approved by Super Admin. Waiting for Admin review and final approval.'
+                  : 'Super Admin approved this template. Review it in Section 01 above, send corrections, or Approve below.'
                 : isSuperAdmin
-                ? 'Review the template preview above, then Approve or Delete.'
-                : 'Use Section 01 above to send corrections to the designer, or Approve / Delete below.'
+                ? 'Review the template preview above, then Approve (sends to Admin) or Reject.'
+                : 'Awaiting Super Admin approval before Admin review.'
               : 'Publish this template to make it available to users in the Templates library.'}
           </span>
         </div>
@@ -974,20 +1038,58 @@ export default function TemplateDetails() {
               <span className="inline-flex items-center justify-center gap-[0.4vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-emerald-50 border border-emerald-200 text-[0.76vw] font-semibold text-emerald-700">
                 Template Approved ✓
               </span>
+            ) : template?.status === 'Rejected' ? (
+              <span className="inline-flex items-center justify-center gap-[0.4vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-red-50 border border-red-200 text-[0.76vw] font-semibold text-red-600">
+                Template Rejected
+              </span>
+            ) : template?.status === 'Super Admin Approved' ? (
+              isSuperAdmin ? (
+                <span className="inline-flex items-center justify-center gap-[0.4vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-indigo-50 border border-indigo-200 text-[0.76vw] font-semibold text-indigo-700">
+                  Super Admin Approved (Awaiting Admin)
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={saving || deleting || hasPendingDesignerCorrections}
+                  onClick={handleAdminApproveDesignerTemplate}
+                  title={
+                    hasPendingDesignerCorrections
+                      ? 'Pending corrections must be resolved or resubmitted by the designer before approving'
+                      : 'Approve this template'
+                  }
+                  className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-[#10b981] hover:bg-[#059669] text-[0.76vw] font-medium text-white shadow-xs transition active:scale-[0.99] cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed"
+                >
+                  <span>{saving ? 'Approving...' : 'Approve Template'}</span>
+                </button>
+              )
+            ) : isSuperAdmin ? (
+              <>
+                <button
+                  type="button"
+                  disabled={saving || deleting}
+                  onClick={() => setRejectModalOpen(true)}
+                  className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-white hover:bg-red-50 border border-red-200 hover:border-red-300 text-[0.76vw] font-medium text-red-600 shadow-xs transition active:scale-[0.99] cursor-pointer disabled:opacity-50"
+                >
+                  <span>Reject</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={saving || deleting || hasPendingDesignerCorrections}
+                  onClick={handleApproveDesignerTemplate}
+                  title={
+                    hasPendingDesignerCorrections
+                      ? 'Pending corrections must be resolved or resubmitted by the designer before approving'
+                      : 'Approve this template'
+                  }
+                  className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-[#10b981] hover:bg-[#059669] text-[0.76vw] font-medium text-white shadow-xs transition active:scale-[0.99] cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed"
+                >
+                  <span>{saving ? 'Approving...' : 'Approve Template'}</span>
+                </button>
+              </>
             ) : (
-              <button
-                type="button"
-                disabled={saving || deleting || hasPendingDesignerCorrections}
-                onClick={handleApproveDesignerTemplate}
-                title={
-                  hasPendingDesignerCorrections
-                    ? 'Pending corrections must be resolved or resubmitted by the designer before approving'
-                    : 'Approve this template'
-                }
-                className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-[#10b981] hover:bg-[#059669] text-[0.76vw] font-medium text-white shadow-xs transition active:scale-[0.99] cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed"
-              >
-                <span>{saving ? 'Approving...' : 'Approve Template'}</span>
-              </button>
+              <span className="inline-flex items-center justify-center gap-[0.4vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-amber-50 border border-amber-200 text-[0.76vw] font-semibold text-amber-700">
+                Awaiting Super Admin Approval
+              </span>
             )
           ) : isPublished ? (
             <button
@@ -1042,6 +1144,48 @@ export default function TemplateDetails() {
         cancelText="Cancel"
         isLoading={deleting}
       />
+
+      {/* Super Admin Reject Template Modal */}
+      {rejectModalOpen && (
+        <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/40 backdrop-blur-[1px] p-4">
+          <div className="w-full max-w-md bg-white rounded-xl shadow-xl border border-slate-200 p-5 space-y-4">
+            <div>
+              <h3 className="text-base font-semibold text-slate-900">Reject Designer Template</h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Provide an optional reason for rejecting "{template?.title || template?.name || templateNameInput || 'this template'}". Rejected templates will not be shown to Admin.
+              </p>
+            </div>
+            <textarea
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              rows={3}
+              placeholder="Enter rejection reason (optional)..."
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-red-400"
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  setRejectModalOpen(false);
+                  setRejectReason('');
+                }}
+                className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleRejectDesignerTemplate}
+                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-xs font-medium text-white cursor-pointer disabled:opacity-50"
+              >
+                {saving ? 'Rejecting...' : 'Confirm Reject'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

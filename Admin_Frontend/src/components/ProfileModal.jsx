@@ -54,8 +54,8 @@ export default function ProfileModal({ isOpen, onClose, user }) {
 
   const rawRole = String(user?.designation || user?.role || '').trim();
   let resolvedDesignation = rawRole;
-  if (/^[0-9a-fA-F]{24}$/.test(rawRole) || !resolvedDesignation || resolvedDesignation.toLowerCase() === 'admin') {
-    resolvedDesignation = 'Super Admin';
+  if (/^[0-9a-fA-F]{24}$/.test(rawRole) || !resolvedDesignation) {
+    resolvedDesignation = user?.isSuperAdmin ? 'Super Admin' : 'Admin';
   }
 
   const userId =

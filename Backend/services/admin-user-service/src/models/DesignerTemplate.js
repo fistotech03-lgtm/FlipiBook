@@ -73,6 +73,12 @@ const designerTemplateSchema = new mongoose.Schema(
       required: true,
       trim: true
     },
+    templateType: {
+      type: String,
+      enum: ['book', 'popup'],
+      default: 'book',
+      index: true
+    },
     category: {
       type: String,
       trim: true,
@@ -157,6 +163,10 @@ const designerTemplateSchema = new mongoose.Schema(
       index: true
     },
     correctionResubmitted: {
+      type: Boolean,
+      default: false
+    },
+    editedAfterApproval: {
       type: Boolean,
       default: false
     },

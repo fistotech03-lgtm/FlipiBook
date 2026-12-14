@@ -655,7 +655,10 @@ export const createShapeSvgNode = (shapeData, cx, cy, customSize) => {
   shapeEl.setAttribute('data-fill-color', initialFill);
   shapeEl.setAttribute('stroke', initialStroke);
   shapeEl.setAttribute('data-stroke-color', initialStroke);
-  const initialSw = shapeData.strokeWidth !== undefined ? parseFloat(shapeData.strokeWidth) : 0;
+  const initialSw =
+    initialStroke === 'none'
+      ? 0
+      : (shapeData.strokeWidth !== undefined ? parseFloat(shapeData.strokeWidth) : 0);
   shapeEl.setAttribute('data-stroke-width', String(initialSw));
   shapeEl.setAttribute('stroke-width', String(initialSw * 2));
   shapeEl.setAttribute('data-stroke-position', 'Inside');

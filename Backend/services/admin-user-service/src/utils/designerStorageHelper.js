@@ -339,6 +339,178 @@ const deleteTemplateStorage = async (relStoragePath, bookVId = '', doc = null) =
   }
 };
 
+/**
+ * Extract clean SVG markup from a page's html/svg string.
+ */
+const extractSvgContent = (rawHtml, width = 210, height = 297) => {
+  const text = String(rawHtml || '').trim();
+  const svgMatch = text.match(/<svg[\s\S]*?<\/svg>/i);
+  if (svgMatch) return svgMatch[0];
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Number(width) || 210} ${Number(height) || 297}" width="${Number(width) || 210}" height="${Number(height) || 297}"></svg>`;
+};
+
+/**
+ * Recursively compute byte size of a directory.
+ */
+const getDirByteSize = async (dirPath) => {
+  if (!dirPath || !fs.existsSync(dirPath)) return 0;
+  let total = 0;
+  const entries = await fs.promises.readdir(dirPath, { withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    const full = path.join(dirPath, entry.name);
+    if (entry.isDirectory()) {
+      total += await getDirByteSize(full);
+    } else if (entry.isFile()) {
+      const st = await fs.promises.stat(full).catch(() => null);
+      if (st) total += st.size;
+    }
+  }
+  return total;
+};
+
+/**
+ * Rewrite Designer asset URLs (relative ../assets/... or /storage/<designerPath>/assets/...)
+ * to the published template library asset base URL.
+ */
+const rewriteTemplateAssetUrls = (svgContent, designerStoragePath, publishedAssetBaseUrl) => {
+  if (!svgContent || !publishedAssetBaseUrl) return svgContent;
+  const base = publishedAssetBaseUrl.endsWith('/') ? publishedAssetBaseUrl : `${publishedAssetBaseUrl}/`;
+  let out = String(svgContent)
+    .replace(/https?:\/\/[^/'"\s)]+(?=\/lib\/Fonts\/)/gi, '')
+    .replace(
+      /(src|href|xlink:href)=(['"])\.\.\/assets\/(Image|video|gif|audio|3D_Model|download)\//gi,
+      `$1=$2${base}$3/`
+    )
+    .replace(
+      /(src|href|xlink:href)=(['"])\/?assets\/(Image|video|gif|audio|3D_Model|download)\//gi,
+      `$1=$2${base}$3/`
+    )
+    .replace(
+      /(url\(\s*['"]?)\.\.\/assets\/(Image|video|gif|audio|3D_Model|download)\//gi,
+      `$1${base}$2/`
+    );
+
+  if (designerStoragePath) {
+    const norm = String(designerStoragePath).trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    if (norm) {
+      const escaped = norm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      out = out.replace(new RegExp(`/storage/${escaped}/assets/`, 'gi'), base);
+      out = out.replace(new RegExp(`/storage/${encodeURI(norm).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/assets/`, 'gi'), base);
+    }
+  }
+  return out;
+};
+
+/**
+ * Copy final-approved Designer template pages and assets into
+ * `<storageRoot>/templates/bookTemplates/<folderName>/` or
+ * `<storageRoot>/templates/popupTemplates/<fileName>.svg`.
+ */
+const publishDesignerTemplateToLibraryStorage = async (doc) => {
+  const cleanType = doc?.templateType === 'popup' ? 'popup' : 'book';
+  const slug = String(doc?.templateCode || doc?.bookVId || doc?._id || 'template')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+  const folderName = sanitizeBookFolderName(doc?.title || doc?.templateCode || slug, slug);
+  const pagesData = Array.isArray(doc?.pagesData) ? doc.pagesData : [];
+  const width = Number(doc?.editorWidth) || 210;
+  const height = Number(doc?.editorHeight) || 297;
+
+  const ownerUserId = doc?.createdBy?.userId || doc?.createdBy?.email || 'ADMIN';
+  const designerRelPath = resolveTemplateStorageRelPath(doc, ownerUserId);
+  let designerAssetsDir = null;
+  try {
+    const absDesignerDir = resolveDesignerAbsPath(designerRelPath);
+    const candidateAssets = path.join(absDesignerDir, 'assets');
+    if (fs.existsSync(candidateAssets)) {
+      designerAssetsDir = candidateAssets;
+    }
+  } catch {
+    designerAssetsDir = null;
+  }
+
+  if (cleanType === 'popup') {
+    const popupDir = path.join(storageRoot, 'templates', 'popupTemplates');
+    await fs.promises.mkdir(popupDir, { recursive: true });
+    const fileName = `${slug || folderName}.svg`;
+    const destPath = path.join(popupDir, fileName);
+
+    const destAssetsDir = path.join(popupDir, 'assets', slug || folderName);
+    let assetsSize = 0;
+    if (designerAssetsDir) {
+      await fs.promises.mkdir(destAssetsDir, { recursive: true });
+      await fs.promises.cp(designerAssetsDir, destAssetsDir, { recursive: true, force: true });
+      assetsSize = await getDirByteSize(destAssetsDir);
+    }
+
+    const publishedAssetBaseUrl = `/storage/templates/popupTemplates/assets/${encodeURIComponent(slug || folderName)}/`;
+    const rawSvg = extractSvgContent(pagesData[0]?.html, width, height);
+    const svgContent = rewriteTemplateAssetUrls(rawSvg, designerRelPath, publishedAssetBaseUrl);
+    await fs.promises.writeFile(destPath, svgContent, 'utf8');
+    const stat = await fs.promises.stat(destPath).catch(() => null);
+    const size = stat ? stat.size : Buffer.byteLength(svgContent, 'utf8');
+    const url = `/storage/templates/popupTemplates/${encodeURIComponent(fileName)}`;
+
+    return {
+      slug,
+      type: 'popup',
+      folder: folderName,
+      storagePath: `templates/popupTemplates/${fileName}`,
+      pages: [{ pageNumber: 1, fileName, size, url }],
+      pagesCount: 1,
+      totalSize: size + assetsSize,
+      thumbnail: url,
+      isMultiPageBook: false
+    };
+  }
+
+  const bookDir = path.join(storageRoot, 'templates', 'bookTemplates', folderName);
+  await fs.promises.mkdir(bookDir, { recursive: true });
+
+  const destAssetsDir = path.join(bookDir, 'assets');
+  let assetsSize = 0;
+  if (designerAssetsDir) {
+    await fs.promises.mkdir(destAssetsDir, { recursive: true });
+    await fs.promises.cp(designerAssetsDir, destAssetsDir, { recursive: true, force: true });
+    assetsSize = await getDirByteSize(destAssetsDir);
+  }
+
+  const publishedAssetBaseUrl = `/storage/templates/bookTemplates/${encodeURIComponent(folderName)}/assets/`;
+  const sourcePages = pagesData.length > 0 ? pagesData : [{ html: '' }];
+  const pages = [];
+  let totalSize = assetsSize;
+
+  for (let i = 0; i < sourcePages.length; i++) {
+    const fileName = `page-${i + 1}.svg`;
+    const destPath = path.join(bookDir, fileName);
+    const rawSvg = extractSvgContent(sourcePages[i]?.html, width, height);
+    const svgContent = rewriteTemplateAssetUrls(rawSvg, designerRelPath, publishedAssetBaseUrl);
+    await fs.promises.writeFile(destPath, svgContent, 'utf8');
+    const stat = await fs.promises.stat(destPath).catch(() => null);
+    const size = stat ? stat.size : Buffer.byteLength(svgContent, 'utf8');
+    totalSize += size;
+    pages.push({
+      pageNumber: i + 1,
+      fileName,
+      size,
+      url: `/storage/templates/bookTemplates/${encodeURIComponent(folderName)}/${encodeURIComponent(fileName)}`
+    });
+  }
+
+  return {
+    slug,
+    type: 'book',
+    folder: folderName,
+    storagePath: `templates/bookTemplates/${folderName}`,
+    pages,
+    pagesCount: pages.length,
+    totalSize,
+    thumbnail: pages[0]?.url || '',
+    isMultiPageBook: pages.length > 1
+  };
+};
+
 module.exports = {
   storageRoot,
   designerStorageRoot,
@@ -353,5 +525,6 @@ module.exports = {
   writeTemplatePagesToDisk,
   copyTemplateStorage,
   renameTemplateStorage,
-  deleteTemplateStorage
+  deleteTemplateStorage,
+  publishDesignerTemplateToLibraryStorage
 };

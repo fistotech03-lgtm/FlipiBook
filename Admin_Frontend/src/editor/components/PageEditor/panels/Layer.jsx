@@ -952,6 +952,7 @@ const Layer = ({
   setActivePageIndex,
   activeTopTool = 'editor',
   isDoublePage,
+  isSinglePageOnly = false,
   insertPageAfter,
   duplicatePage,
   renamePage,
@@ -1449,18 +1450,12 @@ const Layer = ({
                         >
                           <FilePlus size="0.9vw" /> Add File
                         </button>
-                        <button
-                          onClick={() => { duplicatePage && duplicatePage(activePageIndex); setActiveLayerMenu(null); }}
-                          className="flex items-center gap-[0.6vw] px-[0.6vw] py-[0.4vw] text-[0.75vw] font-medium rounded-[0.4vw] text-left transition-colors text-gray-700 hover:bg-gray-50 cursor-pointer"
-                        >
-                          <Copy size="0.9vw" /> Duplicate
-                        </button>
-                        {!isPdfProject && (
+                        {!isSinglePageOnly && (
                           <button
-                            onClick={() => { onOpenTemplateModal && onOpenTemplateModal(activePageIndex); setActiveLayerMenu(null); }}
+                            onClick={() => { duplicatePage && duplicatePage(activePageIndex); setActiveLayerMenu(null); }}
                             className="flex items-center gap-[0.6vw] px-[0.6vw] py-[0.4vw] text-[0.75vw] font-medium rounded-[0.4vw] text-left transition-colors text-gray-700 hover:bg-gray-50 cursor-pointer"
                           >
-                            <Layout size="0.9vw" /> Template
+                            <Copy size="0.9vw" /> Duplicate
                           </button>
                         )}
                         <div className="h-px bg-gray-100 my-[0.2vw]"></div>
@@ -2210,11 +2205,10 @@ const Layer = ({
                           {isPdfProject && onReplaceFile && (
                             <button onClick={() => { onReplaceFile(index); setActiveMenuPageId(null); }} className="flex items-center gap-[0.6vw] px-[0.6vw] py-[0.4vw] text-[0.75vw] font-medium text-gray-700 hover:bg-gray-50 rounded-[0.4vw] text-left cursor-pointer"><FileReplaceIcon icon="mdi:file-replace" className="w-[0.9vw] h-[0.9vw]" /> Replace File</button>
                           )}
-                          <button onClick={() => { duplicatePage(index); setActiveMenuPageId(null); }} className="flex items-center gap-[0.6vw] px-[0.6vw] py-[0.4vw] text-[0.75vw] font-medium text-gray-700 hover:bg-gray-50 rounded-[0.4vw] text-left cursor-pointer"><Copy size="0.9vw" /> Duplicate</button>
-                          <button onClick={(e) => handleRenameStart(e, page)} className="flex items-center gap-[0.6vw] px-[0.6vw] py-[0.4vw] text-[0.75vw] font-medium text-gray-700 hover:bg-gray-50 rounded-[0.4vw] text-left cursor-pointer"><Edit2 size="0.9vw" /> Rename</button>
-                          {!isPdfProject && (
-                            <button onClick={() => { setActivePageIndex(index); onOpenTemplateModal(); setActiveMenuPageId(null); }} className="flex items-center gap-[0.6vw] px-[0.6vw] py-[0.4vw] text-[0.75vw] font-medium text-gray-700 hover:bg-gray-50 rounded-[0.4vw] text-left cursor-pointer"><Layout size="0.9vw" /> Template</button>
+                          {!isSinglePageOnly && (
+                            <button onClick={() => { duplicatePage(index); setActiveMenuPageId(null); }} className="flex items-center gap-[0.6vw] px-[0.6vw] py-[0.4vw] text-[0.75vw] font-medium text-gray-700 hover:bg-gray-50 rounded-[0.4vw] text-left cursor-pointer"><Copy size="0.9vw" /> Duplicate</button>
                           )}
+                          <button onClick={(e) => handleRenameStart(e, page)} className="flex items-center gap-[0.6vw] px-[0.6vw] py-[0.4vw] text-[0.75vw] font-medium text-gray-700 hover:bg-gray-50 rounded-[0.4vw] text-left cursor-pointer"><Edit2 size="0.9vw" /> Rename</button>
                           <button onClick={() => { togglePageVisibility && togglePageVisibility(index); setActiveMenuPageId(null); }} className="flex items-center gap-[0.6vw] px-[0.6vw] py-[0.4vw] text-[0.75vw] font-medium text-gray-700 hover:bg-gray-50 rounded-[0.4vw] text-left cursor-pointer">{page.isHidden ? <Eye size="0.9vw" /> : <EyeOff size="0.9vw" />} {page.isHidden ? 'Show' : 'Hide'}</button>
 
                           <div className="px-[0.5vw] py-[0.2vw] mt-[0.2vw] text-[0.6vw] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-[0.5vw]">Page Order <div className="h-px bg-gray-100 flex-1"></div></div>
@@ -2239,7 +2233,7 @@ const Layer = ({
 
             {/* Footer Buttons */}
             <div className="pt-[1vh] bg-white flex flex-col gap-[1vh] flex-shrink-0">
-              {isPdfProject && onAddFile ? (
+              {!isSinglePageOnly && (isPdfProject && onAddFile ? (
                 <button
                   onClick={() => onAddFile(pages.length - 1)}
                   className="w-full bg-white border border-gray-200 text-gray-900 py-[1.2vh] rounded-[0.6vw] text-[0.8vw] font-semibold flex items-center justify-center gap-[0.8vw] hover:bg-gray-50 transition-all shadow-sm cursor-pointer"
@@ -2255,7 +2249,7 @@ const Layer = ({
                   <FilePlus size="1.1vw" className="text-gray-400" />
                   <span>Add Pages</span>
                 </button>
-              )}
+              ))}
 
               {!isDesignerEditor && (
                 <button

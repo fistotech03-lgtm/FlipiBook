@@ -1096,7 +1096,9 @@ export const useSaveEngine = ({
             }
           }
 
-          newHtml = normalizePageAssetUrls(newHtml);
+          if (!isDesignerEditorRoute()) {
+            newHtml = normalizePageAssetUrls(newHtml);
+          }
           newHtml = sanitizeSvgXml(newHtml);
           return { ...p, html: newHtml };
         }),

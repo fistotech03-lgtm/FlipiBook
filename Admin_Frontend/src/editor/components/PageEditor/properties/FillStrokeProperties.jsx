@@ -620,7 +620,7 @@ const FillStrokeProperties = ({
     if (attr === 'fill-angle' && setBackgroundColor) setBackgroundColor(p => ({ ...p, fillAngle: parseFloat(value) }));
     if (attr === 'fill-radius' && setBackgroundColor) setBackgroundColor(p => ({ ...p, fillRadius: parseFloat(value) }));
     if (attr === 'opacity' && setBackgroundColor) setBackgroundColor(p => ({ ...p, fillOpacity: parseFloat(value) * 100 }));
-    if (attr === 'stroke' && setBackgroundColor) setBackgroundColor(p => ({ ...p, stroke: value, strokeWeight: (p.strokeWeight === 0 && value !== 'transparent' && value !== 'none') ? 1 : p.strokeWeight, strokePosition: (value !== 'transparent' && value !== 'none' && (!p.stroke || p.stroke === 'transparent' || p.stroke === 'none')) ? 'Inside' : (p.strokePosition || 'Inside') }));
+    if (attr === 'stroke' && setBackgroundColor) setBackgroundColor(p => ({ ...p, stroke: value, strokeWeight: (p.strokeWeight === 0 && value !== 'transparent' && value !== 'none') ? 2.5 : p.strokeWeight, strokePosition: (value !== 'transparent' && value !== 'none' && (!p.stroke || p.stroke === 'transparent' || p.stroke === 'none')) ? 'Inside' : (p.strokePosition || 'Inside') }));
     if (attr === 'stroke-type' && setBackgroundColor) setBackgroundColor(p => ({ ...p, strokeType: value }));
     if (attr === 'stroke-gradient-type' && setBackgroundColor) setBackgroundColor(p => ({ ...p, strokeGradientType: value }));
     if (attr === 'stroke-stops' && setBackgroundColor) setBackgroundColor(p => ({ ...p, strokeStops: value }));
@@ -758,9 +758,9 @@ const FillStrokeProperties = ({
   const isNoStroke = (v) => !v || v === 'none' || v === '#' || v === 'transparent';
   const updateAttr = (attribute, value) => {
     handleUpdate(undefined, undefined, attribute, value);
-    // Picking a stroke color with no width yet -> start at width 1 so the stroke is visible
+    // Picking a stroke color with no width yet -> start at width 2.5 so the stroke is visible
     if (attribute === 'stroke' && !isNoStroke(value) && !(parseFloat(pseudoProps.strokeWidth) > 0)) {
-      handleUpdate(undefined, undefined, 'stroke-width', '1');
+      handleUpdate(undefined, undefined, 'stroke-width', '2.5');
     }
     if (attribute === 'data-bg-stroke' && !isNoStroke(value) && !(parseFloat(selectedElementProps?.['data-bg-stroke-width']) > 0)) {
       handleUpdate(undefined, undefined, 'data-bg-stroke-width', '1');
@@ -1994,7 +1994,7 @@ const FillStrokeProperties = ({
                           ...p,
                           stroke: newVal,
                           strokeType: 'solid',
-                          strokeWeight: (p.strokeWeight === 0 && newVal !== 'transparent' && newVal !== 'none') ? 1 : p.strokeWeight
+                          strokeWeight: (p.strokeWeight === 0 && newVal !== 'transparent' && newVal !== 'none') ? 2.5 : p.strokeWeight
                         };
                       }
                       return p;

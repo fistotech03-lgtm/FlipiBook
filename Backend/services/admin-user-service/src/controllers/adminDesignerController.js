@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const crypto = require('crypto');
 const DesignerTemplate = require('../models/DesignerTemplate');
+const Template = require('../../../../shared/models/Template');
 const {
   sanitizeSegment,
   allocateDesignerStorageRelPath,
@@ -9,7 +10,8 @@ const {
   writeTemplatePagesToDisk,
   copyTemplateStorage,
   renameTemplateStorage,
-  deleteTemplateStorage
+  deleteTemplateStorage,
+  publishDesignerTemplateToLibraryStorage
 } = require('../utils/designerStorageHelper');
 
 const formatDisplayDate = (dateValue) => {
@@ -58,6 +60,7 @@ const formatTemplate = (doc, { includePages = false } = {}) => {
     bookVId: obj.bookVId,
     templateCode: obj.templateCode,
     title: obj.title,
+    templateType: obj.templateType || 'book',
     category: obj.category || 'Product Based',
     description: obj.description || '',
     pages: Number(obj.pages) || 20,
@@ -73,6 +76,7 @@ const formatTemplate = (doc, { includePages = false } = {}) => {
     rejectionNote: obj.rejectionNote || '',
     hasCorrections: Boolean(obj.hasCorrections),
     correctionResubmitted: Boolean(obj.correctionResubmitted),
+    editedAfterApproval: Boolean(obj.editedAfterApproval),
     correctionNote: obj.correctionNote || '',
     corrections: Array.isArray(obj.corrections) ? obj.corrections : [],
     downloads: Number(obj.downloads) || 0,
@@ -242,13 +246,15 @@ const createTemplate = async (req, res) => {
     );
     initDesignerTemplateStorage(storagePath);
 
+    const templateType = payload.templateType === 'popup' ? 'popup' : 'book';
     const created = await DesignerTemplate.create({
       bookVId,
       templateCode,
       title,
+      templateType,
       category: payload.category || 'Product Based',
       description: String(payload.description || '').trim(),
-      pages: Math.max(1, Number(payload.pages) || 20),
+      pages: templateType === 'popup' ? 1 : Math.max(1, Number(payload.pages) || 20),
       pageSize: payload.pageSize || 'A4 (210 × 297 mm)',
       orientation,
       accentColor: payload.accentColor || '#EC5137',
@@ -349,6 +355,7 @@ const updateTemplate = async (req, res) => {
 
     const updatableFields = [
       'title',
+      'templateType',
       'category',
       'description',
       'pageSize',
@@ -584,13 +591,17 @@ const saveTemplatePages = async (req, res) => {
       thumbnailUrl
     } = req.body || {};
 
-    const incomingPages = Array.isArray(pagesData) ? pagesData : Array.isArray(pages) ? pages : null;
-    if (!incomingPages) {
+    const rawIncomingPages = Array.isArray(pagesData) ? pagesData : Array.isArray(pages) ? pages : null;
+    if (!rawIncomingPages) {
       return res.status(400).json({
         success: false,
         message: 'pagesData (or pages) array is required.'
       });
     }
+
+    const incomingPages = doc.templateType === 'popup'
+      ? rawIncomingPages.slice(0, 1)
+      : rawIncomingPages;
 
     doc.pagesData = incomingPages.map((p, index) => ({
       id: String(p?.id || p?.v_id || `page_${index + 1}_${doc.bookVId}`),
@@ -618,6 +629,10 @@ const saveTemplatePages = async (req, res) => {
     }
     if (typeof thumbnailUrl === 'string' && thumbnailUrl.trim()) {
       doc.thumbnailUrl = thumbnailUrl.trim();
+    }
+
+    if (doc.status === 'Approved') {
+      doc.editedAfterApproval = true;
     }
 
     const relStoragePath = resolveTemplateStorageRelPath(
@@ -720,16 +735,25 @@ const submitTemplateForReview = async (req, res) => {
       });
     }
 
+    const isApprovedResubmit = doc.status === 'Approved';
     const isCorrectionSubmission =
       Boolean(req.body?.isCorrectionSubmission) ||
       Boolean(doc.hasCorrections) ||
       (Array.isArray(doc.corrections) && doc.corrections.some((c) => c && c.status === 'Pending'));
 
-    doc.status = isCorrectionSubmission && doc.superAdminApprovedAt
-      ? 'Super Admin Approved'
-      : 'Under Review';
+    if (isApprovedResubmit) {
+      doc.status = 'Under Review';
+      doc.superAdminApprovedBy = undefined;
+      doc.superAdminApprovedAt = null;
+      doc.approvedAt = null;
+    } else {
+      doc.status = isCorrectionSubmission && doc.superAdminApprovedAt
+        ? 'Super Admin Approved'
+        : 'Under Review';
+    }
     doc.hasCorrections = false;
     doc.correctionResubmitted = isCorrectionSubmission;
+    doc.editedAfterApproval = false;
     doc.rejectionNote = '';
     doc.submittedAt = new Date();
 
@@ -919,6 +943,7 @@ const adminApproveTemplate = async (req, res) => {
     doc.status = 'Approved';
     doc.hasCorrections = false;
     doc.correctionResubmitted = false;
+    doc.editedAfterApproval = false;
     doc.correctionNote = '';
     doc.rejectionNote = '';
     if (Array.isArray(doc.corrections) && doc.corrections.length > 0) {
@@ -940,6 +965,42 @@ const adminApproveTemplate = async (req, res) => {
 
     await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
     await doc.save();
+
+    // Copy final-approved template into <storageRoot>/templates/{bookTemplates,popupTemplates} and upsert Template library record
+    try {
+      const publishedMeta = await publishDesignerTemplateToLibraryStorage(doc);
+      const isLandscape = doc.orientation === 'Landscape';
+      await Template.findOneAndUpdate(
+        { slug: publishedMeta.slug },
+        {
+          $set: {
+            name: doc.title,
+            slug: publishedMeta.slug,
+            type: publishedMeta.type,
+            folder: publishedMeta.folder,
+            storagePath: publishedMeta.storagePath,
+            category: doc.category || 'Business',
+            badge: doc.category || '',
+            formatId: 'corporate',
+            formatLabel: String(doc.pageSize || 'A4').split(' ')[0] || 'A4',
+            dim: `${String(doc.pageSize || 'A4').split(' ')[0] || 'A4'} (${isLandscape ? 'Landscape' : 'Portrait'})`,
+            width: Number(doc.editorWidth) || 210,
+            height: Number(doc.editorHeight) || 297,
+            description: doc.description || '',
+            pagesCount: publishedMeta.pagesCount,
+            pages: publishedMeta.pages,
+            totalSize: publishedMeta.totalSize,
+            thumbnail: doc.thumbnailUrl || publishedMeta.thumbnail,
+            isMultiPageBook: publishedMeta.isMultiPageBook,
+            isActive: true,
+            isPublished: true
+          }
+        },
+        { upsert: true, new: true }
+      );
+    } catch (pubErr) {
+      console.error('[AdminDesignerController] Library template sync warning:', pubErr);
+    }
 
     return res.json({
       success: true,

@@ -552,20 +552,40 @@ const EditorNavbar = ({
               templateStatus === "Under Review" &&
               !hasUnsavedChanges &&
               !isSubmitting;
-            const isSubmitDisabled = isDesignerEditor && (isSubmitting || isUnderReviewNoChanges);
+            const isApprovedNoChanges =
+              isDesignerEditor &&
+              templateStatus === "Approved" &&
+              !designerMode?.editedAfterApproval &&
+              !hasUnsavedChanges &&
+              !isSubmitting;
+            const isResubmitMode =
+              isDesignerEditor &&
+              templateStatus === "Approved" &&
+              (Boolean(designerMode?.editedAfterApproval) || hasUnsavedChanges) &&
+              !isSubmitting;
+            const isSubmitDisabled =
+              isDesignerEditor && (isSubmitting || isUnderReviewNoChanges || isApprovedNoChanges);
             const designerSubmitLabel = isSubmitting
               ? "Submitting..."
               : isUnderReviewNoChanges
               ? "Under Review"
+              : isApprovedNoChanges
+              ? "Approved"
               : designerMode?.hasCorrections
               ? "Submit Correction"
+              : isResubmitMode
+              ? "ReSubmit"
               : "Submit For Review";
             const designerSubmitTooltip = isSubmitting
               ? "Submitting template for review..."
               : isUnderReviewNoChanges
               ? "Template submitted and awaiting review"
+              : isApprovedNoChanges
+              ? "Template approved by Super Admin and Admin"
               : designerMode?.hasCorrections
               ? "Submit updated corrections for review"
+              : isResubmitMode
+              ? "Resubmit updated template for review"
               : "Submit Template For Review";
 
             return (
@@ -574,7 +594,7 @@ const EditorNavbar = ({
                 className={`h-[2.3vw] flex items-center text-white shadow-xs ${
                   isDesignerEditor ? "rounded-full" : "rounded-[0.5vw]"
                 } ${
-                  isUnderReviewNoChanges
+                  isUnderReviewNoChanges || isApprovedNoChanges
                     ? "bg-emerald-600"
                     : "bg-[#EC5137]"
                 }`}

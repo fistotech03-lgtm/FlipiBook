@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Check, Minus, Plus, ChevronDown } from 'lucide-react';
-import DesignerTemplateThumbnail from './DesignerTemplateThumbnail';
+
+const TEMPLATE_TYPES = [
+  { value: 'book', label: 'Book Template' },
+  { value: 'popup', label: 'Pop-up Template' },
+];
 
 const TEMPLATE_CATEGORIES = [
   'Product Based',
@@ -128,22 +132,21 @@ export default function DesignerTemplateModal({
 }) {
   const [title, setTitle] = useState('');
   const [templateCode, setTemplateCode] = useState(defaultTemplateCode);
+  const [templateType, setTemplateType] = useState('book');
   const [category, setCategory] = useState('Product Based');
   const [description, setDescription] = useState('');
   const [pageSize, setPageSize] = useState('A4 (210 × 297 mm)');
   const [orientation, setOrientation] = useState('Portrait');
   const [pages, setPages] = useState(20);
-  const [thumbnailUrl, setThumbnailUrl] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const fileInputRef = useRef(null);
 
   useEffect(() => {
     if (!isOpen) return;
     if (initialTemplate) {
       setTitle(initialTemplate.title || '');
       setTemplateCode(initialTemplate.templateCode || defaultTemplateCode);
+      setTemplateType(initialTemplate.templateType === 'popup' ? 'popup' : 'book');
       setCategory(initialTemplate.category || 'Product Based');
       setDescription(initialTemplate.description || '');
       setPageSize(
@@ -153,33 +156,20 @@ export default function DesignerTemplateModal({
       );
       setOrientation(initialTemplate.orientation || 'Portrait');
       setPages(initialTemplate.pages || 20);
-      setThumbnailUrl(initialTemplate.thumbnailUrl || '');
     } else {
       setTitle('');
       setTemplateCode(defaultTemplateCode);
+      setTemplateType('book');
       setCategory('Product Based');
       setDescription('');
       setPageSize('A4 (210 × 297 mm)');
       setOrientation('Portrait');
       setPages(20);
-      setThumbnailUrl('');
     }
     setError('');
   }, [isOpen, initialTemplate, defaultTemplateCode]);
 
   if (!isOpen) return null;
-
-  const handleFileChange = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setThumbnailUrl(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -198,13 +188,14 @@ export default function DesignerTemplateModal({
       await onSave({
         title: title.trim(),
         templateCode: templateCode.trim() || defaultTemplateCode,
+        templateType,
         category,
         description: description.trim(),
         pageSize,
         orientation,
-        pages: Math.max(1, Number(pages) || 1),
+        pages: templateType === 'popup' ? 1 : Math.max(1, Number(pages) || 1),
         accentColor: initialTemplate?.accentColor || '#EC5137',
-        thumbnailUrl,
+        thumbnailUrl: initialTemplate?.thumbnailUrl || '',
         status: initialTemplate?.status || 'Draft',
       });
       onClose();
@@ -309,15 +300,35 @@ export default function DesignerTemplateModal({
               </div>
             </div>
 
-            <div>
-              <label className="block text-[11.5px] font-medium text-gray-800 mb-1">
-                Template Category <span className="text-[#EB4B36]">*</span>
-              </label>
-              <ModalDropdown
-                value={category}
-                options={TEMPLATE_CATEGORIES}
-                onChange={setCategory}
-              />
+            <div className="grid grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-[11.5px] font-medium text-gray-800 mb-1">
+                  Template Type <span className="text-[#EB4B36]">*</span>
+                </label>
+                <ModalDropdown
+                  value={templateType}
+                  options={TEMPLATE_TYPES}
+                  onChange={(val) => {
+                    setTemplateType(val);
+                    if (val === 'popup') {
+                      setPages(1);
+                    } else if (pages === 1 && !initialTemplate) {
+                      setPages(20);
+                    }
+                  }}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11.5px] font-medium text-gray-800 mb-1">
+                  Template Category <span className="text-[#EB4B36]">*</span>
+                </label>
+                <ModalDropdown
+                  value={category}
+                  options={TEMPLATE_CATEGORIES}
+                  onChange={setCategory}
+                />
+              </div>
             </div>
 
             <div>
@@ -408,12 +419,18 @@ export default function DesignerTemplateModal({
             <div>
               <label className="block text-[11.5px] font-medium text-gray-800 mb-1">
                 Number of Pages <span className="text-[#EB4B36]">*</span>
+                {templateType === 'popup' && (
+                  <span className="ml-1.5 text-[10.5px] font-normal text-gray-400">
+                    (Pop-up templates are single-page)
+                  </span>
+                )}
               </label>
-              <div className="inline-flex items-center rounded-lg border border-gray-200 overflow-hidden bg-white">
+              <div className={`inline-flex items-center rounded-lg border border-gray-200 overflow-hidden bg-white ${templateType === 'popup' ? 'opacity-60' : ''}`}>
                 <button
                   type="button"
+                  disabled={templateType === 'popup'}
                   onClick={() => setPages((p) => Math.max(1, Number(p) - 1))}
-                  className="w-8 h-7 flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:text-gray-800 border-r border-gray-200 transition cursor-pointer"
+                  className="w-8 h-7 flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:text-gray-800 border-r border-gray-200 transition cursor-pointer disabled:cursor-not-allowed"
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
@@ -421,63 +438,20 @@ export default function DesignerTemplateModal({
                   type="number"
                   min={1}
                   max={500}
-                  value={pages}
+                  disabled={templateType === 'popup'}
+                  value={templateType === 'popup' ? 1 : pages}
                   onChange={(e) => setPages(Math.max(1, Number(e.target.value) || 1))}
-                  className="w-14 h-7 text-center text-xs font-medium text-gray-800 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  className="w-14 h-7 text-center text-xs font-medium text-gray-800 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none disabled:bg-gray-50 disabled:cursor-not-allowed"
                 />
                 <button
                   type="button"
+                  disabled={templateType === 'popup'}
                   onClick={() => setPages((p) => Math.min(500, Number(p) + 1))}
-                  className="w-8 h-7 flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:text-gray-800 border-l border-gray-200 transition cursor-pointer"
+                  className="w-8 h-7 flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:text-gray-800 border-l border-gray-200 transition cursor-pointer disabled:cursor-not-allowed"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
               </div>
-            </div>
-          </div>
-
-          <div className="border-t border-gray-100" />
-
-          {/* Section 3: Template Thumbnail */}
-          <div className="space-y-1.5">
-            <h3 className="text-[12.5px] font-semibold text-[#EB4B36]">
-              Template Thumbnail
-            </h3>
-
-            <div className="flex items-end gap-3">
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                className="group relative cursor-pointer rounded-xl overflow-hidden"
-                title="Click to upload custom thumbnail"
-              >
-                <DesignerTemplateThumbnail
-                  title={title || 'Template Thumbnail'}
-                  accentColor={initialTemplate?.accentColor || '#EC5137'}
-                  thumbnailUrl={thumbnailUrl}
-                  className="w-[96px] h-[68px]"
-                />
-                <div className="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
-                  <span className="text-[11px] font-medium text-white">Change</span>
-                </div>
-              </div>
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-
-              {thumbnailUrl && (
-                <button
-                  type="button"
-                  onClick={() => setThumbnailUrl('')}
-                  className="text-xs text-gray-400 hover:text-[#EB4B36] cursor-pointer"
-                >
-                  Reset thumbnail
-                </button>
-              )}
             </div>
           </div>
         </div>

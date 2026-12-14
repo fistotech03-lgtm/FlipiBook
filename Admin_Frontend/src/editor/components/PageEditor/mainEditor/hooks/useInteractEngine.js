@@ -965,7 +965,18 @@ export const useInteractEngine = ({
 
               const translation = new DOMMatrix().translate(localDeltaX, localDeltaY);
               const nextMatrix = translation.multiply(dragState.initialMatrix);
-              target.setAttribute('transform', matrixToTransform(nextMatrix));
+              const nextTransform = matrixToTransform(nextMatrix);
+              target.setAttribute('transform', nextTransform);
+
+              // Synchronously mirror transform to any sibling shape stroke overlay so Inside/Outside strokes never lag during drag
+              if (target.id && target.parentNode && target.hasAttribute?.('data-stroke-position')) {
+                try {
+                  const shapeOverlay = target.parentNode.querySelector(`:scope > .svg-shape-stroke-overlay[data-target="${CSS.escape(target.id)}"]`);
+                  if (shapeOverlay) {
+                    shapeOverlay.setAttribute('transform', nextTransform);
+                  }
+                } catch {}
+              }
 
               // Prevent Chromium foreignObject compositor ghosting trails by ensuring an active SVG shape
               if (target.querySelector && (target.querySelector('foreignObject') || target.tagName?.toLowerCase() === 'foreignobject')) {

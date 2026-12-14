@@ -120,7 +120,25 @@ export default function TemplateManagementPage() {
         };
       });
 
-    return [...submittedDesigner, ...dbTemplates];
+    const dbBySlug = new Map(
+      dbTemplates.map((d) => [String(d.templateId || d.routeId || '').toLowerCase().trim(), d])
+    );
+    const designerSlugs = new Set();
+
+    const mergedDesigner = submittedDesigner.map((item) => {
+      const key = String(item.templateId || '').toLowerCase().trim();
+      if (key) designerSlugs.add(key);
+      const matchedDb = key ? dbBySlug.get(key) : null;
+      return matchedDb
+        ? { ...item, planTier: matchedDb.planTier || item.planTier }
+        : item;
+    });
+
+    const uniqueDbTemplates = dbTemplates.filter(
+      (d) => !designerSlugs.has(String(d.templateId || d.routeId || '').toLowerCase().trim())
+    );
+
+    return [...mergedDesigner, ...uniqueDbTemplates];
   }, [designerTemplates, dbTemplates, isSuperAdmin]);
 
   // Stats computed from fetched templates

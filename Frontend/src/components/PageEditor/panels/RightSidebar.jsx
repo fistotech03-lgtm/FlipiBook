@@ -942,8 +942,82 @@ const RightSidebar = ({
 
   const isDimensionDisabled = !selectedElementProps || selectedElementProps.isPdfBackground || activeTopTool === 'interaction' || activeTopTool === 'animation';
 
+  const justFocusedInputRef = useRef(null);
+
+  const isSelectableInput = (el) => {
+    if (!el || el.tagName !== 'INPUT' || el.disabled || el.readOnly) return false;
+    const t = (el.type || 'text').toLowerCase();
+    return !['checkbox', 'radio', 'range', 'color', 'file', 'button', 'submit', 'reset', 'hidden'].includes(t);
+  };
+
+  const handleSidebarFocusCapture = (e) => {
+    const el = e.target;
+    if (!isSelectableInput(el)) return;
+    justFocusedInputRef.current = el;
+    try { el.select(); } catch {}
+  };
+
+  const handleSidebarMouseUpCapture = (e) => {
+    const el = e.target;
+    if (justFocusedInputRef.current && justFocusedInputRef.current === el) {
+      justFocusedInputRef.current = null;
+      e.preventDefault();
+      try { el.select(); } catch {}
+    } else {
+      justFocusedInputRef.current = null;
+    }
+  };
+
+  const handleSidebarKeyDownCapture = (e) => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    const el = e.target;
+    if (!isSelectableInput(el)) return;
+
+    const raw = String(el.value ?? '').trim();
+    if (raw.startsWith('#')) return;
+    const match = raw.match(/^(-?\d+(?:\.\d+)?)\s*(%|°|px|mm|cm)?$/i);
+    if (!match) return;
+
+    e.preventDefault();
+    const currentVal = parseFloat(match[1]);
+    const suffix = match[2] || '';
+    const hasDecimal = match[1].includes('.');
+    const baseStep =
+      el.step && parseFloat(el.step) > 0
+        ? parseFloat(el.step)
+        : hasDecimal
+        ? 0.1
+        : 1;
+    const step = e.shiftKey ? baseStep * 10 : e.altKey ? Number((baseStep * 0.1).toFixed(4)) : baseStep;
+    const delta = e.key === 'ArrowUp' ? step : -step;
+    let nextVal = Number((currentVal + delta).toFixed(4));
+
+    const hasMinAttr = el.min !== '' && el.min !== undefined && !isNaN(parseFloat(el.min));
+    const hasMaxAttr = el.max !== '' && el.max !== undefined && !isNaN(parseFloat(el.max));
+    if (hasMinAttr) nextVal = Math.max(parseFloat(el.min), nextVal);
+    if (hasMaxAttr) nextVal = Math.min(parseFloat(el.max), nextVal);
+    if (suffix === '%') {
+      nextVal = Math.min(100, Math.max(0, nextVal));
+    }
+
+    const nextStr = `${nextVal}${suffix}`;
+    const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    if (nativeSetter) {
+      nativeSetter.call(el, nextStr);
+    } else {
+      el.value = nextStr;
+    }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    requestAnimationFrame(() => {
+      try { el.select(); } catch {}
+    });
+  };
+
   return (
     <div
+      onFocusCapture={handleSidebarFocusCapture}
+      onMouseUpCapture={handleSidebarMouseUpCapture}
+      onKeyDownCapture={handleSidebarKeyDownCapture}
       className="bg-white border-l border-[#EEEEEE] flex flex-col overflow-hidden select-none flex-shrink-0 h-full"
       style={{ width: '24vw' }}
     >

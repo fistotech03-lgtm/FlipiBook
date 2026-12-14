@@ -12,7 +12,7 @@ import { syncLocalStorageQuota } from '../../utils/razorpayCheckout';
 
 const SKIP_BANNER_PATHS = ['/pricing', '/share', '/preview'];
 const FOCUS_REFETCH_THROTTLE_MS = 5000;
-const LIVE_POLL_INTERVAL_MS = 15000;
+const LIVE_POLL_INTERVAL_MS = 300000; // 5-minute safety poll (SSE + focus + BroadcastChannel handle live updates)
 const SYNC_CHANNEL_NAME = 'flipibook_subscription_sync';
 
 export default function SubscriptionStatusGate() {

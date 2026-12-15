@@ -6,7 +6,7 @@ import QRCodeStyling from 'qr-code-styling';
 import html2canvas from 'html2canvas';
 import ColorPicker, { default as TemplateColorPicker } from './Color';
 import { getAssetBaseUrl, getSupabaseBaseUrl, rewriteHtmlUploadsToSupabase } from '../utils/assets/assetUtils';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../store/hooks';
 import { useEntitlements } from '../store/hooks';
 import { getFeaturePlanAccess } from '../utils/featureEntitlements';
 import { analyticsApi } from '../api/analyticsApi';

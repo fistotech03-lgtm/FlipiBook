@@ -8,7 +8,7 @@ import {
   LogOut,
   Database,
 } from "lucide-react";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../store/hooks";
 import { clearSession } from "../../utils/auth/authUtils";
 import { resolveUploadsPath } from "../../utils/assets/assetUtils";
 import { ProfileAvatarImage } from './ProfileMedia';

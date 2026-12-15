@@ -6,7 +6,7 @@ import FlipbookPreview from '../components/PageEditor/modals/FlipbookPreview';
 import PreloaderOverlay from '../components/CustomizedEditor/components/PreloaderOverlay';
 import { createDefaultPreloaderSettings } from '../components/CustomizedEditor/utils/defaultSettings';
 import { resolveUploadsPath, rewriteHtmlUploadsToSupabase } from '../utils/assets/assetUtils';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../store/hooks';
 import { getFromDB, CUSTOMIZED_EDITOR_KEY, getCustomizedEditorKey } from '../utils/storage/dbUtils';
 
 const PreviewPage = () => {

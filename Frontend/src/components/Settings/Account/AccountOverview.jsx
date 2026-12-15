@@ -5,7 +5,7 @@ import { resolveUploadsPath } from '../../../utils/assets/assetUtils';
 import { getAvatarColor } from '../../../utils/profile/profileMedia';
 import { getClientDeviceInfo, getPublicClientIpAndLocation, isIPv4 } from '../../../utils/auth/deviceUtils';
 import { useConfirm } from '../../../context/ConfirmationContext';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth } from '../../../store/hooks';
 
 const AccountOverview = ({
   contextUser,

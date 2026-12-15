@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Undo2, Redo2, RotateCcw, Plus, Minus, Scissors, Ruler, Save } from 'lucide-react';
 import { Icon } from '@iconify/react';
 import axios from 'axios';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth } from '../../../store/hooks';
 import { useActiveBook, useEntitlements } from '../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../utils/featureEntitlements';
 import { MaskIcon, FlattenIcon } from '../mainEditor/components/editorIcons';

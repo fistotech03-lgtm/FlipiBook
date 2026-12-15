@@ -10,7 +10,7 @@ import ShareModal from '../components/ShareModal';
 import ExportModal from '../components/ExportModal';
 import CreatorProfileModal from './CreatorProfileModal';
 import { useToast } from '../components/CustomToast';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../store/hooks';
 import { LazyPreview } from '../components/MyFlipbooks/LazyPreview';
 import { resolveUploadsPath, getAssetBaseUrl } from '../utils/assets/assetUtils';
 import { getAvatarColor, getUserAvatarColor, getBannerStyle } from '../utils/profile/profileMedia';

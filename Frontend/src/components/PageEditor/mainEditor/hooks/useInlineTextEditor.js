@@ -174,7 +174,40 @@ export const useInlineTextEditor = ({
       });
     };
 
+    const handlePaste = (e) => {
+      const plainText = (e.clipboardData || window.clipboardData)?.getData('text/plain');
+      if (typeof plainText !== 'string') return;
+      e.preventDefault();
+      e.stopPropagation();
+      const normalized = plainText.replace(/\r\n?/g, '\n');
+      if (!normalized) return;
+
+      let inserted = false;
+      try {
+        if (typeof document.execCommand === 'function') {
+          inserted = document.execCommand('insertText', false, normalized);
+        }
+      } catch {
+        inserted = false;
+      }
+      if (!inserted) {
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount > 0) {
+          const range = sel.getRangeAt(0);
+          range.deleteContents();
+          const textNode = document.createTextNode(normalized);
+          range.insertNode(textNode);
+          range.setStartAfter(textNode);
+          range.setEndAfter(textNode);
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+        div.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    };
+
     div.addEventListener('input', handleInput);
+    div.addEventListener('paste', handlePaste);
 
     // 7. Instant focus with 0ms lag
     div.focus();
@@ -238,6 +271,7 @@ export const useInlineTextEditor = ({
       editCacheManager.endSession((el, highlightType) => drawOverlayHighlight(el, highlightType));
 
       div.removeEventListener('input', handleInput);
+      div.removeEventListener('paste', handlePaste);
       foTarget.removeAttribute('data-editing');
       div.removeAttribute('contenteditable');
       div.style.outline = 'none';

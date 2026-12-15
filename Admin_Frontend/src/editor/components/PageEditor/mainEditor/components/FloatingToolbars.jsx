@@ -134,14 +134,6 @@ export const FloatingToolbars = ({
                     onClick={(e) => e.stopPropagation()}
                   >
                     <MenuOption
-                      icon={<TemplateIcon />}
-                      label="Change Template"
-                      onClick={() => {
-                        onOpenTemplateModal(activePageIndex);
-                        setOpenMenuIndex(null);
-                      }}
-                    />
-                    <MenuOption
                       icon={<ClearIcon />}
                       label="Clear"
                       onClick={() => { clearPage(activePageIndex); setOpenMenuIndex(null); }}

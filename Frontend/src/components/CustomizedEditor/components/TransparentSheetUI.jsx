@@ -4,7 +4,7 @@ import { Icon } from '@iconify/react';
 import axios from 'axios';
 import PremiumDropdown from './PremiumDropdown';
 import ReplaceMediaModal from '../../PageEditor/modals/ReplaceMediaModal';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth } from '../../../store/hooks';
 import { SHEET_STYLE_DEFAULTS } from '../FlipBookEngine/utils/flipBookHelpers';
 import { ElementSlider } from '../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls';
 import ColorPicker from '../../Color/ColorPicker';

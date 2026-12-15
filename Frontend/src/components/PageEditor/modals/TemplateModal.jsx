@@ -10,6 +10,69 @@ import { getFeaturePlanAccess, shuffleArray } from '../../../utils/featureEntitl
 // Global cache to store fetched template SVG strings so they load instantly on subsequent opens
 const templateCache = {};
 
+/**
+ * Renders `.svg` template previews inline so external `<image href="/storage/...">`
+ * inside the SVG is not blocked by browser SVG-in-<img> security restrictions.
+ */
+function SvgPagePreview({ url, alt = '', className = '' }) {
+  const isSvg = Boolean(url && /\.svg(\?|$)/i.test(url));
+  const [svgMarkup, setSvgMarkup] = useState(() => (isSvg && templateCache[url] ? templateCache[url] : null));
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!isSvg || !url) {
+      setSvgMarkup(null);
+      setFailed(false);
+      return undefined;
+    }
+    if (templateCache[url]) {
+      setSvgMarkup(templateCache[url]);
+      setFailed(false);
+      return undefined;
+    }
+    let active = true;
+    fetch(url)
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((text) => {
+        if (!active) return;
+        if (text && text.includes('<svg')) {
+          const normalized = text.replace(/<svg([^>]*)>/i, (_m, attrs) => {
+            const cleaned = attrs
+              .replace(/\swidth=(['"])[^'"]*\1/gi, '')
+              .replace(/\sheight=(['"])[^'"]*\1/gi, '');
+            return `<svg${cleaned} width="100%" height="100%">`;
+          });
+          templateCache[url] = normalized;
+          setSvgMarkup(normalized);
+        } else {
+          setFailed(true);
+        }
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isSvg, url]);
+
+  if (!isSvg || failed) {
+    return <img src={url} alt={alt} className={className} loading="lazy" />;
+  }
+
+  if (!svgMarkup) {
+    return <div className={`${className} bg-white`} aria-label={alt} />;
+  }
+
+  return (
+    <div
+      className={`${className} flex items-center justify-center [&>svg]:w-full [&>svg]:h-full [&>svg]:max-w-full [&>svg]:max-h-full [&>svg]:block`}
+      aria-label={alt}
+      dangerouslySetInnerHTML={{ __html: svgMarkup }}
+    />
+  );
+}
+
 // Rich curated metadata matching backend book folders
 const TEMPLATE_METADATA = {
   interior_book: {
@@ -171,6 +234,9 @@ const TemplateModal = ({
               category: b.category || meta.category || 'Product Catalog',
               badge: b.badge || meta.badge || `${b.pagesCount || 1} Pages Book`,
               dim: b.dim || meta.dim || 'A4 (Portrait)',
+              formatLabel: b.formatLabel || '',
+              width: Number(b.width) || 0,
+              height: Number(b.height) || 0,
               desc: b.desc || b.description || meta.desc || `Full ${b.pagesCount || 1} page template book.`,
               pagesCount: b.pagesCount || (fullPages.length || 1),
               totalSize: b.totalSize || 0,
@@ -209,6 +275,21 @@ const TemplateModal = ({
       setSelectedPageIndices(new Set(Array.from({ length: pCount }, (_, i) => i)));
       setActivePreviewPageIndex(0);
       setPlacement('replace');
+
+      const w = Number(selectedTemplate.width) || 0;
+      const h = Number(selectedTemplate.height) || 0;
+      const dimStr = String(selectedTemplate.dim || '');
+      const inferredOri = /landscape/i.test(dimStr) || (w > h && w > 0 && h > 0)
+        ? 'Landscape'
+        : /square/i.test(dimStr) || (w === h && w > 0)
+        ? 'Square'
+        : 'Portrait';
+      const labelPrefix = selectedTemplate.formatLabel || dimStr.split(' ')[0] || 'A4';
+      const inferredPaperSize = w > 0 && h > 0
+        ? `${labelPrefix} (${Math.round(w)} × ${Math.round(h)} mm)`
+        : dimStr || 'A4 (210 × 297 mm)';
+      setSelectedPaperSize(inferredPaperSize);
+      setSelectedOrientation(inferredOri);
 
       // Fetch editor's current page index on template selection
       const editorCount = Math.max(pages?.length || 0, 1);
@@ -402,18 +483,28 @@ const TemplateModal = ({
                   </button>
                 </div>
 
-                {/* Pages Grid (4 Columns as in screenshot) */}
+                {/* Pages Grid (3 cols for Landscape, 4 cols for Portrait/Square) */}
                 <div className="flex-1 overflow-y-auto custom-scrollbar pr-[0.4vw]">
-                  <div className="grid grid-cols-4 gap-[0.8vw] pb-[1vw]">
+                  <div className={`grid gap-[0.8vw] pb-[1vw] ${selectedOrientation === 'Landscape' ? 'grid-cols-3' : 'grid-cols-4'}`}>
                     {currentTemplatePages.map((page, idx) => {
                       const isSelected = selectedPageIndices.has(idx);
                       const isPreviewed = activePreviewPageIndex === idx;
+                      const tw = Number(selectedTemplate?.width) || 0;
+                      const th = Number(selectedTemplate?.height) || 0;
+                      const cardAspectRatio = tw > 0 && th > 0
+                        ? `${tw} / ${th}`
+                        : selectedOrientation === 'Landscape'
+                        ? '420 / 297'
+                        : selectedOrientation === 'Square'
+                        ? '1 / 1'
+                        : '1 / 1.3';
 
                       return (
                         <div
                           key={idx}
                           onClick={() => handlePreviewPage(idx)}
-                          className={`group aspect-[1/1.3] bg-white rounded-[0.5vw] border overflow-hidden relative cursor-pointer transition-all duration-200 flex flex-col items-center justify-center p-[0.3vw] shadow-sm hover:shadow-md ${isPreviewed
+                          style={{ aspectRatio: cardAspectRatio }}
+                          className={`group bg-white rounded-[0.5vw] border overflow-hidden relative cursor-pointer transition-all duration-200 flex flex-col items-center justify-center p-[0.3vw] shadow-sm hover:shadow-md ${isPreviewed
                             ? 'border-[#ea543a] ring-2 ring-[#ea543a]/30'
                             : isSelected
                               ? 'border-[#ea543a]'
@@ -437,11 +528,10 @@ const TemplateModal = ({
 
                           {/* Page Thumbnail Image */}
                           <div className="w-full h-full flex items-center justify-center overflow-hidden rounded-[0.3vw] bg-white">
-                            <img
-                              src={page.url}
+                            <SvgPagePreview
+                              url={page.url}
                               alt={page.name}
-                              className="w-full h-full object-contain pointer-events-none"
-                              loading="lazy"
+                              className="w-full h-full pointer-events-none"
                             />
                           </div>
 
@@ -466,11 +556,25 @@ const TemplateModal = ({
                 {/* Large Preview Box - Extended Height */}
                 <div className="w-full flex-1 bg-[#f8fafc] border border-gray-100 rounded-[0.9vw] p-[1.2vw] flex items-center justify-center min-h-[42vh] max-h-[55vh] overflow-hidden relative mb-[0.6vw]">
                   {currentTemplatePages[activePreviewPageIndex] ? (
-                    <img
-                      src={currentTemplatePages[activePreviewPageIndex].url}
-                      alt={`Page ${activePreviewPageIndex + 1} Preview`}
-                      className="h-full w-auto max-h-[50vh] max-w-full object-contain rounded-[0.4vw] shadow-lg border border-gray-200 bg-white transition-all"
-                    />
+                    <div
+                      style={{
+                        aspectRatio:
+                          Number(selectedTemplate?.width) > 0 && Number(selectedTemplate?.height) > 0
+                            ? `${Number(selectedTemplate.width)} / ${Number(selectedTemplate.height)}`
+                            : selectedOrientation === 'Landscape'
+                            ? '420 / 297'
+                            : selectedOrientation === 'Square'
+                            ? '1 / 1'
+                            : '210 / 297',
+                      }}
+                      className="max-h-full max-w-full h-full w-auto flex items-center justify-center rounded-[0.4vw] shadow-lg border border-gray-200 bg-white overflow-hidden transition-all"
+                    >
+                      <SvgPagePreview
+                        url={currentTemplatePages[activePreviewPageIndex].url}
+                        alt={`Page ${activePreviewPageIndex + 1} Preview`}
+                        className="w-full h-full"
+                      />
+                    </div>
                   ) : (
                     <div className="text-gray-400 text-[0.8vw]">No page selected</div>
                   )}
@@ -737,11 +841,10 @@ const TemplateModal = ({
                         )}
                         {/* Thumbnail Cover */}
                         <div className="relative w-full aspect-[4/3] bg-slate-50/70 flex items-center justify-center overflow-hidden border-b border-slate-100 p-[0.5vw]">
-                          <img
-                            src={tpl.thumbnail}
+                          <SvgPagePreview
+                            url={tpl.thumbnail}
                             alt={tpl.title}
-                            className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
-                            loading="lazy"
+                            className="w-full h-full transition-transform duration-300 group-hover:scale-105"
                           />
                           <div className="absolute inset-0 bg-slate-900/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center backdrop-blur-[1px]">
                             <span className="px-[0.95vw] py-[0.42vw] bg-[#F05338] text-white font-medium text-[0.74vw] rounded-[0.45vw] shadow-md flex items-center gap-[0.3vw]">

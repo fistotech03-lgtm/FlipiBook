@@ -18,6 +18,7 @@ import { useInlineTextEditor } from './useInlineTextEditor';
 import { resolveGroupTarget, findGroupAtPoint, isStrokeOnly } from '../utils/hitTargetResolver';
 import editCacheManager from '../../utils/EditCacheManager';
 import { updateShapeMaskTransform } from '../../LeftActionMenu/Elements/utils/shapeMaskUtils';
+import { getLastUsedFontFamilySync, hydrateLastUsedFontFamily } from '../../../../utils/storage/dbUtils';
 import { drawShapeImageAdjustOverlay } from '../../penTool/penOverlayEngine';
 import { hasCustomImageInShape } from '../../LeftActionMenu/Elements/utils/imageFramingUtils';
 import { findByIdIn } from '../../utils/findById';
@@ -1017,16 +1018,47 @@ export const useCanvasPointerEvents = ({
         const boxW = isFixed ? Math.max(Math.abs(p2.x - p1.x) / ptToMmScale, 40) : 190;
         const boxH = isFixed ? Math.max(Math.abs(p2.y - p1.y) / ptToMmScale, 38) : 38;
 
+        const detectContrastTextColor = (cx, cy) => {
+          try {
+            const stack = document.elementsFromPoint(cx, cy);
+            for (const node of stack) {
+              if (!node || node === drawnBand || node.id?.startsWith('highlight-overlay-') || node.closest?.('[id^="highlight-overlay-"]')) continue;
+              const tag = node.tagName?.toLowerCase();
+              const cs = window.getComputedStyle(node);
+              let rawColor = null;
+              if (node instanceof SVGElement && ['path', 'rect', 'circle', 'ellipse', 'polygon', 'polyline'].includes(tag)) {
+                if (cs.fill && cs.fill !== 'none' && !cs.fill.startsWith('url') && cs.fill !== 'transparent') rawColor = cs.fill;
+              } else if (node instanceof HTMLElement) {
+                if (cs.backgroundColor && cs.backgroundColor !== 'transparent' && cs.backgroundColor !== 'rgba(0, 0, 0, 0)') rawColor = cs.backgroundColor;
+              }
+              if (rawColor) {
+                const m = rawColor.match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?/i);
+                if (m) {
+                  const alpha = m[4] !== undefined ? parseFloat(m[4]) : 1;
+                  if (alpha > 0.1) {
+                    const lum = 0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3]);
+                    return lum < 128 ? '#FFFFFF' : '#000000';
+                  }
+                }
+              }
+            }
+          } catch { /* ignore */ }
+          return '#000000';
+        };
+        const initialTextColor = detectContrastTextColor(startX, startY);
+
         fo.setAttribute('id', id);
         fo.setAttribute('x', left / ptToMmScale);
         fo.setAttribute('y', top / ptToMmScale);
         fo.setAttribute('width', String(boxW));
         fo.setAttribute('height', String(boxH));
         fo.setAttribute('transform', `matrix(${ptToMmScale} 0 0 ${ptToMmScale} 0 0)`);
-        fo.setAttribute('fill', '#000000');
+        fo.setAttribute('fill', initialTextColor);
         fo.setAttribute('stroke', 'none');
         fo.setAttribute('stroke-width', '0');
-        fo.setAttribute('font-family', "'Outfit', sans-serif");
+        const activeFontFamily = getLastUsedFontFamilySync();
+        const fontFamilyCss = `'${activeFontFamily}', sans-serif`;
+        fo.setAttribute('font-family', fontFamilyCss);
         fo.setAttribute('font-size', '24pt');
         fo.setAttribute('font-weight', 'normal');
         fo.setAttribute('data-font-weight', 'normal');
@@ -1040,8 +1072,9 @@ export const useCanvasPointerEvents = ({
         div.style.height = '100%';
         div.style.minHeight = '100%';
         div.style.display = 'block'; // keep styled runs inline (no flex column)
-        div.style.color = '#000000';
-        div.style.fontFamily = "'Outfit', sans-serif";
+        div.style.color = initialTextColor;
+        div.style.caretColor = initialTextColor;
+        div.style.fontFamily = fontFamilyCss;
         div.style.fontSize = '24pt';
         div.style.fontWeight = 'normal';
         div.setAttribute('data-font-weight', 'normal');

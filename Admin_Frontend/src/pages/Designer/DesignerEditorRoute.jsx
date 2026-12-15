@@ -49,12 +49,20 @@ export default function DesignerEditorRoute() {
     () => ({
       backTo: '/designer/my-templates',
       backLabel: 'Go back to Templates',
+      templateType: effectiveTemplate?.templateType || 'book',
       templateStatus: effectiveTemplate?.status || 'Draft',
       hasCorrections: Boolean(effectiveTemplate?.hasCorrections),
+      editedAfterApproval: Boolean(effectiveTemplate?.editedAfterApproval),
       onTemplateLoaded: (tpl) => {
         if (tpl) setLoadedTemplate(tpl);
       },
       onAfterSave: async ({ silent = false } = {}) => {
+        if (effectiveTemplate?.status === 'Approved') {
+          setLoadedTemplate((prev) => ({
+            ...(prev || effectiveTemplate),
+            editedAfterApproval: true,
+          }));
+        }
         await refreshTemplates();
         if (!silent) {
           showToast('Template saved.', 'success');
@@ -104,9 +112,12 @@ export default function DesignerEditorRoute() {
             return false;
           }
         }
+        const isApprovedResubmit = effectiveTemplate?.status === 'Approved';
         showToast(
           isCorrectionSubmission
             ? 'Updated corrections submitted for review!'
+            : isApprovedResubmit
+            ? 'Template resubmitted for review!'
             : 'Template submitted for review!',
           'success'
         );

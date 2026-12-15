@@ -10,7 +10,7 @@ import { ProfileAvatarImage, ProfileBannerImage } from '../ProfileMedia';
 import { getBannerSrc, isLocalFile, toSerializableBanner, DEFAULT_BANNER, resolveBanner, getBannerStyle } from '../../../utils/profile/profileMedia';
 import EditProfile from './EditProfile';
 import Activity from '../Activity';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth } from '../../../store/hooks';
 import { resolveUploadsPath } from '../../../utils/assets/assetUtils';
 import { getInitialUser } from '../../../utils/auth/authUtils';
 import { getAvatarColor, getUserAvatarColor } from '../../../utils/profile/profileMedia';

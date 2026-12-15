@@ -8,7 +8,7 @@ import PhoneInputModule from 'react-phone-input-2';
 import 'react-phone-input-2/lib/style.css';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import { useToast } from '../../CustomToast';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth } from '../../../store/hooks';
 const resolveUploadsPath = (path) => path || '';
 
 const PhoneInput = PhoneInputModule?.default || PhoneInputModule;

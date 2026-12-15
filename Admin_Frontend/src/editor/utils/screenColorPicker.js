@@ -87,6 +87,75 @@ const sampleImageElement = (img, x, y) => {
     return d[3] === 0 ? null : [d[0], d[1], d[2]];
   } catch { return null; }
 };
+const svgImgUrlCache = new Map();
+const getSvgImgEntry = (url, onLoad) => {
+  if (!url) return null;
+  let entry = svgImgUrlCache.get(url);
+  if (entry) {
+    if (entry.ready) return entry;
+    if (onLoad) entry.callbacks.add(onLoad);
+    return null;
+  }
+  entry = { ready: false, canvas: null, ctx: null, width: 0, height: 0, callbacks: new Set(onLoad ? [onLoad] : []) };
+  svgImgUrlCache.set(url, entry);
+  const img = new Image();
+  if (!url.startsWith('data:') && !url.startsWith('blob:')) img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    try {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth || img.width;
+      c.height = img.naturalHeight || img.height;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0);
+      entry.canvas = c;
+      entry.ctx = ctx;
+      entry.width = c.width;
+      entry.height = c.height;
+      entry.ready = true;
+      entry.callbacks.forEach((cb) => { try { cb(); } catch {} });
+      entry.callbacks.clear();
+    } catch { /* cross-origin */ }
+  };
+  img.src = url;
+  return null;
+};
+const sampleSvgImageElement = (svgImg, x, y, onAsyncLoad) => {
+  try {
+    const href = svgImg.getAttribute('href') || svgImg.getAttribute('xlink:href') || svgImg.href?.baseVal;
+    if (!href) return null;
+    const entry = getSvgImgEntry(href, onAsyncLoad);
+    if (!entry || !entry.ready || !entry.width || !entry.height) return null;
+    const r = svgImg.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const par = (svgImg.getAttribute('preserveAspectRatio') || 'xMidYMid meet').trim();
+    let drawW = r.width;
+    let drawH = r.height;
+    if (par !== 'none') {
+      const imgRatio = entry.width / entry.height;
+      const boxRatio = r.width / r.height;
+      const isSlice = par.includes('slice');
+      if (isSlice ? (imgRatio > boxRatio) : (imgRatio < boxRatio)) {
+        drawH = r.height;
+        drawW = r.height * imgRatio;
+      } else {
+        drawW = r.width;
+        drawH = r.width / imgRatio;
+      }
+    }
+    const offsetX = (r.width - drawW) / 2;
+    const offsetY = (r.height - drawH) / 2;
+    const relX = (x - r.left - offsetX) / drawW;
+    const relY = (y - r.top - offsetY) / drawH;
+    if (relX < 0 || relX > 1 || relY < 0 || relY > 1) return null;
+    const px = Math.min(entry.width - 1, Math.max(0, Math.floor(relX * entry.width)));
+    const py = Math.min(entry.height - 1, Math.max(0, Math.floor(relY * entry.height)));
+    const d = entry.ctx.getImageData(px, py, 1, 1).data;
+    if (d[3] === 0) return null;
+    const elOpacity = parseFloat(getComputedStyle(svgImg).opacity);
+    const alpha = (d[3] / 255) * (Number.isFinite(elOpacity) ? elOpacity : 1);
+    return [d[0], d[1], d[2], alpha];
+  } catch { return null; }
+};
 // Flatten a stack of translucent backgrounds onto white
 const domColorAt = (x, y, ignore) => {
   const stack = document.elementsFromPoint(x, y).filter((n) => !ignore.contains(n));
@@ -96,6 +165,11 @@ const domColorAt = (x, y, ignore) => {
     if (tag === 'img') {
       const px = sampleImageElement(el, x, y);
       if (px) { layers.push([...px, 1]); break; }
+    }
+    if (el instanceof SVGElement && tag === 'image') {
+      const px = sampleSvgImageElement(el, x, y);
+      if (px) { layers.push(px); if (px[3] >= 0.99) break; }
+      continue;
     }
     if (el instanceof SVGElement && ['path', 'rect', 'circle', 'ellipse', 'polygon', 'polyline', 'line', 'text'].includes(tag)) {
       const cs = getComputedStyle(el);
@@ -120,7 +194,8 @@ const domColorAt = (x, y, ignore) => {
 const GRID_CELLS = 9;   // pixels shown in the magnifier (odd → centre pixel)
 const GRID_PX = 44;     // magnifier size on screen
 
-const pickInApp = (pages) => new Promise((resolve, reject) => {
+const pickInApp = (pages, { svgs = [] } = {}) => new Promise((resolve, reject) => {
+  let cancelled = false;
   // ── Panel: [magnified pixel grid] [swatch + hex] ──
   const panel = document.createElement('div');
   panel.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;display:none;'
@@ -311,6 +386,7 @@ const pickInApp = (pages) => new Promise((resolve, reject) => {
   const onScrollish = () => { liveUntil = performance.now() + 600; };
   const swallowClick = (e) => { e.preventDefault(); e.stopPropagation(); };
   const cleanup = (swallowNextClick = true) => {
+    cancelled = true;
     cancelAnimationFrame(raf);
     window.removeEventListener('pointermove', onMove, true);
     window.removeEventListener('wheel', onScrollish, { capture: true });
@@ -374,6 +450,21 @@ const pickInApp = (pages) => new Promise((resolve, reject) => {
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('contextmenu', onContext, true);
   active = { cancel: () => { cleanup(false); reject(new DOMException('Picking cancelled', 'AbortError')); } };
+
+  if (svgs.length > 0) {
+    const isInViewport = (el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.bottom >= 0 && r.right >= 0 && r.top <= window.innerHeight && r.left <= window.innerWidth;
+    };
+    const ordered = [...svgs.filter(isInViewport), ...svgs.filter((s) => !isInViewport(s))];
+    ordered.forEach((s) => {
+      snapshotPage(s).then((snap) => {
+        if (cancelled || !snap) return;
+        pages.push(snap);
+        dirty = true;
+      }).catch(() => {});
+    });
+  }
 });
 
 export const canPickScreenColor = () => true;
@@ -383,16 +474,6 @@ export const createScreenEyeDropper = () => ({
   open: async () => {
     if (active) active.cancel();
     const svgs = findPageSvgs();
-    if (svgs.length === 0) return pickInApp([]);
-    const cursorStyle = document.createElement('style');
-    cursorStyle.textContent = '*{cursor:progress !important;}';
-    document.head.appendChild(cursorStyle);
-    let pages;
-    try {
-      pages = (await Promise.all(svgs.map((s) => snapshotPage(s).catch(() => null)))).filter(Boolean);
-    } finally {
-      cursorStyle.remove();
-    }
-    return pickInApp(pages);
+    return pickInApp([], { svgs });
   },
 });

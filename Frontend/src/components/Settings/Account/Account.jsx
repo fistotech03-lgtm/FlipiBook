@@ -3,7 +3,7 @@ import { useOutletContext } from 'react-router-dom';
 import { Icon } from '@iconify/react';
 import axios from 'axios';
 import { resolveUploadsPath } from '../../../utils/assets/assetUtils';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth } from '../../../store/hooks';
 import { getInitialUser } from '../../../utils/auth/authUtils';
 
 import AccountOverview from './AccountOverview';

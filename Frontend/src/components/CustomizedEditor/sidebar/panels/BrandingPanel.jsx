@@ -11,7 +11,7 @@ import {
   CustomColorPicker,
 } from "../../AppearanceShared";
 import ReplaceMediaModal from "../../../PageEditor/modals/ReplaceMediaModal";
-import { useAuth } from "../../../../context/AuthContext";
+import { useAuth } from "../../../../store/hooks";
 import { useEntitlements } from "../../../../store/hooks";
 import { getFeaturePlanAccess } from "../../../../utils/featureEntitlements";
 import { fontFamilies } from "../../utils/fontConstants";

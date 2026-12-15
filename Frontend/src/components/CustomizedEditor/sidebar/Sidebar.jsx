@@ -3,7 +3,7 @@ import { useNavigate, useParams, useOutletContext } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
 import { Icon, addIcon } from "@iconify/react";
 import axios from "axios";
-import { useAuth } from "../../../context/AuthContext";
+import { useAuth } from "../../../store/hooks";
 import { useEntitlements } from "../../../store/hooks";
 import { getFeaturePlanAccess } from "../../../utils/featureEntitlements";
 import { useConfirm } from "../../../context/ConfirmationContext";

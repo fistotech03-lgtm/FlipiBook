@@ -5,7 +5,7 @@ import { fetchTicketById, updateTicketStatusApi, addTicketMessageApi } from '../
 import { checkIsAdmin } from '../utils/ticketUtils';
 import { processImageAttachmentsSequentially } from '../functions/imageCompressor';
 import { useToast } from '../../../CustomToast';
-import { useAuth } from '../../../../context/AuthContext';
+import { useAuth } from '../../../../store/hooks';
 import { useOutletContext } from 'react-router-dom';
 
 export function useTicketDetails() {

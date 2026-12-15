@@ -5,7 +5,7 @@ import { ChevronsLeft } from 'lucide-react';
 import axios from 'axios';
 import { Switch } from '../../components';
 import { useToast } from '../../../CustomToast';
-import { useAuth } from '../../../../context/AuthContext';
+import { useAuth } from '../../../../store/hooks';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 

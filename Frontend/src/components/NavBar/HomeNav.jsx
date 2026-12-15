@@ -4,7 +4,7 @@ import axios from 'axios';
 import ProfileModal from '../Settings/ProfileModal';
 import NotificationDrawer from '../Notification/NotificationDrawer';
 import { Bell, ArrowRight, ChevronDown, Menu, X, Monitor, Laptop } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../store/hooks';
 import { verifyToken, getInitialUser } from '../../utils/auth/authUtils';
 import { resolveUploadsPath } from '../../utils/assets/assetUtils';
 import { ProfileAvatarImage } from '../Settings/ProfileMedia';

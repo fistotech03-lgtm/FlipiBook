@@ -183,6 +183,7 @@ const CustomizedEditor = () => {
   const [otherSetupSettings, setOtherSetupSettings] = useState(() => createDefaultOtherSetupSettings());
   const [leadFormSettings, setLeadFormSettings] = useState(() => createDefaultLeadFormSettings(matchingBook, location.state));
   const [visibilitySettings, setVisibilitySettings] = useState(() => createDefaultVisibilitySettings());
+  const [visibilityShareBlockReason, setVisibilityShareBlockReason] = useState(null);
   const [shareSettings, setShareSettings] = useState(() => createDefaultShareSettings());
 
   const [translateContextMenu, setTranslateContextMenu] = useState(null); // { x, y }
@@ -963,6 +964,7 @@ const CustomizedEditor = () => {
                 setLeadFormSettings={setLeadFormSettings}
                 visibilitySettings={visibilitySettings}
                 setVisibilitySettings={setVisibilitySettings}
+                onVisibilityDraftChange={setVisibilityShareBlockReason}
                 pages={pages}
                 folder={folder}
                 bookName={bookName}
@@ -1014,6 +1016,8 @@ const CustomizedEditor = () => {
             externalShowTOC={tocOpenTrigger}
             currentBook={currentBook}
             v_id={v_id}
+            visibilitySettings={visibilitySettings}
+            visibilityShareBlockReason={visibilityShareBlockReason}
           />
         </div>
       </div>

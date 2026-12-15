@@ -22,6 +22,7 @@ import { PageNumberingContext } from './previewAreaModules/pageNumbering';
 import { resolveBanner } from '../../utils/profile/profileMedia';
 import CroppedImage from '../Settings/CroppedImage';
 import { clearPageDocCache } from './FlipBookEngine/utils/flipBookHelpers';
+import { useToast } from '../CustomToast';
 
 const PreviewArea = React.memo(({
     pages = [],
@@ -63,7 +64,10 @@ const PreviewArea = React.memo(({
     baseUrl,
     onBookReady,
     preloaderSettings: incomingPreloaderSettingsProp,
+    visibilitySettings: incomingVisibilitySettings,
+    visibilityShareBlockReason = null,
 }) => {
+    const toast = useToast();
     const customizerRedux = useCustomizerState();
     const activeBookRedux = useActiveBook();
 
@@ -1454,10 +1458,24 @@ const PreviewArea = React.memo(({
     }, [useNativeFullscreen]);
 
     const handleShare = useCallback(() => {
+        if (visibilityShareBlockReason) {
+            toast?.error?.(visibilityShareBlockReason);
+            return;
+        }
+        const savedVis = incomingVisibilitySettings || currentBook?.Customized_Settings?.Visibility || currentBook?.Visibility || {};
+        const savedType = String(savedVis?.access || savedVis?.type || '').toLowerCase().trim();
+        if (savedType.includes('password') && !(savedVis?.isPasswordSaved || (savedVis?.password && savedVis?.accessKey))) {
+            toast?.error?.('Please set and save a valid password and access key in Visibility & Privacy before sharing.');
+            return;
+        }
+        if (savedType.startsWith('invite') && !(savedVis?.inviteOnly?.emails?.length > 0)) {
+            toast?.error?.('Please add at least one invited email and save Visibility Settings before sharing.');
+            return;
+        }
         closeToolbarPopups('share');
         // Open share popup after the call stack to avoid immediate closure by outside click handlers
         setTimeout(() => setShowSharePopup(true), 0);
-    }, [closeToolbarPopups]);
+    }, [closeToolbarPopups, visibilityShareBlockReason, incomingVisibilitySettings, currentBook, toast]);
 
     const handleDownload = useCallback(() => {
         closeToolbarPopups('export');

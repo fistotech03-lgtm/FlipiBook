@@ -940,7 +940,7 @@ const ShareViewBook = () => {
                     {/* Buttons */}
                     <div className="mt-[1.2vw] space-y-[0.6vw]">
                         <button
-                            onClick={() => navigate(`/?redirect=${encodeURIComponent(location.pathname + location.search)}`)}
+                            onClick={() => navigate(`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`)}
                             className="w-full bg-black hover:bg-gray-900 active:scale-[0.99] text-white py-[0.55vw] rounded-[0.5vw] text-[0.78vw] font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center justify-center gap-[0.4vw]"
                         >
                             <Icon icon="lucide:log-in" className="w-[0.9vw] h-[0.9vw] min-w-[14px] min-h-[14px]" />
@@ -960,17 +960,24 @@ const ShareViewBook = () => {
         </div>
     );
 
-    if (error || !bookData) return (
+    if (error || !bookData) {
+        const lowerErr = (error || '').toLowerCase();
+        const isExpiredErr = lowerErr.includes('time expired');
+        const isPrivateErr = error === "This flipbook is private." || lowerErr.includes('private');
+        const isInviteErr = lowerErr.includes('invite') || lowerErr.includes('not authorized');
+        const isPublishedErr = lowerErr.includes('published');
+
+        return (
         <div className="min-h-screen w-full flex flex-col items-center justify-center bg-white text-slate-950 font-sans selection:bg-slate-900 selection:text-white relative">
             <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]"></div>
 
             <div className="relative z-10 w-full max-w-[40vw] px-[2vw] text-center">
                 <div className="inline-flex items-center justify-center p-[0.75vw] mb-[2.5vw] rounded-[1vw] bg-slate-50 border border-slate-100 shadow-sm">
-                    {error && error.toLowerCase().includes('time expired') ? (
+                    {isExpiredErr ? (
                         <Clock className="w-[2.5vw] h-[2.5vw] text-red-500" strokeWidth={1.5} />
-                    ) : error && (error === "This flipbook is private." || error.toLowerCase().includes('private')) ? (
+                    ) : (isPrivateErr || isInviteErr) ? (
                         <Icon icon="lucide:lock" className="w-[2.5vw] h-[2.5vw] text-slate-800" />
-                    ) : error && error.toLowerCase().includes('published') ? (
+                    ) : isPublishedErr ? (
                         <Icon icon="lucide:eye-off" className="w-[2.5vw] h-[2.5vw] text-slate-800" />
                     ) : (
                         <Ghost className="w-[2.5vw] h-[2.5vw] text-slate-900" strokeWidth={1.5} />
@@ -980,39 +987,52 @@ const ShareViewBook = () => {
                 <div className="space-y-[1.5vw]">
                     <div className="space-y-[0.5vw]">
                         <p className="text-[0.875vw] font-bold tracking-[0.2em] uppercase text-slate-400">
-                            {error && error.toLowerCase().includes('time expired')
+                            {isExpiredErr
                                 ? "Access Expired"
-                                : error && (error === "This flipbook is private." || error.toLowerCase().includes('private'))
+                                : (isPrivateErr || isInviteErr)
                                     ? "Access Denied"
-                                    : error && error.toLowerCase().includes('published')
+                                    : isPublishedErr
                                         ? "Unpublished"
                                         : "Error 404"}
                         </p>
                         <h1 className="text-[3.5vw] font-extrabold tracking-tight text-slate-900 leading-tight">
-                            {error && error.toLowerCase().includes('time expired')
+                            {isExpiredErr
                                 ? "Access Expired"
-                                : error && (error === "This flipbook is private." || error.toLowerCase().includes('private'))
+                                : isPrivateErr
                                     ? "This Flipbook is Private"
-                                    : error && error.toLowerCase().includes('published')
-                                        ? "This Flipbook is Not Yet Published"
-                                        : error || "Flipbook Not Found"}
+                                    : isInviteErr
+                                        ? "Invite Only Access"
+                                        : isPublishedErr
+                                            ? "This Flipbook is Not Yet Published"
+                                            : error || "Flipbook Not Found"}
                         </h1>
                     </div>
 
                     <p className="text-[1.125vw] text-slate-500 leading-relaxed max-w-[30vw] mx-auto">
-                        {error && error.toLowerCase().includes('time expired')
+                        {isExpiredErr
                             ? "The access time granted for this flipbook has expired. Please ask the owner to grant you a new invitation."
-                            : error && (error === "This flipbook is private." || error.toLowerCase().includes('private'))
+                            : isPrivateErr
                                 ? "This flipbook has been set to private by its owner and is not accessible to public readers."
-                                : error && error.toLowerCase().includes('published')
-                                    ? "This flipbook has not been published by its creator yet. Please check back later."
-                                    : "Sorry, we couldn't find the flipbook you're looking for. It might have been deleted or the link is invalid."}
+                                : isInviteErr
+                                    ? "Your current logged-in email does not have permission to view this flipbook. Please log in with an invited email."
+                                    : isPublishedErr
+                                        ? "This flipbook has not been published by its creator yet. Please check back later."
+                                        : "Sorry, we couldn't find the flipbook you're looking for. It might have been deleted or the link is invalid."}
                     </p>
                 </div>
 
                 <div className="mt-[3vw] flex flex-col sm:flex-row items-center justify-center gap-[1vw]">
+                    {isInviteErr && (
+                        <button
+                            onClick={() => navigate(`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`)}
+                            className="group relative w-full sm:w-auto inline-flex items-center justify-center gap-[0.5vw] px-[2vw] py-[1vw] bg-[#4A3AFF] text-white font-semibold rounded-full hover:bg-[#3a2aef] transition-all duration-300 shadow-xl shadow-indigo-200 active:scale-95 overflow-hidden text-[1vw] cursor-pointer"
+                        >
+                            <span>Switch Account</span>
+                        </button>
+                    )}
+
                     {/* Try Again â€” only for non-permanent errors (network/server issues) */}
-                    {error && !error.toLowerCase().includes('private') && !error.toLowerCase().includes('expired') && !error.toLowerCase().includes('published') && !error.toLowerCase().includes('not found') && (
+                    {error && !isPrivateErr && !isInviteErr && !isExpiredErr && !isPublishedErr && !lowerErr.includes('not found') && (
                         <button
                             onClick={() => window.location.reload()}
                             className="group relative w-full sm:w-auto inline-flex items-center justify-center gap-[0.5vw] px-[2vw] py-[1vw] bg-[#4A3AFF] text-white font-semibold rounded-full hover:bg-[#3a2aef] transition-all duration-300 shadow-xl shadow-indigo-200 active:scale-95 overflow-hidden text-[1vw]"
@@ -1050,7 +1070,8 @@ const ShareViewBook = () => {
                 </div>
             </div>
         </div>
-    );
+        );
+    }
 
     if (!bookData.pages || bookData.pages.length === 0) {
         return (

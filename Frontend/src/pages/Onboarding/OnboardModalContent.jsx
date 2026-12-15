@@ -135,17 +135,18 @@ const COMPANY_SIZE_OPTIONS = [
 
 export default function OnboardModalContent({ onClose }) {
   const navigate = useNavigate();
-  const { user, setUser, closeAuthModal } = useAuth();
+  const { user, setUser, closeAuthModal, authRedirectPath } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleFinishOrClose = (destination = '/my-flipbooks') => {
+    const finalDest = authRedirectPath || destination;
     if (onClose) {
       onClose();
     } else if (closeAuthModal) {
       closeAuthModal();
     }
-    if (destination) {
-      navigate(destination);
+    if (finalDest) {
+      navigate(finalDest);
     }
   };
 

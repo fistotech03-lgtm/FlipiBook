@@ -3,7 +3,7 @@ import axios from 'axios';
 import { io } from 'socket.io-client';
 import { X } from 'lucide-react';
 import { Icon } from '@iconify/react';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../store/hooks';
 import { resolveUploadsPath } from '../../utils/assets/assetUtils';
 import notificationSound from '../../assets/Notification/Notification.mp3';
 

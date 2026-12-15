@@ -7,7 +7,7 @@ import { jsPDF } from "jspdf";
 import RenderModel from "./ModelLoaders";
 import { ColorPallet as ColorPicker } from "../../Color";
 import axios from "axios";
-import { useAuth } from "../../../context/AuthContext";
+import { useAuth } from "../../../store/hooks";
 import HexColorInput from '../../Color/HexColorInput';
 export default function CameraModal({ 
     isOpen, 

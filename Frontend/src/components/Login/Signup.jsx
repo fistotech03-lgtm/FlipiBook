@@ -5,7 +5,7 @@ import { Icon } from '@iconify/react';
 import axios from 'axios';
 
 import { useToast } from '../CustomToast';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../store/hooks';
 import { getErrorMessage, setSessionToken } from '../../utils/auth/authUtils';
 
 export default function Signup({ onSwitchToSignin }) {

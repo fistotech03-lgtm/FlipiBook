@@ -30,7 +30,7 @@ import ImageCropModal from '../../../Settings/ImageCropModal';
 import CroppedImage from '../../../Settings/CroppedImage';
 import ColorPicker from '../../../Color/ColorPicker';
 import ReplaceMediaModal from '../../../PageEditor/modals/ReplaceMediaModal';
-import { useAuth } from '../../../../context/AuthContext';
+import { useAuth } from '../../../../store/hooks';
 import HexColorInput from '../../../Color/HexColorInput';
 import { optimizeImageForWeb } from '../../../../utils/assets/imageOptimizer';
 

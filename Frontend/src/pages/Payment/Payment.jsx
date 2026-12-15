@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Icon } from '@iconify/react';
 import { paymentApi } from '../../api/paymentApi';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../store/hooks';
 import { startRazorpayPlanCheckout, syncLocalStorageQuota } from '../../utils/razorpayCheckout';
 import PaymentMethodSelector from './PaymentMethodSelector';
 import AddressDetailsForm from './AddressDetailsForm';

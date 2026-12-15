@@ -5,7 +5,7 @@ import { X, Upload, Check, AlertCircle, Edit3, ChevronDown } from "lucide-react"
 import axios from "axios";
 import { useToast } from "../../../components/CustomToast";
 import { resolveUploadsPath } from "../../../utils/assets/assetUtils";
-import { useAuth } from "../../../context/AuthContext";
+import { useAuth } from "../../../store/hooks";
 
 const MapUploadBox = ({ label, id, maps, setMaps, setMapFiles, mapMenuOpen, setMapMenuOpen, handleMapUpload, loadingMaps, setLoadingMaps, isRequired = false, isSmall = false }) => {
   const fileInputRef = useRef(null);

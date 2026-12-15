@@ -10,7 +10,7 @@ import {
   deletePostApi 
 } from '../../../api/forumApi';
 import { useToast } from '../../../components/CustomToast';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth } from '../../../store/hooks';
 import { getUserAvatarColor } from '../../../utils/profile/profileMedia';
 
 export function useForum() {

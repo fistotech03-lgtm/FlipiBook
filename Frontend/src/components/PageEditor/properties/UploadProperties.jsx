@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { Icon } from '@iconify/react';
 import { useToast } from '../../CustomToast';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth } from '../../../store/hooks';
 import { checkIsAnimatedWebp } from '../utils/editorUtils';
 import ImportViaUrlModal from '../modals/ImportViaUrlModal';
 import MediaGalleryPopup from '../modals/MediaGalleryPopup';

@@ -3,7 +3,7 @@ import { createTableElementNode } from '../../LeftActionMenu/Elements/utils/tabl
 import { fitTableToContent } from '../../LeftActionMenu/Elements/properties/ElementTableProperties';
 import { escapeTableCell } from '../../utils/clipboardTable';
 import axios from 'axios';
-import { useAuth } from '../../../../context/AuthContext';
+import { useAuth } from '../../../../store/hooks';
 import { getSupabaseBaseUrl, resolveUploadsPath } from '../../../../utils/assets/assetUtils';
 import { getTopLevelFrames } from '../utils/frameHierarchyUtils';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../../utils/imageOptimizer';

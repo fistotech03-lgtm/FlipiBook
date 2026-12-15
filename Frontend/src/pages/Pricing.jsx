@@ -8,7 +8,7 @@ import PricingCards from './Pricing/PricingCards';
 import PricingComparisonTable from './Pricing/PricingComparisonTable';
 import PricingFAQ from './Pricing/PricingFAQ';
 import { paymentApi } from '../api/paymentApi';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../store/hooks';
 import { startRazorpayPlanCheckout } from '../utils/razorpayCheckout';
 
 // "Preview Sample Invoice" button in the trust-badge row — hidden for now, flip to true to show it

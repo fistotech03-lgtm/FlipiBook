@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { AlertTriangle, ShieldAlert, Clock, ArrowRight, X, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../store/hooks';
 import { useEntitlements, HOLD_PLAN_RESTRICTIONS } from '../../store/hooks';
 import { setBlockedFromGatewayError } from '../../store/slices/subscriptionSlice';
 import { paymentApi } from '../../api/paymentApi';

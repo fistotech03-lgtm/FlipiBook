@@ -5,7 +5,7 @@ import { Icon } from '@iconify/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { resolveUploadsPath, getSupabaseBaseUrl, getAssetBaseUrl } from '../utils/assets/assetUtils';
 import { sanitizeSvgXml } from '../utils/pageEditor/editorUtils';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../store/hooks';
 import { getInitialUser } from '../utils/auth/authUtils';
 import { useToast } from '../components/CustomToast';
 import { LazyPreview as SharedLazyPreview } from '../components/MyFlipbooks/LazyPreview';

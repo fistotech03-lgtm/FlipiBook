@@ -41,7 +41,7 @@ import {
 } from '../components/MyFlipbooks';
 import { useQuery } from '@tanstack/react-query';
 import { fetchFlipbookFolders, fetchFlipbookBooks, queryClient } from '../queryClient';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../store/hooks';
 import flipbookApi from '../api/flipbookApi';
 import useUserStorage from '../hooks/useUserStorage';
 import { getAssetBaseUrl } from '../utils/assets/assetUtils';

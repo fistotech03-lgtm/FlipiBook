@@ -4,7 +4,7 @@ import { Icon } from "@iconify/react";
 import { ArrowRight } from "lucide-react";
 import axios from "axios";
 import { clearSession, getInitialUser } from "../../utils/auth/authUtils";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../store/hooks";
 import { getAvatarColor, getUserAvatarColor } from '../../utils/profile/profileMedia';
 export { getAvatarColor };
 

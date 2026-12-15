@@ -32,7 +32,7 @@ import { useEntitlements } from "../../store/hooks";
 import pageCacheManager from "./utils/PageCacheManager";
 import { useToast } from "../CustomToast";
 import { getSupabaseBaseUrl, resolveUploadsPath } from "../../utils/assets/assetUtils";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../store/hooks";
 import { useConfirm } from "../../context/ConfirmationContext";
 import { queryClient } from "../../queryClient";
 import { sanitizeSvgXml, safeSerializeSvg } from "./utils/editorUtils";

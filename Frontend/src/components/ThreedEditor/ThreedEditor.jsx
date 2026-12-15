@@ -40,7 +40,7 @@ import { useThreedMaterialTree } from "./hooks/useThreedMaterialTree";
 import { useThreedMaterialSettings } from "./hooks/useThreedMaterialSettings";
 import { useThreedModelLoader } from "./hooks/useThreedModelLoader";
 import { CAMERA_FRAME_OPTIONS } from "./panels/CameraTab/CameraPanel";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../store/hooks";
 import { useEntitlements } from "../../store/hooks";
 import { get3dPlanAccess } from "../../utils/threedEntitlements";
 

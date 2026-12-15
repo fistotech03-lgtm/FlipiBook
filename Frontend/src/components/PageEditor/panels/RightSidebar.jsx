@@ -29,7 +29,7 @@ import PopupTemplateSelection from '../Interaction/PopupTemplateSelection';
 import CustomScrollbar from '../../CustomScrollbar';
 import { useParams, useLocation } from 'react-router-dom';
 import axios from 'axios';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth } from '../../../store/hooks';
 import { normalizeForeignObjectNamespaces } from '../LeftActionMenu/Elements/utils/tableElementUtils';
 
 import { readIconPaint } from '../utils/iconPaint';

@@ -1,12 +1,12 @@
 import React, { useEffect } from 'react';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../store/hooks';
 import AuthCard from './AuthCard';
 import OnboardModalContent from '../../pages/Onboarding/OnboardModalContent';
 
 export default function AuthModal() {
-  const { isAuthModalOpen, closeAuthModal, authModalMode } = useAuth();
+  const { isAuthModalOpen, closeAuthModal, authModalMode, isAuthenticated } = useAuth();
 
-  const isOnboardMode = authModalMode === 'onboard';
+  const isOnboardMode = authModalMode === 'onboard' && isAuthenticated;
 
   // Close on Escape key press
   useEffect(() => {

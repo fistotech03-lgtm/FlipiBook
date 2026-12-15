@@ -13,7 +13,7 @@ import {
   getDocumentDetails
 } from '../../../utils/pdf/pdfUtils';
 import { parseLayersFromSVG } from './svgFilterUtils';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth } from '../../../store/hooks';
 import { validateStorageBeforeUpload, formatStorageMB } from '../../../utils/storage/storageValidation';
 import { checkIsLegacyOfficeDocument, getLegacyConverterUrl } from './extractor/officeExtractor';
 

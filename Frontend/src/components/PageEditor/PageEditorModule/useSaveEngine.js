@@ -11,7 +11,7 @@ import {
   resolveUploadsPath,
 } from "../../../utils/assets/assetUtils";
 import { validateInteractions } from "../Interaction/interactionValidation";
-import { useAuth } from "../../../context/AuthContext";
+import { useAuth } from "../../../store/hooks";
 import { normalizeForeignObjectNamespaces } from "../LeftActionMenu/Elements/utils/tableElementUtils";
 import { sanitizeSvgXml, safeSerializeSvg } from "../utils/editorUtils";
 import { optimizeImageForWeb, shouldOptimizeImage } from "../../../utils/imageOptimizer";

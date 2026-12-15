@@ -4,7 +4,7 @@ import axios from "axios";
 import { useParams } from "react-router-dom";
 import { resolveUploadsPath } from "../../../utils/assets/assetUtils";
 import { Icon } from "@iconify/react";
-import { useAuth } from "../../../context/AuthContext";
+import { useAuth } from "../../../store/hooks";
 
 import {
   Video as VideoIcon,

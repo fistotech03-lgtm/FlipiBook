@@ -6,7 +6,7 @@ import axios from 'axios';
 import { saveAs } from 'file-saver';
 import html2canvas from 'html2canvas';
 import { useToast } from './CustomToast';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../store/hooks';
 import { Icon } from '@iconify/react';
 import PremiumDropdown from './CustomizedEditor/components/PremiumDropdown';
 import { ImageCropOverlay } from './CustomizedEditor/AppearanceShared';

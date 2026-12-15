@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from 'framer-motion';
 import { Check, Lightbulb, X, Loader2, Minimize2, Maximize2, ArrowRight } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../store/hooks';
 
 const FlipibookLogo = '/Login/logo.svg';
 

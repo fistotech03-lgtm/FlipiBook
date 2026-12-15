@@ -10,6 +10,7 @@ if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' &&
 const api = axios.create({
     baseURL: backendUrl,
     withCredentials: true,
+    timeout: 15000,
 });
 
 export const flipbookApi = {

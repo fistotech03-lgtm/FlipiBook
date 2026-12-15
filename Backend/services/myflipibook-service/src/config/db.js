@@ -27,8 +27,9 @@ const connectDB = async () => {
       serverSelectionTimeoutMS: 15000,
       socketTimeoutMS: 60000,
       connectTimeoutMS: 30000,
-      maxPoolSize: 50,
-      minPoolSize: 5,
+      maxPoolSize: 15,
+      minPoolSize: 2,
+      maxIdleTimeMS: 30000,
       retryWrites: true,
       retryReads: true,
     });

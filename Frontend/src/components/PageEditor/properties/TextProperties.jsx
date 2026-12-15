@@ -237,6 +237,7 @@ const syncGradient = (doc, element, baseAttr) => {
 
   const gradId = `${gradIdPrefix}-${Math.random().toString(36).substr(2, 4)}`;
   const normGradType = String(gradType || 'linear').toLowerCase();
+  const svgGradType = normGradType === 'radial' ? 'radial' : 'linear';
 
   if (normGradType === 'angular' || normGradType === 'diamond') {
     createOrUpdateSvgPatternGradient({
@@ -250,7 +251,6 @@ const syncGradient = (doc, element, baseAttr) => {
     });
   } else {
     let gradEl = null;
-    const svgGradType = normGradType === 'radial' ? 'radial' : 'linear';
 
     if (!gradEl) {
       gradEl = ownerDoc.createElementNS("http://www.w3.org/2000/svg", `${svgGradType}Gradient`);
@@ -1349,7 +1349,7 @@ const TextProperties = ({
       stroke: strokeStyle,
       strokeWidth: strokeWidthStr,
       strokeDasharray: el.getAttribute('stroke-dasharray') || 'none',
-      opacity: el.getAttribute('opacity') || '1',
+      opacity: el.getAttribute('opacity') ?? el.getAttribute('fill-opacity') ?? '1',
       rx: el.getAttribute('rx') || '0',
       ry: el.getAttribute('ry') || '0',
       'data-tl': el.getAttribute('data-tl') || '0',

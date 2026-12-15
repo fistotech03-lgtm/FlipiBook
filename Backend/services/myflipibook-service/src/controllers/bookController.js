@@ -369,8 +369,9 @@ exports.getBooks = async (req, res) => {
       .sort({ createdAt: 1 })
       .lean();
 
-    // Auto-heal duplicate flipbook names for this user
+    // Auto-heal duplicate flipbook names for this user (persist in background without blocking response)
     const seenNames = new Map();
+    const renameOps = [];
     for (const b of rawBooks) {
       const currentName = (b.flipbookName || "Flipbook").trim();
       const lower = currentName.toLowerCase();
@@ -390,11 +391,16 @@ exports.getBooks = async (req, res) => {
           `[Book Controller] Auto-healing duplicate flipbook name: "${b.flipbookName}" -> "${newName}" for v_id ${b.v_id}`,
         );
         b.flipbookName = newName;
-        await Flipbook.updateOne(
-          { _id: b._id },
-          { $set: { flipbookName: newName } },
-        );
+        renameOps.push({
+          updateOne: {
+            filter: { _id: b._id },
+            update: { $set: { flipbookName: newName } },
+          },
+        });
       }
+    }
+    if (renameOps.length > 0) {
+      Flipbook.bulkWrite(renameOps, { ordered: false }).catch(() => {});
     }
 
     // Sort newest updated/created first for display

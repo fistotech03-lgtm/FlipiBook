@@ -6,7 +6,7 @@ import { textureData, fetchMaterials } from "../../../data/textureData";
 import { resolveUploadsPath } from "../../../utils/assets/assetUtils";
 import AddMaterial from "./AddMaterial";
 import AlertModal from "../../../components/AlertModal";
-import { useAuth } from "../../../context/AuthContext";
+import { useAuth } from "../../../store/hooks";
 import { useEntitlements } from "../../../store/hooks";
 import { get3dPlanAccess } from "../../../utils/threedEntitlements";
 

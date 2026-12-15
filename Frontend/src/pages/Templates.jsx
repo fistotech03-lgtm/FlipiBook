@@ -16,7 +16,7 @@ import { getFeaturePlanAccess, shuffleArray } from '../utils/featureEntitlements
 
 // Template Preview SVGs from Backend assets
 import { getBookPageUrl } from '../utils/pageEditor/templateAssets';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../store/hooks';
 
 // Interactive Flipbook Single Page component with forwardRef for HTMLFlipBook
 const FlipBookPage = React.forwardRef(({ src, pageNum }, ref) => {

@@ -39,7 +39,7 @@ import ThreeDRecentPresets from './ThreeDRecentPresets';
 import AddToFlipbookModal from './AddToFlipbookModal';
 import ViewAll3DModelsModal from './ViewAll3DModelsModal';
 import CustomScrollbar from '../CustomScrollbar';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../store/hooks';
 import { useEntitlements } from '../../store/hooks';
 import { get3dPlanAccess } from '../../utils/threedEntitlements';
 import UpgradeModal from '../UpgradeModal';

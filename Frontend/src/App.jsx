@@ -10,7 +10,9 @@ import {
 import { ToastProvider } from "./components/CustomToast";
 import { ModernToastProvider } from "./components/ModernToast";
 import { ConfirmationProvider } from "./context/ConfirmationContext";
-import { AuthProvider, useAuth } from "./context/AuthContext";
+import { useDispatch } from "react-redux";
+import { useAuth } from "./store/hooks";
+import { checkAuth } from "./store/slices/authSlice";
 import { AuthModal } from "./components/Login";
 import ProtectedRoute from "./components/ProtectedRoute";
 import MainLayout from "./Layouts/MainLayout";
@@ -23,13 +25,23 @@ import { DocumentUploadProvider } from "./context/DocumentUploadContext";
 import { TranslationProvider } from "./context/TranslationContext";
 
 function AuthRouteRedirect({ mode = "signin" }) {
-  const { openAuthModal } = useAuth();
+  const { openAuthModal, isAuthenticated, isLoading } = useAuth();
   const [searchParams] = useSearchParams();
   const redirect = searchParams.get("redirect") || null;
+  const requiresAuth = mode === "onboard";
 
   useEffect(() => {
+    if (requiresAuth && isLoading) return;
+    if (requiresAuth && !isAuthenticated) {
+      openAuthModal("signin", redirect);
+      return;
+    }
     openAuthModal(mode, redirect);
-  }, [mode, redirect, openAuthModal]);
+  }, [mode, redirect, openAuthModal, requiresAuth, isAuthenticated, isLoading]);
+
+  if (requiresAuth && isLoading) {
+    return null;
+  }
 
   return <Navigate to="/" replace />;
 }
@@ -105,10 +117,15 @@ function SettingsIndexRedirect() {
 }
 
 export default function App() {
+  const dispatch = useDispatch();
+
+  useEffect(() => {
+    dispatch(checkAuth());
+  }, [dispatch]);
+
   return (
     <ToastProvider>
-      <AuthProvider>
-        <ModernToastProvider>
+      <ModernToastProvider>
           <ConfirmationProvider>
             <Router>
               <DocumentUploadProvider>
@@ -787,7 +804,6 @@ export default function App() {
           </Router>
           </ConfirmationProvider>
         </ModernToastProvider>
-      </AuthProvider>
     </ToastProvider>
   );
 }

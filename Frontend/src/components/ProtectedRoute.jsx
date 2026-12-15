@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../store/hooks';
 import { verifyToken } from '../utils/auth/authUtils';
 
 export default function ProtectedRoute({ children }) {

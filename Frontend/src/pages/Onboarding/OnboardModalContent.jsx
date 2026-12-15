@@ -5,7 +5,7 @@ import { Icon } from '@iconify/react';
 import { Check, ChevronDown, Loader2, Plus, X } from 'lucide-react';
 import welcomeBookImg from '../../assets/Onboardpage/welcomebook.webp';
 import sendImg from '../../assets/Onboardpage/send.webp';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../store/hooks';
 import { setClientUserCookie } from '../../utils/auth/authUtils';
 
 const STEPS = [

@@ -5,7 +5,7 @@ import { Icon } from '@iconify/react';
 import PremiumDropdown from './PremiumDropdown';
 import { ColorPallet as ColorPicker } from '../../Color';
 import axios from 'axios';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth } from '../../../store/hooks';
 import {
   ChevronDown,
   ChevronLeft,

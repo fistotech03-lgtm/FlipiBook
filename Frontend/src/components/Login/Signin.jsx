@@ -6,7 +6,7 @@ import axios from "axios";
 import { useGoogleLogin } from "@react-oauth/google";
 
 import { useToast } from "../CustomToast";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../store/hooks";
 import { getErrorMessage, setSessionToken } from "../../utils/auth/authUtils";
 import { getClientDeviceInfo, getPublicClientIpAndLocation } from "../../utils/auth/deviceUtils";
 import { prefetchMyFlipbooks } from "../../queryClient";

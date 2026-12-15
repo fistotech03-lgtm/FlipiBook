@@ -8,7 +8,7 @@ import { useParams } from 'react-router-dom';
 import axios from 'axios';
 import { getFromDB, getCustomizedEditorState, CUSTOMIZED_EDITOR_KEY, getCustomizedEditorKey } from '../../../utils/storage/dbUtils';
 import useDeviceDetection from '../hooks/useDeviceDetection';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth } from '../../../store/hooks';
 
 
 const AttachedCurve = ({ position }) => {

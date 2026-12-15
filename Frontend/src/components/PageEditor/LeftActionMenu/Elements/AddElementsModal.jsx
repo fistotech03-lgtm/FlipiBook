@@ -6,7 +6,7 @@ import { X, Search } from 'lucide-react';
 import { ELEMENT_CATEGORIES, searchElementCatalog, getElementItemById } from './elementCatalog';
 import { useRulerState, useElementInsertion, useCanvasDropListener } from './hooks';
 import { CategorySidebarList, ElementGridCard } from './components';
-import { useAuth } from '../../../../context/AuthContext';
+import { useAuth } from '../../../../store/hooks';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 

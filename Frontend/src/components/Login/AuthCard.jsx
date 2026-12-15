@@ -7,12 +7,11 @@ import ForgotPassword from './ForgotPassword';
 import { useAuth } from '../../store/hooks';
 
 const GOOGLE_CLIENT_ID =
-  import.meta.env.VITE_GOOGLE_CLIENT_ID ||
-  '431373651052-bf7vob5dn4id8mbuip47creumrvqgjsd.apps.googleusercontent.com';
+  import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
-export default function AuthCard({ initialMode }) {
+export default function AuthCard() {
   const { authModalMode } = useAuth();
-  const activeMode = initialMode || authModalMode || 'signin';
+  const activeMode = authModalMode || 'signin';
 
   const [isFlipped, setIsFlipped] = useState(false);
   const [frontMode, setFrontMode] = useState(activeMode);
@@ -20,12 +19,12 @@ export default function AuthCard({ initialMode }) {
   const [forgotEmail, setForgotEmail] = useState('');
 
   useEffect(() => {
-    const target = initialMode || authModalMode || 'signin';
+    const target = authModalMode || 'signin';
     setIsFlipped(false);
     setFrontMode(target);
     setBackMode(target === 'signup' ? 'signin' : 'signup');
     setForgotEmail('');
-  }, [initialMode, authModalMode]);
+  }, [authModalMode]);
 
   const switchMode = (newMode, email = '') => {
     if (email) setForgotEmail(email);

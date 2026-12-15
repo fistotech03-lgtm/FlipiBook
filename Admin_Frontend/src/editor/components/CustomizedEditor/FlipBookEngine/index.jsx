@@ -874,7 +874,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
         : getCachedRaster(pageNum, v_id) ||
           extractPageTexture(memContent, pageNum) ||
           memPage?.imageUrl;
-      if (memTexture || memIsPlaceholder) {
+      if (memContent || memIsPlaceholder) {
         applyPageVisual(staticBg, memContent, pageNum);
         renderedContentMapRef.current.set(
           pageNum,

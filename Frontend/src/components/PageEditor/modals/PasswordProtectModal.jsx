@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Icon } from '@iconify/react';
 import axios from 'axios';
 import { useToast } from '../../CustomToast';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth } from '../../../store/hooks';
 
 const PasswordProtectModal = ({ v_id, shareId, onUnlock }) => {
   const { user } = useAuth();

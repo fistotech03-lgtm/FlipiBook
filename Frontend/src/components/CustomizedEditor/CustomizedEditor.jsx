@@ -5,7 +5,7 @@ import PreviewArea from './PreviewArea';
 import DetailPanelContainer from './components/DetailPanelContainer';
 import PreloaderOverlay from './components/PreloaderOverlay';
 import { ensureCleanBook } from '../../utils/storage/dbUtils';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../store/hooks';
 import { useEntitlements } from '../../store/hooks';
 import { getFeaturePlanAccess } from '../../utils/featureEntitlements';
 import { useLayoutColorVars } from './hooks/useLayoutColorVars';

@@ -7,7 +7,7 @@ export const queryClient = new QueryClient({
       staleTime: 1000 * 60 * 3, // 3 minutes fresh cache
       gcTime: 1000 * 60 * 10,   // 10 minutes cache retention
       refetchOnWindowFocus: false,
-      retry: 1,
+      retry: 3,
     },
   },
 });

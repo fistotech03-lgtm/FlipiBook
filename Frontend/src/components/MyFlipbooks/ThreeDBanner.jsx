@@ -1,7 +1,7 @@
 import React from 'react';
 import { ArrowRight, CloudUpload, Box, Sparkles } from 'lucide-react';
 import dashboardBannerImg from '../../assets/Dashboard/Main.png';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../store/hooks';
 
 export default function ThreeDBanner({
     user,

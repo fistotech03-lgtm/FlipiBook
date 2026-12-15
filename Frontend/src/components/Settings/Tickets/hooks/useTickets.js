@@ -4,7 +4,7 @@ import { getStoredTickets, saveStoredTickets } from '../data/ticketData';
 import { fetchTickets, cancelTicketApi } from '../../../../api/ticketApi';
 import { checkIsAdmin, matchesDateFilter } from '../utils/ticketUtils';
 import { useToast } from '../../../CustomToast';
-import { useAuth } from '../../../../context/AuthContext';
+import { useAuth } from '../../../../store/hooks';
 import { useOutletContext } from 'react-router-dom';
 
 export function useTickets(itemsPerPage = 8) {

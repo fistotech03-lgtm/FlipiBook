@@ -9,7 +9,7 @@ import { resolveUploadsPath, getAssetBaseUrl } from "../../../utils/assets/asset
 import { motion, AnimatePresence } from "framer-motion";
 import HotspotCustomizationPopup from "./HotspotCustomizationPopup";
 import { generateHotspotSVG, generateButtonSVG } from "./hotspotSvgUtils";
-import { useAuth } from "../../../context/AuthContext";
+import { useAuth } from "../../../store/hooks";
 import { ActionDropdown } from "./components/ActionDropdown";
 import { detectTypeFromElement } from "./utils/elementTypeDetection";
 import { useInteractionAudio } from "./hooks/useInteractionAudio";

@@ -9,7 +9,7 @@ import RenderModel from "./ModelLoaders";
 import AlertModal from "../../AlertModal";
 import { useToast } from "../../../components/CustomToast";
 import { resolveUploadsPath } from "../../../utils/assets/assetUtils";
-import { useAuth } from "../../../context/AuthContext";
+import { useAuth } from "../../../store/hooks";
 
 class ThumbnailErrorBoundary extends React.Component {
     constructor(props) {

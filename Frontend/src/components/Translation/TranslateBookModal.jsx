@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery } from '@tanstack/react-query';
 import { X, Languages, BookOpen, ArrowRight } from 'lucide-react';
 import { SUPPORTED_LANGUAGES } from '../../constants/languages';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../store/hooks';
 import { fetchFlipbookFolders } from '../../queryClient';
 
 const VIRTUAL_FOLDERS = new Set(['recent', 'recent book', 'all flipbooks', 'all flipbook', 'all books', 'favorites', 'trash']);

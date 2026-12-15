@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { Icon } from '@iconify/react';
 import ReplaceMediaModal from '../../PageEditor/modals/ReplaceMediaModal';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth } from '../../../store/hooks';
 import { getInitialUser } from '../../../utils/auth/authUtils';
 import { useToast } from '../../CustomToast';
 import { useEntitlements } from '../../../store/hooks';

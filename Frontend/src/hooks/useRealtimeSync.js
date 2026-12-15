@@ -1,6 +1,6 @@
 import { useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../store/hooks';
 import { useEntitlements } from '../store/hooks';
 
 /**

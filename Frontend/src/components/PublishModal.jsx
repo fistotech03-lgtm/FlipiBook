@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { X, ChevronDown, Plus, Info, Upload } from 'lucide-react';
 import axios from 'axios';
 import { useToast } from './CustomToast';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../store/hooks';
 
 const PublishModal = ({ isOpen, onClose, currentBook, onPublishSuccess }) => {
   const toast = useToast();

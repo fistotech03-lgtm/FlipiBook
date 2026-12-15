@@ -7,7 +7,7 @@ import { resolveUploadsPath } from '../../../utils/assets/assetUtils';
 import { optimizeImageForWeb } from '../../../utils/assets/imageOptimizer';
 import { isSvgFile } from '../utils/svgVectorImport';
 import { useToast } from '../../CustomToast';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth } from '../../../store/hooks';
 import StorageLimitModal from '../../StorageLimitModal';
 import CustomScrollbar from '../../CustomScrollbar';
 import { validateStorageBeforeUpload } from '../../../utils/storage/storageValidation';

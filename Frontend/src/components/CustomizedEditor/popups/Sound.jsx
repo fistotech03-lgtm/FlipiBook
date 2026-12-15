@@ -1602,8 +1602,11 @@ const Sound = ({
         if (layout === 3) return 'top-[7.5vh] left-[calc(50%_+_0.2vw)] -translate-x-1/2';
         if (layout === 4) {
             const isFull = isFullscreen && !!document.fullscreenElement;
-            if (isFull) return 'top-[49vh] left-[4.2vw] -translate-y-1/2';
-            return isTablet ? 'top-[42vh] left-[48px] -translate-y-1/2' : 'top-[44vh] left-[4.2vw] -translate-y-1/2';
+            const isSingleSound = !(flipSoundMasterEnabled && bgSoundMasterEnabled);
+            if (isFull) return `${isSingleSound ? 'top-[51vh]' : 'top-[49vh]'} left-[4.2vw] -translate-y-1/2`;
+            return isTablet
+                ? `${isSingleSound ? 'top-[44.5vh]' : 'top-[42vh]'} left-[48px] -translate-y-1/2`
+                : `${isSingleSound ? 'top-[47vh]' : 'top-[44vh]'} left-[4.2vw] -translate-y-1/2`;
         }
         if (layout === 5) {
             if (isFullscreen && document.fullscreenElement) return `bottom-[4.2vw] left-[calc(50%_+_19.7vw)] -translate-x-1/2`;

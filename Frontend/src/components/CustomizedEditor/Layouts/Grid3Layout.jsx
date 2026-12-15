@@ -146,7 +146,7 @@ const Grid3Layout = ({
     handleZoomOut,
     resetZoom,
     maxZoom = 2,
-    twoClickToZoom = true,
+    twoClickToZoom = false,
     zoomPan = { x: 0, y: 0 },
     setZoomPan,
     onPageClick,

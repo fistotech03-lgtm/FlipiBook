@@ -11,9 +11,29 @@ import { getFromDB, CUSTOMIZED_EDITOR_KEY, getCustomizedEditorKey } from '../uti
 
 const PreviewPage = () => {
   const [data, setData] = useState(null);
+  const [earlyPreloaderSettings, setEarlyPreloaderSettings] = useState(null);
   const location = useLocation();
   const { user, isAuthenticated, isLoading } = useAuth();
   const lastFetchedKeyRef = React.useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    const loadEarlyPreloader = async () => {
+      try {
+        const searchParams = new URLSearchParams(location.search);
+        const vId = searchParams.get('v_id');
+        let cachedCust = vId ? await getFromDB(getCustomizedEditorKey(vId)) : null;
+        if (!cachedCust) cachedCust = await getFromDB(CUSTOMIZED_EDITOR_KEY);
+        if (active && cachedCust && (!vId || cachedCust.v_id === vId) && cachedCust.Branding?.preloaderSettings) {
+          setEarlyPreloaderSettings(cachedCust.Branding.preloaderSettings);
+        }
+      } catch {
+        // Ignore IndexedDB errors during early preloader read
+      }
+    };
+    loadEarlyPreloader();
+    return () => { active = false; };
+  }, [location.search]);
 
   useEffect(() => {
     if (isLoading) return;
@@ -247,8 +267,11 @@ const PreviewPage = () => {
   }, [location.search, isLoading, user, isAuthenticated]);
 
   if (isLoading || !data) {
+    const activePreloader = earlyPreloaderSettings || createDefaultPreloaderSettings();
     return (
-      <div style={{ width: '100vw', height: '100vh', margin: 0, padding: 0, backgroundColor: '#22252A' }} />
+      <div style={{ width: '100vw', height: '100vh', margin: 0, padding: 0, backgroundColor: '#22252A' }}>
+        <PreloaderOverlay isLoading={true} preloaderSettings={activePreloader} />
+      </div>
     );
   }
 

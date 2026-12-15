@@ -497,7 +497,7 @@ const PreviewArea = React.memo(({
     // Responsive scaling logic
     const rawMaxZoom = settings?.viewing?.zoomSettings?.maximumZoom ?? settings?.toolbar?.maximumZoom ?? 2;
     const maxZoom = Math.min(2, Math.max(1, Number(rawMaxZoom) || 2));
-    const twoClickToZoom = settings?.viewing?.zoomSettings?.twoClickToZoom ?? settings?.toolbar?.twoClickToZoom ?? true;
+    const twoClickToZoom = settings?.viewing?.zoomSettings?.twoClickToZoom ?? settings?.toolbar?.twoClickToZoom ?? false;
     const isZoomEnabled = settings?.viewing?.zoom ?? settings?.toolbar?.zoom ?? true;
     const maxZoomRef = useRef(maxZoom);
     useEffect(() => { maxZoomRef.current = maxZoom; }, [maxZoom]);

@@ -979,7 +979,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
   //  - fbe-under-sheet-near  → the sheet is on the previous/next spread (rendered only while turning)
   // Pages under sheets further away are left to Turn.js, so e.g. the cover view never shows them.
   const markUnderSheetRef = useRef(() => {});
-  markUnderSheetRef.current = () => {
+  markUnderSheetRef.current = (targetView = null) => {
     const book = bookEl.current;
     if (!book) return;
     const list = pagesRef.current;
@@ -988,20 +988,33 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
       (i) => i !== null && i !== undefined && i >= 0,
     );
     const cur = viewIdx === undefined ? 0 : spreadOfIdx(viewIdx);
+    let targetSpread = null;
+    if (Array.isArray(targetView) && targetView.length > 0) {
+      const tv = targetView.find((p) => p > 0);
+      if (tv) targetSpread = spreadOfIdx(tv - 1);
+    }
+    const isFarJump = targetSpread !== null && Math.abs(targetSpread - cur) > 1;
     const always = new Set(),
       near = new Set();
     list.forEach((p, i) => {
       if (!p?.isTransparentSheet) return;
       const under = pageUnderSheet(i);
       if (under < 0) return;
-      const delta = spreadOfIdx(i) - cur;
+      const sIdx = spreadOfIdx(i);
+      const delta = sIdx - cur;
       const onRight = singlePage || i % 2 === 0;
-      if (delta === 0) always.add(under);
-      // Only an adjacent sheet that a turn will actually REVEAL over its page: a right-side sheet in
-      // the next spread (turning forward) or a left-side sheet in the previous spread (turning back).
-      // Forcing others kept a moving page's old slot visible mid-turn (ghost page on the left).
-      else if ((onRight && delta === 1) || (!onRight && delta === -1))
+      if (delta === 0) {
+        // When jumping across multiple spreads (e.g. First/Last/TOC), don't keep a previous
+        // spread's under-sheet page forced visible while the book closes to the target spread.
+        if (!isFarJump) always.add(under);
+      } else if (targetSpread !== null) {
+        // Only pre-reveal an adjacent sheet's under-page when actually turning onto its spread.
+        if (sIdx === targetSpread && ((onRight && delta === 1) || (!onRight && delta === -1))) {
+          near.add(under);
+        }
+      } else if ((onRight && delta === 1) || (!onRight && delta === -1)) {
         near.add(under);
+      }
     });
     book.querySelectorAll("[data-page-num]").forEach((el) => {
       const i = Number(el.getAttribute("data-page-num")) - 1;
@@ -1622,6 +1635,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
             bookEl.current.classList.add("fbe-is-turning", "fbe-is-flipping");
 
           ensureRevealedLoaded(turnPage);
+          if (Array.isArray(view)) markUnderSheetRef.current(view);
           // Dark backing under the spine (CSS) — only while a two-page spread is (or is becoming) visible
           // Off as soon as a turn heads to a lone cover, or it shows beside the cover while the page lifts away
           if (bookEl.current && Array.isArray(view))
@@ -1654,11 +1668,23 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
               : turnPage % 2 === 0
                 ? [turnPage, turnPage + 1]
                 : [turnPage - 1, turnPage]);
-          if (bookEl.current)
+          if (bookEl.current) {
             bookEl.current.toggleAttribute(
               "data-spread",
               !singlePage && activeView[0] > 0 && activeView[1] > 0,
             );
+            // Clear under-sheet flags from pages in the landed spread synchronously before
+            // Turn.js's `_fitPage` → `turn('update')` unhides adjacent `loc = 2` pages at zIndex 11
+            // (otherwise `z-index: -1 !important` on `.fbe-under-sheet` lets the next spread flash on top).
+            if (Array.isArray(activeView)) {
+              activeView.forEach((pNum) => {
+                if (pNum > 0) {
+                  const el = bookEl.current.querySelector(`[data-page-num="${pNum}"]`);
+                  if (el) el.classList.remove("fbe-under-sheet", "fbe-under-sheet-near");
+                }
+              });
+            }
+          }
 
           let logical = turnPage - 1;
           if (

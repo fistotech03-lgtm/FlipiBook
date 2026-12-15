@@ -212,7 +212,8 @@ const SheetCard = ({ sheet, onUpdate, onDelete, pages = [], folder, flipbookName
            <span className="text-[0.75vw] font-semibold text-gray-800">Sheet At</span>
            <PremiumDropdown 
              options={pageOptions} 
-             value={sheet.page || pageOptions[0]} 
+             value={sheet.page || ''} 
+             placeholder="Select Page"
              onChange={(val) => onUpdate({ ...sheet, page: val })}
              width="7vw" 
              buttonClassName="!bg-gray-100 !border-transparent !h-[1.8vw] !min-h-[1.8vw]" 

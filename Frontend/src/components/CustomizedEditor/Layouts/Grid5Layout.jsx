@@ -36,7 +36,7 @@ const Grid5Layout = ({
     handleZoomOut,
     resetZoom,
     maxZoom = 2,
-    twoClickToZoom = true,
+    twoClickToZoom = false,
     zoomPan = { x: 0, y: 0 },
     setZoomPan,
     onPageClick,
@@ -416,7 +416,7 @@ const Grid5Layout = ({
                 )}
             </button>
             {/* Tooltip â€” only shown when labels are not already displayed below icons */}
-            {!addTextBelowIcons && (
+            {!addTextBelowIcons && !isActive && (
                 <div
                     className="absolute bottom-full mb-[1.2vw] left-1/2 -translate-x-1/2 whitespace-nowrap hidden group-hover:block pointer-events-none z-[9999]"
                     style={{
@@ -962,7 +962,9 @@ const Grid5Layout = ({
 
                                         setShowSoundPopupMemo(false);
                                     },
-                                    { color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1), opacity: showTOC ? 0.7 : 1 }
+                                    { color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1), opacity: showTOC ? 0.7 : 1 },
+                                    '',
+                                    showTOC
                                 )}
 
                                 {showTOC && (() => {
@@ -994,7 +996,7 @@ const Grid5Layout = ({
                                                         />
                                                         <div className="relative z-10 p-[1.1vw] flex flex-col">
                                                             <h2
-                                                                className={`${isTablet ? 'text-[0.8vw]' : 'text-[0.9vw]'} font-bold mb-[0.8vw] tracking-tight`}
+                                                                className={`${isTablet ? 'text-[0.8vw]' : 'text-[1vw]'} font-bold mb-[0.8vw] tracking-tight`}
                                                                 style={{ color: getLayoutColorRgba('toc-text', '87, 92, 156', 1) }}
                                                             >Table of Contents</h2>
 
@@ -1148,7 +1150,9 @@ const Grid5Layout = ({
                                     setShowBookmarkOptions(false);
                                     setShowSoundPopupMemo(false);
                                 },
-                                { color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1), opacity: showThumbnails ? 0.7 : 1 }
+                                { color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1), opacity: showThumbnails ? 0.7 : 1 },
+                                '',
+                                showThumbnails
                             )}
 
                             {/* Gallery */}
@@ -1184,7 +1188,9 @@ const Grid5Layout = ({
                                         setShowProfilePopup(false);
 
                                     },
-                                    { color: (showSoundPopup || !isMuted) ? getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) : getLayoutColorRgba('toolbar-text-main', '255, 255, 255', '0.3') }
+                                    { color: (showSoundPopup || !isMuted) ? getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) : getLayoutColorRgba('toolbar-text-main', '255, 255, 255', '0.3') },
+                                    '',
+                                    showSoundPopup
                                 )}
                             </div>
                             )}

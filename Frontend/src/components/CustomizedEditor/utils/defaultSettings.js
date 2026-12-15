@@ -182,7 +182,7 @@ export const createDefaultMenuBarSettings = () => ({
     zoom: true,
     zoomSettings: {
       maximumZoom: 2,
-      twoClickToZoom: true
+      twoClickToZoom: false
     },
     fullScreen: true,
   },
@@ -246,7 +246,7 @@ export const createDefaultOtherSetupSettings = () => ({
     addForwardFlipCountdownLine: true,
     nextFlipCountdown: true,
     maximumZoom: 2,
-    twoClickToZoom: true,
+    twoClickToZoom: false,
   },
   sound: {
     flipSound: 'Soft Paper Flip',

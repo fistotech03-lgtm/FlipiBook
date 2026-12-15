@@ -147,9 +147,9 @@ export default function FlipBookStyles({ cornerRadius = '0px' }) {
                 position: absolute;
                 top: 0;
                 bottom: 0;
-                left: calc(50% - 1.5px);
-                width: 3px;
-                background: rgba(20,20,26,0.85);
+                left: calc(50% - 1px);
+                width: 2px;
+                background: linear-gradient(to right, #b8b8bc 0%, #a8a8ae 50%, #b3b3b8 100%);
                 pointer-events: none;
                 z-index: 0;
             }

@@ -2694,19 +2694,30 @@ const getPublicBook = async (req, res) => {
     );
 
     const safeBookName = book.flipbookName || book.v_id || 'flipbook';
+    const VIRTUAL_FOLDERS_SET = new Set(['recent book', 'recent books', 'public', 'all flipbooks', 'my flipbooks', 'trash']);
     const primaryFolder = resolveFolder(book.folderName);
     const rawFolders = Array.isArray(book.folderName) ? book.folderName.flat(Infinity) : [book.folderName];
     const folders = Array.from(
       new Set(
         [primaryFolder, ...rawFolders, 'default']
-          .filter((f) => f && typeof f === 'string' && f.trim())
+          .filter((f) => f && typeof f === 'string' && f.trim() && !VIRTUAL_FOLDERS_SET.has(f.trim().toLowerCase()))
           .map((f) => String(f).trim())
       )
     );
+    if (folders.length === 0) folders.push('default');
 
     const bookNames = Array.from(
       new Set(
-        [safeBookName, book.v_id, `${safeBookName}_${book.v_id}`]
+        [
+          safeBookName,
+          book.realName,
+          book.title,
+          book.Customized_Settings?.FlipbookInfo?.title,
+          book.Customized_Settings?.FlipbookInfo?.bookName,
+          book.v_id,
+          `${safeBookName}_${book.v_id}`,
+          'Untitled Flipbook',
+        ]
           .flat(Infinity)
           .filter((bn) => bn && typeof bn === 'string' && bn.trim())
           .map((bn) => String(bn).trim())
@@ -2732,6 +2743,60 @@ const getPublicBook = async (req, res) => {
       }
     }
 
+    // Scan nested user books subdirectories (matching bookController.getBook)
+    for (const uf of userFolders) {
+      const booksBase = path.join(storageRoot, uf, "books");
+      if (fs.existsSync(booksBase)) {
+        try {
+          const subdirs = fs.readdirSync(booksBase);
+          for (const sd of subdirs) {
+            const fullSd = path.join(booksBase, sd);
+            try {
+              if (fs.statSync(fullSd).isDirectory()) {
+                for (const bn of bookNames) {
+                  const nestedBook = path.join(fullSd, bn);
+                  if (fs.existsSync(nestedBook)) candidateDirs.unshift(nestedBook);
+                }
+                const sdLower = sd.toLowerCase();
+                if (bookNames.some((bn) => sdLower === bn.toLowerCase() || sdLower.includes(bn.toLowerCase()))) {
+                  candidateDirs.unshift(fullSd);
+                }
+              }
+            } catch (_) {}
+          }
+        } catch (_) {}
+      }
+    }
+
+    let primaryBookDir = null;
+    for (const candDir of candidateDirs) {
+      try {
+        if (fs.existsSync(path.join(candDir, "pages"))) {
+          primaryBookDir = candDir;
+          break;
+        }
+      } catch (_) {}
+    }
+
+    if (!primaryBookDir && fs.existsSync(storageRoot)) {
+      try {
+        const topDirs = fs.readdirSync(storageRoot);
+        for (const td of topDirs) {
+          for (const bn of bookNames) {
+            const p1 = path.join(storageRoot, td, "books", bn);
+            if (fs.existsSync(path.join(p1, "pages"))) { primaryBookDir = p1; break; }
+            const p2 = path.join(storageRoot, td, "books", "default", bn);
+            if (fs.existsSync(path.join(p2, "pages"))) { primaryBookDir = p2; break; }
+          }
+          if (primaryBookDir) break;
+        }
+      } catch (_) {}
+    }
+
+    const dirsToSearch = primaryBookDir
+      ? [primaryBookDir, ...candidateDirs.filter((d) => d !== primaryBookDir)]
+      : candidateDirs;
+
     const sanitizedEmail = (book.userEmail || '').replace(/[@.]/g, '_');
     let effectiveUserFolder = book.userID || sanitizedEmail;
     for (const uf of userFolders) {
@@ -2744,13 +2809,27 @@ const getPublicBook = async (req, res) => {
         break;
       }
     }
-    const resolvedBaseUrl = `/storage/${effectiveUserFolder}/books/${primaryFolder}/${safeBookName}/`;
+    let resolvedBaseUrl = `/storage/${effectiveUserFolder}/books/${primaryFolder}/${safeBookName}/`;
+    for (const candDir of dirsToSearch) {
+      if (fs.existsSync(candDir)) {
+        const rel = path.relative(storageRoot, candDir).split(path.sep).join('/');
+        if (rel && !rel.startsWith('..')) {
+          resolvedBaseUrl = `/storage/${rel}/`;
+          break;
+        }
+      }
+    }
 
-    let populatedPages = (book.pages || []).map((p) => {
+    const sortedRawPages = (book.pages || []).slice().sort(
+      (a, b) => (Number(a.pageNumber) || 0) - (Number(b.pageNumber) || 0)
+    );
+
+    let populatedPages = sortedRawPages.map((p) => {
       const pageObj = p.toObject ? p.toObject() : { ...p };
       let pageContent = "";
+      let pageBaseUrl = resolvedBaseUrl;
 
-      for (const candDir of candidateDirs) {
+      for (const candDir of dirsToSearch) {
         const candidateFiles = [
           pageObj.fileName ? path.join(candDir, "pages", pageObj.fileName) : null,
           pageObj.name ? path.join(candDir, "pages", `${pageObj.name}.svg`) : null,
@@ -2760,11 +2839,17 @@ const getPublicBook = async (req, res) => {
         ].filter(Boolean);
 
         for (const fPath of candidateFiles) {
+          // NEVER read binary image files as UTF-8 text (e.g. .webp, .png, .jpg)
+          if (/\.(webp|png|jpe?g|gif|bmp|ico)$/i.test(fPath)) {
+            continue;
+          }
           if (fs.existsSync(fPath)) {
             try {
               const str = fs.readFileSync(fPath, "utf8");
               if (str && str.trim()) {
                 pageContent = str;
+                const rel = path.relative(storageRoot, candDir).split(path.sep).join('/');
+                if (rel && !rel.startsWith('..')) pageBaseUrl = `/storage/${rel}/`;
                 break;
               }
             } catch (e) {}
@@ -2777,8 +2862,8 @@ const getPublicBook = async (req, res) => {
         pageContent = pageObj.content || pageObj.html || "";
       }
 
-      if (pageContent && resolvedBaseUrl) {
-        pageContent = pageContent.replace(/(src|href|xlink:href)=(['"])(?:\.\.\/|\.\/)?assets\//gi, `$1=$2${resolvedBaseUrl}assets/`);
+      if (pageContent && pageBaseUrl) {
+        pageContent = pageContent.replace(/(src|href|xlink:href)=(['"])(?:\.\.\/|\.\/)?assets\//gi, `$1=$2${pageBaseUrl}assets/`);
       }
 
       const cleanName = String(pageObj.name || "").replace(/[\\/:*?"<>|]/g, "").trim();
@@ -2796,7 +2881,7 @@ const getPublicBook = async (req, res) => {
     // Seamlessly hydrate extracted WebP pages from manifest.json if present on disk
     try {
       let manifestData = null;
-      for (const candDir of candidateDirs) {
+      for (const candDir of dirsToSearch) {
         const mPath = path.join(candDir, 'manifest.json');
         if (fs.existsSync(mPath)) {
           manifestData = JSON.parse(fs.readFileSync(mPath, 'utf8'));
@@ -2839,18 +2924,22 @@ const getPublicBook = async (req, res) => {
           if (hasRealContent) {
             merged.push(ep);
           } else {
-            const pageImgUrl = `${mBaseUrl}${i}.webp`;
-            const pageHtml = `<div style="position:relative;width:100%;height:100%;"><img src="${pageImgUrl}" style="width:100%;height:100%;object-fit:contain;display:block;" alt="Page ${i}" /></div>`;
+            const mp = manifestData.pages[i - 1] || {};
+            const pNum = mp.pageNumber || i;
+            const w = mp.width || manifestData.width || 210;
+            const h = mp.height || manifestData.height || 297;
+            const pageImgUrl = `${mBaseUrl}${mp.image || `${pNum}.webp`}`;
+            const pageHtml = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${w} ${h}" width="100%" height="100%" style="overflow: visible"><g id="g-page-${pNum}" data-name="Page ${pNum}"><image id="img-page-${pNum}" x="0" y="0" width="${w}" height="${h}" href="${pageImgUrl}" xlink:href="${pageImgUrl}" preserveAspectRatio="none" style="image-rendering: -webkit-optimize-contrast; image-rendering: high-quality;" /></g></svg>`;
             merged.push({
-              id: i,
-              pageNumber: i,
-              name: `Page ${i}`,
-              fileName: `${i}.webp`,
+              ...(ep || {}),
+              id: ep?.id || pNum,
+              pageNumber: ep?.pageNumber || pNum,
+              name: ep?.name || `Page ${pNum}`,
+              fileName: `Page ${pNum}.svg`,
               imageUrl: pageImgUrl,
               content: pageHtml,
               html: pageHtml,
-              isPlaceholder: false,
-              ...(ep || {})
+              isPlaceholder: false
             });
           }
         }

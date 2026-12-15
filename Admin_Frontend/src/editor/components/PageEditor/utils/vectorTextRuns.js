@@ -451,15 +451,16 @@ export function applyStyleToCharacterRange(rootDiv, start, end, attribute, value
   }
 
   const newHtml = runsToHtml(chars, baseStyle);
-  rootDiv.innerHTML = newHtml;
-  // A flex-column container turns every styled <span> into its own line (breaks justify).
+  // A flex container turns every direct child <span> into its own flex item (breaking inline flow and justify).
+  // Wrap runs in a single block-level <span> instead of stripping flex/justify-content from rootDiv,
+  // so rootDiv preserves its alignment and position while inline runs stay on their lines.
+  let isFlex = false;
   try {
-    if (typeof window !== 'undefined' && window.getComputedStyle(rootDiv).display.includes('flex')) {
-      rootDiv.style.setProperty('display', 'block', 'important');
-      rootDiv.style.removeProperty('flex-direction');
-      rootDiv.style.removeProperty('justify-content');
-    }
+    isFlex = typeof window !== 'undefined' && window.getComputedStyle(rootDiv).display.includes('flex');
   } catch { /* ignore */ }
+  rootDiv.innerHTML = isFlex
+    ? `<span data-runs-wrapper="true" style="display: block; width: 100%;">${newHtml}</span>`
+    : newHtml;
 
   // Restore selection on the modified range — but don't pull focus away from a panel
   // input / dropdown / picker the user is currently interacting with.

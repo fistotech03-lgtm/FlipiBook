@@ -166,9 +166,30 @@ export const parseGradient = (gradientStr) => {
   return { type, stops: stops.length > 0 ? stops : null, angle, radius };
 };
 
+export const normalizeColorForMatch = (c) => {
+  if (!c) return '';
+  const str = String(c).trim();
+  const lower = str.toLowerCase();
+  if (lower === 'none' || lower === 'transparent' || lower === '#') return 'none';
+  const m = str.match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i);
+  if (m) {
+    return '#' + [m[1], m[2], m[3]].map(n => Number(n).toString(16).padStart(2, '0')).join('').toLowerCase();
+  }
+  if (str.startsWith('#')) {
+    const hex = str.slice(1).toLowerCase();
+    if (hex.length === 3 || hex.length === 4) {
+      return '#' + hex.slice(0, 3).split('').map(ch => ch + ch).join('');
+    }
+    if (hex.length >= 6) {
+      return '#' + hex.slice(0, 6);
+    }
+  }
+  return lower;
+};
+
 export const hexToHsv = (hex) => {
   if (!hex || hex === "transparent" || hex.includes("gradient")) return { h: 0, s: 0, v: 100 };
-  let color = hex.toString();
+  let color = normalizeColorForMatch(hex);
   if (!color.startsWith("#")) return { h: 0, s: 0, v: 100 };
   color = color.substring(1);
   if (color.length === 3)
@@ -232,6 +253,7 @@ export default function ColorPicker({
   ...props
 }) {
   const instanceId = useId();
+  const normalizedColor = useMemo(() => normalizeColorForMatch(color), [color]);
   const [view, setView] = useState(hidePalette ? "custom" : "palette"); // "palette" or "custom"
   const [mode, setMode] = useState(disableSolid ? "gradient" : (color?.includes("gradient") && !disableGradient ? "gradient" : "solid"));
   const [hsv, setHsv] = useState(() => hexToHsv(color || "#ffffff"));
@@ -896,7 +918,7 @@ export default function ColorPicker({
                       key={i}
                       type="button"
                       onClick={() => onChange(c)}
-                      className={`aspect-square rounded-[0.5vw] border transition-all hover:scale-110 cursor-pointer ${color?.toLowerCase() === c.toLowerCase() ? 'border-[#5d5efc] border-2 shadow-sm scale-110' : 'border-gray-100'}`}
+                      className={`aspect-square rounded-[0.5vw] border transition-all hover:scale-110 cursor-pointer ${normalizedColor && normalizedColor === normalizeColorForMatch(c) ? 'border-[#5d5efc] border-2 shadow-sm scale-110' : 'border-gray-100'}`}
                       style={{ background: c }}
                     />
                   ))}
@@ -927,7 +949,7 @@ export default function ColorPicker({
                     <div className="flex-1 h-[2vw] border border-gray-300 rounded-[0.45vw] shadow-2xs flex items-center px-[0.6vw] justify-between bg-white hover:border-gray-400 focus-within:border-[#4D47FF] transition-colors min-w-0">
                       <HexColorInput
                         type="text"
-                        value={(!color || color === 'none' || color === 'transparent' || color === '#') ? 'NONE' : color.toUpperCase()}
+                        value={(!normalizedColor || normalizedColor === 'none') ? 'NONE' : (normalizedColor.startsWith('#') ? normalizedColor.toUpperCase() : color.toUpperCase())}
                         onChange={(e) => onChange(e.target.value)}
                         className="flex-1 min-w-0 text-[0.78vw] font-medium text-gray-800 bg-transparent outline-none tracking-wide"
                       />
@@ -978,7 +1000,7 @@ export default function ColorPicker({
                 <button
                   type="button"
                   onClick={() => onChange('none')}
-                  className={`aspect-square rounded-[0.5vw] border transition-all hover:scale-110 relative overflow-hidden cursor-pointer ${color === 'none' ? 'border-[#5d5efc] border-2 shadow-sm scale-110' : 'border-gray-100'}`}
+                  className={`aspect-square rounded-[0.5vw] border transition-all hover:scale-110 relative overflow-hidden cursor-pointer ${normalizedColor === 'none' ? 'border-[#5d5efc] border-2 shadow-sm scale-110' : 'border-gray-100'}`}
                 >
                   <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[140%] h-[1.5px] bg-red-500 rotate-45"></div>
                 </button>
@@ -987,7 +1009,7 @@ export default function ColorPicker({
                     key={i}
                     type="button"
                     onClick={() => onChange(c)}
-                    className={`aspect-square rounded-[0.5vw] border transition-all hover:scale-110 cursor-pointer ${color?.toLowerCase() === c.toLowerCase() ? 'border-[#5d5efc] border-2 shadow-sm scale-110' : 'border-gray-100'}`}
+                    className={`aspect-square rounded-[0.5vw] border transition-all hover:scale-110 cursor-pointer ${normalizedColor && normalizedColor === normalizeColorForMatch(c) ? 'border-[#5d5efc] border-2 shadow-sm scale-110' : 'border-gray-100'}`}
                     style={{ background: c }}
                   />
                 ))}

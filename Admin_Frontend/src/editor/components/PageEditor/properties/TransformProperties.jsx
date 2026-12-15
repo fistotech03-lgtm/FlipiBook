@@ -101,6 +101,9 @@ export const DimensionInput = ({ targetId, targetAttr, value, readOnly, onChange
       val = val.replace(/[^0-9.]/g, '');
     }
     setLocalVal(val);
+    if (val !== '' && val !== '-' && !val.endsWith('.') && !isNaN(parseFloat(val))) {
+      onChange(val);
+    }
   };
 
   return (
@@ -700,8 +703,14 @@ const TransformProperties = ({
                 onBlur={handleRotationBlur}
                 onChange={(e) => {
                   if (isDimensionDisabled) return;
-                  const val = e.target.value.replace(/[^0-9-]/g, '');
+                  const val = e.target.value.replace(/[^0-9.-]/g, '');
                   setLocalRotation(val);
+                  if (val !== '' && val !== '-' && !val.endsWith('.') && !isNaN(parseFloat(val))) {
+                    const num = parseFloat(val);
+                    const wrappedVal = ((num % 360) + 360) % 360;
+                    setLiveRotation(wrappedVal);
+                    applyRotate(wrappedVal, false);
+                  }
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {

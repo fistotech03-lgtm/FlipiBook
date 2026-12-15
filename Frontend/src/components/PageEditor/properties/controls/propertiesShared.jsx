@@ -65,7 +65,16 @@ export const ScrubPercentInput = ({
           e.stopPropagation();
           e.target?.select?.();
         }}
-        onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ''))}
+        min={min}
+        max={max}
+        onChange={(e) => {
+          const cleaned = e.target.value.replace(/[^0-9]/g, '');
+          setDraft(cleaned);
+          const num = parseInt(cleaned, 10);
+          if (!isNaN(num)) {
+            onChange(Math.min(Math.max(num, min), max));
+          }
+        }}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {

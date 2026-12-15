@@ -838,7 +838,9 @@ const ShapeProperties = ({
 
   const backgroundColor = {
     fill: safeFill,
-    fillOpacity: selectedElementProps?.opacity ? parseFloat(selectedElementProps.opacity) * 100 : 100,
+    fillOpacity: (selectedElementProps?.['fill-opacity'] ?? selectedElementProps?.['data-fill-opacity'] ?? selectedElementProps?.opacity)
+      ? parseFloat(selectedElementProps?.['fill-opacity'] ?? selectedElementProps?.['data-fill-opacity'] ?? selectedElementProps?.opacity) * 100
+      : 100,
     stroke: safeStroke,
     strokeOpacity: selectedElementProps?.['stroke-opacity'] ? parseFloat(selectedElementProps['stroke-opacity']) * 100 : 100,
     fillType: selectedElementProps?.['fill-type'] || (parsedFillGrad ? 'gradient' : 'solid'),
@@ -1009,7 +1011,10 @@ const ShapeProperties = ({
           }
         }
       } else {
-        updates['opacity'] = (next.fillOpacity / 100).toString();
+        const opVal = (next.fillOpacity / 100).toString();
+        updates['fill-opacity'] = opVal;
+        updates['data-fill-opacity'] = opVal;
+        updates['opacity'] = '1';
       }
     }
     if (backgroundColor.stroke !== next.stroke) {

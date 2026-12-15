@@ -89,7 +89,16 @@ export const useElementAttributeSync = ({ setPages, saveToHistory }) => {
             }
           } else {
             if (attr === 'innerHTML' || attr === 'hotspotHtml') {
-              element.innerHTML = val;
+              if (attr === 'innerHTML' && element.tagName.toLowerCase() === 'foreignobject') {
+                const innerTarget = element.querySelector('.flipbook-text-scrollbar') || element.firstElementChild;
+                if (innerTarget) {
+                  innerTarget.innerHTML = val;
+                } else {
+                  element.innerHTML = val;
+                }
+              } else {
+                element.innerHTML = val;
+              }
             } else {
               element.setAttribute(attr, val);
 
@@ -463,7 +472,7 @@ export const useElementAttributeSync = ({ setPages, saveToHistory }) => {
                   if (attr === 'fill' && isChildPatternMask) {
                     return;
                   }
-                  if (attr === 'fill' || attr === 'stroke' || attr === 'stroke-width' || attr === 'stroke-dasharray' || attr === 'opacity') {
+                  if (attr === 'fill' || attr === 'fill-opacity' || attr === 'stroke' || attr === 'stroke-width' || attr === 'stroke-dasharray' || attr === 'opacity') {
                     child.removeAttribute(attr);
                     if (child.style) child.style.removeProperty(attr);
                   }

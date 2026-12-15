@@ -66,9 +66,7 @@ export const useKeyboardShortcuts = ({
             cutLayer(activePageIndex, idsToCut);
           }
         } else if (e.key.toLowerCase() === 'v') {
-          if (clipboard) {
-            pasteLayer(activePageIndex);
-          }
+          // Handled in the native 'paste' listener below so OS clipboard media/text and internal layers never both paste at once.
         } else if (e.key.toLowerCase() === 'a') {
           e.preventDefault();
           const iframeDoc = document.getElementById('main-flipbook-editor')?.contentDocument;
@@ -573,16 +571,22 @@ export const useKeyboardShortcuts = ({
                 }
               };
               reader.readAsDataURL(blob);
-              break;
+              return;
             }
           }
         } catch {
           // Ignore permission errors
         }
       }
+
+      if (!handledExternal && !isEditingInput && clipboard && clipboard.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        pasteLayer(activePageIndex);
+      }
     };
 
     window.addEventListener('paste', handleNativePaste);
     return () => window.removeEventListener('paste', handleNativePaste);
-  }, [activePageIndex]);
+  }, [activePageIndex, clipboard, pasteLayer]);
 };

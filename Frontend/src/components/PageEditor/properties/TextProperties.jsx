@@ -3,8 +3,8 @@ import Color from './FillStrokeProperties';
 import Effect from './controls/Effect';
 import { handleScrubHelper } from '../utils/scrubValue';
 import { applyStyleToActiveTextSelection, safeSerializeSvg } from '../utils/editorUtils';
-import { applyStyleToCharacterRange, getSelectionCharacterOffsets, setSelectionCharacterOffsets } from '../utils/vectorTextRuns';
-import { createOrUpdateSvgPatternGradient } from '../../Color/utils/colorUtils';
+import { applyStyleToCharacterRange, getSelectionCharacterOffsets, setSelectionCharacterOffsets, parseHtmlToRuns, runsToHtml } from '../utils/vectorTextRuns';
+import { createOrUpdateSvgPatternGradient, cssColorToHex } from '../../Color/utils/colorUtils';
 
 import { Icon } from '@iconify/react';
 import {
@@ -858,14 +858,26 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
       const fillChanged = prev.fill !== backgroundColor.fill || prev.fillOpacity !== backgroundColor.fillOpacity || prev.fillType !== backgroundColor.fillType || prev.fillStops !== backgroundColor.fillStops;
       const strokeChanged = prev.stroke !== backgroundColor.stroke || prev.strokeOpacity !== backgroundColor.strokeOpacity || prev.strokeWeight !== backgroundColor.strokeWeight || prev.strokeType !== backgroundColor.strokeType || prev.strokeStops !== backgroundColor.strokeStops;
 
-      // Solid colour picked while part of the text is selected → colour ONLY that selection
-      const onlyColorChanged = prev.fill !== backgroundColor.fill &&
-        prev.fillOpacity === backgroundColor.fillOpacity && prev.fillType === backgroundColor.fillType &&
+      // Solid colour (or solid colour opacity) picked while part of the text is selected → colour ONLY that selection
+      const onlySolidColorOrOpacityChanged =
+        (prev.fill !== backgroundColor.fill || prev.fillOpacity !== backgroundColor.fillOpacity) &&
+        prev.fillType === backgroundColor.fillType &&
         prev.fillStops === backgroundColor.fillStops;
       const isSolidColor = typeof backgroundColor.fill === 'string' && /^#|^rgb/i.test(backgroundColor.fill) &&
         !/gradient|url\(/i.test(backgroundColor.fill);
-      if (fillChanged && onlyColorChanged && isSolidColor &&
-          applyStyleToActiveTextSelection(selectedLayerId, 'color', backgroundColor.fill)) {
+      const effectiveSolidCss = (() => {
+        if (!isSolidColor) return backgroundColor.fill;
+        const pct = backgroundColor.fillOpacity !== undefined ? backgroundColor.fillOpacity : 100;
+        if (pct >= 100) return backgroundColor.fill;
+        const hex = cssColorToHex(backgroundColor.fill).replace('#', '');
+        if (hex.length < 6) return backgroundColor.fill;
+        const r = parseInt(hex.slice(0, 2), 16);
+        const g = parseInt(hex.slice(2, 4), 16);
+        const b = parseInt(hex.slice(4, 6), 16);
+        return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(100, pct)) / 100})`;
+      })();
+      if (fillChanged && onlySolidColorOrOpacityChanged && isSolidColor &&
+          applyStyleToActiveTextSelection(selectedLayerId, 'color', effectiveSolidCss)) {
         const el = document.getElementById(selectedLayerId);
         const liveTarget = el && (el.querySelector('.flipbook-text-scrollbar') || el.firstElementChild);
         if (liveTarget) {
@@ -874,13 +886,14 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
         if (el) window.dispatchEvent(new CustomEvent('force-update-selection-box', { detail: { elementId: el.id } }));
         window.dispatchEvent(new CustomEvent('fbe-text-color-refresh'));
       } else if (fillChanged) {
-        updateElementAttributeLocal(activePageIndex, selectedLayerId, 'fill', backgroundColor.fill);
-        updateElementAttributeLocal(activePageIndex, selectedLayerId, 'opacity', (backgroundColor.fillOpacity / 100).toString());
-        if (backgroundColor.fillType) updateElementAttributeLocal(activePageIndex, selectedLayerId, 'fill-type', backgroundColor.fillType);
-        if (backgroundColor.fillGradientType) updateElementAttributeLocal(activePageIndex, selectedLayerId, 'fill-gradient-type', backgroundColor.fillGradientType);
-        if (backgroundColor.fillStops) updateElementAttributeLocal(activePageIndex, selectedLayerId, 'fill-stops', backgroundColor.fillStops);
-        if (backgroundColor.fillAngle !== undefined) updateElementAttributeLocal(activePageIndex, selectedLayerId, 'fill-angle', backgroundColor.fillAngle.toString());
-        if (backgroundColor.fillRadius !== undefined) updateElementAttributeLocal(activePageIndex, selectedLayerId, 'fill-radius', backgroundColor.fillRadius.toString());
+        updateElementAttributeLocal(activePageIndex, selectedLayerId, 'fill', isSolidColor ? effectiveSolidCss : backgroundColor.fill, false, true);
+        updateElementAttributeLocal(activePageIndex, selectedLayerId, 'opacity', isSolidColor ? '1' : (backgroundColor.fillOpacity / 100).toString(), false, true);
+        if (backgroundColor.fillType) updateElementAttributeLocal(activePageIndex, selectedLayerId, 'fill-type', backgroundColor.fillType, false, true);
+        if (backgroundColor.fillGradientType) updateElementAttributeLocal(activePageIndex, selectedLayerId, 'fill-gradient-type', backgroundColor.fillGradientType, false, true);
+        if (backgroundColor.fillStops) updateElementAttributeLocal(activePageIndex, selectedLayerId, 'fill-stops', backgroundColor.fillStops, false, true);
+        if (backgroundColor.fillAngle !== undefined) updateElementAttributeLocal(activePageIndex, selectedLayerId, 'fill-angle', backgroundColor.fillAngle.toString(), false, true);
+        if (backgroundColor.fillRadius !== undefined) updateElementAttributeLocal(activePageIndex, selectedLayerId, 'fill-radius', backgroundColor.fillRadius.toString(), false, true);
+        window.dispatchEvent(new CustomEvent('fbe-text-color-refresh'));
       }
 
       if (backgroundColor.scrollBarColor !== undefined && prev.scrollBarColor !== backgroundColor.scrollBarColor) {
@@ -987,6 +1000,54 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
     }, 50);
   }, [backgroundColor, radius, isRadiusLinked, activeEffects, effectSettings, activePageIndex, selectedLayerId]);
 
+  const handleReplaceTextColor = useCallback((oldColor, newColor) => {
+    if (!selectedLayerId || !oldColor || !newColor) return;
+    const el = document.getElementById(selectedLayerId);
+    if (!el) return;
+    const root = el.querySelector?.('[contenteditable="true"]') || el.querySelector?.('.flipbook-text-scrollbar') || el.firstElementChild;
+    if (!root) return;
+
+    const targetHex = cssColorToHex(oldColor);
+    const chars = parseHtmlToRuns(root);
+    if (!chars.length) return;
+
+    const baseColorHex = cssColorToHex(window.getComputedStyle(root).color || '#000000');
+    const baseStyle = {};
+    if (root.style) {
+      if (root.style.color) baseStyle.color = root.style.color;
+      if (root.style.fontSize) baseStyle.fontSize = root.style.fontSize;
+      if (root.style.fontFamily) baseStyle.fontFamily = root.style.fontFamily;
+      if (root.style.fontWeight) baseStyle.fontWeight = root.style.fontWeight;
+      if (root.style.fontStyle) baseStyle.fontStyle = root.style.fontStyle;
+      if (root.style.textDecoration) baseStyle.textDecoration = root.style.textDecoration;
+      if (root.style.textTransform) baseStyle.textTransform = root.style.textTransform;
+      if (root.style.letterSpacing) baseStyle.letterSpacing = root.style.letterSpacing;
+    }
+
+    let changed = false;
+    chars.forEach((item) => {
+      const itemHex = cssColorToHex(item.style.color || baseColorHex);
+      if (itemHex === targetHex) {
+        item.style.color = newColor;
+        changed = true;
+      }
+    });
+    if (!changed) return;
+
+    const newHtml = runsToHtml(chars, baseStyle);
+    let isFlex = false;
+    try {
+      isFlex = typeof window !== 'undefined' && window.getComputedStyle(root).display.includes('flex');
+    } catch { /* ignore */ }
+    root.innerHTML = isFlex
+      ? `<span data-runs-wrapper="true" style="display: block; width: 100%;">${newHtml}</span>`
+      : newHtml;
+
+    updateElementAttributeLocal(activePageIndex, selectedLayerId, 'innerHTML', root.innerHTML, true);
+    window.dispatchEvent(new CustomEvent('force-update-selection-box', { detail: { elementId: el.id } }));
+    window.dispatchEvent(new CustomEvent('fbe-text-color-refresh'));
+  }, [selectedLayerId, activePageIndex, updateElementAttributeLocal]);
+
   return (
     <div className="flex flex-col gap-[1.7vw]">
       <Color
@@ -1016,6 +1077,7 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
         textElementId={selectedLayerId}
         sizingMode={sizingMode}
         isScrollable={isScrollable}
+        onReplaceTextColor={handleReplaceTextColor}
       />
       <Effect
         noAccordion={true}
@@ -3307,7 +3369,17 @@ const TextProperties = ({
       if (fs) {
         let fontSizeVal;
         const innerDiv = el.tagName.toLowerCase() === 'foreignobject' ? el.firstElementChild : null;
-        const rawAttr = (innerDiv && innerDiv.style.fontSize) || el.getAttribute('font-size') || el.style.fontSize || '';
+        let childTextFs = '';
+        if (innerDiv && activeStyleTarget === targetEl) {
+          const walker = document.createTreeWalker(innerDiv, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            if (n.textContent && n.textContent.trim() && n.parentElement) {
+              childTextFs = window.getComputedStyle(n.parentElement).fontSize;
+              break;
+            }
+          }
+        }
+        const rawAttr = childTextFs || (innerDiv && innerDiv.style.fontSize) || el.getAttribute('font-size') || el.style.fontSize || '';
         if (rawAttr.includes('pt')) {
           fontSizeVal = parseFloat(rawAttr) || 12;
         } else if (rawAttr.includes('px')) {

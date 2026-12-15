@@ -330,6 +330,44 @@ const sampleImageElement = (img, x, y) => {
     return d[3] === 0 ? null : [d[0], d[1], d[2]];
   } catch { return null; }
 };
+
+const sampleSvgImageElement = (svgImg, x, y, onAsyncLoad, win = window) => {
+  try {
+    const href = svgImg.getAttribute('href') || svgImg.getAttribute('xlink:href') || svgImg.href?.baseVal;
+    if (!href) return null;
+    const entry = getBgUrlCanvas(href, onAsyncLoad);
+    if (!entry || !entry.ready || !entry.width || !entry.height) return null;
+    const r = svgImg.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const par = (svgImg.getAttribute('preserveAspectRatio') || 'xMidYMid meet').trim();
+    let drawW = r.width;
+    let drawH = r.height;
+    if (par !== 'none') {
+      const imgRatio = entry.width / entry.height;
+      const boxRatio = r.width / r.height;
+      const isSlice = par.includes('slice');
+      if (isSlice ? (imgRatio > boxRatio) : (imgRatio < boxRatio)) {
+        drawH = r.height;
+        drawW = r.height * imgRatio;
+      } else {
+        drawW = r.width;
+        drawH = r.width / imgRatio;
+      }
+    }
+    const offsetX = (r.width - drawW) / 2;
+    const offsetY = (r.height - drawH) / 2;
+    const relX = (x - r.left - offsetX) / drawW;
+    const relY = (y - r.top - offsetY) / drawH;
+    if (relX < 0 || relX > 1 || relY < 0 || relY > 1) return null;
+    const px = Math.min(entry.width - 1, Math.max(0, Math.floor(relX * entry.width)));
+    const py = Math.min(entry.height - 1, Math.max(0, Math.floor(relY * entry.height)));
+    const d = entry.ctx.getImageData(px, py, 1, 1).data;
+    if (d[3] === 0) return null;
+    const elOpacity = parseFloat(win.getComputedStyle(svgImg).opacity);
+    const alpha = (d[3] / 255) * (Number.isFinite(elOpacity) ? elOpacity : 1);
+    return [d[0], d[1], d[2], alpha];
+  } catch { return null; }
+};
 // Check if (x, y) is directly over a text glyph or visible border of an element
 const sampleTextColorAt = (doc, x, y, ignore) => {
   try {
@@ -420,6 +458,11 @@ const domColorAt = (x, y, ignore, doc = document, onAsyncLoad = null) => {
         const px = sampleCanvasElement(el, x, y);
         if (px) { layers.push(px); if (px[3] >= 0.99) break; }
       }
+      if (el instanceof SVGElement && tag === 'image') {
+        const px = sampleSvgImageElement(el, x, y, onAsyncLoad, win);
+        if (px) { layers.push(px); if (px[3] >= 0.99) break; }
+        continue;
+      }
       if (el instanceof SVGElement && ['path', 'rect', 'circle', 'ellipse', 'polygon', 'polyline', 'line', 'text', 'use'].includes(tag)) {
         const cs = win.getComputedStyle(el);
         const paint = cs.fill && cs.fill !== 'none' && !cs.fill.startsWith('url') ? cs.fill : (cs.stroke !== 'none' ? cs.stroke : null);
@@ -474,7 +517,8 @@ const domColorAt = (x, y, ignore, doc = document, onAsyncLoad = null) => {
 const GRID_CELLS = 9;   // pixels shown in the magnifier (odd → centre pixel)
 const GRID_PX = 44;     // magnifier size on screen
 
-const pickInApp = (pages, { fullScreen = false } = {}) => new Promise((resolve, reject) => {
+const pickInApp = (pages, { fullScreen = false, svgs = [] } = {}) => new Promise((resolve, reject) => {
+  let cancelled = false;
   // ── Panel: [magnified pixel grid] [swatch + hex] ──
   const panel = document.createElement('div');
   panel.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;display:none;'
@@ -680,6 +724,7 @@ const pickInApp = (pages, { fullScreen = false } = {}) => new Promise((resolve, 
   const onScrollish = () => { liveUntil = performance.now() + 600; };
   const swallowClick = (e) => { e.preventDefault(); e.stopPropagation(); };
   const cleanup = (swallowNextClick = true) => {
+    cancelled = true;
     cancelAnimationFrame(raf);
     window.removeEventListener('pointermove', onMove, true);
     window.removeEventListener('wheel', onScrollish, { capture: true });
@@ -743,6 +788,21 @@ const pickInApp = (pages, { fullScreen = false } = {}) => new Promise((resolve, 
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('contextmenu', onContext, true);
   active = { cancel: () => { cleanup(false); reject(new DOMException('Picking cancelled', 'AbortError')); } };
+
+  if (svgs.length > 0) {
+    const isInViewport = (el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.bottom >= 0 && r.right >= 0 && r.top <= window.innerHeight && r.left <= window.innerWidth;
+    };
+    const ordered = [...svgs.filter(isInViewport), ...svgs.filter((s) => !isInViewport(s))];
+    ordered.forEach((s) => {
+      snapshotPage(s).then((snap) => {
+        if (cancelled || !snap) return;
+        pages.push(snap);
+        dirty = true;
+      }).catch(() => {});
+    });
+  }
 });
 
 export const canPickScreenColor = () => true;
@@ -757,16 +817,6 @@ export const createScreenEyeDropper = (options = {}) => ({
       return new window.EyeDropper().open();
     }
     const fullScreen = options.fullScreen ?? !hasPageEditorCanvas;
-    if (svgs.length === 0) return pickInApp([], { fullScreen });
-    const cursorStyle = document.createElement('style');
-    cursorStyle.textContent = '*{cursor:progress !important;}';
-    document.head.appendChild(cursorStyle);
-    let pages;
-    try {
-      pages = (await Promise.all(svgs.map((s) => snapshotPage(s).catch(() => null)))).filter(Boolean);
-    } finally {
-      cursorStyle.remove();
-    }
-    return pickInApp(pages, { fullScreen });
+    return pickInApp([], { fullScreen, svgs });
   },
 });

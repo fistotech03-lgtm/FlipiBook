@@ -561,7 +561,8 @@ export const useLayerOperations = ({
               layer: structuredClone(layer),
               svgSnippet: svgSnippet,
               defSnippets: defSnippets,
-              originalParentId: parentId
+              originalParentId: parentId,
+              sourcePageIndex: pageIndex
             });
           }
         }
@@ -575,6 +576,12 @@ export const useLayerOperations = ({
     findLayers(page.layers);
     if (clipboardItems.length > 0) {
       setClipboard(clipboardItems);
+      // Clear any stale external media/image on the OS clipboard so pasting pastes only the recently copied layer
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText('').catch(() => {});
+        }
+      } catch { /* ignore */ }
     }
     return clipboardItems;
   };
@@ -619,7 +626,7 @@ export const useLayerOperations = ({
         svgRoot.insertBefore(defs, svgRoot.firstChild);
       }
 
-      newItems.forEach(({ svgSnippet, defSnippets, newLayer, originalParentId }) => {
+      newItems.forEach(({ svgSnippet, defSnippets, newLayer, originalParentId, sourcePageIndex }) => {
         // Add missing defs to the current page's <defs>
         if (defSnippets && defs) {
           defSnippets.forEach(defHtml => {
@@ -639,9 +646,9 @@ export const useLayerOperations = ({
         const newElement = doc.importNode(snippetDoc.documentElement, true);
         newElement.setAttribute('id', newLayer.id);
 
-        // Apply an offset to the duplicated/pasted element so it doesn't perfectly overlap
-        // Avoid offsetting structural elements like 'g' that are marked as 'frame' (folders)
-        if (newElement.tagName !== 'g' || newElement.getAttribute('data-type') !== 'frame') {
+        // Only offset when pasting/duplicating on the same page; preserve exact position across different pages
+        const isSamePage = sourcePageIndex === undefined || sourcePageIndex === pageIndex;
+        if (isSamePage && (newElement.tagName !== 'g' || newElement.getAttribute('data-type') !== 'frame')) {
           const currentTransform = newElement.getAttribute('transform') || '';
           newElement.setAttribute('transform', (currentTransform + ' translate(20, 20)').trim());
         }

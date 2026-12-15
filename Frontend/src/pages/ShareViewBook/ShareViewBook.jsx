@@ -505,22 +505,27 @@ const ShareViewBook = () => {
                     ? resolveUploadsPath(processedData.meta.baseUrl)
                     : '';
 
+                const normalizeSharePageHtml = (rawHtml, bUrl) => {
+                    let html = rawHtml || '';
+                    if (bUrl) {
+                        if (html.includes('../assets/')) html = html.split('../assets/').join(`${bUrl}assets/`);
+                        if (html.includes('./assets/')) html = html.split('./assets/').join(`${bUrl}assets/`);
+                        if (html.includes('nullassets/')) html = html.split('nullassets/').join(`${bUrl}assets/`);
+                        html = html.replace(/(src|href|xlink:href)=(['"])(?:\.\.\/|\.\/)?assets\//gi, `$1=$2${bUrl}assets/`);
+                    }
+                    const backendOrigin = getBackendUrl();
+                    if (backendOrigin) {
+                        html = html.replace(/(src|href|xlink:href)=(['"])(\/storage\/[^'"]+)\2/gi, `$1=$2${backendOrigin}$3$2`);
+                        html = html.replace(/url\((['"]?)(\/storage\/[^)'"]+)\1\)/gi, `url($1${backendOrigin}$2$1)`);
+                    }
+                    return rewriteHtmlUploadsToSupabase(html);
+                };
+
                 if (processedData.pages) {
-                    processedData.pages = processedData.pages.filter(p => String(p.hide) !== '1' && p.isHidden !== true && String(p.isHidden) !== 'true').map(p => {
-                        let html = p.html || p.content || '';
-
-                        if (bUrl) {
-                            if (html.includes('../assets/')) html = html.split('../assets/').join(`${bUrl}assets/`);
-                            if (html.includes('./assets/')) html = html.split('./assets/').join(`${bUrl}assets/`);
-                            if (html.includes('nullassets/')) html = html.split('nullassets/').join(`${bUrl}assets/`);
-                            html = html.replace(/(src|href|xlink:href)=(['"])(?:\.\.\/|\.\/)?assets\//gi, `$1=$2${bUrl}assets/`);
-                        }
-
-                        // Rewrite all /uploads/ to Supabase CDN URLs if configured
-                        html = rewriteHtmlUploadsToSupabase(html);
-
-                        return { ...p, html };
-                    });
+                    processedData.pages = processedData.pages.filter(p => String(p.hide) !== '1' && p.isHidden !== true && String(p.isHidden) !== 'true').map(p => ({
+                        ...p,
+                        html: normalizeSharePageHtml(p.html || p.content || '', bUrl)
+                    }));
                     // Images load naturally as pages are viewed — no preloading block needed
                 }
 
@@ -688,6 +693,7 @@ const ShareViewBook = () => {
             }
             if (processedData.pages) {
                 const bUrl = processedData.meta?.baseUrl ? resolveUploadsPath(processedData.meta.baseUrl) : '';
+                const backendOrigin = getBackendUrl();
                 processedData.pages = processedData.pages.filter(p => String(p.hide) !== '1' && p.isHidden !== true && String(p.isHidden) !== 'true').map(p => {
                     let html = p.html || p.content || '';
                     if (bUrl) {
@@ -695,6 +701,10 @@ const ShareViewBook = () => {
                         if (html.includes('./assets/')) html = html.split('./assets/').join(`${bUrl}assets/`);
                         if (html.includes('nullassets/')) html = html.split('nullassets/').join(`${bUrl}assets/`);
                         html = html.replace(/(src|href|xlink:href)=(['"])(?:\.\.\/|\.\/)?assets\//gi, `$1=$2${bUrl}assets/`);
+                    }
+                    if (backendOrigin) {
+                        html = html.replace(/(src|href|xlink:href)=(['"])(\/storage\/[^'"]+)\2/gi, `$1=$2${backendOrigin}$3$2`);
+                        html = html.replace(/url\((['"]?)(\/storage\/[^)'"]+)\1\)/gi, `url($1${backendOrigin}$2$1)`);
                     }
                     html = rewriteHtmlUploadsToSupabase(html);
                     return { ...p, html };

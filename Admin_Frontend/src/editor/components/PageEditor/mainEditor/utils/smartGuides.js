@@ -1,10 +1,35 @@
 import { getVisualBBox } from './geometryUtils';
 
+// Per-SVG WeakMap cache for getBoxInSvg, automatically invalidated on any DOM/attribute mutation inside that SVG.
+const svgBoxCache = new WeakMap();
+const observedSvgs = new WeakSet();
+
+const getCachedSvgBoxMap = (svg) => {
+  if (!svg) return null;
+  let map = svgBoxCache.get(svg);
+  if (!map) {
+    map = new WeakMap();
+    svgBoxCache.set(svg, map);
+    if (!observedSvgs.has(svg) && typeof MutationObserver !== 'undefined') {
+      observedSvgs.add(svg);
+      const observer = new MutationObserver(() => {
+        svgBoxCache.set(svg, new WeakMap());
+      });
+      observer.observe(svg, { attributes: true, childList: true, subtree: true });
+    }
+  }
+  return map;
+};
+
 /**
  * Computes an element's axis-aligned bounding box projected into the SVG coordinate space.
  */
 export const getBoxInSvg = (el, svg, cachedSvgInvCtm = null) => {
   if (!el || typeof el.getBBox !== 'function' || !svg) return null;
+  const cacheMap = getCachedSvgBoxMap(svg);
+  const cached = cacheMap?.get(el);
+  if (cached !== undefined) return cached;
+
   let bbox = null;
   try {
     bbox = getVisualBBox(el);
@@ -44,7 +69,7 @@ export const getBoxInSvg = (el, svg, cachedSvgInvCtm = null) => {
       if (ty > maxY) maxY = ty;
     }
 
-    return {
+    const result = {
       left: minX,
       right: maxX,
       top: minY,
@@ -54,6 +79,8 @@ export const getBoxInSvg = (el, svg, cachedSvgInvCtm = null) => {
       centerX: (minX + maxX) / 2,
       centerY: (minY + maxY) / 2
     };
+    cacheMap?.set(el, result);
+    return result;
   } catch {
     return null;
   }
@@ -179,6 +206,36 @@ export const initSmartGuides = (dragState) => {
     candidates,
     snapIndex: buildSnapIndex(candidates, pageW, pageH)
   };
+};
+
+/**
+ * Adds reset original elements into smart-guide snap candidates after Alt+drag duplication.
+ */
+export const includeSmartGuideOriginals = (dragState, originalElements) => {
+  if (!dragState?.smartGuidesData || !dragState.svgElement || !Array.isArray(originalElements) || originalElements.length === 0) return;
+  const svg = dragState.svgElement;
+  let svgInvCtm = null;
+  try {
+    const svgCtm = svg.getScreenCTM();
+    if (svgCtm) svgInvCtm = svgCtm.inverse();
+  } catch {
+    /* fallback */
+  }
+  const { pageW, pageH, candidates } = dragState.smartGuidesData;
+  const existingIds = new Set(candidates.map(c => c.id));
+  let added = false;
+  for (const el of originalElements) {
+    if (!el || !el.id || existingIds.has(el.id)) continue;
+    const box = getBoxInSvg(el, svg, svgInvCtm);
+    if (box && box.width > 0 && box.height > 0) {
+      candidates.push({ id: el.id, ...box });
+      existingIds.add(el.id);
+      added = true;
+    }
+  }
+  if (added) {
+    dragState.smartGuidesData.snapIndex = buildSnapIndex(candidates, pageW, pageH);
+  }
 };
 
 // ── Sorted snap-line index ──────────────────────────────────────────────────
@@ -404,62 +461,26 @@ export const computeResizeSmartGuides = ({
     /* fallback to raw currentPoint */
   }
 
-  const pageXSnaps = [
-    { val: 0, isPage: true },
-    { val: pageW / 2, isPage: true },
-    { val: pageW, isPage: true }
-  ];
-  const pageYSnaps = [
-    { val: 0, isPage: true },
-    { val: pageH / 2, isPage: true },
-    { val: pageH, isPage: true }
-  ];
+  const snapIndex = resizeState.smartGuidesData.snapIndex || buildSnapIndex(candidates || [], pageW, pageH);
+  if (!resizeState.smartGuidesData.snapIndex) resizeState.smartGuidesData.snapIndex = snapIndex;
 
   const movesX = dir && (dir.includes('e') || dir.includes('w'));
   const movesY = dir && (dir.includes('s') || dir.includes('n'));
 
   let snappedSvgX = svgPoint.x;
   let snappedSvgY = svgPoint.y;
-  let bestDiffX = Infinity;
-  let bestDiffY = Infinity;
 
-  // 1. Horizontal Snapping (X Axis)
+  // 1. Horizontal Snapping (X Axis) via O(log n) binary search
   if (movesX) {
-    for (const p of pageXSnaps) {
-      const diff = svgPoint.x - p.val;
-      if (Math.abs(diff) <= threshold && Math.abs(diff) < Math.abs(bestDiffX)) {
-        bestDiffX = diff;
-      }
-    }
-    for (const cand of candidates) {
-      for (const cX of [cand.left, cand.centerX, cand.right]) {
-        const diff = svgPoint.x - cX;
-        if (Math.abs(diff) <= threshold && Math.abs(diff) < Math.abs(bestDiffX)) {
-          bestDiffX = diff;
-        }
-      }
-    }
+    const bestDiffX = bestSnapDiff(snapIndex.xs, [svgPoint.x], threshold);
     if (Math.abs(bestDiffX) <= threshold) {
       snappedSvgX = svgPoint.x - bestDiffX;
     }
   }
 
-  // 2. Vertical Snapping (Y Axis)
+  // 2. Vertical Snapping (Y Axis) via O(log n) binary search
   if (movesY) {
-    for (const p of pageYSnaps) {
-      const diff = svgPoint.y - p.val;
-      if (Math.abs(diff) <= threshold && Math.abs(diff) < Math.abs(bestDiffY)) {
-        bestDiffY = diff;
-      }
-    }
-    for (const cand of candidates) {
-      for (const cY of [cand.top, cand.centerY, cand.bottom]) {
-        const diff = svgPoint.y - cY;
-        if (Math.abs(diff) <= threshold && Math.abs(diff) < Math.abs(bestDiffY)) {
-          bestDiffY = diff;
-        }
-      }
-    }
+    const bestDiffY = bestSnapDiff(snapIndex.ys, [svgPoint.y], threshold);
     if (Math.abs(bestDiffY) <= threshold) {
       snappedSvgY = svgPoint.y - bestDiffY;
     }
@@ -495,100 +516,70 @@ export const collectResizeGuideLines = ({
   }
 
   const { pageW, pageH, scaleFactor = 1, candidates } = resizeState.smartGuidesData;
+  const snapIndex = resizeState.smartGuidesData.snapIndex || buildSnapIndex(candidates || [], pageW, pageH);
+  if (!resizeState.smartGuidesData.snapIndex) resizeState.smartGuidesData.snapIndex = snapIndex;
+
   const alignEpsilon = 2.5 / (scaleFactor || 1);
   const overhang = 20 / (scaleFactor || 1);
 
-  const pageXSnaps = [
-    { val: 0, isPage: true },
-    { val: pageW / 2, isPage: true },
-    { val: pageW, isPage: true }
-  ];
-  const pageYSnaps = [
-    { val: 0, isPage: true },
-    { val: pageH / 2, isPage: true },
-    { val: pageH, isPage: true }
-  ];
-
   const guides = [];
 
-  // Active vertical axes based on handle direction
+  // Active vertical axes based on handle direction (O(log n) lookup)
   const vAxes = [];
   if (!dir || dir.includes('w')) vAxes.push({ val: currentBox.left, isCenter: false });
   if (!dir || dir.includes('e')) vAxes.push({ val: currentBox.right, isCenter: false });
   vAxes.push({ val: currentBox.centerX, isCenter: true });
 
   for (const axis of vAxes) {
-    let matched = false;
-    let isPageSnap = false;
+    const near = linesNear(snapIndex.xs, axis.val, alignEpsilon);
+    if (near.length === 0) continue;
     let guideX = axis.val;
     let minY = currentBox.top - overhang;
     let maxY = currentBox.bottom + overhang;
-
-    for (const p of pageXSnaps) {
-      if (Math.abs(axis.val - p.val) < alignEpsilon) {
-        matched = true;
+    let isPageSnap = false;
+    for (const line of near) {
+      if (line.page) {
         isPageSnap = true;
-        guideX = p.val;
+        guideX = line.v;
+      } else {
+        minY = Math.min(minY, line.cand.top - overhang);
+        maxY = Math.max(maxY, line.cand.bottom + overhang);
       }
     }
-
-    for (const cand of candidates) {
-      for (const cX of [cand.left, cand.centerX, cand.right]) {
-        if (Math.abs(axis.val - cX) < alignEpsilon) {
-          matched = true;
-          minY = Math.min(minY, cand.top - overhang);
-          maxY = Math.max(maxY, cand.bottom + overhang);
-        }
-      }
+    if (isPageSnap) {
+      minY = 0;
+      maxY = pageH;
     }
-
-    if (matched) {
-      if (isPageSnap) {
-        minY = 0;
-        maxY = pageH;
-      }
-      guides.push({ type: 'v', x1: guideX, y1: minY, x2: guideX, y2: maxY });
-    }
+    guides.push({ type: 'v', x1: guideX, y1: minY, x2: guideX, y2: maxY });
   }
 
-  // Active horizontal axes based on handle direction
+  // Active horizontal axes based on handle direction (O(log n) lookup)
   const hAxes = [];
   if (!dir || dir.includes('n')) hAxes.push({ val: currentBox.top, isCenter: false });
   if (!dir || dir.includes('s')) hAxes.push({ val: currentBox.bottom, isCenter: false });
   hAxes.push({ val: currentBox.centerY, isCenter: true });
 
   for (const axis of hAxes) {
-    let matched = false;
-    let isPageSnap = false;
+    const near = linesNear(snapIndex.ys, axis.val, alignEpsilon);
+    if (near.length === 0) continue;
     let guideY = axis.val;
     let minX = currentBox.left - overhang;
     let maxX = currentBox.right + overhang;
-
-    for (const p of pageYSnaps) {
-      if (Math.abs(axis.val - p.val) < alignEpsilon) {
-        matched = true;
+    let isPageSnap = false;
+    for (const line of near) {
+      if (line.page) {
         isPageSnap = true;
-        guideY = p.val;
+        guideY = line.v;
+      } else {
+        minX = Math.min(minX, line.cand.left - overhang);
+        maxX = Math.max(maxX, line.cand.right + overhang);
       }
     }
-
-    for (const cand of candidates) {
-      for (const cY of [cand.top, cand.centerY, cand.bottom]) {
-        if (Math.abs(axis.val - cY) < alignEpsilon) {
-          matched = true;
-          minX = Math.min(minX, cand.left - overhang);
-          maxX = Math.max(maxX, cand.right + overhang);
-        }
-      }
+    if (isPageSnap) {
+      minX = 0;
+      maxX = pageW;
     }
-
-    if (matched) {
-      if (isPageSnap) {
-        minX = 0;
-        maxX = pageW;
-      }
-      guides.push({ type: 'h', x1: minX, y1: guideY, x2: maxX, y2: guideY });
-    }
+    guides.push({ type: 'h', x1: minX, y1: guideY, x2: maxX, y2: guideY });
   }
 
   return {

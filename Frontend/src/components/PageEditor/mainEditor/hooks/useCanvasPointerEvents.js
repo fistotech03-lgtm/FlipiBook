@@ -1436,16 +1436,11 @@ export const useCanvasPointerEvents = ({
       }
     }
 
-    // Empty gap inside a group: hit the group itself
+    // Thin-line / unfilled stroke-only path fallback (no group gap hit)
     if (!hitCandidate || topFrames.some(f => f.id === hitCandidate.id) || isPageRootElement(hitCandidate, svg) ||
         hitCandidate.getAttribute('data-name') === 'Overlay' || hitCandidate.getAttribute('data-type') === 'background') {
-      const gapGroup = findGroupAtPoint(svg, e.clientX, e.clientY, selectedLayerIdRef.current);
-      const gapGroupSelected = gapGroup && (selectedLayerIdRef.current === gapGroup.id || multiSelectedIdsRef.current.has(gapGroup.id));
-      // Unselected group: let drag-select (marquee) start; a plain click still selects the group on 'click'.
-      if (gapGroupSelected) hitCandidate = gapGroup;
-      // Pressed next to a thin line / unfilled path (within a few screen px of its stroke): that is a
-      // hit on the line — drag it, don't start a marquee.
-      else if (gapGroup && isStrokeOnly(gapGroup)) hitCandidate = gapGroup;
+      const nearStroke = findGroupAtPoint(svg, e.clientX, e.clientY, selectedLayerIdRef.current);
+      if (nearStroke && isStrokeOnly(nearStroke)) hitCandidate = nearStroke;
     }
 
     // ── NEW: Check if we hit ANY already-selected element's bounding box ──────────
@@ -2156,7 +2151,7 @@ export const useCanvasPointerEvents = ({
       e.target.getAttribute?.('data-type') === 'shield' ||
       (e.target.id && e.target.id.includes('overlay-poly-'));
 
-    if (isBackground && !findGroupAtPoint(svg, e.clientX, e.clientY, selectedLayerIdRef.current)) {
+    if (isBackground) {
       if (lastHoveredIdRef.current) clearHover();
       return;
     }
@@ -2198,16 +2193,6 @@ export const useCanvasPointerEvents = ({
       if (curr && curr.parentElement === svg && curr.id && curr.getAttribute('data-name') !== 'Overlay' && curr.getAttribute('data-locked') !== 'true' && curr.tagName.toLowerCase() !== 'style' && curr.tagName.toLowerCase() !== 'defs') {
         candidate = curr;
         isChild = false;
-      }
-    }
-
-    // Hovering the empty gap inside a group (or the page frame behind it) -> hover the group
-    if (!candidate || isBackground || isPageRootElement(candidate, svg) || candidate.getAttribute('data-type') === 'frame' ||
-        candidate.getAttribute('data-type') === 'background' || candidate.id === effectiveFrameId) {
-      const gapGroup = findGroupAtPoint(svg, e.clientX, e.clientY, selectedLayerIdRef.current);
-      if (gapGroup) {
-        candidate = gapGroup;
-        isChild = Boolean(effectiveFrameId && findByIdIn(svg, effectiveFrameId)?.contains(gapGroup));
       }
     }
 
@@ -2696,51 +2681,55 @@ export const useCanvasPointerEvents = ({
     let resolvedId = id;
     if (resolvedId) {
       const el = document.getElementById(resolvedId);
-      const isInternalTextOfTypography = el && ['text', 'tspan', 'foreignobject'].includes(el.tagName?.toLowerCase());
-      if (!isInternalTextOfTypography) {
-        const typographyParent = el?.closest?.('[data-typography-type="motion-graphic"], [data-subtopic="Titles"], [data-motion-template]');
-        if (typographyParent && typographyParent.id) {
-          resolvedId = typographyParent.id;
+      if (el) {
+        const isInternalTextOfTypography = ['text', 'tspan', 'foreignobject'].includes(el.tagName?.toLowerCase());
+        let bestPriority = 0;
+        let bestId = resolvedId;
+        let hasAudioAncestor = false;
+        let pendingShapeId = null;
+
+        // Single-pass O(depth) ancestor walk replacing 10 sequential closest() queries
+        let cur = el;
+        while (cur && cur.nodeType === 1) {
+          const tag = cur.tagName?.toLowerCase();
+          if (tag === 'svg') break;
+          const cid = cur.id || '';
+          const dType = cur.getAttribute('data-type');
+
+          if (dType === 'audio-frame' || (tag === 'g' && cid.startsWith('audio-'))) {
+            hasAudioAncestor = true;
+            if (cid && bestPriority < 4) { bestPriority = 4; bestId = cid; }
+          }
+          if (cid) {
+            if (bestPriority < 10 && (cur.getAttribute('data-is-slideshow') === 'true' || dType === 'slideshow' || (tag === 'g' && cid.startsWith('slideshow-')))) {
+              bestPriority = 10; bestId = cid;
+            } else if (bestPriority < 9 && (dType === 'embed-frame' || (tag === 'g' && cid.startsWith('embed-')))) {
+              bestPriority = 9; bestId = cid;
+            } else if (bestPriority < 8 && (dType === 'qrcode' || (tag === 'g' && cid.startsWith('qrcode-')))) {
+              bestPriority = 8; bestId = cid;
+            } else if (bestPriority < 7 && (dType === 'map' || (tag === 'g' && cid.startsWith('map-')))) {
+              // Prefer outer <g> map wrapper if encountered later in the walk
+              bestPriority = 7; bestId = cid;
+            } else if (bestPriority < 6 && (cur.getAttribute('data-is-image-group') === 'true' || cur.getAttribute('data-is-video-group') === 'true' || cur.getAttribute('data-is-gif-group') === 'true')) {
+              bestPriority = 6; bestId = cid;
+            } else if (bestPriority < 5 && (dType === 'table-frame' || dType === 'table' || (tag === 'g' && cid.startsWith('table-')))) {
+              bestPriority = 5; bestId = cid;
+            } else if (bestPriority < 3 && (cur.getAttribute('data-is-element-button') === 'true' || dType === 'button' || (tag === 'g' && cid.startsWith('button-')))) {
+              bestPriority = 3; bestId = cid;
+            } else if (!pendingShapeId && (cur.getAttribute('data-is-element-shape') === 'true' || cur.hasAttribute('data-shape-type') || dType === 'shape' || (tag === 'g' && cid.startsWith('shape-')))) {
+              pendingShapeId = cid;
+            } else if (bestPriority < 1 && !isInternalTextOfTypography && (cur.getAttribute('data-typography-type') === 'motion-graphic' || cur.getAttribute('data-subtopic') === 'Titles' || cur.hasAttribute('data-motion-template'))) {
+              bestPriority = 1; bestId = cid;
+            }
+          }
+          cur = cur.parentElement;
         }
-      }
-      const shapeParent = el?.closest?.('[data-is-element-shape="true"], [data-shape-type], [data-type="shape"], g[id^="shape-"]');
-      if (shapeParent && shapeParent.id && !shapeParent.closest?.('[data-type="audio-frame"], g[id^="audio-"]')) {
-        resolvedId = shapeParent.id;
-      }
-      const buttonParent = el?.closest?.('[data-is-element-button="true"], [data-type="button"], g[id^="button-"]');
-      if (buttonParent && buttonParent.id) {
-        resolvedId = buttonParent.id;
-      }
-      const audioParent = el?.closest?.('[data-type="audio-frame"], g[id^="audio-"]');
-      if (audioParent && audioParent.id) {
-        resolvedId = audioParent.id;
-      }
-      const tableParent = el?.closest?.('[data-type="table-frame"], [data-type="table"], g[id^="table-"]');
-      if (tableParent && tableParent.id) {
-        resolvedId = tableParent.id;
-      }
-      const mediaParent = el?.closest?.('[data-is-image-group="true"], [data-is-video-group="true"], [data-is-gif-group="true"]');
-      if (mediaParent && mediaParent.id) {
-        resolvedId = mediaParent.id;
-      }
-      const mapContainer = el?.closest?.('[data-type="map"], g[id^="map-"]');
-      if (mapContainer) {
-        const rootMap = (mapContainer.tagName?.toLowerCase() === 'g' ? mapContainer : mapContainer.closest('g[id^="map-"], g[data-type="map"]')) || mapContainer;
-        if (rootMap && rootMap.id) {
-          resolvedId = rootMap.id;
+
+        if (pendingShapeId && !hasAudioAncestor && bestPriority < 2) {
+          bestPriority = 2;
+          bestId = pendingShapeId;
         }
-      }
-      const qrParent = el?.closest?.('[data-type="qrcode"], g[id^="qrcode-"]');
-      if (qrParent && qrParent.id) {
-        resolvedId = qrParent.id;
-      }
-      const embedParent = el?.closest?.('[data-type="embed-frame"], g[id^="embed-"]');
-      if (embedParent && embedParent.id) {
-        resolvedId = embedParent.id;
-      }
-      const slideshowParent = el?.closest?.('[data-is-slideshow="true"], [data-type="slideshow"], g[id^="slideshow-"]');
-      if (slideshowParent && slideshowParent.id) {
-        resolvedId = slideshowParent.id;
+        resolvedId = bestId;
       }
       const finalEl = document.getElementById(resolvedId) || el;
       const isFreeFrame = finalEl ? (
@@ -2761,6 +2750,12 @@ export const useCanvasPointerEvents = ({
       }
     }
     id = resolvedId;
+
+    if (window.__fbeSmartDuplicate) {
+      if (!id || !window.__fbeSmartDuplicate.ids?.includes(id)) {
+        window.__fbeSmartDuplicate = null;
+      }
+    }
 
     if (setSelectedLayerId) {
       setSelectedLayerId(id);
@@ -3020,23 +3015,6 @@ export const useCanvasPointerEvents = ({
       if (groupAware && groupAware.id) {
         setSingleSelection(groupAware.id);
         return;
-      }
-    }
-
-    // ── Click in the empty gap inside a group → select the group ───────────────
-    if (!e.shiftKey && !e.metaKey && !e.ctrlKey && selectedSelectTool !== 'direct') {
-      const direct = getDraggableElement(e.target, svg);
-      const isOverlayPoly = Boolean(e.target.id && e.target.id.includes('overlay-poly-'));
-      const onBackground = !isOverlayPoly && (!direct || direct === svg || isPageRootElement(direct, svg) ||
-        direct.getAttribute?.('data-name') === 'Overlay' || direct.getAttribute?.('data-type') === 'background');
-      const gapGroup = (onBackground || isOverlayPoly) ? findGroupAtPoint(svg, e.clientX, e.clientY, selectedLayerIdRef.current) : null;
-      // Overlay outlines only count when they are the group's own hover/selection outline
-      const polyIsGroupOutline = isOverlayPoly && gapGroup && e.target.id.endsWith(`-${gapGroup.id}`);
-      if (onBackground || polyIsGroupOutline) {
-        if (gapGroup) {
-          setSingleSelection(gapGroup.id);
-          return;
-        }
       }
     }
 
@@ -3787,7 +3765,7 @@ export const useCanvasPointerEvents = ({
         const curSel = selectedLayerIdRef.current;
         // The first click of this double-click already went one level deeper: stop there
         if (selectionBeforeClick !== curSel) return;
-        const deeper = resolveGroupTarget(groupLeaf, svg, curSel);
+        const deeper = resolveGroupTarget(groupLeaf, svg, curSel, true);
         if (deeper && deeper.id && deeper.id !== curSel) {
           setSingleSelection(deeper.id);
           return;
@@ -4087,6 +4065,22 @@ export const useCanvasPointerEvents = ({
       }
     }
   };
+
+  useEffect(() => {
+    const onSmartGapCommit = (e) => {
+      const elId = e?.detail?.elementId;
+      if (!elId) return;
+      const el = document.getElementById(elId);
+      const container = el?.closest?.('.page-svg-container');
+      const svgEl = container?.querySelector('svg') || el?.ownerSVGElement;
+      if (!svgEl) return;
+      const pIdx = container ? parseInt(container.getAttribute('data-page-index'), 10) : activePageIndex;
+      if (saveModifiedPageHtml) saveModifiedPageHtml(pIdx, svgEl);
+      else if (updatePageHtml) updatePageHtml(pIdx, svgEl.outerHTML);
+    };
+    window.addEventListener('fbe-smart-gap-committed', onSmartGapCommit);
+    return () => window.removeEventListener('fbe-smart-gap-committed', onSmartGapCommit);
+  }, [activePageIndex, saveModifiedPageHtml, updatePageHtml]);
 
   return {
     handleSvgMouseDown,

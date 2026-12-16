@@ -10,6 +10,7 @@ import {
   purgeElementOverlays
 } from './overlayDomUtils';
 import { findByIdIn } from '../../utils/findById';
+import { renderSmartSelectionHandles, clearSmartSelectionHandles } from './smartSelectionOverlay';
 
 // Live pointer state: a drag / text-edit flag that outlived its gesture must never hide the handles.
 // Native drag-and-drop (e.g. dragging an element in from the Elements panel) never fires
@@ -220,9 +221,9 @@ export const createOverlayHighlightRenderer = ({
         const htmlOverlays = document.querySelectorAll('[id^="highlight-overlay-html-"]');
         for (let hi = 0; hi < htmlOverlays.length; hi++) {
           const htmlOv = htmlOverlays[hi];
-          const handles = htmlOv.querySelectorAll('.resize-handle, [id^="rotate-handle-"], [id^="rotation-degree-badge-"], [id^="rotate-hotspot-"]');
+          const handles = htmlOv.querySelectorAll('.resize-handle, .smart-sel-handle, [id^="rotate-handle-"], [id^="rotation-degree-badge-"], [id^="rotate-hotspot-"]');
           for (let ri = handles.length - 1; ri >= 0; ri--) {
-            if (!handles[ri].id.includes(el.id)) {
+            if (!handles[ri].id.includes(el.id) && handles[ri].dataset?.groupId !== el.id) {
               handles[ri].remove();
             }
           }
@@ -391,8 +392,10 @@ export const createOverlayHighlightRenderer = ({
 
               const vectorColor = '#5255CA';
               pathOverlay.setAttribute('stroke', vectorColor);
-              setZoomStroke(pathOverlay, 1.8, zoomScale);
               pathOverlay.setAttribute('vector-effect', 'non-scaling-stroke');
+              pathOverlay.setAttribute('stroke-width', '1.5');
+              pathOverlay.style.strokeWidth = '1.5px';
+              pathOverlay.style.removeProperty('stroke-dasharray');
               pathOverlay.setAttribute('stroke-linecap', el.getAttribute('stroke-linecap') || 'round');
               pathOverlay.setAttribute('stroke-linejoin', el.getAttribute('stroke-linejoin') || 'round');
               pathOverlay.setAttribute('fill', 'none');
@@ -498,7 +501,7 @@ export const createOverlayHighlightRenderer = ({
               clearStaleDrag(el);
               const isDragging = el.getAttribute('data-dragging') === 'true' || document.body.classList.contains('dragging-active');
               if (isDragging) {
-                const existingHandles = htmlOverlay.querySelectorAll(`[id^="resize-handle-${el.id}-"], [id^="rotate-handle-${el.id}"], [id^="rotation-degree-badge-${el.id}"], [id^="rotate-hotspot-${el.id}-"]`);
+                const existingHandles = htmlOverlay.querySelectorAll(`[id^="resize-handle-${el.id}-"], [id^="rotate-handle-${el.id}"], [id^="rotation-degree-badge-${el.id}"], [id^="rotate-hotspot-${el.id}-"], .smart-sel-handle`);
                 existingHandles.forEach(h => { h.style.display = 'none'; });
               } else {
 
@@ -663,6 +666,23 @@ export const createOverlayHighlightRenderer = ({
                 });
               } else {
                 htmlOverlay.querySelectorAll(`[id^="rotate-handle-${el.id}"], [id^="rotate-hotspot-${el.id}-"]`).forEach(h => h.remove());
+              }
+
+              if (activeTopToolRef.current === 'editor' || !activeTopToolRef.current) {
+                renderSmartSelectionHandles({
+                  el,
+                  overlay,
+                  htmlOverlay,
+                  overlayCtm,
+                  onAfterChange: (targetEl, isCommit) => {
+                    window.dispatchEvent(new CustomEvent('force-update-selection-box', { detail: { elementId: targetEl.id } }));
+                    if (isCommit) {
+                      window.dispatchEvent(new CustomEvent('fbe-smart-gap-committed', { detail: { elementId: targetEl.id } }));
+                    }
+                  }
+                });
+              } else {
+                clearSmartSelectionHandles(htmlOverlay, el.id);
               }
             }
           }
@@ -1023,6 +1043,21 @@ export const createOverlayHighlightRenderer = ({
             });
           } else {
             htmlOverlay?.querySelectorAll(`[id^="rotate-handle-${el.id}"], [id^="rotate-hotspot-${el.id}-"]`).forEach(h => h.remove());
+          }
+
+          if (htmlOverlay && (activeTopToolRef.current === 'editor' || !activeTopToolRef.current)) {
+            renderSmartSelectionHandles({
+              el,
+              overlay,
+              htmlOverlay,
+              overlayCtm,
+              onAfterChange: (targetEl, isCommit) => {
+                window.dispatchEvent(new CustomEvent('force-update-selection-box', { detail: { elementId: targetEl.id } }));
+                if (isCommit) {
+                  window.dispatchEvent(new CustomEvent('fbe-smart-gap-committed', { detail: { elementId: targetEl.id } }));
+                }
+              }
+            });
           }
         }
 

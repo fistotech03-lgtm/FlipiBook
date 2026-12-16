@@ -275,33 +275,31 @@ export const useEntitlements = () => {
   const dispatch = useDispatch();
   const subscription = useSelector((state) => state.subscription);
 
+  const hasActiveVerifiedPlan =
+    subscription.isLoaded &&
+    (subscription.status === 'succeeded' ||
+      subscription.status === 'retrying' ||
+      subscription.status === 'loading') &&
+    !subscription.isBlocked &&
+    !subscription.isExpired &&
+    !subscription.isAccountBlocked;
+
   const canUse = useCallback(
     (featureKey) => {
       if (HOLD_PLAN_RESTRICTIONS) {
         return true;
       }
-      if (
-        subscription.status !== 'succeeded' ||
-        !subscription.isLoaded ||
-        subscription.isBlocked ||
-        subscription.isExpired ||
-        subscription.isAccountBlocked
-      ) {
+      if (!hasActiveVerifiedPlan) {
         return false;
       }
       return subscription.features?.[featureKey] === true;
     },
-    [subscription]
+    [hasActiveVerifiedPlan, subscription.features]
   );
 
   const canCreateFlipbook =
     HOLD_PLAN_RESTRICTIONS ||
-    (subscription.status === 'succeeded' &&
-      subscription.isLoaded &&
-      !subscription.isBlocked &&
-      !subscription.isExpired &&
-      !subscription.isAccountBlocked &&
-      Boolean(subscription.usage?.canCreateFlipbook));
+    (hasActiveVerifiedPlan && Boolean(subscription.usage?.canCreateFlipbook));
 
   return {
     ...subscription,

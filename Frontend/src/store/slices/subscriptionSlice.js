@@ -61,7 +61,26 @@ const initialState = {
   features: { ...LOCKED_FEATURES },
   comparisonValues: {},
   lastFetchedAt: 0,
+  isStale: false,
+  retryAttempt: 0,
   error: null,
+};
+
+const isTransientNetworkError = (payload = {}) => {
+  const status = payload.status;
+  const code = payload.code;
+  // Explicit auth / block / expiry responses must fail closed
+  if (
+    status === 401 ||
+    status === 403 ||
+    code === 'ACCOUNT_BLOCKED' ||
+    code === 'PLAN_EXPIRED' ||
+    code === 'SUBSCRIPTION_BLOCKED'
+  ) {
+    return false;
+  }
+  // Network offline, timeout, 408/429, or 5xx gateway errors are transient
+  return !status || status >= 500 || status === 408 || status === 429 || payload.isNetworkError === true;
 };
 
 export const fetchEntitlements = createAsyncThunk(
@@ -79,10 +98,17 @@ export const fetchEntitlements = createAsyncThunk(
       return rejectWithValue({
         status,
         code: data?.code || null,
+        isNetworkError: !err?.response,
         message: data?.message || 'Failed to load entitlements',
         data,
       });
     }
+  },
+  {
+    condition: (_, { getState }) => {
+      const sub = getState()?.subscription;
+      return !sub?.isLoading;
+    },
   }
 );
 
@@ -124,6 +150,8 @@ const subscriptionSlice = createSlice({
         state.status = 'succeeded';
         state.isLoading = false;
         state.isLoaded = true;
+        state.isStale = false;
+        state.retryAttempt = 0;
         state.planId = ent.planId || null;
         state.planName = ent.planName || 'Bronze';
         state.tier = Number(ent.tier || 1);
@@ -156,17 +184,33 @@ const subscriptionSlice = createSlice({
         state.error = null;
       })
       .addCase(fetchEntitlements.rejected, (state, action) => {
-        // Fail-closed on error: do not leave paid features unlocked
-        state.status = 'failed';
+        const payload = action.payload || {};
         state.isLoading = false;
+
+        if (isTransientNetworkError(payload)) {
+          // Network/timeout/5xx error: keep the user's current plan & features instead of dropping to Free
+          state.status = 'retrying';
+          state.isStale = true;
+          state.retryAttempt = (state.retryAttempt || 0) + 1;
+          if (!state.isLoaded) {
+            state.subscriptionStatus = 'reconnecting';
+          }
+          state.error = payload.message || 'Network slow — keeping current plan and retrying';
+          return;
+        }
+
+        // Fail-closed only on verified auth / block / expired errors
+        state.status = 'failed';
         state.isLoaded = true;
+        state.isStale = false;
+        state.retryAttempt = 0;
         state.isBlocked = true;
         state.features = { ...LOCKED_FEATURES };
         state.usage = {
           ...state.usage,
           canCreateFlipbook: false,
         };
-        state.error = action.payload?.message || 'Unable to verify plan entitlements';
+        state.error = payload.message || 'Unable to verify plan entitlements';
       })
       // Automatically wipe memory entitlements on sign-out / unauthenticated session
       .addMatcher(

@@ -1458,24 +1458,45 @@ const PreviewArea = React.memo(({
     }, [useNativeFullscreen]);
 
     const handleShare = useCallback(() => {
+        const showShareAlert = (message) => {
+            if (toast?.warning) {
+                toast.warning(message, { title: 'Alert' });
+            } else {
+                toast?.info?.(message, { title: 'Alert' });
+            }
+        };
+
         if (visibilityShareBlockReason) {
-            toast?.error?.(visibilityShareBlockReason);
+            showShareAlert(visibilityShareBlockReason);
             return;
         }
         const savedVis = incomingVisibilitySettings || currentBook?.Customized_Settings?.Visibility || currentBook?.Visibility || {};
         const savedType = String(savedVis?.access || savedVis?.type || '').toLowerCase().trim();
+        if (savedType.includes('private')) {
+            showShareAlert('Make your book public, then publish.');
+            return;
+        }
         if (savedType.includes('password') && !(savedVis?.isPasswordSaved || (savedVis?.password && savedVis?.accessKey))) {
-            toast?.error?.('Please set and save a valid password and access key in Visibility & Privacy before sharing.');
+            showShareAlert('Please set and save a valid password and access key in Visibility & Privacy before sharing.');
             return;
         }
         if (savedType.startsWith('invite') && !(savedVis?.inviteOnly?.emails?.length > 0)) {
-            toast?.error?.('Please add at least one invited email and save Visibility Settings before sharing.');
+            showShareAlert('Please add at least one invited email and save Visibility Settings before sharing.');
             return;
         }
         closeToolbarPopups('share');
         // Open share popup after the call stack to avoid immediate closure by outside click handlers
         setTimeout(() => setShowSharePopup(true), 0);
     }, [closeToolbarPopups, visibilityShareBlockReason, incomingVisibilitySettings, currentBook, toast]);
+
+    useEffect(() => {
+        if (!showSharePopup) return;
+        const savedVis = incomingVisibilitySettings || currentBook?.Customized_Settings?.Visibility || currentBook?.Visibility || {};
+        const savedType = String(savedVis?.access || savedVis?.type || '').toLowerCase().trim();
+        if (visibilityShareBlockReason || savedType.includes('private')) {
+            setShowSharePopup(false);
+        }
+    }, [showSharePopup, visibilityShareBlockReason, incomingVisibilitySettings, currentBook]);
 
     const handleDownload = useCallback(() => {
         closeToolbarPopups('export');

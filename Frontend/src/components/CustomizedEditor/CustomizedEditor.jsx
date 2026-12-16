@@ -721,6 +721,10 @@ const CustomizedEditor = () => {
   useEffect(() => {
     if (setCurrentBook && bookName && v_id) {
       const currentAccess = visibilitySettings?.type || visibilitySettings?.access || 'Public';
+      const normalizedAccess = currentAccess.toLowerCase();
+      const shouldForceUnpublish =
+        visibilitySettings?.isPublished === false &&
+        (normalizedAccess.includes('private') || normalizedAccess.startsWith('invite'));
       const effectiveShareId = 
         shareSettings?.shareId || 
         visibilitySettings?.shareId || 
@@ -732,18 +736,40 @@ const CustomizedEditor = () => {
       setCurrentBook(prev => {
         const sId = effectiveShareId || prev?.shareId || prev?.share?.shareId || prev?.Customized_Settings?.Visibility?.shareId || v_id;
         const prevFolder = prev?.folder || 'default';
+        const prevStillPublished = Boolean(
+          prev?.isPublished ||
+          prev?.published ||
+          prev?.is_published ||
+          prev?.meta?.isPublished ||
+          ['publish', 'published'].includes(String(prev?.status || '').toLowerCase())
+        );
         if (
           prevFolder === effectiveFolder &&
           prev?.flipbookName === bookName &&
           prev?.v_id === v_id &&
           prev?.shareId === sId &&
-          (prev?.access || '').toLowerCase() === (currentAccess || '').toLowerCase()
+          (prev?.access || '').toLowerCase() === (currentAccess || '').toLowerCase() &&
+          !(shouldForceUnpublish && prevStillPublished)
         ) {
           return prev;
         }
 
+        const unpublishOverrides = shouldForceUnpublish
+          ? {
+              isPublished: false,
+              published: false,
+              is_published: false,
+              ...(['publish', 'published'].includes(String(prev?.status || '').toLowerCase()) ? { status: 'draft' } : {}),
+              meta: {
+                ...(prev?.meta || {}),
+                isPublished: false
+              }
+            }
+          : {};
+
         return {
           ...(prev || {}),
+          ...unpublishOverrides,
           folder: effectiveFolder,
           flipbookName: bookName,
           v_id,
@@ -781,7 +807,7 @@ const CustomizedEditor = () => {
         };
       });
     }
-  }, [setCurrentBook, folder, v_id, bookName, shareSettings?.shareId, visibilitySettings?.access, visibilitySettings?.type, visibilitySettings?.shareId]);
+  }, [setCurrentBook, folder, v_id, bookName, shareSettings?.shareId, visibilitySettings?.access, visibilitySettings?.type, visibilitySettings?.shareId, visibilitySettings?.isPublished, visibilitySettings?.unpublishSyncAt]);
 
   // Build CSS variables for active layout colors
   const layoutColorVars = useLayoutColorVars(layoutSettings, layoutColors);

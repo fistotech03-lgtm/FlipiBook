@@ -710,8 +710,13 @@ export default function CreatorProfileModal({
                         setProfileData(creatorObj);
                     }
                     const rawBooks = res.data.books || [];
-                    // Ensure only published books are shown in creator modal
-                    const visibleBooks = rawBooks.filter(b => b && (b.isPublished === true || b.isPublished === 'true'));
+                    // Ensure only published public books are shown in creator modal
+                    const visibleBooks = rawBooks.filter(b => {
+                        if (!b || !(b.isPublished === true || b.isPublished === 'true')) return false;
+                        const vis = b.Customized_Settings?.Visibility || b.Visibility || b.share || {};
+                        const access = String(vis.access || vis.type || 'public').toLowerCase().trim();
+                        return !access || access === 'public';
+                    });
                     const formatted = visibleBooks.map((b, idx) => {
                         const isMyBook = true;
 

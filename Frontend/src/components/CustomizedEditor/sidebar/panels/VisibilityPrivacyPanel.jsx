@@ -537,10 +537,15 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
     const draftType = (localSettings?.type || settings?.type || 'Public').toLowerCase().trim();
     if (draftType.includes('password')) {
       const savedPwd = Boolean(localSettings?.isPasswordSaved || settings?.isPasswordSaved || isPasswordSaved);
+      const hasValidInputs =
+        savedPwd ||
+        (!validatePasswordStrength(createPassword) &&
+          createPassword === confirmPassword &&
+          Boolean(accessKey.trim()));
       onDraftStateChange(
-        savedPwd
+        hasValidInputs
           ? 'Please save Visibility Settings before sharing.'
-          : 'Please create and save a valid password and access key, then save Visibility Settings before sharing.'
+          : 'Please enter a valid password and access key, then save Visibility Settings before sharing.'
       );
       return;
     }
@@ -554,7 +559,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
       return;
     }
     onDraftStateChange('Please save Visibility Settings before sharing.');
-  }, [isDirty, localSettings, settings, isPasswordSaved, onDraftStateChange]);
+  }, [isDirty, localSettings, settings, isPasswordSaved, createPassword, confirmPassword, accessKey, onDraftStateChange]);
 
   useEffect(() => {
     return () => {
@@ -571,13 +576,22 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveErrorMsg, setSaveErrorMsg] = useState('');
-  const [passwordFormError, setPasswordFormError] = useState('');
   const [inviteError, setInviteError] = useState('');
 
   const triggerSuccessToast = (msg) => {
     if (toast && typeof toast.success === 'function') {
       toast.success(msg);
     }
+  };
+
+  const triggerAlertToast = (msg) => {
+    setSaveErrorMsg(msg);
+    if (toast && typeof toast.warning === 'function') {
+      toast.warning(msg, { title: 'Alert' });
+    } else if (toast && typeof toast.info === 'function') {
+      toast.info(msg, { title: 'Alert' });
+    }
+    setTimeout(() => setSaveErrorMsg(''), 4000);
   };
 
   const triggerErrorToast = (msg) => {
@@ -600,25 +614,41 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
     const saveDuration = (dNum > 0 && tNum > 0) ? `${saveDays} ${saveTime}` : dNum > 0 ? saveDays : saveTime;
 
     const targetAccess = (localSettings?.type || settings?.type || 'Public').trim();
+    const isPrivateAccess = targetAccess.toLowerCase().includes('private');
     const isPasswordAccess = targetAccess.toLowerCase().includes('password');
     const isInviteAccess = targetAccess.toLowerCase().startsWith('invite');
 
-    if (isPasswordAccess) {
-      const savedFlag = Boolean(localSettings?.isPasswordSaved || settings?.isPasswordSaved || isPasswordSaved);
-      if (!savedFlag) {
-        triggerErrorToast('Please create and save a valid password and access key first.');
+    let resolvedPassword = createPassword || localSettings?.password || settings?.password || '';
+    let resolvedAccessKey = (accessKey || localSettings?.accessKey || settings?.accessKey || '').trim();
+    const alreadySavedPassword = Boolean(localSettings?.isPasswordSaved || settings?.isPasswordSaved || isPasswordSaved);
+
+    if (isPasswordAccess && !alreadySavedPassword) {
+      const strengthErr = validatePasswordStrength(createPassword);
+      if (strengthErr) {
+        triggerAlertToast(strengthErr);
         return;
       }
+      if (createPassword !== confirmPassword) {
+        triggerAlertToast('Passwords do not match.');
+        return;
+      }
+      const finalAccessKey = accessKey.trim();
+      if (!finalAccessKey) {
+        triggerAlertToast('Please enter an access key.');
+        return;
+      }
+      resolvedPassword = createPassword;
+      resolvedAccessKey = finalAccessKey;
     }
 
     if (isInviteAccess) {
       const invitedEmails = localSettings?.inviteOnly?.emails ?? settings?.inviteOnly?.emails ?? [];
       if (!Array.isArray(invitedEmails) || invitedEmails.length === 0) {
-        triggerErrorToast('Please add at least one email address for Invite Only Access.');
+        triggerAlertToast('Please add at least one email address for Invite Only Access.');
         return;
       }
       if ((curAuto.enabled ?? true) && dNum <= 0 && tNum <= 0) {
-        triggerErrorToast('Please set an auto-expire duration greater than 0.');
+        triggerAlertToast('Please set an auto-expire duration greater than 0.');
         return;
       }
     }
@@ -634,10 +664,11 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
       const currentFolder = folder || localSettings?.folderName || settings?.folderName || 'Recent Book';
 
       const updatedShare = {
-        access: localSettings?.type || settings?.type || 'Public',
-        password: createPassword || localSettings?.password || settings?.password || '',
-        accessKey: accessKey || localSettings?.accessKey || settings?.accessKey || '',
-        isPasswordSaved: Boolean(localSettings?.isPasswordSaved || settings?.isPasswordSaved || isPasswordSaved),
+        type: targetAccess,
+        access: targetAccess,
+        password: resolvedPassword,
+        accessKey: resolvedAccessKey,
+        isPasswordSaved: isPasswordAccess ? true : alreadySavedPassword,
         inviteOnly: {
           ...(localSettings?.inviteOnly || settings?.inviteOnly || {}),
           autoExpire: {
@@ -651,6 +682,8 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
         }
       };
 
+      const shouldUnpublishOnSave = isPrivateAccess || isInviteAccess;
+
       const payload = {
         userId,
         customUserId,
@@ -659,6 +692,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
         bookName: currentVid,
         folderName: currentFolder,
         newName: bookName,
+        ...(shouldUnpublishOnSave ? { isPublished: false, syncUnpublish: true } : {}),
         share: updatedShare,
         Customized_Settings: {
           Visibility: updatedShare
@@ -673,6 +707,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
         ...updatedShare,
         type: localSettings?.type || settings?.type || 'Public',
         access: localSettings?.type || settings?.type || 'Public',
+        ...(shouldUnpublishOnSave ? { isPublished: false, unpublishSyncAt: Date.now() } : { isPublished: undefined, unpublishSyncAt: undefined }),
         Visibility: updatedShare,
         share: updatedShare,
         Customized_Settings: {
@@ -689,6 +724,10 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
       const sId = localSettings?.shareId || settings?.shareId || settings?.share?.shareId;
       if (sId) sessionStorage.removeItem(`unlocked_${sId}`);
 
+      if (isPasswordAccess) {
+        setIsPasswordSaved(true);
+      }
+      setLocalSettings(mergedFinal);
       setIsDirty(false);
       triggerSuccessToast('Visibility updated successfully!');
     } catch (err) {
@@ -844,35 +883,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
     e.target.value = '';
   };
 
-  const handleSavePassword = () => {
-    const strengthErr = validatePasswordStrength(createPassword);
-    if (strengthErr) {
-      setPasswordFormError(strengthErr);
-      return;
-    }
-    if (createPassword !== confirmPassword) {
-      setPasswordFormError('Passwords do not match.');
-      return;
-    }
-    const finalAccessKey = accessKey.trim();
-    if (!finalAccessKey) {
-      setPasswordFormError('Please enter an access key.');
-      return;
-    }
-    setPasswordFormError('');
-    setSaveErrorMsg('');
-    setLocalSettings(prev => ({
-      ...prev,
-      password: createPassword,
-      accessKey: finalAccessKey,
-      isPasswordSaved: true
-    }));
-    setIsPasswordSaved(true);
-    setIsDirty(true);
-  };
-
   const handleTypeChange = (typeId) => {
-    setPasswordFormError('');
     setInviteError('');
     setSaveErrorMsg('');
     const updated = {
@@ -1115,7 +1126,8 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                     value={createPassword}
                     onChange={(e) => {
                       setCreatePassword(e.target.value);
-                      if (passwordFormError) setPasswordFormError('');
+                      if (saveErrorMsg) setSaveErrorMsg('');
+                      setIsDirty(true);
                     }}
                     placeholder="••••••••"
                     className="w-full bg-white border border-gray-300 rounded-[0.6vw] px-[1vw] py-[0.65vw] text-[0.8vw] focus:outline-none focus:border-[#5551FF] shadow-sm pr-[2.5vw]"
@@ -1142,7 +1154,8 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                     value={confirmPassword}
                     onChange={(e) => {
                       setConfirmPassword(e.target.value);
-                      if (passwordFormError) setPasswordFormError('');
+                      if (saveErrorMsg) setSaveErrorMsg('');
+                      setIsDirty(true);
                     }}
                     placeholder="••••••••"
                     className="w-full bg-white border border-gray-300 rounded-[0.6vw] px-[1vw] py-[0.65vw] text-[0.8vw] focus:outline-none focus:border-[#5551FF] shadow-sm pr-[2.5vw]"
@@ -1192,29 +1205,13 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                   value={accessKey}
                   onChange={(e) => {
                     setAccessKey(e.target.value);
-                    if (passwordFormError) setPasswordFormError('');
+                    if (saveErrorMsg) setSaveErrorMsg('');
+                    setIsDirty(true);
                   }}
                   placeholder="Book123"
                   className="w-full bg-white border border-gray-300 rounded-[0.6vw] px-[1vw] py-[0.65vw] text-[0.8vw] focus:outline-none focus:border-[#5551FF] shadow-sm"
                 />
                 <p className="text-gray-500 text-[0.72vw]">User will Enter this key to open this book</p>
-              </div>
-
-              {passwordFormError && (
-                <div className="flex items-start gap-[0.4vw] text-red-600 bg-red-50 border border-red-200 px-[0.7vw] py-[0.45vw] rounded-[0.45vw] text-[0.72vw] font-medium">
-                  <Icon icon="lucide:alert-circle" className="w-[0.9vw] h-[0.9vw] text-red-600 shrink-0 mt-[0.1vw]" />
-                  <span>{passwordFormError}</span>
-                </div>
-              )}
-
-              {/* Save Password Button */}
-              <div className="pt-[0.5vw]">
-                <button
-                  onClick={handleSavePassword}
-                  className="w-full bg-[#5551FF] text-white py-[0.75vw] rounded-[0.6vw] text-[0.85vw] font-semibold hover:bg-[#4338ca] transition-colors shadow-md cursor-pointer flex items-center justify-center"
-                >
-                  Save Password
-                </button>
               </div>
             </div>
           )

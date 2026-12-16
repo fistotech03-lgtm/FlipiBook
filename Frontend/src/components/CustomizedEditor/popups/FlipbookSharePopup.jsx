@@ -5,7 +5,7 @@ import QRCode from 'react-qr-code';
 import { useEntitlements } from '../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../utils/featureEntitlements';
 
-const FlipbookSharePopup = ({ onClose, bookName = "Flipbook Name", url = "https://flipbook/page", popupSettings, isMobile = false, isLandscape = false, isPublished: propIsPublished, currentBook, activeLayout = '1' }) => {
+const FlipbookSharePopup = ({ onClose, bookName = "Flipbook Name", url = "https://flipbook/page", popupSettings, isMobile = false, isLandscape = false, isPublished: propIsPublished, currentBook }) => {
     const entitlements = useEntitlements();
     const featureAccess = getFeaturePlanAccess(entitlements);
     const canShareDirectLink = featureAccess.sharingMode !== 'none';
@@ -49,17 +49,17 @@ const FlipbookSharePopup = ({ onClose, bookName = "Flipbook Name", url = "https:
             pubUrl = `${window.location.origin}/share`;
         }
 
-        if (activeLayout) {
+        if (pubUrl) {
             try {
                 const urlObj = new URL(pubUrl);
-                urlObj.searchParams.set('layout', activeLayout);
+                urlObj.searchParams.delete('layout');
                 pubUrl = urlObj.toString();
-            } catch (e) {
-                pubUrl += pubUrl.includes('?') ? `&layout=${activeLayout}` : `?layout=${activeLayout}`;
+            } catch {
+                // Keep plain URL if not parseable as an absolute URL
             }
         }
         return pubUrl;
-    }, [currentBook, url, activeLayout]);
+    }, [currentBook, url]);
 
     const [shareCurrentPage, setShareCurrentPage] = useState(false);
     const [localUrl, setLocalUrl] = useState(resolvedShareUrl);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
-import { useAuth } from '../store/hooks';
-import { useEntitlements } from '../store/hooks';
+import { useAuth, useEntitlements } from '../store/hooks';
+import { useSocketPlanSync } from '../socket';
 
 /**
  * Global real-time sync hook:
@@ -10,9 +10,18 @@ import { useEntitlements } from '../store/hooks';
  * 3. Automatically logs out the client if the backend returns 401 SESSION_REVOKED.
  */
 export const useRealtimeSync = () => {
-  const { user, logout } = useAuth();
-  const { refreshEntitlements } = useEntitlements();
+  const { user, isAuthenticated, logout } = useAuth();
+  const { status: subscriptionStatus, retryAttempt, refreshEntitlements } = useEntitlements();
   const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+
+  const authKey = user?.userId || user?._id || user?.id || user?.emailId || user?.email || '';
+  useSocketPlanSync({
+    isAuthenticated,
+    authKey,
+    subscriptionStatus,
+    retryAttempt,
+    refreshEntitlements,
+  });
 
   const lastSyncRef = useRef(0);
   const userRef = useRef(user);

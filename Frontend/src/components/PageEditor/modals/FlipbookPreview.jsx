@@ -262,8 +262,8 @@ const FlipbookPreview = ({ pages, pageName, bookName, onClose, isMobile: isMobil
           }
         }
 
-        // If we didn't get them from local DB, fallback to backend if v_id exists
-        if ((!finalSettings.appearance || !finalSettings.logo || !finalSettings.preloader) && v_id) {
+        // If we didn't get them from local DB, fallback to backend if v_id exists (skip when already loaded by PreviewPage)
+        if (!isPublishedPreview && (!finalSettings.appearance || !finalSettings.logo || !finalSettings.preloader) && v_id) {
 
           if (user) {
             const backendUrl = import.meta.env.VITE_BACKEND_URL || '';

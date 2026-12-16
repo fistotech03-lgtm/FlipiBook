@@ -13,6 +13,7 @@ import { isElementCompletelyOutside } from '../utils/trimViewUtils';
 import {
   getBoxInSvg,
   initSmartGuides,
+  includeSmartGuideOriginals,
   computeSmartGuides,
   computeResizeSmartGuides,
   collectResizeGuideLines,
@@ -21,7 +22,7 @@ import {
 } from '../utils/smartGuides';
 import { convertTextToForeignObject } from '../utils/textConversionUtils';
 import { snapLineEnd, showLineAngleGuide } from '../utils/lineAngleGuide';
-import { findGroupAtPoint, isStrokeOnly } from '../utils/hitTargetResolver';
+import { findGroupAtPoint, isStrokeOnly, isUserGroup } from '../utils/hitTargetResolver';
 import { isPageRootElement as fallbackIsPageRootElement } from '../utils/frameHierarchyUtils';
 import { findByIdIn } from '../../utils/findById';
 
@@ -271,6 +272,11 @@ export const useInteractEngine = ({
               }
             }
 
+            if (event.target?.closest?.('.smart-sel-handle')) {
+              safeStopInteraction(event.interaction);
+              return;
+            }
+
             const startPoint = getSvgPoint(svgElement, event.clientX, event.clientY);
             if (!startPoint) {
               safeStopInteraction(event.interaction);
@@ -295,15 +301,24 @@ export const useInteractEngine = ({
               if (selectedEl && selectedEl !== svgElement) {
                 // If the user clicked directly on an actual child element with an ID inside the frame,
                 // allow the child element to be targeted directly rather than forcing the parent frame!
-                const isDirectChildHit = event.target && event.target !== selectedEl && selectedEl.contains(event.target);
+                const isSelectedUserGroup = isUserGroup(selectedEl);
+                const isDirectChildHit = !isSelectedUserGroup && event.target && event.target !== selectedEl && selectedEl.contains(event.target);
                 const leafElement = isDirectChildHit ? getDraggableElement(event.target, selectedEl) : null;
                 const shouldTargetChild = leafElement && leafElement !== selectedEl && leafElement.id && leafElement.getAttribute('data-name') !== 'Overlay';
 
-                if (!shouldTargetChild) {
+                const directHitLeaf = getDraggableElement(event.target, svgElement);
+                const clickedDistinctSibling = directHitLeaf &&
+                  directHitLeaf !== selectedEl &&
+                  !selectedEl.contains(directHitLeaf) &&
+                  !isPageRoot(directHitLeaf, svgElement) &&
+                  directHitLeaf.getAttribute?.('data-name') !== 'Overlay' &&
+                  directHitLeaf.getAttribute?.('data-type') !== 'background';
+
+                if (!shouldTargetChild && !clickedDistinctSibling) {
                   if (hitTest(selectedEl, event.clientX, event.clientY, 2)) {
                     target = selectedEl; // Redirect drag to the current selection!
                   }
-                } else {
+                } else if (shouldTargetChild) {
                   target = leafElement;
                 }
               }
@@ -428,7 +443,8 @@ export const useInteractEngine = ({
                       const isMainPageFrame = topFrames.length === 1 && selEl.id === topFrames[0].id;
 
                       if (!isMainPageFrame) {
-                        const isCompoundGroup = selEl.getAttribute('data-is-image-group') === 'true' ||
+                        const isCompoundGroup = isUserGroup(selEl) ||
+                          selEl.getAttribute('data-is-image-group') === 'true' ||
                           selEl.getAttribute('data-is-video-group') === 'true' ||
                           selEl.getAttribute('data-is-gif-group') === 'true' ||
                           selEl.getAttribute('data-is-element-button') === 'true' ||
@@ -484,13 +500,7 @@ export const useInteractEngine = ({
                   }
 
                   // If candidate is an arbitrary group container (not a user-created group or hotspot), prefer leafTarget so user can select & edit individual elements!
-                  const isUserGroupCandidate = candidate.tagName?.toLowerCase() === 'g' && (
-                    candidate.getAttribute('data-type') === 'group' ||
-                    (candidate.getAttribute('data-name') || '').toLowerCase() === 'group' ||
-                    candidate.id.startsWith('group-') ||
-                    candidate.getAttribute('data-is-hotspot') === 'true' ||
-                    candidate.getAttribute('data-type') === 'hotspot'
-                  ) && candidate.getAttribute('data-is-image-group') !== 'true' && candidate.getAttribute('data-is-video-group') !== 'true' && candidate.getAttribute('data-is-gif-group') !== 'true';
+                  const isUserGroupCandidate = isUserGroup(candidate);
 
                   if (!isUserGroupCandidate && leafTarget && leafTarget.id && leafTarget.getAttribute('data-name') !== 'Overlay') {
                     candidate = leafTarget;
@@ -595,7 +605,7 @@ export const useInteractEngine = ({
             }
 
             // 2. AUTO-SELECT if not already selected
-            const isMultiKey = Boolean(event.shiftKey || event.metaKey || (event.ctrlKey && !event.altKey));
+            const isMultiKey = Boolean((event.shiftKey && !event.altKey) || event.metaKey || (event.ctrlKey && !event.altKey));
             const isSelected = (selectedLayerIdRef.current === elementToDrag.id) ||
               (multiSelectedIdsRef.current && multiSelectedIdsRef.current.has(elementToDrag.id));
 
@@ -900,14 +910,23 @@ export const useInteractEngine = ({
                 selectedLayerIdRef.current = clone.id;
                 multiSelectedIdsRef.current = newSelectedIds;
               }
+
+              const originalsToSnap = dragState.multiDragItems
+                ? dragState.multiDragItems.map(item => item.originalElement).filter(Boolean)
+                : (dragState.originalElement ? [dragState.originalElement] : []);
+              includeSmartGuideOriginals(dragState, originalsToSnap);
             }
 
             if (dragState.multiDragItems) {
               // Move ALL multi-selected elements freely across canvas with smart snapping
               const rootStart = dragState.rootStartFixed || getLocalPoint(dragState.svgElement, dragState.svgElement, dragState.initialClientX, dragState.initialClientY);
               const rootCurrent = getLocalPoint(dragState.svgElement, dragState.svgElement, event.clientX, event.clientY);
-              const rootDx = (rootStart && rootCurrent) ? (rootCurrent.x - rootStart.x) : 0;
-              const rootDy = (rootStart && rootCurrent) ? (rootCurrent.y - rootStart.y) : 0;
+              let rootDx = (rootStart && rootCurrent) ? (rootCurrent.x - rootStart.x) : 0;
+              let rootDy = (rootStart && rootCurrent) ? (rootCurrent.y - rootStart.y) : 0;
+              if (event.shiftKey) {
+                if (Math.abs(rootDx) >= Math.abs(rootDy)) rootDy = 0;
+                else rootDx = 0;
+              }
 
               const snap = computeSmartGuides({
                 dragState,
@@ -916,6 +935,8 @@ export const useInteractEngine = ({
                 zoomScale: zoom / 100,
                 disabled: event.ctrlKey || event.metaKey
               });
+              dragState.lastRootDx = snap.snappedDx;
+              dragState.lastRootDy = snap.snappedDy;
 
               for (const item of dragState.multiDragItems) {
                 let itemDeltaX = snap.snappedDx;
@@ -940,8 +961,12 @@ export const useInteractEngine = ({
               const rootCurrent = getLocalPoint(dragState.svgElement, dragState.svgElement, event.clientX, event.clientY);
               if (!rootStart || !rootCurrent) return;
 
-              const rootDx = rootCurrent.x - rootStart.x;
-              const rootDy = rootCurrent.y - rootStart.y;
+              let rootDx = rootCurrent.x - rootStart.x;
+              let rootDy = rootCurrent.y - rootStart.y;
+              if (event.shiftKey) {
+                if (Math.abs(rootDx) >= Math.abs(rootDy)) rootDy = 0;
+                else rootDx = 0;
+              }
 
               const snap = computeSmartGuides({
                 dragState,
@@ -950,6 +975,8 @@ export const useInteractEngine = ({
                 zoomScale: zoom / 100,
                 disabled: event.ctrlKey || event.metaKey
               });
+              dragState.lastRootDx = snap.snappedDx;
+              dragState.lastRootDy = snap.snappedDy;
 
               // Project root snapped displacement into target.parentNode's coordinate space
               let localDeltaX = snap.snappedDx;
@@ -1112,16 +1139,38 @@ export const useInteractEngine = ({
 
               setTimeout(() => {
                 suppressClickRef.current = false;
-              }, 50);
+              }, 120);
 
               delete event.interaction.dragState;
 
-              // Restore handles and highlight overlay
+              // Restore handles and highlight overlay (and preserve selection)
               if (dragState.multiDragItems) {
                 drawMultiSelectionHighlight(multiSelectedIdsRef.current, 'selected');
               } else if (dragState.element) {
+                if (dragState.element.id && selectedLayerIdRef.current !== dragState.element.id) {
+                  selectedLayerIdRef.current = dragState.element.id;
+                  if (setSelectedLayerId) setSelectedLayerId(dragState.element.id);
+                }
                 const highlightType = currentFrameIdRef.current && dragState.element.id !== currentFrameIdRef.current ? 'child-selected' : 'selected';
                 drawOverlayHighlight(dragState.element, highlightType);
+              }
+
+              if (dragState.hasDuplicated && (typeof dragState.lastRootDx === 'number' && typeof dragState.lastRootDy === 'number')) {
+                const dupIds = dragState.multiDragItems
+                  ? dragState.multiDragItems.map(item => item.element?.id).filter(Boolean)
+                  : (dragState.element?.id ? [dragState.element.id] : []);
+                if (dupIds.length > 0 && (dragState.lastRootDx !== 0 || dragState.lastRootDy !== 0)) {
+                  window.__fbeSmartDuplicate = {
+                    ids: dupIds,
+                    dx: dragState.lastRootDx,
+                    dy: dragState.lastRootDy,
+                    pageIndex: dragState.pageIndex
+                  };
+                } else {
+                  window.__fbeSmartDuplicate = null;
+                }
+              } else {
+                window.__fbeSmartDuplicate = null;
               }
             };
 
@@ -1180,6 +1229,7 @@ export const useInteractEngine = ({
       window.__fbePressPointer = null;
       window.__fbeManualDrag = null;
       if (e.button !== 0) return;
+      if (e.target?.closest?.('.smart-sel-handle')) return;
       const svg = getCanvasSvg(e.target);
       if (!svg) return;
       let root = null;

@@ -2527,16 +2527,20 @@ const getPublicBook = async (req, res) => {
     const { shareId } = req.params;
     if (!shareId) return res.status(400).json({ success: false, message: "Missing shareId" });
 
-    let book = await findBookByShareId(shareId);
+    let book = null;
+    if (req.query.v_id) {
+      const byVId = await findBookByShareId(req.query.v_id);
+      if (byVId && byVId.v_id === req.query.v_id) {
+        book = byVId;
+      }
+    }
+    if (!book) {
+      book = await findBookByShareId(shareId);
+    }
 
     const reqEmail = (req.query.emailId || req.user?.email || req.user?.emailId || '').trim().toLowerCase();
     const reqUserID = (req.query.userID || req.user?.userID || '').trim();
     const reqUserId = (req.query.userId || req.user?.userId || req.user?.id || req.user?._id || '').toString().trim();
-
-    // 1. Fallback by req.query.v_id if provided
-    if (!book && req.query.v_id) {
-      book = await findBookByShareId(req.query.v_id);
-    }
 
     // 2. Fallback: if caller is authenticated/provided user params and user has exactly one flipbook
     if (!book && (reqEmail || reqUserID || reqUserId)) {

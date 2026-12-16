@@ -366,19 +366,9 @@ export default function MyFlipbooks() {
         }
     }, [queriedBooks]);
 
-    // Always refetch books and folders on mount (e.g. returning from editor)
-    useEffect(() => {
-        if (emailId) {
-            refetchBooks();
-            refetchFolders();
-        }
-    }, [emailId, refetchBooks, refetchFolders]);
-
-    // Data is truly loading only when cache is completely empty and query is in progress
-    const isInitialDataLoading =
-        (isFoldersQueryLoading || isBooksQueryLoading) &&
-        folders.length === 0 &&
-        books.length === 0;
+    // Decouple initial loading states so a slow/failed folders or books request doesn't block the other
+    const isInitialFoldersLoading = isFoldersQueryLoading && folders.length === 0;
+    const isInitialBooksLoading = isBooksQueryLoading && books.length === 0;
 
     // Data Refreshing
     const fetchData = useCallback(async () => {
@@ -2273,7 +2263,7 @@ export default function MyFlipbooks() {
                     creatingFolderName={creatingFolderName}
                     storage={storage}
                     isLoadingStorage={isLoadingStorage}
-                    isLoadingFolders={isInitialDataLoading || (isLoading && folders.length === 0)}
+                    isLoadingFolders={isInitialFoldersLoading || (isLoading && folders.length === 0)}
                     isUpgradeCardClosed={isUpgradeCardClosed}
                     setIsUpgradeCardClosed={setIsUpgradeCardClosed}
                     dashboardMode={dashboardMode}
@@ -2433,7 +2423,7 @@ export default function MyFlipbooks() {
                 )}
 
                 {/* Content Area with Skeleton Loader */}
-                {isInitialDataLoading || (isLoading && books.length === 0) ? (
+                {isInitialBooksLoading || (isLoading && books.length === 0) ? (
                     <FlipbookSkeletonList count={5} />
                 ) : filteredBooks.length > 0 ? (() => {
                     const FOLDER_COLORS = [

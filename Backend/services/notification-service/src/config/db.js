@@ -23,7 +23,10 @@ const connectDB = async () => {
     }
 
     const conn = await mongoose.connect(mongoURI, {
-      serverSelectionTimeoutMS: 10000
+      serverSelectionTimeoutMS: 10000,
+      maxPoolSize: 5,
+      minPoolSize: 1,
+      maxIdleTimeMS: 30000
     });
     const dbTarget = conn.connection.name || conn.connection.host || 'connected';
     resetBackoff();

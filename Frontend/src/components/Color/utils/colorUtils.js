@@ -4,11 +4,39 @@ export const rgbToHex = (r, g, b) => {
   return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1).toUpperCase();
 };
 
+let _colorParserCtx = null;
+
 export const cssColorToHex = (c) => {
   if (!c) return '';
-  const m = String(c).match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i);
-  if (!m) return String(c).toUpperCase();
-  return '#' + [m[1], m[2], m[3]].map(n => Number(n).toString(16).padStart(2, '0')).join('').toUpperCase();
+  const str = String(c).trim();
+  const m = str.match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i);
+  if (m) {
+    return '#' + [m[1], m[2], m[3]].map(n => Number(n).toString(16).padStart(2, '0')).join('').toUpperCase();
+  }
+  if (/^#[0-9a-f]{6}$/i.test(str)) return str.toUpperCase();
+  if (/^#[0-9a-f]{3}$/i.test(str)) {
+    const [, r, g, b] = str.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i);
+    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+  }
+  const lower = str.toLowerCase();
+  if (lower !== 'none' && lower !== 'transparent' && !lower.startsWith('url(') && typeof document !== 'undefined') {
+    if (!_colorParserCtx) {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      _colorParserCtx = canvas.getContext('2d');
+    }
+    if (_colorParserCtx) {
+      _colorParserCtx.fillStyle = '#010203';
+      _colorParserCtx.fillStyle = str;
+      const out = _colorParserCtx.fillStyle;
+      if (/^#[0-9a-f]{6}$/i.test(out)) return out.toUpperCase();
+      const om = out.match(/^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i);
+      if (om) {
+        return '#' + [om[1], om[2], om[3]].map(n => Number(n).toString(16).padStart(2, '0')).join('').toUpperCase();
+      }
+    }
+  }
+  return str.toUpperCase();
 };
 
 export const hexToRgb = (hex) => {

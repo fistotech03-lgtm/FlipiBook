@@ -80,40 +80,15 @@ const PreviewPage = () => {
             // Fallback to /api/flipbook/get if public get endpoint is unavailable or returns 404/500/502
             if (pubErr.response?.status === 404 || pubErr.response?.status === 500 || pubErr.response?.status === 502) {
               const fallbackVId = v_id || targetIdentifier;
-              try {
-                res = await axios.get(`${backendUrl}/api/flipbook/get`, {
-                  params: { v_id: fallbackVId, ...params },
-                  withCredentials: true
-                });
-                if (res.data?.success && res.data?.meta) {
-                  res.data.isOwner = true;
-                  res.data.v_id = res.data.meta.v_id || res.data.v_id || fallbackVId;
-                  res.data.flipbookName = res.data.meta.flipbookName;
-                  res.data.Customized_Settings = res.data.Customized_Settings || res.data.settings || res.data.meta.Customized_Settings || {};
-                }
-              } catch (privErr) {
-                // If specific lookup failed and user is logged in, attempt to load user's primary flipbook
-                const listRes = await axios.get(`${backendUrl}/api/flipbook/list`, {
-                  params,
-                  withCredentials: true
-                }).catch(() => null);
-
-                const userBooks = listRes?.data?.books || listRes?.data?.flipbooks || (Array.isArray(listRes?.data) ? listRes.data : []);
-                if (userBooks && userBooks.length > 0) {
-                  const primaryBook = userBooks[0];
-                  res = await axios.get(`${backendUrl}/api/flipbook/get`, {
-                    params: { v_id: primaryBook.v_id, ...params },
-                    withCredentials: true
-                  });
-                  if (res.data?.success && res.data?.meta) {
-                    res.data.isOwner = true;
-                    res.data.v_id = res.data.meta.v_id || primaryBook.v_id;
-                    res.data.flipbookName = res.data.meta.flipbookName || primaryBook.flipbookName;
-                    res.data.Customized_Settings = res.data.Customized_Settings || res.data.settings || res.data.meta.Customized_Settings || {};
-                  }
-                } else {
-                  throw privErr;
-                }
+              res = await axios.get(`${backendUrl}/api/flipbook/get`, {
+                params: { v_id: fallbackVId, ...params },
+                withCredentials: true
+              });
+              if (res.data?.success && res.data?.meta) {
+                res.data.isOwner = true;
+                res.data.v_id = res.data.meta.v_id || res.data.v_id || fallbackVId;
+                res.data.flipbookName = res.data.meta.flipbookName;
+                res.data.Customized_Settings = res.data.Customized_Settings || res.data.settings || res.data.meta.Customized_Settings || {};
               }
             } else {
               throw pubErr;

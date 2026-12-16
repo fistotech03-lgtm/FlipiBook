@@ -733,12 +733,34 @@ const FillStrokeProperties = ({
         if (!n.textContent.trim()) continue;
         if (range && !range.intersectsNode(n)) continue;
         if (offsets && (pos <= offsets.start || startPos >= offsets.end)) continue;
-        const compColor = window.getComputedStyle(n.parentElement).color;
+        const parentEl = n.parentElement;
+        const isSvgTextNode = parentEl && parentEl.namespaceURI === 'http://www.w3.org/2000/svg' && el.tagName.toLowerCase() !== 'foreignobject';
+        let compColor = '';
+        if (isSvgTextNode) {
+          const svgCompFill = window.getComputedStyle(parentEl).fill;
+          if (svgCompFill && svgCompFill !== 'none' && !svgCompFill.startsWith('url(')) {
+            compColor = svgCompFill;
+          } else {
+            const attrFill = parentEl.getAttribute('fill') || el.getAttribute('fill') || '#000000';
+            if (attrFill.startsWith('url(')) continue;
+            compColor = attrFill === 'none' ? 'transparent' : attrFill;
+          }
+        } else {
+          compColor = window.getComputedStyle(parentEl).color;
+        }
         const hex = cssColorToHex(compColor);
+        if (!hex) continue;
         if (!colors.includes(hex)) {
           colors.push(hex);
           const alphaMatch = String(compColor).match(/rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)/i);
-          opacities[hex] = alphaMatch ? Math.round(parseFloat(alphaMatch[1]) * 100) : 100;
+          if (alphaMatch) {
+            opacities[hex] = Math.round(parseFloat(alphaMatch[1]) * 100);
+          } else if (isSvgTextNode) {
+            const rawOp = parentEl.getAttribute('fill-opacity') ?? el.getAttribute('fill-opacity') ?? el.getAttribute('opacity');
+            opacities[hex] = rawOp !== null && !Number.isNaN(parseFloat(rawOp)) ? Math.round(parseFloat(rawOp) * 100) : 100;
+          } else {
+            opacities[hex] = 100;
+          }
         }
       }
       setTextColors(prev => (prev && prev.join() === colors.join()) ? prev : (colors.length ? colors : null));

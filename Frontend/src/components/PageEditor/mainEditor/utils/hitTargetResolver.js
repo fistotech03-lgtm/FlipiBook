@@ -22,10 +22,34 @@
 
 export const USER_GROUP_SELECTOR = 'g[data-type="group"][id^="group-"]';
 
-const isUserGroup = (el) =>
-  !!el && el.tagName?.toLowerCase() === 'g' &&
-  el.getAttribute?.('data-type') === 'group' &&
-  typeof el.id === 'string' && el.id.startsWith('group-');
+const NON_USER_GROUP_TYPES = new Set([
+  'frame', 'free-frame', 'shape', 'button', 'qrcode', 'map', 'embed-frame',
+  'slideshow', 'audio-frame', 'table-frame', 'table', 'hotspot', 'icon',
+  'mask-group', 'background', 'shield', 'pdf-vector-layer'
+]);
+
+export const isUserGroup = (el) => {
+  if (!el || el.tagName?.toLowerCase() !== 'g') return false;
+  const dt = (el.getAttribute?.('data-type') || '').toLowerCase();
+  const dn = (el.getAttribute?.('data-name') || '').toLowerCase();
+  if (dt === 'group' || dn === 'group' || (typeof el.id === 'string' && el.id.startsWith('group-'))) return true;
+  if (NON_USER_GROUP_TYPES.has(dt)) return false;
+  if (
+    el.getAttribute?.('data-is-image-group') === 'true' ||
+    el.getAttribute?.('data-is-video-group') === 'true' ||
+    el.getAttribute?.('data-is-gif-group') === 'true' ||
+    el.getAttribute?.('data-is-element-shape') === 'true' ||
+    el.getAttribute?.('data-is-element-button') === 'true' ||
+    el.getAttribute?.('data-is-hotspot') === 'true' ||
+    el.getAttribute?.('data-shape-type') !== null ||
+    dn === 'overlay' ||
+    dn === 'document shield' ||
+    dn.includes('pdf background')
+  ) {
+    return false;
+  }
+  return Boolean(el.id && el.children && el.children.length > 0);
+};
 
 const isUsable = (el) =>
   el.getAttribute?.('data-locked') !== 'true' && el.getAttribute?.('data-hidden') !== 'true';
@@ -53,7 +77,7 @@ const getSelectionContextSet = (selEl, svg) => {
  * Group-aware target for a leaf element (what a click on `leaf` selects).
  * Returns null when the leaf is not inside a user group (caller falls back to normal picking).
  */
-export const resolveGroupTarget = (leaf, svg, selectedId) => {
+export const resolveGroupTarget = (leaf, svg, selectedId, allowDrillDown = false) => {
   if (!leaf || !svg) return null;
   const chain = getGroupChain(leaf, svg);
   if (!chain.length) return null;
@@ -62,6 +86,14 @@ export const resolveGroupTarget = (leaf, svg, selectedId) => {
 
   const selEl = selectedId ? svg.querySelector(`[id="${CSS.escape(selectedId)}"]`) : null;
   if (!selEl || !outer.contains(selEl)) return outer;
+
+  // Single-click / hover must NOT drill into a selected group; only double-click (allowDrillDown) does.
+  if (!allowDrillDown && isUserGroup(selEl)) {
+    for (let i = chain.length - 1; i >= 0; i--) {
+      if (chain[i] === selEl || chain[i].contains(selEl)) return chain[i];
+    }
+    return outer;
+  }
 
   const selCtx = getSelectionContextSet(selEl, svg);
   // LCA: deepest group in the pointer's chain that is also a context of the selection.
@@ -203,11 +235,39 @@ export const pointNearStroke = (el, clientX, clientY, tolerancePx = STROKE_HIT_T
   return false;
 };
 
+const pointInSvgGeometry = (el, clientX, clientY) => {
+  const svg = el.ownerSVGElement;
+  if (!svg || typeof svg.createSVGPoint !== 'function' || typeof el.getScreenCTM !== 'function') return null;
+  try {
+    const ctm = el.getScreenCTM();
+    if (!ctm) return null;
+    const pt = svg.createSVGPoint();
+    pt.x = clientX;
+    pt.y = clientY;
+    const localPt = pt.matrixTransform(ctm.inverse());
+    const fillAttr = (el.getAttribute('fill') || '').trim().toLowerCase();
+    const hasFill = fillAttr !== 'none' && fillAttr !== 'transparent';
+    if (hasFill && typeof el.isPointInFill === 'function' && el.isPointInFill(localPt)) return true;
+    if (typeof el.isPointInStroke === 'function' && el.isPointInStroke(localPt)) return true;
+    return false;
+  } catch {
+    return null;
+  }
+};
+
 /** Pickable element whose rotated box contains the point (and is not a near-full-page wrapper). */
 const boxHit = (el, clientX, clientY, maxArea) => {
   if (!isPickable(el)) return false;
   // Stroke-only graphics hit on their stroke only (works for 0-height horizontal / vertical lines too)
   if (isStrokeOnly(el)) return pointNearStroke(el, clientX, clientY);
+  const tag = el.tagName?.toLowerCase();
+  if (tag === 'g') {
+    return topmostChildAt(el, clientX, clientY, 0) !== null;
+  }
+  if (tag === 'path' || tag === 'polygon' || tag === 'polyline' || tag === 'circle' || tag === 'ellipse') {
+    const geoHit = pointInSvgGeometry(el, clientX, clientY);
+    if (geoHit !== null) return geoHit;
+  }
   const obb = getOBB(el);
   if (!obb) return false;
   if (maxArea && obb.screenArea >= maxArea) return false; // full-page wrappers are not gap targets

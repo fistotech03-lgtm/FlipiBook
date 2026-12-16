@@ -677,7 +677,7 @@ const RightSidebar = ({
           stroke: strokeStyle,
           strokeWidth: strokeWidthStr,
           strokeDasharray: el.getAttribute('stroke-dasharray') || 'none',
-          opacity: el.getAttribute('opacity') || '1',
+          opacity: el.getAttribute('opacity') ?? el.getAttribute('fill-opacity') ?? '1',
           fontSize: el.getAttribute('font-size') || '16',
           textAlign: el.getAttribute('text-anchor') || 'start',
           w: parseFloat(w),

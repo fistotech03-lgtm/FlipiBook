@@ -1,4 +1,5 @@
 import { getVisualBBox } from '../utils/geometryUtils';
+import { resolveGroupTarget } from '../utils/hitTargetResolver';
 import { getOverlayForElement, setZoomStroke } from './overlayDomUtils';
 
 /**
@@ -81,6 +82,10 @@ export const createMeasurementOverlay = ({
           : null;
         if (layerEl && layerEl !== svg) {
           actualTarget = layerEl;
+        }
+        const groupAware = resolveGroupTarget(actualTarget, svg, selectedLayerIdRef.current);
+        if (groupAware && groupAware !== svg) {
+          actualTarget = groupAware;
         }
       }
 

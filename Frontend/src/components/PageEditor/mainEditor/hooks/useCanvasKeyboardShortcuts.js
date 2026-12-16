@@ -160,6 +160,11 @@ export const useCanvasKeyboardShortcuts = ({
   }, [activeMainTool, selectedPenTool, activePageIndex]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
+    window.__fbeSmartDuplicate = null;
+  }, [activePageIndex]);
+
+  useEffect(() => {
+    let nudgeSaveTimer = null;
     const handleKeyDown = (e) => {
       const key = e.key.toLowerCase();
 
@@ -292,7 +297,100 @@ export const useCanvasKeyboardShortcuts = ({
             drawMultiSelectionHighlight(newSet, 'selected');
           }
         }
+      } else if (e.key.toLowerCase() === 'd' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+
+        const activeContainer = document.querySelector(`.page-svg-container[data-page-index="${activePageIndex}"]`);
+        const svg = activeContainer?.querySelector('svg');
+        if (!svg) return;
+
+        const ids = (multiSelectedIdsRef?.current && multiSelectedIdsRef.current.size > 0)
+          ? Array.from(multiSelectedIdsRef.current)
+          : (selectedLayerIdRef?.current ? [selectedLayerIdRef.current] : []);
+
+        const elements = ids
+          .map(id => findByIdIn(svg, id))
+          .filter(el => el && el !== svg && !isPageRootElement(el, svg) &&
+            el.getAttribute('data-type') !== 'frame' &&
+            el.getAttribute('data-type') !== 'background' &&
+            el.getAttribute('data-name') !== 'Overlay' &&
+            el.getAttribute('data-locked') !== 'true');
+
+        if (elements.length === 0) return;
+
+        const smartMem = window.__fbeSmartDuplicate;
+        const useSmartOffset = Boolean(
+          smartMem &&
+          smartMem.pageIndex === activePageIndex &&
+          Array.isArray(smartMem.ids) &&
+          smartMem.ids.length > 0 &&
+          ids.every(id => smartMem.ids.includes(id))
+        );
+        const rootDx = useSmartOffset ? smartMem.dx : 5;
+        const rootDy = useSmartOffset ? smartMem.dy : 5;
+
+        const genId = () => `dup-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+        const newIds = [];
+
+        elements.forEach((el) => {
+          const clone = el.cloneNode(true);
+          clone.id = genId();
+          clone.removeAttribute('data-dragging');
+          clone.removeAttribute('data-selected');
+          clone.removeAttribute('data-child-selected');
+          clone.removeAttribute('data-hovered');
+          clone.removeAttribute('data-child-hovered');
+          clone.querySelectorAll('[id]').forEach((child) => {
+            child.id = genId();
+          });
+
+          let localDx = rootDx;
+          let localDy = rootDy;
+          if (el.parentNode && el.parentNode !== svg) {
+            try {
+              const pCtm = el.parentNode.getScreenCTM?.();
+              const sCtm = svg.getScreenCTM?.();
+              if (pCtm && sCtm) {
+                const m = pCtm.inverse().multiply(sCtm);
+                localDx = m.a * rootDx + m.c * rootDy;
+                localDy = m.b * rootDx + m.d * rootDy;
+              }
+            } catch {}
+          }
+
+          try {
+            const initMat = getElementMatrix(el);
+            const shifted = new DOMMatrix().translate(localDx, localDy).multiply(initMat);
+            clone.setAttribute('transform', matrixToTransform(shifted));
+          } catch {
+            const curT = clone.getAttribute('transform') || '';
+            clone.setAttribute('transform', `translate(${localDx}, ${localDy}) ${curT}`.trim());
+          }
+
+          el.parentNode?.insertBefore(clone, el.nextSibling);
+          newIds.push(clone.id);
+        });
+
+        if (newIds.length > 0) {
+          const nextSet = new Set(newIds);
+          const primaryId = newIds[newIds.length - 1];
+          if (selectedLayerIdRef) selectedLayerIdRef.current = primaryId;
+          if (multiSelectedIdsRef) multiSelectedIdsRef.current = nextSet;
+          if (setSelectedLayerId) setSelectedLayerId(primaryId);
+          if (setMultiSelectedIds) setMultiSelectedIds(nextSet);
+
+          window.__fbeSmartDuplicate = {
+            ids: newIds,
+            dx: rootDx,
+            dy: rootDy,
+            pageIndex: activePageIndex
+          };
+
+          if (saveModifiedPageHtml) saveModifiedPageHtml(activePageIndex, svg);
+          else if (updatePageHtml) updatePageHtml(activePageIndex, svg.outerHTML);
+        }
       } else if (e.key.toLowerCase() === 'g' && (e.ctrlKey || e.metaKey)) {
+        window.__fbeSmartDuplicate = null;
         e.preventDefault();
 
         const activeContainer = document.querySelector(`.page-svg-container[data-page-index="${activePageIndex}"]`);
@@ -399,6 +497,7 @@ export const useCanvasKeyboardShortcuts = ({
           }
         }
       } else if (e.key === 'Backspace' || e.key === 'Delete') {
+        window.__fbeSmartDuplicate = null;
         e.preventDefault();
 
         // Node Edit Mode: Delete selected handle point, line segment, or center node
@@ -506,6 +605,7 @@ export const useCanvasKeyboardShortcuts = ({
           document.querySelectorAll('[id^="highlight-overlay-html-"]').forEach(layer => { layer.replaceChildren(); });
         }
       } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        window.__fbeSmartDuplicate = null;
         e.preventDefault();
         const step = e.shiftKey ? 1 : 0.1;
         let dx = 0, dy = 0;
@@ -551,9 +651,14 @@ export const useCanvasKeyboardShortcuts = ({
         }
 
         if (updatePageHtml) {
-          const activeContainer = document.querySelector(`.page-svg-container[data-page-index="${activePageIndex}"]`);
-          const svg = activeContainer?.querySelector('svg');
-          if (svg) updatePageHtml(activePageIndex, svg.outerHTML);
+          if (nudgeSaveTimer) clearTimeout(nudgeSaveTimer);
+          const targetPage = activePageIndex;
+          nudgeSaveTimer = setTimeout(() => {
+            nudgeSaveTimer = null;
+            const activeContainer = document.querySelector(`.page-svg-container[data-page-index="${targetPage}"]`);
+            const svg = activeContainer?.querySelector('svg');
+            if (svg) updatePageHtml(targetPage, svg.outerHTML);
+          }, 150);
         }
 
         if (!nodeEditModeRef?.current && isAltPressedRef?.current && drawMeasurementOverlayRef?.current && lastMousePosRef?.current && lastMousePosRef.current.target) {

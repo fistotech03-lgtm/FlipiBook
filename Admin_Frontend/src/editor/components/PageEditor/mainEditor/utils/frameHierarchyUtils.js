@@ -169,6 +169,42 @@ export const hitTest = (el, clientX, clientY, buffer = 0, selectedLayerId = null
           const scale = Math.sqrt(ctm.a * ctm.a + ctm.b * ctm.b) || 1;
           const localBuffer = effectiveBuffer / scale;
 
+          const tag = el.tagName ? el.tagName.toLowerCase() : '';
+          if (tag === 'g') {
+            const kids = Array.from(el.children || []);
+            return kids.some((c) => {
+              const ct = c.tagName?.toLowerCase();
+              if (!ct || ct === 'defs' || ct === 'style' || ct === 'title' || ct === 'desc') return false;
+              if (c.getAttribute?.('data-hidden') === 'true' || c.style?.display === 'none') return false;
+              return hitTest(c, clientX, clientY, buffer);
+            });
+          }
+          const isGeoShape = tag === 'path' || tag === 'polygon' || tag === 'polyline' || tag === 'circle' || tag === 'ellipse';
+          if (isGeoShape && typeof el.isPointInFill === 'function') {
+            try {
+              const fillAttr = (el.getAttribute('fill') || '').trim().toLowerCase();
+              const hasFill = fillAttr !== 'none' && fillAttr !== 'transparent';
+              if (hasFill && el.isPointInFill(localPt)) return true;
+              if (typeof el.isPointInStroke === 'function') {
+                if (el.isPointInStroke(localPt)) return true;
+                // Small tolerance around strokes for thin pen lines / unfilled shapes
+                if (!hasFill && localBuffer > 0) {
+                  const ptProbe = svg.createSVGPoint();
+                  const step = Math.min(localBuffer, 6 / scale);
+                  const offsets = [[step, 0], [-step, 0], [0, step], [0, -step]];
+                  for (const [dx, dy] of offsets) {
+                    ptProbe.x = localPt.x + dx;
+                    ptProbe.y = localPt.y + dy;
+                    if (el.isPointInStroke(ptProbe)) return true;
+                  }
+                }
+              }
+              return false;
+            } catch {
+              /* fallback to bbox if geometry check fails */
+            }
+          }
+
           let bbox = getVisualBBox(el);
           if (!bbox || (bbox.width === 0 && bbox.height === 0)) {
             try { bbox = el.getBBox(); } catch { /* ignored */ }

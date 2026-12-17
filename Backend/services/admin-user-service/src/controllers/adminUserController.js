@@ -183,7 +183,15 @@ const createAdminUser = async (req, res) => {
     const generatedUserId = await generateNextStaffUserId(resolvedDesignation, roleId);
     const cleanEmail = (email || req.body.e_mailid || `admin_${Date.now()}@flipibook.com`).trim().toLowerCase();
     const effectivePassword = String(password || '').trim() || 'Admin@123';
-    const defaultAccessList = getDefaultAccessList(false);
+    let roleDefaultAccess = null;
+    if (resolvedDesignation) {
+      const escapedRole = resolvedDesignation.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const roleDoc = await AdminRole.findOne({ Role: new RegExp(`^${escapedRole}$`, 'i') }).lean();
+      if (roleDoc && Array.isArray(roleDoc.Access) && roleDoc.Access.length > 0) {
+        roleDefaultAccess = roleDoc.Access;
+      }
+    }
+    const defaultAccessList = roleDefaultAccess || getDefaultAccessList(false);
 
     const effectiveAccess = Array.isArray(Access) && Access.length > 0
       ? Access

@@ -27,9 +27,10 @@ import AdminLoginPage from './pages/AdminLoginPage';
 const PageEditor = lazy(() => import('./editor/components/PageEditor/PageEditor'));
 
 function PermissionRoute({ moduleKey, adminUser, children }) {
+  const location = useLocation();
   if (!hasAdminModulePermission(adminUser, moduleKey)) {
     const fallbackRoute = getDefaultAdminRoute(adminUser);
-    if (!fallbackRoute) {
+    if (!fallbackRoute || fallbackRoute === location.pathname) {
       return (
         <div className="w-full h-full flex flex-col items-center justify-center text-center p-8">
           <h2 className="text-lg font-semibold text-gray-800">No Module Access</h2>

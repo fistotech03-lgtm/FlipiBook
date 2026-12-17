@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const { AdminRole, AdminUser } = require('../models');
-const { formatPermissionsToAccess } = require('../config/adminmodules');
+const { formatPermissionsToAccess, getDefaultAccessList } = require('../config/adminmodules');
 const { buildAdminUserQuery } = require('./adminUserController');
 
 // ── ADMIN ROLES & PERMISSIONS CONTROLLER ──────────────────────────────────────
@@ -35,6 +35,11 @@ const createRole = async (req, res) => {
     const newRole = await AdminRole.create({
       roleId: effectiveRoleId,
       Role: targetRole,
+      Access: Array.isArray(req.body?.Access) && req.body.Access.length > 0
+        ? req.body.Access
+        : (Array.isArray(req.body?.permissions) && req.body.permissions.length > 0
+            ? formatPermissionsToAccess(req.body.permissions)
+            : getDefaultAccessList(false)),
       createdDate: new Date()
     });
 
@@ -140,6 +145,7 @@ const updateRolePermissions = async (req, res) => {
       {
         $set: {
           Role: cleanTarget,
+          Access: scopedAccessList,
           createdDate: new Date()
         }
       },

@@ -8,6 +8,10 @@ const adminRoleSchema = new mongoose.Schema(
       trim: true,
       unique: true
     },
+    Access: {
+      type: Array,
+      default: []
+    },
     createdDate: {
       type: Date,
       default: Date.now

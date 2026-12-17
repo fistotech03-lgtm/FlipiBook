@@ -84,6 +84,20 @@ const mergeWithDefaultPermissions = (permissionsList) => {
   });
 };
 
+const accessArrayToPermissions = (accessList) => {
+  if (!Array.isArray(accessList) || accessList.length === 0) return null;
+  const accessMap = {};
+  accessList.forEach((item) => {
+    if (!item || typeof item !== 'object') return;
+    const [k, v] = Object.entries(item)[0] || [];
+    if (k) accessMap[k.toLowerCase().trim()] = Boolean(v);
+  });
+  return DEFAULT_MODULE_PERMISSIONS.map((p) => ({
+    ...p,
+    enabled: Boolean(accessMap[p.name.toLowerCase()])
+  }));
+};
+
 // Helper to format Role ID
 const formatRoleId = (num) => `R_ID${String(num).padStart(2, '0')}`;
 
@@ -156,11 +170,13 @@ export default function AdminRoleAccessPage() {
           const mappedRoles = rolesRes.roles.map((r) => {
             const roleName = r.Role || r.roleName || r.name || '';
             const roleDesig = r.designation || roleName;
-            if (r.permissions && r.permissions.length > 0) {
-              const fullPerms = mergeWithDefaultPermissions(r.permissions);
-              if (roleName) permMap[roleName] = fullPerms;
-              if (roleDesig) permMap[`All ${roleDesig}`] = fullPerms;
-              if (r.appliedPersonId) permMap[r.appliedPersonId] = fullPerms;
+            const rolePerms = Array.isArray(r.Access) && r.Access.length > 0
+              ? accessArrayToPermissions(r.Access)
+              : (r.permissions && r.permissions.length > 0 ? mergeWithDefaultPermissions(r.permissions) : null);
+            if (rolePerms) {
+              if (roleName) permMap[roleName] = rolePerms;
+              if (roleDesig) permMap[`All ${roleDesig}`] = rolePerms;
+              if (r.appliedPersonId) permMap[r.appliedPersonId] = rolePerms;
             }
             return {
               _id: r._id,
@@ -179,16 +195,9 @@ export default function AdminRoleAccessPage() {
           const mappedUsers = usersRes.users.map((u) => {
             const uid = u.userid || u.userId;
             // If user has Access array from DB, populate/sync into permMap for this user
-            if (Array.isArray(u.Access) && u.Access.length > 0) {
-              const accessMap = {};
-              u.Access.forEach((item) => {
-                const [k, v] = Object.entries(item)[0] || [];
-                if (k) accessMap[k.toLowerCase()] = Boolean(v);
-              });
-              userPermMap[uid] = DEFAULT_MODULE_PERMISSIONS.map((p) => ({
-                ...p,
-                enabled: Boolean(accessMap[p.name.toLowerCase()])
-              }));
+            const parsedUserPerms = accessArrayToPermissions(u.Access);
+            if (parsedUserPerms) {
+              userPermMap[uid] = parsedUserPerms;
             }
 
             return {
@@ -253,10 +262,8 @@ export default function AdminRoleAccessPage() {
 
     const assignedUsers = getAssignedUsersForDesignation(designation, usersList, rolesList);
 
-    // 2. Only show "All <Designation>" if there are at least 2 users under this designation
-    if (assignedUsers.length >= 2) {
-      options.push({ label: `All ${designation}`, value: `All ${designation}` });
-    }
+    // 2. Always include "All <Designation>" so role-level defaults can be configured even with 0-1 users
+    options.push({ label: `All ${designation}`, value: `All ${designation}` });
 
     // 3. Add individual user options
     assignedUsers.forEach((u) => {
@@ -393,12 +400,10 @@ export default function AdminRoleAccessPage() {
       return;
     }
     const assigned = getAssignedUsersForDesignation(roleName, usersList, rolesList);
-    if (assigned.length >= 2) {
-      setApplyTo(`All ${roleName}`);
-    } else if (assigned.length === 1) {
+    if (assigned.length === 1) {
       setApplyTo(assigned[0].userId);
     } else {
-      setApplyTo('');
+      setApplyTo(`All ${roleName}`);
     }
   };
 

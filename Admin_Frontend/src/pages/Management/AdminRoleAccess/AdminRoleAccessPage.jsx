@@ -336,9 +336,10 @@ export default function AdminRoleAccessPage() {
         const saveTargetKey = isGroupTarget ? (designation || targetKey) : applyTo;
 
         await updateAdminRolePermissions(saveTargetKey, scopedPermissions, {
-          applyTo: matchedUser ? personName : applyTo,
+          applyTo: isGroupTarget ? `All ${designation}` : (matchedUser ? personName : applyTo),
           appliedPersonName: personName,
-          appliedPersonId: personId
+          appliedPersonId: personId,
+          isRoleTarget: isGroupTarget
         });
       } catch (err) {
         console.error('Failed to sync permissions to backend DB:', err);
@@ -399,12 +400,7 @@ export default function AdminRoleAccessPage() {
       setApplyTo('super_admin');
       return;
     }
-    const assigned = getAssignedUsersForDesignation(roleName, usersList, rolesList);
-    if (assigned.length === 1) {
-      setApplyTo(assigned[0].userId);
-    } else {
-      setApplyTo(`All ${roleName}`);
-    }
+    setApplyTo(`All ${roleName}`);
   };
 
   const handleConfirmDeleteRole = async () => {

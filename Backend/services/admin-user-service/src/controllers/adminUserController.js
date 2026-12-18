@@ -201,6 +201,7 @@ const createAdminUser = async (req, res) => {
       userId: generatedUserId,
       name: name.trim(),
       designation: resolvedDesignation || String(designation || '').trim(),
+      roleId: String(roleId || '').trim(),
       email: cleanEmail,
       password: effectivePassword,
       createddate: new Date(),
@@ -219,7 +220,7 @@ const createAdminUser = async (req, res) => {
 const updateAdminUser = async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, email, e_mailid, designation, password, status, Access, permissions } = req.body;
+    const { name, email, e_mailid, designation, roleId, password, status, Access, permissions } = req.body;
 
     const user = await AdminUser.findOne(buildAdminUserQuery(id));
     if (!user) {
@@ -234,7 +235,12 @@ const updateAdminUser = async (req, res) => {
     if (email || e_mailid) {
       user.email = (email || e_mailid).trim().toLowerCase();
     }
-    if (designation) user.designation = designation.trim();
+    const prevDesignation = String(user.designation || '').trim().toLowerCase();
+    const resolvedDesignation = (designation || roleId)
+      ? await resolveDesignationName(designation, roleId)
+      : '';
+    if (resolvedDesignation) user.designation = resolvedDesignation;
+    if (roleId !== undefined) user.roleId = String(roleId || '').trim();
     if (status) user.status = status;
     if (Array.isArray(Access) && Access.length > 0) {
       user.Access = Access;
@@ -242,6 +248,13 @@ const updateAdminUser = async (req, res) => {
     } else if (Array.isArray(permissions)) {
       user.Access = formatPermissionsToAccess(permissions);
       user.markModified('Access');
+    } else if (resolvedDesignation && resolvedDesignation.toLowerCase() !== prevDesignation) {
+      const escapedRole = resolvedDesignation.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const roleDoc = await AdminRole.findOne({ Role: new RegExp(`^${escapedRole}$`, 'i') }).lean();
+      if (roleDoc && Array.isArray(roleDoc.Access) && roleDoc.Access.length > 0) {
+        user.Access = roleDoc.Access;
+        user.markModified('Access');
+      }
     }
 
     await user.save();

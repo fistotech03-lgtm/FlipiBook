@@ -2,6 +2,11 @@ const mongoose = require('mongoose');
 
 const adminRoleSchema = new mongoose.Schema(
   {
+    roleId: {
+      type: String,
+      trim: true,
+      default: ''
+    },
     Role: {
       type: String,
       required: true,

@@ -54,7 +54,7 @@ const createRole = async (req, res) => {
 // Update permissions for a role or specific user
 const updateRolePermissions = async (req, res) => {
   try {
-    const { targetKey, permissions, applyTo, appliedPersonId, appliedPersonName } = req.body;
+    const { targetKey, permissions, applyTo, appliedPersonId, appliedPersonName, isRoleTarget } = req.body;
     if (!targetKey) {
       return res.status(400).json({ success: false, message: 'Target key is required' });
     }
@@ -122,9 +122,14 @@ const updateRolePermissions = async (req, res) => {
       }
     }
 
-    // 1. If an individual person was selected (or targetKey is a specific User ID or personId)
-    const specificUserId = appliedPersonId || (targetKey && (targetKey.startsWith('FLIP_') || targetKey === 'Admin') ? targetKey : null);
-    const userMatch = await AdminUser.findOne(buildAdminUserQuery(specificUserId || targetKey));
+    // 1. If an individual person was selected (skip when explicitly targeting a role / "All <Role>")
+    const isExplicitRoleTarget = Boolean(isRoleTarget) || /^All\s+/i.test(String(applyTo || targetKey || '').trim());
+    const specificUserId = isExplicitRoleTarget
+      ? null
+      : (appliedPersonId || (targetKey && (targetKey.startsWith('FLIP_') || targetKey === 'Admin') ? targetKey : null));
+    const userMatch = isExplicitRoleTarget
+      ? null
+      : await AdminUser.findOne(buildAdminUserQuery(specificUserId || targetKey));
 
     if (userMatch) {
       const allowAdminOnly = /^(super[\s_]*)?admin$/i.test(String(userMatch.designation || '').trim());

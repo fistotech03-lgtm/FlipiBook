@@ -5,6 +5,7 @@ import { DesignerTemplatesProvider } from './context/DesignerTemplatesContext';
 import { getDefaultAdminRoute, hasAdminModulePermission, isDesignerOnlyUser } from './store/slices/adminAuthSlice';
 import AdminSidebar from './components/AdminSidebar';
 import DesignerSidebar from './components/DesignerSidebar';
+import AdminHeaderActions from './components/AdminHeaderActions';
 import DashboardPage from './pages/DashboardPage';
 import UserManagementPage from './pages/UserManagement/UserManagementPage';
 import UserDetailPage from './pages/UserManagement/User/UserDetailPage';
@@ -32,11 +33,16 @@ function PermissionRoute({ moduleKey, adminUser, children }) {
     const fallbackRoute = getDefaultAdminRoute(adminUser);
     if (!fallbackRoute || fallbackRoute === location.pathname) {
       return (
-        <div className="w-full h-full flex flex-col items-center justify-center text-center p-8">
-          <h2 className="text-lg font-semibold text-gray-800">No Module Access</h2>
-          <p className="text-sm text-gray-500 mt-1">
-            Your role does not currently have any enabled modules. Contact Super Admin for access.
-          </p>
+        <div className="w-full h-full flex flex-col">
+          <div className="flex items-center justify-end shrink-0">
+            <AdminHeaderActions />
+          </div>
+          <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
+            <h2 className="text-lg font-semibold text-gray-800">No Module Access</h2>
+            <p className="text-sm text-gray-500 mt-1">
+              Your role does not currently have any enabled modules. Contact Super Admin for access.
+            </p>
+          </div>
         </div>
       );
     }

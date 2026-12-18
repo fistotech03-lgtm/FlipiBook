@@ -23,19 +23,19 @@ export default function AdminSidebar() {
     }, {})
     : null;
 
-  const canViewDashboard = isSuperAdmin || permissions?.['dashboard'] !== false;
-  const canView3DAssets = isSuperAdmin || permissions?.['3d editor assets'] !== false;
-  const canViewUsers = isSuperAdmin || permissions?.['user management'] !== false;
-  const canViewUserPricing = isSuperAdmin || permissions?.['user pricing'] !== false;
-  const canViewTemplates = isSuperAdmin || permissions?.['template management'] !== false;
-  const canViewForum = isSuperAdmin || permissions?.['forum & feedback'] !== false;
-  const canViewTickets = isSuperAdmin || permissions?.['support tickets'] !== false;
-  const canViewDesigner = isSuperAdmin || permissions?.['designer'] !== false;
+  const canViewDashboard = isSuperAdmin || permissions?.['dashboard'] === true;
+  const canView3DAssets = isSuperAdmin || permissions?.['3d editor assets'] === true;
+  const canViewUsers = isSuperAdmin || permissions?.['user management'] === true;
+  const canViewUserPricing = isSuperAdmin || permissions?.['user pricing'] === true;
+  const canViewTemplates = isSuperAdmin || permissions?.['template management'] === true;
+  const canViewForum = isSuperAdmin || permissions?.['forum & feedback'] === true;
+  const canViewTickets = isSuperAdmin || permissions?.['support tickets'] === true;
+  const canViewDesigner = isSuperAdmin || permissions?.['designer'] === true;
   // Sub-permissions for Management modules
-  const canViewRoleAccess = isSuperAdmin || permissions?.['management - role access'] !== false;
-  const canViewManagementUsers = isSuperAdmin || permissions?.['management - user'] !== false;
-  // Show Management accordion if at least one sub-page or legacy management is permitted
-  const canViewManagement = isSuperAdmin || (permissions?.['management'] !== false && (canViewRoleAccess || canViewManagementUsers));
+  const canViewRoleAccess = isSuperAdmin || permissions?.['management - role access'] === true;
+  const canViewManagementUsers = isSuperAdmin || permissions?.['management - user'] === true;
+  // Show Management accordion if at least one sub-page is permitted
+  const canViewManagement = isSuperAdmin || canViewRoleAccess || canViewManagementUsers;
 
   return (
     <aside className="w-[18vw] bg-[#151c28] border-r border-[#1f293d] h-screen flex flex-col justify-between pt-[1.3vw] pb-[1.5vw] px-[1.2vw] select-none text-white flex-shrink-0">

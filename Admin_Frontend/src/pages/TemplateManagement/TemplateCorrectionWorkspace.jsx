@@ -1,10 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUpLeft,
   Check,
   Circle,
   Loader2,
   MousePointer,
-  PenTool,
   Send,
   Square,
   Target,
@@ -33,26 +33,69 @@ const getVisiblePageIndices = (currentPageIdx, totalPages) => {
   return [left, Math.min(totalPages - 1, left + 1)];
 };
 
-const getSpreadMode = (currentPageIdx, totalPages) => {
-  if (!totalPages || totalPages <= 1) return 'single';
-  if (currentPageIdx === 0) return 'centered';
-  if (totalPages % 2 === 0 && currentPageIdx >= totalPages - 1) return 'centered';
-  return 'spread';
-};
+const clampPct = (v) => Number(Math.max(0, Math.min(100, v)).toFixed(2));
 
-const spreadToPageCoords = (spreadPt, currentPageIdx, totalPages, targetPageIdx) => {
-  const mode = getSpreadMode(currentPageIdx, totalPages);
-  const clamp = (v) => Number(Math.max(2, Math.min(98, v)).toFixed(2));
-  if (mode === 'single') {
-    return { x: clamp(spreadPt.x), y: clamp(spreadPt.y) };
+const getPageSlotInOverlay = (targetPageIdx, currentPageIdx, totalPages, displayMode = 'double') => {
+  if (displayMode === 'single' || !totalPages || totalPages <= 1) {
+    return { xStart: 0, xSpan: 100 };
   }
-  if (mode === 'centered') {
-    return { x: clamp(((spreadPt.x - 25) / 50) * 100), y: clamp(spreadPt.y) };
+  if (currentPageIdx === 0) {
+    // Lone front cover sits on the right half of TurnBook (shiftRef translates -25%)
+    return { xStart: 50, xSpan: 50 };
+  }
+  if (totalPages % 2 === 0 && currentPageIdx >= totalPages - 1) {
+    // Lone back cover sits on the left half of TurnBook (shiftRef translates +25%)
+    return { xStart: 0, xSpan: 50 };
   }
   const visible = getVisiblePageIndices(currentPageIdx, totalPages);
-  const isRightPage = visible.length > 1 && targetPageIdx === visible[1];
-  const pageX = isRightPage ? ((spreadPt.x - 50) / 50) * 100 : (spreadPt.x / 50) * 100;
-  return { x: clamp(pageX), y: clamp(spreadPt.y) };
+  const isRightPage = visible.length > 1 && Number(targetPageIdx) === visible[1];
+  return { xStart: isRightPage ? 50 : 0, xSpan: 50 };
+};
+
+const overlayToPageCoords = (overlayPt, targetPageIdx, currentPageIdx, totalPages, displayMode = 'double') => {
+  const { xStart, xSpan } = getPageSlotInOverlay(targetPageIdx, currentPageIdx, totalPages, displayMode);
+  return {
+    x: clampPct(((overlayPt.x - xStart) / xSpan) * 100),
+    y: clampPct(overlayPt.y),
+  };
+};
+
+const pageToOverlayCoords = (pagePt, targetPageIdx, currentPageIdx, totalPages, displayMode = 'double') => {
+  const { xStart, xSpan } = getPageSlotInOverlay(targetPageIdx, currentPageIdx, totalPages, displayMode);
+  return {
+    x: Number((xStart + (Number(pagePt.x || 0) / 100) * xSpan).toFixed(2)),
+    y: Number(Number(pagePt.y || 0).toFixed(2)),
+  };
+};
+
+const projectAnnotationToOverlay = (annotation, pageIndex, currentPageIdx, totalPages, displayMode = 'double') => {
+  if (!annotation) return null;
+  const pc = annotation.pageCoords;
+  if (!pc || typeof pc.x1 !== 'number' || typeof pc.y1 !== 'number') {
+    return annotation;
+  }
+  const p1 = pageToOverlayCoords({ x: pc.x1, y: pc.y1 }, pageIndex, currentPageIdx, totalPages, displayMode);
+  const p2 = pageToOverlayCoords(
+    {
+      x: typeof pc.x2 === 'number' ? pc.x2 : pc.x1,
+      y: typeof pc.y2 === 'number' ? pc.y2 : pc.y1,
+    },
+    pageIndex,
+    currentPageIdx,
+    totalPages,
+    displayMode
+  );
+  const points = Array.isArray(pc.points)
+    ? pc.points.map((pt) => pageToOverlayCoords(pt, pageIndex, currentPageIdx, totalPages, displayMode))
+    : [];
+  return {
+    ...annotation,
+    x1: p1.x,
+    y1: p1.y,
+    x2: p2.x,
+    y2: p2.y,
+    points,
+  };
 };
 
 const getNextLabel = (list) => {
@@ -65,15 +108,27 @@ const getNextLabel = (list) => {
 };
 
 function AnnotationSvgShape({ annotation, label, isSelected, onClick }) {
+  const rawMarkerId = useId();
   if (!annotation) return null;
   const { tool = 'callout', color = DEFAULT_COLOR, opacity = 100, strokeWidth = 2, x1 = 50, y1 = 50, x2 = 60, y2 = 40, points = [] } = annotation;
   const strokeAlpha = Math.max(0, Math.min(1, Number(opacity ?? 100) / 100));
+  const arrowMarkerId = `corr-arrow-${rawMarkerId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const isArrow = tool === 'arrow';
+  const hasArrowDrag = Math.hypot(x2 - x1, y2 - y1) > 1.5;
+  const arrowTailX = isArrow && !hasArrowDrag ? Math.min(92, x1 + 8) : x1;
+  const arrowTailY = isArrow && !hasArrowDrag ? Math.min(92, y1 + 8) : y1;
+  const arrowTipX = isArrow && !hasArrowDrag ? x1 : x2;
+  const arrowTipY = isArrow && !hasArrowDrag ? y1 : y2;
+  const arrowStrokeWidth = Math.max(1.5, strokeWidth);
+  const arrowMarkerSize = Math.max(12, arrowStrokeWidth * 4.5 + 4);
 
   const badgeX =
     tool === 'callout'
       ? Math.hypot(x2 - x1, y2 - y1) > 1.5
         ? x2
         : Math.min(92, x1 + 10)
+      : isArrow
+      ? arrowTailX
       : tool === 'pen' && points.length > 0
       ? points[points.length - 1].x
       : Math.max(x1, x2);
@@ -83,6 +138,8 @@ function AnnotationSvgShape({ annotation, label, isSelected, onClick }) {
       ? Math.hypot(x2 - x1, y2 - y1) > 1.5
         ? y2
         : Math.max(8, y1 - 8)
+      : isArrow
+      ? arrowTailY
       : tool === 'pen' && points.length > 0
       ? points[points.length - 1].y
       : Math.min(y1, y2);
@@ -147,6 +204,42 @@ function AnnotationSvgShape({ annotation, label, isSelected, onClick }) {
           stroke={color}
           strokeWidth={Math.max(1.5, strokeWidth)}
         />
+      )}
+
+      {tool === 'arrow' && (
+        <>
+          <defs>
+            <marker
+              id={arrowMarkerId}
+              viewBox="0 0 24 24"
+              markerWidth={arrowMarkerSize}
+              markerHeight={arrowMarkerSize}
+              refX="16"
+              refY="12"
+              orient="auto"
+              markerUnits="userSpaceOnUse"
+            >
+              <path
+                d="M8 4l8 8l-8 8"
+                fill="none"
+                stroke={color}
+                strokeWidth="2.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </marker>
+          </defs>
+          <line
+            x1={`${arrowTailX}%`}
+            y1={`${arrowTailY}%`}
+            x2={`${arrowTipX}%`}
+            y2={`${arrowTipY}%`}
+            stroke={color}
+            strokeWidth={arrowStrokeWidth}
+            strokeLinecap="round"
+            markerEnd={`url(#${arrowMarkerId})`}
+          />
+        </>
       )}
 
       {tool === 'pen' && points.length > 1 && (
@@ -223,7 +316,7 @@ export default function TemplateCorrectionWorkspace({
   const [draftAnnotation, setDraftAnnotation] = useState(null);
   const [uploadingRef, setUploadingRef] = useState(false);
 
-  const [activeTool, setActiveTool] = useState('pointer'); // 'pointer' | 'pen' | 'callout' | 'circle' | 'rect'
+  const [activeTool, setActiveTool] = useState('pointer'); // 'pointer' | 'arrow' | 'callout' | 'circle' | 'rect'
   const [strokeWidth, setStrokeWidth] = useState(2);
   const [strokeColor, setStrokeColor] = useState(DEFAULT_COLOR);
   const [strokeOpacity, setStrokeOpacity] = useState(100);
@@ -291,21 +384,26 @@ export default function TemplateCorrectionWorkspace({
   const toPctCoords = (clientX, clientY) => {
     const rect = overlayRef.current?.getBoundingClientRect();
     if (!rect || !rect.width || !rect.height) return { x: 50, y: 50 };
-    const x = Math.max(2, Math.min(98, ((clientX - rect.left) / rect.width) * 100));
-    const y = Math.max(2, Math.min(98, ((clientY - rect.top) / rect.height) * 100));
+    const x = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+    const y = Math.max(0, Math.min(100, ((clientY - rect.top) / rect.height) * 100));
     return { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) };
   };
 
-  const resolvePageIdxAtX = (xPct) => {
-    if (visibleIndices.length <= 1) return visibleIndices[0] ?? currentPageIdx;
+  const resolvePageIdxAtX = (xPct, displayMode = 'double') => {
+    if (displayMode === 'single' || previewPages.length <= 1 || visibleIndices.length <= 1) {
+      return visibleIndices[0] ?? currentPageIdx;
+    }
     return xPct < 50 ? visibleIndices[0] : visibleIndices[1];
   };
 
-  const handleOverlayMouseDown = (e) => {
+  const handleOverlayMouseDown = (e, displayMode = 'double') => {
     if (activeTool === 'pointer' || previewPages.length === 0) return;
+    const pt = toPctCoords(e.clientX, e.clientY);
+    const targetPageIdx = resolvePageIdxAtX(pt.x, displayMode);
+    const slot = getPageSlotInOverlay(targetPageIdx, currentPageIdx, previewPages.length, displayMode);
+    if (pt.x < slot.xStart || pt.x > slot.xStart + slot.xSpan) return;
     e.preventDefault();
     e.stopPropagation();
-    const pt = toPctCoords(e.clientX, e.clientY);
     setDrawing({
       tool: activeTool,
       color: strokeColor,
@@ -316,13 +414,20 @@ export default function TemplateCorrectionWorkspace({
       x2: pt.x,
       y2: pt.y,
       points: [pt],
-      pageIndex: resolvePageIdxAtX(pt.x),
+      pageIndex: targetPageIdx,
+      slotStart: slot.xStart,
+      slotEnd: slot.xStart + slot.xSpan,
     });
   };
 
   const handleOverlayMouseMove = (e) => {
     if (!drawing) return;
-    const pt = toPctCoords(e.clientX, e.clientY);
+    const rawPt = toPctCoords(e.clientX, e.clientY);
+    const clampedX =
+      typeof drawing.slotStart === 'number' && typeof drawing.slotEnd === 'number'
+        ? Number(Math.max(drawing.slotStart, Math.min(drawing.slotEnd, rawPt.x)).toFixed(2))
+        : rawPt.x;
+    const pt = { x: clampedX, y: rawPt.y };
     setDrawing((prev) => {
       if (!prev) return null;
       if (prev.tool === 'pen') {
@@ -334,28 +439,41 @@ export default function TemplateCorrectionWorkspace({
     });
   };
 
-  const handleOverlayMouseUp = () => {
+  const handleOverlayMouseUp = (displayMode = 'double') => {
     if (!drawing) return;
-    const p1 = spreadToPageCoords(
+    let p1 = overlayToPageCoords(
       { x: drawing.x1, y: drawing.y1 },
+      drawing.pageIndex,
       currentPageIdx,
       previewPages.length,
-      drawing.pageIndex
+      displayMode
     );
-    const p2 = spreadToPageCoords(
+    let p2 = overlayToPageCoords(
       { x: drawing.x2, y: drawing.y2 },
+      drawing.pageIndex,
       currentPageIdx,
       previewPages.length,
-      drawing.pageIndex
+      displayMode
     );
     const pagePoints = Array.isArray(drawing.points)
       ? drawing.points.map((pt) =>
-          spreadToPageCoords(pt, currentPageIdx, previewPages.length, drawing.pageIndex)
+          overlayToPageCoords(pt, drawing.pageIndex, currentPageIdx, previewPages.length, displayMode)
         )
       : [];
 
+    if (drawing.tool === 'arrow' && Math.hypot(p2.x - p1.x, p2.y - p1.y) <= 1.5) {
+      const tip = { ...p1 };
+      const tail = {
+        x: clampPct(tip.x > 88 ? tip.x - 8 : tip.x + 8),
+        y: clampPct(tip.y > 88 ? tip.y - 8 : tip.y + 8),
+      };
+      p1 = tail;
+      p2 = tip;
+    }
+
+    const { slotStart, slotEnd, ...cleanDrawing } = drawing;
     setDraftAnnotation({
-      ...drawing,
+      ...cleanDrawing,
       pageCoords: {
         x1: p1.x,
         y1: p1.y,
@@ -517,7 +635,7 @@ export default function TemplateCorrectionWorkspace({
 
   const toolButtons = [
     { id: 'pointer', label: 'Flip / Browse', icon: MousePointer },
-    { id: 'pen', label: 'Freehand Pen', icon: PenTool },
+    { id: 'arrow', label: 'Arrow', icon: ArrowUpLeft },
     { id: 'callout', label: 'Correction Notifier Pin', icon: Target },
     { id: 'circle', label: 'Circle Marker', icon: Circle },
     { id: 'rect', label: 'Rectangle Marker', icon: Square },
@@ -605,47 +723,62 @@ export default function TemplateCorrectionWorkspace({
                   }}
                   onFlip={({ data }) => setCurrentPageIdx(data)}
                   className="mx-auto"
+                  renderOverlay={({ displayMode }) => (
+                    <svg
+                      ref={overlayRef}
+                      onMouseDown={(e) => handleOverlayMouseDown(e, displayMode)}
+                      onMouseMove={handleOverlayMouseMove}
+                      onMouseUp={() => handleOverlayMouseUp(displayMode)}
+                      onMouseLeave={() => handleOverlayMouseUp(displayMode)}
+                      className={`absolute inset-0 w-full h-full z-20 overflow-visible ${
+                        activeTool === 'pointer'
+                          ? 'pointer-events-none'
+                          : 'pointer-events-auto cursor-crosshair'
+                      }`}
+                    >
+                      {visibleCorrections.map((item) => (
+                        <AnnotationSvgShape
+                          key={item.id}
+                          annotation={projectAnnotationToOverlay(
+                            item.annotation,
+                            Number(item.pageIndex),
+                            currentPageIdx,
+                            previewPages.length,
+                            displayMode
+                          )}
+                          label={item.label}
+                          isSelected={selectedCorrectionId === item.id || editingId === item.id}
+                          onClick={() => handleSelectCorrection(item)}
+                        />
+                      ))}
+
+                      {draftAnnotation &&
+                        !drawing &&
+                        (visibleIndices.length === 0 ||
+                          visibleIndices.includes(Number(draftAnnotation.pageIndex ?? currentPageIdx))) && (
+                          <AnnotationSvgShape
+                            annotation={projectAnnotationToOverlay(
+                              draftAnnotation,
+                              Number(draftAnnotation.pageIndex ?? currentPageIdx),
+                              currentPageIdx,
+                              previewPages.length,
+                              displayMode
+                            )}
+                            label={activeLabel}
+                            isSelected
+                          />
+                        )}
+
+                      {drawing && (
+                        <AnnotationSvgShape
+                          annotation={drawing}
+                          label={activeLabel}
+                          isSelected
+                        />
+                      )}
+                    </svg>
+                  )}
                 />
-
-                {/* Interactive Annotation Notifier Overlay */}
-                <svg
-                  ref={overlayRef}
-                  onMouseDown={handleOverlayMouseDown}
-                  onMouseMove={handleOverlayMouseMove}
-                  onMouseUp={handleOverlayMouseUp}
-                  onMouseLeave={handleOverlayMouseUp}
-                  className={`absolute inset-0 w-full h-full z-20 ${
-                    activeTool === 'pointer'
-                      ? 'pointer-events-none'
-                      : 'pointer-events-auto cursor-crosshair'
-                  }`}
-                >
-                  {visibleCorrections.map((item) => (
-                    <AnnotationSvgShape
-                      key={item.id}
-                      annotation={item.annotation}
-                      label={item.label}
-                      isSelected={selectedCorrectionId === item.id || editingId === item.id}
-                      onClick={() => handleSelectCorrection(item)}
-                    />
-                  ))}
-
-                  {draftAnnotation && !drawing && (
-                    <AnnotationSvgShape
-                      annotation={draftAnnotation}
-                      label={activeLabel}
-                      isSelected
-                    />
-                  )}
-
-                  {drawing && (
-                    <AnnotationSvgShape
-                      annotation={drawing}
-                      label={activeLabel}
-                      isSelected
-                    />
-                  )}
-                </svg>
               </div>
             ) : loading ? (
               <div className="w-full h-full flex flex-col items-center justify-center text-slate-500 gap-[0.6vw]">

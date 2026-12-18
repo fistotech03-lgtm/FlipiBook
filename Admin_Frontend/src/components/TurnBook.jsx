@@ -56,6 +56,7 @@ const TurnBook = forwardRef(function TurnBook(
     className = '',
     pageClassName = '',
     singleBelow = 640, // viewport width (px) under which the book shows one page at a time
+    renderOverlay,
   },
   ref
 ) {
@@ -67,8 +68,14 @@ const TurnBook = forwardRef(function TurnBook(
   const [ready, setReady] = useState(false);
   onFlipRef.current = onFlip;
   onTurningRef.current = onTurning;
-  const displayMode = () => (typeof window !== 'undefined' && window.innerWidth < singleBelow ? 'single' : 'double');
+  const pagesCountRef = useRef(pages.length);
+  pagesCountRef.current = pages.length;
+  const displayMode = () =>
+    pagesCountRef.current <= 1 || (typeof window !== 'undefined' && window.innerWidth < singleBelow)
+      ? 'single'
+      : 'double';
   const modeRef = useRef(displayMode());
+  const [activeDisplayMode, setActiveDisplayMode] = useState(() => displayMode());
 
   const $book = () => (window.jQuery && bookRef.current ? window.jQuery(bookRef.current) : null);
   const isInit = () => {
@@ -211,6 +218,7 @@ const TurnBook = forwardRef(function TurnBook(
 
         const wrap = wrapRef.current;
         modeRef.current = displayMode();
+        setActiveDisplayMode(modeRef.current);
         const across = modeRef.current === 'single' ? 1 : 2;
         const pageAspect = width / height;
         const cw = wrap?.clientWidth || 800;
@@ -363,6 +371,7 @@ const TurnBook = forwardRef(function TurnBook(
       const mode = displayMode();
       if (mode !== modeRef.current && isInit()) {
         modeRef.current = mode;
+        setActiveDisplayMode(mode);
         bookRef.current?.classList.toggle('turnbook-single', mode === 'single');
         try {
           $book().turn('display', mode);
@@ -415,8 +424,9 @@ const TurnBook = forwardRef(function TurnBook(
           background: rgba(20,20,26,0.85); pointer-events: none; z-index: 0;
         }
       `}</style>
-      <div ref={shiftRef} style={{ willChange: 'transform' }}>
+      <div ref={shiftRef} className="relative" style={{ willChange: 'transform' }}>
         <div ref={bookRef} className="turnbook select-none" />
+        {typeof renderOverlay === 'function' ? renderOverlay({ displayMode: activeDisplayMode }) : null}
       </div>
     </div>
   );

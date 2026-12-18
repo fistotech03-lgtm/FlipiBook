@@ -410,7 +410,7 @@ export default function DesignerApprovedTemplatesPage() {
               type="button"
               disabled={safeCurrentPage <= 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
+              className={`w-[1.75vw] h-[1.75vw] min-w-[1.81vw] min-h-[1.81vw] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
                 safeCurrentPage <= 1
                   ? 'text-slate-300 cursor-not-allowed bg-slate-50'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
@@ -426,7 +426,7 @@ export default function DesignerApprovedTemplatesPage() {
                 type="button"
                 disabled={page === '...'}
                 onClick={() => typeof page === 'number' && setCurrentPage(page)}
-                className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.76vw] font-medium transition-colors ${
+                className={`w-[1.75vw] h-[1.75vw] min-w-[1.81vw] min-h-[1.81vw] rounded-[0.35vw] flex items-center justify-center text-[0.76vw] font-medium transition-colors ${
                   page === '...'
                     ? 'cursor-default text-slate-400'
                     : safeCurrentPage === page
@@ -442,7 +442,7 @@ export default function DesignerApprovedTemplatesPage() {
               type="button"
               disabled={safeCurrentPage >= totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
+              className={`w-[1.75vw] h-[1.75vw] min-w-[1.81vw] min-h-[1.81vw] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
                 safeCurrentPage >= totalPages
                   ? 'text-slate-300 cursor-not-allowed bg-slate-50'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
@@ -457,38 +457,38 @@ export default function DesignerApprovedTemplatesPage() {
 
       {/* Preview Modal */}
       {previewItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4">
-          <div className="w-full max-w-[460px] bg-white rounded-[0.85vw] shadow-xl border border-slate-200 p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-[1.11vw]">
+          <div className="w-full max-w-[31.94vw] bg-white rounded-[0.85vw] shadow-xl border border-slate-200 p-[1.67vw] space-y-[1.11vw]">
             <div className="flex items-start justify-between">
               <div>
-                <h3 className="text-lg font-semibold text-slate-900">{previewItem.title}</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <h3 className="text-[1.25vw] font-semibold text-slate-900">{previewItem.title}</h3>
+                <p className="text-[0.8vw] text-slate-500 mt-0.5">
                   {previewItem.templateCode} • {previewItem.category} • {previewItem.pages} Pages
                 </p>
               </div>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+              <span className="px-[0.69vw] py-0.5 rounded-full text-[0.8vw] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/60">
                 Approved
               </span>
             </div>
 
-            <div className="flex justify-center py-3 bg-slate-50 rounded-xl border border-slate-100">
+            <div className="flex justify-center py-[0.83vw] bg-slate-50 rounded-[0.8vw] border border-slate-100">
               <DesignerTemplateThumbnail
                 title={previewItem.title}
                 accentColor={previewItem.accentColor}
                 thumbnailUrl={previewItem.thumbnailUrl}
-                className="w-48 h-32"
+                className="w-[13.33vw] h-[8.89vw]"
               />
             </div>
 
-            <p className="text-xs text-slate-600 leading-relaxed">
+            <p className="text-[0.8vw] text-slate-600 leading-relaxed">
               {previewItem.description || 'Approved FlipiBook designer template.'}
             </p>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-[0.56vw] pt-[0.56vw]">
               <button
                 type="button"
                 onClick={() => setPreviewItem(null)}
-                className="px-4 py-2 rounded-[0.5vw] text-xs font-medium bg-[#F05338] text-white hover:bg-[#d94127] cursor-pointer"
+                className="px-[1.11vw] py-[0.56vw] rounded-[0.5vw] text-[0.8vw] font-medium bg-[#F05338] text-white hover:bg-[#d94127] cursor-pointer"
               >
                 Close
               </button>

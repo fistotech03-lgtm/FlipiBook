@@ -868,7 +868,7 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
                       </SettingRow>
                       <SettingRow label="Double tap to Zoom at Max">
                         <Switch
-                          enabled={settings.toolbar?.twoClickToZoom ?? settings.viewing?.zoomSettings?.twoClickToZoom ?? true}
+                          enabled={settings.toolbar?.twoClickToZoom ?? settings.viewing?.zoomSettings?.twoClickToZoom ?? false}
                           onChange={(val) => {
                             updateRootSetting('toolbar', 'twoClickToZoom', val);
                             updateNestedSetting('viewing', 'zoomSettings', 'twoClickToZoom', val);

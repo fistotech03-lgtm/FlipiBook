@@ -307,7 +307,7 @@ const CustomQRCode = React.forwardRef(({
 });
 
 
-const ShareModal = ({ isOpen, onClose, flipbookUrl, flipbookThumbnail, currentBook: propCurrentBook, flipbook, activeLayout, isTabletLayout = false, isMobileLayout = false, isAbsolutePosition = false }) => {
+const ShareModal = ({ isOpen, onClose, flipbookUrl, flipbookThumbnail, currentBook: propCurrentBook, flipbook, isTabletLayout = false, isMobileLayout = false, isAbsolutePosition = false }) => {
     const currentBook = propCurrentBook || flipbook;
     const { user } = useAuth();
     const entitlements = useEntitlements();
@@ -1210,17 +1210,13 @@ const ShareModal = ({ isOpen, onClose, flipbookUrl, flipbookThumbnail, currentBo
         publicUrl = publicUrl.slice(0, -1);
     }
 
-    if (activeLayout) {
+    if (publicUrl) {
         try {
             const urlObj = new URL(publicUrl);
-            urlObj.searchParams.set('layout', activeLayout);
+            urlObj.searchParams.delete('layout');
             publicUrl = urlObj.toString();
-        } catch (e) {
-            if (publicUrl.includes('?')) {
-                publicUrl += `&layout=${activeLayout}`;
-            } else {
-                publicUrl += `?layout=${activeLayout}`;
-            }
+        } catch {
+            // Keep plain URL if not parseable as an absolute URL
         }
     }
 

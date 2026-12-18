@@ -581,7 +581,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                     transition={{ duration: 0.55, ease: [0.32, 0.72, 0, 1] }}
                 >
                     <div className={`${isMobile && !isLandscape ? 'h-[48px] px-4' : (isTablet ? 'h-[7vh] px-[1.5vw]' : 'h-[8vh] px-[1.5vw]')} flex items-center justify-between border-b shrink-0`} style={{ borderColor: getLayoutColor('toc-text', '#555555') + '33' }}>
-                        <span className={`${isMobile && !isLandscape ? 'text-[14px]' : (isTablet ? 'text-[0.85vw]' : 'text-[1.1vw]')} font-bold`} style={{ color: getLayoutColor('toc-text', '#555555') }}>Table of Contents</span>
+                        <span className={`${isMobile && !isLandscape ? 'text-[14px]' : (isTablet ? 'text-[0.85vw]' : 'text-[1vw]')} font-bold`} style={{ color: getLayoutColor('toc-text', '#555555') }}>Table of Contents</span>
                         <button onClick={onClose} className="transition-colors" style={{ color: getLayoutColor('toc-icon', '#555555'), opacity: 0.6 }}>
                             <Icon icon="lucide:x" className={`${isMobile && !isLandscape ? 'w-4 h-4' : (isTablet ? 'w-[1.2vw] h-[1.2vw]' : 'w-[1.4vw] h-[1.4vw]')}`} />
                         </button>
@@ -778,7 +778,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                             className="w-full px-[0.8vw] py-[0.5vw] flex items-center justify-between"
                             style={{ backgroundColor: getLayout7Rgba('toc-bg', '85, 85, 85', 0.2, 1) }}
                         >
-                            <h2 className="text-[0.75vw] font-bold tracking-wide" style={{ color: getLayout7Rgba('toc-text', '255, 255, 255', 0, 1) }}>Table of Contents</h2>
+                            <h2 className="text-[1vw] font-bold tracking-wide" style={{ color: getLayout7Rgba('toc-text', '255, 255, 255', 0, 1) }}>Table of Contents</h2>
                         </div>
 
                         {/* Body */}
@@ -1306,7 +1306,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                     </div>
                                 ) : (
                                     <div className={`text-center ${isMobile ? 'mb-2 px-2' : 'mb-[0.8vw] px-[0.5vw]'}`}>
-                                        <h2 className={`${isMobile ? 'text-[14px]' : 'text-[0.95vw]'} font-semibold ${isMobile ? 'mb-1' : 'mb-[0.5vw]'}`}
+                                        <h2 className={`${isMobile ? 'text-[14px]' : 'text-[1vw]'} font-semibold ${isMobile ? 'mb-1' : 'mb-[0.5vw]'}`}
                                             style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: 'var(--toc-text-opacity, 1)' }}
                                         >
                                             Table of Contents

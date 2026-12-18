@@ -5,9 +5,26 @@ const { buildAdminUserQuery } = require('./adminUserController');
 
 // ── ADMIN ROLES & PERMISSIONS CONTROLLER ──────────────────────────────────────
 
+const isActorSuperAdmin = (req) => {
+  const actorId = String(req.admin?.userID || req.admin?.userId || '').trim().toUpperCase();
+  const actorEmail = String(req.admin?.emailId || req.admin?.email || '').trim().toLowerCase();
+  return Boolean(
+    req.admin?.isSuperAdmin ||
+    actorId === 'FLIP_ADMIN01' ||
+    actorEmail === 'adminflipibook2026@gmail.com'
+  );
+};
+
 // GET /api/admin/roles
 const getRoles = async (req, res) => {
   try {
+    if (!isActorSuperAdmin(req)) {
+      const actorDesig = String(req.admin?.designation || req.admin?.role || '').trim();
+      const roles = actorDesig
+        ? await AdminRole.find({ Role: new RegExp(`^${actorDesig.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }).lean()
+        : [];
+      return res.status(200).json({ success: true, roles });
+    }
     const roles = await AdminRole.find().sort({ createdAt: 1 }).lean();
     return res.status(200).json({ success: true, roles });
   } catch (err) {
@@ -54,33 +71,12 @@ const createRole = async (req, res) => {
 // Update permissions for a role or specific user
 const updateRolePermissions = async (req, res) => {
   try {
-    const { targetKey, permissions, applyTo, appliedPersonId, appliedPersonName } = req.body;
+    const { targetKey, permissions, applyTo, appliedPersonId, appliedPersonName, isRoleTarget } = req.body;
     if (!targetKey) {
       return res.status(400).json({ success: false, message: 'Target key is required' });
     }
 
     const accessList = formatPermissionsToAccess(permissions);
-
-    const ADMIN_ONLY_KEYS = new Set([
-      'user pricing',
-      'management - role access',
-      'management - user'
-    ]);
-
-    const sanitizeAccessForRole = (list, allowAdminOnly) => {
-      if (allowAdminOnly || !Array.isArray(list)) return list;
-      return list.map((entry) => {
-        if (!entry || typeof entry !== 'object') return entry;
-        const nextEntry = { ...entry };
-        Object.keys(nextEntry).forEach((k) => {
-          if (ADMIN_ONLY_KEYS.has(String(k).toLowerCase().trim())) {
-            nextEntry[k] = 0;
-          }
-        });
-        return nextEntry;
-      });
-    };
-
     const normalizeSuperAdminKey = (val) => String(val || '').toLowerCase().replace(/[\s_]+/g, '');
 
     // Identify if the target refers to super_admin
@@ -122,14 +118,18 @@ const updateRolePermissions = async (req, res) => {
       }
     }
 
-    // 1. If an individual person was selected (or targetKey is a specific User ID or personId)
-    const specificUserId = appliedPersonId || (targetKey && (targetKey.startsWith('FLIP_') || targetKey === 'Admin') ? targetKey : null);
-    const userMatch = await AdminUser.findOne(buildAdminUserQuery(specificUserId || targetKey));
+    // 1. If an individual person was selected (skip when explicitly targeting a role / "All <Role>")
+    const isExplicitRoleTarget = Boolean(isRoleTarget) || /^All\s+/i.test(String(applyTo || targetKey || '').trim());
+    const specificUserId = isExplicitRoleTarget
+      ? null
+      : (appliedPersonId || (targetKey && (targetKey.startsWith('FLIP_') || targetKey === 'Admin') ? targetKey : null));
+    const userMatch = isExplicitRoleTarget
+      ? null
+      : await AdminUser.findOne(buildAdminUserQuery(specificUserId || targetKey));
 
     if (userMatch) {
-      const allowAdminOnly = /^(super[\s_]*)?admin$/i.test(String(userMatch.designation || '').trim());
-      // Update individual user's Access in AdminUser
-      userMatch.Access = sanitizeAccessForRole(accessList, allowAdminOnly);
+      // Update individual user's Access in AdminUser (no hardcoded role-name restrictions)
+      userMatch.Access = accessList;
       userMatch.markModified('Access');
       await userMatch.save();
 
@@ -138,8 +138,7 @@ const updateRolePermissions = async (req, res) => {
 
     // 2. Otherwise update or create general role document
     const cleanTarget = targetKey.replace(/^All\s+/i, '').trim();
-    const allowAdminOnlyForRole = /^(super[\s_]*)?admin$/i.test(cleanTarget);
-    const scopedAccessList = sanitizeAccessForRole(accessList, allowAdminOnlyForRole);
+    const scopedAccessList = accessList;
     const updatedRole = await AdminRole.findOneAndUpdate(
       { Role: cleanTarget },
       {

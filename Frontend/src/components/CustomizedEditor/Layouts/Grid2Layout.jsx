@@ -365,6 +365,8 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
 
     const [hoveredIdx, setHoveredIdx] = useState(null);
     const [radialScroll, setRadialScroll] = useState(0);
+    const radialWheelAccumRef = useRef(0);
+    const radialWheelLastTimeRef = useRef(0);
     const [recommendations, setRecommendations] = useState([]);
     const containerRef = React.useRef(null);
     const [responsiveScale, setResponsiveScale] = useState(1);
@@ -467,7 +469,35 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
     const handleRadialWheel = (e) => {
         e.stopPropagation();
         if (e.cancelable) e.preventDefault();
-        setRadialScroll(prev => prev + (e.deltaY > 0 ? 1 : -1));
+
+        const delta = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+        if (!delta) return;
+
+        const now = performance.now();
+        if (now - radialWheelLastTimeRef.current > 180) {
+            radialWheelAccumRef.current = 0;
+        }
+        radialWheelLastTimeRef.current = now;
+
+        // Discrete mouse wheel notch (>= 50px in one event): step cleanly by 1 wedge
+        if (Math.abs(delta) >= 50) {
+            radialWheelAccumRef.current = 0;
+            setRadialScroll(prev => prev + (delta > 0 ? 1 : -1));
+            return;
+        }
+
+        // Continuous touchpad micro-deltas: reset accumulator on direction reversal and step per 60px
+        if ((radialWheelAccumRef.current > 0 && delta < 0) || (radialWheelAccumRef.current < 0 && delta > 0)) {
+            radialWheelAccumRef.current = 0;
+        }
+        radialWheelAccumRef.current += delta;
+
+        const TOUCHPAD_THRESHOLD = 60;
+        if (Math.abs(radialWheelAccumRef.current) >= TOUCHPAD_THRESHOLD) {
+            const step = radialWheelAccumRef.current > 0 ? 1 : -1;
+            radialWheelAccumRef.current -= step * TOUCHPAD_THRESHOLD;
+            setRadialScroll(prev => prev + step);
+        }
     };
 
     // Detect if the current book is a PDF project
@@ -568,7 +598,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
 
     // Radial Dial Configuration (Shared between dial and preview)
     const radialConfig = useMemo(() => {
-        if (!spreads || spreads.length === 0) return { displaySpreads: [], angleStep: 26 };
+        if (!spreads || spreads.length === 0) return { displaySpreads: [], angleStep: 26, useWindowedDial: false };
 
         // For books with few spreads (e.g. <= 14), repeat them so the 360-degree circle is completely populated without empty gaps
         let displaySpreads = [...spreads];
@@ -581,16 +611,19 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
             displaySpreads = repeated;
         }
 
-        const angleStep = 360 / displaySpreads.length;
+        // Preserve fixed ~14-slot angular spacing when a book has many pages so wedges never overlap
+        const useWindowedDial = displaySpreads.length > 16;
+        const angleStep = useWindowedDial ? (360 / 14) : (360 / displaySpreads.length);
 
-        return { displaySpreads, angleStep };
+        return { displaySpreads, angleStep, useWindowedDial };
     }, [spreads]);
 
-    const { displaySpreads, angleStep } = radialConfig;
+    const { displaySpreads, angleStep, useWindowedDial } = radialConfig;
 
     useEffect(() => {
         if (activePopup === 'thumbnails') {
             setRadialScroll(0); // Reset scroll offset when opening
+            radialWheelAccumRef.current = 0;
         }
     }, [activePopup]);
 
@@ -598,6 +631,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
     // If the user navigates the book via arrows or clicking, reset any independent dial scrolling
     useEffect(() => {
         setRadialScroll(0);
+        radialWheelAccumRef.current = 0;
     }, [activeSpreadIdx]);
 
     return (
@@ -1274,40 +1308,51 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                                 mass: 0.8
                                             }}
                                         >
-                                            {displaySpreads.map((spread, i) => {
+                                            {(useWindowedDial
+                                                ? Array.from({ length: 13 }, (_, idx) => Math.round(focusIndex) + (idx - 6))
+                                                : displaySpreads.map((_, i) => i)
+                                            ).map((slotIndex) => {
                                                 const total = displaySpreads.length;
-                                                
-                                                // Calculate virtual index to create a perfect continuous infinite carousel
-                                                // This prevents spiral overlapping/interleaving by shifting the index by multiples of total
-                                                let virtualIndex = i;
-                                                const shouldWrap = total > 8;
-                                                if (total > 0 && shouldWrap) {
-                                                    while (virtualIndex - focusIndex > total / 2) {
-                                                        virtualIndex -= total;
+                                                if (total === 0) return null;
+
+                                                const rawFocusedIdx = Math.round(focusIndex);
+                                                let virtualIndex = slotIndex;
+                                                let spreadIdx = slotIndex;
+                                                let isVisuallyVisible = true;
+                                                let isActive = false;
+
+                                                if (useWindowedDial) {
+                                                    spreadIdx = ((virtualIndex % total) + total) % total;
+                                                    const distance = Math.abs(virtualIndex - focusIndex);
+                                                    isVisuallyVisible = distance <= 6;
+                                                    isActive = hoveredIdx !== null ? (hoveredIdx === spreadIdx) : (virtualIndex === rawFocusedIdx);
+                                                } else {
+                                                    const shouldWrap = total > 8;
+                                                    if (shouldWrap) {
+                                                        while (virtualIndex - focusIndex > total / 2) {
+                                                            virtualIndex -= total;
+                                                        }
+                                                        while (focusIndex - virtualIndex > total / 2) {
+                                                            virtualIndex += total;
+                                                        }
                                                     }
-                                                    while (focusIndex - virtualIndex > total / 2) {
-                                                        virtualIndex += total;
-                                                    }
+                                                    const mappedFocusedIdx = ((rawFocusedIdx % total) + total) % total;
+                                                    isActive = hoveredIdx !== null ? (hoveredIdx === slotIndex) : (mappedFocusedIdx === slotIndex);
+                                                    const distance = Math.abs(virtualIndex - focusIndex);
+                                                    isVisuallyVisible = !shouldWrap || distance <= 7;
                                                 }
+
+                                                const spread = displaySpreads[spreadIdx];
+                                                if (!spread) return null;
 
                                                 const fixedAngleDeg = baseAngle + virtualIndex * angleStep;
                                                 const fixedAngleRad = fixedAngleDeg * (Math.PI / 180);
                                                 const x = 50 + orbitRadius * Math.cos(fixedAngleRad);
                                                 const y = 50 + orbitRadius * Math.sin(fixedAngleRad);
 
-                                                // Handle active state with modulo for infinite rotation
-                                                const rawFocusedIdx = Math.round(focusIndex);
-                                                const mappedFocusedIdx = ((rawFocusedIdx % total) + total) % total;
-                                                const isActive = (hoveredIdx !== null ? (hoveredIdx === i) : (mappedFocusedIdx === i));
-
-                                                // Dynamic Visibility / Clipping Logic using Virtual Index
-                                                const distance = Math.abs(virtualIndex - focusIndex);
-                                                const shouldClip = total > 8;
-                                                const isVisuallyVisible = !shouldClip || distance <= 7;
-
                                                 return (
                                                     <motion.div
-                                                        key={i}
+                                                        key={useWindowedDial ? virtualIndex : slotIndex}
                                                         className={`absolute cursor-pointer flex items-center justify-center p-0 transition-opacity duration-300 ${isVisuallyVisible ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'}`}
                                                         style={{
                                                             left: `${x}%`,
@@ -1323,7 +1368,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                                             scale: isActive ? 1.05 : 1
                                                         }}
                                                         transition={{ duration: 0 }}
-                                                        onMouseEnter={() => setHoveredIdx(i)}
+                                                        onMouseEnter={() => setHoveredIdx(spreadIdx)}
                                                         onMouseLeave={() => setHoveredIdx(null)}
                                                         onClick={() => { onPageClick(spread.indices[0]); }}
                                                     >
@@ -1363,7 +1408,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                 className="absolute w-[42vh] h-[42vh] z-[100] flex items-center justify-center pointer-events-none"
                             >
                                 <div className="relative w-full h-full flex items-center justify-center">
-                                    <div className="absolute z-[150] flex items-center" style={{ transform: 'translateX(-5vh)' }}>
+                                    <div className="absolute z-[150] flex items-center" style={{ transform: 'translateX(-5.5vh)' }}>
                                         <div className="w-[1vw] h-[1vw] bg-white rotate-45 -mr-[0.5vw] rounded-[0.08vw]" />
                                         {(() => {
                                             if (!displaySpreads || displaySpreads.length === 0) return null;
@@ -1375,7 +1420,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                             const pageW = initialWidth || 400;
                                             const pageH = initialHeight || 566;
                                             const spreadRatio = (pageW * spread.pages.length) / pageH;
-                                            const boxHeightVW = Math.min(4.5, 9.5 / spreadRatio);
+                                            const boxHeightVW = Math.min(5.6, 11.5 / spreadRatio);
                                             const boxWidthVW = boxHeightVW * spreadRatio;
                                             const vw = typeof window !== 'undefined' ? window.innerWidth / 100 : 19.2;
                                             const thumbScale = (boxHeightVW * vw) / pageH;

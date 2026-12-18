@@ -5,7 +5,7 @@ import PageThumbnail from '../common/PageThumbnail';
 import BrandLogo from '../common/BrandLogo';
 
 // â”€â”€ Magnetic dock button (same as Layout1) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-const MagneticDockBtn = ({ iconEl, label, onClick, extraStyle = {}, extraClassName = '', mousePos, isTablet, addTextBelowIcons, textFont }) => {
+const MagneticDockBtn = ({ iconEl, label, onClick, extraStyle = {}, extraClassName = '', mousePos, isTablet, addTextBelowIcons, textFont, hideTooltip = false }) => {
     const btnRef = React.useRef(null);
     const [showTooltip, setShowTooltip] = React.useState(false);
     const rawScale = useMotionValue(1);
@@ -62,7 +62,7 @@ const MagneticDockBtn = ({ iconEl, label, onClick, extraStyle = {}, extraClassNa
                     style={{ color: extraStyle?.color || '#FFFFFF', fontFamily: textFont, opacity: extraStyle?.opacity || 1 }}
                 >{label}</span>
             )}
-            {showTooltip && !addTextBelowIcons && (
+            {showTooltip && !hideTooltip && !addTextBelowIcons && (
                 <div
                     className="absolute bottom-full mb-[2.8vh] left-1/2 -translate-x-1/2 whitespace-nowrap"
                     style={{
@@ -142,6 +142,8 @@ const Grid7Layout = ({
     setShowGalleryPopupMemo,
     showSoundPopup,
     setShowSoundPopupMemo,
+    showSharePopup,
+    showExportPopup,
     layoutColors,
     isTablet,
     isFullscreen: isFullscreenProp
@@ -866,6 +868,7 @@ const Grid7Layout = ({
                             isTablet={isTablet}
                             addTextBelowIcons={addTextBelowIcons}
                             textFont={textFont}
+                            hideTooltip={showTOC}
                         />
                     )}
                     {(settings?.navigation?.pageThumbnails ?? true) && (
@@ -883,6 +886,7 @@ const Grid7Layout = ({
                             isTablet={isTablet}
                             addTextBelowIcons={addTextBelowIcons}
                             textFont={textFont}
+                            hideTooltip={showThumbnails}
                         />
                     )}
                     {(settings?.interaction?.gallery ?? true) && (
@@ -900,6 +904,7 @@ const Grid7Layout = ({
                             isTablet={isTablet}
                             addTextBelowIcons={addTextBelowIcons}
                             textFont={textFont}
+                            hideTooltip={showGalleryPopup}
                         />
                     )}
 
@@ -959,6 +964,7 @@ const Grid7Layout = ({
                             isTablet={isTablet}
                             addTextBelowIcons={addTextBelowIcons}
                             textFont={textFont}
+                            hideTooltip={showSoundPopup}
                         />
                     )}
 
@@ -972,6 +978,7 @@ const Grid7Layout = ({
                             isTablet={isTablet}
                             addTextBelowIcons={addTextBelowIcons}
                             textFont={textFont}
+                            hideTooltip={showSharePopup}
                         />
                     )}
                     {(settings?.shareExport?.download ?? true) && (
@@ -984,6 +991,7 @@ const Grid7Layout = ({
                             isTablet={isTablet}
                             addTextBelowIcons={addTextBelowIcons}
                             textFont={textFont}
+                            hideTooltip={showExportPopup}
                         />
                     )}
                     {(settings?.viewing?.fullScreen ?? true) && <MagneticDockBtn

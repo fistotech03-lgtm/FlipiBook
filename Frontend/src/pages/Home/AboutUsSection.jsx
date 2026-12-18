@@ -60,15 +60,9 @@ export default function AboutUsSection() {
                   </span>
                 </div>
 
-                {/* Line 2: 'Your Products' with crisp, clear outlined stroke */}
+                {/* Line 2: 'Your Products' with solid brand orange fill */}
                 <div className="flex items-baseline justify-start lg:justify-end mt-0.5 sm:mt-1 lg:mt-[0.2vw]">
-                  <span
-                    className="text-3xl sm:text-[48px] lg:text-[3.1vw] font-bold tracking-tight leading-[1.12] inline-block font-sans text-transparent [-webkit-text-stroke:1.5px_#555a62] lg:[-webkit-text-stroke:0.1vw_#555a62]"
-                    style={{
-                      WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 50%, rgba(0,0,0,0.3) 100%)',
-                      maskImage: 'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 50%, rgba(0,0,0,0.3) 100%)',
-                    }}
-                  >
+                  <span className="text-3xl sm:text-[48px] lg:text-[3.1vw] font-bold tracking-tight leading-[1.12] inline-block font-sans text-[#EC5137]">
                     Your Products
                   </span>
                 </div>

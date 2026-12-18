@@ -161,7 +161,7 @@ const Grid4Layout = ({
     handleZoomOut,
     resetZoom,
     maxZoom = 2,
-    twoClickToZoom = true,
+    twoClickToZoom = false,
     zoomPan = { x: 0, y: 0 },
     setZoomPan,
     onPageClick,
@@ -179,7 +179,10 @@ const Grid4Layout = ({
     onToggleAudio,
     showSoundPopup,
     setShowSoundPopupMemo,
+    showGalleryPopup,
     setShowGalleryPopupMemo,
+    showSharePopup,
+    showExportPopup,
     activeLayout,
     isTablet,
     isMobile,
@@ -507,7 +510,7 @@ const Grid4Layout = ({
     const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
     const textFont = settings?.toolbar?.textProperties?.font || 'inherit';
 
-    const renderSidebarBtn = (iconEl, label, onClick, extraStyle = {}, displayLabel = undefined) => (
+    const renderSidebarBtn = (iconEl, label, onClick, extraStyle = {}, displayLabel = undefined, hideTooltip = false) => (
         <MagneticSidebarBtn
             iconEl={iconEl}
             label={label}
@@ -516,6 +519,7 @@ const Grid4Layout = ({
             extraStyle={extraStyle}
             mousePos={sidebarMousePos}
             isTablet={isTablet}
+            hideTooltip={hideTooltip}
             addTextBelowIcons={addTextBelowIcons}
             textFont={textFont}
         />
@@ -681,7 +685,8 @@ const Grid4Layout = ({
                             setShowSoundPopupMemo?.(false);
                         },
                         { color: getLayoutColor('toolbar-icon', '#FFFFFF') },
-                        "TOC"
+                        "TOC",
+                        showTOC
                     )}
 
                     {(settings?.navigation?.pageThumbnails ?? true) && renderSidebarBtn(
@@ -693,7 +698,9 @@ const Grid4Layout = ({
                             setShowProfilePopup(false);
                             setShowSoundPopupMemo?.(false);
                         },
-                        { color: getLayoutColor('toolbar-icon', '#FFFFFF') }
+                        { color: getLayoutColor('toolbar-icon', '#FFFFFF') },
+                        undefined,
+                        showThumbnails
                     )}
 
                     {(settings?.interaction?.gallery ?? true) && renderSidebarBtn(
@@ -706,7 +713,9 @@ const Grid4Layout = ({
                             setShowProfilePopup(false);
                             setShowSoundPopupMemo?.(false);
                         },
-                        { color: getLayoutColor('toolbar-icon', '#FFFFFF') }
+                        { color: getLayoutColor('toolbar-icon', '#FFFFFF') },
+                        undefined,
+                        showGalleryPopup
                     )}
 
                     {(settings?.media?.backgroundAudio ?? true) && renderSidebarBtn(
@@ -719,7 +728,9 @@ const Grid4Layout = ({
                             setShowThumbnails(false);
                             setShowProfilePopup(false);
                         },
-                        { color: isMuted ? getLayoutColorRgba('toolbar-icon', '255, 255, 255', '0.3') : getLayoutColor('toolbar-icon', '#FFFFFF') }
+                        { color: isMuted ? getLayoutColorRgba('toolbar-icon', '255, 255, 255', '0.3') : getLayoutColor('toolbar-icon', '#FFFFFF') },
+                        undefined,
+                        showSoundPopup
                     )}
 
 
@@ -736,7 +747,9 @@ const Grid4Layout = ({
                             setShowProfilePopup(false);
                             setShowSoundPopupMemo?.(false);
                         },
-                        { color: getLayoutColor('toolbar-icon', '#FFFFFF') }
+                        { color: getLayoutColor('toolbar-icon', '#FFFFFF') },
+                        undefined,
+                        showSharePopup
                     )}
 
                     {(settings?.shareExport?.download ?? true) && renderSidebarBtn(
@@ -749,7 +762,9 @@ const Grid4Layout = ({
                             setShowProfilePopup(false);
                             setShowSoundPopupMemo?.(false);
                         },
-                        { color: getLayoutColor('toolbar-icon', '#FFFFFF') }
+                        { color: getLayoutColor('toolbar-icon', '#FFFFFF') },
+                        undefined,
+                        showExportPopup
                     )}
 
                     {(settings?.viewing?.fullScreen ?? true) && renderSidebarBtn(
@@ -789,7 +804,7 @@ const Grid4Layout = ({
                                 <div className="flex flex-col pt-[1.5vh] pb-0">
                                     <div className="flex items-center justify-between px-[1vw]">
                                         <span
-                                            className="text-[1.1vw] font-bold"
+                                            className="text-[1vw] font-bold"
                                             style={{ color: getLayoutColor('dropdown-text', '#3E4491'), fontFamily: "'Poppins', sans-serif" }}
                                         >Thumbnail</span>
                                         <button
@@ -800,7 +815,7 @@ const Grid4Layout = ({
                                             <Icon icon="lucide:x" className="w-[1.2vw] h-[1.2vw]" />
                                         </button>
                                     </div>
-                                    <div className="mt-[0.6vh] mb-[1vh] rounded-full" style={{ height: '2px', backgroundColor: getLayoutColor('dropdown-text', '#3E4491'), opacity: 0.5, margin: '0' }} />
+                                    <div className="mt-[0.6vh] mb-[1vh] rounded-full" style={{ height: '1px', backgroundColor: getLayoutColor('dropdown-text', '#3E4491'), opacity: 0.5, margin: '0' }} />
                                 </div>
 
                                 {/* Vertically Scrollable List */}
@@ -889,7 +904,7 @@ const Grid4Layout = ({
                             <div className="flex flex-col pt-[1.5vh] pb-0">
                                 <div className="flex items-center justify-between px-[1vw]">
                                     <span
-                                        className={`${'text-[1.1vw]'} font-bold`}
+                                        className="text-[1vw] font-bold"
                                         style={{ color: getLayoutColor('toc-text', '#555555'), fontFamily: "'Poppins', sans-serif" }}
                                     >Table of Contents</span>
                                     <button
@@ -900,7 +915,7 @@ const Grid4Layout = ({
                                         <Icon icon="lucide:x" className={`${'w-[1.2vw] h-[1.2vw]'}`} />
                                     </button>
                                 </div>
-                                <div className="mt-[0.6vh] mb-[1vh] rounded-full" style={{ height: '2px', backgroundColor: getLayoutColor('toc-text', '#555555'), opacity: 0.5, margin: '0' }} />
+                                <div className="mt-[0.6vh] mb-[1vh] rounded-full" style={{ height: '1px', backgroundColor: getLayoutColor('toc-text', '#555555'), opacity: 0.5, margin: '0' }} />
                             </div>
 
                             {/* Search Bar */}

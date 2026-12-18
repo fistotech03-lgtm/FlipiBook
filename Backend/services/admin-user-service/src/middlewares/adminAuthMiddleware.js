@@ -22,27 +22,36 @@ const verifyAdmin = async (req, res, next) => {
     // Prefer dedicated Admin session cookie over shared `token` cookie (which Frontend user auth also uses on localhost)
     let decoded = adminSessionDecoded || verifyToken(token);
     let email = decoded?.emailId || decoded?.email;
+    const tokenUserId = decoded?.userId ? String(decoded.userId).trim() : '';
 
     // Header fallback (from API gateway or admin-frontend)
     if (!email) {
       email = req.headers['x-user-email'] || req.headers['x-admin-email'] || req.query?.adminEmail;
     }
 
-    if (!email) {
+    if (!email && !tokenUserId) {
       return res.status(401).json({
         success: false,
         message: 'Authentication required: Admin credentials missing.'
       });
     }
 
-    const cleanEmail = String(email).trim().toLowerCase();
-    let user = await User.findOne({
-      $or: [{ emailId: cleanEmail }, { email: cleanEmail }]
-    });
+    const cleanEmail = email ? String(email).trim().toLowerCase() : '';
+    let user = cleanEmail
+      ? await User.findOne({ $or: [{ emailId: cleanEmail }, { email: cleanEmail }] })
+      : null;
 
-    const adminStaff = await AdminUser.findOne({
-      $or: [{ email: cleanEmail }, { userId: decoded?.userId || email }]
-    });
+    const staffOr = [];
+    if (cleanEmail) staffOr.push({ email: cleanEmail });
+    if (tokenUserId) {
+      staffOr.push({ userId: tokenUserId.toUpperCase() }, { userId: tokenUserId });
+    } else if (email) {
+      staffOr.push({ userId: String(email).trim().toUpperCase() }, { userId: String(email).trim() });
+    }
+
+    const adminStaff = staffOr.length > 0
+      ? await AdminUser.findOne({ $or: staffOr })
+      : null;
 
     if (!user && !adminStaff) {
       return res.status(403).json({
@@ -59,11 +68,13 @@ const verifyAdmin = async (req, res, next) => {
     }
 
     req.admin = {
-      id: user?._id || adminStaff?._id,
-      userID: user?.userID || adminStaff?.userId,
-      emailId: user?.emailId || adminStaff?.email || cleanEmail,
-      name: user?.name || adminStaff?.name || 'Administrator',
+      id: adminStaff?._id || user?._id,
+      adminStaffId: adminStaff?._id || null,
+      userID: adminStaff?.userId || user?.userID || tokenUserId,
+      emailId: adminStaff?.email || user?.emailId || cleanEmail,
+      name: adminStaff?.name || user?.name || 'Administrator',
       role: adminStaff?.designation || user?.role || 'admin',
+      isSuperAdmin: Boolean(adminSessionDecoded?.isSuperAdmin),
       sessionId: adminSessionDecoded?.sessionId || decoded?.sessionId || ''
     };
 

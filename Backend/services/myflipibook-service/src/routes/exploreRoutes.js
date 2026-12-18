@@ -10,6 +10,12 @@ const { authenticateUser, optionalAuth } = require('../middlewares/authMiddlewar
 const router = express.Router();
 router.use(optionalAuth);
 
+const isPublicBookVisibility = (book, cs) => {
+  const vis = cs?.Visibility || book?.Customized_Settings?.Visibility || book?.Visibility || book?.share || {};
+  const access = String(vis.access || vis.type || 'public').toLowerCase().trim();
+  return !access || access === 'public';
+};
+
 /**
  * @route   GET /api/explore/published
  * @desc    Get all published flipbooks across all users with author details
@@ -122,7 +128,9 @@ router.get('/published', async (req, res) => {
       if (p.userID) profileByUserId[p.userID] = p;
     });
 
-    const enrichedBooks = books.map((book) => {
+    const publicBooks = books.filter((book) => isPublicBookVisibility(book, csMap[book.v_id]));
+
+    const enrichedBooks = publicBooks.map((book) => {
       const bookEmail = (book.userEmail || book.emailId || book.email || '').trim().toLowerCase();
       const bookObjIdStr = (book.userObjectID || book.userObjectId || (book.userId && mongoose.Types.ObjectId.isValid(book.userId) ? book.userId : '') || '').toString();
       const bookUserId = book.userID || book.userId || '';
@@ -357,7 +365,11 @@ router.get('/creator', async (req, res) => {
       if (cs.v_id) csMap[cs.v_id] = cs;
     });
 
-    const enrichedBooks = books.map((book) => {
+    const publicCreatorBooks = isOwner
+      ? books
+      : books.filter((book) => isPublicBookVisibility(book, csMap[book.v_id]));
+
+    const enrichedBooks = publicCreatorBooks.map((book) => {
       const cs = csMap[book.v_id] || book.Customized_Settings || {};
 
       let rawOrient = (cs?.FlipbookInfo?.orientation || book.orientation || '').toLowerCase();

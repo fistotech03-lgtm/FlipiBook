@@ -203,6 +203,17 @@ const designerTemplateSchema = new mongoose.Schema(
     approvedAt: {
       type: Date,
       default: null
+    },
+    folderId: {
+      type: String,
+      trim: true,
+      default: null,
+      index: true
+    },
+    folderName: {
+      type: String,
+      trim: true,
+      default: ''
     }
   },
   {

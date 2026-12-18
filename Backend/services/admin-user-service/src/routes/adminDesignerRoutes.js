@@ -8,6 +8,13 @@ const {
 } = require('../middlewares/designerPermissionMiddleware');
 const { uploadDesignerAsset } = require('../middlewares/designerUploadMiddleware');
 
+// Folder Management
+router.get('/folders', requireDesignerAccess, adminDesignerController.listFolders);
+router.post('/folders', requireDesignerAccess, adminDesignerController.createFolder);
+router.patch('/folders/:folderId', requireDesignerAccess, adminDesignerController.renameFolder);
+router.delete('/folders/:folderId', requireDesignerAccess, adminDesignerController.deleteFolder);
+router.post('/templates/:idOrVId/move', requireDesignerAccess, adminDesignerController.moveTemplateToFolder);
+
 // Metadata & CRUD
 router.get('/templates', requireDesignerAccess, adminDesignerController.listTemplates);
 router.get('/templates/next-code', requireDesignerAccess, adminDesignerController.getNextTemplateCode);
@@ -28,6 +35,7 @@ router.post(
 
 // Review Workflow
 router.post('/templates/:idOrVId/submit', requireDesignerAccess, adminDesignerController.submitTemplateForReview);
+router.post('/templates/:idOrVId/revoke-submit', requireDesignerAccess, adminDesignerController.revokeSubmission);
 router.post('/templates/:idOrVId/correction', requireReviewerAccess, adminDesignerController.sendTemplateToCorrection);
 router.post('/templates/:idOrVId/approve', requireSuperAdminAccess, adminDesignerController.approveTemplate);
 router.post('/templates/:idOrVId/admin-approve', requireReviewerAccess, adminDesignerController.adminApproveTemplate);

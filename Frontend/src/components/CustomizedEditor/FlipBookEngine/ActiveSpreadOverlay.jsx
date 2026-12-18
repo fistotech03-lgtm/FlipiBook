@@ -69,26 +69,45 @@ export default function ActiveSpreadOverlay({
     if (hasInteractiveRight) activeIdxs.push(rightIdx);
     const activeSig = activeIdxs.join(',');
 
+    // Pre-mount interactive pages lying directly under a visible transparent sheet (kept hidden
+    // in the pool until flipped onto, so their iframe is ready before the sheet lands).
+    const prewarmIdxs = [];
+    const findUnderSolidIdx = (sheetIdx) => {
+        if (sheetIdx === null || sheetIdx === undefined || !pages[sheetIdx]?.isTransparentSheet) return -1;
+        const step = singlePage ? 1 : (sheetIdx % 2 === 0 ? 2 : -2);
+        let j = sheetIdx + step;
+        while (j >= 0 && j < pages.length && pages[j]?.isTransparentSheet) j += step;
+        return j >= 0 && j < pages.length && !pages[j]?.isPad ? j : -1;
+    };
+    [leftIdx, rightIdx].forEach((sIdx) => {
+        const under = findUnderSolidIdx(sIdx);
+        if (under >= 0 && isLivePage(under) && !activeIdxs.includes(under) && !prewarmIdxs.includes(under)) {
+            prewarmIdxs.push(under);
+        }
+    });
+    const wantedPoolIdxs = [...activeIdxs, ...prewarmIdxs];
+    const wantedSig = wantedPoolIdxs.join(',');
+
     /* ── Pool bookkeeping ── */
     const [pool, setPool] = useState([]);           // insertion-ordered page indexes
     const lastUsedRef = useRef(new Map());          // idx -> timestamp of last time it was active
     const iframeElsRef = useRef(new Map());         // idx -> iframe element
 
-    // Render list = pool + any active page not yet pooled (appended → no DOM moves)
+    // Render list = pool + any active/prewarmed page not yet pooled (appended → no DOM moves)
     const renderIdxs = [...pool];
-    activeIdxs.forEach(i => { if (!renderIdxs.includes(i)) renderIdxs.push(i); });
+    wantedPoolIdxs.forEach(i => { if (!renderIdxs.includes(i)) renderIdxs.push(i); });
 
     useEffect(() => {
         const now = Date.now();
-        activeIdxs.forEach(i => lastUsedRef.current.set(i, now));
+        wantedPoolIdxs.forEach(i => lastUsedRef.current.set(i, now));
         setPool(prev => {
             let next = [...prev];
-            activeIdxs.forEach(i => { if (!next.includes(i)) next.push(i); });
-            // Drop pages that left the spread but can't be safely kept alive, or whose page no longer qualifies
-            next = next.filter(i => activeIdxs.includes(i) || (isLivePage(i) && !hasUnpausableMedia(pageHtml(i))));
+            wantedPoolIdxs.forEach(i => { if (!next.includes(i)) next.push(i); });
+            // Drop pages that left the spread/under-sheet but can't be safely kept alive, or whose page no longer qualifies
+            next = next.filter(i => wantedPoolIdxs.includes(i) || (isLivePage(i) && !hasUnpausableMedia(pageHtml(i))));
             // LRU eviction (removal never moves the remaining iframes)
             while (next.length > POOL_MAX) {
-                const evictable = next.filter(i => !activeIdxs.includes(i));
+                const evictable = next.filter(i => !wantedPoolIdxs.includes(i));
                 if (!evictable.length) break;
                 const oldest = evictable.reduce((a, b) => ((lastUsedRef.current.get(a) || 0) <= (lastUsedRef.current.get(b) || 0) ? a : b));
                 next = next.filter(i => i !== oldest);
@@ -96,7 +115,7 @@ export default function ActiveSpreadOverlay({
             return next.length === prev.length && next.every((v, k) => v === prev[k]) ? prev : next;
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [activeSig, pages]);
+    }, [wantedSig, pages]);
 
     /* ── Readiness: a live page is revealed only after load + fonts, keyed by its document ── */
     const [readyDocs, setReadyDocs] = useState(() => new Map()); // idx -> srcDoc that finished loading

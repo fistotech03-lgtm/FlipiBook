@@ -82,7 +82,7 @@ const MenuBtn = ({ icon, label, onClick }) => (
 );
 
 // Toolbar Icon Button
-const ToolbarIcon = ({ icon, onClick, active = false, className = "", title, addTextBelowIcons = false, textFont }) => {
+const ToolbarIcon = ({ icon, onClick, active = false, hideTooltip = false, className = "", title, addTextBelowIcons = false, textFont }) => {
     const [showTooltip, setShowTooltip] = useState(false);
     return (
         <button
@@ -104,7 +104,7 @@ const ToolbarIcon = ({ icon, onClick, active = false, className = "", title, add
                 </span>
             )}
             <AnimatePresence>
-                {showTooltip && title && !addTextBelowIcons && (
+                {showTooltip && !hideTooltip && title && !addTextBelowIcons && (
                     <motion.div
                         initial={{ opacity: 0, y: -5 }}
                         animate={{ opacity: 1, y: 0 }}
@@ -159,7 +159,7 @@ const BottomControlBtn = ({ icon, onClick, title, iconClass, addTextBelowIcons =
                 </span>
             )}
             <AnimatePresence>
-                {showTooltip && title && !addTextBelowIcons && (
+                {showTooltip && !hideTooltip && title && !addTextBelowIcons && (
                     <motion.div
                         initial={{ opacity: 0, y: 5 }}
                         animate={{ opacity: 1, y: 0 }}
@@ -275,6 +275,8 @@ const MobileLayout2 = (props) => {
     const [showRadialThumbnails, setShowRadialThumbnails] = useState(false);
     const [hoveredIdx, setHoveredIdx] = useState(null);
     const [radialScroll, setRadialScroll] = useState(0);
+    const radialWheelAccumRef = useRef(0);
+    const radialWheelLastTimeRef = useRef(0);
     const [canScrollLeft, setCanScrollLeft] = useState(false);
     const [canScrollRight, setCanScrollRight] = useState(false);
 
@@ -310,19 +312,58 @@ const MobileLayout2 = (props) => {
         return spreads.findIndex(s => s.indices.includes(currentPage));
     }, [spreads, currentPage]);
 
+    const useMobileWindowedDial = spreads.length > 8;
+    const radialSpacing = useMobileWindowedDial
+        ? 22
+        : (spreads.length > 1 ? Math.min(22, 160 / (spreads.length - 1)) : 22);
+
     // Handle Radial Dial Auto-rotation
     useEffect(() => {
         if (activeSpreadIdx !== -1 && showRadialThumbnails) {
-            const spacing = spreads.length > 1 ? Math.min(22, 160 / (spreads.length - 1)) : 22;
-            const totalSpan = (spreads.length - 1) * spacing;
-            const targetAngle = (activeSpreadIdx * spacing) - (totalSpan / 2);
-            setRadialScroll(-targetAngle);
+            if (useMobileWindowedDial) {
+                setRadialScroll(-(activeSpreadIdx * radialSpacing));
+            } else {
+                const totalSpan = (spreads.length - 1) * radialSpacing;
+                const targetAngle = (activeSpreadIdx * radialSpacing) - (totalSpan / 2);
+                setRadialScroll(-targetAngle);
+            }
+            radialWheelAccumRef.current = 0;
         }
-    }, [activeSpreadIdx, spreads.length, showRadialThumbnails]);
+    }, [activeSpreadIdx, spreads.length, showRadialThumbnails, useMobileWindowedDial, radialSpacing]);
 
     const handleRadialWheel = (e) => {
         e.stopPropagation();
-        setRadialScroll(prev => prev + (e.deltaY * -0.12));
+        if (e.cancelable) e.preventDefault();
+
+        const delta = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+        if (!delta) return;
+
+        const now = performance.now();
+        if (now - radialWheelLastTimeRef.current > 180) {
+            radialWheelAccumRef.current = 0;
+        }
+        radialWheelLastTimeRef.current = now;
+
+        // Discrete mouse wheel notch (>= 50px in one event): step cleanly by 1 wedge angle
+        if (Math.abs(delta) >= 50) {
+            radialWheelAccumRef.current = 0;
+            const step = delta > 0 ? 1 : -1;
+            setRadialScroll(prev => prev - step * radialSpacing);
+            return;
+        }
+
+        // Continuous touchpad micro-deltas: reset on direction reversal and step per 60px
+        if ((radialWheelAccumRef.current > 0 && delta < 0) || (radialWheelAccumRef.current < 0 && delta > 0)) {
+            radialWheelAccumRef.current = 0;
+        }
+        radialWheelAccumRef.current += delta;
+
+        const TOUCHPAD_THRESHOLD = 60;
+        if (Math.abs(radialWheelAccumRef.current) >= TOUCHPAD_THRESHOLD) {
+            const step = radialWheelAccumRef.current > 0 ? 1 : -1;
+            radialWheelAccumRef.current -= step * TOUCHPAD_THRESHOLD;
+            setRadialScroll(prev => prev - step * radialSpacing);
+        }
     };
 
     const checkScroll = () => {
@@ -665,7 +706,8 @@ const MobileLayout2 = (props) => {
                                     if (setShowThumbnailBar) setShowThumbnailBar(false);
                                 }
                             }}
-                            active={showRadialThumbnails}
+                            active={false}
+                            hideTooltip={showRadialThumbnails}
                             className="!p-1.5"
                         />
                     )}
@@ -731,34 +773,72 @@ const MobileLayout2 = (props) => {
                                         <svg viewBox="0 0 379 220" className="overflow-visible">
                                             <circle cx="189.5" cy="0" r="175" fill="none" stroke="#575C9C" strokeWidth="75" strokeOpacity="0.08" />
                                             <g style={{ transformOrigin: '189.5px 0px', transform: `rotate(${radialScroll}deg)`, transition: 'transform 0.7s cubic-bezier(0.15, 0.85, 0.35, 1)' }}>
-                                                {spreads.map((spread, idx) => {
-                                                    const isActive = spread.indices.includes(currentPage) || hoveredIdx === idx;
-                                                    const spacing = spreads.length > 1 ? Math.min(22, 160 / (spreads.length - 1)) : 22;
-                                                    const totalSpan = (spreads.length - 1) * spacing;
-                                                    const angle = (idx * spacing) - (totalSpan / 2);
-                                                    return (
-                                                        <g key={idx} style={{ transformOrigin: '189.5px 0.5px', transform: `rotate(${angle}deg) translateY(8px) scale(${hoveredIdx === idx ? 1.4 : 1.35}, ${hoveredIdx === idx ? 1.05 : 1})`, transition: 'transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)' }} className="cursor-pointer" onMouseEnter={() => setHoveredIdx(idx)} onMouseLeave={() => setHoveredIdx(null)} onClick={() => onPageClick(spread.indices[0])}>
-                                                            <path d="M162.5 181.3C158.7 180.7 156.3 177 157.3 173.3L163.5 149C164.3 145.9 167.2 143.9 170.4 144.1C180.2 144.8 187.4 144.9 197.2 144.4C200.5 144.3 203.5 146.6 204 149.8L208.3 175C209 178.7 206.3 182.2 202.6 182.5C188.3 183.8 178.4 183.6 162.5 181.3Z" fill={isActive ? getLayoutColor('dropdown-bg', '#575C9C') : getLayoutColorAlpha('dropdown-bg', '87, 92, 156', 0.8)} style={{ transform: 'scaleY(1.4)', transformOrigin: '183.5px 164px' }} />
-                                                            <text
-                                                                x="183.5"
-                                                                y="164"
-                                                                fill={getLayoutColor('dropdown-text', 'white')}
-                                                                fontSize="7.5"
-                                                                fontWeight="700"
-                                                                textAnchor="middle"
-                                                                dominantBaseline="middle"
-                                                                style={{ transition: 'transform 0.7s cubic-bezier(0.15, 0.85, 0.35, 1)' }}
-                                                            >
-                                                                {spread.label}
-                                                            </text>
-                                                        </g>
-                                                    );
-                                                })}
+                                                {(() => {
+                                                    const total = spreads.length;
+                                                    if (total === 0) return null;
+
+                                                    if (!useMobileWindowedDial) {
+                                                        const totalSpan = (total - 1) * radialSpacing;
+                                                        return spreads.map((spread, idx) => {
+                                                            const isActive = spread.indices.includes(currentPage) || hoveredIdx === idx;
+                                                            const angle = (idx * radialSpacing) - (totalSpan / 2);
+                                                            return (
+                                                                <g key={idx} style={{ transformOrigin: '189.5px 0.5px', transform: `rotate(${angle}deg) translateY(8px) scale(${hoveredIdx === idx ? 1.4 : 1.35}, ${hoveredIdx === idx ? 1.05 : 1})`, transition: 'transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)' }} className="cursor-pointer" onMouseEnter={() => setHoveredIdx(idx)} onMouseLeave={() => setHoveredIdx(null)} onClick={() => onPageClick(spread.indices[0])}>
+                                                                    <path d="M162.5 181.3C158.7 180.7 156.3 177 157.3 173.3L163.5 149C164.3 145.9 167.2 143.9 170.4 144.1C180.2 144.8 187.4 144.9 197.2 144.4C200.5 144.3 203.5 146.6 204 149.8L208.3 175C209 178.7 206.3 182.2 202.6 182.5C188.3 183.8 178.4 183.6 162.5 181.3Z" fill={isActive ? getLayoutColor('dropdown-bg', '#575C9C') : getLayoutColorAlpha('dropdown-bg', '87, 92, 156', 0.8)} style={{ transform: 'scaleY(1.4)', transformOrigin: '183.5px 164px' }} />
+                                                                    <text
+                                                                        x="183.5"
+                                                                        y="164"
+                                                                        fill={getLayoutColor('dropdown-text', 'white')}
+                                                                        fontSize="7.5"
+                                                                        fontWeight="700"
+                                                                        textAnchor="middle"
+                                                                        dominantBaseline="middle"
+                                                                        style={{ transition: 'transform 0.7s cubic-bezier(0.15, 0.85, 0.35, 1)' }}
+                                                                    >
+                                                                        {spread.label}
+                                                                    </text>
+                                                                </g>
+                                                            );
+                                                        });
+                                                    }
+
+                                                    const centerFloat = -radialScroll / radialSpacing;
+                                                    const roundCenter = Math.round(centerFloat);
+                                                    return Array.from({ length: 11 }, (_, i) => roundCenter + (i - 5)).map((virtualIndex) => {
+                                                        const spreadIdx = ((virtualIndex % total) + total) % total;
+                                                        const spread = spreads[spreadIdx];
+                                                        if (!spread) return null;
+
+                                                        const angle = virtualIndex * radialSpacing;
+                                                        const isActive = spread.indices.includes(currentPage) || hoveredIdx === spreadIdx;
+                                                        return (
+                                                            <g key={virtualIndex} style={{ transformOrigin: '189.5px 0.5px', transform: `rotate(${angle}deg) translateY(8px) scale(${hoveredIdx === spreadIdx ? 1.4 : 1.35}, ${hoveredIdx === spreadIdx ? 1.05 : 1})`, transition: 'transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)' }} className="cursor-pointer" onMouseEnter={() => setHoveredIdx(spreadIdx)} onMouseLeave={() => setHoveredIdx(null)} onClick={() => onPageClick(spread.indices[0])}>
+                                                                <path d="M162.5 181.3C158.7 180.7 156.3 177 157.3 173.3L163.5 149C164.3 145.9 167.2 143.9 170.4 144.1C180.2 144.8 187.4 144.9 197.2 144.4C200.5 144.3 203.5 146.6 204 149.8L208.3 175C209 178.7 206.3 182.2 202.6 182.5C188.3 183.8 178.4 183.6 162.5 181.3Z" fill={isActive ? getLayoutColor('dropdown-bg', '#575C9C') : getLayoutColorAlpha('dropdown-bg', '87, 92, 156', 0.8)} style={{ transform: 'scaleY(1.4)', transformOrigin: '183.5px 164px' }} />
+                                                                <text
+                                                                    x="183.5"
+                                                                    y="164"
+                                                                    fill={getLayoutColor('dropdown-text', 'white')}
+                                                                    fontSize="7.5"
+                                                                    fontWeight="700"
+                                                                    textAnchor="middle"
+                                                                    dominantBaseline="middle"
+                                                                    style={{ transition: 'transform 0.7s cubic-bezier(0.15, 0.85, 0.35, 1)' }}
+                                                                >
+                                                                    {spread.label}
+                                                                </text>
+                                                            </g>
+                                                        );
+                                                    });
+                                                })()}
                                             </g>
                                         </svg>
                                         {/* Center Preview */}
                                         {(() => {
-                                            const preview = hoveredIdx !== null ? spreads[hoveredIdx] : spreads[activeSpreadIdx];
+                                            const total = spreads.length;
+                                            const focusedSpreadIdx = (useMobileWindowedDial && total > 0)
+                                                ? (((Math.round(-radialScroll / radialSpacing) % total) + total) % total)
+                                                : activeSpreadIdx;
+                                            const preview = hoveredIdx !== null ? spreads[hoveredIdx] : spreads[focusedSpreadIdx];
                                             if (!preview) return null;
                                             return (
                                                 <div className="absolute top-[0px] left-0 right-0 flex flex-col items-center">

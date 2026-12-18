@@ -101,6 +101,8 @@ const Grid8Layout = ({
     showProfilePopup,
     showGalleryPopup,
     showSoundPopup,
+    showSharePopup,
+    showExportPopup,
     showThumbnailBar,
     setShowSoundPopupMemo,
     layoutColors,
@@ -489,7 +491,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
     const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
     const textFont = settings?.toolbar?.textProperties?.font || 'inherit';
 
-    const isAnyPopupOpen = Boolean(showTOC || showThumbnails || showGalleryPopup || showProfilePopup || showViewBookmarkPopup || showSoundPopup || showTopBookmarkOptions || showTopNotesOptions);
+    const isAnyPopupOpen = Boolean(showTOC || showThumbnails || showGalleryPopup || showProfilePopup || showViewBookmarkPopup || showSoundPopup || showSharePopup || showExportPopup || showTopBookmarkOptions || showTopNotesOptions);
     const toolbarProps = { primaryColor, getLayoutColor, isSidebarOpen, isTablet, addTextBelowIcons, textFont, isAnyPopupOpen };
 
     return (

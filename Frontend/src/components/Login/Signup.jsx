@@ -7,6 +7,8 @@ import axios from 'axios';
 import { useToast } from '../CustomToast';
 import { useAuth } from '../../store/hooks';
 import { getErrorMessage, setSessionToken } from '../../utils/auth/authUtils';
+import { getClientDeviceInfo, getPublicClientIpAndLocation } from '../../utils/auth/deviceUtils';
+import { prefetchMyFlipbooks } from '../../queryClient';
 
 export default function Signup({ onSwitchToSignin }) {
   const { setUser, setAuthModalMode } = useAuth();
@@ -138,7 +140,7 @@ export default function Signup({ onSwitchToSignin }) {
         if (res.data.token) {
           setSessionToken(res.data.token);
         }
-        setUser(res.data.user || { emailId: cleanEmail });
+        setUser({ emailId: cleanEmail, ...(res.data.user || {}) });
         prefetchMyFlipbooks(res.data.user?.emailId || cleanEmail);
         toast.success('Account created & verified successfully!');
         setAuthModalMode('onboard');

@@ -3,6 +3,7 @@ import { Plus, Shield, X, Save, Check, Search, Edit2, Trash2, ChevronLeft, Chevr
 import AdminHeaderActions from '../../../components/AdminHeaderActions';
 import AdminDropdown from '../../../components/AdminDropdown';
 import AlertModal from '../../../components/AlertModal';
+import { useAdmin } from '../../../context/AdminContext';
 import {
   getAdminRoles,
   createAdminRole,
@@ -101,26 +102,8 @@ const accessArrayToPermissions = (accessList) => {
 // Helper to format Role ID
 const formatRoleId = (num) => `R_ID${String(num).padStart(2, '0')}`;
 
-// Modules restricted exclusively to Admin / Super Admin designations
-const ADMIN_ONLY_MODULES = new Set([
-  'user pricing',
-  'management - role access',
-  'management - user',
-]);
-
-const isAdminOnlyModule = (name) =>
-  ADMIN_ONLY_MODULES.has(String(name || '').toLowerCase().trim());
-
-const isAdminDesignationRole = (val) => {
-  const key = normalizeSuperAdminKey(val);
-  return key === 'admin' || key === 'superadmin';
-};
-
-const enforceRoleModulePolicy = (permsList, designationVal) => {
-  if (!Array.isArray(permsList)) return createPermissionsState(false);
-  if (isAdminDesignationRole(designationVal)) return permsList;
-  return permsList.map((p) => (isAdminOnlyModule(p.name) ? { ...p, enabled: false } : p));
-};
+const enforceRoleModulePolicy = (permsList) =>
+  Array.isArray(permsList) ? permsList : createPermissionsState(false);
 
 // Helpers to identify Super Admin roles/targets consistently
 const normalizeSuperAdminKey = (val) => String(val || '').toLowerCase().replace(/[\s_]+/g, '');
@@ -148,6 +131,7 @@ const getAssignedUsersForDesignation = (desig, usersList, rolesList) => {
 };
 
 export default function AdminRoleAccessPage() {
+  const { showToast } = useAdmin();
   const [rolesList, setRolesList] = useState([]);
   const [usersList, setUsersList] = useState([]);
   const [permissionsMap, setPermissionsMap] = useState({});
@@ -276,6 +260,7 @@ export default function AdminRoleAccessPage() {
   // Add Role Modal State
   const [showAddRoleModal, setShowAddRoleModal] = useState(false);
   const [newRoleName, setNewRoleName] = useState('');
+  const [isSubmittingRole, setIsSubmittingRole] = useState(false);
 
   // Next auto-generated Role ID
   const nextRoleId = formatRoleId(rolesList.length + 1);
@@ -336,9 +321,10 @@ export default function AdminRoleAccessPage() {
         const saveTargetKey = isGroupTarget ? (designation || targetKey) : applyTo;
 
         await updateAdminRolePermissions(saveTargetKey, scopedPermissions, {
-          applyTo: matchedUser ? personName : applyTo,
+          applyTo: isGroupTarget ? `All ${designation}` : (matchedUser ? personName : applyTo),
           appliedPersonName: personName,
-          appliedPersonId: personId
+          appliedPersonId: personId,
+          isRoleTarget: isGroupTarget
         });
       } catch (err) {
         console.error('Failed to sync permissions to backend DB:', err);
@@ -371,14 +357,11 @@ export default function AdminRoleAccessPage() {
     await updateAndSavePermissions(permissions);
     setIsSaving(false);
     setSavedSuccess(true);
+    showToast('Permissions updated successfully', 'success');
     setTimeout(() => setSavedSuccess(false), 2500);
   };
 
-  const isAdminDesignation = isAdminDesignationRole(designation);
-  const visiblePermissions = React.useMemo(() => {
-    if (!designation || isAdminDesignation) return permissions;
-    return permissions.filter((item) => !isAdminOnlyModule(item.name));
-  }, [permissions, designation, isAdminDesignation]);
+  const visiblePermissions = permissions;
 
   const enabledCount = visiblePermissions.filter((item) => item.enabled).length;
   const totalCount = visiblePermissions.length;
@@ -399,12 +382,7 @@ export default function AdminRoleAccessPage() {
       setApplyTo('super_admin');
       return;
     }
-    const assigned = getAssignedUsersForDesignation(roleName, usersList, rolesList);
-    if (assigned.length === 1) {
-      setApplyTo(assigned[0].userId);
-    } else {
-      setApplyTo(`All ${roleName}`);
-    }
+    setApplyTo(`All ${roleName}`);
   };
 
   const handleConfirmDeleteRole = async () => {
@@ -431,6 +409,7 @@ export default function AdminRoleAccessPage() {
         setApplyTo('');
       }
       setRoleToDelete(null);
+      showToast(`Role "${deletedName}" deleted successfully`, 'success');
     } catch (err) {
       const msg = err?.response?.data?.message || err.message || 'Failed to delete role.';
       setRoleToDelete(null);
@@ -490,7 +469,7 @@ export default function AdminRoleAccessPage() {
       {/* TOP HALF: Main Roles List (Template Management Table Style + Pagination) */}
       <div className="w-full bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden">
         {/* Card Header */}
-        <div className="px-[1.25vw] py-[0.9vw] border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-[1.25vw] py-[0.9vw] border-b border-slate-100 flex flex-wrap items-center justify-between gap-[0.83vw]">
           <div className="flex items-center gap-[0.65vw]">
             <span className="w-[0.3vw] h-[1.2vw] bg-[#F05338] rounded-full inline-block" />
             <h2 className="text-[1vw] font-bold text-[#1e293b]">
@@ -640,7 +619,7 @@ export default function AdminRoleAccessPage() {
               type="button"
               disabled={safeRolePage <= 1}
               onClick={() => setRolePage((p) => Math.max(1, p - 1))}
-              className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
+              className={`w-[1.75vw] h-[1.75vw] min-w-[1.81vw] min-h-[1.81vw] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
                 safeRolePage <= 1
                   ? 'text-slate-300 cursor-not-allowed bg-slate-50'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
@@ -655,7 +634,7 @@ export default function AdminRoleAccessPage() {
                 key={page}
                 type="button"
                 onClick={() => setRolePage(page)}
-                className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.76vw] font-medium transition-colors ${
+                className={`w-[1.75vw] h-[1.75vw] min-w-[1.81vw] min-h-[1.81vw] rounded-[0.35vw] flex items-center justify-center text-[0.76vw] font-medium transition-colors ${
                   safeRolePage === page
                     ? 'bg-[#F05338] text-white shadow-xs cursor-pointer'
                     : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
@@ -669,7 +648,7 @@ export default function AdminRoleAccessPage() {
               type="button"
               disabled={safeRolePage >= totalRolePages}
               onClick={() => setRolePage((p) => Math.min(totalRolePages, p + 1))}
-              className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
+              className={`w-[1.75vw] h-[1.75vw] min-w-[1.81vw] min-h-[1.81vw] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
                 safeRolePage >= totalRolePages
                   ? 'text-slate-300 cursor-not-allowed bg-slate-50'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
@@ -686,7 +665,7 @@ export default function AdminRoleAccessPage() {
       <div className={`w-full bg-white rounded-[0.8vw] border border-gray-100 shadow-xs p-[1.5vw] space-y-[1.3vw] transition-opacity duration-200 ${!isEditable ? 'opacity-65' : 'opacity-100'
         }`}>
         {/* Section Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-[0.83vw]">
           <div className="flex flex-wrap items-center gap-[0.8vw]">
             {/* Blue pill accent */}
             <span className="w-[0.32vw] h-[1.3vw] bg-[#2563eb] rounded-full inline-block"></span>
@@ -814,7 +793,7 @@ export default function AdminRoleAccessPage() {
 
       {/* Add / Edit Role Modal */}
       {showAddRoleModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-[1.11vw]">
           <div className="bg-white rounded-[1vw] border border-gray-100 shadow-xl w-full max-w-[28vw] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Header */}
             <div className="flex items-center justify-between px-[1.5vw] py-[1.1vw] border-b border-gray-100 bg-[#f8fafc]">
@@ -871,21 +850,23 @@ export default function AdminRoleAccessPage() {
             <div className="flex items-center justify-end gap-[0.7vw] px-[1.5vw] py-[1vw] border-t border-gray-100 bg-[#f8fafc]">
               <button
                 type="button"
+                disabled={isSubmittingRole}
                 onClick={() => {
                   setShowAddRoleModal(false);
                   setEditingRole(null);
                   setNewRoleName('');
                 }}
-                className="text-[0.8vw] font-semibold text-[#475569] hover:bg-gray-100 px-[1.1vw] py-[0.5vw] rounded-[0.5vw] transition cursor-pointer"
+                className="text-[0.8vw] font-semibold text-[#475569] hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed px-[1.1vw] py-[0.5vw] rounded-[0.5vw] transition cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                disabled={!newRoleName.trim()}
+                disabled={!newRoleName.trim() || isSubmittingRole}
                 onClick={async () => {
                   const roleTitle = newRoleName.trim();
-                  if (!roleTitle) return;
+                  if (!roleTitle || isSubmittingRole) return;
+                  setIsSubmittingRole(true);
 
                   if (editingRole) {
                     try {
@@ -921,6 +902,7 @@ export default function AdminRoleAccessPage() {
                       setShowAddRoleModal(false);
                       setEditingRole(null);
                       setNewRoleName('');
+                      showToast(`Role "${roleTitle}" updated successfully`, 'success');
                     } catch (e) {
                       setRoleAlert({
                         isOpen: true,
@@ -928,6 +910,8 @@ export default function AdminRoleAccessPage() {
                         title: 'Update Failed',
                         message: e?.response?.data?.message || e.message || 'Server error'
                       });
+                    } finally {
+                      setIsSubmittingRole(false);
                     }
                     return;
                   }
@@ -960,6 +944,7 @@ export default function AdminRoleAccessPage() {
                     handleSelectRole(roleTitle);
                     setShowAddRoleModal(false);
                     setNewRoleName('');
+                    showToast(`Role "${roleTitle}" created successfully`, 'success');
                   } catch (e) {
                     console.error('Backend role create failed:', e);
                     setRoleAlert({
@@ -968,11 +953,18 @@ export default function AdminRoleAccessPage() {
                       title: 'Create Failed',
                       message: e?.response?.data?.message || e.message || 'Server error'
                     });
+                  } finally {
+                    setIsSubmittingRole(false);
                   }
                 }}
-                className="bg-[#0f172a] hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[0.8vw] font-semibold px-[1.2vw] py-[0.5vw] rounded-[0.5vw] shadow-xs transition cursor-pointer"
+                className="bg-[#0f172a] hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[0.8vw] font-semibold px-[1.2vw] py-[0.5vw] rounded-[0.5vw] shadow-xs transition cursor-pointer inline-flex items-center gap-[0.45vw]"
               >
-                {editingRole ? 'Save Role' : 'Create Role'}
+                {isSubmittingRole && <Loader2 className="w-[0.9vw] h-[0.9vw] animate-spin" />}
+                <span>
+                  {isSubmittingRole
+                    ? (editingRole ? 'Saving...' : 'Creating...')
+                    : (editingRole ? 'Save Role' : 'Create Role')}
+                </span>
               </button>
             </div>
           </div>

@@ -163,6 +163,10 @@ const getMarkerGeometry = (item, fallbackIdx) => {
       badgeX: 84,
       badgeY: fy,
       elbowX: 76,
+      arrowTailX: 84,
+      arrowTailY: fy,
+      arrowTipX: 72,
+      arrowTipY: fy + 4,
     };
   }
 
@@ -175,11 +179,20 @@ const getMarkerGeometry = (item, fallbackIdx) => {
   const y2 = typeof coords.y2 === 'number' ? coords.y2 : y1;
   const points = Array.isArray(coords.points) ? coords.points : [];
 
+  const isArrow = tool === 'arrow';
+  const hasArrowDrag = Math.hypot(x2 - x1, y2 - y1) > 1.5;
+  const arrowTailX = isArrow && !hasArrowDrag ? Math.min(92, x1 + 8) : x1;
+  const arrowTailY = isArrow && !hasArrowDrag ? Math.min(92, y1 + 8) : y1;
+  const arrowTipX = isArrow && !hasArrowDrag ? x1 : x2;
+  const arrowTipY = isArrow && !hasArrowDrag ? y1 : y2;
+
   const badgeX =
     tool === 'callout'
       ? Math.hypot(x2 - x1, y2 - y1) > 1.5
         ? x2
         : Math.min(92, x1 + 12)
+      : isArrow
+      ? arrowTailX
       : tool === 'pen' && points.length > 0
       ? points[points.length - 1].x
       : Math.max(x1, x2);
@@ -189,6 +202,8 @@ const getMarkerGeometry = (item, fallbackIdx) => {
       ? Math.hypot(x2 - x1, y2 - y1) > 1.5
         ? y2
         : Math.max(8, y1 - 8)
+      : isArrow
+      ? arrowTailY
       : tool === 'pen' && points.length > 0
       ? points[points.length - 1].y
       : Math.min(y1, y2);
@@ -208,6 +223,10 @@ const getMarkerGeometry = (item, fallbackIdx) => {
     badgeX,
     badgeY,
     elbowX,
+    arrowTailX,
+    arrowTailY,
+    arrowTipX,
+    arrowTipY,
   };
 };
 
@@ -239,10 +258,14 @@ export function DesignerCorrectionCanvasOverlay({
     >
       {/* Shapes & Leader Lines Layer */}
       <svg className="absolute inset-0 w-full h-full pointer-events-none overflow-visible">
-        {pageCorrections.map((item) => {
+        {pageCorrections.map((item, idx) => {
           const g = item._geo;
+          const safeKey = String(item.id || item.label || idx).replace(/[^a-zA-Z0-9_-]/g, '');
+          const arrowMarkerId = `designer-corr-arrow-${safeKey}-${idx}`;
+          const arrowStrokeWidth = Math.max(1.5, g.strokeWidth);
+          const arrowMarkerSize = Math.max(12, arrowStrokeWidth * 4.5 + 4);
           return (
-            <g key={`shape-${item.id || item.label}`}>
+            <g key={`shape-${item.id || item.label || idx}`}>
               {g.tool === 'callout' && (
                 <>
                   <polyline
@@ -290,6 +313,42 @@ export function DesignerCorrectionCanvasOverlay({
                   stroke={g.color}
                   strokeWidth={Math.max(1.5, g.strokeWidth)}
                 />
+              )}
+
+              {g.hasShape && g.tool === 'arrow' && (
+                <>
+                  <defs>
+                    <marker
+                      id={arrowMarkerId}
+                      viewBox="0 0 24 24"
+                      markerWidth={arrowMarkerSize}
+                      markerHeight={arrowMarkerSize}
+                      refX="16"
+                      refY="12"
+                      orient="auto"
+                      markerUnits="userSpaceOnUse"
+                    >
+                      <path
+                        d="M8 4l8 8l-8 8"
+                        fill="none"
+                        stroke={g.color}
+                        strokeWidth="2.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </marker>
+                  </defs>
+                  <line
+                    x1={`${g.arrowTailX}%`}
+                    y1={`${g.arrowTailY}%`}
+                    x2={`${g.arrowTipX}%`}
+                    y2={`${g.arrowTipY}%`}
+                    stroke={g.color}
+                    strokeWidth={arrowStrokeWidth}
+                    strokeLinecap="round"
+                    markerEnd={`url(#${arrowMarkerId})`}
+                  />
+                </>
               )}
 
               {g.hasShape && g.tool === 'pen' && g.points.length > 1 && (

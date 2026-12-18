@@ -56,19 +56,22 @@ const adminUserSchema = new mongoose.Schema(
   }
 );
 
-const isDesignerDesignation = (val) => {
-  const clean = String(val || '').trim().toLowerCase();
-  return clean === 'design' || clean.includes('designer');
+const buildRoleUserIdPrefix = (roleName) => {
+  const code = String(roleName || 'USER')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase()
+    .slice(0, 4) || 'USER';
+  return `FLIPI_${code}`;
 };
 
-// Pre-save hook: auto-generate userId (DESIGN001 for Designer, FLIP_AD0001 for other staff)
+// Pre-save hook: auto-generate userId (FLIPI_<FIRST4>0001, e.g. FLIPI_UIUX0001)
 adminUserSchema.pre('save', async function () {
   // Auto-generate userId if not present
   if (!this.userId) {
-    const isDesigner = isDesignerDesignation(this.designation);
-    const prefix = isDesigner ? 'DESIGN' : 'FLIP_AD';
-    const padLen = isDesigner ? 3 : 4;
-    const regex = isDesigner ? /^DESIGN(\d+)$/i : /^FLIP_AD(\d+)$/i;
+    const prefix = buildRoleUserIdPrefix(this.designation);
+    const padLen = 4;
+    const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`^${escapedPrefix}(\\d+)$`, 'i');
 
     try {
       const allStaff = await this.constructor.find({

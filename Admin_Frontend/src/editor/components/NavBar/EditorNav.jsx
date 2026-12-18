@@ -553,6 +553,11 @@ const EditorNavbar = ({
               !isStatusLoading &&
               templateStatus === "Under Review" &&
               !isSubmitting;
+            const isSuperAdminApprovedNoChanges =
+              isDesignerEditor &&
+              !isStatusLoading &&
+              templateStatus === "Super Admin Approved" &&
+              !isSubmitting;
             const isApprovedNoChanges =
               isDesignerEditor &&
               !isStatusLoading &&
@@ -567,13 +572,15 @@ const EditorNavbar = ({
               (Boolean(designerMode?.editedAfterApproval) || hasUnsavedChanges) &&
               !isSubmitting;
             const isSubmitDisabled =
-              isDesignerEditor && (isStatusLoading || isSubmitting || isUnderReviewNoChanges || isApprovedNoChanges);
+              isDesignerEditor && (isStatusLoading || isSubmitting || isUnderReviewNoChanges || isSuperAdminApprovedNoChanges || isApprovedNoChanges);
             const designerSubmitLabel = isStatusLoading
               ? "Loading..."
               : isSubmitting
               ? "Submitting..."
               : isUnderReviewNoChanges
               ? "Under Review"
+              : isSuperAdminApprovedNoChanges
+              ? "Under Review By Admin"
               : isApprovedNoChanges
               ? "Approved"
               : designerMode?.hasCorrections
@@ -585,6 +592,8 @@ const EditorNavbar = ({
               ? "Submitting template for review..."
               : isUnderReviewNoChanges
               ? "Template submitted and awaiting review"
+              : isSuperAdminApprovedNoChanges
+              ? "Approved by Super Admin, awaiting Admin review"
               : isApprovedNoChanges
               ? "Template approved by Super Admin and Admin"
               : designerMode?.hasCorrections
@@ -599,7 +608,7 @@ const EditorNavbar = ({
                 className={`h-[2.3vw] flex items-center text-white shadow-xs ${
                   "rounded-[0.5vw]"
                 } ${
-                  isUnderReviewNoChanges || isApprovedNoChanges
+                  isUnderReviewNoChanges || isSuperAdminApprovedNoChanges || isApprovedNoChanges
                     ? "bg-emerald-600"
                     : "bg-[#EC5137]"
                 }`}
@@ -609,7 +618,7 @@ const EditorNavbar = ({
                     onClick={onPublish}
                     disabled={isSubmitDisabled}
                     className={`h-full flex items-center gap-[0.4vw] px-[0.95vw] transition-all duration-200 ${
-                      "rounded-l-[0.5vw]"
+                      isSuperAdminApprovedNoChanges ? "rounded-[0.5vw]" : "rounded-l-[0.5vw]"
                     } ${
                       isSubmitDisabled
                         ? "opacity-90 cursor-not-allowed"
@@ -657,36 +666,40 @@ const EditorNavbar = ({
                   </div>
                 </div>
 
-                <div className="w-[1px] h-[1.2vw] bg-white/35"></div>
+                {!isSuperAdminApprovedNoChanges && (
+                  <>
+                    <div className="w-[1px] h-[1.2vw] bg-white/35"></div>
 
-                <div className="relative group/chevron-tooltip flex items-center h-full">
-                  <button
-                    onClick={() => setIsPublishMenuOpen(!isPublishMenuOpen)}
-                    className={`h-full px-[0.5vw] transition-all duration-200 active:scale-95 flex items-center justify-center cursor-pointer ${
-                      "rounded-r-[0.5vw]"
-                    } ${
-                      isUnderReviewNoChanges
-                        ? "hover:bg-emerald-700"
-                        : "hover:bg-[#D5452E]"
-                    }`}
-                  >
-                    <ChevronDown
-                      size="1vw"
-                      className={`transition-transform duration-300 ${isPublishMenuOpen ? "rotate-180" : ""}`}
-                    />
-                  </button>
-                  {!isPublishMenuOpen && (
-                    <div className="absolute right-0 top-full mt-[0.4vw] hidden group-hover/chevron-tooltip:flex flex-col items-end pointer-events-none z-50 whitespace-nowrap">
-                      <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90 mr-[0.4vw]" />
-                      <div className="bg-gray-900/90 text-white text-[0.65vw] font-medium px-[0.5vw] py-[0.25vw] rounded-[0.3vw] shadow-md backdrop-blur-xs">
-                        {isDesignerEditor ? "Manage Template" : "Share, Export & Manage"}
-                      </div>
+                    <div className="relative group/chevron-tooltip flex items-center h-full">
+                      <button
+                        onClick={() => setIsPublishMenuOpen(!isPublishMenuOpen)}
+                        className={`h-full px-[0.5vw] transition-all duration-200 active:scale-95 flex items-center justify-center cursor-pointer ${
+                          "rounded-r-[0.5vw]"
+                        } ${
+                          isUnderReviewNoChanges
+                            ? "hover:bg-emerald-700"
+                            : "hover:bg-[#D5452E]"
+                        }`}
+                      >
+                        <ChevronDown
+                          size="1vw"
+                          className={`transition-transform duration-300 ${isPublishMenuOpen ? "rotate-180" : ""}`}
+                        />
+                      </button>
+                      {!isPublishMenuOpen && (
+                        <div className="absolute right-0 top-full mt-[0.4vw] hidden group-hover/chevron-tooltip:flex flex-col items-end pointer-events-none z-50 whitespace-nowrap">
+                          <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90 mr-[0.4vw]" />
+                          <div className="bg-gray-900/90 text-white text-[0.65vw] font-medium px-[0.5vw] py-[0.25vw] rounded-[0.3vw] shadow-md backdrop-blur-xs">
+                            {isDesignerEditor ? "Manage Template" : "Share, Export & Manage"}
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
+                  </>
+                )}
               </div>
 
-              {isPublishMenuOpen && (
+              {isPublishMenuOpen && !isSuperAdminApprovedNoChanges && (
                 <>
                   <div
                     className="fixed inset-0 z-40"

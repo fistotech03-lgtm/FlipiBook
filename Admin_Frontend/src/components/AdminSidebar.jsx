@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
+import { ShieldCheck, UserCog } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
 
 export default function AdminSidebar() {
@@ -73,6 +74,11 @@ export default function AdminSidebar() {
               </span>
               <span>Dashboard</span>
             </NavLink>
+          )}
+
+          {/* Divider: Overview -> Platform Modules */}
+          {canViewDashboard && (canView3DAssets || canViewUsers || canViewUserPricing || canViewTemplates) && (
+            <div className="my-[0.55vw] border-t border-[#212a3b]" />
           )}
 
           {/* 3D Editor Assets */}
@@ -161,6 +167,12 @@ export default function AdminSidebar() {
             </NavLink>
           )}
 
+          {/* Divider: Platform Modules -> Support */}
+          {(canViewDashboard || canView3DAssets || canViewUsers || canViewUserPricing || canViewTemplates) &&
+            (canViewForum || canViewTickets) && (
+              <div className="my-[0.55vw] border-t border-[#212a3b]" />
+            )}
+
           {/* Forum & Feedback */}
           {canViewForum && (
             <NavLink
@@ -207,6 +219,12 @@ export default function AdminSidebar() {
             </NavLink>
           )}
 
+          {/* Divider: Support -> Workspace & Management */}
+          {(canViewDashboard || canView3DAssets || canViewUsers || canViewUserPricing || canViewTemplates || canViewForum || canViewTickets) &&
+            (canViewDesigner || canViewManagement) && (
+              <div className="my-[0.55vw] border-t border-[#212a3b]" />
+            )}
+
           {/* Designer Portal */}
           {canViewDesigner && (
             <NavLink
@@ -231,13 +249,22 @@ export default function AdminSidebar() {
 
           {/* Management with Sub-menu */}
           {canViewManagement && (
-            <div>
+            <div
+              className={`rounded-[0.5vw] overflow-hidden transition-all duration-300 ${
+                managementOpen
+                  ? 'ring-1 ring-[#283548] bg-[#1a2232]/60'
+                  : ''
+              }`}
+            >
               <div
                 onClick={() => setManagementOpen((prev) => !prev)}
-                className={`w-full flex items-center justify-between px-[0.85vw] py-[0.55vw] rounded-[0.5vw] transition-all text-[0.875vw] cursor-pointer select-none ${location.pathname.startsWith('/management')
-                  ? 'bg-[#2c3749]/60 text-white font-medium'
-                  : 'text-gray-300 hover:bg-[#1e2738] hover:text-white font-normal'
-                  }`}
+                className={`w-full flex items-center justify-between px-[0.85vw] py-[0.55vw] rounded-[0.5vw] transition-all text-[0.875vw] cursor-pointer select-none ${
+                  location.pathname.startsWith('/management') && !managementOpen
+                    ? 'text-white font-medium bg-[#1e2738]'
+                    : managementOpen
+                    ? 'text-white font-medium hover:bg-[#1e2738]/70'
+                    : 'text-gray-300 hover:bg-[#1e2738] hover:text-white font-normal'
+                }`}
               >
                 <div className="flex items-center gap-[0.75vw]">
                   <span className="shrink-0">
@@ -249,8 +276,7 @@ export default function AdminSidebar() {
                   <span>Management</span>
                 </div>
                 <svg
-                  className={`w-[0.9vw] h-[0.9vw] transition-transform duration-200 text-gray-300 ${managementOpen ? 'rotate-180' : ''
-                    }`}
+                  className={`w-[0.9vw] h-[0.9vw] transition-transform duration-300 text-gray-300 ${managementOpen ? 'rotate-180' : ''}`}
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
@@ -260,40 +286,46 @@ export default function AdminSidebar() {
                 </svg>
               </div>
 
-              {/* Sub-items */}
-              {managementOpen && (
-                <div className="pl-[2.1vw] pr-[0.4vw] py-[0.2vw] space-y-[0.25vw] mt-[0.2vw]">
-                  {canViewRoleAccess && (
-                    <NavLink
-                      to="/management/role-access"
-                      className={({ isActive }) =>
-                        `flex items-center gap-[0.6vw] px-[0.75vw] py-[0.48vw] rounded-[0.45vw] text-[0.82vw] transition-all cursor-pointer select-none ${isActive
-                          ? 'bg-[#2c3749] text-white font-medium shadow-xs'
-                          : 'text-gray-300 hover:bg-[#1e2738] hover:text-white font-normal'
-                        }`
-                      }
-                    >
-                      <span className="w-[0.38vw] h-[0.38vw] rounded-full bg-gray-400"></span>
-                      <span>Role Access</span>
-                    </NavLink>
-                  )}
+              {/* Smooth Accordion Sub-items */}
+              <div
+                className={`grid transition-all duration-300 ease-in-out ${
+                  managementOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                }`}
+              >
+                <div className="overflow-hidden">
+                  <div className="px-[0.35vw] pb-[0.35vw] pt-[0.15vw] space-y-[0.2vw]">
+                    {canViewRoleAccess && (
+                      <NavLink
+                        to="/management/role-access"
+                        className={({ isActive }) =>
+                          `w-full flex items-center gap-[0.7vw] px-[0.75vw] py-[0.48vw] rounded-[0.45vw] text-[0.82vw] transition-all cursor-pointer select-none ${isActive
+                            ? 'bg-[#2c3749] text-white font-medium shadow-xs'
+                            : 'text-gray-300 hover:bg-[#1e2738] hover:text-white font-normal'
+                          }`
+                        }
+                      >
+                        <ShieldCheck className="w-[1vw] h-[1vw] shrink-0" strokeWidth={1.8} />
+                        <span>Role Access</span>
+                      </NavLink>
+                    )}
 
-                  {canViewManagementUsers && (
-                    <NavLink
-                      to="/management/users"
-                      className={({ isActive }) =>
-                        `flex items-center gap-[0.6vw] px-[0.75vw] py-[0.48vw] rounded-[0.45vw] text-[0.82vw] transition-all cursor-pointer select-none ${isActive
-                          ? 'bg-[#2c3749] text-white font-medium shadow-xs'
-                          : 'text-gray-300 hover:bg-[#1e2738] hover:text-white font-normal'
-                        }`
-                      }
-                    >
-                      <span className="w-[0.38vw] h-[0.38vw] rounded-full bg-gray-400"></span>
-                      <span>User Accounts</span>
-                    </NavLink>
-                  )}
+                    {canViewManagementUsers && (
+                      <NavLink
+                        to="/management/users"
+                        className={({ isActive }) =>
+                          `w-full flex items-center gap-[0.7vw] px-[0.75vw] py-[0.48vw] rounded-[0.45vw] text-[0.82vw] transition-all cursor-pointer select-none ${isActive
+                            ? 'bg-[#2c3749] text-white font-medium shadow-xs'
+                            : 'text-gray-300 hover:bg-[#1e2738] hover:text-white font-normal'
+                          }`
+                        }
+                      >
+                        <UserCog className="w-[1vw] h-[1vw] shrink-0" strokeWidth={1.8} />
+                        <span>User Accounts</span>
+                      </NavLink>
+                    )}
+                  </div>
                 </div>
-              )}
+              </div>
             </div>
           )}
         </nav>

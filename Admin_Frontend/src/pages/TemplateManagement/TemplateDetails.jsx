@@ -74,6 +74,18 @@ export default function TemplateDetails() {
     Boolean(initialRaw?.isPublished ?? templateData?.status === 'Published')
   );
 
+  const flipAudioRef = useRef(null);
+
+  useEffect(() => {
+    const audio = new Audio('/sounds/page-flip.mp3');
+    audio.preload = 'auto';
+    flipAudioRef.current = audio;
+    return () => {
+      audio.pause();
+      flipAudioRef.current = null;
+    };
+  }, []);
+
   const syncFormFromTemplate = useCallback((t, { preservePageIndex = false } = {}) => {
     if (!t) return;
     setTemplate((prev) => ({
@@ -550,8 +562,8 @@ export default function TemplateDetails() {
                   : undefined
               }
             >
-              {/* Prev Arrow (hidden for single page) */}
-              {previewPages.length !== 1 && (
+              {/* Prev Arrow (hidden when loading or single page) */}
+              {previewPages.length > 1 && (
                 <button
                   type="button"
                   disabled={previewPages.length > 1 && currentPageIdx <= 0}
@@ -591,18 +603,24 @@ export default function TemplateDetails() {
                     duration={900}
                     startPage={0}
                     singleBelow={640}
+                    onTurning={() => {
+                      if (flipAudioRef.current) {
+                        flipAudioRef.current.currentTime = 0;
+                        flipAudioRef.current.play().catch(() => {});
+                      }
+                    }}
                     onFlip={({ data }) => setCurrentPageIdx(data)}
                     className="mx-auto"
                   />
                 </div>
+              ) : loading ? (
+                <div className="w-full h-full flex flex-col items-center justify-center text-slate-500 gap-[0.6vw]">
+                  <Loader2 className="w-[1.8vw] h-[1.8vw] animate-spin text-[#F05338]" />
+                  <span className="text-[0.8vw] font-medium">Loading template preview...</span>
+                </div>
               ) : (
                 <div className="w-full h-full bg-white rounded-[0.4vw] shadow-[0_8px_30px_rgba(0,0,0,0.08)] border border-gray-200/70 flex flex-col items-center justify-center text-slate-400 gap-[0.6vw]">
-                  {loading ? (
-                    <>
-                      <Loader2 className="w-[1.8vw] h-[1.8vw] animate-spin text-[#F05338]" />
-                      <span className="text-[0.8vw] font-medium">Loading template preview...</span>
-                    </>
-                  ) : isDesignerTemplate && template?.thumbnailUrl ? (
+                  {isDesignerTemplate && template?.thumbnailUrl ? (
                     <DesignerTemplateThumbnail
                       title={template?.title || templateNameInput}
                       accentColor={template?.accentColor || '#EC5137'}
@@ -615,8 +633,8 @@ export default function TemplateDetails() {
                 </div>
               )}
 
-              {/* Next Arrow (hidden for single page) */}
-              {previewPages.length !== 1 && (
+              {/* Next Arrow (hidden when loading or single page) */}
+              {previewPages.length > 1 && (
                 <button
                   type="button"
                   disabled={previewPages.length > 1 && currentPageIdx >= previewPages.length - 1}

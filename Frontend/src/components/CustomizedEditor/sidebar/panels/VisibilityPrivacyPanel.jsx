@@ -9,6 +9,23 @@ import { useAuth } from '../../../../store/hooks';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const validatePasswordStrength = (pwd) => {
+  if (!pwd || !pwd.trim()) return 'Please enter a password.';
+  const valid =
+    pwd.length >= 8 &&
+    pwd.length <= 16 &&
+    /[A-Z]/.test(pwd) &&
+    /[a-z]/.test(pwd) &&
+    /[0-9]/.test(pwd) &&
+    /[!@#&*]/.test(pwd);
+  if (!valid) {
+    return 'Password must be 8–16 characters and include uppercase, lowercase, number, and special character (! @ # & *).';
+  }
+  return null;
+};
+
 const VISIBILITY_OPTIONS = [
   {
     id: 'Public',
@@ -481,7 +498,7 @@ const DayPickerPopover = ({ value, onChange }) => {
   );
 };
 
-const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
+const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, v_id, folder }) => {
   const { user } = useAuth();
   const entitlements = useEntitlements();
   const { visibilityMode } = getFeaturePlanAccess(entitlements);
@@ -506,10 +523,49 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
   const [isDirty, setIsDirty] = useState(false);
 
   useEffect(() => {
-    if (settings) {
+    if (settings && !isDirty) {
       setLocalSettings(prev => ({ ...prev, ...settings }));
     }
-  }, [settings]);
+  }, [settings, isDirty]);
+
+  useEffect(() => {
+    if (!onDraftStateChange) return;
+    if (!isDirty) {
+      onDraftStateChange(null);
+      return;
+    }
+    const draftType = (localSettings?.type || settings?.type || 'Public').toLowerCase().trim();
+    if (draftType.includes('password')) {
+      const savedPwd = Boolean(localSettings?.isPasswordSaved || settings?.isPasswordSaved || isPasswordSaved);
+      const hasValidInputs =
+        savedPwd ||
+        (!validatePasswordStrength(createPassword) &&
+          createPassword === confirmPassword &&
+          Boolean(accessKey.trim()));
+      onDraftStateChange(
+        hasValidInputs
+          ? 'Please save Visibility Settings before sharing.'
+          : 'Please enter a valid password and access key, then save Visibility Settings before sharing.'
+      );
+      return;
+    }
+    if (draftType.startsWith('invite')) {
+      const emailsList = localSettings?.inviteOnly?.emails ?? settings?.inviteOnly?.emails ?? [];
+      onDraftStateChange(
+        Array.isArray(emailsList) && emailsList.length > 0
+          ? 'Please save Visibility Settings before sharing.'
+          : 'Please add at least one invited email and save Visibility Settings before sharing.'
+      );
+      return;
+    }
+    onDraftStateChange('Please save Visibility Settings before sharing.');
+  }, [isDirty, localSettings, settings, isPasswordSaved, createPassword, confirmPassword, accessKey, onDraftStateChange]);
+
+  useEffect(() => {
+    return () => {
+      onDraftStateChange?.(null);
+    };
+  }, [onDraftStateChange]);
 
   let toast = null;
   try {
@@ -520,11 +576,22 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveErrorMsg, setSaveErrorMsg] = useState('');
+  const [inviteError, setInviteError] = useState('');
 
   const triggerSuccessToast = (msg) => {
     if (toast && typeof toast.success === 'function') {
       toast.success(msg);
     }
+  };
+
+  const triggerAlertToast = (msg) => {
+    setSaveErrorMsg(msg);
+    if (toast && typeof toast.warning === 'function') {
+      toast.warning(msg, { title: 'Alert' });
+    } else if (toast && typeof toast.info === 'function') {
+      toast.info(msg, { title: 'Alert' });
+    }
+    setTimeout(() => setSaveErrorMsg(''), 4000);
   };
 
   const triggerErrorToast = (msg) => {
@@ -537,8 +604,56 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
 
   const handleSaveVisibility = async () => {
     if (!isDirty || isSaving) return;
-    setIsSaving(true);
     setSaveErrorMsg('');
+
+    const curAuto = localSettings?.inviteOnly?.autoExpire || settings?.inviteOnly?.autoExpire || {};
+    const saveDays = curAuto.days ?? '0 Days';
+    const saveTime = curAuto.time ?? '5 Mins';
+    const dNum = parseInt((String(saveDays).match(/\d+/) || [0])[0], 10);
+    const tNum = parseInt((String(saveTime).match(/\d+/) || [0])[0], 10);
+    const saveDuration = (dNum > 0 && tNum > 0) ? `${saveDays} ${saveTime}` : dNum > 0 ? saveDays : saveTime;
+
+    const targetAccess = (localSettings?.type || settings?.type || 'Public').trim();
+    const isPrivateAccess = targetAccess.toLowerCase().includes('private');
+    const isPasswordAccess = targetAccess.toLowerCase().includes('password');
+    const isInviteAccess = targetAccess.toLowerCase().startsWith('invite');
+
+    let resolvedPassword = createPassword || localSettings?.password || settings?.password || '';
+    let resolvedAccessKey = (accessKey || localSettings?.accessKey || settings?.accessKey || '').trim();
+    const alreadySavedPassword = Boolean(localSettings?.isPasswordSaved || settings?.isPasswordSaved || isPasswordSaved);
+
+    if (isPasswordAccess && !alreadySavedPassword) {
+      const strengthErr = validatePasswordStrength(createPassword);
+      if (strengthErr) {
+        triggerAlertToast(strengthErr);
+        return;
+      }
+      if (createPassword !== confirmPassword) {
+        triggerAlertToast('Passwords do not match.');
+        return;
+      }
+      const finalAccessKey = accessKey.trim();
+      if (!finalAccessKey) {
+        triggerAlertToast('Please enter an access key.');
+        return;
+      }
+      resolvedPassword = createPassword;
+      resolvedAccessKey = finalAccessKey;
+    }
+
+    if (isInviteAccess) {
+      const invitedEmails = localSettings?.inviteOnly?.emails ?? settings?.inviteOnly?.emails ?? [];
+      if (!Array.isArray(invitedEmails) || invitedEmails.length === 0) {
+        triggerAlertToast('Please add at least one email address for Invite Only Access.');
+        return;
+      }
+      if ((curAuto.enabled ?? true) && dNum <= 0 && tNum <= 0) {
+        triggerAlertToast('Please set an auto-expire duration greater than 0.');
+        return;
+      }
+    }
+
+    setIsSaving(true);
     try {
       const emailId = user?.emailId || user?.email;
       const userId = user?.userId || user?._id || user?.id;
@@ -548,21 +663,12 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
       const currentVid = v_id || localSettings?.v_id || settings?.v_id || settings?.bookName || bookName;
       const currentFolder = folder || localSettings?.folderName || settings?.folderName || 'Recent Book';
 
-      const curAuto = localSettings?.inviteOnly?.autoExpire || settings?.inviteOnly?.autoExpire || {};
-      const saveDays = curAuto.days ?? '0 Days';
-      const saveTime = curAuto.time ?? '5 Mins';
-      const dNum = parseInt((String(saveDays).match(/\d+/) || [0])[0], 10);
-      const tNum = parseInt((String(saveTime).match(/\d+/) || [0])[0], 10);
-      const saveDuration = (dNum > 0 && tNum > 0) ? `${saveDays} ${saveTime}` : dNum > 0 ? saveDays : saveTime;
-
-      const targetAccess = (localSettings?.type || settings?.type || 'Public').trim();
-      const isInviteAccess = targetAccess.toLowerCase().startsWith('invite');
-
       const updatedShare = {
-        access: localSettings?.type || settings?.type || 'Public',
-        password: createPassword || localSettings?.password || settings?.password || '',
-        accessKey: accessKey || localSettings?.accessKey || settings?.accessKey || '',
-        isPasswordSaved: Boolean(localSettings?.isPasswordSaved || settings?.isPasswordSaved || isPasswordSaved),
+        type: targetAccess,
+        access: targetAccess,
+        password: resolvedPassword,
+        accessKey: resolvedAccessKey,
+        isPasswordSaved: isPasswordAccess ? true : alreadySavedPassword,
         inviteOnly: {
           ...(localSettings?.inviteOnly || settings?.inviteOnly || {}),
           autoExpire: {
@@ -576,6 +682,8 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
         }
       };
 
+      const shouldUnpublishOnSave = isPrivateAccess || isInviteAccess;
+
       const payload = {
         userId,
         customUserId,
@@ -584,6 +692,7 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
         bookName: currentVid,
         folderName: currentFolder,
         newName: bookName,
+        ...(shouldUnpublishOnSave ? { isPublished: false, syncUnpublish: true } : {}),
         share: updatedShare,
         Customized_Settings: {
           Visibility: updatedShare
@@ -598,6 +707,7 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
         ...updatedShare,
         type: localSettings?.type || settings?.type || 'Public',
         access: localSettings?.type || settings?.type || 'Public',
+        ...(shouldUnpublishOnSave ? { isPublished: false, unpublishSyncAt: Date.now() } : { isPublished: undefined, unpublishSyncAt: undefined }),
         Visibility: updatedShare,
         share: updatedShare,
         Customized_Settings: {
@@ -614,6 +724,10 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
       const sId = localSettings?.shareId || settings?.shareId || settings?.share?.shareId;
       if (sId) sessionStorage.removeItem(`unlocked_${sId}`);
 
+      if (isPasswordAccess) {
+        setIsPasswordSaved(true);
+      }
+      setLocalSettings(mergedFinal);
       setIsDirty(false);
       triggerSuccessToast('Visibility updated successfully!');
     } catch (err) {
@@ -712,6 +826,7 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
 
   const handleCsvFile = (file) => {
     if (!file) return;
+    setInviteError('');
     const reader = new FileReader();
     reader.onload = (e) => {
       const content = e.target.result || '';
@@ -720,25 +835,41 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
         .map(str => str.trim().replace(/^["']|["']$/g, ''))
         .filter(str => str.length > 0 && str.includes('@'));
 
-      if (parsedEmails.length === 0) return;
+      if (parsedEmails.length === 0) {
+        setInviteError('No email addresses found in the uploaded file.');
+        return;
+      }
 
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       const existing = localSettings?.inviteOnly?.emails || settings?.inviteOnly?.emails || [];
-      const existingSet = new Set(existing.map(item => item.email.toLowerCase()));
+      const existingSet = new Set(existing.map(item => (typeof item === 'string' ? item : item.email).toLowerCase()));
 
       const newItems = [];
+      let invalidCount = 0;
       parsedEmails.forEach(email => {
+        if (!EMAIL_REGEX.test(email)) {
+          invalidCount++;
+          return;
+        }
         if (!existingSet.has(email.toLowerCase())) {
           existingSet.add(email.toLowerCase());
           newItems.push({
             email,
-            status: emailRegex.test(email) ? 'valid' : 'invalid'
+            status: 'valid'
           });
         }
       });
 
       if (newItems.length > 0) {
         updateInvite('emails', [...existing, ...newItems]);
+        if (invalidCount > 0) {
+          setInviteError(`Added ${newItems.length} email(s); skipped ${invalidCount} invalid address(es).`);
+        }
+      } else {
+        setInviteError(
+          invalidCount > 0
+            ? 'No valid email addresses found in the uploaded file.'
+            : 'All email addresses from the file are already added.'
+        );
       }
     };
     reader.readAsText(file);
@@ -752,19 +883,9 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
     e.target.value = '';
   };
 
-  const handleSavePassword = () => {
-    const finalAccessKey = accessKey.trim() || 'Book123';
-    setLocalSettings(prev => ({
-      ...prev,
-      password: createPassword,
-      accessKey: finalAccessKey,
-      isPasswordSaved: true
-    }));
-    setIsPasswordSaved(true);
-    setIsDirty(true);
-  };
-
   const handleTypeChange = (typeId) => {
+    setInviteError('');
+    setSaveErrorMsg('');
     const updated = {
       ...localSettings,
       type: typeId,
@@ -772,9 +893,6 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
     };
     setLocalSettings(updated);
     setIsDirty(true);
-    if (onUpdate) {
-      onUpdate(updated);
-    }
   };
 
   const updateInvite = (field, value) => {
@@ -789,9 +907,21 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
   };
 
   const addEmail = () => {
-    if (!emailInput.trim() || !emailInput.includes('@')) return;
+    const trimmed = emailInput.trim();
+    if (!EMAIL_REGEX.test(trimmed)) {
+      setInviteError('Please enter a valid email address.');
+      return;
+    }
     const existingEmails = localSettings?.inviteOnly?.emails || settings?.inviteOnly?.emails || [];
-    const newEmails = [...existingEmails, { email: emailInput.trim(), status: 'valid' }];
+    const isDuplicate = existingEmails.some(
+      (item) => (typeof item === 'string' ? item : item.email).toLowerCase() === trimmed.toLowerCase()
+    );
+    if (isDuplicate) {
+      setInviteError('This email is already added.');
+      return;
+    }
+    setInviteError('');
+    const newEmails = [...existingEmails, { email: trimmed, status: 'valid' }];
     updateInvite('emails', newEmails);
     setEmailInput('');
   };
@@ -994,7 +1124,11 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
                   <input
                     type={showCreatePassword ? "text" : "password"}
                     value={createPassword}
-                    onChange={(e) => setCreatePassword(e.target.value)}
+                    onChange={(e) => {
+                      setCreatePassword(e.target.value);
+                      if (saveErrorMsg) setSaveErrorMsg('');
+                      setIsDirty(true);
+                    }}
                     placeholder="••••••••"
                     className="w-full bg-white border border-gray-300 rounded-[0.6vw] px-[1vw] py-[0.65vw] text-[0.8vw] focus:outline-none focus:border-[#5551FF] shadow-sm pr-[2.5vw]"
                   />
@@ -1018,7 +1152,11 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
                   <input
                     type={showConfirmPassword ? "text" : "password"}
                     value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      if (saveErrorMsg) setSaveErrorMsg('');
+                      setIsDirty(true);
+                    }}
                     placeholder="••••••••"
                     className="w-full bg-white border border-gray-300 rounded-[0.6vw] px-[1vw] py-[0.65vw] text-[0.8vw] focus:outline-none focus:border-[#5551FF] shadow-sm pr-[2.5vw]"
                   />
@@ -1065,21 +1203,15 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
                 <input
                   type="text"
                   value={accessKey}
-                  onChange={(e) => setAccessKey(e.target.value)}
+                  onChange={(e) => {
+                    setAccessKey(e.target.value);
+                    if (saveErrorMsg) setSaveErrorMsg('');
+                    setIsDirty(true);
+                  }}
                   placeholder="Book123"
                   className="w-full bg-white border border-gray-300 rounded-[0.6vw] px-[1vw] py-[0.65vw] text-[0.8vw] focus:outline-none focus:border-[#5551FF] shadow-sm"
                 />
                 <p className="text-gray-500 text-[0.72vw]">User will Enter this key to open this book</p>
-              </div>
-
-              {/* Save Password Button */}
-              <div className="pt-[0.5vw]">
-                <button
-                  onClick={handleSavePassword}
-                  className="w-full bg-[#5551FF] text-white py-[0.75vw] rounded-[0.6vw] text-[0.85vw] font-semibold hover:bg-[#4338ca] transition-colors shadow-md cursor-pointer flex items-center justify-center"
-                >
-                  Save Password
-                </button>
               </div>
             </div>
           )
@@ -1143,30 +1275,38 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
 
                     {/* Inline Email Input + Icon-only Plus Button */}
                     {(() => {
-                      const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInput.trim());
+                      const isValidEmail = EMAIL_REGEX.test(emailInput.trim());
                       return (
-                        <div className="relative flex items-center">
-                          <input
-                            type="email"
-                            value={emailInput}
-                            onChange={(e) => setEmailInput(e.target.value)}
-                            onKeyDown={(e) => { if (e.key === 'Enter' && isValidEmail) { e.preventDefault(); addEmail(); } }}
-                            placeholder="naveen1234@gmail.com"
-                            className="w-full bg-white border border-gray-300 rounded-[0.6vw] pl-[0.9vw] pr-[3.2vw] py-[0.6vw] text-[0.78vw] font-medium text-gray-800 focus:outline-none focus:border-[#5551FF] focus:ring-2 focus:ring-[#5551FF]/10 transition-all shadow-xs"
-                          />
-                          <button
-                            type="button"
-                            onClick={addEmail}
-                            disabled={!isValidEmail}
-                            className={`absolute right-[0.35vw] w-[2.1vw] h-[2.1vw] min-w-[26px] min-h-[26px] rounded-[0.45vw] font-semibold transition-all flex items-center justify-center shrink-0 ${
-                              isValidEmail
-                                ? 'bg-[#5551FF] hover:bg-[#4338ca] text-white cursor-pointer active:scale-95 shadow-sm'
-                                : 'bg-gray-200 text-gray-400 cursor-not-allowed opacity-70'
-                            }`}
-                            title={isValidEmail ? "Add Email" : "Enter a valid email address"}
-                          >
-                            <Icon icon="lucide:plus" className="w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px]" />
-                          </button>
+                        <div className="space-y-[0.35vw]">
+                          <div className="relative flex items-center">
+                            <input
+                              type="email"
+                              value={emailInput}
+                              onChange={(e) => {
+                                setEmailInput(e.target.value);
+                                if (inviteError) setInviteError('');
+                              }}
+                              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addEmail(); } }}
+                              placeholder="naveen1234@gmail.com"
+                              className="w-full bg-white border border-gray-300 rounded-[0.6vw] pl-[0.9vw] pr-[3.2vw] py-[0.6vw] text-[0.78vw] font-medium text-gray-800 focus:outline-none focus:border-[#5551FF] focus:ring-2 focus:ring-[#5551FF]/10 transition-all shadow-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={addEmail}
+                              disabled={!isValidEmail}
+                              className={`absolute right-[0.35vw] w-[2.1vw] h-[2.1vw] min-w-[26px] min-h-[26px] rounded-[0.45vw] font-semibold transition-all flex items-center justify-center shrink-0 ${
+                                isValidEmail
+                                  ? 'bg-[#5551FF] hover:bg-[#4338ca] text-white cursor-pointer active:scale-95 shadow-sm'
+                                  : 'bg-gray-200 text-gray-400 cursor-not-allowed opacity-70'
+                              }`}
+                              title={isValidEmail ? "Add Email" : "Enter a valid email address"}
+                            >
+                              <Icon icon="lucide:plus" className="w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px]" />
+                            </button>
+                          </div>
+                          {inviteError && (
+                            <p className="text-[0.7vw] text-red-500 font-medium">{inviteError}</p>
+                          )}
                         </div>
                       );
                     })()}
@@ -1658,8 +1798,9 @@ const Visibility = ({ onBack, settings, onUpdate, bookName, v_id, folder }) => {
                       setIsSaving(false);
                     }
                   } else if (verificationModal.step === 'newPassword') {
-                    if (!newPasswordInput.trim()) {
-                      setNewFormError('Please enter your new password.');
+                    const modalStrengthErr = validatePasswordStrength(newPasswordInput);
+                    if (modalStrengthErr) {
+                      setNewFormError(modalStrengthErr);
                       return;
                     }
                     if (newPasswordInput !== newPasswordConfirm) {

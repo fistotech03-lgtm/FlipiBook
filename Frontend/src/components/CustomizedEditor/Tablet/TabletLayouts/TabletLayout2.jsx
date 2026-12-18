@@ -63,6 +63,8 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
   const [activePopup, setActivePopup] = useState(null);
   const [hoveredIdx, setHoveredIdx] = useState(null);
   const [radialScroll, setRadialScroll] = useState(0);
+  const radialWheelAccumRef = useRef(0);
+  const radialWheelLastTimeRef = useRef(0);
 
   const spreads = useMemo(() => {
         const result = [];
@@ -90,7 +92,7 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
     }, [spreads, currentPage]);
 
     const radialConfig = useMemo(() => {
-        if (!spreads || spreads.length === 0) return { displaySpreads: [], angleStep: 26 };
+        if (!spreads || spreads.length === 0) return { displaySpreads: [], angleStep: 26, useWindowedDial: false };
         let displaySpreads = [...spreads];
         if (spreads.length > 0 && spreads.length < 14) {
             const repeatTimes = Math.ceil(14 / spreads.length);
@@ -100,30 +102,69 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
             }
             displaySpreads = repeated;
         }
-        const angleStep = 360 / displaySpreads.length;
-        return { displaySpreads, angleStep };
+        // Preserve fixed ~14-slot angular spacing when a book has many pages so wedges never overlap
+        const useWindowedDial = displaySpreads.length > 16;
+        const angleStep = useWindowedDial ? (360 / 14) : (360 / displaySpreads.length);
+        return { displaySpreads, angleStep, useWindowedDial };
     }, [spreads]);
     
-    const { displaySpreads, angleStep } = radialConfig;
+    const { displaySpreads, angleStep, useWindowedDial } = radialConfig;
 
     useEffect(() => {
         if (activePopup === 'thumbnails') {
-            setRadialScroll(0); 
+            setRadialScroll(0);
+            radialWheelAccumRef.current = 0;
         }
     }, [activePopup]);
 
-    const handleRadialWheel = (e) => {
-        e.stopPropagation();
-        if (e.cancelable) e.preventDefault();
+    useEffect(() => {
+        setRadialScroll(0);
+        radialWheelAccumRef.current = 0;
+    }, [activeSpreadIdx]);
+
+    const applyRadialStep = (shift) => {
         setRadialScroll(prev => {
-            const shift = e.deltaY > 0 ? 1 : -1;
-            if (spreads.length <= 7) {
+            if (!useWindowedDial && spreads.length <= 7) {
                 const nextFocus = activeSpreadIdx + prev + shift;
                 if (nextFocus < 0) return -activeSpreadIdx;
                 if (nextFocus > spreads.length - 1) return spreads.length - 1 - activeSpreadIdx;
             }
             return prev + shift;
         });
+    };
+
+    const handleRadialWheel = (e) => {
+        e.stopPropagation();
+        if (e.cancelable) e.preventDefault();
+
+        const delta = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+        if (!delta) return;
+
+        const now = performance.now();
+        if (now - radialWheelLastTimeRef.current > 180) {
+            radialWheelAccumRef.current = 0;
+        }
+        radialWheelLastTimeRef.current = now;
+
+        // Discrete mouse wheel notch (>= 50px in one event): step cleanly by 1 wedge
+        if (Math.abs(delta) >= 50) {
+            radialWheelAccumRef.current = 0;
+            applyRadialStep(delta > 0 ? 1 : -1);
+            return;
+        }
+
+        // Continuous touchpad micro-deltas: reset accumulator on direction reversal and step per 60px
+        if ((radialWheelAccumRef.current > 0 && delta < 0) || (radialWheelAccumRef.current < 0 && delta > 0)) {
+            radialWheelAccumRef.current = 0;
+        }
+        radialWheelAccumRef.current += delta;
+
+        const TOUCHPAD_THRESHOLD = 60;
+        if (Math.abs(radialWheelAccumRef.current) >= TOUCHPAD_THRESHOLD) {
+            const step = radialWheelAccumRef.current > 0 ? 1 : -1;
+            radialWheelAccumRef.current -= step * TOUCHPAD_THRESHOLD;
+            applyRadialStep(step);
+        }
     };
 
   useEffect(() => {
@@ -751,20 +792,52 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
                                   animate={{ rotate: parentRotation }}
                                   transition={{ type: "spring", stiffness: 120, damping: 20, mass: 0.8 }}
                               >
-                                  {displaySpreads.map((spread, i) => {
-                                      const fixedAngleDeg = baseAngle + i * angleStep;
+                                  {(useWindowedDial
+                                      ? Array.from({ length: 13 }, (_, idx) => Math.round(focusIndex) + (idx - 6))
+                                      : displaySpreads.map((_, i) => i)
+                                  ).map((slotIndex) => {
+                                      const total = displaySpreads.length;
+                                      if (total === 0) return null;
+
+                                      const rawFocusedIdx = Math.round(focusIndex);
+                                      let virtualIndex = slotIndex;
+                                      let spreadIdx = slotIndex;
+                                      let isVisuallyVisible = true;
+                                      let isActive = false;
+
+                                      if (useWindowedDial) {
+                                          spreadIdx = ((virtualIndex % total) + total) % total;
+                                          const distance = Math.abs(virtualIndex - focusIndex);
+                                          isVisuallyVisible = distance <= 6;
+                                          isActive = hoveredIdx !== null ? (hoveredIdx === spreadIdx) : (virtualIndex === rawFocusedIdx);
+                                      } else {
+                                          const shouldWrap = total > 8;
+                                          if (shouldWrap) {
+                                              while (virtualIndex - focusIndex > total / 2) {
+                                                  virtualIndex -= total;
+                                              }
+                                              while (focusIndex - virtualIndex > total / 2) {
+                                                  virtualIndex += total;
+                                              }
+                                          }
+                                          const mappedFocusedIdx = ((rawFocusedIdx % total) + total) % total;
+                                          isActive = hoveredIdx !== null ? (hoveredIdx === slotIndex) : (mappedFocusedIdx === slotIndex);
+                                          const distance = Math.abs(virtualIndex - focusIndex);
+                                          isVisuallyVisible = !shouldWrap || distance <= 7;
+                                      }
+
+                                      const spread = displaySpreads[spreadIdx];
+                                      if (!spread) return null;
+
+                                      const fixedAngleDeg = baseAngle + virtualIndex * angleStep;
                                       const fixedAngleRad = fixedAngleDeg * (Math.PI / 180);
                                       const x = 50 + orbitRadius * Math.cos(fixedAngleRad);
                                       const y = 50 + orbitRadius * Math.sin(fixedAngleRad);
 
-                                      const rawFocusedIdx = Math.round(focusIndex);
-                                      const mappedFocusedIdx = ((rawFocusedIdx % displaySpreads.length) + displaySpreads.length) % displaySpreads.length;
-                                      const isActive = (hoveredIdx !== null ? (hoveredIdx === i) : (mappedFocusedIdx === i));
-
                                       return (
                                           <motion.div
-                                              key={i}
-                                              className="absolute pointer-events-auto cursor-pointer flex items-center justify-center p-0"
+                                              key={useWindowedDial ? virtualIndex : slotIndex}
+                                              className={`absolute cursor-pointer flex items-center justify-center p-0 transition-opacity duration-300 ${isVisuallyVisible ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'}`}
                                               style={{
                                                   left: `${x}%`,
                                                   top: `${y}%`,
@@ -776,7 +849,7 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
                                               }}
                                               animate={{ rotate: fixedAngleDeg + 90, scale: isActive ? 1.05 : 1 }}
                                               transition={{ duration: 0 }}
-                                              onMouseEnter={() => setHoveredIdx(i)}
+                                              onMouseEnter={() => setHoveredIdx(useWindowedDial ? spreadIdx : slotIndex)}
                                               onMouseLeave={() => setHoveredIdx(null)}
                                               onClick={() => { 
                                                   if (onPageClick) onPageClick(spread.indices[0]);

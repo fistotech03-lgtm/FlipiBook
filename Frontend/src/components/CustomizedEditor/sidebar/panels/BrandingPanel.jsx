@@ -127,7 +127,7 @@ const Branding = ({
         : rawText;
 
     setTempPreloaderSettings({
-      enabled: true,
+      enabled: cur.enabled !== false,
       isCustom: cur.isCustom === true,
       displayOption: existingOption,
       layout: cur.layout === "logo-only" ? "spinner" : (cur.layout || "spinner"),

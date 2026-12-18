@@ -580,11 +580,18 @@ const updateSettings = async (req, res) => {
       }
     }
 
-    // 5. Synchronize with Flipbook model (lastUpdated, userID, flipbookName, coverPicture, thumbnail)
+    // 5. Synchronize with Flipbook model (lastUpdated, userID, flipbookName, coverPicture, thumbnail, and auto-unpublish when Private/Invite Only)
+    const visAccess = String(cleanSettings?.Visibility?.access || cleanSettings?.Visibility?.type || '').toLowerCase().trim();
+    const isPrivateVisibility = visAccess.includes('private');
+    const shouldUnpublish = isPrivateVisibility || req.body?.isPublished === false || req.body?.syncUnpublish === true;
+
     const flipbookSyncUpdates = {
       userID: targetUserID,
       lastUpdated: new Date()
     };
+    if (shouldUnpublish) {
+      flipbookSyncUpdates.isPublished = false;
+    }
     if (effectiveBookName) {
       flipbookSyncUpdates.flipbookName = effectiveBookName;
     }
@@ -603,6 +610,7 @@ const updateSettings = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: 'Settings updated successfully',
+      isPublished: shouldUnpublish ? false : Boolean(flipbook?.isPublished),
       settings: updatedCustomizedSettings,
       Customized_Settings: updatedCustomizedSettings,
       share: updatedCustomizedSettings.Visibility

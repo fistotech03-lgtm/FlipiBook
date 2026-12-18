@@ -39,6 +39,7 @@ const DetailPanelContainer = ({
   setLeadFormSettings,
   visibilitySettings,
   setVisibilitySettings,
+  onVisibilityDraftChange,
   pages,
   folder,
   bookName,
@@ -187,6 +188,7 @@ const DetailPanelContainer = ({
             onBack={handleBack}
             settings={visibilitySettings}
             onUpdate={setVisibilitySettings}
+            onDraftStateChange={onVisibilityDraftChange}
             bookName={bookName}
             v_id={v_id}
             folder={folder}

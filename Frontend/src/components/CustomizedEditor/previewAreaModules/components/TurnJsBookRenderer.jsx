@@ -46,7 +46,7 @@ const TurnJsBookRenderer = React.memo(({
     currentZoom = 1,
     setCurrentZoom,
     maxZoom = 2,
-    twoClickToZoom = true,
+    twoClickToZoom = false,
     isZoomEnabled = true,
     zoomPan = { x: 0, y: 0 },
     setZoomPan,

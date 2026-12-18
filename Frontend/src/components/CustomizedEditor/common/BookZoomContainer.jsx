@@ -12,7 +12,7 @@ const BookZoomContainer = ({
   zoom = 1,
   setZoom,
   maxZoom = 2,
-  twoClickToZoom = true,
+  twoClickToZoom = false,
   isZoomEnabled = true,
   pan = { x: 0, y: 0 },
   setPan,

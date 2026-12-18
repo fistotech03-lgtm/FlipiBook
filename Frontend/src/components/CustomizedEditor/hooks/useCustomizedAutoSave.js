@@ -136,9 +136,11 @@ export const useCustomizedAutoSave = ({
       ...(otherSetupSettings?.gallery || {})
     };
 
+    const resolvedAccess = visibilitySettings?.access || visibilitySettings?.type || 'Public';
     const updatedShare = {
       ...(shareSettings || {}),
-      access: visibilitySettings?.type || 'Public',
+      type: resolvedAccess,
+      access: resolvedAccess,
       password: visibilitySettings?.password || '',
       accessKey: visibilitySettings?.accessKey || '',
       isPasswordSaved: Boolean(visibilitySettings?.isPasswordSaved),

@@ -22,6 +22,7 @@ import { PageNumberingContext } from './previewAreaModules/pageNumbering';
 import { resolveBanner } from '../../utils/profile/profileMedia';
 import CroppedImage from '../Settings/CroppedImage';
 import { clearPageDocCache } from './FlipBookEngine/utils/flipBookHelpers';
+import { useToast } from '../CustomToast';
 
 const PreviewArea = React.memo(({
     pages = [],
@@ -63,7 +64,10 @@ const PreviewArea = React.memo(({
     baseUrl,
     onBookReady,
     preloaderSettings: incomingPreloaderSettingsProp,
+    visibilitySettings: incomingVisibilitySettings,
+    visibilityShareBlockReason = null,
 }) => {
+    const toast = useToast();
     const customizerRedux = useCustomizerState();
     const activeBookRedux = useActiveBook();
 
@@ -497,7 +501,7 @@ const PreviewArea = React.memo(({
     // Responsive scaling logic
     const rawMaxZoom = settings?.viewing?.zoomSettings?.maximumZoom ?? settings?.toolbar?.maximumZoom ?? 2;
     const maxZoom = Math.min(2, Math.max(1, Number(rawMaxZoom) || 2));
-    const twoClickToZoom = settings?.viewing?.zoomSettings?.twoClickToZoom ?? settings?.toolbar?.twoClickToZoom ?? true;
+    const twoClickToZoom = settings?.viewing?.zoomSettings?.twoClickToZoom ?? settings?.toolbar?.twoClickToZoom ?? false;
     const isZoomEnabled = settings?.viewing?.zoom ?? settings?.toolbar?.zoom ?? true;
     const maxZoomRef = useRef(maxZoom);
     useEffect(() => { maxZoomRef.current = maxZoom; }, [maxZoom]);
@@ -1454,10 +1458,45 @@ const PreviewArea = React.memo(({
     }, [useNativeFullscreen]);
 
     const handleShare = useCallback(() => {
+        const showShareAlert = (message) => {
+            if (toast?.warning) {
+                toast.warning(message, { title: 'Alert' });
+            } else {
+                toast?.info?.(message, { title: 'Alert' });
+            }
+        };
+
+        if (visibilityShareBlockReason) {
+            showShareAlert(visibilityShareBlockReason);
+            return;
+        }
+        const savedVis = incomingVisibilitySettings || currentBook?.Customized_Settings?.Visibility || currentBook?.Visibility || {};
+        const savedType = String(savedVis?.access || savedVis?.type || '').toLowerCase().trim();
+        if (savedType.includes('private')) {
+            showShareAlert('Make your book public, then publish.');
+            return;
+        }
+        if (savedType.includes('password') && !(savedVis?.isPasswordSaved || (savedVis?.password && savedVis?.accessKey))) {
+            showShareAlert('Please set and save a valid password and access key in Visibility & Privacy before sharing.');
+            return;
+        }
+        if (savedType.startsWith('invite') && !(savedVis?.inviteOnly?.emails?.length > 0)) {
+            showShareAlert('Please add at least one invited email and save Visibility Settings before sharing.');
+            return;
+        }
         closeToolbarPopups('share');
         // Open share popup after the call stack to avoid immediate closure by outside click handlers
         setTimeout(() => setShowSharePopup(true), 0);
-    }, [closeToolbarPopups]);
+    }, [closeToolbarPopups, visibilityShareBlockReason, incomingVisibilitySettings, currentBook, toast]);
+
+    useEffect(() => {
+        if (!showSharePopup) return;
+        const savedVis = incomingVisibilitySettings || currentBook?.Customized_Settings?.Visibility || currentBook?.Visibility || {};
+        const savedType = String(savedVis?.access || savedVis?.type || '').toLowerCase().trim();
+        if (visibilityShareBlockReason || savedType.includes('private')) {
+            setShowSharePopup(false);
+        }
+    }, [showSharePopup, visibilityShareBlockReason, incomingVisibilitySettings, currentBook]);
 
     const handleDownload = useCallback(() => {
         closeToolbarPopups('export');

@@ -280,7 +280,7 @@ const EditorNavbar = ({
                 e.preventDefault();
                 handleNavigateWithConfirm(designerHomePath);
               }}
-              className="h-[2.3vw] flex items-center gap-[0.45vw] px-[0.95vw] rounded-full bg-white border border-gray-200 hover:bg-gray-50 hover:border-gray-300 text-gray-700 hover:text-gray-900 transition-all shadow-2xs flex-shrink-0"
+              className="h-[2.3vw] flex items-center gap-[0.45vw] px-[0.95vw] rounded-[0.5vw] bg-white border border-gray-200 hover:bg-gray-50 hover:border-gray-300 text-gray-700 hover:text-gray-900 transition-all shadow-2xs flex-shrink-0"
             >
               <FileText className="w-[0.95vw] h-[0.95vw] text-[#EC5137] flex-shrink-0" />
               <span className="font-medium text-[0.78vw] whitespace-nowrap">
@@ -478,8 +478,8 @@ const EditorNavbar = ({
                   <button
                     onClick={() => onSave && onSave(true)}
                     disabled={isSaving || !hasUnsavedChanges}
-                    className={`h-[2.3vw] transition-all relative flex items-center gap-[0.35vw] px-[0.85vw] flex-shrink-0 ${
-                      isDesignerEditor ? "rounded-full" : "rounded-[0.5vw]"
+                    className={`h-[2.3vw] min-w-[5.2vw] transition-colors relative flex items-center justify-center gap-[0.35vw] px-[0.85vw] flex-shrink-0 ${
+                      "rounded-[0.5vw]"
                     } ${
                       isSaving
                         ? "bg-gray-100 border border-gray-200 text-gray-500 cursor-not-allowed"
@@ -529,7 +529,7 @@ const EditorNavbar = ({
               <button
                 onClick={onPreview}
                 className={`h-[2.3vw] flex items-center gap-[0.35vw] px-[0.95vw] bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 hover:border-gray-300 transition-colors flex-shrink-0 cursor-pointer ${
-                  isDesignerEditor ? "rounded-full" : "rounded-[0.5vw]"
+                  "rounded-[0.5vw]"
                 }`}
               >
                 <Icon icon="carbon:view" className="w-[1.05vw] h-[1.05vw]" />
@@ -546,26 +546,31 @@ const EditorNavbar = ({
 
           {/* Publish / Submit For Review Split Button - Hidden inside 3D Editor */}
           {!isThreedEditor && (() => {
+            const isStatusLoading = isDesignerEditor && Boolean(designerMode?.isStatusLoading);
             const templateStatus = designerMode?.templateStatus || "Draft";
             const isUnderReviewNoChanges =
               isDesignerEditor &&
+              !isStatusLoading &&
               templateStatus === "Under Review" &&
-              !hasUnsavedChanges &&
               !isSubmitting;
             const isApprovedNoChanges =
               isDesignerEditor &&
+              !isStatusLoading &&
               templateStatus === "Approved" &&
               !designerMode?.editedAfterApproval &&
               !hasUnsavedChanges &&
               !isSubmitting;
             const isResubmitMode =
               isDesignerEditor &&
+              !isStatusLoading &&
               templateStatus === "Approved" &&
               (Boolean(designerMode?.editedAfterApproval) || hasUnsavedChanges) &&
               !isSubmitting;
             const isSubmitDisabled =
-              isDesignerEditor && (isSubmitting || isUnderReviewNoChanges || isApprovedNoChanges);
-            const designerSubmitLabel = isSubmitting
+              isDesignerEditor && (isStatusLoading || isSubmitting || isUnderReviewNoChanges || isApprovedNoChanges);
+            const designerSubmitLabel = isStatusLoading
+              ? "Loading..."
+              : isSubmitting
               ? "Submitting..."
               : isUnderReviewNoChanges
               ? "Under Review"
@@ -592,7 +597,7 @@ const EditorNavbar = ({
             <div className="relative flex items-center">
               <div
                 className={`h-[2.3vw] flex items-center text-white shadow-xs ${
-                  isDesignerEditor ? "rounded-full" : "rounded-[0.5vw]"
+                  "rounded-[0.5vw]"
                 } ${
                   isUnderReviewNoChanges || isApprovedNoChanges
                     ? "bg-emerald-600"
@@ -604,7 +609,7 @@ const EditorNavbar = ({
                     onClick={onPublish}
                     disabled={isSubmitDisabled}
                     className={`h-full flex items-center gap-[0.4vw] px-[0.95vw] transition-all duration-200 ${
-                      isDesignerEditor ? "rounded-l-full" : "rounded-l-[0.5vw]"
+                      "rounded-l-[0.5vw]"
                     } ${
                       isSubmitDisabled
                         ? "opacity-90 cursor-not-allowed"
@@ -612,7 +617,7 @@ const EditorNavbar = ({
                     }`}
                   >
                     {isDesignerEditor ? (
-                      isSubmitting ? (
+                      (isSubmitting || isStatusLoading) ? (
                         <Loader2 className="w-[0.95vw] h-[0.95vw] animate-spin" />
                       ) : isUnderReviewNoChanges ? (
                         <Icon icon="reicon:tick-circle-filled" className="w-[0.95vw] h-[0.95vw] text-white" />
@@ -658,7 +663,7 @@ const EditorNavbar = ({
                   <button
                     onClick={() => setIsPublishMenuOpen(!isPublishMenuOpen)}
                     className={`h-full px-[0.5vw] transition-all duration-200 active:scale-95 flex items-center justify-center cursor-pointer ${
-                      isDesignerEditor ? "rounded-r-full" : "rounded-r-[0.5vw]"
+                      "rounded-r-[0.5vw]"
                     } ${
                       isUnderReviewNoChanges
                         ? "hover:bg-emerald-700"
@@ -714,24 +719,40 @@ const EditorNavbar = ({
                         </button>
                       </>
                     )}
-                    <button
-                      onClick={() => {
-                        setIsPublishMenuOpen(false);
-                        if (onClearFlipbook) onClearFlipbook();
-                      }}
-                      className="w-full px-[1vw] py-[0.6vw] text-center text-gray-700 hover:bg-gray-50 transition-colors font-medium text-[0.8vw] cursor-pointer"
-                    >
-                      {isDesignerEditor ? "Clear Template" : "Clear Flipbook"}
-                    </button>
-                    <button
-                      onClick={() => {
-                        setIsPublishMenuOpen(false);
-                        if (onDeleteFlipbook) onDeleteFlipbook();
-                      }}
-                      className="w-full px-[1vw] py-[0.6vw] text-center text-red-500 hover:bg-red-50 transition-colors font-bold text-[0.8vw] cursor-pointer"
-                    >
-                      {isDesignerEditor ? "Delete Template" : "Delete Flipbook"}
-                    </button>
+                    {isDesignerEditor && templateStatus === 'Under Review' ? (
+                      designerMode?.onRevokeSubmit && (
+                        <button
+                          onClick={async () => {
+                            setIsPublishMenuOpen(false);
+                            await designerMode.onRevokeSubmit();
+                          }}
+                          className="w-full px-[1vw] py-[0.6vw] text-center text-amber-600 hover:bg-amber-50 transition-colors font-semibold text-[0.8vw] cursor-pointer"
+                        >
+                          Revoke Submit
+                        </button>
+                      )
+                    ) : (
+                      <>
+                        <button
+                          onClick={() => {
+                            setIsPublishMenuOpen(false);
+                            if (onClearFlipbook) onClearFlipbook();
+                          }}
+                          className="w-full px-[1vw] py-[0.6vw] text-center text-gray-700 hover:bg-gray-50 transition-colors font-medium text-[0.8vw] cursor-pointer"
+                        >
+                          {isDesignerEditor ? "Clear Template" : "Clear Flipbook"}
+                        </button>
+                        <button
+                          onClick={() => {
+                            setIsPublishMenuOpen(false);
+                            if (onDeleteFlipbook) onDeleteFlipbook();
+                          }}
+                          className="w-full px-[1vw] py-[0.6vw] text-center text-red-500 hover:bg-red-50 transition-colors font-bold text-[0.8vw] cursor-pointer"
+                        >
+                          {isDesignerEditor ? "Delete Template" : "Delete Flipbook"}
+                        </button>
+                      </>
+                    )}
                   </div>
                 </>
               )}

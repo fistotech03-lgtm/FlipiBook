@@ -539,7 +539,7 @@ export default function TemplateCorrectionWorkspace({
           <div
             className={`relative flex items-center justify-center ${
               previewPages.length === 1
-                ? 'h-[28vw] min-h-[300px] max-h-[460px]'
+                ? 'h-[28vw] min-h-[20.83vw] max-h-[31.94vw]'
                 : previewPages.length > 1
                 ? 'w-[86%] max-w-[49vw] max-h-[58vh]'
                 : 'w-[75%] max-w-[50vw] aspect-[16/9]'
@@ -700,7 +700,7 @@ export default function TemplateCorrectionWorkspace({
                     type="button"
                     title={label}
                     onClick={() => setActiveTool(id)}
-                    className={`w-[2vw] h-[2vw] min-w-[28px] min-h-[28px] rounded-[0.45vw] flex items-center justify-center transition cursor-pointer ${
+                    className={`w-[2vw] h-[2vw] min-w-[1.94vw] min-h-[1.94vw] rounded-[0.45vw] flex items-center justify-center transition cursor-pointer ${
                       isActive
                         ? 'bg-orange-50 text-[#F05338] border border-[#F05338]/40 shadow-2xs'
                         : 'text-slate-600 hover:bg-slate-100 border border-transparent'
@@ -1007,7 +1007,7 @@ export default function TemplateCorrectionWorkspace({
                     className="relative aspect-square rounded-[0.35vw] overflow-hidden border border-slate-200 bg-slate-100 group"
                   >
                     {/\.pdf$/i.test(refItem.name) || refItem.type === 'application/pdf' ? (
-                      <div className="w-full h-full flex items-center justify-center text-[0.65vw] font-semibold text-slate-600 p-1 text-center break-all">
+                      <div className="w-full h-full flex items-center justify-center text-[0.65vw] font-semibold text-slate-600 p-[0.28vw] text-center break-all">
                         PDF
                       </div>
                     ) : (
@@ -1022,7 +1022,7 @@ export default function TemplateCorrectionWorkspace({
                       onClick={() =>
                         setDraftReferences((prev) => prev.filter((_, i) => i !== idx))
                       }
-                      className="absolute top-[2px] right-[2px] w-[1vw] h-[1vw] min-w-[16px] min-h-[16px] rounded-full bg-red-500 text-white flex items-center justify-center shadow cursor-pointer"
+                      className="absolute top-[2px] right-[2px] w-[1vw] h-[1vw] min-w-[1.11vw] min-h-[1.11vw] rounded-full bg-red-500 text-white flex items-center justify-center shadow cursor-pointer"
                     >
                       <X className="w-[0.65vw] h-[0.65vw]" />
                     </button>

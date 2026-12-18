@@ -40,7 +40,7 @@ const listUsers = async (req, res) => {
 
         const filter = {
             role: { $nin: ['admin', 'superadmin', 'Super Admin'] },
-            userID: { $nin: ['Admin', 'admin'], $not: /^FLIP_AD/i }
+            userID: { $nin: ['Admin', 'admin'], $not: /^FLIPI?_/i }
         };
 
         if (role && role !== 'all') {

@@ -107,7 +107,7 @@ export default function DesignerPreviewRoute() {
   if (!checkedLocal || (isValidatingSession && !localPreview)) {
     return (
       <div className="w-screen h-screen flex items-center justify-center bg-[#22252A]">
-        <div className="w-8 h-8 border-4 border-[#EC5137] border-t-transparent rounded-full animate-spin" />
+        <div className="w-[2.22vw] h-[2.22vw] border-4 border-[#EC5137] border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -133,7 +133,7 @@ export default function DesignerPreviewRoute() {
     <Suspense
       fallback={
         <div className="w-screen h-screen flex items-center justify-center bg-[#22252A]">
-          <div className="w-8 h-8 border-4 border-[#EC5137] border-t-transparent rounded-full animate-spin" />
+          <div className="w-[2.22vw] h-[2.22vw] border-4 border-[#EC5137] border-t-transparent rounded-full animate-spin" />
         </div>
       }
     >
@@ -155,12 +155,12 @@ export default function DesignerPreviewRoute() {
           />
         </div>
       ) : (
-        <div className="w-screen h-screen flex flex-col items-center justify-center bg-[#1e222a] text-white gap-4 p-6 text-center">
-          <p className="text-sm text-gray-300">No saved preview pages found for this template.</p>
+        <div className="w-screen h-screen flex flex-col items-center justify-center bg-[#1e222a] text-white gap-[1.11vw] p-[1.67vw] text-center">
+          <p className="text-[0.95vw] text-gray-300">No saved preview pages found for this template.</p>
           <button
             type="button"
             onClick={handleClosePreview}
-            className="px-4 py-2 rounded-lg bg-[#EC5137] hover:bg-[#d8442c] text-xs font-semibold text-white cursor-pointer"
+            className="px-[1.11vw] py-[0.56vw] rounded-[0.55vw] bg-[#EC5137] hover:bg-[#d8442c] text-[0.8vw] font-semibold text-white cursor-pointer"
           >
             Back to Templates
           </button>

@@ -3,6 +3,7 @@ import { useAdmin } from '../../../context/AdminContext';
 import AdminHeaderActions from '../../../components/AdminHeaderActions';
 import AdminDropdown from '../../../components/AdminDropdown';
 import AlertModal from '../../../components/AlertModal';
+import CustomScrollbar from '../../../components/CustomScrollbar';
 import {
   Search,
   Plus,
@@ -23,9 +24,12 @@ import {
   deleteManagementStaffUser
 } from '../../../services/adminApi';
 
-const isDesignerDesignation = (val) => {
-  const clean = String(val || '').trim().toLowerCase();
-  return clean === 'design' || clean.includes('designer');
+const buildRoleUserIdPrefix = (roleName = '') => {
+  const code = String(roleName || 'USER')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase()
+    .slice(0, 4) || 'USER';
+  return `FLIPI_${code}`;
 };
 
 const isSuperAdminUser = (u) => {
@@ -42,9 +46,7 @@ const isSuperAdminUser = (u) => {
 };
 
 const generateUserId = (num, designation = '') =>
-  isDesignerDesignation(designation)
-    ? `DESIGN${String(num).padStart(3, '0')}`
-    : `FLIP_AD${String(num).padStart(4, '0')}`;
+  `${buildRoleUserIdPrefix(designation)}${String(num).padStart(4, '0')}`;
 const PAGE_SIZE = 10;
 
 const validatePassword = (password) => {
@@ -190,13 +192,20 @@ export default function AdminUserPage() {
     designation: ''
   });
   const [showPassword, setShowPassword] = useState(false);
+  const [isSubmittingUser, setIsSubmittingUser] = useState(false);
 
   const staffOnly = users.filter((u) => String(u.userId || '').toLowerCase() !== 'admin');
-  const isDesignerSelected = isDesignerDesignation(newUser.designation);
-  const matchingPrefixCount = isDesignerSelected
-    ? staffOnly.filter((u) => /^DESIGN\d+$/i.test(String(u.userId || ''))).length
-    : staffOnly.filter((u) => /^FLIP_AD\d+$/i.test(String(u.userId || ''))).length;
-  const nextUserId = generateUserId(matchingPrefixCount + 1, newUser.designation);
+  const nextPrefix = buildRoleUserIdPrefix(newUser.designation);
+  const nextPrefixRegex = new RegExp(`^${nextPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\d+)$`, 'i');
+  let maxSeq = 0;
+  staffOnly.forEach((u) => {
+    const match = String(u.userId || '').match(nextPrefixRegex);
+    if (match) {
+      const n = parseInt(match[1], 10);
+      if (n > maxSeq) maxSeq = n;
+    }
+  });
+  const nextUserId = generateUserId(maxSeq + 1, newUser.designation);
 
   const [userToDelete, setUserToDelete] = useState(null);
 
@@ -268,7 +277,7 @@ export default function AdminUserPage() {
 
   const handleSaveUser = async (e) => {
     e.preventDefault();
-    if (!newUser.name) return;
+    if (!newUser.name || isSubmittingUser) return;
 
     if (editingUser) {
       // Edit / Update existing user: if password entered, validate it; otherwise keep current
@@ -288,6 +297,7 @@ export default function AdminUserPage() {
         password: effectivePassword
       };
 
+      setIsSubmittingUser(true);
       try {
         await updateManagementStaffUser(editingUser.userId, {
           name: newUser.name,
@@ -296,8 +306,12 @@ export default function AdminUserPage() {
           designation: newUser.designation,
           roleId: newUser.roleId
         });
+        showToast('User updated successfully', 'success');
       } catch (err) {
         console.error('Update user backend error:', err);
+        showToast(err?.response?.data?.message || 'Failed to update user', 'error');
+      } finally {
+        setIsSubmittingUser(false);
       }
 
       const updatedList = users.map((u) => (u.userId === editingUser.userId ? updatedUser : u));
@@ -318,6 +332,7 @@ export default function AdminUserPage() {
 
     const effectivePassword = passToValidate;
 
+    setIsSubmittingUser(true);
     try {
       // 1. Save directly to MongoDB via Backend Service
       const res = await createManagementStaffUser({
@@ -350,6 +365,8 @@ export default function AdminUserPage() {
       console.error('Save user backend error:', err);
       const errMsg = err.response?.data?.message || err.message || 'Server error';
       showToast(`Error saving user to database: ${errMsg}`, 'error');
+    } finally {
+      setIsSubmittingUser(false);
     }
 
     setShowAddModal(false);
@@ -389,9 +406,9 @@ export default function AdminUserPage() {
   const paginatedUsers = filteredUsers.slice(startIndex, startIndex + PAGE_SIZE);
 
   return (
-    <div className="w-full space-y-[1.1vw] font-sans select-none pb-[2vw] text-slate-800 antialiased">
+    <div className="w-full h-[calc(100vh-4vw)] flex flex-col gap-[1vw] font-sans select-none text-slate-800 antialiased overflow-hidden">
       {/* Top Header */}
-      <div className="flex items-start justify-between">
+      <div className="flex items-start justify-between shrink-0">
         <div>
           <h1 className="text-[1.45vw] font-semibold text-slate-900 tracking-tight leading-tight">
             Admin Users
@@ -403,74 +420,93 @@ export default function AdminUserPage() {
         <AdminHeaderActions />
       </div>
 
-      {/* Main Container Card (matching LeadFormAnalytics) */}
-      <div className="bg-white rounded-[0.75vw] border border-slate-200/90 p-[1.1vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] space-y-[0.9vw]">
-        {/* Title bar + Search Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-[0.8vw]">
-          {/* Active Users Heading */}
-          <div className="flex items-center gap-[0.5vw]">
-            <h2 className="text-[0.95vw] font-semibold text-slate-900">
-              Active Users <span className="text-slate-400 font-normal">({filteredUsers.length})</span>
-            </h2>
-          </div>
-
-          {/* Right Search Bar + Add Users Button */}
-          <div className="flex items-center gap-[0.7vw]">
-            {/* Search Input */}
-            <div className="relative">
-              <Search className="w-[0.95vw] h-[0.95vw] absolute left-[0.8vw] top-1/2 -translate-y-1/2 text-[#F05338] pointer-events-none" />
-              <input
-                type="text"
-                placeholder="Search users..."
-                value={searchTerm}
-                onChange={(e) => {
-                  setSearchTerm(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="pl-[2.4vw] pr-[0.8vw] py-[0.45vw] bg-white border-[1.5px] border-slate-300 hover:border-slate-400 rounded-[0.55vw] text-[0.78vw] text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#F05338] focus:ring-2 focus:ring-[#F05338]/10 w-[18vw] transition-all shadow-xs"
-              />
-            </div>
-
-            {/* +Add Users Button */}
-            <button
-              type="button"
-              onClick={handleOpenAddModal}
-              className="flex items-center gap-[0.4vw] px-[0.95vw] py-[0.45vw] bg-[#F05338] hover:bg-[#d94127] text-white text-[0.76vw] font-medium rounded-[0.5vw] shadow-xs transition cursor-pointer"
-            >
-              <Plus className="w-[0.85vw] h-[0.85vw]" />
-              <span>Add Users</span>
-            </button>
-          </div>
+      {/* Toolbar Card (matching Template Management) */}
+      <div className="bg-white rounded-[0.75vw] border border-slate-200/90 p-[0.9vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col md:flex-row md:items-center justify-between gap-[0.8vw] shrink-0">
+        {/* Active Users Heading */}
+        <div className="flex items-center gap-[0.5vw]">
+          <h2 className="text-[0.95vw] font-semibold text-slate-900">
+            Active Users <span className="text-slate-400 font-normal">({filteredUsers.length})</span>
+          </h2>
         </div>
 
-        {/* Inner Table Frame (matching Template Management) */}
-        <div className="rounded-[0.65vw] border border-slate-200/80 overflow-x-auto">
-          <table className="w-full text-left border-collapse table-auto text-[0.76vw]">
-            {/* Table Head */}
-            <thead className="bg-[#f8fafc] border-b border-slate-200/80 text-[0.7vw] font-semibold text-slate-500 uppercase tracking-wider">
-              <tr>
-                <th className="py-[0.7vw] px-[1vw] w-12 text-center">S.NO</th>
-                <th className="py-[0.7vw] px-[1vw]">User ID</th>
-                <th className="py-[0.7vw] px-[1vw]">Name</th>
-                <th className="py-[0.7vw] px-[1vw]">Designation</th>
-                <th className="py-[0.7vw] px-[1vw]">Email</th>
-                <th className="py-[0.7vw] px-[1vw]">Password</th>
-                <th
-                  onClick={() => setSortAsc(!sortAsc)}
-                  className="py-[0.7vw] px-[1vw] cursor-pointer hover:text-slate-800 transition select-none"
-                >
-                  <div className="flex items-center gap-1">
-                    <span>Created Date</span>
-                    <span className="text-[#F05338] font-semibold">{sortAsc ? '↑' : '↓'}</span>
-                  </div>
-                </th>
-                <th className="py-[0.7vw] px-[1vw] text-center">Status</th>
-                <th className="py-[0.7vw] px-[1vw] text-center">Action</th>
-              </tr>
-            </thead>
+        {/* Right Search Bar + Add Users Button */}
+        <div className="flex items-center gap-[0.7vw] flex-wrap">
+          <div className="relative w-full md:w-[20vw]">
+            <Search className="w-[0.95vw] h-[0.95vw] absolute left-[0.85vw] top-1/2 -translate-y-1/2 text-[#F05338] pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search users..."
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full pl-[2.4vw] pr-[0.9vw] py-[0.45vw] bg-white border-[1.5px] border-slate-300 hover:border-slate-400 rounded-[0.55vw] text-[0.78vw] text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#F05338] focus:ring-2 focus:ring-[#F05338]/10 transition-all shadow-xs"
+            />
+          </div>
 
-            {/* Table Body */}
-            <tbody className="divide-y divide-slate-100 bg-white text-[0.76vw] font-normal text-slate-700">
+          <button
+            type="button"
+            onClick={handleOpenAddModal}
+            className="flex items-center gap-[0.4vw] px-[0.95vw] py-[0.45vw] bg-[#F05338] hover:bg-[#d94127] text-white text-[0.76vw] font-medium rounded-[0.5vw] shadow-xs transition cursor-pointer shrink-0"
+          >
+            <Plus className="w-[0.85vw] h-[0.85vw]" />
+            <span>Add Users</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Standalone Users Table Card (matching Template Management) */}
+      <div className="flex-1 min-h-0 flex flex-col bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden">
+        <table className="w-full table-fixed text-left border-collapse text-[0.76vw] shrink-0">
+          <colgroup>
+            <col className="w-[6%]" />
+            <col className="w-[13%]" />
+            <col className="w-[12%]" />
+            <col className="w-[12%]" />
+            <col className="w-[19%]" />
+            <col className="w-[13%]" />
+            <col className="w-[10%]" />
+            <col className="w-[8%]" />
+            <col className="w-[7%]" />
+          </colgroup>
+          <thead className="bg-slate-50">
+            <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
+              <th className="py-[0.7vw] px-[1vw] text-center">S.NO</th>
+              <th className="py-[0.7vw] px-[1vw]">User ID</th>
+              <th className="py-[0.7vw] px-[1vw]">Name</th>
+              <th className="py-[0.7vw] px-[1vw]">Designation</th>
+              <th className="py-[0.7vw] px-[1vw]">Email</th>
+              <th className="py-[0.7vw] px-[1vw]">Password</th>
+              <th
+                onClick={() => setSortAsc(!sortAsc)}
+                className="py-[0.7vw] px-[1vw] cursor-pointer hover:text-slate-800 transition select-none"
+              >
+                <div className="flex items-center gap-[0.28vw]">
+                  <span>Created Date</span>
+                  <span className="text-[#F05338] font-semibold">{sortAsc ? '↑' : '↓'}</span>
+                </div>
+              </th>
+              <th className="py-[0.7vw] px-[1vw] text-center">Status</th>
+              <th className="py-[0.7vw] px-[1vw] text-center">Action</th>
+            </tr>
+          </thead>
+        </table>
+
+        <CustomScrollbar direction="vertical" className="flex-1 min-h-0">
+          <table className="w-full table-fixed text-left border-collapse text-[0.76vw]">
+            <colgroup>
+              <col className="w-[6%]" />
+              <col className="w-[13%]" />
+              <col className="w-[12%]" />
+              <col className="w-[12%]" />
+              <col className="w-[19%]" />
+              <col className="w-[13%]" />
+              <col className="w-[10%]" />
+              <col className="w-[8%]" />
+              <col className="w-[7%]" />
+            </colgroup>
+            <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
               {isLoadingUsers ? (
                 <tr>
                   <td colSpan={9} className="py-[3vw] text-center text-slate-500">
@@ -493,30 +529,29 @@ export default function AdminUserPage() {
                   className="group hover:bg-[#fafafa] transition-colors duration-150 text-[#4b5563]"
                 >
                   {/* S.NO */}
-                  <td className="py-[0.55vw] px-[1vw] text-center text-[#6b7280] font-medium">
+                  <td className="py-[1.05vw] px-[1vw] text-center text-slate-500 font-medium">
                     {u.sNo}
                   </td>
 
-                  {/* User ID in FLIP_AD0001 format */}
-                  <td className="py-[0.55vw] px-[1vw] font-mono text-[#4b5563] font-medium whitespace-nowrap">
+                  {/* User ID */}
+                  <td className="py-[1.05vw] px-[1vw] font-mono text-slate-600 font-medium whitespace-nowrap truncate">
                     {u.userId ? (
                       u.userId
                     ) : (
-                      <span className="text-amber-500 font-sans text-[0.7vw] bg-amber-50 px-2 py-0.5 rounded">Unassigned</span>
+                      <span className="text-amber-500 font-sans text-[0.7vw] bg-amber-50 px-[0.56vw] py-0.5 rounded">Unassigned</span>
                     )}
                   </td>
 
                   {/* Name */}
-                  <td className="py-[0.55vw] px-[1vw]">
-                    <span className="font-semibold text-[#111827] group-hover:text-black transition-colors whitespace-nowrap">
+                  <td className="py-[1.05vw] px-[1vw] truncate">
+                    <span className="font-semibold text-slate-900 group-hover:text-black transition-colors whitespace-nowrap">
                       {u.name}
                     </span>
                   </td>
 
                   {/* Designation */}
-                  <td className="py-[0.55vw] px-[1vw]">
-                    <div>
-                      <span className="text-[#374151] font-medium whitespace-nowrap">
+                  <td className="py-[1.05vw] px-[1vw] truncate">
+                    <span className="text-slate-700 font-medium whitespace-nowrap">
                         {(() => {
                           const desig = String(u.designation || '').trim();
                           // If designation is a MongoDB ObjectId (24 hex characters) or matches any role id
@@ -528,30 +563,29 @@ export default function AdminUserPage() {
                           return desig || '-';
                         })()}
                       </span>
-                    </div>
                   </td>
 
                   {/* Email */}
-                  <td className="py-[0.55vw] px-[1vw] text-[#4b5563]">
+                  <td className="py-[1.05vw] px-[1vw] text-slate-600">
                     {u.email ? (
-                      <span className="truncate block max-w-[200px]" title={u.email}>
+                      <span className="truncate block" title={u.email}>
                         {u.email}
                       </span>
                     ) : (
-                      <span className="text-amber-500 text-[0.7vw] bg-amber-50 px-2 py-0.5 rounded">Not Set</span>
+                      <span className="text-amber-500 text-[0.7vw] bg-amber-50 px-[0.56vw] py-0.5 rounded">Not Set</span>
                     )}
                   </td>
 
                   {/* Password Column */}
-                  <td className="py-[0.55vw] px-[1vw] text-[#4b5563] whitespace-nowrap font-mono text-[0.75vw]">
-                    <div className="flex items-center gap-[0.5vw]">
+                  <td className="py-[1.05vw] px-[1vw] text-slate-600 whitespace-nowrap font-mono text-[0.75vw]">
+                    <div className="flex items-center gap-[0.45vw]">
                       <span
-                        className="inline-block w-[16ch] truncate"
+                        className="truncate max-w-[12ch]"
                         title={visiblePasswords[u.userId] ? (u.password || '') : undefined}
                       >
                         {visiblePasswords[u.userId]
                           ? (u.password || '')
-                          : (u.password ? '•'.repeat(Math.min(Math.max(u.password.length, 8), 12)) : '')}
+                          : (u.password ? '•'.repeat(Math.min(Math.max(u.password.length, 8), 10)) : '')}
                       </span>
                       {u.password && (
                         <button
@@ -571,19 +605,19 @@ export default function AdminUserPage() {
                   </td>
 
                   {/* Created Date */}
-                  <td className="py-[0.55vw] px-[1vw] text-[#4b5563] whitespace-nowrap">
+                  <td className="py-[1.05vw] px-[1vw] text-slate-600 whitespace-nowrap">
                     {u.createdDate}
                   </td>
 
                   {/* Status Badge */}
-                  <td className="py-[0.55vw] px-[1vw] text-center">
-                    <span className="inline-block px-[0.9vw] py-[0.2vw] rounded-full text-[0.68vw] font-medium bg-[#ebf7ee] text-[#34a853]">
+                  <td className="py-[1.05vw] px-[1vw] text-center">
+                    <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#ecfdf5] text-[#10b981]">
                       {u.status || 'Active'}
                     </span>
                   </td>
 
                   {/* Actions: Edit & Delete */}
-                  <td className="py-[0.55vw] px-[1vw] text-center">
+                  <td className="py-[1.05vw] px-[1vw] text-center">
                     <div className="flex items-center justify-center gap-[0.7vw]">
                       {/* Edit */}
                       <button
@@ -613,10 +647,10 @@ export default function AdminUserPage() {
               )}
             </tbody>
           </table>
-        </div>
+        </CustomScrollbar>
 
         {/* Pagination Controls (matching Template Management) */}
-        <div className="flex items-center justify-between text-[0.74vw] text-slate-600 pt-[0.75vw] border-t border-slate-100">
+        <div className="flex items-center justify-between text-[0.74vw] text-slate-600 px-[1.1vw] py-[0.75vw] border-t border-slate-100 shrink-0">
           <span>
             Showing {filteredUsers.length > 0 ? startIndex + 1 : 0}–
             {Math.min(startIndex + PAGE_SIZE, filteredUsers.length)} of {filteredUsers.length} Users
@@ -627,7 +661,7 @@ export default function AdminUserPage() {
               type="button"
               disabled={safePage <= 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
+              className={`w-[1.75vw] h-[1.75vw] min-w-[1.81vw] min-h-[1.81vw] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
                 safePage <= 1
                   ? 'text-slate-300 cursor-not-allowed bg-slate-50'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
@@ -642,7 +676,7 @@ export default function AdminUserPage() {
                 key={page}
                 type="button"
                 onClick={() => setCurrentPage(page)}
-                className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.76vw] font-medium transition-colors ${
+                className={`w-[1.75vw] h-[1.75vw] min-w-[1.81vw] min-h-[1.81vw] rounded-[0.35vw] flex items-center justify-center text-[0.76vw] font-medium transition-colors ${
                   safePage === page
                     ? 'bg-[#F05338] text-white shadow-xs cursor-pointer'
                     : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
@@ -656,7 +690,7 @@ export default function AdminUserPage() {
               type="button"
               disabled={safePage >= totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
+              className={`w-[1.75vw] h-[1.75vw] min-w-[1.81vw] min-h-[1.81vw] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
                 safePage >= totalPages
                   ? 'text-slate-300 cursor-not-allowed bg-slate-50'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
@@ -671,7 +705,7 @@ export default function AdminUserPage() {
 
       {/* Add User Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-[1.11vw]">
           <div className="bg-white rounded-[1vw] shadow-2xl w-full max-w-[28vw] overflow-visible border border-gray-100 animate-in fade-in zoom-in-95 duration-150 transition-all">
             {/* Modal Header */}
             <div className="flex items-center justify-between px-[1.5vw] py-[1.1vw] border-b border-gray-100 bg-[#f8fafc] rounded-t-[1vw]">
@@ -686,7 +720,7 @@ export default function AdminUserPage() {
             </div>
 
             {/* Modal Form */}
-            <form onSubmit={handleSaveUser} className="p-[1.5vw] space-y-[1.1vw] text-[0.8vw]">
+            <form onSubmit={handleSaveUser} autoComplete="off" className="p-[1.5vw] space-y-[1.1vw] text-[0.8vw]">
               {/* 1. Full Name */}
               <div className="space-y-[0.35vw]">
                 <label className="block text-[#334155] font-semibold text-[0.8vw]">
@@ -740,6 +774,10 @@ export default function AdminUserPage() {
                 </label>
                 <input
                   type="email"
+                  name="staff-new-email"
+                  autoComplete="off"
+                  readOnly={!editingUser}
+                  onFocus={(e) => e.target.removeAttribute('readonly')}
                   value={newUser.email}
                   onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
                   placeholder="e.g. user@flipibook.com"
@@ -755,6 +793,10 @@ export default function AdminUserPage() {
                 <div className="relative">
                   <input
                     type={showPassword ? 'text' : 'password'}
+                    name="staff-new-password"
+                    autoComplete="new-password"
+                    readOnly={!editingUser}
+                    onFocus={(e) => e.target.removeAttribute('readonly')}
                     value={newUser.password}
                     onChange={(e) => {
                       setNewUser({ ...newUser, password: e.target.value });
@@ -794,16 +836,23 @@ export default function AdminUserPage() {
               <div className="flex items-center justify-end gap-[0.7vw] pt-[1vw] border-t border-gray-100">
                 <button
                   type="button"
+                  disabled={isSubmittingUser}
                   onClick={() => setShowAddModal(false)}
-                  className="text-[0.8vw] font-semibold text-[#475569] hover:bg-gray-100 px-[1.1vw] py-[0.5vw] rounded-[0.5vw] transition cursor-pointer"
+                  className="text-[0.8vw] font-semibold text-[#475569] hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed px-[1.1vw] py-[0.5vw] rounded-[0.5vw] transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="bg-[#0f172a] hover:bg-slate-800 text-white text-[0.8vw] font-semibold px-[1.3vw] py-[0.5vw] rounded-[0.5vw] shadow-xs hover:shadow transition cursor-pointer"
+                  disabled={isSubmittingUser}
+                  className="bg-[#0f172a] hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[0.8vw] font-semibold px-[1.3vw] py-[0.5vw] rounded-[0.5vw] shadow-xs hover:shadow transition cursor-pointer inline-flex items-center gap-[0.45vw]"
                 >
-                  {editingUser ? 'Update User' : 'Add User'}
+                  {isSubmittingUser && <Loader2 className="w-[0.9vw] h-[0.9vw] animate-spin" />}
+                  <span>
+                    {isSubmittingUser
+                      ? (editingUser ? 'Updating...' : 'Creating...')
+                      : (editingUser ? 'Update User' : 'Add User')}
+                  </span>
                 </button>
               </div>
             </form>

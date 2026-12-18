@@ -47,7 +47,7 @@ export default function UserManagementPage() {
         (u) =>
           !['admin', 'superadmin', 'super admin'].includes((u.role || '').toLowerCase()) &&
           (u.userID || '').toLowerCase() !== 'admin' &&
-          !String(u.userID || '').toUpperCase().startsWith('FLIP_AD')
+          !/^FLIPI?_/i.test(String(u.userID || ''))
       );
       setUsers(fetchedUsers);
 

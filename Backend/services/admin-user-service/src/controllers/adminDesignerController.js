@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const crypto = require('crypto');
 const DesignerTemplate = require('../models/DesignerTemplate');
+const DesignerFolder = require('../models/DesignerFolder');
 const Template = require('../../../../shared/models/Template');
 const {
   sanitizeSegment,
@@ -87,6 +88,8 @@ const formatTemplate = (doc, { includePages = false } = {}) => {
     reviewedBy: obj.reviewedBy || null,
     reviewedAt: obj.reviewedAt || null,
     approvedAt: obj.approvedAt || null,
+    folderId: obj.folderId || null,
+    folderName: obj.folderName || '',
     createdAt: obj.createdAt,
     updatedAt: obj.updatedAt,
     createdLabel: formatDisplayDate(obj.createdAt),
@@ -148,7 +151,11 @@ const listTemplates = async (req, res) => {
       filter.category = category;
     }
 
-    if (mineOnly === 'true') {
+    if (req.query.folderId) {
+      filter.folderId = String(req.query.folderId).trim();
+    }
+
+    if (mineOnly === 'true' || (!req.admin?.isSuperAdmin && !isManagementView)) {
       const actor = getActor(req);
       const mineOr = [];
       if (actor.email) mineOr.push({ 'createdBy.email': actor.email });
@@ -156,6 +163,8 @@ const listTemplates = async (req, res) => {
       if (mineOr.length > 0) {
         filter.$and = filter.$and || [];
         filter.$and.push({ $or: mineOr });
+      } else if (!req.admin?.isSuperAdmin) {
+        return res.json({ success: true, total: 0, templates: [], nextTemplateCode: await computeNextTemplateCode() });
       }
     }
 
@@ -246,6 +255,24 @@ const createTemplate = async (req, res) => {
     );
     initDesignerTemplateStorage(storagePath);
 
+    let folderId = payload.folderId ? String(payload.folderId).trim() : null;
+    let folderName = '';
+    if (folderId) {
+      const folderDoc = await DesignerFolder.findById(folderId).lean().catch(() => null);
+      if (folderDoc) {
+        folderName = folderDoc.name;
+      } else {
+        folderId = null;
+      }
+    }
+    if (!folderId) {
+      const defaultFolder = await ensureDefaultFolderForActor(req);
+      if (defaultFolder) {
+        folderId = String(defaultFolder._id);
+        folderName = defaultFolder.name;
+      }
+    }
+
     const templateType = payload.templateType === 'popup' ? 'popup' : 'book';
     const created = await DesignerTemplate.create({
       bookVId,
@@ -254,7 +281,7 @@ const createTemplate = async (req, res) => {
       templateType,
       category: payload.category || 'Product Based',
       description: String(payload.description || '').trim(),
-      pages: templateType === 'popup' ? 1 : Math.max(1, Number(payload.pages) || 20),
+      pages: templateType === 'popup' ? 1 : Math.max(4, Number(payload.pages) || 20),
       pageSize: payload.pageSize || 'A4 (210 × 297 mm)',
       orientation,
       accentColor: payload.accentColor || '#EC5137',
@@ -266,7 +293,9 @@ const createTemplate = async (req, res) => {
       hasCorrections: false,
       correctionNote: '',
       downloads: 0,
-      createdBy: actor
+      createdBy: actor,
+      folderId,
+      folderName
     });
 
     return res.status(201).json({
@@ -790,6 +819,57 @@ const submitTemplateForReview = async (req, res) => {
 };
 
 /**
+ * POST /api/admin/designer/templates/:idOrVId/revoke-submit
+ */
+const revokeSubmission = async (req, res) => {
+  try {
+    const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.idOrVId));
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        message: 'Designer template not found.'
+      });
+    }
+
+    const actor = getActor(req);
+    const isOwner =
+      (actor.userId && doc.createdBy?.userId && String(doc.createdBy.userId) === actor.userId) ||
+      (actor.email && doc.createdBy?.email && String(doc.createdBy.email).toLowerCase() === actor.email);
+    if (!req.admin?.isSuperAdmin && !isOwner) {
+      return res.status(403).json({
+        success: false,
+        message: 'You can only revoke your own submitted template.'
+      });
+    }
+
+    if (doc.status !== 'Under Review') {
+      return res.status(400).json({
+        success: false,
+        message: 'Only templates currently Under Review can be revoked.'
+      });
+    }
+
+    doc.status = 'Draft';
+    doc.submittedAt = null;
+    doc.correctionResubmitted = false;
+    await doc.save();
+
+    return res.json({
+      success: true,
+      message: 'Submission revoked. Template moved back to Draft.',
+      template: formatTemplate(doc)
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] revokeSubmission error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to revoke template submission',
+      error: error.message
+    });
+  }
+};
+
+/**
  * POST /api/admin/designer/templates/:idOrVId/correction
  */
 const sendTemplateToCorrection = async (req, res) => {
@@ -904,10 +984,18 @@ const approveTemplate = async (req, res) => {
 
     await doc.save();
 
+    let formattedTemplate = null;
+    try {
+      formattedTemplate = formatTemplate(doc);
+    } catch (fmtErr) {
+      console.warn('[AdminDesignerController] formatTemplate warning after approve:', fmtErr?.message);
+      formattedTemplate = { id: String(doc._id), _id: String(doc._id), bookVId: doc.bookVId, status: doc.status };
+    }
+
     return res.json({
       success: true,
       message: 'Template approved by Super Admin and sent for Admin review.',
-      template: formatTemplate(doc)
+      template: formattedTemplate
     });
   } catch (error) {
     console.error('[AdminDesignerController] approveTemplate error:', error);
@@ -1002,10 +1090,18 @@ const adminApproveTemplate = async (req, res) => {
       console.error('[AdminDesignerController] Library template sync warning:', pubErr);
     }
 
+    let formattedTemplate = null;
+    try {
+      formattedTemplate = formatTemplate(doc);
+    } catch (fmtErr) {
+      console.warn('[AdminDesignerController] formatTemplate warning after adminApprove:', fmtErr?.message);
+      formattedTemplate = { id: String(doc._id), _id: String(doc._id), bookVId: doc.bookVId, status: doc.status };
+    }
+
     return res.json({
       success: true,
       message: 'Template approved.',
-      template: formatTemplate(doc)
+      template: formattedTemplate
     });
   } catch (error) {
     console.error('[AdminDesignerController] adminApproveTemplate error:', error);
@@ -1062,7 +1158,209 @@ const rejectTemplate = async (req, res) => {
   }
 };
 
+// ── DESIGNER FOLDERS ──────────────────────────────────────────────────────────
+
+const buildFolderOwnerFilter = (req) => {
+  if (req.admin?.isSuperAdmin) return {};
+  const actor = getActor(req);
+  const orConds = [];
+  if (actor.userId) orConds.push({ ownerUserId: actor.userId });
+  if (actor.email) orConds.push({ ownerEmail: actor.email });
+  return orConds.length > 0 ? { $or: orConds } : { _id: null };
+};
+
+const RESERVED_FOLDER_NAMES = new Set(['recent', 'all templates']);
+
+const formatFolderDto = (f) => ({
+  id: String(f._id),
+  _id: String(f._id),
+  name: f.name,
+  isDefault: Boolean(f.isDefault) || /^my flipbooks?$/i.test(String(f.name || '').trim()),
+  ownerUserId: f.ownerUserId || '',
+  ownerEmail: f.ownerEmail || '',
+  createdAt: f.createdAt
+});
+
+const ensureDefaultFolderForActor = async (req) => {
+  const actor = getActor(req);
+  if (!actor.userId && !actor.email) return null;
+  const ownerFilter = buildFolderOwnerFilter(req);
+  let defaultFolder = await DesignerFolder.findOne({
+    ...ownerFilter,
+    $or: [{ isDefault: true }, { name: /^my flipbooks?$/i }]
+  }).lean();
+  if (!defaultFolder) {
+    const created = await DesignerFolder.create({
+      name: 'My Flipbooks',
+      isDefault: true,
+      ownerUserId: actor.userId || '',
+      ownerEmail: actor.email || ''
+    });
+    defaultFolder = created.toObject();
+  } else if (!defaultFolder.isDefault) {
+    await DesignerFolder.updateOne({ _id: defaultFolder._id }, { $set: { isDefault: true } });
+    defaultFolder.isDefault = true;
+  }
+  return defaultFolder;
+};
+
+const listFolders = async (req, res) => {
+  try {
+    await ensureDefaultFolderForActor(req);
+    const folders = await DesignerFolder.find(buildFolderOwnerFilter(req))
+      .sort({ isDefault: -1, createdAt: 1 })
+      .lean();
+
+    return res.json({
+      success: true,
+      folders: folders.map(formatFolderDto)
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] listFolders error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load folders' });
+  }
+};
+
+const createFolder = async (req, res) => {
+  try {
+    const name = String(req.body?.name || '').trim();
+    if (!name) {
+      return res.status(400).json({ success: false, message: 'Folder name is required.' });
+    }
+    if (RESERVED_FOLDER_NAMES.has(name.toLowerCase())) {
+      return res.status(400).json({ success: false, message: `"${name}" is a reserved folder name.` });
+    }
+    const actor = getActor(req);
+    const ownerFilter = buildFolderOwnerFilter(req);
+    const dup = await DesignerFolder.findOne({
+      ...ownerFilter,
+      name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
+    }).lean();
+    if (dup) {
+      return res.status(409).json({ success: false, message: `Folder "${name}" already exists.` });
+    }
+    const created = await DesignerFolder.create({
+      name,
+      isDefault: false,
+      ownerUserId: actor.userId || '',
+      ownerEmail: actor.email || ''
+    });
+    return res.status(201).json({
+      success: true,
+      folder: formatFolderDto(created)
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] createFolder error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to create folder' });
+  }
+};
+
+const renameFolder = async (req, res) => {
+  try {
+    const name = String(req.body?.name || '').trim();
+    if (!name) {
+      return res.status(400).json({ success: false, message: 'Folder name is required.' });
+    }
+    if (RESERVED_FOLDER_NAMES.has(name.toLowerCase())) {
+      return res.status(400).json({ success: false, message: `"${name}" is a reserved folder name.` });
+    }
+    const ownerFilter = buildFolderOwnerFilter(req);
+    const folder = await DesignerFolder.findOne({
+      _id: req.params.folderId,
+      ...ownerFilter
+    });
+    if (!folder) {
+      return res.status(404).json({ success: false, message: 'Folder not found.' });
+    }
+    const dup = await DesignerFolder.findOne({
+      ...ownerFilter,
+      _id: { $ne: folder._id },
+      name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
+    }).lean();
+    if (dup) {
+      return res.status(409).json({ success: false, message: `Folder "${name}" already exists.` });
+    }
+    folder.name = name;
+    await folder.save();
+    await DesignerTemplate.updateMany(
+      { folderId: String(folder._id) },
+      { $set: { folderName: name } }
+    );
+    return res.json({
+      success: true,
+      folder: formatFolderDto(folder)
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] renameFolder error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to rename folder' });
+  }
+};
+
+const deleteFolder = async (req, res) => {
+  try {
+    const folder = await DesignerFolder.findOne({
+      _id: req.params.folderId,
+      ...buildFolderOwnerFilter(req)
+    }).lean();
+    if (!folder) {
+      return res.status(404).json({ success: false, message: 'Folder not found.' });
+    }
+    if (folder.isDefault || /^my flipbooks?$/i.test(String(folder.name || '').trim())) {
+      return res.status(403).json({ success: false, message: 'Default folder cannot be deleted.' });
+    }
+
+    const folderIdStr = String(folder._id);
+    const templatesInFolder = await DesignerTemplate.find({ folderId: folderIdStr }).lean();
+    if (templatesInFolder.length > 0) {
+      await DesignerTemplate.deleteMany({ folderId: folderIdStr });
+      await Promise.allSettled(
+        templatesInFolder.map((tpl) => deleteTemplateStorage(tpl.storagePath, tpl.bookVId, tpl))
+      );
+    }
+
+    await DesignerFolder.deleteOne({ _id: folder._id });
+    return res.json({
+      success: true,
+      message: 'Folder and its templates deleted.',
+      deletedTemplatesCount: templatesInFolder.length
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] deleteFolder error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete folder' });
+  }
+};
+
+const moveTemplateToFolder = async (req, res) => {
+  try {
+    const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.idOrVId));
+    if (!doc) {
+      return res.status(404).json({ success: false, message: 'Template not found.' });
+    }
+    const rawFolderId = req.body?.folderId ? String(req.body.folderId).trim() : null;
+    let folderName = '';
+    if (rawFolderId) {
+      const folderDoc = await DesignerFolder.findById(rawFolderId).lean();
+      if (!folderDoc) {
+        return res.status(404).json({ success: false, message: 'Target folder not found.' });
+      }
+      folderName = folderDoc.name;
+    }
+    doc.folderId = rawFolderId;
+    doc.folderName = folderName;
+    await doc.save();
+    return res.json({ success: true, template: formatTemplate(doc) });
+  } catch (error) {
+    console.error('[AdminDesignerController] moveTemplateToFolder error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to move template' });
+  }
+};
+
 module.exports = {
+  listFolders,
+  createFolder,
+  renameFolder,
+  deleteFolder,
+  moveTemplateToFolder,
   listTemplates,
   getNextTemplateCode,
   createTemplate,
@@ -1073,6 +1371,7 @@ module.exports = {
   saveTemplatePages,
   uploadTemplateAssets,
   submitTemplateForReview,
+  revokeSubmission,
   sendTemplateToCorrection,
   approveTemplate,
   adminApproveTemplate,

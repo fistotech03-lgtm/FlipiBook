@@ -81,8 +81,8 @@ export default function TemplateDetails() {
       ...t,
       pagesData: Array.isArray(t.pagesData) ? t.pagesData : prev?.pagesData,
     }));
-    setTemplateNameInput(t.title || t.name || templateData?.name || '');
-    setCategoryInput(t.category || templateData?.category || '');
+    setTemplateNameInput(t.title || t.name || '');
+    setCategoryInput(t.category || '');
     setDescriptionInput(t.description || '');
     setIsPublished(Boolean(t.isPublished));
     setSelectedPlan(t.planTier || 'Free');
@@ -92,7 +92,7 @@ export default function TemplateDetails() {
     if (!preservePageIndex) {
       setCurrentPageIdx(0);
     }
-  }, [templateData]);
+  }, []);
 
   useEffect(() => {
     if (!categoryDropdownOpen) return undefined;
@@ -311,15 +311,25 @@ export default function TemplateDetails() {
   const handleApproveDesignerTemplate = async () => {
     const targetId = template?._id || template?.id || template?.bookVId || id;
     if (!targetId) return;
+    let updated = null;
     try {
       setSaving(true);
-      const updated = await approveDesignerTemplateCtx(targetId);
+      updated = await approveDesignerTemplateCtx(targetId);
+    } catch (err) {
+      console.error('Approve designer template error:', err);
+      showToast(err?.response?.data?.message || 'Failed to approve template', 'error');
+      setSaving(false);
+      return;
+    }
+
+    try {
       if (updated) {
         syncFormFromTemplate(updated, { preservePageIndex: true });
-        showToast('Approved by Super Admin. Sent to Admin for final review.', 'success');
       }
-    } catch (err) {
-      showToast(err?.response?.data?.message || 'Failed to approve template', 'error');
+      showToast('Approved by Super Admin. Sent to Admin for final review.', 'success');
+    } catch (uiErr) {
+      console.warn('Post-approve UI sync warning:', uiErr);
+      showToast('Approved by Super Admin. Sent to Admin for final review.', 'success');
     } finally {
       setSaving(false);
     }
@@ -328,15 +338,25 @@ export default function TemplateDetails() {
   const handleAdminApproveDesignerTemplate = async () => {
     const targetId = template?._id || template?.id || template?.bookVId || id;
     if (!targetId) return;
+    let updated = null;
     try {
       setSaving(true);
-      const updated = await adminApproveDesignerTemplateCtx(targetId);
+      updated = await adminApproveDesignerTemplateCtx(targetId);
+    } catch (err) {
+      console.error('Admin approve designer template error:', err);
+      showToast(err?.response?.data?.message || 'Failed to approve template', 'error');
+      setSaving(false);
+      return;
+    }
+
+    try {
       if (updated) {
         syncFormFromTemplate(updated, { preservePageIndex: true });
-        showToast('Template approved successfully', 'success');
       }
-    } catch (err) {
-      showToast(err?.response?.data?.message || 'Failed to approve template', 'error');
+      showToast('Template approved successfully', 'success');
+    } catch (uiErr) {
+      console.warn('Post-admin-approve UI sync warning:', uiErr);
+      showToast('Template approved successfully', 'success');
     } finally {
       setSaving(false);
     }
@@ -517,7 +537,7 @@ export default function TemplateDetails() {
             <div
               className={`relative flex items-center justify-center ${
                 previewPages.length === 1
-                  ? 'h-[28vw] min-h-[300px] max-h-[460px]'
+                  ? 'h-[28vw] min-h-[20.83vw] max-h-[31.94vw]'
                   : previewPages.length > 1
                   ? 'w-[86%] max-w-[49vw] max-h-[60vh]'
                   : 'w-[75%] max-w-[50vw] aspect-[16/9]'
@@ -1158,11 +1178,11 @@ export default function TemplateDetails() {
 
       {/* Super Admin Reject Template Modal */}
       {rejectModalOpen && (
-        <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/40 backdrop-blur-[1px] p-4">
-          <div className="w-full max-w-md bg-white rounded-xl shadow-xl border border-slate-200 p-5 space-y-4">
+        <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/40 backdrop-blur-[1px] p-[1.11vw]">
+          <div className="w-full max-w-md bg-white rounded-[0.8vw] shadow-xl border border-slate-200 p-[1.39vw] space-y-[1.11vw]">
             <div>
-              <h3 className="text-base font-semibold text-slate-900">Reject Designer Template</h3>
-              <p className="text-xs text-slate-500 mt-1">
+              <h3 className="text-[1.1vw] font-semibold text-slate-900">Reject Designer Template</h3>
+              <p className="text-[0.8vw] text-slate-500 mt-[0.28vw]">
                 Provide an optional reason for rejecting "{template?.title || template?.name || templateNameInput || 'this template'}". Rejected templates will not be shown to Admin.
               </p>
             </div>
@@ -1171,9 +1191,9 @@ export default function TemplateDetails() {
               onChange={(e) => setRejectReason(e.target.value)}
               rows={3}
               placeholder="Enter rejection reason (optional)..."
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-red-400"
+              className="w-full rounded-[0.55vw] border border-slate-300 px-[0.83vw] py-[0.56vw] text-[0.95vw] text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-red-400"
             />
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex items-center justify-end gap-[0.56vw]">
               <button
                 type="button"
                 disabled={saving}
@@ -1181,7 +1201,7 @@ export default function TemplateDetails() {
                   setRejectModalOpen(false);
                   setRejectReason('');
                 }}
-                className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+                className="px-[1.11vw] py-[0.56vw] rounded-[0.55vw] border border-slate-200 text-[0.8vw] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -1189,7 +1209,7 @@ export default function TemplateDetails() {
                 type="button"
                 disabled={saving}
                 onClick={handleRejectDesignerTemplate}
-                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-xs font-medium text-white cursor-pointer disabled:opacity-50"
+                className="px-[1.11vw] py-[0.56vw] rounded-[0.55vw] bg-red-600 hover:bg-red-700 text-[0.8vw] font-medium text-white cursor-pointer disabled:opacity-50"
               >
                 {saving ? 'Rejecting...' : 'Confirm Reject'}
               </button>

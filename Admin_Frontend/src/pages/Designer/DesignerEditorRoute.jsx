@@ -23,7 +23,7 @@ let fontsInjected = false;
  */
 export default function DesignerEditorRoute() {
   const { adminUser, isValidatingSession, showToast } = useAdmin();
-  const { templates, updateTemplate, submitTemplate, deleteTemplate, refreshTemplates } = useDesignerTemplates();
+  const { templates, isLoading: isTemplatesLoading, updateTemplate, submitTemplate, revokeSubmitTemplate, deleteTemplate, refreshTemplates } = useDesignerTemplates();
   const location = useLocation();
   const navigate = useNavigate();
   const { v_id } = useParams();
@@ -43,7 +43,14 @@ export default function DesignerEditorRoute() {
     [templates, v_id]
   );
 
-  const effectiveTemplate = activeTemplate || loadedTemplate;
+  const effectiveTemplate = useMemo(() => {
+    if (activeTemplate && loadedTemplate) {
+      const aTime = new Date(activeTemplate.updatedAt || 0).getTime();
+      const lTime = new Date(loadedTemplate.updatedAt || 0).getTime();
+      return lTime >= aTime ? loadedTemplate : activeTemplate;
+    }
+    return loadedTemplate || activeTemplate || null;
+  }, [activeTemplate, loadedTemplate]);
 
   const designerMode = useMemo(
     () => ({
@@ -51,6 +58,7 @@ export default function DesignerEditorRoute() {
       backLabel: 'Go back to Templates',
       templateType: effectiveTemplate?.templateType || 'book',
       templateStatus: effectiveTemplate?.status || 'Draft',
+      isStatusLoading: !effectiveTemplate,
       hasCorrections: Boolean(effectiveTemplate?.hasCorrections),
       editedAfterApproval: Boolean(effectiveTemplate?.editedAfterApproval),
       onTemplateLoaded: (tpl) => {
@@ -123,6 +131,21 @@ export default function DesignerEditorRoute() {
         );
         return true;
       },
+      onRevokeSubmit: async () => {
+        const targetId = effectiveTemplate?.id || v_id;
+        if (!targetId) return false;
+        try {
+          const updated = await revokeSubmitTemplate(targetId);
+          if (updated) {
+            setLoadedTemplate(updated);
+          }
+          showToast('Submission revoked. Template moved back to Draft.', 'success');
+          return true;
+        } catch (err) {
+          showToast(err?.response?.data?.message || 'Failed to revoke template submission.', 'error');
+          return false;
+        }
+      },
       onDeleteTemplate: async () => {
         if (effectiveTemplate) {
           try {
@@ -136,13 +159,13 @@ export default function DesignerEditorRoute() {
         navigate('/designer/my-templates');
       },
     }),
-    [effectiveTemplate, v_id, updateTemplate, submitTemplate, deleteTemplate, refreshTemplates, showToast, navigate]
+    [effectiveTemplate, v_id, updateTemplate, submitTemplate, revokeSubmitTemplate, deleteTemplate, refreshTemplates, showToast, navigate]
   );
 
   if (isValidatingSession) {
     return (
       <div className="w-screen h-screen flex items-center justify-center bg-gray-50">
-        <div className="w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+        <div className="w-[2.22vw] h-[2.22vw] border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -158,7 +181,7 @@ export default function DesignerEditorRoute() {
           <Suspense
             fallback={
               <div className="w-screen h-screen flex items-center justify-center bg-white">
-                <div className="w-8 h-8 border-4 border-[#EC5137] border-t-transparent rounded-full animate-spin" />
+                <div className="w-[2.22vw] h-[2.22vw] border-4 border-[#EC5137] border-t-transparent rounded-full animate-spin" />
               </div>
             }
           >

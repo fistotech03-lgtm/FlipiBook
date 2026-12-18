@@ -55,13 +55,13 @@ export default function ProfileModal({ isOpen, onClose, user }) {
   const rawRole = String(user?.designation || user?.role || '').trim();
   let resolvedDesignation = rawRole;
   if (/^[0-9a-fA-F]{24}$/.test(rawRole) || !resolvedDesignation) {
-    resolvedDesignation = user?.isSuperAdmin ? 'Super Admin' : 'Admin';
+    resolvedDesignation = user?.isSuperAdmin ? 'Super Admin' : 'Staff';
   }
 
   const userId =
     user?.userId ||
-    (user?.id && !/^[0-9a-fA-F]{24}$/.test(user.id) ? user.id : 'FLIP_ADMIN01');
-  const email = user?.email || 'admin@flipibook.com';
+    (user?.id && !/^[0-9a-fA-F]{24}$/.test(user.id) ? user.id : '');
+  const email = user?.email || '';
 
   return (
     <>

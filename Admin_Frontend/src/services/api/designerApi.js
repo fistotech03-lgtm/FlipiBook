@@ -2,6 +2,31 @@ import api from '../apiClient';
 
 const BASE = '/api/admin/designer';
 
+export const getDesignerFolders = async () => {
+  const res = await api.get(`${BASE}/folders`);
+  return res.data;
+};
+
+export const createDesignerFolder = async (name) => {
+  const res = await api.post(`${BASE}/folders`, { name });
+  return res.data;
+};
+
+export const renameDesignerFolder = async (folderId, name) => {
+  const res = await api.patch(`${BASE}/folders/${encodeURIComponent(folderId)}`, { name });
+  return res.data;
+};
+
+export const deleteDesignerFolder = async (folderId) => {
+  const res = await api.delete(`${BASE}/folders/${encodeURIComponent(folderId)}`);
+  return res.data;
+};
+
+export const moveDesignerTemplate = async (idOrVId, folderId) => {
+  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/move`, { folderId });
+  return res.data;
+};
+
 export const getDesignerTemplates = async (params = {}) => {
   const res = await api.get(`${BASE}/templates`, { params });
   return res.data;
@@ -34,6 +59,11 @@ export const deleteDesignerTemplate = async (idOrVId) => {
 
 export const submitDesignerTemplate = async (idOrVId, payload = {}) => {
   const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/submit`, payload);
+  return res.data;
+};
+
+export const revokeDesignerTemplateSubmission = async (idOrVId) => {
+  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/revoke-submit`);
   return res.data;
 };
 

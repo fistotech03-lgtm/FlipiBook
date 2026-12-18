@@ -770,7 +770,7 @@ const PageEditor = () => {
       }
       setHasUnsavedChanges(true);
     }
-  }, [pages, currentBook, isLoading, setHasUnsavedChanges, justSavedRef]);
+  }, [pages, isLoading, setHasUnsavedChanges, justSavedRef]);
 
   // Listen for direct canvas edits (e.g. pen drawing points, element drops, shape draws)
   useEffect(() => {
@@ -1013,7 +1013,8 @@ const PageEditor = () => {
 
         if (ok) {
           hasUnsavedChangesRef.current = false;
-          setHasUnsavedChanges(false);
+          justSavedRef.current = true;
+            setHasUnsavedChanges(false);
           isConfirmingBackRef.current = false;
           window.history.back();
         } else {
@@ -1469,7 +1470,8 @@ const PageEditor = () => {
                 // ignore local cache write error
               }
               isFirstLoadRef.current = false;
-              setHasUnsavedChanges(false);
+              justSavedRef.current = true;
+            setHasUnsavedChanges(false);
               setIsLoading(false);
               return;
             }
@@ -1491,7 +1493,8 @@ const PageEditor = () => {
                 templateType: backendTemplate?.templateType || designerMode?.templateType || "book",
               }));
               isFirstLoadRef.current = false;
-              setHasUnsavedChanges(false);
+              justSavedRef.current = true;
+            setHasUnsavedChanges(false);
               setIsLoading(false);
               return;
             }
@@ -1541,6 +1544,7 @@ const PageEditor = () => {
               templateType: backendTemplate?.templateType || designerMode?.templateType || "book",
             }));
             isFirstLoadRef.current = false;
+            justSavedRef.current = true;
             setHasUnsavedChanges(false);
             setIsLoading(false);
             return;
@@ -1978,7 +1982,8 @@ const PageEditor = () => {
                   "Untitled Flipbook",
                 share: shareData,
               }));
-              setHasUnsavedChanges(false);
+              justSavedRef.current = true;
+            setHasUnsavedChanges(false);
             }
           } catch (err) {
             console.error("Failed to fetch flipbook:", err);

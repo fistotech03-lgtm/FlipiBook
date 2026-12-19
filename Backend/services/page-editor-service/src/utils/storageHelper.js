@@ -208,19 +208,14 @@ const initFlipbookStorage = (bookDir) => {
 
 const WORKSPACE_FOLDERS = [
   'gallery',
-  'gallery/pageEditorgallery',
-  'gallery/pageEditorgallery/images',
-  'gallery/pageEditorgallery/videos',
-  'gallery/pageEditorgallery/gifs',
-  'gallery/customizationGallery',
-  'gallery/customizationGallery/images',
-  'gallery/customizationGallery/videos',
+  'gallery/images',
+  'gallery/videos',
+  'gallery/gifs',
   'gallery/3dGallery',
   'gallery/3dGallery/models',
   'gallery/3dGallery/texture',
   'gallery/3dGallery/snapshot',
   'books',
-  'books/default',
   'userdetails',
   'userdetails/profile',
   'userdetails/company_logo'
@@ -244,7 +239,7 @@ const ensureUserWorkspace = (userId, emailId, folderName = null) => {
     const dirName = userId ? String(userId) : (emailId ? emailId.trim().toLowerCase().replace(/[@.]/g, '_') : null);
     if (!dirName) return null;
 
-    const userDir = path.join(storageRoot, dirName);
+    const userDir = path.join(storageRoot, 'clientAssets', dirName);
     ensureDirPerms(userDir);
 
     for (const wf of WORKSPACE_FOLDERS) {
@@ -252,7 +247,7 @@ const ensureUserWorkspace = (userId, emailId, folderName = null) => {
       ensureDirPerms(fp);
     }
 
-    const defaultBooks = path.join(userDir, 'books', 'default');
+    const defaultBooks = path.join(userDir, 'books');
     ensureDirPerms(defaultBooks);
 
     if (folderName) {

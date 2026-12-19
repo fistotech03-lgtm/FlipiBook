@@ -2423,7 +2423,11 @@ const deleteTransparentSheet = async (req, res) => {
     const sheetToDelete = currentSheets.find(s => String(s.id) === String(sheetId));
     const filteredSheets = currentSheets.filter(s => String(s.id) !== String(sheetId));
 
-    if (sheetToDelete && sheetToDelete.image && sheetToDelete.image.includes('/customized_assets/')) {
+    if (
+      sheetToDelete &&
+      sheetToDelete.image &&
+      (sheetToDelete.image.includes('/transparentSheet/') || sheetToDelete.image.includes('/customized_assets/'))
+    ) {
       deleteAssetFile(sheetToDelete.image);
     }
 

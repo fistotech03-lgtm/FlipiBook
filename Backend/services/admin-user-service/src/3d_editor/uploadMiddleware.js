@@ -8,7 +8,7 @@ const storageRoot = process.env.STORAGE_PATH
   ? path.resolve(process.env.STORAGE_PATH)
   : path.resolve(__dirname, '../../../../storage');
 
-const assetsStorageRoot = path.join(storageRoot, '3d_assets');
+const assetsStorageRoot = path.join(storageRoot, 'adminAssets', '3d_assets');
 
 // Helper to ensure target folder exists
 const ensureDir = (dirPath) => {

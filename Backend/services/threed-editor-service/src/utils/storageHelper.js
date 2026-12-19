@@ -35,19 +35,19 @@ const getStorageRoot = () => {
   return localDefault;
 };
 
-// Ensure default 3d_assets folders exist on startup
+// Ensure default adminAssets/3d_assets folders exist on startup
 try {
   const root = getStorageRoot();
   ['hdris', 'materials', 'models'].forEach((sub) => {
-    fs.mkdirSync(path.join(root, '3d_assets', sub), { recursive: true });
+    fs.mkdirSync(path.join(root, 'adminAssets', '3d_assets', sub), { recursive: true });
   });
 } catch (e) {}
 
 /**
- * Resolve HDRI directory: check storage/3d_assets/hdris first
+ * Resolve HDRI directory: check storage/adminAssets/3d_assets/hdris first
  */
 const getHdriRoot = () => {
-  const storageHdri = path.join(getStorageRoot(), '3d_assets', 'hdris');
+  const storageHdri = path.join(getStorageRoot(), 'adminAssets', '3d_assets', 'hdris');
   if (fs.existsSync(storageHdri)) return storageHdri;
   if (process.env.HDRI_PATH && fs.existsSync(process.env.HDRI_PATH)) {
     return path.resolve(process.env.HDRI_PATH);
@@ -58,10 +58,10 @@ const getHdriRoot = () => {
 };
 
 /**
- * Resolve Textures and Materials directory: check storage/3d_assets/materials first
+ * Resolve Textures and Materials directory: check storage/adminAssets/3d_assets/materials first
  */
 const getTexturesRoot = () => {
-  const storageMaterials = path.join(getStorageRoot(), '3d_assets', 'materials');
+  const storageMaterials = path.join(getStorageRoot(), 'adminAssets', '3d_assets', 'materials');
   if (fs.existsSync(storageMaterials)) return storageMaterials;
   const localTexture = path.resolve(__dirname, '../../../Texture');
   if (fs.existsSync(localTexture)) return localTexture;

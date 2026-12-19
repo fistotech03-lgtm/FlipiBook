@@ -15,6 +15,9 @@ export const handleScrubHelper = (e, initialVal, updateFn, sensitivity = 5, opti
   const step = options?.step ?? 1;
   const precision = options?.precision ?? null;
   const onEnd = options?.onEnd ?? null;
+  const minVal = typeof options?.min === 'number' ? options.min : null;
+  const maxVal = typeof options?.max === 'number' ? options.max : null;
+  const usePointerLock = options?.usePointerLock !== false;
   const target = e.currentTarget;
   const startX = e.clientX;
   const virtualY = e.clientY;
@@ -23,17 +26,38 @@ export const handleScrubHelper = (e, initialVal, updateFn, sensitivity = 5, opti
   let virtualYPos = virtualY;
   let lastClientX = startX;
   let lockRequested = false;
+  let skipNextMove = false;
   let ended = false;
   let hasMoved = false;
   let lastEmittedVal = null;
   let rafId = null;
 
+  const clampVal = (v) => {
+    let next = v;
+    if (minVal !== null) next = Math.max(minVal, next);
+    if (maxVal !== null) next = Math.min(maxVal, next);
+    return next;
+  };
+
+  const clampDelta = (delta) => {
+    let d = delta;
+    if (minVal !== null) {
+      const minDelta = ((minVal - sValue) / step) * sensitivity;
+      if (d < minDelta) d = minDelta;
+    }
+    if (maxVal !== null) {
+      const maxDelta = ((maxVal - sValue) / step) * sensitivity;
+      if (d > maxDelta) d = maxDelta;
+    }
+    return d;
+  };
+
   const computeVal = () => {
     const raw = sValue + (accumulatedDelta / sensitivity) * step;
     if (precision !== null) {
-      return parseFloat(raw.toFixed(precision));
+      return clampVal(parseFloat(raw.toFixed(precision)));
     }
-    return sValue + Math.round(accumulatedDelta / sensitivity) * step;
+    return clampVal(sValue + Math.round(accumulatedDelta / sensitivity) * step);
   };
 
   const prevBodyCursor = document.body.style.cursor;
@@ -92,7 +116,7 @@ export const handleScrubHelper = (e, initialVal, updateFn, sensitivity = 5, opti
   const isLocked = () => !!target && document.pointerLockElement === target;
 
   const requestLock = () => {
-    if (lockRequested || !target?.requestPointerLock) return;
+    if (!usePointerLock || lockRequested || !target?.requestPointerLock) return;
     lockRequested = true;
     try {
       const res = target.requestPointerLock();
@@ -107,12 +131,23 @@ export const handleScrubHelper = (e, initialVal, updateFn, sensitivity = 5, opti
       else document.removeEventListener('pointerlockchange', onLockChange);
       return;
     }
-    // Lock gained or lost (e.g. Esc): resync so the value doesn't jump
+    // Lock gained or lost (e.g. Esc): resync and skip any synthetic movementX spike
+    if (isLocked() && e.pointerId !== undefined && target?.releasePointerCapture) {
+      try { target.releasePointerCapture(e.pointerId); } catch { }
+    }
     lastClientX = null;
+    skipNextMove = true;
   };
-  document.addEventListener('pointerlockchange', onLockChange);
+  if (usePointerLock) {
+    document.addEventListener('pointerlockchange', onLockChange);
+  }
 
   const onMouseMove = (moveEvent) => {
+    if (skipNextMove) {
+      skipNextMove = false;
+      lastClientX = moveEvent.clientX;
+      return;
+    }
     let dx;
     if (isLocked()) {
       dx = moveEvent.movementX || 0;
@@ -130,9 +165,9 @@ export const handleScrubHelper = (e, initialVal, updateFn, sensitivity = 5, opti
       virtualYPos = moveEvent.clientY;
     }
     lastClientX = moveEvent.clientX;
-    accumulatedDelta += dx;
+    accumulatedDelta = clampDelta(accumulatedDelta + dx);
 
-    if (Math.abs(accumulatedDelta) > 2) {
+    if (Math.abs(dx) >= 1 || Math.abs(moveEvent.clientX - startX) > 2 || Math.abs(accumulatedDelta) >= 1) {
       hasMoved = true;
       requestLock();
     }

@@ -18,7 +18,7 @@ const CreateFlipbookModal = ({
   onTemplate,
   initialView = 'upload',
   initialTemplateId = 'corporate',
-  initialPageCount = 12,
+  initialPageCount = 4,
   existingFlipbooks = [],
   currentFolder = 'My Flipbooks',
   initialFiles = null,
@@ -44,8 +44,12 @@ const CreateFlipbookModal = ({
 
   // Template View State
   const [selectedTemplateId, setSelectedTemplateId] = useState(initialTemplateId);
-  const [pageCount, setPageCount] = useState(initialPageCount || 12);
+  const [pageCount, setPageCount] = useState(initialPageCount || 4);
   const [orientation, setOrientation] = useState('portrait');
+  const [customWidth, setCustomWidth] = useState(210);
+  const [customHeight, setCustomHeight] = useState(297);
+  const [isPageSizeOpen, setIsPageSizeOpen] = useState(false);
+  const pageSizeDropdownRef = React.useRef(null);
 
   // Flipbook name and debounced duplicate detection
   const [flipbookName, setFlipbookName] = useState('');
@@ -114,6 +118,9 @@ const CreateFlipbookModal = ({
       const targetView = initialView === 'selection' ? 'upload' : initialView;
       setView(targetView);
       setSelectedTemplateId(initialTemplateId);
+      setCustomWidth(210);
+      setCustomHeight(297);
+      setIsPageSizeOpen(false);
       if (initialPageCount && initialPageCount >= 4) {
         setPageCount(initialPageCount);
       }
@@ -186,6 +193,9 @@ const CreateFlipbookModal = ({
       if (unitRef.current && !unitRef.current.contains(e.target)) {
         setIsUnitDropdownOpen(false);
       }
+      if (pageSizeDropdownRef.current && !pageSizeDropdownRef.current.contains(e.target)) {
+        setIsPageSizeOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
@@ -210,6 +220,7 @@ const CreateFlipbookModal = ({
     { id: 'legal', label: 'Legal', title: 'Legal Page', dim: '216 × 356 mm', wCss: '4vw', hCss: '6.6vw' },
     { id: 'dl', label: 'DL', title: 'DL Flyer', dim: '99 × 210 mm', wCss: '2.3vw', hCss: '4.9vw' },
     { id: 'square', label: 'Square', title: 'Square Page', dim: '210 × 210 mm', wCss: '4.2vw', hCss: '4.2vw' },
+    { id: 'custom', label: 'Custom', title: 'Custom Size', dim: 'Custom', wCss: '4.2vw', hCss: '5.8vw' },
   ];
 
   const scrollLeft = () => {
@@ -537,6 +548,12 @@ const CreateFlipbookModal = ({
   };
 
   const getTemplateDimensions = (tmplId, orient) => {
+    if (tmplId === 'custom') {
+      const w = Math.min(2000, Math.max(10, parseInt(customWidth, 10) || 210));
+      const h = Math.min(2000, Math.max(10, parseInt(customHeight, 10) || 297));
+      return { width: w, height: h };
+    }
+
     let w = 210, h = 297;
     if (tmplId === 'corporate') { w = 210; h = 297; }
     else if (tmplId === 'large_catalogue') { w = 297; h = 420; }
@@ -576,11 +593,15 @@ const CreateFlipbookModal = ({
     const dims = getTemplateDimensions(selectedTemplateId, orientation);
     console.log("Creating from template:", template, "Pages:", pageCount, "Orientation:", orientation, "Dims:", dims);
     const isSquare = selectedTemplateId === 'square';
+    const isCustom = selectedTemplateId === 'custom';
+    const finalOrientation = isCustom
+      ? (dims.width === dims.height ? 'square' : dims.width > dims.height ? 'landscape' : 'portrait')
+      : (isSquare ? 'square' : orientation);
     onTemplate({
       templateId: selectedTemplateId,
       pageCount,
       flipbookName: trimmed,
-      orientation: isSquare ? 'square' : orientation,
+      orientation: finalOrientation,
       width: dims.width,
       height: dims.height,
       bookType: 'plain',
@@ -862,41 +883,53 @@ const CreateFlipbookModal = ({
     }
     const template = templates.find(t => t.id === selectedTemplateId) || templates[0];
     const isSquare = template.id === 'square';
-    const isLandscape = !isSquare && orientation === 'landscape';
+    const isCustom = template.id === 'custom';
+    const isOrientationDisabled = isSquare || isCustom;
 
-    const currentTemplateIndex = Math.max(0, templates.findIndex(t => t.id === selectedTemplateId));
+    const dims = getTemplateDimensions(selectedTemplateId, orientation);
+    const maxPreviewW = 10;
+    const maxPreviewH = 11.5;
+    const scale = Math.min(maxPreviewW / dims.width, maxPreviewH / dims.height);
+    const previewWidth = `${(dims.width * scale).toFixed(2)}vw`;
+    const previewHeight = `${(dims.height * scale).toFixed(2)}vw`;
 
-    const handlePrevTemplate = () => {
-      const prevIndex = (currentTemplateIndex - 1 + templates.length) % templates.length;
-      setSelectedTemplateId(templates[prevIndex].id);
-    };
-
-    const handleNextTemplate = () => {
-      const nextIndex = (currentTemplateIndex + 1) % templates.length;
-      setSelectedTemplateId(templates[nextIndex].id);
-    };
-
-    const getDisplayDim = (dimStr) => {
-      if (!dimStr) return '';
-      if (!isLandscape) return dimStr;
-      const parts = dimStr.split(' × ');
-      if (parts.length === 2) {
-        const [w, hWithUnit] = parts;
-        const hParts = hWithUnit.split(' ');
-        const h = hParts[0];
-        const unit = hParts.slice(1).join(' ');
-        return `${h} × ${w}${unit ? ' ' + unit : ''}`;
+    const handleCustomDimChange = (setter, raw) => {
+      if (raw === '') {
+        setter('');
+        return;
       }
-      return dimStr;
+      const parsed = parseInt(raw.replace(/[^0-9]/g, ''), 10);
+      if (!isNaN(parsed)) {
+        setter(Math.min(2000, parsed));
+      }
     };
 
-    const previewWidth = isLandscape ? template.hCss : template.wCss;
-    const previewHeight = isLandscape ? template.wCss : template.hCss;
+    const handleCustomDimBlur = (val, setter, fallback) => {
+      const parsed = parseInt(val, 10);
+      if (isNaN(parsed) || parsed < 10) {
+        setter(fallback);
+      } else {
+        setter(Math.min(2000, parsed));
+      }
+    };
+
+    const stepCustomDim = (val, setter, delta, fallback) => {
+      const current = parseInt(val, 10) || fallback;
+      setter(Math.min(2000, Math.max(10, current + delta)));
+    };
+
+    const handleCustomDimKeyDown = (e, val, setter, fallback) => {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        const delta = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1);
+        stepCustomDim(val, setter, delta, fallback);
+      }
+    };
 
     return (
-      <div className="relative bg-white rounded-[1.25vw] p-[1.25vw] shadow-2xl flex flex-col w-full max-w-[27vw] mx-auto border border-gray-100/80">
+      <div className="relative bg-white rounded-[1vw] p-[1.5vw] shadow-2xl flex flex-col w-full max-w-[46vw] h-[34vw] mx-auto border border-gray-100/80">
         {/* Header */}
-        <div className="mb-[1vw]">
+        <div className="mb-[1.1vw] flex-shrink-0">
           <div className="flex items-center justify-between mb-[0.25vw]">
             <div className="flex items-center flex-1 mr-[0.75vw]">
               <h2 className="text-[1.3vw] font-bold text-gray-900 tracking-tight pr-[0.75vw] whitespace-nowrap">Built From Scratch</h2>
@@ -915,127 +948,219 @@ const CreateFlipbookModal = ({
           <p className="text-[0.68vw] text-gray-500 font-normal">Create your flipbook from scratch and design every page your way</p>
         </div>
 
-        {/* Form Container Card */}
-        <div className="border border-gray-200 rounded-[0.8vw] p-[1.2vw] mb-[1vw] bg-white">
-          {/* Selected Template Preview */}
-          <div className="flex flex-col items-center justify-center mb-[1vw] min-h-[8.5vw]">
-            <div className="flex items-center justify-center gap-[2.5vw] w-full">
-              <button
-                type="button"
-                onClick={handlePrevTemplate}
-                className="text-gray-500 hover:text-gray-900 transition-colors cursor-pointer p-[0.2vw] select-none"
-                aria-label="Previous size"
-              >
-                <ChevronLeft size="1.4vw" strokeWidth={2} />
-              </button>
-
-              <div
-                style={{ width: previewWidth, height: previewHeight }}
-                className="border-2 border-[#ea543a] bg-white text-[#ea543a] flex items-center justify-center font-medium text-[0.85vw] rounded-none mb-[0.4vw] transition-all duration-300 select-none"
-              >
-                {template.label}
-              </div>
-
-              <button
-                type="button"
-                onClick={handleNextTemplate}
-                className="text-gray-500 hover:text-gray-900 transition-colors cursor-pointer p-[0.2vw] select-none"
-                aria-label="Next size"
-              >
-                <ChevronRight size="1.4vw" strokeWidth={2} />
-              </button>
-            </div>
-            <p className="text-[0.75vw] text-gray-700 font-normal mt-[0.2vw]">{getDisplayDim(template.dim)}</p>
-          </div>
-
-          {/* Form Fields */}
-          <div className="space-y-[1vw]">
+        {/* Two-Column Body */}
+        <div className="grid grid-cols-2 gap-[1.1vw] items-stretch flex-1 min-h-0">
+          {/* Left Form Card */}
+          <div className="border border-gray-200 rounded-[0.8vw] p-[1.2vw] bg-white flex flex-col gap-[0.9vw] overflow-y-auto custom-scrollbar min-h-0">
             {/* Flipbook Name */}
             <div>
-              <label className="block text-[0.75vw] font-bold text-gray-900 mb-[0.35vw]">
-                Flipbook Name <span className="text-[#ea543a]">*</span>
+              <label className="block text-[0.75vw] font-bold text-gray-900 mb-[0.4vw]">
+                Flipbook Name
               </label>
               <input
                 ref={templateNameInputRef}
                 type="text"
                 value={flipbookName}
                 onChange={handleNameChange}
-                placeholder="Enter the name"
-                className={`w-full bg-transparent border-0 border-b-2 rounded-none px-[0.1vw] py-[0.4vw] text-[0.8vw] font-medium placeholder:text-gray-400 placeholder:font-normal focus:outline-none transition-colors ${
+                onFocus={(e) => requestAnimationFrame(() => e.target?.select?.())}
+                placeholder="Flipbook Name"
+                className={`w-full bg-white border rounded-[0.45vw] px-[0.75vw] py-[0.5vw] text-[0.78vw] font-medium placeholder:text-gray-400 placeholder:font-normal focus:outline-none transition-colors ${
                   isDuplicate
                     ? 'border-red-500 text-red-600 focus:border-red-600'
-                    : 'border-[#ea543a] text-gray-900 focus:border-[#d9482f]'
+                    : 'border-gray-200 text-gray-900 focus:border-[#ea543a]'
                 }`}
               />
               {isDuplicate && <p className="text-red-500 text-[0.65vw] mt-[0.3vw] font-medium">This name already exists in this folder</p>}
             </div>
 
-            {/* Pages Orientation - Disabled for Square */}
-            <div className={isSquare ? 'opacity-50 cursor-not-allowed select-none' : ''}>
+            {/* Flipbook Page Size Dropdown */}
+            <div ref={pageSizeDropdownRef} className="relative">
+              <label className="block text-[0.75vw] font-bold text-gray-900 mb-[0.4vw]">
+                Flipbook Page Size
+              </label>
+              <button
+                type="button"
+                onClick={() => setIsPageSizeOpen(prev => !prev)}
+                className="w-full flex items-center justify-between bg-white border border-gray-200 hover:border-gray-300 rounded-[0.45vw] px-[0.75vw] py-[0.5vw] text-[0.78vw] font-medium text-gray-800 transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-[0.5vw] truncate">
+                  <Icon icon="heroicons:document" className="w-[1vw] h-[1vw] text-gray-400 flex-shrink-0" />
+                  <span className="truncate">
+                    {isCustom ? 'Custom Size' : `${template.label} (${template.dim})`}
+                  </span>
+                </span>
+                <Icon
+                  icon="heroicons:chevron-down"
+                  className={`w-[0.95vw] h-[0.95vw] text-gray-500 flex-shrink-0 transition-transform duration-150 ${isPageSizeOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              {isPageSizeOpen && (
+                <div className="absolute left-0 right-0 top-full mt-[0.3vw] bg-white border border-gray-200 rounded-[0.5vw] shadow-xl z-30 py-[0.3vw] max-h-[13vw] overflow-y-auto custom-scrollbar">
+                  {templates.map((t) => {
+                    const isSelected = t.id === selectedTemplateId;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedTemplateId(t.id);
+                          setIsPageSizeOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between px-[0.75vw] py-[0.45vw] text-left text-[0.75vw] transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#fff8f6] text-[#ea543a] font-semibold'
+                            : 'text-gray-700 hover:bg-gray-50'
+                        }`}
+                      >
+                        <span className="flex items-center gap-[0.45vw]">
+                          <Icon
+                            icon="heroicons:document"
+                            className={`w-[0.9vw] h-[0.9vw] ${isSelected ? 'text-[#ea543a]' : 'text-gray-400'}`}
+                          />
+                          <span>{t.id === 'custom' ? 'Custom Size' : t.label}</span>
+                        </span>
+                        {t.id !== 'custom' && (
+                          <span className="text-[0.68vw] text-gray-400 font-normal">{t.dim}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Custom Size Inputs (Width & Height in mm) */}
+            {isCustom && (
+              <div>
+                <div className="flex items-center justify-between mb-[0.4vw]">
+                  <label className="block text-[0.75vw] font-bold text-gray-900">Enter Size in mm</label>
+                  <span className="text-[0.58vw] text-gray-400 font-normal">10 – 2000 mm</span>
+                </div>
+                <div className="flex items-center gap-[0.6vw]">
+                  {/* Width */}
+                  <div className="flex-1 flex items-center gap-[0.25vw]">
+                    <button
+                      type="button"
+                      onClick={() => stepCustomDim(customWidth, setCustomWidth, -1, 210)}
+                      className="text-gray-400 hover:text-gray-800 cursor-pointer p-[0.15vw] transition-colors"
+                      aria-label="Decrease width"
+                    >
+                      <ChevronLeft size="0.85vw" />
+                    </button>
+                    <div className="flex-1 flex items-center justify-between border border-gray-200 focus-within:border-[#ea543a] rounded-[0.4vw] px-[0.5vw] py-[0.38vw] bg-white transition-colors">
+                      <span className="text-[0.72vw] font-semibold text-gray-800 select-none">Width</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={customWidth}
+                        onFocus={(e) => requestAnimationFrame(() => e.target?.select?.())}
+                        onKeyDown={(e) => handleCustomDimKeyDown(e, customWidth, setCustomWidth, 210)}
+                        onChange={(e) => handleCustomDimChange(setCustomWidth, e.target.value)}
+                        onBlur={() => handleCustomDimBlur(customWidth, setCustomWidth, 210)}
+                        className="w-[3vw] text-right text-[0.72vw] font-medium text-gray-600 outline-none bg-transparent"
+                        maxLength={4}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => stepCustomDim(customWidth, setCustomWidth, 1, 210)}
+                      className="text-gray-400 hover:text-gray-800 cursor-pointer p-[0.15vw] transition-colors"
+                      aria-label="Increase width"
+                    >
+                      <ChevronRight size="0.85vw" />
+                    </button>
+                  </div>
+
+                  {/* Height */}
+                  <div className="flex-1 flex items-center gap-[0.25vw]">
+                    <button
+                      type="button"
+                      onClick={() => stepCustomDim(customHeight, setCustomHeight, -1, 297)}
+                      className="text-gray-400 hover:text-gray-800 cursor-pointer p-[0.15vw] transition-colors"
+                      aria-label="Decrease height"
+                    >
+                      <ChevronLeft size="0.85vw" />
+                    </button>
+                    <div className="flex-1 flex items-center justify-between border border-gray-200 focus-within:border-[#ea543a] rounded-[0.4vw] px-[0.5vw] py-[0.38vw] bg-white transition-colors">
+                      <span className="text-[0.72vw] font-semibold text-gray-800 select-none">Height</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={customHeight}
+                        onFocus={(e) => requestAnimationFrame(() => e.target?.select?.())}
+                        onKeyDown={(e) => handleCustomDimKeyDown(e, customHeight, setCustomHeight, 297)}
+                        onChange={(e) => handleCustomDimChange(setCustomHeight, e.target.value)}
+                        onBlur={() => handleCustomDimBlur(customHeight, setCustomHeight, 297)}
+                        className="w-[3vw] text-right text-[0.72vw] font-medium text-gray-600 outline-none bg-transparent"
+                        maxLength={4}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => stepCustomDim(customHeight, setCustomHeight, 1, 297)}
+                      className="text-gray-400 hover:text-gray-800 cursor-pointer p-[0.15vw] transition-colors"
+                      aria-label="Increase height"
+                    >
+                      <ChevronRight size="0.85vw" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Pages Orientation - Disabled for Square and Custom */}
+            <div className={isOrientationDisabled ? 'opacity-50 cursor-not-allowed select-none' : ''}>
               <div className="flex items-center justify-between mb-[0.4vw]">
-                <label className={`block text-[0.75vw] font-bold ${isSquare ? 'text-gray-400' : 'text-gray-900'}`}>Pages Orientation</label>
+                <label className={`block text-[0.75vw] font-bold ${isOrientationDisabled ? 'text-gray-400' : 'text-gray-900'}`}>Pages Orientation</label>
                 {isSquare && (
                   <span className="text-[0.58vw] text-gray-400 font-medium italic">Not applicable for Square</span>
                 )}
+                {isCustom && (
+                  <span className="text-[0.58vw] text-gray-400 font-medium italic">Determined by Width &amp; Height</span>
+                )}
               </div>
-              <div className={`flex gap-[0.75vw] ${isSquare ? 'pointer-events-none' : ''}`}>
+              <div className={`flex gap-[0.75vw] ${isOrientationDisabled ? 'pointer-events-none' : ''}`}>
                 {/* Portrait Option */}
                 <div
-                  onClick={() => !isSquare && setOrientation('portrait')}
-                  className={`flex-1 flex items-center gap-[0.6vw] p-[0.5vw] rounded-[0.5vw] transition-all ${
-                    isSquare
+                  onClick={() => !isOrientationDisabled && setOrientation('portrait')}
+                  className={`flex-1 flex items-center gap-[0.55vw] p-[0.5vw] rounded-[0.45vw] transition-all ${
+                    isOrientationDisabled
                       ? 'border border-gray-200 bg-gray-50 cursor-not-allowed'
                       : orientation === 'portrait'
                       ? 'border-[1.5px] border-[#ea543a] bg-[#fff8f6] cursor-pointer'
                       : 'border border-gray-200 bg-white hover:border-gray-300 cursor-pointer'
                   }`}
                 >
-                  <div
-                    className={`w-[1vw] h-[1vw] rounded-full border-2 ${
-                      isSquare
-                        ? 'border-gray-300'
-                        : orientation === 'portrait' ? 'border-[#ea543a]' : 'border-gray-300'
-                    } flex items-center justify-center flex-shrink-0`}
-                  >
-                    {!isSquare && orientation === 'portrait' && <div className="w-[0.5vw] h-[0.5vw] rounded-full bg-[#ea543a]" />}
-                    {isSquare && <div className="w-[0.5vw] h-[0.5vw] rounded-full bg-gray-400" />}
-                  </div>
-                  <div className={`w-[1.3vw] h-[1.7vw] border-[1.5px] ${isSquare ? 'border-gray-400 text-gray-400' : 'border-gray-800 text-gray-800'} rounded-[0.15vw] flex items-center justify-center flex-shrink-0`}>
-                    <svg width="0.7vw" height="0.9vw" viewBox="0 0 12 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <div className={`w-[1.25vw] h-[1.6vw] border-[1.5px] ${isOrientationDisabled ? 'border-gray-400 text-gray-400' : 'border-gray-800 text-gray-800'} rounded-[0.15vw] flex items-center justify-center flex-shrink-0`}>
+                    <svg width="0.65vw" height="0.85vw" viewBox="0 0 12 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M6 2v12M3 5l3-3 3 3M3 11l3 3 3-3" />
                     </svg>
                   </div>
                   <div className="flex flex-col leading-tight">
-                    <span className={`text-[0.72vw] font-bold ${isSquare ? 'text-gray-500' : 'text-gray-900'}`}>Portrait</span>
+                    <span className={`text-[0.72vw] font-bold ${isOrientationDisabled ? 'text-gray-500' : 'text-gray-900'}`}>Portrait</span>
                     <span className="text-[0.55vw] text-gray-400 font-normal">Vertical</span>
                   </div>
                 </div>
 
                 {/* Landscape Option */}
                 <div
-                  onClick={() => !isSquare && setOrientation('landscape')}
-                  className={`flex-1 flex items-center gap-[0.6vw] p-[0.5vw] rounded-[0.5vw] transition-all ${
-                    isSquare
+                  onClick={() => !isOrientationDisabled && setOrientation('landscape')}
+                  className={`flex-1 flex items-center gap-[0.55vw] p-[0.5vw] rounded-[0.45vw] transition-all ${
+                    isOrientationDisabled
                       ? 'border border-gray-200 bg-gray-50 cursor-not-allowed'
                       : orientation === 'landscape'
                       ? 'border-[1.5px] border-[#ea543a] bg-[#fff8f6] cursor-pointer'
                       : 'border border-gray-200 bg-white hover:border-gray-300 cursor-pointer'
                   }`}
                 >
-                  <div
-                    className={`w-[1vw] h-[1vw] rounded-full border-2 ${
-                      !isSquare && orientation === 'landscape' ? 'border-[#ea543a]' : 'border-gray-300'
-                    } flex items-center justify-center flex-shrink-0`}
-                  >
-                    {!isSquare && orientation === 'landscape' && <div className="w-[0.5vw] h-[0.5vw] rounded-full bg-[#ea543a]" />}
-                  </div>
-                  <div className={`w-[1.7vw] h-[1.3vw] border-[1.5px] ${isSquare ? 'border-gray-400 text-gray-400' : 'border-gray-800 text-gray-800'} rounded-[0.15vw] flex items-center justify-center flex-shrink-0`}>
-                    <svg width="0.9vw" height="0.7vw" viewBox="0 0 16 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <div className={`w-[1.6vw] h-[1.25vw] border-[1.5px] ${isOrientationDisabled ? 'border-gray-400 text-gray-400' : 'border-gray-800 text-gray-800'} rounded-[0.15vw] flex items-center justify-center flex-shrink-0`}>
+                    <svg width="0.85vw" height="0.65vw" viewBox="0 0 16 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M2 6h12M5 3L2 6l3 3M11 3l3 3-3 3" />
                     </svg>
                   </div>
                   <div className="flex flex-col leading-tight">
-                    <span className={`text-[0.72vw] font-bold ${isSquare ? 'text-gray-500' : 'text-gray-900'}`}>Landscape</span>
+                    <span className={`text-[0.72vw] font-bold ${isOrientationDisabled ? 'text-gray-500' : 'text-gray-900'}`}>Landscape</span>
                     <span className="text-[0.55vw] text-gray-400 font-normal">Horizontal</span>
                   </div>
                 </div>
@@ -1044,19 +1169,19 @@ const CreateFlipbookModal = ({
 
             {/* Number of Pages */}
             <div>
-              <div className="flex items-center gap-[0.4vw] mb-[0.35vw]">
+              <div className="flex items-center gap-[0.4vw] mb-[0.4vw]">
                 <span className="text-[0.75vw] font-bold text-gray-900">Number of Pages</span>
                 <span className="text-[0.6vw] text-gray-500 font-normal">
                   Minimum 4 Pages<span className="text-[#ea543a]">*</span>
                   {maxPagesLimit !== -1 && ` • Max ${maxPagesLimit} (${entitlements?.planName || 'Free'})`}
                 </span>
               </div>
-              <div className="flex items-center gap-[0.3vw]">
+              <div className="flex items-center gap-[0.35vw]">
                 <button
                   type="button"
                   onClick={() => setPageCount(Math.max(4, pageCount - 1))}
                   disabled={pageCount <= 4}
-                  className="w-[2vw] h-[2vw] rounded-[0.3vw] border border-gray-200 flex items-center justify-center text-gray-400 hover:text-gray-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer bg-white transition-colors"
+                  className="w-[2vw] h-[2vw] rounded-[0.35vw] border border-gray-200 flex items-center justify-center text-gray-400 hover:text-gray-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer bg-white transition-colors"
                 >
                   <Minus size="0.8vw" />
                 </button>
@@ -1065,42 +1190,67 @@ const CreateFlipbookModal = ({
                   min={4}
                   max={maxPagesLimit !== -1 ? maxPagesLimit : undefined}
                   value={pageCount}
+                  onFocus={(e) => requestAnimationFrame(() => e.target?.select?.())}
                   onChange={(e) => {
                     const parsed = Math.max(4, parseInt(e.target.value, 10) || 4);
                     setPageCount(maxPagesLimit !== -1 ? Math.min(maxPagesLimit, parsed) : parsed);
                   }}
-                  className="w-[6vw] h-[2vw] rounded-[0.3vw] border border-gray-200 text-center text-[0.75vw] font-semibold text-gray-800 outline-none focus:border-[#ea543a] bg-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  className="w-[6vw] h-[2vw] rounded-[0.35vw] border border-gray-200 text-center text-[0.75vw] font-semibold text-gray-800 outline-none focus:border-[#ea543a] bg-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
                 <button
                   type="button"
                   disabled={maxPagesLimit !== -1 && pageCount >= maxPagesLimit}
                   onClick={() => setPageCount(maxPagesLimit !== -1 ? Math.min(maxPagesLimit, pageCount + 1) : pageCount + 1)}
-                  className="w-[2vw] h-[2vw] rounded-[0.3vw] border border-gray-200 flex items-center justify-center text-gray-400 hover:text-gray-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer bg-white transition-colors"
+                  className="w-[2vw] h-[2vw] rounded-[0.35vw] border border-gray-200 flex items-center justify-center text-gray-400 hover:text-gray-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer bg-white transition-colors"
                 >
                   <Plus size="0.8vw" />
                 </button>
               </div>
             </div>
           </div>
-        </div>
 
-        {/* Action Buttons */}
-        <div className="flex gap-[0.75vw]">
-          <button
-            onClick={onClose}
-            className="flex-1 border border-gray-300 rounded-[0.6vw] py-[0.6vw] text-[0.8vw] font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={handleCreateFromTemplate}
-            disabled={isDuplicate}
-            className={`flex-1 bg-[#ea543a] hover:bg-[#d9482f] text-white rounded-[0.6vw] py-[0.6vw] text-[0.8vw] font-semibold shadow-md transition-all cursor-pointer ${
-              isDuplicate ? 'opacity-50 cursor-not-allowed' : 'active:scale-95'
-            }`}
-          >
-            Create Flipbook
-          </button>
+          {/* Right Column: Page Preview & Action Buttons */}
+          <div className="flex flex-col justify-between gap-[0.9vw] min-h-0">
+            {/* Page Preview Card */}
+            <div className="flex-1 min-h-0 border border-gray-200 rounded-[0.8vw] p-[1.2vw] bg-white flex flex-col justify-between">
+              <span className="text-[0.75vw] font-bold text-gray-900">Page Preview</span>
+
+              <div className="flex-1 flex items-center justify-center py-[1vw]">
+                <div
+                  style={{ width: previewWidth, height: previewHeight }}
+                  className="border-2 border-[#ea543a] bg-white text-[#ea543a] flex items-center justify-center font-normal text-[1.4vw] rounded-none transition-all duration-200 select-none"
+                >
+                  {template.label}
+                </div>
+              </div>
+
+              <p className="text-center text-[0.78vw] text-gray-700 font-normal">
+                {dims.width} × {dims.height} mm
+              </p>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex gap-[0.75vw]">
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex-1 border border-gray-300 rounded-[0.5vw] py-[0.55vw] text-[0.8vw] font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleCreateFromTemplate}
+                disabled={isDuplicate}
+                className={`flex-1 bg-[#ea543a] hover:bg-[#d9482f] text-white rounded-[0.5vw] py-[0.55vw] text-[0.8vw] font-semibold shadow-md transition-all cursor-pointer flex items-center justify-center gap-[0.35vw] ${
+                  isDuplicate ? 'opacity-50 cursor-not-allowed' : 'active:scale-95'
+                }`}
+              >
+                <span>Create Flipbook</span>
+                <Icon icon="heroicons:arrow-right" className="w-[0.9vw] h-[0.9vw]" />
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     );

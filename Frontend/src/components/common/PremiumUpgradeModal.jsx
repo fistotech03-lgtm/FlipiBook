@@ -81,11 +81,6 @@ const PremiumUpgradeModal = ({
     }
   };
 
-  const quotaPercent =
-    quotaInfo && quotaInfo.max > 0
-      ? Math.min(100, Math.round((quotaInfo.used / quotaInfo.max) * 100))
-      : 100;
-
   return createPortal(
     <div
       className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px] font-sans"
@@ -140,25 +135,15 @@ const PremiumUpgradeModal = ({
               {message || DEFAULT_MESSAGE}
             </p>
 
-            {/* Optional Required Plan / Quota Pill */}
-            {quotaInfo ? (
-              <div className="w-full bg-gray-50 border border-gray-200/80 rounded-lg p-3 mb-4">
-                <div className="flex items-center justify-between text-xs font-semibold text-gray-700 mb-1.5">
-                  <span>{quotaInfo.label}</span>
-                  <span className="text-[#ec5137] tabular-nums">
-                    {quotaInfo.used} / {quotaInfo.max}
-                  </span>
-                </div>
-                <div className="w-full h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-[#ec5137] rounded-full transition-all duration-300"
-                    style={{ width: `${quotaPercent}%` }}
-                  />
-                </div>
-              </div>
-            ) : requiredPlan ? (
+            {/* Optional Required Plan Pill */}
+            {requiredPlan ? (
               <div className={`inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full border text-[11px] font-semibold mb-4 ${theme.badgeClass}`}>
-                <Icon icon="lucide:sparkles" className={`w-3.5 h-3.5 ${theme.badgeIconClass}`} />
+                <img
+                  src={theme.iconSrc}
+                  alt={theme.iconAlt}
+                  className="w-3.5 h-3.5 object-contain shrink-0"
+                  draggable={false}
+                />
                 <span>Included in {requiredPlan} plan &amp; above</span>
               </div>
             ) : null}

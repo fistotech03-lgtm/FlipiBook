@@ -1056,6 +1056,11 @@ const RightSidebar = ({
           updateDimensionWithScale={updateDimensionWithScale}
           convertValue={convertValue}
           flipbookDimensions={flipbookDimensions}
+          onToggleAspectLock={(locked) => {
+            if (selectedLayerId) {
+              updateElementAttribute(activePageIndex, selectedLayerId, 'data-aspect-locked', locked ? 'true' : null);
+            }
+          }}
         />
       )}
 

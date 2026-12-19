@@ -130,7 +130,7 @@ export const generateGradientString = (type, stops, angle = 0, radius = 100) => 
 
     const stopsStr = (scale = 100) => sortedStops.map(s => {
         const rgb = hexToRgb(s.color);
-        const opacity = ((s.opacity || 100) / 100) * (rgb.a ?? 1);
+        const opacity = ((s.opacity ?? 100) / 100) * (rgb.a ?? 1);
         return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${opacity}) ${s.offset * (scale / 100)}%`;
     }).join(', ');
 

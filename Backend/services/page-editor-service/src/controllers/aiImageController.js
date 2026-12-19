@@ -142,12 +142,12 @@ const parseMimeAndBuffer = (base64OrDataUri, fallbackMime = 'image/png') => {
 
 /**
  * Persists an AI generated or attached source image under:
- * <storageRoot>/AIGeneratedImages/<userID>/[sources/]<filename>
+ * <storageRoot>/aiGeneration/images/<userID>/[sources/]<filename>
  */
 const saveImageToDisk = async ({ base64OrDataUri, mimeType = 'image/png', userFolder, isSource = false }) => {
   const { mimeType: resolvedMime, ext, buffer } = parseMimeAndBuffer(base64OrDataUri, mimeType);
   const storageRoot = getStorageRoot();
-  const subParts = ['AIGeneratedImages', userFolder];
+  const subParts = ['aiGeneration', 'images', userFolder];
   if (isSource) subParts.push('sources');
 
   const targetDir = path.join(storageRoot, ...subParts);

@@ -147,7 +147,8 @@ const TransformProperties = ({
   flipbookDimensions,
   onRotate,
   onFlipH,
-  onFlipV
+  onFlipV,
+  onToggleAspectLock
 }) => {
   const [isAspectLocked, setIsAspectLocked] = useState(false);
   const [liveRotation, setLiveRotation] = useState(0);
@@ -170,19 +171,18 @@ const TransformProperties = ({
 
   const handleToggleAspectLock = () => {
     if (isDimensionDisabled) return;
-    setIsAspectLocked((prev) => {
-      const next = !prev;
-      const editorDoc = document.getElementById('main-flipbook-editor')?.contentDocument || document;
-      const el = editorDoc.getElementById(selectedLayerId);
-      if (el) {
-        if (next) {
-          el.setAttribute('data-aspect-locked', 'true');
-        } else {
-          el.removeAttribute('data-aspect-locked');
-        }
+    const next = !isAspectLocked;
+    setIsAspectLocked(next);
+    const editorDoc = document.getElementById('main-flipbook-editor')?.contentDocument || document;
+    const el = editorDoc.getElementById(selectedLayerId);
+    if (el) {
+      if (next) {
+        el.setAttribute('data-aspect-locked', 'true');
+      } else {
+        el.removeAttribute('data-aspect-locked');
       }
-      return next;
-    });
+    }
+    onToggleAspectLock?.(next);
   };
 
   // Helper to extract rotation from DOM element matrix (or drawn angle for <line>)

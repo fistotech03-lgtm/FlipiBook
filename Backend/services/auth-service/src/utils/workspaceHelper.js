@@ -20,57 +20,48 @@ const getStorageRoot = () => {
 
 /**
  * Aligned workspace directory structure for each user:
- * 
- * storage/<userId>/
+ *
+ * storage/clientAssets/<userID>/
  * ├── gallery/
- * │   ├── pageEditorgallery/
- * │   │   ├── images/
- * │   │   ├── videos/
- * │   │   └── gifs/
- * │   ├── customizationGallery/
- * │   │   ├── images/
- * │   │   └── videos/
+ * │   ├── images/
+ * │   ├── videos/
+ * │   ├── gifs/
  * │   └── 3dGallery/
  * │       ├── models/
  * │       ├── texture/
  * │       └── snapshot/
- * ├── books/
- * │   └── default/
+ * ├── books/                    # Each book stored directly as books/<v_id>/
  * └── userdetails/
  *     ├── profile/
  *     └── company_logo/
  */
 const WORKSPACE_STRUCTURE = {
   'gallery': {
-    'pageEditorgallery': ['images', 'videos', 'gifs'],
-    'customizationGallery': ['images', 'videos'],
+    'images': [],
+    'videos': [],
+    'gifs': [],
     '3dGallery': ['models', 'texture', 'snapshot']
   },
-  'books': ['default'],
+  'books': [],
   'userdetails': ['profile', 'company_logo']
 };
 
 /**
- * Flat list of relative directory paths created for each user (all names start with lowercase)
+ * Flat list of relative directory paths created for each user
  */
 const WORKSPACE_FOLDERS = [
-  // 1. Gallery Root & Sub-galleries
+  // 1. Merged Gallery Root & Subfolders
   'gallery',
-  'gallery/pageEditorgallery',
-  'gallery/pageEditorgallery/images',
-  'gallery/pageEditorgallery/videos',
-  'gallery/pageEditorgallery/gifs',
-  'gallery/customizationGallery',
-  'gallery/customizationGallery/images',
-  'gallery/customizationGallery/videos',
+  'gallery/images',
+  'gallery/videos',
+  'gallery/gifs',
   'gallery/3dGallery',
   'gallery/3dGallery/models',
   'gallery/3dGallery/texture',
   'gallery/3dGallery/snapshot',
 
-  // 2. Books Root & Default Book Folder
+  // 2. Books Root (books/<v_id>/)
   'books',
-  'books/default',
 
   // 3. User Details Root & Sub-folders
   'userdetails',
@@ -170,7 +161,7 @@ const createUserWorkspace = (user) => {
       return null;
     }
 
-    const userDir = path.join(storageRoot, dirName);
+    const userDir = path.join(storageRoot, 'clientAssets', dirName);
     ensureDir(userDir);
 
     // Self-healing migration for existing servers (Production / Testing):
@@ -326,27 +317,39 @@ const createUserWorkspace = (user) => {
  */
 const getUserWorkspacePaths = (userId) => {
   const storageRoot = getStorageRoot();
-  const userDir = path.join(storageRoot, String(userId));
+  const userDir = path.join(storageRoot, 'clientAssets', String(userId));
   const galleryDir = path.join(userDir, 'gallery');
 
   return {
     root: userDir,
     galleryRoot: galleryDir,
+    gallery: {
+      root: galleryDir,
+      images: path.join(galleryDir, 'images'),
+      videos: path.join(galleryDir, 'videos'),
+      gifs: path.join(galleryDir, 'gifs'),
+      threeDGallery: {
+        root: path.join(galleryDir, '3dGallery'),
+        models: path.join(galleryDir, '3dGallery', 'models'),
+        texture: path.join(galleryDir, '3dGallery', 'texture'),
+        snapshot: path.join(galleryDir, '3dGallery', 'snapshot')
+      }
+    },
     userDetails: {
       root: path.join(userDir, 'userdetails'),
       profile: path.join(userDir, 'userdetails', 'profile'),
       companyLogo: path.join(userDir, 'userdetails', 'company_logo')
     },
     pageEditorGallery: {
-      root: path.join(galleryDir, 'pageEditorgallery'),
-      images: path.join(galleryDir, 'pageEditorgallery', 'images'),
-      videos: path.join(galleryDir, 'pageEditorgallery', 'videos'),
-      gifs: path.join(galleryDir, 'pageEditorgallery', 'gifs')
+      root: galleryDir,
+      images: path.join(galleryDir, 'images'),
+      videos: path.join(galleryDir, 'videos'),
+      gifs: path.join(galleryDir, 'gifs')
     },
     customizationGallery: {
-      root: path.join(galleryDir, 'customizationGallery'),
-      images: path.join(galleryDir, 'customizationGallery', 'images'),
-      videos: path.join(galleryDir, 'customizationGallery', 'videos')
+      root: galleryDir,
+      images: path.join(galleryDir, 'images'),
+      videos: path.join(galleryDir, 'videos')
     },
     threeDGallery: {
       root: path.join(galleryDir, '3dGallery'),
@@ -356,7 +359,7 @@ const getUserWorkspacePaths = (userId) => {
     },
     books: {
       root: path.join(userDir, 'books'),
-      default: path.join(userDir, 'books', 'default')
+      default: path.join(userDir, 'books')
     }
   };
 };

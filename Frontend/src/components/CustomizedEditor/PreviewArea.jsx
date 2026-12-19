@@ -1660,7 +1660,7 @@ const PreviewArea = React.memo(({
         }
 
         if (backgroundSettings?.style === 'Gradient') {
-            return { backgroundImage: backgroundSettings.gradient, opacity };
+            return { background: backgroundSettings.gradient, opacity };
         } else if (backgroundSettings?.style === 'Image' && backgroundSettings.image) {
             const adj = backgroundSettings.adjustments || {};
             const exposure = adj.exposure || 0;

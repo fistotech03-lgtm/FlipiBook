@@ -1054,6 +1054,11 @@ const RightSidebar = ({
           updateDimensionWithScale={updateDimensionWithScale}
           convertValue={convertValue}
           flipbookDimensions={flipbookDimensions}
+          onToggleAspectLock={(locked) => {
+            if (selectedLayerId) {
+              updateElementAttribute(activePageIndex, selectedLayerId, 'data-aspect-locked', locked ? 'true' : null);
+            }
+          }}
         />
 
       <div className={`flex-1 flex flex-col overflow-hidden bg-white ${pages[activePageIndex]?.isHidden ? 'opacity-50 pointer-events-none' : ''}`}>

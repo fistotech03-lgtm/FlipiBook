@@ -21,6 +21,7 @@ export const useDynamicLayoutColors = ({
     reactBitType: backgroundSettings.reactBitType,
     applyDynamicColor: backgroundSettings.applyDynamicColor
   });
+  const lastAppliedDynamicRef = useRef(null);
 
   useEffect(() => {
     const { style, image, video, media, reactBitType, applyDynamicColor } = backgroundSettings;
@@ -34,12 +35,33 @@ export const useDynamicLayoutColors = ({
     const toggleChanged = (isDynamicEnabled !== prev.applyDynamicColor);
 
     if (sourceChanged || toggleChanged) {
+      const isThemeStyle = (s) => s === 'ReactBits' || s === 'Image' || s === 'Video' || s === 'Media';
+      const prevWasThemeActive = isThemeStyle(prev.style);
+      const isThemeActive = isThemeStyle(style);
+
       prevBackgroundRef.current = { style, image, video, reactBitType, applyDynamicColor: isDynamicEnabled };
 
-      const isThemeActive = style === 'ReactBits' || style === 'Image' || style === 'Video' || style === 'Media';
-
       if (!isDynamicEnabled || !isThemeActive) {
+        const shouldConsiderReset = (prevWasThemeActive && !isThemeActive) || (toggleChanged && !isDynamicEnabled);
+        if (!shouldConsiderReset || !lastAppliedDynamicRef.current) {
+          return;
+        }
+
+        const appliedDynamic = lastAppliedDynamicRef.current;
+        lastAppliedDynamicRef.current = null;
+
         setLayoutColors(prevColors => {
+          const matchesDynamic =
+            prevColors?.toolbarColor?.primary === appliedDynamic.dark &&
+            prevColors?.toolbarColor?.secondary === appliedDynamic.light &&
+            prevColors?.popupColor?.primary === appliedDynamic.dark &&
+            prevColors?.popupColor?.secondary === appliedDynamic.light;
+
+          // Preserve user-customized toolbar/popup colors if they changed them after theme extraction
+          if (!matchesDynamic) {
+            return prevColors;
+          }
+
           const updated = { ...prevColors };
           for (let i = 1; i <= 9; i++) {
             updated[i] = [...(LAYOUT_DEFAULT_COLORS[i] || [])];
@@ -79,6 +101,7 @@ export const useDynamicLayoutColors = ({
 
         if (extracted) {
           const { dark, light } = extracted;
+          lastAppliedDynamicRef.current = { dark, light };
 
           setLayoutColors(prevColors => {
             const updated = { ...prevColors };

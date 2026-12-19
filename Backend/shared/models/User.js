@@ -1,5 +1,5 @@
 const mongoose = global.mongoose || require('mongoose');
-const Counter = require('./Counter');
+const crypto = require('crypto');
 
 const userSchema = new mongoose.Schema(
   {
@@ -32,7 +32,7 @@ const userSchema = new mongoose.Schema(
     userID: {
       type: String,
       default: '',
-      index: true
+      trim: true
     },
     isActive: {
       type: Boolean,
@@ -100,21 +100,28 @@ const userSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Auto-generate userID (e.g. FLIPI0001) if not set
+userSchema.index(
+  { userID: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { userID: { $type: 'string', $gt: '' } }
+  }
+);
+
+// Auto-generate unpredictable UUIDv4 userID if not set (with DB collision check)
 userSchema.pre('save', async function () {
   if (this.userID) return;
 
-  try {
-    const counter = await Counter.findByIdAndUpdate(
-      { _id: 'userId' },
-      { $inc: { seq: 1 } },
-      { returnDocument: 'after', upsert: true }
-    );
-
-    this.userID = `FLIPI${String(counter.seq).padStart(4, '0')}`;
-  } catch (err) {
-    throw err;
+  const UserModel = this.constructor;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const candidate = crypto.randomUUID();
+    const exists = await UserModel.exists({ userID: candidate });
+    if (!exists) {
+      this.userID = candidate;
+      return;
+    }
   }
+  throw new Error('Failed to generate unique userID after multiple attempts');
 });
 
 // Asynchronous non-blocking backup mirror hook

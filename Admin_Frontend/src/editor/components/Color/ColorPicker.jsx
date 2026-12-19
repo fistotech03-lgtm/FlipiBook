@@ -217,17 +217,19 @@ export const hexToHsv = (hex) => {
 };
 
 export const hsvToHex = ({ h, s, v }) => {
-  s /= 100; v /= 100;
-  const c = v * s;
-  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
-  const m = v - c;
+  const normH = ((Number(h) || 0) % 360 + 360) % 360;
+  const normS = Math.min(Math.max(Number(s) || 0, 0), 100) / 100;
+  const normV = Math.min(Math.max(Number(v) || 0, 0), 100) / 100;
+  const c = normV * normS;
+  const x = c * (1 - Math.abs(((normH / 60) % 2) - 1));
+  const m = normV - c;
   let r = 0, g = 0, b = 0;
-  if (0 <= h && h < 60) { r = c; g = x; b = 0; }
-  else if (60 <= h && h < 120) { r = x; g = c; b = 0; }
-  else if (120 <= h && h < 180) { r = 0; g = c; b = x; }
-  else if (180 <= h && h < 240) { r = 0; g = x; b = c; }
-  else if (240 <= h && h < 300) { r = x; g = 0; b = c; }
-  else if (300 <= h && h < 360) { r = c; g = 0; b = x; }
+  if (0 <= normH && normH < 60) { r = c; g = x; b = 0; }
+  else if (60 <= normH && normH < 120) { r = x; g = c; b = 0; }
+  else if (120 <= normH && normH < 180) { r = 0; g = c; b = x; }
+  else if (180 <= normH && normH < 240) { r = 0; g = x; b = c; }
+  else if (240 <= normH && normH < 300) { r = x; g = 0; b = c; }
+  else if (300 <= normH && normH < 360) { r = c; g = 0; b = x; }
 
   const toHex = (n) => Math.round((n + m) * 255).toString(16).padStart(2, "0");
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
@@ -270,6 +272,9 @@ export default function ColorPicker({
   const ignoreClickRef = useRef(false);
   const containerRef = useRef(null);
   const lastGeneratedColor = useRef(null);
+  const hsvRef = useRef(hsv);
+  hsvRef.current = hsv;
+  const isDraggingColorRef = useRef(false);
   const solidColorFallbackRef = useRef(null);
   const gradientBarRef = useRef(null);
 
@@ -466,7 +471,8 @@ export default function ColorPicker({
   }, [colorsOnPage, showColorsOnPage]);
 
   useEffect(() => {
-    if (color && color !== lastGeneratedColor.current) {
+    if (isDraggingColorRef.current) return;
+    if (color && normalizeColorForMatch(color) !== normalizeColorForMatch(lastGeneratedColor.current)) {
       if (color.includes("gradient") && !disableGradient) {
         setMode("gradient");
         const parsed = parseGradient(color);
@@ -478,7 +484,9 @@ export default function ColorPicker({
         }
       } else if (color !== "transparent") {
         setMode("solid");
-        setHsv(hexToHsv(color));
+        const nextHsv = hexToHsv(color);
+        hsvRef.current = nextHsv;
+        setHsv(nextHsv);
       }
     }
   }, [color, disableGradient]);
@@ -499,10 +507,13 @@ export default function ColorPicker({
   }, [onChange]);
 
   const handleSaturationChange = useCallback((e, container, isDragging = false) => {
+    if (!container) return;
     const { width, height, left, top } = container.getBoundingClientRect();
+    if (width <= 0 || height <= 0) return;
     const x = Math.min(Math.max((e.clientX - left) / width, 0), 1);
     const y = Math.min(Math.max((e.clientY - top) / height, 0), 1);
-    const newHsv = { ...hsv, s: x * 100, v: (1 - y) * 100 };
+    const newHsv = { ...hsvRef.current, s: x * 100, v: (1 - y) * 100 };
+    hsvRef.current = newHsv;
     setHsv(newHsv);
     const newColor = hsvToHex(newHsv);
     if (editingStopIndex !== null) {
@@ -514,12 +525,15 @@ export default function ColorPicker({
       lastGeneratedColor.current = newColor;
       onChange(newColor, isDragging);
     }
-  }, [hsv, onChange, editingStopIndex, gradientStops, gradientType, gradientAngle, gradientRadius, updateGradient]);
+  }, [onChange, editingStopIndex, gradientStops, gradientType, gradientAngle, gradientRadius, updateGradient]);
 
   const handleHueChange = useCallback((e, container, isDragging = false) => {
+    if (!container) return;
     const { height, top } = container.getBoundingClientRect();
+    if (height <= 0) return;
     const y = Math.min(Math.max((e.clientY - top) / height, 0), 1);
-    const newHsv = { ...hsv, h: y * 360 };
+    const newHsv = { ...hsvRef.current, h: Math.min(y * 360, 359.99) };
+    hsvRef.current = newHsv;
     setHsv(newHsv);
     const newColor = hsvToHex(newHsv);
     if (editingStopIndex !== null) {
@@ -531,31 +545,67 @@ export default function ColorPicker({
       lastGeneratedColor.current = newColor;
       onChange(newColor, isDragging);
     }
-  }, [hsv, onChange, editingStopIndex, gradientStops, gradientType, gradientAngle, gradientRadius, updateGradient]);
+  }, [onChange, editingStopIndex, gradientStops, gradientType, gradientAngle, gradientRadius, updateGradient]);
 
   const useDrag = (handler) => {
     const isDragging = useRef(false);
     const containerRef = useRef(null);
-    const onMouseDown = (e) => {
+    const handlerRef = useRef(handler);
+    handlerRef.current = handler;
+    const rafIdRef = useRef(null);
+    const pendingCoordsRef = useRef(null);
+
+    const onPointerDown = (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
       e.preventDefault();
+      e.stopPropagation();
       isDragging.current = true;
-      handler(e, containerRef.current, true);
-      window.addEventListener("mousemove", onMouseMove);
-      window.addEventListener("mouseup", onMouseUp);
-    };
-    const onMouseMove = (e) => {
-      if (isDragging.current) {
-        e.preventDefault();
-        handler(e, containerRef.current, true);
+      isDraggingColorRef.current = true;
+      try {
+        e.currentTarget?.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unsupported
       }
+      handlerRef.current(e, containerRef.current, true);
+
+      const onPointerMove = (moveEvent) => {
+        if (!isDragging.current) return;
+        moveEvent.preventDefault();
+        pendingCoordsRef.current = {
+          clientX: moveEvent.clientX,
+          clientY: moveEvent.clientY
+        };
+        if (rafIdRef.current === null) {
+          rafIdRef.current = requestAnimationFrame(() => {
+            rafIdRef.current = null;
+            if (isDragging.current && pendingCoordsRef.current) {
+              handlerRef.current(pendingCoordsRef.current, containerRef.current, true);
+            }
+          });
+        }
+      };
+
+      const onPointerUp = (upEvent) => {
+        if (!isDragging.current) return;
+        isDragging.current = false;
+        isDraggingColorRef.current = false;
+        if (rafIdRef.current !== null) {
+          cancelAnimationFrame(rafIdRef.current);
+          rafIdRef.current = null;
+        }
+        pendingCoordsRef.current = null;
+        handlerRef.current(upEvent, containerRef.current, false);
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", onPointerUp);
+        window.removeEventListener("pointercancel", onPointerUp);
+      };
+
+      window.addEventListener("pointermove", onPointerMove);
+      window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("pointercancel", onPointerUp);
     };
-    const onMouseUp = (e) => {
-      isDragging.current = false;
-      handler(e, containerRef.current, false);
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseup", onMouseUp);
-    };
-    return { onMouseDown, ref: containerRef };
+
+    return { onPointerDown, ref: containerRef };
   };
 
   const satDrag = useDrag(handleSaturationChange);
@@ -719,8 +769,8 @@ export default function ColorPicker({
         {/* Saturation Area */}
         <div
           ref={satDrag.ref}
-          onMouseDown={satDrag.onMouseDown}
-          className="flex-1 rounded-[0.5vw] relative cursor-crosshair overflow-hidden border border-gray-200 shadow-2xs"
+          onPointerDown={satDrag.onPointerDown}
+          className="flex-1 rounded-[0.5vw] relative cursor-crosshair overflow-hidden border border-gray-200 shadow-2xs touch-none"
           style={{ backgroundColor: hueColor }}
         >
           <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, #fff, transparent)' }}></div>
@@ -738,8 +788,8 @@ export default function ColorPicker({
         {/* Hue Slider */}
         <div
           ref={hueDrag.ref}
-          onMouseDown={hueDrag.onMouseDown}
-          className="w-[1.2vw] rounded-full relative cursor-pointer border border-gray-200 shadow-2xs overflow-hidden"
+          onPointerDown={hueDrag.onPointerDown}
+          className="w-[1.2vw] rounded-full relative cursor-pointer border border-gray-200 shadow-2xs overflow-hidden touch-none"
           style={{ background: "linear-gradient(to bottom, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)" }}
         >
           <div

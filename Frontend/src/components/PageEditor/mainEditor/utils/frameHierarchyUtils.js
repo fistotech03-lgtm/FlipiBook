@@ -154,8 +154,8 @@ export const hitTest = (el, clientX, clientY, buffer = 0, selectedLayerId = null
     if (!isCroppedEl) return true;
   }
 
-  // 2. Extrapolated local Bounding Box hit testing with generous buffer for effortless targeting
-  const effectiveBuffer = Math.max(buffer, 6);
+  // 2. Extrapolated local Bounding Box hit testing (exact when buffer === 0)
+  const effectiveBuffer = Math.max(0, buffer);
   if (typeof el.getScreenCTM === 'function') {
     const svg = el.ownerSVGElement || (el.tagName && el.tagName.toLowerCase() === 'svg' ? el : null);
     if (svg && typeof svg.createSVGPoint === 'function') {
@@ -188,9 +188,10 @@ export const hitTest = (el, clientX, clientY, buffer = 0, selectedLayerId = null
               if (typeof el.isPointInStroke === 'function') {
                 if (el.isPointInStroke(localPt)) return true;
                 // Small tolerance around strokes for thin pen lines / unfilled shapes
-                if (!hasFill && localBuffer > 0) {
+                const strokeTol = Math.max(localBuffer, 3 / scale);
+                if (!hasFill && strokeTol > 0) {
                   const ptProbe = svg.createSVGPoint();
-                  const step = Math.min(localBuffer, 6 / scale);
+                  const step = Math.min(strokeTol, 4 / scale);
                   const offsets = [[step, 0], [-step, 0], [0, step], [0, -step]];
                   for (const [dx, dy] of offsets) {
                     ptProbe.x = localPt.x + dx;

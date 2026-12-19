@@ -3295,7 +3295,7 @@ export const useCanvasPointerEvents = ({
 
       if (!hitEl) {
         for (let i = candidates.length - 1; i >= 0; i--) {
-          if (hitTest(candidates[i], e.clientX, e.clientY, 4)) {
+          if (hitTest(candidates[i], e.clientX, e.clientY, 0)) {
             hitEl = candidates[i];
             break;
           }
@@ -3420,14 +3420,7 @@ export const useCanvasPointerEvents = ({
             return;
           }
 
-          // 1. STICKY SELECTION PRIORITY: If clicking near the already-selected element, keep it selected!
-          const activeSel = selectedLayerIdRef.current ? findByIdIn(svg, selectedLayerIdRef.current) : null;
-          if (activeSel && frameEl.contains(activeSel) && hitTest(activeSel, e.clientX, e.clientY, 15)) {
-            setSingleSelection(activeSel.id);
-            return;
-          }
-
-          // 2. Fallback: hit testing to catch clicks between text letters or transparent shape bounds
+          // 1. Check topmost element at exact click point first so adjacent vectors/shapes are never blocked
           const normalElements = Array.from(frameEl.children).filter(el => {
             const isFreeFrame = el.getAttribute('data-name') === 'Free Frame' || el.getAttribute('data-type') === 'free-frame' || el.id?.startsWith('free-frame');
             if (isFreeFrame && activeTopToolRef.current !== 'interaction' && activeTopToolRef.current !== 'animation') return false;
@@ -3437,10 +3430,17 @@ export const useCanvasPointerEvents = ({
               el.getAttribute('data-locked') !== 'true';
           });
           for (let i = normalElements.length - 1; i >= 0; i--) {
-            if (hitTest(normalElements[i], e.clientX, e.clientY, 5)) {
+            if (hitTest(normalElements[i], e.clientX, e.clientY, 0)) {
               setSingleSelection(normalElements[i].id);
               return;
             }
+          }
+
+          // 2. Fallback: keep current selection if click is within a small 4px tolerance and no other element was hit
+          const activeSel = selectedLayerIdRef.current ? findByIdIn(svg, selectedLayerIdRef.current) : null;
+          if (activeSel && frameEl.contains(activeSel) && hitTest(activeSel, e.clientX, e.clientY, 4)) {
+            setSingleSelection(activeSel.id);
+            return;
           }
 
           // ── Clicked the entered frame's empty gap → behavior depends on level
@@ -3564,16 +3564,7 @@ export const useCanvasPointerEvents = ({
         return;
       }
 
-      // STICKY SELECTION PRIORITY (Case 2)
-      const activeSel = selectedLayerIdRef.current ? findByIdIn(svg, selectedLayerIdRef.current) : null;
-      if (activeSel && hitFrame.contains(activeSel) && hitTest(activeSel, e.clientX, e.clientY, 15)) {
-        setCurrentFrameId(hitFrame.id);
-        currentFrameIdRef.current = hitFrame.id;
-        setSingleSelection(activeSel.id);
-        return;
-      }
-
-      // Hit testing fallback for elements within hitFrame (text gaps)
+      // Hit testing for elements within hitFrame (topmost first, exact bounds)
       const normalEls = Array.from(hitFrame.children).filter(el => {
         const isFreeFrame = el.getAttribute('data-name') === 'Free Frame' || el.getAttribute('data-type') === 'free-frame' || el.id?.startsWith('free-frame');
         if (isFreeFrame && activeTopToolRef.current !== 'interaction' && activeTopToolRef.current !== 'animation') return false;
@@ -3583,12 +3574,21 @@ export const useCanvasPointerEvents = ({
           el.getAttribute('data-locked') !== 'true';
       });
       for (let i = normalEls.length - 1; i >= 0; i--) {
-        if (hitTest(normalEls[i], e.clientX, e.clientY, 5)) {
+        if (hitTest(normalEls[i], e.clientX, e.clientY, 0)) {
           setCurrentFrameId(hitFrame.id);
           currentFrameIdRef.current = hitFrame.id;
           setSingleSelection(normalEls[i].id);
           return;
         }
+      }
+
+      // Sticky fallback (Case 2) only if no other element was hit
+      const activeSel = selectedLayerIdRef.current ? findByIdIn(svg, selectedLayerIdRef.current) : null;
+      if (activeSel && hitFrame.contains(activeSel) && hitTest(activeSel, e.clientX, e.clientY, 4)) {
+        setCurrentFrameId(hitFrame.id);
+        currentFrameIdRef.current = hitFrame.id;
+        setSingleSelection(activeSel.id);
+        return;
       }
 
       if (selId === hitFrame.id) {
@@ -3625,7 +3625,7 @@ export const useCanvasPointerEvents = ({
       // If we are about to clear the selection, check if the click was VERY close to the active selection!
       // This protects against accidental deselection when trying to double-click text!
       const activeSel = selectedLayerIdRef.current ? findByIdIn(svg, selectedLayerIdRef.current) : null;
-      if (activeSel && hitTest(activeSel, e.clientX, e.clientY, 15)) {
+      if (activeSel && hitTest(activeSel, e.clientX, e.clientY, 4)) {
         return; // Keep selection intact!
       }
 

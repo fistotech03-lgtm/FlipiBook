@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Outlet, useNavigate, useLocation, Link } from "react-router-dom";
+import { useSelector } from "react-redux";
 import { Icon } from "@iconify/react";
 import { ArrowRight } from "lucide-react";
 import axios from "axios";
@@ -46,6 +47,9 @@ const SettingsLayout = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user: authUser, logout, setUser: setAuthUser } = useAuth();
+  const planName = useSelector((state) => state.subscription?.planName || '');
+  const normPlanName = String(planName || '').trim().toLowerCase();
+  const canUpgradePlan = !normPlanName || ['free', 'bronze', 'silver', 'gold'].includes(normPlanName);
   const [user, setUser] = useState(() => {
     let base = { ...defaultProfile };
     const initUser = getInitialUser();
@@ -289,7 +293,8 @@ const SettingsLayout = () => {
           ))}
         </div>
 
-        {/* Upgrade Profile Button with Crown */}
+        {/* Upgrade Profile Button with Crown (Free / Bronze, Silver, Gold only) */}
+        {canUpgradePlan && (
         <div className="mt-auto pt-[0.6vw] flex-none border-t border-[#243042]">
           <div className="relative pt-[0.4vw]">
             {/* 3D Gold Crown */}
@@ -357,7 +362,7 @@ const SettingsLayout = () => {
             </div>
 
             <button
-              onClick={() => navigate('/settings/profile')}
+              onClick={() => navigate('/pricing')}
               className="w-full relative overflow-hidden py-[0.55vw] px-[0.85vw] rounded-[0.65vw] text-[0.82vw] font-medium text-white flex items-center justify-center gap-[0.5vw] shadow-[0_4px_14px_rgba(0,0,0,0.3)] hover:shadow-[0_6px_20px_rgba(0,0,0,0.4)] active:scale-[0.99] transition-all cursor-pointer group border border-[#2e3b4e]/60"
               style={{
                 background: 'radial-gradient(ellipse at 50% 30%, #25282d 0%, #15171a 70%, #0d0e10 100%)'
@@ -368,6 +373,7 @@ const SettingsLayout = () => {
             </button>
           </div>
         </div>
+        )}
       </aside>
 
       {/* Main Content */}

@@ -568,8 +568,9 @@ const EditorNavbar = ({
             const isResubmitMode =
               isDesignerEditor &&
               !isStatusLoading &&
-              templateStatus === "Approved" &&
-              (Boolean(designerMode?.editedAfterApproval) || hasUnsavedChanges) &&
+              (templateStatus === "Rejected" ||
+                (templateStatus === "Approved" &&
+                  (Boolean(designerMode?.editedAfterApproval) || hasUnsavedChanges))) &&
               !isSubmitting;
             const isSubmitDisabled =
               isDesignerEditor && (isStatusLoading || isSubmitting || isUnderReviewNoChanges || isSuperAdminApprovedNoChanges || isApprovedNoChanges);

@@ -2,11 +2,53 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Icon } from '@iconify/react';
-import UpgradeBanner from '../../assets/pricing/UpgradeBanner.jpg';
+import diamondUpgradeImg from '../../assets/pricing/diamond-upgrade.webp';
+import goldUpgradeImg from '../../assets/pricing/gold-upgrade.webp';
+import silverUpgradeImg from '../../assets/pricing/silver-upgrade.webp';
+import diamondIconSvg from '../../assets/pricing/Dimond.svg';
+import goldIconSvg from '../../assets/pricing/Gold.svg';
+import silverIconSvg from '../../assets/pricing/Silver.svg';
 
-const DEFAULT_TITLE = 'Unlock Premium Features';
 const DEFAULT_MESSAGE =
   'This feature is not included in your current plan. Upgrade to unlock more possibilities with FlipiBook.';
+
+const PLAN_THEMES = {
+  diamond: {
+    image: diamondUpgradeImg,
+    defaultTitle: 'Unlock Premium Features',
+    iconSrc: diamondIconSvg,
+    iconAlt: 'Diamond',
+    badgeClass: 'bg-blue-50 border-blue-200/80 text-blue-800',
+    badgeIconClass: 'text-blue-500',
+  },
+  gold: {
+    image: goldUpgradeImg,
+    defaultTitle: 'Unlock Gold Features',
+    iconSrc: goldIconSvg,
+    iconAlt: 'Gold',
+    badgeClass: 'bg-amber-50 border-amber-200/80 text-amber-800',
+    badgeIconClass: 'text-amber-500',
+  },
+  silver: {
+    image: silverUpgradeImg,
+    defaultTitle: 'Unlock Silver Features',
+    iconSrc: silverIconSvg,
+    iconAlt: 'Silver',
+    badgeClass: 'bg-slate-100 border-slate-200/90 text-slate-700',
+    badgeIconClass: 'text-slate-500',
+  },
+};
+
+const resolvePlanKey = (planStr) => {
+  const norm = String(planStr || '').trim().toLowerCase();
+  if (norm.includes('diamond') || norm.includes('premium') || norm.includes('enterprise')) {
+    return 'diamond';
+  }
+  if (norm.includes('silver')) {
+    return 'silver';
+  }
+  return 'gold';
+};
 
 const PremiumUpgradeModal = ({
   isOpen,
@@ -14,12 +56,16 @@ const PremiumUpgradeModal = ({
   title,
   message,
   requiredPlan,
+  themePlan = null, // optional override for illustration/icon without showing the requiredPlan pill
   quotaInfo = null, // optional { used, max, label }
   onUpgrade
 }) => {
   const navigate = useNavigate();
 
   if (!isOpen) return null;
+
+  const planKey = resolvePlanKey(requiredPlan || themePlan);
+  const theme = PLAN_THEMES[planKey] || PLAN_THEMES.gold;
 
   const handleUpgrade = () => {
     try {
@@ -62,11 +108,11 @@ const PremiumUpgradeModal = ({
         </button>
 
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 sm:gap-6 items-center">
-          {/* Left Column: 3D Illustration */}
+          {/* Left Column: Plan-Specific 3D Illustration */}
           <div className="sm:col-span-5 rounded-xl overflow-hidden bg-[#151822] aspect-square shadow-inner">
             <img
-              src={UpgradeBanner}
-              alt="Unlock Premium Features"
+              src={theme.image}
+              alt={title || theme.defaultTitle}
               className="w-full h-full object-cover"
               draggable={false}
             />
@@ -74,17 +120,19 @@ const PremiumUpgradeModal = ({
 
           {/* Right Column: Content & Actions */}
           <div className="sm:col-span-7 flex flex-col justify-center text-left pr-1">
-            {/* Gold Crown Icon */}
+            {/* Plan-Specific SVG Icon */}
             <div className="mb-3">
-              <Icon
-                icon="lucide:crown"
-                className="w-9 h-9 text-[#eab308]"
+              <img
+                src={theme.iconSrc}
+                alt={theme.iconAlt}
+                className="w-10 h-10 object-contain"
+                draggable={false}
               />
             </div>
 
             {/* Title */}
             <h3 className="text-[22px] sm:text-[25px] font-bold text-gray-900 tracking-tight leading-tight mb-2.5">
-              {title || DEFAULT_TITLE}
+              {title || theme.defaultTitle}
             </h3>
 
             {/* Description */}
@@ -109,8 +157,8 @@ const PremiumUpgradeModal = ({
                 </div>
               </div>
             ) : requiredPlan ? (
-              <div className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200/80 text-amber-800 text-[11px] font-semibold mb-4">
-                <Icon icon="lucide:sparkles" className="w-3.5 h-3.5 text-amber-500" />
+              <div className={`inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full border text-[11px] font-semibold mb-4 ${theme.badgeClass}`}>
+                <Icon icon="lucide:sparkles" className={`w-3.5 h-3.5 ${theme.badgeIconClass}`} />
                 <span>Included in {requiredPlan} plan &amp; above</span>
               </div>
             ) : null}

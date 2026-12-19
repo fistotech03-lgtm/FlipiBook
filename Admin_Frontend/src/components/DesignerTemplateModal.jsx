@@ -148,6 +148,11 @@ export default function DesignerTemplateModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    const fallbackFolderId =
+      defaultFolderId ||
+      (folders || []).find((f) => f.isDefault)?.id ||
+      (folders || [])[0]?.id ||
+      '';
     if (initialTemplate) {
       setTitle(initialTemplate.title || '');
       setTemplateCode(initialTemplate.templateCode || defaultTemplateCode);
@@ -164,7 +169,7 @@ export default function DesignerTemplateModal({
       );
       setOrientation(initialTemplate.orientation || 'Portrait');
       setPages(initialTemplate.pages || 20);
-      setFolderId(initialTemplate.folderId || '');
+      setFolderId(initialTemplate.folderId || fallbackFolderId);
     } else {
       setTitle('');
       setTemplateCode(defaultTemplateCode);
@@ -175,10 +180,10 @@ export default function DesignerTemplateModal({
       setPageSize('A4 (210 × 297 mm)');
       setOrientation('Portrait');
       setPages(20);
-      setFolderId(defaultFolderId || '');
+      setFolderId(fallbackFolderId);
     }
     setError('');
-  }, [isOpen, initialTemplate, defaultTemplateCode, defaultFolderId]);
+  }, [isOpen, initialTemplate, defaultTemplateCode, defaultFolderId, folders]);
 
   if (!isOpen) return null;
 
@@ -373,10 +378,7 @@ export default function DesignerTemplateModal({
               </label>
               <ModalDropdown
                 value={folderId}
-                options={[
-                  { value: '', label: 'Root (No Folder)' },
-                  ...folders.map((f) => ({ value: f.id, label: f.name }))
-                ]}
+                options={(folders || []).map((f) => ({ value: f.id, label: f.name }))}
                 onChange={setFolderId}
               />
             </div>

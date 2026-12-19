@@ -2,6 +2,13 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import PremiumUpgradeModal from './common/PremiumUpgradeModal';
 
+const resolveNextPlan = (planName) => {
+  const norm = String(planName || '').trim().toLowerCase();
+  if (norm.includes('gold')) return 'Diamond';
+  if (norm.includes('silver')) return 'Gold';
+  return 'Silver';
+};
+
 const UpgradeModal = ({
   isOpen,
   onClose,
@@ -9,6 +16,7 @@ const UpgradeModal = ({
   used = 0,
   max = 1,
   planName = 'Bronze',
+  requiredPlan = null,
   onUpgrade
 }) => {
   const navigate = useNavigate();
@@ -34,6 +42,8 @@ const UpgradeModal = ({
       onClose={onClose}
       title={title}
       message={message}
+      requiredPlan={requiredPlan}
+      themePlan={requiredPlan || resolveNextPlan(planName)}
       quotaInfo={{
         used,
         max,

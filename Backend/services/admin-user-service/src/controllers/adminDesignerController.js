@@ -564,7 +564,11 @@ const deleteTemplate = async (req, res) => {
       );
     const canDeleteReviewedTemplate = Boolean(req.admin?.isSuperAdmin || hasTemplateManagement);
 
-    if (!canDeleteReviewedTemplate && (existing.status !== 'Draft' || existing.hasCorrections)) {
+    const isCreatorDeletable =
+      existing.status === 'Rejected' ||
+      (existing.status === 'Draft' && !existing.hasCorrections);
+
+    if (!canDeleteReviewedTemplate && !isCreatorDeletable) {
       return res.status(403).json({
         success: false,
         message: 'Access denied: Only Admin or Super Admin can delete submitted, correction-pending, or approved templates.'
@@ -1125,7 +1129,30 @@ const rejectTemplate = async (req, res) => {
       });
     }
 
-    const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.idOrVId));
+    const reason = String(req.body?.reason || req.body?.rejectionNote || '').trim();
+    if (!reason) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a reason for rejecting this template.'
+      });
+    }
+
+    const actor = getActor(req);
+    const now = new Date();
+    const doc = await DesignerTemplate.findOneAndUpdate(
+      buildIdOrVIdQuery(req.params.idOrVId),
+      {
+        $set: {
+          status: 'Rejected',
+          hasCorrections: false,
+          correctionResubmitted: false,
+          rejectionNote: reason,
+          reviewedBy: actor,
+          reviewedAt: now
+        }
+      },
+      { new: true, lean: true }
+    );
     if (!doc) {
       return res.status(404).json({
         success: false,
@@ -1133,20 +1160,26 @@ const rejectTemplate = async (req, res) => {
       });
     }
 
-    const reason = String(req.body?.reason || req.body?.rejectionNote || '').trim();
-    doc.status = 'Rejected';
-    doc.hasCorrections = false;
-    doc.correctionResubmitted = false;
-    doc.rejectionNote = reason || 'Rejected by Super Admin.';
-    doc.reviewedBy = getActor(req);
-    doc.reviewedAt = new Date();
-
-    await doc.save();
+    let formattedTemplate = null;
+    try {
+      formattedTemplate = formatTemplate(doc);
+    } catch (fmtErr) {
+      console.warn('[AdminDesignerController] formatTemplate warning after reject:', fmtErr?.message);
+      formattedTemplate = {
+        id: String(doc._id),
+        _id: String(doc._id),
+        bookVId: doc.bookVId,
+        status: doc.status,
+        rejectionNote: doc.rejectionNote,
+        reviewedBy: doc.reviewedBy,
+        reviewedAt: doc.reviewedAt
+      };
+    }
 
     return res.json({
       success: true,
       message: 'Template rejected.',
-      template: formatTemplate(doc)
+      template: formattedTemplate
     });
   } catch (error) {
     console.error('[AdminDesignerController] rejectTemplate error:', error);
@@ -1206,7 +1239,22 @@ const ensureDefaultFolderForActor = async (req) => {
 
 const listFolders = async (req, res) => {
   try {
-    await ensureDefaultFolderForActor(req);
+    const defaultFolder = await ensureDefaultFolderForActor(req);
+    if (defaultFolder) {
+      const actor = getActor(req);
+      const ownerOr = [];
+      if (actor.userId) ownerOr.push({ 'createdBy.userId': actor.userId });
+      if (actor.email) ownerOr.push({ 'createdBy.email': actor.email });
+      const tplFilter = {
+        $or: [{ folderId: null }, { folderId: '' }, { folderId: { $exists: false } }]
+      };
+      if (!req.admin?.isSuperAdmin && ownerOr.length > 0) {
+        tplFilter.$and = [{ $or: ownerOr }];
+      }
+      await DesignerTemplate.updateMany(tplFilter, {
+        $set: { folderId: String(defaultFolder._id), folderName: defaultFolder.name }
+      });
+    }
     const folders = await DesignerFolder.find(buildFolderOwnerFilter(req))
       .sort({ isDefault: -1, createdAt: 1 })
       .lean();

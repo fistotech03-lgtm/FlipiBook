@@ -377,17 +377,36 @@ export default function TemplateDetails() {
   const handleRejectDesignerTemplate = async () => {
     const targetId = template?._id || template?.id || template?.bookVId || id;
     if (!targetId) return;
+    const cleanReason = rejectReason.trim();
+    if (!cleanReason) {
+      showToast('Please enter a reason for rejecting this template.', 'error');
+      return;
+    }
     try {
       setSaving(true);
-      const updated = await rejectDesignerTemplateCtx(targetId, rejectReason.trim());
-      if (updated) {
-        syncFormFromTemplate(updated, { preservePageIndex: true });
-        setRejectModalOpen(false);
-        setRejectReason('');
-        showToast('Template rejected', 'warning');
+      const updated = await rejectDesignerTemplateCtx(targetId, cleanReason);
+      const nextTemplate = updated || {
+        ...(template || {}),
+        status: 'Rejected',
+        rejectionNote: cleanReason,
+        reviewedAt: new Date().toISOString(),
+      };
+      setRejectModalOpen(false);
+      setRejectReason('');
+      try {
+        syncFormFromTemplate(nextTemplate, { preservePageIndex: true });
+      } catch (syncErr) {
+        console.warn('[TemplateDetails] syncFormFromTemplate warning after reject:', syncErr);
       }
+      showToast('Template rejected', 'warning');
     } catch (err) {
-      showToast(err?.response?.data?.message || 'Failed to reject template', 'error');
+      showToast(
+        err?.response?.data?.error ||
+          err?.response?.data?.message ||
+          err?.message ||
+          'Failed to reject template',
+        'error'
+      );
     } finally {
       setSaving(false);
     }
@@ -1197,20 +1216,26 @@ export default function TemplateDetails() {
       {/* Super Admin Reject Template Modal */}
       {rejectModalOpen && (
         <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/40 backdrop-blur-[1px] p-[1.11vw]">
-          <div className="w-full max-w-md bg-white rounded-[0.8vw] shadow-xl border border-slate-200 p-[1.39vw] space-y-[1.11vw]">
+          <div className="w-full max-w-[30vw] bg-white rounded-[0.8vw] shadow-xl border border-slate-200 p-[1.39vw] space-y-[1.11vw]">
             <div>
               <h3 className="text-[1.1vw] font-semibold text-slate-900">Reject Designer Template</h3>
               <p className="text-[0.8vw] text-slate-500 mt-[0.28vw]">
-                Provide an optional reason for rejecting "{template?.title || template?.name || templateNameInput || 'this template'}". Rejected templates will not be shown to Admin.
+                Provide a reason for rejecting "{template?.title || template?.name || templateNameInput || 'this template'}". This reason will be shown to the creator.
               </p>
             </div>
-            <textarea
-              value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
-              rows={3}
-              placeholder="Enter rejection reason (optional)..."
-              className="w-full rounded-[0.55vw] border border-slate-300 px-[0.83vw] py-[0.56vw] text-[0.95vw] text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-red-400"
-            />
+            <div>
+              <label className="block text-[0.78vw] font-medium text-slate-700 mb-[0.35vw]">
+                Reason for Rejection <span className="text-red-500">*</span>
+              </label>
+              <textarea
+                autoFocus
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                rows={3}
+                placeholder="Enter rejection reason..."
+                className="w-full rounded-[0.55vw] border border-slate-300 px-[0.83vw] py-[0.56vw] text-[0.85vw] text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-red-400"
+              />
+            </div>
             <div className="flex items-center justify-end gap-[0.56vw]">
               <button
                 type="button"
@@ -1225,9 +1250,9 @@ export default function TemplateDetails() {
               </button>
               <button
                 type="button"
-                disabled={saving}
+                disabled={saving || !rejectReason.trim()}
                 onClick={handleRejectDesignerTemplate}
-                className="px-[1.11vw] py-[0.56vw] rounded-[0.55vw] bg-red-600 hover:bg-red-700 text-[0.8vw] font-medium text-white cursor-pointer disabled:opacity-50"
+                className="px-[1.11vw] py-[0.56vw] rounded-[0.55vw] bg-red-600 hover:bg-red-700 text-[0.8vw] font-medium text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {saving ? 'Rejecting...' : 'Confirm Reject'}
               </button>

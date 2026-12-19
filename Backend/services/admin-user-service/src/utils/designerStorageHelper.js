@@ -5,7 +5,7 @@ const storageRoot = process.env.STORAGE_PATH
   ? path.resolve(process.env.STORAGE_PATH)
   : path.resolve(__dirname, '../../../../storage');
 
-const designerStorageRoot = path.join(storageRoot, 'designer_templates');
+const designerStorageRoot = path.join(storageRoot, 'adminAssets', 'designerTemplates');
 
 const ASSET_SUBFOLDERS = Object.freeze([
   'Image',
@@ -16,11 +16,16 @@ const ASSET_SUBFOLDERS = Object.freeze([
 ]);
 
 const RESERVED_TOP_FOLDERS = new Set([
-  'templates',
-  '3d_assets',
+  'clientassets',
+  'booktemplates',
+  'popuptemplates',
+  'aigeneration',
+  'tickets',
   'temp_uploads',
   'temp_chunks'
 ]);
+
+const CLIENT_USER_ID_RE = /^(?:flipi\d+|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
 
 const ensureDir = (dirPath) => {
   if (!fs.existsSync(dirPath)) {
@@ -47,21 +52,25 @@ const sanitizeBookFolderName = (raw, fallback = 'Untitled_Template') => {
 };
 
 /**
- * Build storagePath relative to `Backend/storage` matching Frontend:
- *   <userId>/books/default/<Template Title>
+ * Build storagePath relative to `Backend/storage` under adminAssets/designerTemplates:
+ *   adminAssets/designerTemplates/<userId>/{bookTemplates|popupTemplates}/<folderName>/<Template Title>
  */
-const buildDesignerStorageRelPath = (userId, titleOrFallback) => {
+const buildDesignerStorageRelPath = (userId, titleOrFallback, type = 'book', folderName = 'default') => {
   const userSeg = sanitizeSegment(userId, 'ADMIN');
+  const typeSeg = String(type || 'book').toLowerCase() === 'popup' ? 'popupTemplates' : 'bookTemplates';
+  const folderSeg = sanitizeBookFolderName(folderName, 'default');
   const tplSeg = sanitizeBookFolderName(titleOrFallback, 'Untitled_Template');
-  return `${userSeg}/books/default/${tplSeg}`;
+  return `adminAssets/designerTemplates/${userSeg}/${typeSeg}/${folderSeg}/${tplSeg}`;
 };
 
 /**
- * Allocate a collision-free storagePath under `<userId>/books/default/<Template Title>`
- * (appending ` (1)`, ` (2)`, ... like Frontend if the folder or DB storagePath already exists).
+ * Allocate a collision-free storagePath under
+ *   adminAssets/designerTemplates/<userId>/{bookTemplates|popupTemplates}/<folderName>/<Template Title>
  */
-const allocateDesignerStorageRelPath = (userId, titleOrFallback, existingRelPaths = []) => {
+const allocateDesignerStorageRelPath = (userId, titleOrFallback, existingRelPaths = [], type = 'book', folderName = 'default') => {
   const userSeg = sanitizeSegment(userId, 'ADMIN');
+  const typeSeg = String(type || 'book').toLowerCase() === 'popup' ? 'popupTemplates' : 'bookTemplates';
+  const folderSeg = sanitizeBookFolderName(folderName, 'default');
   const baseName = sanitizeBookFolderName(titleOrFallback, 'Untitled_Template');
   const existingSet = new Set(
     (Array.isArray(existingRelPaths) ? existingRelPaths : [])
@@ -71,14 +80,14 @@ const allocateDesignerStorageRelPath = (userId, titleOrFallback, existingRelPath
 
   for (let i = 0; i < 500; i++) {
     const candidateName = i === 0 ? baseName : `${baseName} (${i})`;
-    const relPath = `${userSeg}/books/default/${candidateName}`;
+    const relPath = `adminAssets/designerTemplates/${userSeg}/${typeSeg}/${folderSeg}/${candidateName}`;
     const absPath = path.resolve(storageRoot, relPath);
     if (!existingSet.has(relPath.toLowerCase()) && !fs.existsSync(absPath)) {
       return relPath;
     }
   }
 
-  return `${userSeg}/books/default/${baseName}_${Date.now()}`;
+  return `adminAssets/designerTemplates/${userSeg}/${typeSeg}/${folderSeg}/${baseName}_${Date.now()}`;
 };
 
 /**
@@ -95,7 +104,7 @@ const resolveDesignerAbsPath = (relStoragePath) => {
   }
 
   const topSeg = parts[0].toLowerCase();
-  if (RESERVED_TOP_FOLDERS.has(topSeg) || /^flipi\d+/i.test(topSeg)) {
+  if (RESERVED_TOP_FOLDERS.has(topSeg) || CLIENT_USER_ID_RE.test(topSeg)) {
     throw new Error('Access to reserved frontend storage directory is not allowed');
   }
 
@@ -431,7 +440,7 @@ const publishDesignerTemplateToLibraryStorage = async (doc) => {
   }
 
   if (cleanType === 'popup') {
-    const popupDir = path.join(storageRoot, 'templates', 'popupTemplates');
+    const popupDir = path.join(storageRoot, 'popupTemplates');
     await fs.promises.mkdir(popupDir, { recursive: true });
     const fileName = `${slug || folderName}.svg`;
     const destPath = path.join(popupDir, fileName);
@@ -444,19 +453,29 @@ const publishDesignerTemplateToLibraryStorage = async (doc) => {
       assetsSize = await getDirByteSize(destAssetsDir);
     }
 
-    const publishedAssetBaseUrl = `/storage/templates/popupTemplates/assets/${encodeURIComponent(slug || folderName)}/`;
+    const publishedAssetBaseUrl = `/storage/popupTemplates/assets/${encodeURIComponent(slug || folderName)}/`;
     const rawSvg = extractSvgContent(pagesData[0]?.html, width, height);
     const svgContent = rewriteTemplateAssetUrls(rawSvg, designerRelPath, publishedAssetBaseUrl);
     await fs.promises.writeFile(destPath, svgContent, 'utf8');
     const stat = await fs.promises.stat(destPath).catch(() => null);
     const size = stat ? stat.size : Buffer.byteLength(svgContent, 'utf8');
-    const url = `/storage/templates/popupTemplates/${encodeURIComponent(fileName)}`;
+    const url = `/storage/popupTemplates/${encodeURIComponent(fileName)}`;
+
+    // Move semantics: remove draft folder under adminAssets/designerTemplates/ after publishing
+    if (designerRelPath && designerRelPath.startsWith('adminAssets/designerTemplates/')) {
+      try {
+        const absDesignerDir = resolveDesignerAbsPath(designerRelPath);
+        if (fs.existsSync(absDesignerDir)) {
+          await fs.promises.rm(absDesignerDir, { recursive: true, force: true });
+        }
+      } catch (_) {}
+    }
 
     return {
       slug,
       type: 'popup',
       folder: folderName,
-      storagePath: `templates/popupTemplates/${fileName}`,
+      storagePath: `popupTemplates/${fileName}`,
       pages: [{ pageNumber: 1, fileName, size, url }],
       pagesCount: 1,
       totalSize: size + assetsSize,
@@ -465,7 +484,7 @@ const publishDesignerTemplateToLibraryStorage = async (doc) => {
     };
   }
 
-  const bookDir = path.join(storageRoot, 'templates', 'bookTemplates', folderName);
+  const bookDir = path.join(storageRoot, 'bookTemplates', folderName);
   await fs.promises.mkdir(bookDir, { recursive: true });
 
   const destAssetsDir = path.join(bookDir, 'assets');
@@ -476,7 +495,7 @@ const publishDesignerTemplateToLibraryStorage = async (doc) => {
     assetsSize = await getDirByteSize(destAssetsDir);
   }
 
-  const publishedAssetBaseUrl = `/storage/templates/bookTemplates/${encodeURIComponent(folderName)}/assets/`;
+  const publishedAssetBaseUrl = `/storage/bookTemplates/${encodeURIComponent(folderName)}/assets/`;
   const sourcePages = pagesData.length > 0 ? pagesData : [{ html: '' }];
   const pages = [];
   let totalSize = assetsSize;
@@ -494,15 +513,25 @@ const publishDesignerTemplateToLibraryStorage = async (doc) => {
       pageNumber: i + 1,
       fileName,
       size,
-      url: `/storage/templates/bookTemplates/${encodeURIComponent(folderName)}/${encodeURIComponent(fileName)}`
+      url: `/storage/bookTemplates/${encodeURIComponent(folderName)}/${encodeURIComponent(fileName)}`
     });
+  }
+
+  // Move semantics: remove draft folder under adminAssets/designerTemplates/ after publishing
+  if (designerRelPath && designerRelPath.startsWith('adminAssets/designerTemplates/')) {
+    try {
+      const absDesignerDir = resolveDesignerAbsPath(designerRelPath);
+      if (fs.existsSync(absDesignerDir)) {
+        await fs.promises.rm(absDesignerDir, { recursive: true, force: true });
+      }
+    } catch (_) {}
   }
 
   return {
     slug,
     type: 'book',
     folder: folderName,
-    storagePath: `templates/bookTemplates/${folderName}`,
+    storagePath: `bookTemplates/${folderName}`,
     pages,
     pagesCount: pages.length,
     totalSize,

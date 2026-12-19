@@ -17,17 +17,13 @@ let hasSyncedBooks = false;
 let hasSyncedPopups = false;
 
 /**
- * Sync template folders from <storageRoot>/templates/{bookTemplates,popupTemplates}
+ * Sync template folders from <storageRoot>/{bookTemplates,popupTemplates}
  * into the MongoDB `templates` collection if not yet registered.
  */
 async function syncTemplatesFromStorage({ force = false, only = null } = {}) {
   const storageRoot = getStorageRoot();
-  const bookTemplatesDir = path.join(storageRoot, "templates", "bookTemplates");
-  const popupTemplatesDir = path.join(
-    storageRoot,
-    "templates",
-    "popupTemplates",
-  );
+  const bookTemplatesDir = path.join(storageRoot, "bookTemplates");
+  const popupTemplatesDir = path.join(storageRoot, "popupTemplates");
 
   if (
     (!only || only === "book") &&
@@ -99,7 +95,7 @@ async function syncTemplatesFromStorage({ force = false, only = null } = {}) {
             pageNumber: i + 1,
             fileName,
             size,
-            url: `/storage/templates/bookTemplates/${encodeURIComponent(activeFolderName)}/${encodeURIComponent(fileName)}`,
+            url: `/storage/bookTemplates/${encodeURIComponent(activeFolderName)}/${encodeURIComponent(fileName)}`,
           });
         }
 
@@ -107,7 +103,7 @@ async function syncTemplatesFromStorage({ force = false, only = null } = {}) {
 
         if (existing) {
           existing.folder = activeFolderName;
-          existing.storagePath = `templates/bookTemplates/${activeFolderName}`;
+          existing.storagePath = `bookTemplates/${activeFolderName}`;
           existing.pagesCount = pages.length;
           existing.pages = pages;
           existing.totalSize = totalSize;
@@ -121,7 +117,7 @@ async function syncTemplatesFromStorage({ force = false, only = null } = {}) {
             slug,
             type: "book",
             folder: activeFolderName,
-            storagePath: `templates/bookTemplates/${activeFolderName}`,
+            storagePath: `bookTemplates/${activeFolderName}`,
             category: "Product Catalog",
             badge: `${pages.length} Pages Book`,
             formatId: "corporate",
@@ -168,7 +164,7 @@ async function syncTemplatesFromStorage({ force = false, only = null } = {}) {
           .stat(path.join(popupTemplatesDir, fileName))
           .catch(() => null);
         const size = stat ? stat.size : 0;
-        const url = `/storage/templates/popupTemplates/${encodeURIComponent(fileName)}`;
+        const url = `/storage/popupTemplates/${encodeURIComponent(fileName)}`;
 
         if (existing) {
           existing.totalSize = size;
@@ -183,7 +179,7 @@ async function syncTemplatesFromStorage({ force = false, only = null } = {}) {
             slug,
             type: "popup",
             folder: "popupTemplates",
-            storagePath: `templates/popupTemplates/${fileName}`,
+            storagePath: `popupTemplates/${fileName}`,
             category: "Popup",
             badge: "Popup",
             pagesCount: 1,
@@ -425,7 +421,7 @@ exports.uploadTemplate = async (req, res) => {
     let totalSize = 0;
 
     if (cleanType === "popup") {
-      const popupDir = path.join(storageRoot, "templates", "popupTemplates");
+      const popupDir = path.join(storageRoot, "popupTemplates");
       await fs.promises.mkdir(popupDir, { recursive: true });
 
       const firstFile = svgFiles[0];
@@ -436,22 +432,21 @@ exports.uploadTemplate = async (req, res) => {
       const stat = await fs.promises.stat(destPath).catch(() => null);
       const size = stat ? stat.size : firstFile.size || 0;
       totalSize = size;
-      storagePath = `templates/popupTemplates/${safeName}`;
+      storagePath = `popupTemplates/${safeName}`;
       pages.push({
         pageNumber: 1,
         fileName: safeName,
         size,
-        url: `/storage/templates/popupTemplates/${encodeURIComponent(safeName)}`,
+        url: `/storage/popupTemplates/${encodeURIComponent(safeName)}`,
       });
     } else {
       const bookDir = path.join(
         storageRoot,
-        "templates",
         "bookTemplates",
         folderName,
       );
       await fs.promises.mkdir(bookDir, { recursive: true });
-      storagePath = `templates/bookTemplates/${folderName}`;
+      storagePath = `bookTemplates/${folderName}`;
 
       for (let i = 0; i < svgFiles.length; i++) {
         const file = svgFiles[i];
@@ -468,7 +463,7 @@ exports.uploadTemplate = async (req, res) => {
           pageNumber: i + 1,
           fileName: baseName,
           size,
-          url: `/storage/templates/bookTemplates/${encodeURIComponent(folderName)}/${encodeURIComponent(baseName)}`,
+          url: `/storage/bookTemplates/${encodeURIComponent(folderName)}/${encodeURIComponent(baseName)}`,
         });
       }
     }
@@ -597,7 +592,7 @@ exports.deleteTemplate = async (req, res) => {
       const storageRoot = getStorageRoot();
       const subDir =
         deleted.type === "popup" ? "popupTemplates" : "bookTemplates";
-      const baseDir = path.resolve(storageRoot, "templates", subDir);
+      const baseDir = path.resolve(storageRoot, subDir);
       const targetDir = path.resolve(baseDir, path.basename(deleted.folder));
       if (
         targetDir.startsWith(baseDir + path.sep) &&

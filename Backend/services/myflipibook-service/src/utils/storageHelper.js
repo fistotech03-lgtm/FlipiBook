@@ -435,7 +435,7 @@ const deleteFolderStorage = (userId, emailId, folderName) => {
  * - assets/gif
  * - assets/Image
  * - assets/video
- * - customized_assets
+ * - transparentSheet
  * - pages
  */
 const initFlipbookStorage = (bookDir) => {
@@ -451,9 +451,9 @@ const initFlipbookStorage = (bookDir) => {
       if (!fs.existsSync(p)) fs.mkdirSync(p, { recursive: true });
     });
 
-    const customAssetsDir = path.join(bookDir, 'customized_assets');
-    if (!fs.existsSync(customAssetsDir)) {
-      fs.mkdirSync(customAssetsDir, { recursive: true });
+    const transparentSheetDir = path.join(bookDir, 'transparentSheet');
+    if (!fs.existsSync(transparentSheetDir)) {
+      fs.mkdirSync(transparentSheetDir, { recursive: true });
     }
 
     const pagesDir = path.join(bookDir, 'pages');
@@ -466,7 +466,7 @@ const initFlipbookStorage = (bookDir) => {
       fs.mkdirSync(webpPagesDir, { recursive: true });
     }
 
-    return { bookDir, assetsDir, customAssetsDir, pagesDir, webpPagesDir };
+    return { bookDir, assetsDir, customAssetsDir: transparentSheetDir, transparentSheetDir, pagesDir, webpPagesDir };
   } catch (err) {
     console.error('[Storage Helper] Error initializing flipbook storage:', err.message);
     return null;
@@ -475,19 +475,14 @@ const initFlipbookStorage = (bookDir) => {
 
 const WORKSPACE_FOLDERS = [
   'gallery',
-  'gallery/pageEditorgallery',
-  'gallery/pageEditorgallery/images',
-  'gallery/pageEditorgallery/videos',
-  'gallery/pageEditorgallery/gifs',
-  'gallery/customizationGallery',
-  'gallery/customizationGallery/images',
-  'gallery/customizationGallery/videos',
+  'gallery/images',
+  'gallery/videos',
+  'gallery/gifs',
   'gallery/3dGallery',
   'gallery/3dGallery/models',
   'gallery/3dGallery/texture',
   'gallery/3dGallery/snapshot',
   'books',
-  'books/default',
   'userdetails',
   'userdetails/profile',
   'userdetails/company_logo'
@@ -511,7 +506,7 @@ const ensureUserWorkspace = (userId, emailId, folderName = null) => {
     const dirName = userId ? String(userId) : (emailId ? emailId.trim().toLowerCase().replace(/[@.]/g, '_') : null);
     if (!dirName) return null;
 
-    const userDir = path.join(storageRoot, dirName);
+    const userDir = path.join(storageRoot, 'clientAssets', dirName);
     ensureDirPerms(userDir);
 
     for (const wf of WORKSPACE_FOLDERS) {
@@ -519,7 +514,7 @@ const ensureUserWorkspace = (userId, emailId, folderName = null) => {
       ensureDirPerms(fp);
     }
 
-    const defaultBooks = path.join(userDir, 'books', 'default');
+    const defaultBooks = path.join(userDir, 'books');
     ensureDirPerms(defaultBooks);
 
     if (folderName) {

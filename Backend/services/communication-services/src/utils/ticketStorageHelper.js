@@ -26,9 +26,11 @@ const sanitizeEmail = (email) => {
  * @param {string} [explicitUserId] 
  * @returns {Promise<string>}
  */
+const VALID_USER_ID_RE = /^(?:FLIPI\d+|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+
 const resolveUserFolder = async (emailId, explicitUserId = null) => {
-  // If explicitUserId is provided (e.g. FLIPI0001)
-  if (explicitUserId && /^FLIPI\d+/i.test(explicitUserId.trim())) {
+  // If explicitUserId is provided (UUIDv4 or legacy FLIPIxxxx)
+  if (explicitUserId && VALID_USER_ID_RE.test(explicitUserId.trim())) {
     const userFolder = explicitUserId.trim();
     ensureTicketsDir(userFolder);
     return userFolder;
@@ -50,33 +52,18 @@ const resolveUserFolder = async (emailId, explicitUserId = null) => {
     }
   }
 
-  const storageRoot = getStorageRoot();
-  if (!resolvedId) {
-    try {
-      if (fs.existsSync(storageRoot)) {
-        const topDirs = fs.readdirSync(storageRoot);
-        const flipiDir = topDirs.find(d => /^FLIPI\d+/i.test(d));
-        if (flipiDir) {
-          resolvedId = flipiDir;
-        }
-      }
-    } catch (e) {
-      // ignore
-    }
-  }
-
   const userFolder = resolvedId || sanitizeEmail(emailId);
   ensureTicketsDir(userFolder);
   return userFolder;
 };
 
 /**
- * Ensure Backend/storage/<USER_ID>/tickets directory exists
+ * Ensure Backend/storage/tickets/<USER_ID> directory exists
  */
 const ensureTicketsDir = (userFolder) => {
   try {
     const storageRoot = getStorageRoot();
-    const ticketsDir = path.join(storageRoot, userFolder, 'tickets');
+    const ticketsDir = path.join(storageRoot, 'tickets', userFolder);
     if (!fs.existsSync(ticketsDir)) {
       fs.mkdirSync(ticketsDir, { recursive: true });
     }
@@ -142,7 +129,7 @@ const saveTicketAttachment = (userFolder, att, ticketCode = '') => {
     const fileName = `${codePrefix}${Date.now()}_${rand}_${safeBase}.${ext}`;
 
     const storageRoot = getStorageRoot();
-    const ticketsDir = path.join(storageRoot, userFolder, 'tickets');
+    const ticketsDir = path.join(storageRoot, 'tickets', userFolder);
     if (!fs.existsSync(ticketsDir)) {
       fs.mkdirSync(ticketsDir, { recursive: true });
     }
@@ -150,7 +137,7 @@ const saveTicketAttachment = (userFolder, att, ticketCode = '') => {
     const fullPath = path.join(ticketsDir, fileName);
     fs.writeFileSync(fullPath, buffer);
 
-    const relativeUrl = `/storage/${userFolder}/tickets/${fileName}`;
+    const relativeUrl = `/storage/tickets/${userFolder}/${fileName}`;
 
     return {
       name,

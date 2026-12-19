@@ -898,7 +898,7 @@ const verifySignupOtp = async (req, res) => {
     try {
       loginLog = await LoginLog.create({
         _id: sessionObjectId,
-        userId: user.userID || `FLIPI${user._id.toString().slice(-4).toUpperCase()}`,
+        userId: user.userID || String(user._id),
         userObjectId: user._id,
         emailId: user.emailId,
         sessionId,
@@ -1067,7 +1067,7 @@ const login = async (req, res) => {
       // Record failed login attempt in audit history
       try {
         await LoginLog.create({
-          userId: user.userID || `FLIPI${user._id.toString().slice(-4).toUpperCase()}`,
+          userId: user.userID || String(user._id),
           userObjectId: user._id,
           emailId: user.emailId,
           sessionId: new mongoose.Types.ObjectId().toString(),
@@ -1146,7 +1146,7 @@ const login = async (req, res) => {
     try {
       loginLog = await LoginLog.create({
         _id: sessionObjectId,
-        userId: user.userID || `FLIPI${user._id.toString().slice(-4).toUpperCase()}`,
+        userId: user.userID || String(user._id),
         userObjectId: user._id,
         emailId: user.emailId,
         sessionId,
@@ -1360,7 +1360,7 @@ const googleLogin = async (req, res) => {
     try {
       loginLog = await LoginLog.create({
         _id: sessionObjectId,
-        userId: user.userID || `FLIPI${user._id.toString().slice(-4).toUpperCase()}`,
+        userId: user.userID || String(user._id),
         userObjectId: user._id,
         emailId: user.emailId,
         sessionId,
@@ -1917,7 +1917,7 @@ const getUserIdentityQueries = async (user) => {
   if (rawId) addObjId(rawId);
   if (dbUser?._id) addObjId(dbUser._id);
 
-  const finalUserId = dbUser?.userID || rawUserId || (rawId ? `FLIPI${String(rawId).slice(-4).toUpperCase()}` : 'FLIPI0001');
+  const finalUserId = dbUser?.userID || rawUserId || (rawId ? String(rawId) : null);
   const finalEmailId = dbUser?.emailId?.toLowerCase() || rawEmail;
   const finalUserObjectId = dbUser?._id || (rawId && mongoose.Types.ObjectId.isValid(rawId) ? new mongoose.Types.ObjectId(rawId) : undefined);
 
@@ -2164,7 +2164,7 @@ const verifySession = async (req, res) => {
         if (user) {
           // Auto-repair cookie session with current active user _id
           const repairedAccessToken = generateToken({
-            userId: user.userID || `FLIPI${String(user._id).slice(-4).toUpperCase()}`,
+            userId: user.userID || String(user._id),
             emailId: user.emailId,
             id: user._id,
           });
@@ -2273,7 +2273,7 @@ const getActiveSessions = async (req, res) => {
         const location = resolveLocation(req, ipAddress);
         const assignedDeviceId = callerDeviceId || `dev_${callerBrowser.toLowerCase()}_${crypto.randomBytes(8).toString("hex")}`;
         const safeEmailId = emailId || req.user?.emailId || 'account@flipibook.com';
-        const safeUserId = userId || req.user?.userId || (userObjectId ? `FLIPI${userObjectId.toString().slice(-4).toUpperCase()}` : 'FLIPI0001');
+        const safeUserId = userId || req.user?.userId || (userObjectId ? String(userObjectId) : '');
 
         const createdSession = await LoginLog.create({
           _id: sessionObjectId,
@@ -2592,7 +2592,7 @@ const getRecentActivities = async (req, res) => {
           const ipAddress = getClientIp(req);
           const location = resolveLocation(req, ipAddress);
           const safeEmailId = emailId || req.user?.emailId || 'account@flipibook.com';
-          const safeUserId = userId || req.user?.userId || (userObjectId ? `FLIPI${userObjectId.toString().slice(-4).toUpperCase()}` : 'FLIPI0001');
+          const safeUserId = userId || req.user?.userId || (userObjectId ? String(userObjectId) : '');
 
           const initialLog = await LoginLog.create({
             _id: sessionObjectId,

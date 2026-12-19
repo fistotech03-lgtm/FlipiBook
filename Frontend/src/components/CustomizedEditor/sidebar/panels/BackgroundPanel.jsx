@@ -1320,7 +1320,7 @@ const BackgroundSection = ({
                         gradient
                       });
                     }}
-                    width="6vw"
+                    width="7.5vw"
                     align="right"
                   />
                 </div>
@@ -1334,7 +1334,7 @@ const BackgroundSection = ({
                     const gAngle = backgroundSettings.gradientAngle || 0;
                     const stopsStr = [...gStops].sort((a, b) => a.offset - b.offset).map(s => {
                       const rgb = hexToRgb(s.color);
-                      const op = (s.opacity || 100) / 100;
+                      const op = (s.opacity ?? 100) / 100;
                       return `rgba(${rgb.r},${rgb.g},${rgb.b},${op}) ${s.offset}%`;
                     }).join(', ');
 
@@ -1343,16 +1343,16 @@ const BackgroundSection = ({
 
                     if (normalizedGType === 'angular') {
                       previewBg = generateGradientString('Angular', gStops, gAngle, backgroundSettings.gradientRadius || 100);
-                      previewStyle = { backgroundImage: previewBg, borderRadius: '0.4vw' };
+                      previewStyle = { background: previewBg, borderRadius: '0.4vw' };
                     } else if (normalizedGType === 'diamond') {
                       previewBg = generateGradientString('Diamond', gStops, gAngle, backgroundSettings.gradientRadius || 100);
-                      previewStyle = { backgroundImage: previewBg, borderRadius: '0.4vw' };
+                      previewStyle = { background: previewBg, borderRadius: '0.4vw' };
                     } else if (normalizedGType === 'radial') {
                       previewBg = generateGradientString('Radial', gStops, gAngle, backgroundSettings.gradientRadius || 100);
-                      previewStyle = { backgroundImage: previewBg, borderRadius: '50%' };
+                      previewStyle = { background: previewBg, borderRadius: '50%' };
                     } else {
                       previewBg = `linear-gradient(${gAngle}deg, ${stopsStr})`;
-                      previewStyle = { backgroundImage: previewBg, borderRadius: '0.4vw' };
+                      previewStyle = { background: previewBg, borderRadius: '0.4vw' };
                     }
 
                     return (

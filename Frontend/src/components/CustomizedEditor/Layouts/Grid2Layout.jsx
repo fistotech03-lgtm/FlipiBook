@@ -466,6 +466,19 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
         return () => { document.body.style.overflow = ''; };
     }, [activePopup]);
 
+    const stepRadialScroll = (deltaStep) => {
+        const total = spreads?.length || 0;
+        if (total <= 1) return;
+        const safeActive = Math.max(0, activeSpreadIdx);
+        setRadialScroll((prev) => {
+            const next = prev + deltaStep;
+            if (useWindowedDial) return next;
+            const minScroll = -safeActive;
+            const maxScroll = (total - 1) - safeActive;
+            return Math.max(minScroll, Math.min(maxScroll, next));
+        });
+    };
+
     const handleRadialWheel = (e) => {
         e.stopPropagation();
         if (e.cancelable) e.preventDefault();
@@ -482,7 +495,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
         // Discrete mouse wheel notch (>= 50px in one event): step cleanly by 1 wedge
         if (Math.abs(delta) >= 50) {
             radialWheelAccumRef.current = 0;
-            setRadialScroll(prev => prev + (delta > 0 ? 1 : -1));
+            stepRadialScroll(delta > 0 ? 1 : -1);
             return;
         }
 
@@ -496,7 +509,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
         if (Math.abs(radialWheelAccumRef.current) >= TOUCHPAD_THRESHOLD) {
             const step = radialWheelAccumRef.current > 0 ? 1 : -1;
             radialWheelAccumRef.current -= step * TOUCHPAD_THRESHOLD;
-            setRadialScroll(prev => prev + step);
+            stepRadialScroll(step);
         }
     };
 
@@ -598,22 +611,15 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
 
     // Radial Dial Configuration (Shared between dial and preview)
     const radialConfig = useMemo(() => {
-        if (!spreads || spreads.length === 0) return { displaySpreads: [], angleStep: 26, useWindowedDial: false };
+        if (!spreads || spreads.length === 0) return { displaySpreads: [], angleStep: 360 / 14, useWindowedDial: false };
 
-        // For books with few spreads (e.g. <= 14), repeat them so the 360-degree circle is completely populated without empty gaps
-        let displaySpreads = [...spreads];
-        if (spreads.length > 0 && spreads.length < 14) {
-            const repeatTimes = Math.ceil(14 / spreads.length);
-            const repeated = [];
-            for (let r = 0; r < repeatTimes; r++) {
-                repeated.push(...spreads);
-            }
-            displaySpreads = repeated;
-        }
-
-        // Preserve fixed ~14-slot angular spacing when a book has many pages so wedges never overlap
-        const useWindowedDial = displaySpreads.length > 16;
-        const angleStep = useWindowedDial ? (360 / 14) : (360 / displaySpreads.length);
+        // Never duplicate spreads: show only the real spreads from the book.
+        // Keep fixed 14-slot angular spacing so wedges always have consistent size and never overlap.
+        // For books with more than 14 spreads, use a sliding window around the focused spread
+        // so any page count works cleanly without overlap or crowding.
+        const displaySpreads = spreads;
+        const useWindowedDial = displaySpreads.length > 14;
+        const angleStep = 360 / 14;
 
         return { displaySpreads, angleStep, useWindowedDial };
     }, [spreads]);
@@ -1293,7 +1299,12 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                 {(() => {
                                     const baseAngle = 180; // center of visibility at 9 o'clock
                                     const orbitRadius = 39.6; // Midpoint of ring
-                                    const focusIndex = activeSpreadIdx + radialScroll;
+                                    const total = displaySpreads.length;
+                                    const safeActiveSpreadIdx = Math.max(0, activeSpreadIdx);
+                                    const rawFocusIndex = safeActiveSpreadIdx + radialScroll;
+                                    const focusIndex = useWindowedDial
+                                        ? rawFocusIndex
+                                        : Math.max(0, Math.min(Math.max(0, total - 1), rawFocusIndex));
 
                                     const parentRotation = -focusIndex * angleStep;
 
@@ -1312,7 +1323,6 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                                 ? Array.from({ length: 13 }, (_, idx) => Math.round(focusIndex) + (idx - 6))
                                                 : displaySpreads.map((_, i) => i)
                                             ).map((slotIndex) => {
-                                                const total = displaySpreads.length;
                                                 if (total === 0) return null;
 
                                                 const rawFocusedIdx = Math.round(focusIndex);
@@ -1327,19 +1337,10 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                                     isVisuallyVisible = distance <= 6;
                                                     isActive = hoveredIdx !== null ? (hoveredIdx === spreadIdx) : (virtualIndex === rawFocusedIdx);
                                                 } else {
-                                                    const shouldWrap = total > 8;
-                                                    if (shouldWrap) {
-                                                        while (virtualIndex - focusIndex > total / 2) {
-                                                            virtualIndex -= total;
-                                                        }
-                                                        while (focusIndex - virtualIndex > total / 2) {
-                                                            virtualIndex += total;
-                                                        }
-                                                    }
-                                                    const mappedFocusedIdx = ((rawFocusedIdx % total) + total) % total;
-                                                    isActive = hoveredIdx !== null ? (hoveredIdx === slotIndex) : (mappedFocusedIdx === slotIndex);
+                                                    const clampedFocusedIdx = Math.max(0, Math.min(total - 1, rawFocusedIdx));
+                                                    isActive = hoveredIdx !== null ? (hoveredIdx === slotIndex) : (clampedFocusedIdx === slotIndex);
                                                     const distance = Math.abs(virtualIndex - focusIndex);
-                                                    isVisuallyVisible = !shouldWrap || distance <= 7;
+                                                    isVisuallyVisible = distance <= 6;
                                                 }
 
                                                 const spread = displaySpreads[spreadIdx];
@@ -1412,8 +1413,11 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                         <div className="w-[1vw] h-[1vw] bg-white rotate-45 -mr-[0.5vw] rounded-[0.08vw]" />
                                         {(() => {
                                             if (!displaySpreads || displaySpreads.length === 0) return null;
-                                            const rawFocusIdx = Math.round(activeSpreadIdx + radialScroll);
-                                            const activeIdx = ((rawFocusIdx % displaySpreads.length) + displaySpreads.length) % displaySpreads.length;
+                                            const safeActiveSpreadIdx = Math.max(0, activeSpreadIdx);
+                                            const rawFocusIdx = Math.round(safeActiveSpreadIdx + radialScroll);
+                                            const activeIdx = useWindowedDial
+                                                ? ((rawFocusIdx % displaySpreads.length) + displaySpreads.length) % displaySpreads.length
+                                                : Math.max(0, Math.min(displaySpreads.length - 1, rawFocusIdx));
                                             const spread = hoveredIdx !== null ? displaySpreads[hoveredIdx] : displaySpreads[activeIdx];
                                             
                                             // Dynamic size calculation preserving exact page aspect ratio

@@ -45,26 +45,16 @@ const getCustomizedAssetUploadDir = (userFolder, folderName = 'default', bookNam
 
   let targetDir;
   if (typeFolder === 'Logo' || typeFolder === 'Company_Logo' || typeFolder === 'Preloader') {
-    targetDir = path.join(root, cleanUser, 'userdetails', 'company_logo');
-    if (!fs.existsSync(targetDir) && fs.existsSync(path.join(root, cleanUser, 'userdetails', 'Company_logo'))) {
-      targetDir = path.join(root, cleanUser, 'userdetails', 'Company_logo');
-    }
+    targetDir = path.join(root, 'clientAssets', cleanUser, 'userdetails', 'company_logo');
   } else if (typeFolder === 'Profile') {
-    targetDir = path.join(root, cleanUser, 'userdetails', 'profile');
-    if (!fs.existsSync(targetDir) && fs.existsSync(path.join(root, cleanUser, 'userdetails', 'Profile'))) {
-      targetDir = path.join(root, cleanUser, 'userdetails', 'Profile');
-    }
+    targetDir = path.join(root, 'clientAssets', cleanUser, 'userdetails', 'profile');
+  } else if (typeFolder === 'Transparent_Sheet' && bookName) {
+    targetDir = path.join(root, 'clientAssets', cleanUser, 'books', String(bookName), 'transparentSheet');
   } else if (typeFolder === 'Video') {
-    targetDir = path.join(root, cleanUser, 'gallery', 'customizationGallery', 'videos');
-    if (!fs.existsSync(targetDir) && fs.existsSync(path.join(root, cleanUser, 'Gallery', 'CustomizationGallery', 'Videos'))) {
-      targetDir = path.join(root, cleanUser, 'Gallery', 'CustomizationGallery', 'Videos');
-    }
+    targetDir = path.join(root, 'clientAssets', cleanUser, 'gallery', 'videos');
   } else {
-    // Images, Background, Watermark, Texture, Transparent_Sheet, Gallery_Image, Audio, Other
-    targetDir = path.join(root, cleanUser, 'gallery', 'customizationGallery', 'images');
-    if (!fs.existsSync(targetDir) && fs.existsSync(path.join(root, cleanUser, 'Gallery', 'CustomizationGallery', 'Images'))) {
-      targetDir = path.join(root, cleanUser, 'Gallery', 'CustomizationGallery', 'Images');
-    }
+    // Images, Background, Watermark, Texture, Gallery_Image, Audio, Other
+    targetDir = path.join(root, 'clientAssets', cleanUser, 'gallery', 'images');
   }
 
   if (!fs.existsSync(targetDir)) {

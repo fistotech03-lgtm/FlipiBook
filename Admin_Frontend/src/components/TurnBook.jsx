@@ -52,6 +52,7 @@ const TurnBook = forwardRef(function TurnBook(
     startPage = 0,
     duration = 900,
     onFlip,
+    onTurning,
     className = '',
     pageClassName = '',
     singleBelow = 640, // viewport width (px) under which the book shows one page at a time
@@ -63,8 +64,10 @@ const TurnBook = forwardRef(function TurnBook(
   const bookRef = useRef(null);
   const shiftRef = useRef(null);
   const onFlipRef = useRef(onFlip);
+  const onTurningRef = useRef(onTurning);
   const [ready, setReady] = useState(false);
   onFlipRef.current = onFlip;
+  onTurningRef.current = onTurning;
   const pagesCountRef = useRef(pages.length);
   pagesCountRef.current = pages.length;
   const displayMode = () =>
@@ -271,6 +274,7 @@ const TurnBook = forwardRef(function TurnBook(
               const v = view || $(bookEl).turn('view', page);
               markSpread(v); // off as soon as a turn heads to a lone cover
               applyCenter(v);
+              onTurningRef.current?.({ data: Math.max(0, Number(page || 1) - 1) });
             },
             turned: (e, page, view) => {
               setMoving(false);

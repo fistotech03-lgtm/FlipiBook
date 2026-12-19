@@ -212,9 +212,8 @@ export const isDesignerOnlyUser = (adminUser) => {
 
   const hasDesigner = enabledNames.includes('designer');
   const hasOtherAdminModules = enabledNames.some((name) => name !== 'designer');
-  const isDesignerRole = roleKey === 'designer' || designationKey === 'designer';
 
-  return (hasDesigner || isDesignerRole) && !hasOtherAdminModules;
+  return hasDesigner && !hasOtherAdminModules;
 };
 
 export const hasAdminModulePermission = (adminUser, moduleKey) => {
@@ -232,12 +231,12 @@ export const hasAdminModulePermission = (adminUser, moduleKey) => {
   const normalizedKey = String(moduleKey || '').toLowerCase().trim();
   if (normalizedKey === 'management') {
     return (
-      permMap['management'] !== false &&
-      (permMap['management - role access'] !== false || permMap['management - user'] !== false)
+      permMap['management - role access'] === true ||
+      permMap['management - user'] === true
     );
   }
 
-  return permMap[normalizedKey] !== false;
+  return permMap[normalizedKey] === true;
 };
 
 const ADMIN_MODULE_ROUTES = [

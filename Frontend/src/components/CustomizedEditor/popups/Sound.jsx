@@ -1246,7 +1246,7 @@ const Sound = ({
     const targetVId = settings?.v_id || settings?.vId || settings?.FlipbookInfo?.v_id || (typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('shareId') || new URLSearchParams(window.location.search).get('v_id')) : null) || '';
 
     useEffect(() => {
-        if (!targetVId) return;
+        if (!targetVId || settings?.otherSetup || settings?.othersetup) return;
 
         const fetchBackendSound = async () => {
             try {

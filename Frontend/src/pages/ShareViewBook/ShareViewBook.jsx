@@ -35,7 +35,8 @@ const ShareViewBook = () => {
     const [tempSettings, setTempSettings] = useState(null);
 
     // Current Logged-in User via Auth Context
-    const { user } = useAuth();
+    const { user, isLoading: authLoading } = useAuth();
+    const lastFetchedKeyRef = useRef(null);
     const currentUserEmail = (user?.emailId || user?.email || '').toLowerCase();
     const currentUserName = user?.name || user?.fullName || user?.username || '';
     const currentUserAvatar = user?.picture || user?.profileImgUrl || '';
@@ -442,9 +443,15 @@ const ShareViewBook = () => {
     }, [layoutColorVars]);
 
     useEffect(() => {
+        if (!shareId || authLoading) return;
+        const fetchKey = `${shareId}::${currentUserEmail}`;
+        if (lastFetchedKeyRef.current === fetchKey) return;
+        lastFetchedKeyRef.current = fetchKey;
+
         let retryCount = 0;
         const maxRetries = 3;
         let cancelled = false;
+        let completed = false;
 
         const fetchBook = async (passVal = '') => {
             try {
@@ -466,6 +473,7 @@ const ShareViewBook = () => {
                 });
 
                 if (cancelled) return;
+                completed = true;
 
                 let processedData = res.data;
 
@@ -658,10 +666,15 @@ const ShareViewBook = () => {
             }
         };
 
-        if (shareId) fetchBook();
+        fetchBook();
 
-        return () => { cancelled = true; }; // Cleanup to prevent state updates after unmount
-    }, [shareId, currentUserEmail]);
+        return () => {
+            cancelled = true;
+            if (!completed && lastFetchedKeyRef.current === fetchKey) {
+                lastFetchedKeyRef.current = null;
+            }
+        }; // Cleanup to prevent state updates after unmount
+    }, [shareId, currentUserEmail, authLoading]);
 
     const handlePasswordSubmit = async (e) => {
         e.preventDefault();

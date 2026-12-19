@@ -2423,7 +2423,11 @@ const deleteTransparentSheet = async (req, res) => {
     const sheetToDelete = currentSheets.find(s => String(s.id) === String(sheetId));
     const filteredSheets = currentSheets.filter(s => String(s.id) !== String(sheetId));
 
-    if (sheetToDelete && sheetToDelete.image && sheetToDelete.image.includes('/customized_assets/')) {
+    if (
+      sheetToDelete &&
+      sheetToDelete.image &&
+      (sheetToDelete.image.includes('/transparentSheet/') || sheetToDelete.image.includes('/customized_assets/'))
+    ) {
       deleteAssetFile(sheetToDelete.image);
     }
 
@@ -2529,9 +2533,21 @@ const getPublicBook = async (req, res) => {
 
     let book = null;
     if (req.query.v_id) {
-      const byVId = await findBookByShareId(req.query.v_id);
-      if (byVId && byVId.v_id === req.query.v_id) {
-        book = byVId;
+      const exactBook = await Flipbook.findOne({ v_id: String(req.query.v_id).trim() });
+      if (exactBook) {
+        book = exactBook;
+        const custDoc = await CustomizedSettings.findOne({ v_id: exactBook.v_id });
+        if (custDoc) {
+          const custObj = custDoc.toObject ? custDoc.toObject() : custDoc;
+          book.Customized_Settings = {
+            ...(book.Customized_Settings || {}),
+            ...custObj,
+            Visibility: custObj.Visibility || book.Customized_Settings?.Visibility
+          };
+          if (custObj.userEmail && !book.userEmail) {
+            book.userEmail = custObj.userEmail;
+          }
+        }
       }
     }
     if (!book) {
@@ -2721,14 +2737,13 @@ const getPublicBook = async (req, res) => {
     const bookNames = Array.from(
       new Set(
         [
+          `${safeBookName}_${book.v_id}`,
+          book.v_id,
           safeBookName,
           book.realName,
           book.title,
           book.Customized_Settings?.FlipbookInfo?.title,
           book.Customized_Settings?.FlipbookInfo?.bookName,
-          book.v_id,
-          `${safeBookName}_${book.v_id}`,
-          'Untitled Flipbook',
         ]
           .flat(Infinity)
           .filter((bn) => bn && typeof bn === 'string' && bn.trim())
@@ -2770,7 +2785,7 @@ const getPublicBook = async (req, res) => {
                   if (fs.existsSync(nestedBook)) candidateDirs.unshift(nestedBook);
                 }
                 const sdLower = sd.toLowerCase();
-                if (bookNames.some((bn) => sdLower === bn.toLowerCase() || sdLower.includes(bn.toLowerCase()))) {
+                if (bookNames.some((bn) => sdLower === bn.toLowerCase())) {
                   candidateDirs.unshift(fullSd);
                 }
               }
@@ -2783,24 +2798,9 @@ const getPublicBook = async (req, res) => {
     let primaryBookDir = null;
     for (const candDir of candidateDirs) {
       try {
-        if (fs.existsSync(path.join(candDir, "pages"))) {
+        if (fs.existsSync(path.join(candDir, "pages")) || fs.existsSync(path.join(candDir, "manifest.json"))) {
           primaryBookDir = candDir;
           break;
-        }
-      } catch (_) {}
-    }
-
-    if (!primaryBookDir && fs.existsSync(storageRoot)) {
-      try {
-        const topDirs = fs.readdirSync(storageRoot);
-        for (const td of topDirs) {
-          for (const bn of bookNames) {
-            const p1 = path.join(storageRoot, td, "books", bn);
-            if (fs.existsSync(path.join(p1, "pages"))) { primaryBookDir = p1; break; }
-            const p2 = path.join(storageRoot, td, "books", "default", bn);
-            if (fs.existsSync(path.join(p2, "pages"))) { primaryBookDir = p2; break; }
-          }
-          if (primaryBookDir) break;
         }
       } catch (_) {}
     }
@@ -2872,6 +2872,40 @@ const getPublicBook = async (req, res) => {
 
       if (!pageContent) {
         pageContent = pageObj.content || pageObj.html || "";
+      }
+
+      // Fallback: if pageContent is still empty, check for raster page images (webp/png/jpg) on disk or pageObj.imageUrl
+      if (!pageContent) {
+        const pNum = pageObj.pageNumber || pageObj.id || 1;
+        let resolvedImgUrl = pageObj.imageUrl || "";
+        if (!resolvedImgUrl) {
+          const imgCandidates = [
+            pageObj.fileName && /\.(webp|png|jpe?g)$/i.test(pageObj.fileName) ? `pages/${pageObj.fileName}` : null,
+            `pages/webp_page/${pNum}.webp`,
+            `pages/webp_page/page_${pNum}.webp`,
+            `pages/${pNum}.webp`,
+            `pages/Page ${pNum}.webp`,
+          ].filter(Boolean);
+
+          for (const candDir of dirsToSearch) {
+            for (const relImg of imgCandidates) {
+              const absImg = path.join(candDir, relImg);
+              if (fs.existsSync(absImg)) {
+                const relDir = path.relative(storageRoot, candDir).split(path.sep).join('/');
+                if (relDir && !relDir.startsWith('..')) {
+                  resolvedImgUrl = `/storage/${relDir}/${relImg}`;
+                  break;
+                }
+              }
+            }
+            if (resolvedImgUrl) break;
+          }
+        }
+        if (resolvedImgUrl) {
+          const w = pageObj.width || 210;
+          const h = pageObj.height || 297;
+          pageContent = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${w} ${h}" width="100%" height="100%" style="overflow: visible"><g id="g-page-${pNum}" data-name="Page ${pNum}"><image id="img-page-${pNum}" x="0" y="0" width="${w}" height="${h}" href="${resolvedImgUrl}" xlink:href="${resolvedImgUrl}" preserveAspectRatio="none" style="image-rendering: -webkit-optimize-contrast; image-rendering: high-quality;" /></g></svg>`;
+        }
       }
 
       if (pageContent && pageBaseUrl) {

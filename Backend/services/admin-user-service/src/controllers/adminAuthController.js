@@ -1,6 +1,7 @@
+const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
-const { AdminUser } = require('../models');
+const { AdminUser, AdminRole } = require('../models');
 const AdminLog = require('../models/AdminLog');
 const {
   generateAdminSessionId,
@@ -242,38 +243,65 @@ const adminMe = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Not authenticated' });
     }
 
-    const cleanId = String(adminUser.userID || adminUser.userId || adminUser.emailId || adminUser.email || '').trim();
-    const userDoc = await AdminUser.findOne({
-      $or: [
-        { userId: cleanId.toUpperCase() },
-        { userId: cleanId },
-        { email: cleanId.toLowerCase() },
-        { _id: adminUser.id }
-      ]
-    });
+    const cleanUserId = String(adminUser.userID || adminUser.userId || '').trim();
+    const cleanEmail = String(adminUser.emailId || adminUser.email || '').trim().toLowerCase();
+    const cleanId = cleanUserId || cleanEmail;
+
+    const orConds = [];
+    const candidateObjectId = adminUser.adminStaffId || adminUser.id;
+    if (candidateObjectId && mongoose.Types.ObjectId.isValid(candidateObjectId)) {
+      orConds.push({ _id: candidateObjectId });
+    }
+    if (cleanUserId) {
+      orConds.push({ userId: cleanUserId.toUpperCase() }, { userId: cleanUserId });
+    }
+    if (cleanEmail) {
+      orConds.push({ email: cleanEmail });
+    }
+
+    const userDoc = orConds.length > 0 ? await AdminUser.findOne({ $or: orConds }) : null;
 
     const isSuper =
       Boolean(adminUser.isSuperAdmin) ||
-      cleanId.toUpperCase() === 'FLIP_ADMIN01' ||
-      String(adminUser.emailId || adminUser.email || '').toLowerCase() === 'adminflipibook2026@gmail.com';
+      String(userDoc?.userId || cleanUserId).toUpperCase() === 'FLIP_ADMIN01' ||
+      String(userDoc?.email || cleanEmail).toLowerCase() === 'adminflipibook2026@gmail.com';
+
+    let effectiveAccess = Array.isArray(userDoc?.Access) ? userDoc.Access : [];
+    if (!isSuper && effectiveAccess.length === 0 && userDoc) {
+      const roleConds = [];
+      if (userDoc.roleId && mongoose.Types.ObjectId.isValid(userDoc.roleId)) {
+        roleConds.push({ _id: userDoc.roleId });
+      }
+      if (userDoc.designation) {
+        roleConds.push({
+          roleName: new RegExp(`^${String(userDoc.designation).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
+        });
+      }
+      if (roleConds.length > 0) {
+        const roleDoc = await AdminRole.findOne({ $or: roleConds }).lean();
+        if (Array.isArray(roleDoc?.Access) && roleDoc.Access.length > 0) {
+          effectiveAccess = roleDoc.Access;
+        }
+      }
+    }
 
     const permissions = isSuper
       ? getDefaultPermissions(true)
-      : formatAccessToPermissions(userDoc?.Access || []);
+      : formatAccessToPermissions(effectiveAccess);
 
     const userPayload = {
       id: userDoc?._id || adminUser.id,
-      userId: userDoc?.userId || adminUser.userID || adminUser.userId || cleanId,
+      userId: userDoc?.userId || cleanUserId || cleanId,
       name: userDoc?.name || adminUser.name || 'Administrator',
-      email: userDoc?.email || adminUser.emailId || adminUser.email || cleanId,
-      emailId: userDoc?.email || adminUser.emailId || adminUser.email || cleanId,
+      email: userDoc?.email || cleanEmail || cleanId,
+      emailId: userDoc?.email || cleanEmail || cleanId,
       designation: userDoc?.designation || (isSuper ? 'Super Admin' : 'Staff'),
       role: isSuper ? 'Super Admin' : (userDoc?.designation || adminUser.role || 'Staff'),
       roleId: userDoc?.roleId || '',
       isSuperAdmin: isSuper,
       status: userDoc?.status || 'Active',
       permissions,
-      Access: userDoc?.Access || []
+      Access: effectiveAccess
     };
 
     let deviceId = '';

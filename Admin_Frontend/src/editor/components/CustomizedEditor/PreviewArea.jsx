@@ -790,6 +790,46 @@ const PreviewArea = React.memo(({
     const [mobileFlipTrigger, setMobileFlipTrigger] = useState(0);
 
     const lastSoundLogicalRef = useRef(null);
+    const flipAudioRef = useRef(null);
+    const canPlayFlipRef = useRef(false);
+
+    useEffect(() => {
+        const audio = new Audio('/sounds/page-flip.mp3');
+        audio.preload = 'auto';
+        flipAudioRef.current = audio;
+        const timer = setTimeout(() => {
+            canPlayFlipRef.current = true;
+        }, 100);
+        return () => {
+            clearTimeout(timer);
+            audio.pause();
+            flipAudioRef.current = null;
+        };
+    }, []);
+
+    const playFlipSound = useCallback(() => {
+        if (!canPlayFlipRef.current || !flipAudioRef.current) return;
+        const soundObj = otherSetupSettings?.sound || {};
+        const flipEnabled = soundObj.flipSoundEnabled !== false;
+        const isNone = soundObj.flipSound === 'None';
+        const muted = activeDevice === 'Mobile' ? mobileIsFlipMuted : isFlipMuted;
+        if (muted || !flipEnabled || isNone) return;
+
+        flipAudioRef.current.currentTime = 0;
+        flipAudioRef.current.play().catch(() => {});
+    }, [otherSetupSettings?.sound, activeDevice, isFlipMuted, mobileIsFlipMuted]);
+
+    useEffect(() => {
+        if (flipTrigger > 0 || mobileFlipTrigger > 0) {
+            playFlipSound();
+        }
+    }, [flipTrigger, mobileFlipTrigger, playFlipSound]);
+
+    useEffect(() => {
+        const handleDirectSound = () => playFlipSound();
+        window.addEventListener('flipbook:play-flip-sound', handleDirectSound);
+        return () => window.removeEventListener('flipbook:play-flip-sound', handleDirectSound);
+    }, [playFlipSound]);
 
     useEffect(() => {
         setShowAddNotesPopup(false);

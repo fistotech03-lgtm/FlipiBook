@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Check, Minus, Plus, ChevronDown } from 'lucide-react';
+import { X, Check, Minus, Plus, ChevronDown, FilePlus2, FilePenLine } from 'lucide-react';
 
 const TEMPLATE_TYPES = [
   { value: 'book', label: 'Book Template' },
@@ -13,6 +13,7 @@ const TEMPLATE_CATEGORIES = [
   'Portfolio',
   'Brochure',
   'Magazine',
+  'Others',
 ];
 
 const PAGE_SIZES = [
@@ -64,7 +65,7 @@ function ModalDropdown({ value, options, onChange, formatOption }) {
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg border text-xs text-gray-800 bg-white transition cursor-pointer ${
+        className={`w-full flex items-center justify-between px-[0.83vw] py-[0.42vw] rounded-[0.4vw] border text-[0.8vw] text-gray-800 bg-white transition cursor-pointer ${
           open
             ? 'border-[#EB4B36] ring-2 ring-[#EB4B36]/15'
             : 'border-gray-200 hover:border-gray-300'
@@ -72,14 +73,14 @@ function ModalDropdown({ value, options, onChange, formatOption }) {
       >
         <span className="truncate font-medium text-gray-800">{displayText}</span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-gray-400 shrink-0 ml-2 transition-transform duration-150 ${
+          className={`w-[0.97vw] h-[0.97vw] text-gray-400 shrink-0 ml-[0.56vw] transition-transform duration-150 ${
             open ? 'rotate-180 text-[#EB4B36]' : ''
           }`}
         />
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-[60] bg-white rounded-xl border border-gray-200 shadow-[0_10px_28px_rgba(17,24,39,0.12)] py-1 max-h-[210px] overflow-y-auto">
+        <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-[60] bg-white rounded-[0.4vw] border border-gray-200 shadow-[0_10px_28px_rgba(17,24,39,0.12)] py-[0.28vw] max-h-[14.58vw] overflow-y-auto">
           {normalized.map((opt) => {
             const isSelected = opt.value === value;
             return (
@@ -90,17 +91,17 @@ function ModalDropdown({ value, options, onChange, formatOption }) {
                   onChange(opt.value);
                   setOpen(false);
                 }}
-                className={`w-full flex items-center justify-between px-3 py-1.5 text-xs transition cursor-pointer text-left ${
+                className={`w-full flex items-center justify-between px-[0.83vw] py-[0.42vw] text-[0.8vw] transition cursor-pointer text-left ${
                   isSelected
                     ? 'bg-[#FEF2F2] text-[#EB4B36] font-semibold'
                     : 'text-gray-700 hover:bg-gray-50'
                 }`}
               >
-                <span className="flex items-center gap-2 truncate">
+                <span className="flex items-center gap-[0.56vw] truncate">
                   <span>{opt.label}</span>
                   {opt.dims && (
                     <span
-                      className={`text-[11px] font-normal ${
+                      className={`text-[0.76vw] font-normal ${
                         isSelected ? 'text-[#EB4B36]/80' : 'text-gray-400'
                       }`}
                     >
@@ -108,7 +109,7 @@ function ModalDropdown({ value, options, onChange, formatOption }) {
                     </span>
                   )}
                 </span>
-                {isSelected && <Check className="w-3.5 h-3.5 text-[#EB4B36] shrink-0" />}
+                {isSelected && <Check className="w-[0.97vw] h-[0.97vw] text-[#EB4B36] shrink-0" />}
               </button>
             );
           })}
@@ -129,11 +130,15 @@ export default function DesignerTemplateModal({
   onSave,
   initialTemplate = null,
   defaultTemplateCode = 'DESIG-TP01',
+  folders = [],
+  defaultFolderId = null,
 }) {
   const [title, setTitle] = useState('');
   const [templateCode, setTemplateCode] = useState(defaultTemplateCode);
   const [templateType, setTemplateType] = useState('book');
   const [category, setCategory] = useState('Product Based');
+  const [customCategory, setCustomCategory] = useState('');
+  const [folderId, setFolderId] = useState(defaultFolderId || '');
   const [description, setDescription] = useState('');
   const [pageSize, setPageSize] = useState('A4 (210 × 297 mm)');
   const [orientation, setOrientation] = useState('Portrait');
@@ -147,7 +152,10 @@ export default function DesignerTemplateModal({
       setTitle(initialTemplate.title || '');
       setTemplateCode(initialTemplate.templateCode || defaultTemplateCode);
       setTemplateType(initialTemplate.templateType === 'popup' ? 'popup' : 'book');
-      setCategory(initialTemplate.category || 'Product Based');
+      const initCat = initialTemplate.category || 'Product Based';
+      const isPresetCat = TEMPLATE_CATEGORIES.some((c) => c !== 'Others' && c === initCat);
+      setCategory(isPresetCat ? initCat : 'Others');
+      setCustomCategory(isPresetCat ? '' : initCat);
       setDescription(initialTemplate.description || '');
       setPageSize(
         initialTemplate.pageSize === 'US Letter (216 × 279 mm)'
@@ -156,18 +164,21 @@ export default function DesignerTemplateModal({
       );
       setOrientation(initialTemplate.orientation || 'Portrait');
       setPages(initialTemplate.pages || 20);
+      setFolderId(initialTemplate.folderId || '');
     } else {
       setTitle('');
       setTemplateCode(defaultTemplateCode);
       setTemplateType('book');
       setCategory('Product Based');
+      setCustomCategory('');
       setDescription('');
       setPageSize('A4 (210 × 297 mm)');
       setOrientation('Portrait');
       setPages(20);
+      setFolderId(defaultFolderId || '');
     }
     setError('');
-  }, [isOpen, initialTemplate, defaultTemplateCode]);
+  }, [isOpen, initialTemplate, defaultTemplateCode, defaultFolderId]);
 
   if (!isOpen) return null;
 
@@ -175,6 +186,11 @@ export default function DesignerTemplateModal({
     e.preventDefault();
     if (!title.trim()) {
       setError('Please enter a template name.');
+      return;
+    }
+    const finalCategory = category === 'Others' ? customCategory.trim() : category;
+    if (!finalCategory) {
+      setError('Please enter a template category.');
       return;
     }
     if (!description.trim()) {
@@ -189,14 +205,15 @@ export default function DesignerTemplateModal({
         title: title.trim(),
         templateCode: templateCode.trim() || defaultTemplateCode,
         templateType,
-        category,
+        category: finalCategory,
         description: description.trim(),
         pageSize,
         orientation,
-        pages: templateType === 'popup' ? 1 : Math.max(1, Number(pages) || 1),
+        pages: templateType === 'popup' ? 1 : Math.max(4, Number(pages) || 4),
         accentColor: initialTemplate?.accentColor || '#EC5137',
         thumbnailUrl: initialTemplate?.thumbnailUrl || '',
         status: initialTemplate?.status || 'Draft',
+        folderId: folderId || null,
       });
       onClose();
     } catch (err) {
@@ -209,34 +226,26 @@ export default function DesignerTemplateModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-3">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-[0.83vw]">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-[590px] bg-white rounded-2xl shadow-2xl border border-gray-200/90"
+        className="w-full max-w-[40.97vw] bg-white rounded-[0.8vw] shadow-2xl border border-gray-200/90"
       >
         {/* Modal Header */}
-        <div className="flex items-start justify-between px-5 pt-3.5 pb-3 border-b border-gray-100 rounded-t-2xl bg-white">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#FEF2F2] border border-[#FECACA]/70 flex items-center justify-center text-[#EB4B36] shrink-0">
-              <svg
-                className="w-4 h-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <path d="M12 18l4-4-2-2-4 4v2h2z" />
-              </svg>
+        <div className="flex items-start justify-between px-[1.39vw] pt-[0.97vw] pb-[0.83vw] border-b border-gray-100 rounded-t-[0.8vw] bg-white">
+          <div className="flex items-center gap-[0.83vw]">
+            <div className="w-[2.5vw] h-[2.5vw] rounded-[0.4vw] bg-[#FEF2F2] border border-[#FECACA]/70 flex items-center justify-center text-[#EB4B36] shrink-0">
+              {initialTemplate ? (
+                <FilePenLine className="w-[1.25vw] h-[1.25vw]" strokeWidth={1.8} />
+              ) : (
+                <FilePlus2 className="w-[1.25vw] h-[1.25vw]" strokeWidth={1.8} />
+              )}
             </div>
             <div>
-              <h2 className="text-[16px] font-bold text-[#111827] leading-tight">
+              <h2 className="text-[1.11vw] font-bold text-[#111827] leading-tight">
                 {initialTemplate ? 'Edit Template' : 'Create New Template'}
               </h2>
-              <p className="text-[11px] text-gray-400 mt-0.5">
+              <p className="text-[0.76vw] text-gray-400 mt-0.5">
                 Enter the template details and configure your page setup.
               </p>
             </div>
@@ -245,36 +254,36 @@ export default function DesignerTemplateModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition cursor-pointer"
+            className="w-[1.94vw] h-[1.94vw] rounded-[0.4vw] flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-[1.11vw] h-[1.11vw]" />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="px-5 py-3.5 space-y-3">
+        <div className="px-[1.39vw] py-[0.97vw] space-y-[0.83vw]">
           {error && (
-            <div className="px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-red-600">
+            <div className="px-[0.83vw] py-[0.56vw] rounded-[0.4vw] bg-red-50 border border-red-200 text-[0.8vw] font-medium text-red-600">
               {error}
             </div>
           )}
 
           {initialTemplate?.hasCorrections && initialTemplate?.correctionNote && (
-            <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
+            <div className="px-[0.83vw] py-[0.56vw] rounded-[0.4vw] bg-rose-50 border border-rose-200 text-[0.8vw] text-rose-700">
               <span className="font-semibold">Reviewer Corrections: </span>
               {initialTemplate.correctionNote}
             </div>
           )}
 
           {/* Section 1: Basic Information */}
-          <div className="space-y-2.5">
-            <h3 className="text-[12.5px] font-semibold text-[#EB4B36]">
+          <div className="space-y-[0.69vw]">
+            <h3 className="text-[0.87vw] font-semibold text-[#EB4B36]">
               Basic Information
             </h3>
 
-            <div className="grid grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-2 gap-[0.97vw]">
               <div>
-                <label className="block text-[11.5px] font-medium text-gray-800 mb-1">
+                <label className="block text-[0.8vw] font-medium text-gray-800 mb-[0.28vw]">
                   Template Name <span className="text-[#EB4B36]">*</span>
                 </label>
                 <input
@@ -282,12 +291,12 @@ export default function DesignerTemplateModal({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Enter template name"
-                  className="w-full px-3 py-1.5 rounded-lg border border-gray-200 text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#EB4B36] transition"
+                  className="w-full px-[0.83vw] py-[0.42vw] rounded-[0.4vw] border border-gray-200 text-[0.8vw] text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#EB4B36] transition"
                 />
               </div>
 
               <div>
-                <label className="block text-[11.5px] font-medium text-gray-800 mb-1">
+                <label className="block text-[0.8vw] font-medium text-gray-800 mb-[0.28vw]">
                   Template Id
                 </label>
                 <input
@@ -295,14 +304,14 @@ export default function DesignerTemplateModal({
                   value={templateCode}
                   onChange={(e) => setTemplateCode(e.target.value)}
                   readOnly={Boolean(initialTemplate)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-gray-200 bg-gray-50/70 text-xs text-gray-700 focus:outline-none focus:border-[#EB4B36] transition"
+                  className="w-full px-[0.83vw] py-[0.42vw] rounded-[0.4vw] border border-gray-200 bg-gray-50/70 text-[0.8vw] text-gray-700 focus:outline-none focus:border-[#EB4B36] transition"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-2 gap-[0.97vw]">
               <div>
-                <label className="block text-[11.5px] font-medium text-gray-800 mb-1">
+                <label className="block text-[0.8vw] font-medium text-gray-800 mb-[0.28vw]">
                   Template Type <span className="text-[#EB4B36]">*</span>
                 </label>
                 <ModalDropdown
@@ -320,19 +329,60 @@ export default function DesignerTemplateModal({
               </div>
 
               <div>
-                <label className="block text-[11.5px] font-medium text-gray-800 mb-1">
+                <label className="block text-[0.8vw] font-medium text-gray-800 mb-[0.28vw]">
                   Template Category <span className="text-[#EB4B36]">*</span>
                 </label>
-                <ModalDropdown
-                  value={category}
-                  options={TEMPLATE_CATEGORIES}
-                  onChange={setCategory}
-                />
+                {category === 'Others' ? (
+                  <div className="relative flex items-center">
+                    <input
+                      type="text"
+                      autoFocus
+                      value={customCategory}
+                      onChange={(e) => setCustomCategory(e.target.value)}
+                      placeholder="Enter category..."
+                      className="w-full pl-[0.83vw] pr-[2vw] py-[0.42vw] rounded-[0.4vw] border border-gray-200 text-[0.8vw] text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#EB4B36] transition"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCategory('Product Based');
+                        setCustomCategory('');
+                      }}
+                      title="Back to categories"
+                      className="absolute right-[0.55vw] text-gray-400 hover:text-gray-700 cursor-pointer"
+                    >
+                      <X className="w-[0.85vw] h-[0.85vw]" />
+                    </button>
+                  </div>
+                ) : (
+                  <ModalDropdown
+                    value={category}
+                    options={TEMPLATE_CATEGORIES}
+                    onChange={(val) => {
+                      setCategory(val);
+                      if (val !== 'Others') setCustomCategory('');
+                    }}
+                  />
+                )}
               </div>
             </div>
 
             <div>
-              <label className="block text-[11.5px] font-medium text-gray-800 mb-1">
+              <label className="block text-[0.8vw] font-medium text-gray-800 mb-[0.28vw]">
+                Folder
+              </label>
+              <ModalDropdown
+                value={folderId}
+                options={[
+                  { value: '', label: 'Root (No Folder)' },
+                  ...folders.map((f) => ({ value: f.id, label: f.name }))
+                ]}
+                onChange={setFolderId}
+              />
+            </div>
+
+            <div>
+              <label className="block text-[0.8vw] font-medium text-gray-800 mb-[0.28vw]">
                 Template Description <span className="text-[#EB4B36]">*</span>
               </label>
               <input
@@ -340,7 +390,7 @@ export default function DesignerTemplateModal({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Briefly describe this template..."
-                className="w-full px-3 py-1.5 rounded-lg border border-gray-200 text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#EB4B36] transition"
+                className="w-full px-[0.83vw] py-[0.42vw] rounded-[0.4vw] border border-gray-200 text-[0.8vw] text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#EB4B36] transition"
               />
             </div>
           </div>
@@ -348,14 +398,14 @@ export default function DesignerTemplateModal({
           <div className="border-t border-gray-100" />
 
           {/* Section 2: Page Setup */}
-          <div className="space-y-2.5">
-            <h3 className="text-[12.5px] font-semibold text-[#EB4B36]">
+          <div className="space-y-[0.69vw]">
+            <h3 className="text-[0.87vw] font-semibold text-[#EB4B36]">
               Page Setup
             </h3>
 
-            <div className="grid grid-cols-2 gap-3.5 items-end">
+            <div className="grid grid-cols-2 gap-[0.97vw] items-end">
               <div>
-                <label className="block text-[11.5px] font-medium text-gray-800 mb-1">
+                <label className="block text-[0.8vw] font-medium text-gray-800 mb-[0.28vw]">
                   Page Size <span className="text-[#EB4B36]">*</span>
                 </label>
                 <ModalDropdown
@@ -366,21 +416,21 @@ export default function DesignerTemplateModal({
               </div>
 
               <div>
-                <label className="block text-[11.5px] font-medium text-gray-800 mb-1">
+                <label className="block text-[0.8vw] font-medium text-gray-800 mb-[0.28vw]">
                   Orientation <span className="text-[#EB4B36]">*</span>
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-[0.56vw]">
                   <button
                     type="button"
                     onClick={() => setOrientation('Portrait')}
-                    className={`flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
+                    className={`flex items-center justify-center gap-[0.42vw] py-[0.42vw] px-[0.69vw] rounded-[0.4vw] text-[0.8vw] font-medium border transition cursor-pointer ${
                       orientation === 'Portrait'
                         ? 'bg-[#EB4B36] border-[#EB4B36] text-white shadow-xs'
                         : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
                     }`}
                   >
                     <svg
-                      className="w-3.5 h-3.5"
+                      className="w-[0.97vw] h-[0.97vw]"
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke="currentColor"
@@ -394,14 +444,14 @@ export default function DesignerTemplateModal({
                   <button
                     type="button"
                     onClick={() => setOrientation('Landscape')}
-                    className={`flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
+                    className={`flex items-center justify-center gap-[0.42vw] py-[0.42vw] px-[0.69vw] rounded-[0.4vw] text-[0.8vw] font-medium border transition cursor-pointer ${
                       orientation === 'Landscape'
                         ? 'bg-[#EB4B36] border-[#EB4B36] text-white shadow-xs'
                         : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
                     }`}
                   >
                     <svg
-                      className="w-3.5 h-3.5"
+                      className="w-[0.97vw] h-[0.97vw]"
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke="currentColor"
@@ -417,39 +467,47 @@ export default function DesignerTemplateModal({
 
             {/* Number of Pages Stepper */}
             <div>
-              <label className="block text-[11.5px] font-medium text-gray-800 mb-1">
+              <label className="block text-[0.8vw] font-medium text-gray-800 mb-[0.28vw]">
                 Number of Pages <span className="text-[#EB4B36]">*</span>
-                {templateType === 'popup' && (
-                  <span className="ml-1.5 text-[10.5px] font-normal text-gray-400">
-                    (Pop-up templates are single-page)
-                  </span>
-                )}
+                <span className="ml-[0.42vw] text-[0.73vw] font-normal text-gray-400">
+                  {templateType === 'popup'
+                    ? '(Pop-up templates are single-page)'
+                    : '(Minimum 4 pages)'}
+                </span>
               </label>
-              <div className={`inline-flex items-center rounded-lg border border-gray-200 overflow-hidden bg-white ${templateType === 'popup' ? 'opacity-60' : ''}`}>
+              <div className={`inline-flex items-center rounded-[0.4vw] border border-gray-200 overflow-hidden bg-white ${templateType === 'popup' ? 'opacity-60' : ''}`}>
                 <button
                   type="button"
-                  disabled={templateType === 'popup'}
-                  onClick={() => setPages((p) => Math.max(1, Number(p) - 1))}
-                  className="w-8 h-7 flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:text-gray-800 border-r border-gray-200 transition cursor-pointer disabled:cursor-not-allowed"
+                  disabled={templateType === 'popup' || Number(pages) <= 4}
+                  onClick={() => setPages((p) => Math.max(4, (Number(p) || 4) - 1))}
+                  className="w-[2.22vw] h-[1.94vw] flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:text-gray-800 border-r border-gray-200 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  <Minus className="w-3.5 h-3.5" />
+                  <Minus className="w-[0.97vw] h-[0.97vw]" />
                 </button>
                 <input
                   type="number"
-                  min={1}
+                  min={4}
                   max={500}
                   disabled={templateType === 'popup'}
                   value={templateType === 'popup' ? 1 : pages}
-                  onChange={(e) => setPages(Math.max(1, Number(e.target.value) || 1))}
-                  className="w-14 h-7 text-center text-xs font-medium text-gray-800 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none disabled:bg-gray-50 disabled:cursor-not-allowed"
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === '') {
+                      setPages('');
+                    } else {
+                      setPages(Math.min(500, Number(val) || 4));
+                    }
+                  }}
+                  onBlur={() => setPages((p) => Math.max(4, Math.min(500, Number(p) || 4)))}
+                  className="w-[3.89vw] h-[1.94vw] text-center text-[0.8vw] font-medium text-gray-800 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none disabled:bg-gray-50 disabled:cursor-not-allowed"
                 />
                 <button
                   type="button"
-                  disabled={templateType === 'popup'}
-                  onClick={() => setPages((p) => Math.min(500, Number(p) + 1))}
-                  className="w-8 h-7 flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:text-gray-800 border-l border-gray-200 transition cursor-pointer disabled:cursor-not-allowed"
+                  disabled={templateType === 'popup' || Number(pages) >= 500}
+                  onClick={() => setPages((p) => Math.min(500, Math.max(4, (Number(p) || 4) + 1)))}
+                  className="w-[2.22vw] h-[1.94vw] flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:text-gray-800 border-l border-gray-200 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-[0.97vw] h-[0.97vw]" />
                 </button>
               </div>
             </div>
@@ -457,22 +515,22 @@ export default function DesignerTemplateModal({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-2.5 px-5 py-3 border-t border-gray-100 bg-white rounded-b-2xl">
+        <div className="flex items-center justify-end gap-[0.69vw] px-[1.39vw] py-[0.83vw] border-t border-gray-100 bg-white rounded-b-[0.8vw]">
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-medium text-gray-600 hover:bg-gray-50 transition cursor-pointer"
+            className="inline-flex items-center gap-[0.42vw] px-[1.11vw] py-[0.42vw] rounded-[0.4vw] border border-gray-200 bg-white text-[0.8vw] font-medium text-gray-600 hover:bg-gray-50 transition cursor-pointer"
           >
-            <X className="w-3.5 h-3.5 text-gray-400" />
+            <X className="w-[0.97vw] h-[0.97vw] text-gray-400" />
             <span>Close</span>
           </button>
 
           <button
             type="submit"
             disabled={isSubmitting}
-            className="inline-flex items-center gap-1.5 px-5 py-1.5 rounded-lg bg-[#EB4B36] hover:bg-[#d9422e] disabled:opacity-60 text-xs font-semibold text-white shadow-xs transition cursor-pointer"
+            className="inline-flex items-center gap-[0.42vw] px-[1.39vw] py-[0.42vw] rounded-[0.4vw] bg-[#EB4B36] hover:bg-[#d9422e] disabled:opacity-60 text-[0.8vw] font-semibold text-white shadow-xs transition cursor-pointer"
           >
-            <Check className="w-3.5 h-3.5" />
+            <Check className="w-[0.97vw] h-[0.97vw]" />
             <span>
               {isSubmitting
                 ? 'Saving...'

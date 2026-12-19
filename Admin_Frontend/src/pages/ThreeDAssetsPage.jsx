@@ -638,7 +638,7 @@ export default function ThreeDAssetsPage() {
       {/* ── UPLOAD MODAL ── */}
       {isModalOpen && (
         <div className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-xs flex items-center justify-center p-[2vw] animate-in fade-in duration-150">
-          <div className="bg-white rounded-[0.8vw] shadow-2xl border border-gray-200 w-[42vw] max-w-[620px] overflow-hidden flex flex-col animate-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-[0.8vw] shadow-2xl border border-gray-200 w-[42vw] max-w-[43.06vw] overflow-hidden flex flex-col animate-in zoom-in-95 duration-150">
             {/* Modal Header */}
             <div className="px-[1.2vw] py-[0.85vw] border-b border-gray-100 flex items-center justify-between bg-gray-50/70">
               <div className="flex items-center gap-[0.45vw]">
@@ -715,7 +715,7 @@ export default function ThreeDAssetsPage() {
 
                 {/* Custom Styled Autosuggestion Dropdown */}
                 {showCategoryDropdown && (
-                  <div className="absolute left-0 right-0 top-full mt-[0.25vw] bg-white border border-gray-200/90 shadow-xl rounded-[0.55vw] z-50 max-h-[10vw] overflow-y-auto py-[0.25vw] animate-in fade-in slide-in-from-top-1 duration-150">
+                  <div className="absolute left-0 right-0 top-full mt-[0.25vw] bg-white border border-gray-200/90 shadow-xl rounded-[0.55vw] z-50 max-h-[10vw] overflow-y-auto py-[0.25vw] animate-in fade-in slide-in-from-top-[0.28vw] duration-150">
                     {categories
                       .filter(
                         (c) =>
@@ -1210,7 +1210,7 @@ export default function ThreeDAssetsPage() {
           />
 
           {/* Modal Card */}
-          <div className="relative z-10 bg-white rounded-[0.8vw] shadow-[0_16px_48px_rgba(0,0,0,0.18)] w-full max-w-[24vw] min-w-[340px] p-[1.4vw] border border-gray-100 flex flex-col animate-in zoom-in-95 duration-150">
+          <div className="relative z-10 bg-white rounded-[0.8vw] shadow-[0_16px_48px_rgba(0,0,0,0.18)] w-full max-w-[24vw] min-w-[23.61vw] p-[1.4vw] border border-gray-100 flex flex-col animate-in zoom-in-95 duration-150">
             {/* Title */}
             <h3 className="text-[1.05vw] font-semibold text-gray-900 leading-snug">
               Delete {activeTab === 'models' ? '3D Model' : activeTab === 'hdris' ? 'HDRI Environment' : 'Material'}

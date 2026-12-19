@@ -34,24 +34,12 @@ const resolveUserFolder = async (emailId) => {
   }
 
   const storageRoot = getStorageRoot();
-  if (!resolvedId) {
-    try {
-      if (fs.existsSync(storageRoot)) {
-        const topDirs = fs.readdirSync(storageRoot);
-        const flipiDir = topDirs.find(d => /^FLIPI\d+/i.test(d));
-        if (flipiDir) {
-          resolvedId = flipiDir;
-        }
-      }
-    } catch (e) {}
-  }
-
   const userFolder = resolvedId || sanitized;
 
-  // Ensure target userdetails/profile and userdetails/company_logo directories exist
+  // Ensure target clientAssets/<userFolder>/userdetails/profile and company_logo directories exist
   try {
-    const profileDir = path.join(storageRoot, userFolder, 'userdetails', 'profile');
-    const logoDir = path.join(storageRoot, userFolder, 'userdetails', 'company_logo');
+    const profileDir = path.join(storageRoot, 'clientAssets', userFolder, 'userdetails', 'profile');
+    const logoDir = path.join(storageRoot, 'clientAssets', userFolder, 'userdetails', 'company_logo');
     if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
     if (!fs.existsSync(logoDir)) fs.mkdirSync(logoDir, { recursive: true });
   } catch (e) {
@@ -99,7 +87,7 @@ const saveProfileAsset = async (userFolder, fileOrBase64, prefix = 'avatar', sub
       targetSub = 'userdetails/profile';
     }
 
-    const targetDir = path.join(storageRoot, userFolder, targetSub);
+    const targetDir = path.join(storageRoot, 'clientAssets', userFolder, targetSub);
     if (!fs.existsSync(targetDir)) {
       fs.mkdirSync(targetDir, { recursive: true });
     }
@@ -110,7 +98,7 @@ const saveProfileAsset = async (userFolder, fileOrBase64, prefix = 'avatar', sub
       const fileName = `${prefix}_${Date.now()}.${ext}`;
       const fullPath = path.join(targetDir, fileName);
       fs.writeFileSync(fullPath, fileOrBase64.buffer);
-      return `/storage/${userFolder}/${targetSub}/${fileName}`;
+      return `/storage/clientAssets/${userFolder}/${targetSub}/${fileName}`;
     }
 
     // 2. Handle Base64 string
@@ -128,7 +116,7 @@ const saveProfileAsset = async (userFolder, fileOrBase64, prefix = 'avatar', sub
         const fileName = `${prefix}_${Date.now()}.${ext}`;
         const fullPath = path.join(targetDir, fileName);
         fs.writeFileSync(fullPath, buffer);
-        return `/storage/${userFolder}/${targetSub}/${fileName}`;
+        return `/storage/clientAssets/${userFolder}/${targetSub}/${fileName}`;
       }
     }
 

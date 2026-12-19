@@ -186,6 +186,7 @@ const Account = () => {
       {/* View 3: Change Password (Inline View with Top Back button) */}
       {activeView === 'change-password' && (
         <ChangePassword
+          userEmail={userEmail}
           onBack={() => setActiveView('overview')}
           onSuccess={handleChangePasswordSuccess}
         />

@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, FileText } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Edit3, FileText, RotateCcw, Send, SlidersHorizontal, Trash2 } from 'lucide-react';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
+import AlertModal from '../../components/AlertModal';
 import CustomScrollbar from '../../components/CustomScrollbar';
 import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnail';
 import DesignerTemplateModal from '../../components/DesignerTemplateModal';
@@ -31,6 +32,8 @@ export default function DesignerMyTemplatesPage() {
   const navigate = useNavigate();
   const {
     templates,
+    folders,
+    activeFolderId,
     nextTemplateCode,
     isLoading,
     error,
@@ -38,6 +41,7 @@ export default function DesignerMyTemplatesPage() {
     updateTemplate,
     deleteTemplate,
     submitTemplate,
+    revokeSubmitTemplate,
   } = useDesignerTemplates();
   const { showToast } = useAdmin();
 
@@ -52,6 +56,7 @@ export default function DesignerMyTemplatesPage() {
   const [editingTemplate, setEditingTemplate] = useState(null);
   const [correctionPreview, setCorrectionPreview] = useState(null);
   const [isActionLoading, setIsActionLoading] = useState(false);
+  const [templateToDelete, setTemplateToDelete] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 7;
 
@@ -78,6 +83,13 @@ export default function DesignerMyTemplatesPage() {
     );
 
     const filtered = base.filter((item) => {
+      if (activeFolderId === 'recent') {
+        const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+        const ts = new Date(item.updatedAt || item.createdAt || 0).getTime();
+        if (ts < sevenDaysAgo) return false;
+      } else if (activeFolderId && item.folderId !== activeFolderId) {
+        return false;
+      }
       if (filterBy === 'Draft' && item.status !== 'Draft') return false;
       if (filterBy === 'Under Review' && item.status !== 'Under Review') return false;
       if (filterBy === 'Corrections' && !item.hasCorrections) return false;
@@ -108,11 +120,11 @@ export default function DesignerMyTemplatesPage() {
       }
       return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
     });
-  }, [templates, filterBy, sortBy, search]);
+  }, [templates, activeFolderId, filterBy, sortBy, search]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, filterBy, sortBy]);
+  }, [activeFolderId, search, filterBy, sortBy]);
 
   const totalPages = Math.ceil(myTemplates.length / pageSize) || 1;
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
@@ -277,11 +289,10 @@ export default function DesignerMyTemplatesPage() {
                   setFilterOpen((prev) => !prev);
                   setSortOpen(false);
                 }}
-                className={`inline-flex items-center gap-[0.45vw] px-[0.9vw] py-[0.42vw] text-[0.76vw] font-medium bg-white border-[1.5px] rounded-[0.55vw] transition-all cursor-pointer shadow-xs select-none ${
-                  filterOpen
-                    ? 'border-[#F05338] ring-2 ring-[#F05338]/20 text-slate-800'
-                    : 'border-slate-300 hover:border-slate-400 text-slate-700 hover:bg-slate-50'
-                }`}
+                className={`inline-flex items-center gap-[0.45vw] px-[0.9vw] py-[0.42vw] text-[0.76vw] font-medium bg-white border-[1.5px] rounded-[0.55vw] transition-all cursor-pointer shadow-xs select-none ${filterOpen
+                  ? 'border-[#F05338] ring-2 ring-[#F05338]/20 text-slate-800'
+                  : 'border-slate-300 hover:border-slate-400 text-slate-700 hover:bg-slate-50'
+                  }`}
               >
                 <svg
                   className="w-[0.9vw] h-[0.9vw] text-[#F05338] shrink-0"
@@ -319,11 +330,10 @@ export default function DesignerMyTemplatesPage() {
                         setFilterBy(opt);
                         setFilterOpen(false);
                       }}
-                      className={`w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] transition-colors cursor-pointer ${
-                        filterBy === opt
-                          ? 'text-[#F05338] font-medium bg-orange-50/60'
-                          : 'text-slate-700 hover:bg-slate-50 font-normal'
-                      }`}
+                      className={`w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] transition-colors cursor-pointer ${filterBy === opt
+                        ? 'text-[#F05338] font-medium bg-orange-50/60'
+                        : 'text-slate-700 hover:bg-slate-50 font-normal'
+                        }`}
                     >
                       {opt}
                     </button>
@@ -340,11 +350,10 @@ export default function DesignerMyTemplatesPage() {
                   setSortOpen((prev) => !prev);
                   setFilterOpen(false);
                 }}
-                className={`inline-flex items-center gap-[0.45vw] px-[0.9vw] py-[0.42vw] text-[0.76vw] font-medium bg-white border-[1.5px] rounded-[0.55vw] transition-all cursor-pointer shadow-xs select-none ${
-                  sortOpen
-                    ? 'border-[#F05338] ring-2 ring-[#F05338]/20 text-slate-800'
-                    : 'border-slate-300 hover:border-slate-400 text-slate-700 hover:bg-slate-50'
-                }`}
+                className={`inline-flex items-center gap-[0.45vw] px-[0.9vw] py-[0.42vw] text-[0.76vw] font-medium bg-white border-[1.5px] rounded-[0.55vw] transition-all cursor-pointer shadow-xs select-none ${sortOpen
+                  ? 'border-[#F05338] ring-2 ring-[#F05338]/20 text-slate-800'
+                  : 'border-slate-300 hover:border-slate-400 text-slate-700 hover:bg-slate-50'
+                  }`}
               >
                 <svg
                   className="w-[0.9vw] h-[0.9vw] text-[#F05338] shrink-0"
@@ -386,11 +395,10 @@ export default function DesignerMyTemplatesPage() {
                         setSortBy(opt);
                         setSortOpen(false);
                       }}
-                      className={`w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] transition-colors cursor-pointer ${
-                        sortBy === opt
-                          ? 'text-[#F05338] font-medium bg-orange-50/60'
-                          : 'text-slate-700 hover:bg-slate-50 font-normal'
-                      }`}
+                      className={`w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] transition-colors cursor-pointer ${sortBy === opt
+                        ? 'text-[#F05338] font-medium bg-orange-50/60'
+                        : 'text-slate-700 hover:bg-slate-50 font-normal'
+                        }`}
                     >
                       {opt}
                     </button>
@@ -501,7 +509,7 @@ export default function DesignerMyTemplatesPage() {
                             onClick={() =>
                               setOpenMenuId((prev) => (prev === item.id ? null : item.id))
                             }
-                            className="w-[2vw] h-[2vw] min-w-[28px] min-h-[28px] rounded-[0.45vw] border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition cursor-pointer"
+                            className="w-[2vw] h-[2vw] min-w-[1.94vw] min-h-[1.94vw] rounded-[0.45vw] border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition cursor-pointer"
                             title="More Actions"
                           >
                             <svg className="w-[0.9vw] h-[0.9vw]" viewBox="0 0 24 24" fill="currentColor">
@@ -512,16 +520,17 @@ export default function DesignerMyTemplatesPage() {
                           </button>
 
                           {openMenuId === item.id && (
-                            <div className="absolute right-0 top-full mt-[0.35vw] w-[11.5vw] bg-white border border-slate-200 rounded-[0.55vw] shadow-[0_6px_24px_rgba(0,0,0,0.08)] py-[0.3vw] px-[0.25vw] z-30 text-[0.76vw] text-left">
+                            <div className="absolute right-0 top-full mt-[0.35vw] w-[12vw] min-w-[11.46vw] bg-white rounded-[0.75vw] shadow-xl border border-gray-200 overflow-hidden z-30 text-left animate-in fade-in zoom-in-95 duration-100">
                               <button
                                 type="button"
                                 onClick={() => {
                                   setOpenMenuId(null);
                                   openFrontendPageEditor(item, { isNew: !item.bookVId, navigate });
                                 }}
-                                className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-gray-700 hover:bg-black hover:text-white transition-colors border-b border-gray-100 cursor-pointer"
                               >
-                                Edit
+                                <Edit3 size="0.9vw" className="shrink-0" />
+                                <span>Edit</span>
                               </button>
 
                               <button
@@ -531,9 +540,10 @@ export default function DesignerMyTemplatesPage() {
                                   setEditingTemplate(item);
                                   setModalOpen(true);
                                 }}
-                                className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-gray-700 hover:bg-black hover:text-white transition-colors border-b border-gray-100 cursor-pointer"
                               >
-                                Edit Details
+                                <SlidersHorizontal size="0.9vw" className="shrink-0" />
+                                <span>Edit Details</span>
                               </button>
 
                               {item.hasCorrections ? (
@@ -555,9 +565,11 @@ export default function DesignerMyTemplatesPage() {
                                       setIsActionLoading(false);
                                     }
                                   }}
-                                  className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-[#22A559] hover:bg-emerald-50 font-medium cursor-pointer"
+                                  className={`w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-[#22A559] hover:bg-black hover:text-white transition-colors cursor-pointer ${item.status !== 'Under Review' && item.status !== 'Super Admin Approved' ? 'border-b border-gray-100' : ''
+                                    }`}
                                 >
-                                  Submit Correction
+                                  <Send size="0.9vw" className="shrink-0" />
+                                  <span>Submit Correction</span>
                                 </button>
                               ) : item.status === 'Draft' ? (
                                 <button
@@ -578,34 +590,51 @@ export default function DesignerMyTemplatesPage() {
                                       setIsActionLoading(false);
                                     }
                                   }}
-                                  className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-[#2196f3] hover:bg-blue-50 cursor-pointer"
+                                  className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-[#2196f3] hover:bg-black hover:text-white transition-colors border-b border-gray-100 cursor-pointer"
                                 >
-                                  Submit for Review
+                                  <Send size="0.9vw" className="shrink-0" />
+                                  <span>Submit for Review</span>
+                                </button>
+                              ) : item.status === 'Under Review' ? (
+                                <button
+                                  type="button"
+                                  disabled={isActionLoading}
+                                  onClick={async () => {
+                                    setOpenMenuId(null);
+                                    try {
+                                      setIsActionLoading(true);
+                                      await revokeSubmitTemplate(item.id);
+                                      showToast('Submission revoked. Template moved back to Draft.', 'success');
+                                    } catch (err) {
+                                      showToast(
+                                        err?.response?.data?.message || 'Failed to revoke submission.',
+                                        'error'
+                                      );
+                                    } finally {
+                                      setIsActionLoading(false);
+                                    }
+                                  }}
+                                  className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-amber-600 hover:bg-black hover:text-white transition-colors cursor-pointer"
+                                >
+                                  <RotateCcw size="0.9vw" className="shrink-0" />
+                                  <span>Revoke Submit</span>
                                 </button>
                               ) : null}
 
-                              <button
-                                type="button"
-                                disabled={isActionLoading}
-                                onClick={async () => {
-                                  setOpenMenuId(null);
-                                  try {
-                                    setIsActionLoading(true);
-                                    await deleteTemplate(item.id);
-                                    showToast('Template deleted.', 'info');
-                                  } catch (err) {
-                                    showToast(
-                                      err?.response?.data?.message || 'Failed to delete template.',
-                                      'error'
-                                    );
-                                  } finally {
-                                    setIsActionLoading(false);
-                                  }
-                                }}
-                                className="w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] text-red-600 hover:bg-red-50 cursor-pointer"
-                              >
-                                Delete
-                              </button>
+                              {item.status !== 'Under Review' && item.status !== 'Super Admin Approved' && (
+                                <button
+                                  type="button"
+                                  disabled={isActionLoading}
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    setTemplateToDelete(item);
+                                  }}
+                                  className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-red-500 hover:bg-red-500 hover:text-white transition-colors cursor-pointer"
+                                >
+                                  <Trash2 size="0.9vw" className="shrink-0" />
+                                  <span>Delete</span>
+                                </button>
+                              )}
                             </div>
                           )}
                         </div>
@@ -630,11 +659,10 @@ export default function DesignerMyTemplatesPage() {
               type="button"
               disabled={safeCurrentPage <= 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
-                safeCurrentPage <= 1
-                  ? 'text-slate-300 cursor-not-allowed bg-slate-50'
-                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
-              }`}
+              className={`w-[1.75vw] h-[1.75vw] min-w-[1.81vw] min-h-[1.81vw] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${safeCurrentPage <= 1
+                ? 'text-slate-300 cursor-not-allowed bg-slate-50'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+                }`}
               aria-label="Previous page"
             >
               <ChevronLeft className="w-[0.9vw] h-[0.9vw]" />
@@ -646,13 +674,12 @@ export default function DesignerMyTemplatesPage() {
                 type="button"
                 disabled={page === '...'}
                 onClick={() => typeof page === 'number' && setCurrentPage(page)}
-                className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.76vw] font-medium transition-colors ${
-                  page === '...'
-                    ? 'cursor-default text-slate-400'
-                    : safeCurrentPage === page
+                className={`w-[1.75vw] h-[1.75vw] min-w-[1.81vw] min-h-[1.81vw] rounded-[0.35vw] flex items-center justify-center text-[0.76vw] font-medium transition-colors ${page === '...'
+                  ? 'cursor-default text-slate-400'
+                  : safeCurrentPage === page
                     ? 'bg-[#F05338] text-white shadow-xs cursor-pointer'
                     : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
-                }`}
+                  }`}
               >
                 {page}
               </button>
@@ -662,11 +689,10 @@ export default function DesignerMyTemplatesPage() {
               type="button"
               disabled={safeCurrentPage >= totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
-                safeCurrentPage >= totalPages
-                  ? 'text-slate-300 cursor-not-allowed bg-slate-50'
-                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
-              }`}
+              className={`w-[1.75vw] h-[1.75vw] min-w-[1.81vw] min-h-[1.81vw] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${safeCurrentPage >= totalPages
+                ? 'text-slate-300 cursor-not-allowed bg-slate-50'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+                }`}
               aria-label="Next page"
             >
               <ChevronRight className="w-[0.9vw] h-[0.9vw]" />
@@ -685,55 +711,86 @@ export default function DesignerMyTemplatesPage() {
         onSave={handleSaveTemplate}
         initialTemplate={editingTemplate}
         defaultTemplateCode={nextTemplateCode}
+        folders={folders}
+        defaultFolderId={activeFolderId && activeFolderId !== 'recent' ? activeFolderId : null}
+      />
+
+      {/* Move to Folder Modal */}
+      {/* Delete Template Confirmation */}
+      <AlertModal
+        isOpen={Boolean(templateToDelete)}
+        onClose={() => {
+          if (!isActionLoading) setTemplateToDelete(null);
+        }}
+        onConfirm={async () => {
+          if (!templateToDelete || isActionLoading) return;
+          try {
+            setIsActionLoading(true);
+            await deleteTemplate(templateToDelete.id);
+            showToast('Template deleted.', 'info');
+          } catch (err) {
+            showToast(err?.response?.data?.message || 'Failed to delete template.', 'error');
+          } finally {
+            setIsActionLoading(false);
+            setTemplateToDelete(null);
+          }
+        }}
+        type="danger"
+        title="Delete Template"
+        message={`Are you sure you want to delete "${templateToDelete?.title || ''}"? This action cannot be undone.`}
+        showCancel
+        confirmText="Delete"
+        cancelText="Cancel"
+        isLoading={isActionLoading}
       />
 
       {/* Correction Note Modal */}
       {correctionPreview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4">
-          <div className="w-full max-w-[420px] bg-white rounded-[0.85vw] shadow-xl border border-slate-200 p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-[1.11vw]">
+          <div className="w-full max-w-[29.17vw] bg-white rounded-[0.85vw] shadow-xl border border-slate-200 p-[1.67vw] space-y-[1.11vw]">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-slate-900">Correction Notes</h3>
+              <h3 className="text-[1.1vw] font-semibold text-slate-900">Correction Notes</h3>
               <button
                 type="button"
                 onClick={() => setCorrectionPreview(null)}
-                className="text-xs text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="text-[0.8vw] text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 Close
               </button>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-[0.8vw] text-slate-500">
               {correctionPreview.title} ({correctionPreview.templateCode})
             </p>
             {Array.isArray(correctionPreview.corrections) && correctionPreview.corrections.length > 0 ? (
-              <div className="max-h-[260px] overflow-y-auto space-y-2.5 pr-1">
+              <div className="max-h-[18.06vw] overflow-y-auto space-y-[0.69vw] pr-[0.28vw]">
                 {correctionPreview.corrections.filter(Boolean).map((c, idx) => (
                   <div
                     key={c?.id || idx}
-                    className="p-3 rounded-xl bg-red-50/70 border border-red-200 text-xs text-slate-700 space-y-1.5"
+                    className="p-[0.83vw] rounded-[0.8vw] bg-red-50/70 border border-red-200 text-[0.8vw] text-slate-700 space-y-[0.42vw]"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="w-5 h-5 rounded-full bg-[#F5B82E] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                    <div className="flex items-center justify-between gap-[0.56vw]">
+                      <div className="flex items-center gap-[0.56vw]">
+                        <span className="w-[1.39vw] h-[1.39vw] rounded-full bg-[#F5B82E] text-white text-[0.76vw] font-bold flex items-center justify-center shrink-0">
                           {String(c?.label || String.fromCharCode(65 + idx))}
                         </span>
                         <span className="font-semibold text-slate-800">
                           {String(c?.pageLabel || `Page ${(Number(c?.pageIndex) || 0) + 1}`)}
                         </span>
                       </div>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-100 text-amber-800">
+                      <span className="px-[0.56vw] py-0.5 rounded-full text-[0.69vw] font-medium bg-amber-100 text-amber-800">
                         {String(c?.status || 'Pending')}
                       </span>
                     </div>
                     {c?.text && <p className="text-red-700 leading-relaxed">{String(c.text)}</p>}
                     {Array.isArray(c?.references) && c.references.length > 0 && (
-                      <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                      <div className="flex items-center gap-[0.42vw] flex-wrap pt-[0.28vw]">
                         {c.references.filter((r) => r && r.url).map((r, rIdx) => (
                           <a
                             key={`${r.name || 'ref'}-${rIdx}`}
                             href={r.url}
                             target="_blank"
                             rel="noreferrer"
-                            className="w-10 h-10 rounded border border-red-200 overflow-hidden block bg-white"
+                            className="w-[2.78vw] h-[2.78vw] rounded border border-red-200 overflow-hidden block bg-white"
                           >
                             <img src={r.url} alt={r.name || 'Reference'} className="w-full h-full object-cover" />
                           </a>
@@ -744,11 +801,11 @@ export default function DesignerMyTemplatesPage() {
                 ))}
               </div>
             ) : (
-              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 leading-relaxed">
+              <div className="p-[0.97vw] rounded-[0.8vw] bg-red-50 border border-red-200 text-[0.8vw] text-red-700 leading-relaxed">
                 {correctionPreview.correctionNote || 'Reviewer requested layout refinements.'}
               </div>
             )}
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-[0.56vw]">
               <button
                 type="button"
                 onClick={() => {
@@ -757,7 +814,7 @@ export default function DesignerMyTemplatesPage() {
                   setEditingTemplate(target);
                   setModalOpen(true);
                 }}
-                className="px-4 py-2 rounded-[0.5vw] text-xs font-medium bg-[#F05338] text-white hover:bg-[#d94127] cursor-pointer"
+                className="px-[1.11vw] py-[0.56vw] rounded-[0.5vw] text-[0.8vw] font-medium bg-[#F05338] text-white hover:bg-[#d94127] cursor-pointer"
               >
                 Edit &amp; Resubmit
               </button>

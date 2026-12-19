@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import axios from 'axios';
-import { io } from 'socket.io-client';
 import { X } from 'lucide-react';
 import { Icon } from '@iconify/react';
 import { useAuth } from '../../store/hooks';
+import { useSocketConnection, useSocketEvent } from '../../socket';
 import { resolveUploadsPath } from '../../utils/assets/assetUtils';
 import notificationSound from '../../assets/Notification/Notification.mp3';
 
@@ -265,34 +265,22 @@ export default function NotificationDrawer({
     };
   }, [authUserKey, externalNotifications, fetchNotifications]);
 
-  // Real-time Socket.IO subscription for instant notifications
-  useEffect(() => {
-    if (!authUserKey || externalNotifications) return;
+  // Real-time Socket.IO subscription for instant notifications via shared socket module
+  const socketEnabled = Boolean(authUserKey && !externalNotifications);
+  useSocketConnection(socketEnabled ? authUserKey : null);
 
-    const socket = io(BACKEND_URL || undefined, {
-      path: '/socket.io',
-      withCredentials: true,
-      transports: ['polling', 'websocket'],
+  const handleNewNotification = useCallback((doc) => {
+    if (!doc || !doc._id) return;
+    const mapped = mapNotificationDoc(doc);
+    knownIdsRef.current.add(mapped.id);
+    triggerNotificationAlert(mapped);
+    setNotifications((prev) => {
+      if (prev.some((item) => item.id === mapped.id)) return prev;
+      return [mapped, ...prev];
     });
+  }, [mapNotificationDoc, triggerNotificationAlert]);
 
-    const handleNewNotification = (doc) => {
-      if (!doc || !doc._id) return;
-      const mapped = mapNotificationDoc(doc);
-      knownIdsRef.current.add(mapped.id);
-      triggerNotificationAlert(mapped);
-      setNotifications((prev) => {
-        if (prev.some((item) => item.id === mapped.id)) return prev;
-        return [mapped, ...prev];
-      });
-    };
-
-    socket.on('notification:new', handleNewNotification);
-
-    return () => {
-      socket.off('notification:new', handleNewNotification);
-      socket.disconnect();
-    };
-  }, [authUserKey, externalNotifications, mapNotificationDoc, triggerNotificationAlert]);
+  useSocketEvent('notification:new', handleNewNotification, socketEnabled);
 
   // Hide floating toast card if drawer opens, and clean up timers on unmount
   useEffect(() => {

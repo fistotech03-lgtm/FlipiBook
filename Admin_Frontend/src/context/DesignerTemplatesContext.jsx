@@ -1,12 +1,18 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { useAdmin } from './AdminContext';
 import {
+  getDesignerFolders,
+  createDesignerFolder,
+  renameDesignerFolder,
+  deleteDesignerFolder,
+  moveDesignerTemplate,
   getDesignerTemplates,
   createDesignerTemplate,
   updateDesignerTemplate,
   duplicateDesignerTemplate,
   deleteDesignerTemplate,
   submitDesignerTemplate,
+  revokeDesignerTemplateSubmission,
   sendDesignerTemplateToCorrection,
   approveDesignerTemplate,
   adminApproveDesignerTemplate,
@@ -47,6 +53,8 @@ const mergeUpdatedTemplate = (prev, updated) => {
 export function DesignerTemplatesProvider({ children }) {
   const { adminUser, isValidatingSession, hasPermission } = useAdmin();
   const [templates, setTemplates] = useState([]);
+  const [folders, setFolders] = useState([]);
+  const [activeFolderId, setActiveFolderId] = useState(null); // null = All Templates, 'recent' = Recent, or folderId
   const [nextTemplateCode, setNextTemplateCode] = useState('DESIG-TP01');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -70,9 +78,13 @@ export function DesignerTemplatesProvider({ children }) {
       setIsLoading(true);
       setError(null);
       try {
-        const res = await getDesignerTemplates(params);
+        const [res, folderRes] = await Promise.all([
+          getDesignerTemplates(params),
+          getDesignerFolders().catch(() => ({ folders: [] }))
+        ]);
         const list = Array.isArray(res?.templates) ? res.templates : [];
         setTemplates(list);
+        setFolders(Array.isArray(folderRes?.folders) ? folderRes.folders : []);
         setNextTemplateCode(res?.nextTemplateCode || computeNextCode(list));
         return list;
       } catch (err) {
@@ -149,6 +161,15 @@ export function DesignerTemplatesProvider({ children }) {
     return updated;
   };
 
+  const revokeSubmitTemplate = async (idOrVId) => {
+    const res = await revokeDesignerTemplateSubmission(idOrVId);
+    const updated = res?.template;
+    if (updated) {
+      setTemplates((prev) => mergeUpdatedTemplate(prev, updated));
+    }
+    return updated;
+  };
+
   const sendToCorrection = async (idOrVId, payloadOrNote = '') => {
     const res = await sendDesignerTemplateToCorrection(idOrVId, payloadOrNote);
     const updated = res?.template;
@@ -185,19 +206,61 @@ export function DesignerTemplatesProvider({ children }) {
     return updated;
   };
 
+  const createFolder = async (name) => {
+    const res = await createDesignerFolder(name);
+    if (res?.folder) {
+      setFolders((prev) => [...prev, res.folder]);
+    }
+    return res?.folder;
+  };
+
+  const renameFolder = async (folderId, name) => {
+    const res = await renameDesignerFolder(folderId, name);
+    if (res?.folder) {
+      setFolders((prev) => prev.map((f) => (f.id === folderId ? res.folder : f)));
+      setTemplates((prev) =>
+        prev.map((t) => (t.folderId === folderId ? { ...t, folderName: res.folder.name } : t))
+      );
+    }
+    return res?.folder;
+  };
+
+  const deleteFolder = async (folderId) => {
+    await deleteDesignerFolder(folderId);
+    setFolders((prev) => prev.filter((f) => f.id !== folderId));
+    setTemplates((prev) => prev.filter((t) => t.folderId !== folderId));
+  };
+
+  const moveTemplateToFolder = async (idOrVId, folderId) => {
+    const res = await moveDesignerTemplate(idOrVId, folderId);
+    const updated = res?.template;
+    if (updated) {
+      setTemplates((prev) => mergeUpdatedTemplate(prev, updated));
+    }
+    return updated;
+  };
+
   return (
     <DesignerTemplatesContext.Provider
       value={{
         templates,
+        folders,
+        activeFolderId,
+        setActiveFolderId,
         nextTemplateCode,
         isLoading,
         error,
         refreshTemplates,
+        createFolder,
+        renameFolder,
+        deleteFolder,
+        moveTemplateToFolder,
         createTemplate,
         updateTemplate,
         duplicateTemplate,
         deleteTemplate,
         submitTemplate,
+        revokeSubmitTemplate,
         sendToCorrection,
         approveTemplate,
         adminApproveTemplate,

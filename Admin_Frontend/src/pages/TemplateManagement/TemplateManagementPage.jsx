@@ -291,49 +291,49 @@ export default function TemplateManagementPage() {
       case 'Published':
       case 'Approved':
         return (
-          <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#ecfdf5] text-[#10b981]">
+          <span className="inline-block whitespace-nowrap px-[0.9vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#ecfdf5] text-[#10b981]">
             {status}
           </span>
         );
       case 'Draft':
         return (
-          <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#f3f4f6] text-[#6b7280]">
+          <span className="inline-block whitespace-nowrap px-[0.9vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#f3f4f6] text-[#6b7280]">
             Draft
           </span>
         );
       case 'Review Pending':
         return (
-          <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#fef3e6] text-[#f58e1e]">
+          <span className="inline-block whitespace-nowrap px-[0.9vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#fef3e6] text-[#f58e1e]">
             Review Pending
           </span>
         );
       case 'Super Admin Approved':
         return (
-          <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#eef2ff] text-[#4f46e5]">
+          <span className="inline-block whitespace-nowrap px-[0.9vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#eef2ff] text-[#4f46e5]">
             Super Admin Approved
           </span>
         );
       case 'Updated Correction':
         return (
-          <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#eff6ff] text-[#2563eb]">
+          <span className="inline-block whitespace-nowrap px-[0.9vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#eff6ff] text-[#2563eb]">
             Updated Correction
           </span>
         );
       case 'Correction Pending':
         return (
-          <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#fee2e2] text-[#ef4444]">
+          <span className="inline-block whitespace-nowrap px-[0.9vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#fee2e2] text-[#ef4444]">
             Correction Pending
           </span>
         );
       case 'Awaking Publication':
         return (
-          <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#faf5ff] text-[#a855f7]">
+          <span className="inline-block whitespace-nowrap px-[0.9vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#faf5ff] text-[#a855f7]">
             Awaking Publication
           </span>
         );
       default:
         return (
-          <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-gray-100 text-gray-600">
+          <span className="inline-block whitespace-nowrap px-[0.9vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-gray-100 text-gray-600">
             {status}
           </span>
         );
@@ -535,44 +535,44 @@ export default function TemplateManagementPage() {
 
       {/* Standalone Templates Table Card (no nested box) */}
       <div className="flex-1 min-h-0 flex flex-col bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden">
-        <table className="w-full table-fixed text-left border-collapse text-[0.76vw] shrink-0">
+        <table className="w-full table-fixed text-center border-collapse text-[0.76vw] shrink-0">
             <colgroup>
               <col className="w-[7%]" />
+              <col className="w-[14%]" />
+              <col className="w-[10%]" />
+              <col className="w-[11%]" />
+              <col className="w-[8%]" />
+              <col className="w-[11%]" />
+              <col className="w-[12%]" />
               <col className="w-[15%]" />
               <col className="w-[12%]" />
-              <col className="w-[11%]" />
-              <col className="w-[10%]" />
-              <col className="w-[9%]" />
-              <col className="w-[12%]" />
-              <col className="w-[11%]" />
-              <col className="w-[13%]" />
             </colgroup>
             <thead className="bg-slate-50">
               <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
-                <th className="py-[0.7vw] px-[1.5vw]">Template</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Template Name</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Template ID</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Category</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Plan</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Created By</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Submitted Date</th>
-                <th className="py-[0.7vw] px-[1.2vw] text-center">Status</th>
-                <th className="py-[0.7vw] px-[1vw] text-center">Action</th>
+                <th className="py-[0.7vw] px-[1.5vw] text-center whitespace-nowrap">Template</th>
+                <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Template Name</th>
+                <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Template ID</th>
+                <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Category</th>
+                <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Plan</th>
+                <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Created By</th>
+                <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Submitted Date</th>
+                <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Status</th>
+                <th className="py-[0.7vw] px-[1vw] text-center whitespace-nowrap">Action</th>
               </tr>
             </thead>
           </table>
           <CustomScrollbar direction="vertical" className="flex-1 min-h-0">
-            <table className="w-full table-fixed text-left border-collapse text-[0.76vw]">
+            <table className="w-full table-fixed text-center border-collapse text-[0.76vw]">
               <colgroup>
                 <col className="w-[7%]" />
+                <col className="w-[14%]" />
+                <col className="w-[10%]" />
+                <col className="w-[11%]" />
+                <col className="w-[8%]" />
+                <col className="w-[11%]" />
+                <col className="w-[12%]" />
                 <col className="w-[15%]" />
                 <col className="w-[12%]" />
-                <col className="w-[11%]" />
-                <col className="w-[10%]" />
-                <col className="w-[9%]" />
-                <col className="w-[12%]" />
-                <col className="w-[11%]" />
-                <col className="w-[13%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
                 {(loadingTemplates || loadingDesignerTemplates) && allTemplates.length === 0 ? (
@@ -602,16 +602,16 @@ export default function TemplateManagementPage() {
                     className="group hover:bg-[#fafafa] transition-colors duration-150 cursor-pointer"
                   >
                     {/* Template Thumbnail */}
-                    <td className="py-[1.05vw] px-[1.5vw]">
+                    <td className="py-[1.05vw] px-[1.5vw] text-center">
                       {template.isDesignerTemplate ? (
                         <DesignerTemplateThumbnail
                           title={template.name}
                           accentColor={template.accentColor}
                           thumbnailUrl={template.thumbnailUrl}
-                          className="w-[3.2vw] h-[2.3vw]"
+                          className="w-[3.2vw] h-[2.3vw] mx-auto"
                         />
                       ) : template.thumbnailUrl ? (
-                        <div className="w-[3.2vw] h-[2.3vw] rounded-[0.35vw] overflow-hidden border border-slate-200/80 shadow-2xs bg-slate-50">
+                        <div className="w-[3.2vw] h-[2.3vw] mx-auto rounded-[0.35vw] overflow-hidden border border-slate-200/80 shadow-2xs bg-slate-50">
                           <img
                             src={template.thumbnailUrl}
                             alt={template.name}
@@ -619,7 +619,7 @@ export default function TemplateManagementPage() {
                           />
                         </div>
                       ) : (
-                        <div className="w-[3.2vw] h-[2.3vw] rounded-[0.35vw] bg-[#1e2330] overflow-hidden border border-slate-200/80 shadow-2xs flex items-center justify-center p-[0.15vw]">
+                        <div className="w-[3.2vw] h-[2.3vw] mx-auto rounded-[0.35vw] bg-[#1e2330] overflow-hidden border border-slate-200/80 shadow-2xs flex items-center justify-center p-[0.15vw]">
                           <div className="w-full h-full flex gap-[1px] bg-gray-700 rounded-[1px] overflow-hidden">
                             <div className="w-1/2 h-full bg-[#181c24] flex flex-col justify-center items-center p-[0.2vw]">
                               <div className="w-[1vw] h-[0.7vw] bg-[#334155] rounded-[1px] mb-[0.2vw]" />

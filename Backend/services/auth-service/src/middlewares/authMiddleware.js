@@ -79,7 +79,7 @@ const authenticateUser = async (req, res, next) => {
           dbUser = await User.findOne({ emailId: decoded.emailId.toLowerCase() }).select('_id userID emailId');
         }
         if (dbUser) {
-          decoded.userId = decoded.userId || dbUser.userID || `FLIPI${String(dbUser._id).slice(-4).toUpperCase()}`;
+          decoded.userId = decoded.userId || dbUser.userID || String(dbUser._id);
           decoded.emailId = decoded.emailId || dbUser.emailId;
           decoded.id = decoded.id || dbUser._id;
         }

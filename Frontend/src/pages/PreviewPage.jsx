@@ -7,7 +7,7 @@ import PreloaderOverlay from '../components/CustomizedEditor/components/Preloade
 import { createDefaultPreloaderSettings } from '../components/CustomizedEditor/utils/defaultSettings';
 import { resolveUploadsPath, rewriteHtmlUploadsToSupabase } from '../utils/assets/assetUtils';
 import { useAuth } from '../store/hooks';
-import { getFromDB, CUSTOMIZED_EDITOR_KEY, getCustomizedEditorKey } from '../utils/storage/dbUtils';
+import { getFromDB, CUSTOMIZED_EDITOR_KEY, getCustomizedEditorKey, getPageEditorState } from '../utils/storage/dbUtils';
 
 const PreviewPage = () => {
   const [data, setData] = useState(null);
@@ -186,9 +186,32 @@ const PreviewPage = () => {
           };
           let leadFormObj = processedData.Customized_Settings?.leadForm || processedData.Customized_Settings?.leadform || processedData.settings?.leadForm || processedData.settings?.leadform || {};
           
-          // Check IndexedDB cache for real-time unsaved changes in preview
+          // Check IndexedDB cache for real-time unsaved changes in preview (strictly matched by v_id)
           try {
             const activeVId = actualVId || v_id;
+            if (processedData.isOwner && activeVId) {
+              const cachedEditor = await getPageEditorState(activeVId);
+              if (cachedEditor && cachedEditor.v_id === activeVId && Array.isArray(cachedEditor.pages) && cachedEditor.pages.length > 0) {
+                const cachedHasContent = cachedEditor.pages.some(p => (p?.html || p?.content || '').trim().length > 0);
+                const backendHasContent = processedData.pages.some(p => (p?.html || p?.content || '').trim().length > 0);
+                if (cachedHasContent && (!backendHasContent || cachedEditor.timestamp)) {
+                  processedData.pages = cachedEditor.pages
+                    .filter(p => String(p.hide) !== '1' && p.isHidden !== true && String(p.isHidden) !== 'true')
+                    .map((p, idx) => {
+                      let html = p.html || p.content || processedData.pages[idx]?.html || '';
+                      if (bUrl) {
+                        if (html.includes('../assets/')) html = html.split('../assets/').join(`${bUrl}assets/`);
+                        if (html.includes('./assets/')) html = html.split('./assets/').join(`${bUrl}assets/`);
+                        if (html.includes('nullassets/')) html = html.split('nullassets/').join(`${bUrl}assets/`);
+                        html = html.replace(/(src|href|xlink:href)=(['"])(?:\.\.\/|\.\/)?assets\//gi, `$1=$2${bUrl}assets/`);
+                      }
+                      html = rewriteHtmlUploadsToSupabase(html);
+                      return { ...p, html };
+                    });
+                }
+              }
+            }
+
             let cachedCust = activeVId ? await getFromDB(getCustomizedEditorKey(activeVId)) : null;
             if (!cachedCust) cachedCust = await getFromDB(CUSTOMIZED_EDITOR_KEY);
             if (cachedCust && (!activeVId || cachedCust.v_id === activeVId)) {

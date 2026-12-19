@@ -5,6 +5,16 @@ const {
   getDefaultAccessList
 } = require('../config/adminmodules');
 
+const isActorSuperAdmin = (req) => {
+  const actorId = String(req.admin?.userID || req.admin?.userId || '').trim().toUpperCase();
+  const actorEmail = String(req.admin?.emailId || req.admin?.email || '').trim().toLowerCase();
+  return Boolean(
+    req.admin?.isSuperAdmin ||
+    actorId === 'FLIP_ADMIN01' ||
+    actorEmail === 'adminflipibook2026@gmail.com'
+  );
+};
+
 // Helper to build a unified MongoDB query matcher for AdminUser (by userId, userid, _id, name, or email)
 const buildAdminUserQuery = (identifier, extraConditions = {}) => {
   if (!identifier) return extraConditions;
@@ -93,7 +103,14 @@ const getAdminUsers = async (req, res) => {
 
     let users = [];
     try {
-      users = await AdminUser.find({}).sort({ createdAt: 1 }).lean();
+      if (isActorSuperAdmin(req)) {
+        users = await AdminUser.find({}).sort({ createdAt: 1 }).lean();
+      } else {
+        const actorId = String(req.admin?.userID || req.admin?.userId || '').trim();
+        users = actorId
+          ? await AdminUser.find(buildAdminUserQuery(actorId)).lean()
+          : [];
+      }
     } catch (dbErr) {
       console.error('[AdminUserController getAdminUsers DB query error]:', dbErr.message);
     }
@@ -125,17 +142,19 @@ const getAdminUsers = async (req, res) => {
   }
 };
 
-// Helper to check if a designation string represents a Designer role
-const isDesignerRoleName = (val) => {
-  const clean = String(val || '').trim().toLowerCase();
-  return clean === 'design' || clean.includes('designer');
+// Helper to build dynamic role-based User ID prefix: FLIPI_<FIRST4> (e.g., UIUX -> FLIPI_UIUX)
+const buildRoleUserIdPrefix = (roleName) => {
+  const code = String(roleName || 'USER')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase()
+    .slice(0, 4) || 'USER';
+  return `FLIPI_${code}`;
 };
 
 // Helper to resolve designation text (handles ObjectId/roleId references)
 const resolveDesignationName = async (designation, roleId) => {
   const raw = String(designation || roleId || '').trim();
   if (!raw) return '';
-  if (isDesignerRoleName(raw)) return raw;
   try {
     const query = mongoose.Types.ObjectId.isValid(raw)
       ? { $or: [{ _id: raw }, { roleId: raw }, { Role: raw }] }
@@ -146,13 +165,13 @@ const resolveDesignationName = async (designation, roleId) => {
   return raw;
 };
 
-// Helper to generate next sequential staff userId (DESIGN001 for Designer, FLIP_AD0001 otherwise)
+// Helper to generate next sequential staff userId: FLIPI_<FIRST4>0001 (e.g., FLIPI_UIUX0001)
 const generateNextStaffUserId = async (designation, roleId = '') => {
   const resolvedName = await resolveDesignationName(designation, roleId);
-  const isDesigner = isDesignerRoleName(resolvedName);
-  const prefix = isDesigner ? 'DESIGN' : 'FLIP_AD';
-  const padLen = isDesigner ? 3 : 4;
-  const regex = isDesigner ? /^DESIGN(\d+)$/i : /^FLIP_AD(\d+)$/i;
+  const prefix = buildRoleUserIdPrefix(resolvedName);
+  const padLen = 4;
+  const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`^${escapedPrefix}(\\d+)$`, 'i');
 
   const allStaff = await AdminUser.find({
     $or: [{ userId: regex }, { userid: regex }]
@@ -183,7 +202,15 @@ const createAdminUser = async (req, res) => {
     const generatedUserId = await generateNextStaffUserId(resolvedDesignation, roleId);
     const cleanEmail = (email || req.body.e_mailid || `admin_${Date.now()}@flipibook.com`).trim().toLowerCase();
     const effectivePassword = String(password || '').trim() || 'Admin@123';
-    const defaultAccessList = getDefaultAccessList(false);
+    let roleDefaultAccess = null;
+    if (resolvedDesignation) {
+      const escapedRole = resolvedDesignation.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const roleDoc = await AdminRole.findOne({ Role: new RegExp(`^${escapedRole}$`, 'i') }).lean();
+      if (roleDoc && Array.isArray(roleDoc.Access) && roleDoc.Access.length > 0) {
+        roleDefaultAccess = roleDoc.Access;
+      }
+    }
+    const defaultAccessList = roleDefaultAccess || getDefaultAccessList(false);
 
     const effectiveAccess = Array.isArray(Access) && Access.length > 0
       ? Access
@@ -193,6 +220,7 @@ const createAdminUser = async (req, res) => {
       userId: generatedUserId,
       name: name.trim(),
       designation: resolvedDesignation || String(designation || '').trim(),
+      roleId: String(roleId || '').trim(),
       email: cleanEmail,
       password: effectivePassword,
       createddate: new Date(),
@@ -211,11 +239,19 @@ const createAdminUser = async (req, res) => {
 const updateAdminUser = async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, email, e_mailid, designation, password, status, Access, permissions } = req.body;
+    const { name, email, e_mailid, designation, roleId, password, status, Access, permissions } = req.body;
 
     const user = await AdminUser.findOne(buildAdminUserQuery(id));
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    if (!isActorSuperAdmin(req)) {
+      const actorId = String(req.admin?.userID || req.admin?.userId || '').trim().toLowerCase();
+      const targetId = String(user.userId || '').trim().toLowerCase();
+      if (!actorId || actorId !== targetId) {
+        return res.status(403).json({ success: false, message: 'Access denied: cannot modify another user' });
+      }
     }
 
     if (password && password.trim()) {
@@ -226,7 +262,12 @@ const updateAdminUser = async (req, res) => {
     if (email || e_mailid) {
       user.email = (email || e_mailid).trim().toLowerCase();
     }
-    if (designation) user.designation = designation.trim();
+    const prevDesignation = String(user.designation || '').trim().toLowerCase();
+    const resolvedDesignation = (designation || roleId)
+      ? await resolveDesignationName(designation, roleId)
+      : '';
+    if (resolvedDesignation) user.designation = resolvedDesignation;
+    if (roleId !== undefined) user.roleId = String(roleId || '').trim();
     if (status) user.status = status;
     if (Array.isArray(Access) && Access.length > 0) {
       user.Access = Access;
@@ -234,6 +275,13 @@ const updateAdminUser = async (req, res) => {
     } else if (Array.isArray(permissions)) {
       user.Access = formatPermissionsToAccess(permissions);
       user.markModified('Access');
+    } else if (resolvedDesignation && resolvedDesignation.toLowerCase() !== prevDesignation) {
+      const escapedRole = resolvedDesignation.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const roleDoc = await AdminRole.findOne({ Role: new RegExp(`^${escapedRole}$`, 'i') }).lean();
+      if (roleDoc && Array.isArray(roleDoc.Access) && roleDoc.Access.length > 0) {
+        user.Access = roleDoc.Access;
+        user.markModified('Access');
+      }
     }
 
     await user.save();
@@ -256,6 +304,14 @@ const updateAdminUserPassword = async (req, res) => {
     const user = await AdminUser.findOne(buildAdminUserQuery(id));
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    if (!isActorSuperAdmin(req)) {
+      const actorId = String(req.admin?.userID || req.admin?.userId || '').trim().toLowerCase();
+      const targetId = String(user.userId || '').trim().toLowerCase();
+      if (!actorId || actorId !== targetId) {
+        return res.status(403).json({ success: false, message: 'Access denied: cannot modify another user' });
+      }
     }
 
     user.password = password.trim();

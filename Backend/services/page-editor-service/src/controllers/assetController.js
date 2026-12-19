@@ -246,34 +246,39 @@ const uploadAsset = async (req, res) => {
         video: 'videos',
         gif: 'gifs',
         audio: 'audio',
-        '3d': '3d_models',
-        '3d_model': '3d_models'
+        '3d': '3dGallery/models',
+        '3d_model': '3dGallery/models'
       };
       const gallerySub = galleryFolderMap[assetType] || 'images';
-      targetDir = path.join(storageRoot, userFolder, 'gallery', 'pageEditorgallery', gallerySub);
-      if (!fs.existsSync(targetDir)) {
-        const legacyTargetDir = path.join(storageRoot, userFolder, 'Gallery', 'pageEditorgallery', gallerySub === 'images' ? 'Images' : (gallerySub === 'videos' ? 'Videos' : gallerySub));
-        if (fs.existsSync(legacyTargetDir)) {
-          targetDir = legacyTargetDir;
-          relativeUrlBase = `/storage/${userFolder}/Gallery/pageEditorgallery/${gallerySub === 'images' ? 'Images' : (gallerySub === 'videos' ? 'Videos' : gallerySub)}`;
-        } else {
-          fs.mkdirSync(targetDir, { recursive: true });
-          relativeUrlBase = `/storage/${userFolder}/gallery/pageEditorgallery/${gallerySub}`;
-        }
-      } else {
-        relativeUrlBase = `/storage/${userFolder}/gallery/pageEditorgallery/${gallerySub}`;
-      }
+      targetDir = path.join(storageRoot, 'clientAssets', userFolder, 'gallery', gallerySub);
+      fs.mkdirSync(targetDir, { recursive: true });
+      relativeUrlBase = `/storage/clientAssets/${userFolder}/gallery/${gallerySub}`;
     } else {
-      targetDir = path.join(
-        storageRoot,
-        userFolder,
-        'books',
-        safeFolderName,
-        safeFlipbookName,
-        'assets',
-        subFolder
-      );
-      relativeUrlBase = `/storage/${userFolder}/books/${safeFolderName}/${safeFlipbookName}/assets/${subFolder}`;
+      const bookVId = sanitizeName(dbDoc?.v_id || req.body?.v_id || '', '');
+      if (bookVId) {
+        targetDir = path.join(
+          storageRoot,
+          'clientAssets',
+          userFolder,
+          'books',
+          bookVId,
+          'assets',
+          subFolder
+        );
+        relativeUrlBase = `/storage/clientAssets/${userFolder}/books/${bookVId}/assets/${subFolder}`;
+      } else {
+        targetDir = path.join(
+          storageRoot,
+          'clientAssets',
+          userFolder,
+          'books',
+          safeFolderName,
+          safeFlipbookName,
+          'assets',
+          subFolder
+        );
+        relativeUrlBase = `/storage/clientAssets/${userFolder}/books/${safeFolderName}/${safeFlipbookName}/assets/${subFolder}`;
+      }
     }
 
     if (!fs.existsSync(targetDir)) {
@@ -314,9 +319,10 @@ const uploadAsset = async (req, res) => {
             }
           }
 
-          // Check gallery subdirectories as fallback
-          const gallerySubs = ['images', 'Images', 'videos', 'Videos', 'gifs', 'audio', '3d_models', '3D_Models'];
+          // Check gallery subdirectories (new clientAssets merged gallery + legacy fallback)
+          const gallerySubs = ['images', 'videos', 'gifs', 'audio', '3dGallery/models', 'Images', 'Videos', '3d_models', '3D_Models'];
           for (const sub of gallerySubs) {
+            candidatePaths.push(path.join(storageRoot, 'clientAssets', userFolder, 'gallery', sub, oldName));
             candidatePaths.push(path.join(storageRoot, userFolder, 'gallery', 'pageEditorgallery', sub, oldName));
             candidatePaths.push(path.join(storageRoot, userFolder, 'Gallery', 'pageEditorgallery', sub, oldName));
           }
@@ -705,13 +711,14 @@ const getGalleryAssets = async (req, res) => {
       }
     } catch (e) {}
 
-    // 3. Scan physical gallery folders on disk
+    // 3. Scan physical gallery folders on disk (new clientAssets merged gallery + legacy fallback)
     const storageRoot = getStorageRoot();
-    const gallerySubfolders = ['images', 'videos', 'gifs', 'audio', '3d_models', 'Images', 'Videos', '3D_Models'];
+    const gallerySubfolders = ['images', 'videos', 'gifs', 'audio', '3dGallery/models', '3d_models', 'Images', 'Videos', '3D_Models'];
 
     for (const uDir of candidateDirs) {
       for (const sub of gallerySubfolders) {
         const checkPaths = [
+          { dir: path.join(storageRoot, 'clientAssets', uDir, 'gallery', sub), urlPrefix: `/storage/clientAssets/${uDir}/gallery/${sub}` },
           { dir: path.join(storageRoot, uDir, 'gallery', 'pageEditorgallery', sub), urlPrefix: `/storage/${uDir}/gallery/pageEditorgallery/${sub}` },
           { dir: path.join(storageRoot, uDir, 'Gallery', 'pageEditorgallery', sub), urlPrefix: `/storage/${uDir}/Gallery/pageEditorgallery/${sub}` },
           { dir: path.join(storageRoot, uDir, 'gallery', sub), urlPrefix: `/storage/${uDir}/gallery/${sub}` },
@@ -924,15 +931,16 @@ const deleteGalleryAsset = async (req, res) => {
     // 3. Delete file from disk across gallery locations in background (non-blocking)
     if (targetName) {
       setImmediate(async () => {
-        const subs = ['images', 'videos', 'gifs', 'audio', '3d_models', 'Images', 'Videos', '3D_Models'];
+        const subs = ['images', 'videos', 'gifs', 'audio', '3dGallery/models', '3d_models', 'Images', 'Videos', '3D_Models'];
         for (const uDir of candidateDirs) {
           for (const sub of subs) {
+            const pNew = path.join(storageRoot, 'clientAssets', uDir, 'gallery', sub, targetName);
             const p0 = path.join(storageRoot, uDir, 'gallery', 'pageEditorgallery', sub, targetName);
             const p1 = path.join(storageRoot, uDir, 'Gallery', 'pageEditorgallery', sub, targetName);
             const p2 = path.join(storageRoot, uDir, sub, targetName);
             const p3 = path.join(storageRoot, uDir, 'gallery', sub, targetName);
             const p4 = path.join(storageRoot, uDir, 'Gallery', sub, targetName);
-            for (const p of [p0, p1, p2, p3, p4]) {
+            for (const p of [pNew, p0, p1, p2, p3, p4]) {
               if (fs.existsSync(p)) {
                 await fs.promises.unlink(p).catch(() => {});
               }

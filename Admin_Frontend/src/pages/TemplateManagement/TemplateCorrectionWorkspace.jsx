@@ -328,6 +328,17 @@ export default function TemplateCorrectionWorkspace({
   const overlayRef = useRef(null);
   const refInputRef = useRef(null);
   const previewContainerRef = useRef(null);
+  const flipAudioRef = useRef(null);
+
+  useEffect(() => {
+    const audio = new Audio('/sounds/page-flip.mp3');
+    audio.preload = 'auto';
+    flipAudioRef.current = audio;
+    return () => {
+      audio.pause();
+      flipAudioRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     const list = Array.isArray(template?.corrections) ? template.corrections.filter(Boolean) : [];
@@ -657,7 +668,7 @@ export default function TemplateCorrectionWorkspace({
           <div
             className={`relative flex items-center justify-center ${
               previewPages.length === 1
-                ? 'h-[28vw] min-h-[300px] max-h-[460px]'
+                ? 'h-[28vw] min-h-[20.83vw] max-h-[31.94vw]'
                 : previewPages.length > 1
                 ? 'w-[86%] max-w-[49vw] max-h-[58vh]'
                 : 'w-[75%] max-w-[50vw] aspect-[16/9]'
@@ -670,8 +681,8 @@ export default function TemplateCorrectionWorkspace({
                 : undefined
             }
           >
-            {/* Prev Arrow */}
-            {previewPages.length !== 1 && (
+            {/* Prev Arrow (hidden when loading or single page) */}
+            {previewPages.length > 1 && (
               <button
                 type="button"
                 disabled={previewPages.length > 1 && currentPageIdx <= 0}
@@ -704,6 +715,12 @@ export default function TemplateCorrectionWorkspace({
                   duration={900}
                   startPage={0}
                   singleBelow={640}
+                  onTurning={() => {
+                    if (flipAudioRef.current) {
+                      flipAudioRef.current.currentTime = 0;
+                      flipAudioRef.current.play().catch(() => {});
+                    }
+                  }}
                   onFlip={({ data }) => setCurrentPageIdx(data)}
                   className="mx-auto"
                   renderOverlay={({ displayMode }) => (
@@ -763,14 +780,14 @@ export default function TemplateCorrectionWorkspace({
                   )}
                 />
               </div>
+            ) : loading ? (
+              <div className="w-full h-full flex flex-col items-center justify-center text-slate-500 gap-[0.6vw]">
+                <Loader2 className="w-[1.8vw] h-[1.8vw] animate-spin text-[#F05338]" />
+                <span className="text-[0.8vw] font-medium">Loading template preview...</span>
+              </div>
             ) : (
               <div className="w-full h-full bg-white rounded-[0.4vw] shadow-[0_8px_30px_rgba(0,0,0,0.08)] border border-gray-200/70 flex flex-col items-center justify-center text-slate-400 gap-[0.6vw]">
-                {loading ? (
-                  <>
-                    <Loader2 className="w-[1.8vw] h-[1.8vw] animate-spin text-[#F05338]" />
-                    <span className="text-[0.8vw] font-medium">Loading template preview...</span>
-                  </>
-                ) : template?.thumbnailUrl ? (
+                {template?.thumbnailUrl ? (
                   <DesignerTemplateThumbnail
                     title={template?.title}
                     accentColor={template?.accentColor || '#EC5137'}
@@ -783,8 +800,8 @@ export default function TemplateCorrectionWorkspace({
               </div>
             )}
 
-            {/* Next Arrow */}
-            {previewPages.length !== 1 && (
+            {/* Next Arrow (hidden when loading or single page) */}
+            {previewPages.length > 1 && (
               <button
                 type="button"
                 disabled={previewPages.length > 1 && currentPageIdx >= previewPages.length - 1}
@@ -833,7 +850,7 @@ export default function TemplateCorrectionWorkspace({
                     type="button"
                     title={label}
                     onClick={() => setActiveTool(id)}
-                    className={`w-[2vw] h-[2vw] min-w-[28px] min-h-[28px] rounded-[0.45vw] flex items-center justify-center transition cursor-pointer ${
+                    className={`w-[2vw] h-[2vw] min-w-[1.94vw] min-h-[1.94vw] rounded-[0.45vw] flex items-center justify-center transition cursor-pointer ${
                       isActive
                         ? 'bg-orange-50 text-[#F05338] border border-[#F05338]/40 shadow-2xs'
                         : 'text-slate-600 hover:bg-slate-100 border border-transparent'
@@ -1140,7 +1157,7 @@ export default function TemplateCorrectionWorkspace({
                     className="relative aspect-square rounded-[0.35vw] overflow-hidden border border-slate-200 bg-slate-100 group"
                   >
                     {/\.pdf$/i.test(refItem.name) || refItem.type === 'application/pdf' ? (
-                      <div className="w-full h-full flex items-center justify-center text-[0.65vw] font-semibold text-slate-600 p-1 text-center break-all">
+                      <div className="w-full h-full flex items-center justify-center text-[0.65vw] font-semibold text-slate-600 p-[0.28vw] text-center break-all">
                         PDF
                       </div>
                     ) : (
@@ -1155,7 +1172,7 @@ export default function TemplateCorrectionWorkspace({
                       onClick={() =>
                         setDraftReferences((prev) => prev.filter((_, i) => i !== idx))
                       }
-                      className="absolute top-[2px] right-[2px] w-[1vw] h-[1vw] min-w-[16px] min-h-[16px] rounded-full bg-red-500 text-white flex items-center justify-center shadow cursor-pointer"
+                      className="absolute top-[2px] right-[2px] w-[1vw] h-[1vw] min-w-[1.11vw] min-h-[1.11vw] rounded-full bg-red-500 text-white flex items-center justify-center shadow cursor-pointer"
                     >
                       <X className="w-[0.65vw] h-[0.65vw]" />
                     </button>

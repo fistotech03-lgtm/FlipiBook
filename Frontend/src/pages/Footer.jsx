@@ -117,7 +117,6 @@ export default function Footer() {
                 {/* Column 2: Nav Links Part 2 (aligned under Instagram) */}
                 <div className="flex flex-col space-y-2.5 sm:space-y-3 lg:space-y-[0.48vw]">
                   <Link to="/pricing" className="hover:text-white  transition-colors">Pricing</Link>
-                  <Link to="/services/custom-design" className="hover:text-white  transition-colors">Services</Link>
                   <Link to="/forum" className="hover:text-white  transition-colors">Forum</Link>
                   <Link to="/help" className="hover:text-white  transition-colors">Help</Link>
                   

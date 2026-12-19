@@ -317,6 +317,12 @@ const MobileLayout2 = (props) => {
         ? 22
         : (spreads.length > 1 ? Math.min(22, 160 / (spreads.length - 1)) : 22);
 
+    const clampMobileRadialScroll = (nextAngle) => {
+        if (useMobileWindowedDial || spreads.length <= 1) return spreads.length <= 1 ? 0 : nextAngle;
+        const halfSpan = ((spreads.length - 1) * radialSpacing) / 2;
+        return Math.max(-halfSpan, Math.min(halfSpan, nextAngle));
+    };
+
     // Handle Radial Dial Auto-rotation
     useEffect(() => {
         if (activeSpreadIdx !== -1 && showRadialThumbnails) {
@@ -325,7 +331,7 @@ const MobileLayout2 = (props) => {
             } else {
                 const totalSpan = (spreads.length - 1) * radialSpacing;
                 const targetAngle = (activeSpreadIdx * radialSpacing) - (totalSpan / 2);
-                setRadialScroll(-targetAngle);
+                setRadialScroll(clampMobileRadialScroll(-targetAngle));
             }
             radialWheelAccumRef.current = 0;
         }
@@ -348,7 +354,7 @@ const MobileLayout2 = (props) => {
         if (Math.abs(delta) >= 50) {
             radialWheelAccumRef.current = 0;
             const step = delta > 0 ? 1 : -1;
-            setRadialScroll(prev => prev - step * radialSpacing);
+            setRadialScroll(prev => clampMobileRadialScroll(prev - step * radialSpacing));
             return;
         }
 
@@ -362,7 +368,7 @@ const MobileLayout2 = (props) => {
         if (Math.abs(radialWheelAccumRef.current) >= TOUCHPAD_THRESHOLD) {
             const step = radialWheelAccumRef.current > 0 ? 1 : -1;
             radialWheelAccumRef.current -= step * TOUCHPAD_THRESHOLD;
-            setRadialScroll(prev => prev - step * radialSpacing);
+            setRadialScroll(prev => clampMobileRadialScroll(prev - step * radialSpacing));
         }
     };
 
@@ -765,7 +771,7 @@ const MobileLayout2 = (props) => {
                                 className="relative w-full h-[220px] flex justify-center pointer-events-auto touch-none cursor-grab active:cursor-grabbing"
                                 onWheel={handleRadialWheel}
                                 onPan={(e, info) => {
-                                    setRadialScroll(prev => prev + (info.delta.x * 0.4));
+                                    setRadialScroll(prev => clampMobileRadialScroll(prev + (info.delta.x * 0.4)));
                                 }}
                             >
                                 <div className="absolute top-[10px] left-0 right-0 flex justify-center pointer-events-none">
@@ -835,9 +841,16 @@ const MobileLayout2 = (props) => {
                                         {/* Center Preview */}
                                         {(() => {
                                             const total = spreads.length;
-                                            const focusedSpreadIdx = (useMobileWindowedDial && total > 0)
-                                                ? (((Math.round(-radialScroll / radialSpacing) % total) + total) % total)
-                                                : activeSpreadIdx;
+                                            let focusedSpreadIdx = 0;
+                                            if (total > 0) {
+                                                if (useMobileWindowedDial) {
+                                                    focusedSpreadIdx = ((Math.round(-radialScroll / radialSpacing) % total) + total) % total;
+                                                } else {
+                                                    const halfSpan = ((total - 1) * radialSpacing) / 2;
+                                                    const rawIdx = radialSpacing > 0 ? Math.round((-radialScroll + halfSpan) / radialSpacing) : 0;
+                                                    focusedSpreadIdx = Math.max(0, Math.min(total - 1, rawIdx));
+                                                }
+                                            }
                                             const preview = hoveredIdx !== null ? spreads[hoveredIdx] : spreads[focusedSpreadIdx];
                                             if (!preview) return null;
                                             return (

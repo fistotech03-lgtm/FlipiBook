@@ -92,19 +92,12 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
     }, [spreads, currentPage]);
 
     const radialConfig = useMemo(() => {
-        if (!spreads || spreads.length === 0) return { displaySpreads: [], angleStep: 26, useWindowedDial: false };
-        let displaySpreads = [...spreads];
-        if (spreads.length > 0 && spreads.length < 14) {
-            const repeatTimes = Math.ceil(14 / spreads.length);
-            const repeated = [];
-            for (let r = 0; r < repeatTimes; r++) {
-                repeated.push(...spreads);
-            }
-            displaySpreads = repeated;
-        }
-        // Preserve fixed ~14-slot angular spacing when a book has many pages so wedges never overlap
-        const useWindowedDial = displaySpreads.length > 16;
-        const angleStep = useWindowedDial ? (360 / 14) : (360 / displaySpreads.length);
+        if (!spreads || spreads.length === 0) return { displaySpreads: [], angleStep: 360 / 14, useWindowedDial: false };
+        // Never duplicate spreads: show only the real spreads from the book.
+        // Keep fixed 14-slot angular spacing so wedges always have consistent size and never overlap.
+        const displaySpreads = spreads;
+        const useWindowedDial = displaySpreads.length > 14;
+        const angleStep = 360 / 14;
         return { displaySpreads, angleStep, useWindowedDial };
     }, [spreads]);
     
@@ -123,13 +116,15 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
     }, [activeSpreadIdx]);
 
     const applyRadialStep = (shift) => {
+        const total = spreads?.length || 0;
+        if (total <= 1) return;
+        const safeActive = Math.max(0, activeSpreadIdx);
         setRadialScroll(prev => {
-            if (!useWindowedDial && spreads.length <= 7) {
-                const nextFocus = activeSpreadIdx + prev + shift;
-                if (nextFocus < 0) return -activeSpreadIdx;
-                if (nextFocus > spreads.length - 1) return spreads.length - 1 - activeSpreadIdx;
-            }
-            return prev + shift;
+            const next = prev + shift;
+            if (useWindowedDial) return next;
+            const minScroll = -safeActive;
+            const maxScroll = (total - 1) - safeActive;
+            return Math.max(minScroll, Math.min(maxScroll, next));
         });
     };
 
@@ -783,7 +778,12 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
                       {(() => {
                           const baseAngle = 180;
                           const orbitRadius = 39.6;
-                          const focusIndex = activeSpreadIdx + radialScroll;
+                          const total = displaySpreads.length;
+                          const safeActiveSpreadIdx = Math.max(0, activeSpreadIdx);
+                          const rawFocusIndex = safeActiveSpreadIdx + radialScroll;
+                          const focusIndex = useWindowedDial
+                              ? rawFocusIndex
+                              : Math.max(0, Math.min(Math.max(0, total - 1), rawFocusIndex));
                           const parentRotation = -focusIndex * angleStep;
 
                           return (
@@ -796,7 +796,6 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
                                       ? Array.from({ length: 13 }, (_, idx) => Math.round(focusIndex) + (idx - 6))
                                       : displaySpreads.map((_, i) => i)
                                   ).map((slotIndex) => {
-                                      const total = displaySpreads.length;
                                       if (total === 0) return null;
 
                                       const rawFocusedIdx = Math.round(focusIndex);
@@ -811,19 +810,10 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
                                           isVisuallyVisible = distance <= 6;
                                           isActive = hoveredIdx !== null ? (hoveredIdx === spreadIdx) : (virtualIndex === rawFocusedIdx);
                                       } else {
-                                          const shouldWrap = total > 8;
-                                          if (shouldWrap) {
-                                              while (virtualIndex - focusIndex > total / 2) {
-                                                  virtualIndex -= total;
-                                              }
-                                              while (focusIndex - virtualIndex > total / 2) {
-                                                  virtualIndex += total;
-                                              }
-                                          }
-                                          const mappedFocusedIdx = ((rawFocusedIdx % total) + total) % total;
-                                          isActive = hoveredIdx !== null ? (hoveredIdx === slotIndex) : (mappedFocusedIdx === slotIndex);
+                                          const clampedFocusedIdx = Math.max(0, Math.min(total - 1, rawFocusedIdx));
+                                          isActive = hoveredIdx !== null ? (hoveredIdx === slotIndex) : (clampedFocusedIdx === slotIndex);
                                           const distance = Math.abs(virtualIndex - focusIndex);
-                                          isVisuallyVisible = !shouldWrap || distance <= 7;
+                                          isVisuallyVisible = distance <= 6;
                                       }
 
                                       const spread = displaySpreads[spreadIdx];
@@ -894,9 +884,12 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
                                   <div className="w-[1cqw] h-[1cqw] bg-white rotate-45 -mr-[0.5cqw] rounded-[0.1cqw]" />
                                   {(() => {
                                       if (!displaySpreads || displaySpreads.length === 0) return null;
-                                      const rawFocusIdx = Math.round(activeSpreadIdx + radialScroll);
-                                      const mappedFocusIdx = ((rawFocusIdx % displaySpreads.length) + displaySpreads.length) % displaySpreads.length;
-                                      const hubSpreadIdx = hoveredIdx !== null ? (hoveredIdx % spreads.length) : (displaySpreads[mappedFocusIdx] ? (mappedFocusIdx % spreads.length) : 0);
+                                      const safeActiveSpreadIdx = Math.max(0, activeSpreadIdx);
+                                      const rawFocusIdx = Math.round(safeActiveSpreadIdx + radialScroll);
+                                      const mappedFocusIdx = useWindowedDial
+                                          ? ((rawFocusIdx % displaySpreads.length) + displaySpreads.length) % displaySpreads.length
+                                          : Math.max(0, Math.min(displaySpreads.length - 1, rawFocusIdx));
+                                      const hubSpreadIdx = hoveredIdx !== null ? (hoveredIdx % spreads.length) : mappedFocusIdx;
                                       const hubSpread = spreads[hubSpreadIdx] || spreads[0];
                                       if (!hubSpread || !hubSpread.pages) return null;
                                       const { heightCqw, totalWidthCqw, scale } = getSpreadMetrics({

@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Icon } from '@iconify/react';
 import PricingBanner from '../../assets/pricing/PricingBanner.png';
+import CustomPlanModal from './CustomPlanModal';
 
 const TRUST_CARDS = [
   {
@@ -54,9 +54,9 @@ const FAQ_ITEMS = [
   }
 ];
 
-const PricingFAQ = () => {
-  const navigate = useNavigate();
+const PricingFAQ = ({ plans = [] }) => {
   const [openFaqIndex, setOpenFaqIndex] = useState(null);
+  const [isCustomPlanOpen, setIsCustomPlanOpen] = useState(false);
 
   const toggleFaqCard = (idx) => {
     setOpenFaqIndex((prev) => (prev === idx ? null : idx));
@@ -167,7 +167,7 @@ const PricingFAQ = () => {
               </p>
               <button
                 type="button"
-                onClick={() => navigate('/help')}
+                onClick={() => setIsCustomPlanOpen(true)}
                 className="mt-[1.4vw] inline-flex items-center gap-[0.55vw] bg-white hover:bg-gray-100 text-gray-900 font-semibold text-[0.78vw] px-[1.2vw] py-[0.6vw] rounded-[0.45vw] shadow-sm transition-colors cursor-pointer"
               >
                 <span>Contact US</span>
@@ -209,6 +209,12 @@ const PricingFAQ = () => {
           </span>
         </div>
       </div>
+      {/* Custom Plan Request Modal */}
+      <CustomPlanModal
+        isOpen={isCustomPlanOpen}
+        onClose={() => setIsCustomPlanOpen(false)}
+        plans={plans}
+      />
     </section>
   );
 };

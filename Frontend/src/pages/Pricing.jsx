@@ -329,7 +329,7 @@ const Pricing = () => {
       />
 
       {/* 4. FREQUENTLY ASKED QUESTIONS SECTION */}
-      <PricingFAQ />
+      <PricingFAQ plans={plans} />
 
       {/* 5. FOOTER */}
       <Footer />

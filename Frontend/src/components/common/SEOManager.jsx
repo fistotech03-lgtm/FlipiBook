@@ -141,27 +141,6 @@ const ROUTE_SEO_MAP = {
     description:
       'Join the FlipiBook creator community to exchange ideas, ask questions, and share interactive flipbook designs.',
   },
-  '/services/custom-design': {
-    name: 'Custom Design Services',
-    keywords:
-      'custom flipbook design, bespoke digital catalogue, custom brochure design, flipbook design service, professional flipbook designers',
-    description:
-      'Get a professionally designed, 100% editable flipbook tailored to your brand with transparent one-time pricing.',
-  },
-  '/custom-design': {
-    name: 'Custom Design Services',
-    keywords:
-      'custom flipbook design, bespoke digital catalogue, custom brochure design, flipbook design service, professional flipbook designers',
-    description:
-      'Get a professionally designed, 100% editable flipbook tailored to your brand with transparent one-time pricing.',
-  },
-  '/custom-flipbook-request': {
-    name: 'Custom Flipibook Request',
-    keywords:
-      'custom flipbook request, bespoke digital catalogue, custom brochure design, flipbook design service, professional flipbook designers',
-    description:
-      'Request a custom-designed flipbook tailored to your brand requirements without needing any design experience.',
-  },
   '/my-flipbooks': {
     name: 'My Flipbooks',
     keywords:

@@ -64,7 +64,6 @@ const Help = lazy(() => import("./pages/Help"));
 const Converter = lazy(() => import("./pages/Converter"));
 const Pricing = lazy(() => import("./pages/Pricing"));
 const Payment = lazy(() => import("./pages/Payment/Payment"));
-const CustomFlipbookRequest = lazy(() => import("./pages/CustomFlipbookRequest"));
 const ComingSoon = lazy(() => import("./pages/ComingSoon"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
@@ -482,30 +481,6 @@ export default function App() {
                   element={
                     <Suspense fallback={null}>
                       <Forum />
-                    </Suspense>
-                  }
-                />
-                <Route
-                  path="/services/custom-design"
-                  element={
-                    <Suspense fallback={null}>
-                      <CustomFlipbookRequest />
-                    </Suspense>
-                  }
-                />
-                <Route
-                  path="/custom-design"
-                  element={
-                    <Suspense fallback={null}>
-                      <CustomFlipbookRequest />
-                    </Suspense>
-                  }
-                />
-                <Route
-                  path="/custom-flipbook-request"
-                  element={
-                    <Suspense fallback={null}>
-                      <CustomFlipbookRequest />
                     </Suspense>
                   }
                 />

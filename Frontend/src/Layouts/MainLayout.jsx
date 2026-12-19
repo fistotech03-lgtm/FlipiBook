@@ -43,9 +43,6 @@ export default function MainLayout({ children }) {
     pathname.startsWith('/explore') ||
     pathname.startsWith('/converter') ||
     pathname.startsWith('/pricing') ||
-    pathname.startsWith('/services') ||
-    pathname.startsWith('/custom-design') ||
-    pathname.startsWith('/custom-flipbook-request') ||
     // Legal & policy pages (pages/LegalFile)
     ['/terms', '/privacy', '/cookie', '/refund', '/copyright'].some((p) => pathname.startsWith(p));
 

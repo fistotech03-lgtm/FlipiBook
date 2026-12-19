@@ -19,7 +19,6 @@ const DEFAULT_NAV_LINKS = [
   { name: 'Features', path: '/features' },
   { name: 'Converter', path: '/converter' },
   { name: 'Pricing', path: '/pricing' },
-  { name: 'Services', path: '/services/custom-design' },
   { name: 'Forum', path: '/forum' },
   { name: 'Help', path: '/help' },
 ];
@@ -29,7 +28,6 @@ const MY_FLIPBOOKS_NAV_LINKS = [
   { name: 'Analytics', path: '/analytics' },
   { name: 'Lead Form', path: '/lead-form' },
   { name: 'Templates', path: '/templates' },
-  { name: 'Services', path: '/services/custom-design' },
   { name: 'Guide', path: '/guide' },
 ];
 
@@ -45,12 +43,7 @@ const checkIsLinkActive = (link, currentPath) => {
          (link.name === 'Over View' && currentPath.startsWith('/overview')) ||
          (link.name === 'My Flipibooks' && currentPath.startsWith('/my-flipbooks')) ||
          (link.path === '/contact' && currentPath === '/contact-us') ||
-         (link.path === '/help' && (currentPath === '/help' || currentPath === '/contact')) ||
-         (link.name === 'Services' && (
-           currentPath.startsWith('/services') ||
-           currentPath.startsWith('/custom-design') ||
-           currentPath.startsWith('/custom-flipbook-request')
-         ));
+         (link.path === '/help' && (currentPath === '/help' || currentPath === '/contact'));
 };
 
 export default function HomeNav() {

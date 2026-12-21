@@ -1954,6 +1954,7 @@ const getDraggableElement = (target, canvasRoot) => {
             baseLogicalHeight={baseHeight}
             baseCanvasWidth={window.innerHeight * 0.78 * (baseWidth / baseHeight)}
             baseCanvasHeight={window.innerHeight * 0.78}
+            isSelectionTool={activeTopTool === 'editor' && activeMainTool === 'select'}
           />
         )}
 

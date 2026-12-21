@@ -142,7 +142,7 @@ export default function DesignerTemplateModal({
   const [description, setDescription] = useState('');
   const [pageSize, setPageSize] = useState('A4 (210 × 297 mm)');
   const [orientation, setOrientation] = useState('Portrait');
-  const [pages, setPages] = useState(20);
+  const [pages, setPages] = useState(4);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -168,7 +168,7 @@ export default function DesignerTemplateModal({
           : initialTemplate.pageSize || 'A4 (210 × 297 mm)'
       );
       setOrientation(initialTemplate.orientation || 'Portrait');
-      setPages(initialTemplate.pages || 20);
+      setPages(initialTemplate.pages || 4);
       setFolderId(initialTemplate.folderId || fallbackFolderId);
     } else {
       setTitle('');
@@ -179,7 +179,7 @@ export default function DesignerTemplateModal({
       setDescription('');
       setPageSize('A4 (210 × 297 mm)');
       setOrientation('Portrait');
-      setPages(20);
+      setPages(4);
       setFolderId(fallbackFolderId);
     }
     setError('');
@@ -327,7 +327,7 @@ export default function DesignerTemplateModal({
                     if (val === 'popup') {
                       setPages(1);
                     } else if (pages === 1 && !initialTemplate) {
-                      setPages(20);
+                      setPages(4);
                     }
                   }}
                 />
@@ -370,17 +370,6 @@ export default function DesignerTemplateModal({
                   />
                 )}
               </div>
-            </div>
-
-            <div>
-              <label className="block text-[0.8vw] font-medium text-gray-800 mb-[0.28vw]">
-                Folder
-              </label>
-              <ModalDropdown
-                value={folderId}
-                options={(folders || []).map((f) => ({ value: f.id, label: f.name }))}
-                onChange={setFolderId}
-              />
             </div>
 
             <div>

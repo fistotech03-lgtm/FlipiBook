@@ -138,9 +138,19 @@ const designerTemplateSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['Draft', 'Under Review', 'Super Admin Approved', 'Approved', 'Rejected'],
+      enum: ['Draft', 'Under Review', 'Admin Approved', 'Approved', 'Rejected'],
       default: 'Draft',
       index: true
+    },
+    adminApprovedBy: {
+      adminId: { type: String, default: '' },
+      userId: { type: String, default: '' },
+      name: { type: String, default: '' },
+      email: { type: String, default: '' }
+    },
+    adminApprovedAt: {
+      type: Date,
+      default: null
     },
     superAdminApprovedBy: {
       adminId: { type: String, default: '' },

@@ -67,26 +67,29 @@ export default function TemplateManagementPage() {
     const submittedDesigner = (designerTemplates || [])
       .filter((item) =>
         isSuperAdmin
-          ? item.status === 'Under Review' ||
-            item.status === 'Super Admin Approved' ||
+          ? item.status === 'Admin Approved' ||
             item.status === 'Approved' ||
+            item.status === 'Rejected'
+          : item.status === 'Under Review' ||
+            item.status === 'Admin Approved' ||
+            item.status === 'Approved' ||
+            item.status === 'Rejected' ||
             item.hasCorrections
-          : item.status === 'Super Admin Approved' ||
-            item.status === 'Approved' ||
-            (item.hasCorrections && Boolean(item.superAdminApprovedAt))
       )
       .map((item) => {
         const mappedStatus = item.hasCorrections
           ? 'Correction Pending'
           : item.correctionResubmitted &&
-            (item.status === 'Under Review' || item.status === 'Super Admin Approved')
+            (item.status === 'Under Review' || item.status === 'Admin Approved')
           ? 'Updated Correction'
           : item.status === 'Under Review'
           ? 'Review Pending'
-          : item.status === 'Super Admin Approved'
+          : item.status === 'Admin Approved'
           ? isSuperAdmin
-            ? 'Super Admin Approved'
-            : 'Review Pending'
+            ? 'Review Pending'
+            : 'Admin Approved'
+          : item.status === 'Rejected'
+          ? 'Rejected'
           : 'Approved';
 
         const creatorLabel =
@@ -218,7 +221,7 @@ export default function TemplateManagementPage() {
     ];
   }, [allTemplates]);
 
-  const STATUS_FILTERS = ['Review Pending', 'Super Admin Approved', 'Updated Correction', 'Approved', 'Correction Pending', 'Published', 'Draft'];
+  const STATUS_FILTERS = ['Review Pending', 'Admin Approved', 'Updated Correction', 'Approved', 'Rejected', 'Correction Pending', 'Published', 'Draft'];
 
   const categories = useMemo(() => {
     const uniqueCats = Array.from(new Set(allTemplates.map((t) => t.category).filter(Boolean)));
@@ -307,10 +310,16 @@ export default function TemplateManagementPage() {
             Review Pending
           </span>
         );
-      case 'Super Admin Approved':
+      case 'Admin Approved':
         return (
           <span className="inline-block whitespace-nowrap px-[0.9vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#eef2ff] text-[#4f46e5]">
-            Super Admin Approved
+            Admin Approved
+          </span>
+        );
+      case 'Rejected':
+        return (
+          <span className="inline-block whitespace-nowrap px-[0.9vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#fee2e2] text-[#ef4444]">
+            Rejected
           </span>
         );
       case 'Updated Correction':

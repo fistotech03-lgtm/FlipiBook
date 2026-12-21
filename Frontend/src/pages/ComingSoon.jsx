@@ -7,7 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
  */
 
 // Change to the real launch moment (ISO 8601 with offset)
-const LAUNCH_DATE = '2026-12-11T12:00:00+05:30';
+const LAUNCH_DATE = '2027-01-05T12:00:00+05:30';
 
 // Shown under the tagline, derived from LAUNCH_DATE so the two never disagree.
 // e.g. "11 December 2026"

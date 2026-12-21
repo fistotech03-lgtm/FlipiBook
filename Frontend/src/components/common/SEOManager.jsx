@@ -4,7 +4,7 @@ import { useLocation } from 'react-router-dom';
 const BASE_TITLE = 'FlipiBook | Turn PDFs into Interactive 3D Digital Catalogues';
 
 const DEFAULT_KEYWORDS =
-  'flipbook maker, 3D digital catalogue, interactive flipbook, PDF to flipbook, digital magazine creator, online brochure maker, page turn effect, 3D flipbook software, interactive PDF, digital publication';
+  'flipbook maker, online flipbook creator, digital flipbook software, interactive flipbook maker, page flip book online, free flipbook maker, best flipbook software, flipbook creator for beginners, PDF to flipbook converter, digital catalogue maker, interactive digital catalogue, e-catalogue software, online magazine maker, digital brochure maker, flipbook templates, catalogue template free download, 3D flipbook, augmented reality flipbook, AR product catalogue, HTML5 flipbook';
 
 const DEFAULT_DESCRIPTION =
   'Turn static PDFs into interactive 3D digital catalogues, digital magazines, brochures, and flipbooks with realistic page-turning animations, video embeds, and AR viewing.';
@@ -13,47 +13,47 @@ const ROUTE_SEO_MAP = {
   '/': {
     name: 'Home',
     keywords:
-      'flipbook maker, 3D digital catalogue, interactive flipbook, PDF to flipbook, digital magazine creator, online brochure maker, page turn effect, 3D flipbook software, interactive PDF, digital publication, create flipbook online',
+      'flipbook maker, online flipbook creator, digital flipbook software, interactive flipbook maker, page flip book online, free flipbook maker, best flipbook software, flipbook creator for beginners, 3D digital catalogue, digital catalogue maker, interactive digital catalogue, e-catalogue software, flipbook software for catalogues, online magazine maker, digital brochure maker, interactive brochure maker, interactive e-book creator, interactive ebook maker, flipbook for business, company profile flipbook, annual report flipbook, digital flipbook for sales team, online lookbook maker, digital portfolio flipbook, online portfolio flipbook, fashion lookbook flipbook, digital menu flipbook, restaurant menu flipbook, real estate brochure flipbook, educational flipbook maker, flipbook for teachers, flipbook for students, create flipbook online, flipbook alternative, Flipsnack alternative, Heyzine alternative, Issuu alternative, Flipbook pricing comparison',
     description: DEFAULT_DESCRIPTION,
   },
   '/home': {
     name: 'Home',
     keywords:
-      'flipbook maker, 3D digital catalogue, interactive flipbook, PDF to flipbook, digital magazine creator, online brochure maker, page turn effect, 3D flipbook software, interactive PDF, digital publication, create flipbook online',
+      'flipbook maker, online flipbook creator, digital flipbook software, interactive flipbook maker, page flip book online, free flipbook maker, best flipbook software, flipbook creator for beginners, 3D digital catalogue, digital catalogue maker, interactive digital catalogue, e-catalogue software, flipbook software for catalogues, online magazine maker, digital brochure maker, interactive brochure maker, interactive e-book creator, interactive ebook maker, flipbook for business, company profile flipbook, annual report flipbook, digital flipbook for sales team, online lookbook maker, digital portfolio flipbook, online portfolio flipbook, fashion lookbook flipbook, digital menu flipbook, restaurant menu flipbook, real estate brochure flipbook, educational flipbook maker, flipbook for teachers, flipbook for students, create flipbook online, flipbook alternative, Flipsnack alternative, Heyzine alternative, Issuu alternative, Flipbook pricing comparison',
     description: DEFAULT_DESCRIPTION,
   },
   '/converter': {
     name: 'PDF to Flipbook Converter',
     keywords:
-      'pdf to flipbook converter, convert pdf online, create digital catalog from pdf, pdf page flip, digital booklet converter, interactive brochure creator, pdf to ebook converter, turn pdf into digital book',
+      'PDF to flipbook converter, convert PDF to flipbook free, Word to flipbook, PowerPoint to flipbook, multiple PDF to flipbook, PDF to digital magazine, turn brochure into flipbook, interactive PDF creator, digital brochure maker, convert pdf online, create digital catalog from pdf, pdf page flip, digital booklet converter, pdf to ebook converter, turn pdf into digital book',
     description:
       'Instantly convert PDF files, Office documents, and presentations into stunning 3D digital flipbooks with realistic page-turning sound and physics.',
   },
   '/templates': {
     name: 'Templates',
     keywords:
-      'flipbook templates, digital catalogue templates, online magazine layout, lookbook templates, brochure templates, interactive flipbook designs, business presentation templates',
+      'flipbook templates, flipbook maker with templates, catalogue template free download, digital catalogue templates, online catalogue maker free, digital product catalogue, product catalogue software, online magazine layout, lookbook templates, brochure templates, interactive flipbook designs, business presentation templates',
     description:
       'Browse professionally designed flipbook templates for digital catalogues, lookbooks, portfolios, magazines, menus, and corporate reports.',
   },
   '/explore': {
     name: 'Explore',
     keywords:
-      'explore flipbooks, digital catalog showcase, interactive publications, flipbook examples, digital magazine gallery, creative publications showcase',
+      'flipbook templates, flipbook maker with templates, catalogue template free download, explore flipbooks, digital catalog showcase, interactive publications, flipbook examples, digital magazine gallery, creative publications showcase, digital magazine publishing platform, online magazine publisher, digital publishing software, online publication platform, digital newsletter flipbook',
     description:
       'Explore inspiring digital catalogues, interactive magazines, and creative 3D publications built by creators on FlipiBook.',
   },
   '/pricing': {
     name: 'Pricing',
     keywords:
-      'flipbook pricing, digital publishing plans, affordable flipbook maker, enterprise catalog software, flipbook subscription, flipibook pricing plans',
+      'flipbook pricing plans, flipbook pricing, Flipbook pricing comparison, digital publishing plans, affordable flipbook maker, enterprise catalog software, flipbook subscription, flipibook pricing plans, free flipbook maker, flipbook without watermark, flipbook maker no watermark',
     description:
       'Simple, transparent pricing plans for creators, agencies, and enterprises to create unlimited interactive 3D flipbooks and digital catalogues.',
   },
   '/features': {
     name: 'Features',
     keywords:
-      'flipbook features, 3D flipbook capabilities, augmented reality flipbook, interactive digital catalogue, flipbook analytics, multimedia flipbook, digital publishing suite',
+      'flipbook features, 3D flipbook, augmented reality flipbook, interactive digital catalogue, flipbook analytics, AI book translation, translate flipbook, multilingual flipbook, password protected flipbook, private flipbook sharing, custom branded flipbook, flipbook with logo, flipbook without watermark, flipbook maker no watermark, share flipbook via link, QR code flipbook, flipbook QR code generator, flipbook with video, flipbook with audio, embed video in flipbook, flipbook with hotspots, flipbook slideshow, flipbook animations',
     description:
       'Discover powerful FlipiBook features including realistic 3D page flip, AR viewing, drag-and-drop page editor, video and audio embeds, and detailed analytics.',
   },
@@ -67,63 +67,63 @@ const ROUTE_SEO_MAP = {
   '/features/ar': {
     name: 'Augmented Reality (AR) Features',
     keywords:
-      'augmented reality catalogue, AR flipbook, 3D model viewer, webAR catalogue, interactive 3D products, view in AR',
+      'AR product catalogue, augmented reality flipbook, AR 3D model placement, interactive AR hotspots, 3D catalogue with AR, augmented reality catalogue, 3D model viewer, webAR catalogue, interactive 3D products, view in AR',
     description:
       'Bring your catalogue products to life directly in your space using WebAR and 3D interactive model viewers.',
   },
   '/features/3d-editor-studio': {
     name: '3D Studio Editor Features',
     keywords:
-      '3d studio editor, 3d book styling, realistic paper textures, lighting and camera effects, 3d flipbook studio, photorealistic rendering',
+      '3D flipbook, 3D model flipbook, 3D product catalogue, 3D editor studio online, GLB model viewer online, 3d studio editor, 3d book styling, realistic paper textures, lighting and camera effects, 3d flipbook studio, photorealistic rendering',
     description:
       'Customize lighting, shadows, paper thickness, materials, and physics for a photorealistic 3D reading experience.',
   },
   '/features/explore': {
     name: 'Explore Features',
     keywords:
-      'discover digital publications, public flipbooks, shared digital catalogs, interactive bookshelf showcase',
+      'discover digital publications, public flipbooks, shared digital catalogs, interactive bookshelf showcase, share flipbook via link, password protected flipbook, private flipbook sharing',
     description:
       'Showcase your publications and discover interactive books from creators worldwide.',
   },
   '/features/my-shelf': {
     name: 'Virtual Bookshelf Features',
     keywords:
-      'virtual bookshelf, digital bookcase, organize flipbooks, flipbook collection, branded bookcase, digital library',
+      'digital bookshelf, virtual bookshelf online, virtual bookshelf, digital bookcase, organize flipbooks, flipbook collection, branded bookcase, digital library',
     description:
       'Organize and display multiple flipbooks in stylish, branded 3D digital bookcases for your customers and readers.',
   },
   '/features/page-editor': {
     name: 'Page Editor Features',
     keywords:
-      'flipbook page editor, add links to flipbook, embed videos in pdf, interactive buttons, rich media editor, interactive pdfs',
+      'flipbook with video, flipbook with audio, embed video in flipbook, flipbook with hotspots, flipbook slideshow, flipbook animations, AI book translation, translate flipbook, multilingual flipbook, flipbook page editor, add links to flipbook, embed videos in pdf, interactive buttons, rich media editor, interactive pdfs, QR code flipbook, flipbook QR code generator',
     description:
       'Add clickable hotspots, videos, audio clips, lead capture forms, and animated stickers to any flipbook page.',
   },
   '/features/interactive-layout': {
     name: 'Interactive Layout Features',
     keywords:
-      'responsive flipbook layouts, grid layouts, mobile flipbook reader, interactive catalog layout, reader controls',
+      'mobile friendly flipbook, responsive flipbook, HTML5 flipbook, HTML5 flipbook maker, flipbook software for Mac, flipbook maker for Windows, custom branded flipbook, flipbook with logo, flipbook without watermark, flipbook maker no watermark, share flipbook via link, QR code flipbook, flipbook QR code generator, password protected flipbook, private flipbook sharing',
     description:
       'Ensure seamless viewing across desktops, tablets, and smartphones with dynamic, responsive reader layouts.',
   },
   '/features/analytics': {
     name: 'Analytics Features',
     keywords:
-      'flipbook analytics, reader engagement tracking, page view stats, click tracking, digital catalogue metrics, lead generation',
+      'flipbook analytics, flipbook view tracking, lead capture flipbook, flipbook lead generation, flipbook for marketing, geolocation tracking flipbook, reader engagement tracking, page view stats, click tracking, digital catalogue metrics',
     description:
       'Gain actionable reader insights with detailed metrics on page views, read times, link clicks, and device types.',
   },
   '/features/converter': {
     name: 'Converter Features',
     keywords:
-      'fast pdf converter, batch document conversion, cloud flipbook conversion, high resolution page flip',
+      'PDF to flipbook converter, convert PDF to flipbook free, Word to flipbook, PowerPoint to flipbook, multiple PDF to flipbook, PDF to digital magazine, turn brochure into flipbook, interactive PDF creator, fast pdf converter, batch document conversion, cloud flipbook conversion, high resolution page flip',
     description:
       'High-speed cloud document conversion preserving vector clarity, sharp typography, and ultra-crisp page rendering.',
   },
   '/help': {
     name: 'Help & Support',
     keywords:
-      'flipbook help center, flipbook tutorial, user guide, how to make flipbook, digital catalogue documentation, FAQ, customer support',
+      'flipbook help center, flipbook tutorial, user guide, how to make flipbook, flipbook embed in website, embed flipbook in WordPress, flipbook plugin for WordPress, flipbook widget, flipbook for Shopify, digital catalogue documentation, FAQ, customer support',
     description:
       'Access help documentation, frequently asked questions, and support resources for FlipiBook.',
   },
@@ -165,7 +165,7 @@ const ROUTE_SEO_MAP = {
   '/lead-form': {
     name: 'Lead Generation',
     keywords:
-      'flipbook lead capture, catalog lead form, reader lead generation, digital book marketing, subscriber capture',
+      'lead capture flipbook, flipbook lead generation, flipbook for marketing, flipbook lead capture, catalog lead form, reader lead generation, digital book marketing, subscriber capture',
     description:
       'Collect and manage customer inquiries, leads, and orders directly from your interactive flipbook pages.',
   },

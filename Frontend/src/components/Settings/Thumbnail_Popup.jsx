@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Icon } from '@iconify/react';
-import { ColorPallet, ColorPicker } from '../Color';
+import { ColorPallet, ColorPicker } from '@shared/color';
 import { resolveUploadsPath } from '../../utils/assets/assetUtils';
 
 const ThumbnailPopup = ({ isOpen, onClose, bannerBg, setBannerBg, onStartCrop }) => {

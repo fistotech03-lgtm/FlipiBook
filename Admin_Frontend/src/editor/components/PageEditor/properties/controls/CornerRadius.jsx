@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { Link2, Link2Off } from 'lucide-react';
-import { handleScrubHelper } from '../../utils/scrubValue';
+import { handleScrubHelper } from '@shared/utils/scrubValue';
 
 const CornerRadius = ({
   radius,

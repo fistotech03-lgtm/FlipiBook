@@ -1,7 +1,7 @@
 import React from 'react';
 import { Icon } from '@iconify/react';
 import { ChevronsLeft } from 'lucide-react';
-import PremiumDropdown from '../../components/PremiumDropdown';
+import { PremiumDropdown } from '@shared/ui';
 import { TransparentSheetSection } from '../../components/TransparentSheetUI';
 import Switch from '../../components/Switch';
 import { useEntitlements } from '../../../../store/hooks';

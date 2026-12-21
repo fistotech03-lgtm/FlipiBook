@@ -1,7 +1,7 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect  } from 'react';
 import { Search, Folder, ArrowDownUp, Trash2, RotateCcw, ChevronDown, Check, Minus, Lock, Globe } from 'lucide-react';
 import { Icon } from '@iconify/react';
-import CustomScrollbar from '../CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 import FlipbookCard from './FlipbookCard';
 import LazyPreview from './LazyPreview';
 import { getAssetBaseUrl } from '../../utils/assets/assetUtils';

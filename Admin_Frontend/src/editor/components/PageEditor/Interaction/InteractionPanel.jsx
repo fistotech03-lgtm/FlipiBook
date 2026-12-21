@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef  } from "react";
 import { useParams, useLocation } from "react-router-dom";
 import { ChevronDown, Lock } from "lucide-react";
 import { Icon } from "@iconify/react";
 import "react-phone-input-2/lib/style.css";
 
-import AlertModal from "../../AlertModal";
+import { AlertModal } from '@shared/ui';
 import { resolveUploadsPath, getAssetBaseUrl } from "../../../utils/assets/assetUtils";
 import { motion, AnimatePresence } from "framer-motion";
 import HotspotCustomizationPopup from "./HotspotCustomizationPopup";

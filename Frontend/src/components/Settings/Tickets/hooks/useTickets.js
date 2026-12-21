@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { getStoredTickets, saveStoredTickets } from '../data/ticketData';
 import { fetchTickets, cancelTicketApi } from '../../../../api/ticketApi';
 import { checkIsAdmin, matchesDateFilter } from '../utils/ticketUtils';
-import { useToast } from '../../../CustomToast';
+import { useToast } from '@shared/ui';
 import { useAuth } from '../../../../store/hooks';
 import { useOutletContext } from 'react-router-dom';
 

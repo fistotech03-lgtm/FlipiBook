@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Eye, EyeOff, ArrowRight, Loader2, KeyRound } from 'lucide-react';
 import { Icon } from '@iconify/react';
 import axios from 'axios';
-import { useToast } from '../CustomToast';
+import { useToast } from '@shared/ui';
 import { getErrorMessage } from '../../utils/auth/authUtils';
 
 export default function ForgotPassword({ initialEmail = '', onSwitchToSignin }) {

@@ -7,7 +7,7 @@ import { resolveUploadsPath, getSupabaseBaseUrl, getAssetBaseUrl } from '../util
 import { sanitizeSvgXml } from '../utils/pageEditor/editorUtils';
 import { useAuth } from '../store/hooks';
 import { getInitialUser } from '../utils/auth/authUtils';
-import { useToast } from '../components/CustomToast';
+import { useToast } from '@shared/ui';
 import { LazyPreview as SharedLazyPreview } from '../components/MyFlipbooks/LazyPreview';
 import { ProfileAvatarImage, ProfileBannerImage } from '../components/Settings/ProfileMedia';
 import p1 from '../assets/Explore/p1.png';

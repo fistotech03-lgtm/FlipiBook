@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Icon } from "@iconify/react";
 import { createScreenEyeDropper, canPickScreenColor } from '../../utils/screenColorPicker';
 import { hexToHsv, hsvToHex } from './utils/colorUtils';
-import HexColorInput from './HexColorInput';
+import { HexColorInput } from '@shared/ui';
 
 export { hexToHsv, hsvToHex };
 
@@ -123,15 +123,16 @@ export default function ColorPallet({ color = "#000000", onChange, opacity, onOp
         <div
           ref={satDrag.ref}
           onMouseDown={satDrag.onMouseDown}
-          className="flex-1 rounded-[0.6vw] relative cursor-crosshair overflow-hidden"
-          style={{ backgroundColor: hueColor }}
+          className="flex-1 rounded-[0.6vw] relative cursor-crosshair"
         >
-          <div className="absolute inset-0 bg-gradient-to-r from-white to-transparent"></div>
-          <div className="absolute inset-0 bg-gradient-to-t from-black to-transparent"></div>
+          <div className="absolute inset-0 rounded-[0.6vw] overflow-hidden" style={{ backgroundColor: hueColor }}>
+            <div className="absolute inset-0 bg-gradient-to-r from-white to-transparent"></div>
+            <div className="absolute inset-0 bg-gradient-to-t from-black to-transparent"></div>
+          </div>
 
           {/* Circular Thumb */}
           <div
-            className={`absolute ${smallMode ? 'w-[0.6vw] h-[0.6vw]' : 'w-[0.85vw] h-[0.85vw]'} border-2 border-white rounded-full shadow-lg ${smallMode ? '-ml-[0.3vw] -mt-[0.3vw]' : '-ml-[0.425vw] -mt-[0.425vw]'} pointer-events-none`}
+            className={`absolute z-10 ${smallMode ? 'w-[0.6vw] h-[0.6vw]' : 'w-[0.85vw] h-[0.85vw]'} border-2 border-white rounded-full shadow-lg ${smallMode ? '-ml-[0.3vw] -mt-[0.3vw]' : '-ml-[0.425vw] -mt-[0.425vw]'} pointer-events-none`}
             style={{
               left: `${hsv.s}%`,
               top: `${100 - hsv.v}%`,

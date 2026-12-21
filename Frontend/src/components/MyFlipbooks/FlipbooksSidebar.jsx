@@ -1,7 +1,7 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo  } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, Heart, Trash2, Plus, Folder, MoreVertical, X, ArrowRight, ArrowLeft, Box, RotateCcw, Edit2, Library, Images } from 'lucide-react';
-import CustomScrollbar from '../CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 import { FolderSkeleton } from './FlipbookSkeleton';
 import { formatStorageSize } from '../../utils/storage/storageValidation';
 

@@ -7,8 +7,8 @@ import {
   Navigate,
   useSearchParams,
 } from "react-router-dom";
-import { ToastProvider } from "./components/CustomToast";
-import { ModernToastProvider } from "./components/ModernToast";
+import { ToastProvider } from '@shared/ui';
+import { ModernToastProvider } from '@shared/ui';
 import { ConfirmationProvider } from "./context/ConfirmationContext";
 import { useDispatch } from "react-redux";
 import { useAuth } from "./store/hooks";

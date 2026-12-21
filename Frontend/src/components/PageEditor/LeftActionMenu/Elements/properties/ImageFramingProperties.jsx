@@ -7,7 +7,7 @@ import Color from '../../../properties/FillStrokeProperties';
 import Effect from '../../../properties/controls/Effect';
 import { DEFAULT_FRAME_IMAGE } from '../utils/imageFramingUtils';
 import { updateShapeMaskTransform, updateShapeMaskFilters, updateShapeMaskOpacity, ensurePatternImageNode, applySvgGradientOrSolid } from '../utils/shapeMaskUtils';
-import { parseGradient } from '../../../../Color';
+import { parseGradient } from '@shared/color';
 import ImageAdjustmentModal, { AdjustmentIcon } from '../../../modals/ImageAdjustmentModal';
 import { PropertySlider } from '../../../properties/controls/propertiesShared';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../../../utils/imageOptimizer';

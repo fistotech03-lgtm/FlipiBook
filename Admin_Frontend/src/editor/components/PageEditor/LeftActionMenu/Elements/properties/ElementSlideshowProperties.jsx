@@ -17,17 +17,17 @@ import SlideTextPopup from './SlideTextPopup';
 import ReplaceMediaModal from '../../../modals/ReplaceMediaModal';
 import { Icon } from '@iconify/react';
 import { getVisualBBox } from '../../../mainEditor/utils/geometryUtils';
-import PremiumDropdown from '../components/PremiumDropdown';
+import { PremiumDropdown } from '@shared/ui';
 import NavIconStylesPopup, { NavIconRenderer } from '../popups/NavIconStylesPopup';
 import DotStylesPopup, { DotRenderer } from '../popups/DotStylesPopup';
 import { saveToDB, getFromDB } from '../../../../../utils/storage/dbUtils';
-import ColorPicker from '../../../../Color';
+import ColorPicker from '@shared/color';
 import { ScrubPercentInput } from '../../../properties/controls/propertiesShared';
-import { ElementToggle, ElementSlider, ElementDropdown } from './ElementUIControls';
+import { ElementToggle, ElementSlider, ElementDropdown } from '@shared/ui';
 import { update3FrameSlideshow, RingBuffer } from '../utils/slideshowElementUtils';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../../../utils/imageOptimizer';
 import { createManagedBlobUrl, revokeManagedBlobUrl, isManagedBlobUrlAlive } from '../../../../../utils';
-import HexColorInput from '../../../../Color/HexColorInput';
+import { HexColorInput } from '@shared/ui';
 
 // Clean up any lingering debuggers from Vite HMR
 ['my-slideshow-debug', 'my-slideshow-debug2', 'my-slideshow-debug3'].forEach(id => {

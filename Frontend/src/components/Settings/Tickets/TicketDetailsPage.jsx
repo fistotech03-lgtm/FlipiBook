@@ -16,7 +16,7 @@ import { ProfileAvatarImage } from '../ProfileMedia';
 import { hasAvatarImage, getAvatarColor } from '../../../utils/profile/profileMedia';
 import { formatDateTime, formatFileSize } from './utils';
 import { resolveUploadsPath } from '../../../utils/assets/assetUtils';
-import CustomScrollbar from '../../CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 import TypingBubble from '../../common/TypingBubble';
 import { useTypingIndicator } from '../../../hooks/useTypingIndicator';
 

@@ -9,15 +9,15 @@ import {
   Plus
 } from 'lucide-react';
 import * as LucideIcons from 'lucide-react';
-import ColorPicker, { parseGradient, generateGradientString } from '../../../../Color';
+import ColorPicker, { parseGradient, generateGradientString } from '@shared/color';
 import { IconsModal } from '../../Icons';
 import Effect from '../../../properties/controls/Effect';
 import CornerRadius from '../../../properties/controls/CornerRadius';
-import { ElementToggle, ElementDropdown, ElementSlider } from './ElementUIControls';
+import { ElementToggle, ElementDropdown, ElementSlider } from '@shared/ui';
 import { handleScrubHelper, ScrubPercentInput } from '../../../properties/controls/propertiesShared';
 import { BUTTON_TEMPLATES } from '../utils/buttonElementUtils';
 import { FONT_FAMILIES } from '../../../../../config/fonts';
-import HexColorInput from '../../../../Color/HexColorInput';
+import { HexColorInput } from '@shared/ui';
 
 const SectionHeader = ({ title }) => (
   <div className="flex items-center gap-[0.8vw]">

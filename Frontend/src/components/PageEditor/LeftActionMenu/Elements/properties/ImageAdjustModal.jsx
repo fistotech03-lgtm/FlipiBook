@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { Icon } from '@iconify/react';
-import { ElementSlider } from './ElementUIControls';
+import { ElementSlider } from '@shared/ui';
 
 const AdjustmentSlider = ({ label, value, onChange, onReset, min = -100, max = 100 }) => {
   const num = parseFloat(value) || 0;

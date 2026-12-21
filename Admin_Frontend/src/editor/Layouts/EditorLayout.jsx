@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import EditorNavbar from '../components/NavBar/EditorNav';
-import AlertModal from '../components/AlertModal';
+import { AlertModal } from '@shared/ui';
 import { Monitor, Laptop, Home } from 'lucide-react';
 import axios from 'axios';
 import { getFromDB, saveToDB, savePageEditorState } from '../utils/storage/dbUtils';

@@ -9,7 +9,7 @@ import {
   addCommentApi, 
   deletePostApi 
 } from '../../../api/forumApi';
-import { useToast } from '../../../components/CustomToast';
+import { useToast } from '@shared/ui';
 import { useAuth } from '../../../store/hooks';
 import { getUserAvatarColor } from '../../../utils/profile/profileMedia';
 

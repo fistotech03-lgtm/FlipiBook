@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Icon } from '@iconify/react';
 import { wallThemeList, lightThemeList } from '../constants';
-import CustomScrollbar from '../../../CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 

@@ -10,7 +10,7 @@ import {
 import { getUserDetails, getUsers, deleteUser } from '../../../services/adminApi';
 import { useAdmin } from '../../../context/AdminContext';
 import AdminHeaderActions from '../../../components/AdminHeaderActions';
-import AlertModal from '../../../components/AlertModal';
+import { AlertModal } from '@shared/ui';
 import CroppedImage from '../../../components/profile/CroppedImage';
 
 // Import Tab Components

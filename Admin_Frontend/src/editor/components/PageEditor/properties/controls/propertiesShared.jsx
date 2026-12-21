@@ -3,12 +3,12 @@
  * Common shared utility functions and UI components for editor properties panels.
  */
 import React, { useState, useRef, useEffect } from 'react';
-import { ElementSlider } from '../../LeftActionMenu/Elements/properties/ElementUIControls';
+import { ElementSlider } from '@shared/ui';
 
 /**
  * Common horizontal scrub helper for dragging to change numbers.
  */
-import { handleScrubHelper } from '../../utils/scrubValue';
+import { handleScrubHelper } from '@shared/utils/scrubValue';
 export { handleScrubHelper };
 
 /**

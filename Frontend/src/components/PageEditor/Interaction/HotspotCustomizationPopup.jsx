@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '@iconify/react';
-import ColorPicker from '../../Color';
+import ColorPicker from '@shared/color';
 import { PRESETS, generateHotspotSVG, generateButtonSVG, generateSvgGradient } from './hotspotSvgUtils';
-import { handleScrubHelper } from '../utils/scrubValue';
-import HexColorInput from '../../Color/HexColorInput';
+import { handleScrubHelper } from '@shared/utils/scrubValue';
+import { HexColorInput } from '@shared/ui';
 
 const ALL_ICON_ASSETS = import.meta.glob('../../../assets/hotspot preset icon/**/*.svg', { query: '?url', import: 'default', eager: true });
 const BUTTON_ICON_ASSETS = import.meta.glob('../../../assets/hotspot preset icon/interactive_button/*.png', { query: '?url', import: 'default', eager: true });

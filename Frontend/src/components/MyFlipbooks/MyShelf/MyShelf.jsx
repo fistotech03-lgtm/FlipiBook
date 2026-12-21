@@ -4,7 +4,7 @@ import { Icon } from '@iconify/react';
 import ReplaceMediaModal from '../../PageEditor/modals/ReplaceMediaModal';
 import { useAuth } from '../../../store/hooks';
 import { getInitialUser } from '../../../utils/auth/authUtils';
-import { useToast } from '../../CustomToast';
+import { useToast } from '@shared/ui';
 import { useEntitlements } from '../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../utils/featureEntitlements';
 
@@ -35,7 +35,7 @@ import ShelvesOverview from './components/ShelvesOverview';
 import ShelfDetailView from './components/ShelfDetailView';
 import ShelfCustomizerSidebar from './components/ShelfCustomizerSidebar';
 import { getAvatarColor } from '../../../utils/profile/profileMedia';
-import AlertModal from '../../AlertModal';
+import { AlertModal } from '@shared/ui';
 
 const MyShelf = ({
   onFoldersChange,

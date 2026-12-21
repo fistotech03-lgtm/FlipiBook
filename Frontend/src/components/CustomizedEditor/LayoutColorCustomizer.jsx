@@ -1,8 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Icon } from '@iconify/react';
-import { ColorPallet as ColorPicker } from '../Color';
+import { ColorPallet as ColorPicker } from '@shared/color';
 import { LAYOUT_DEFAULT_COLORS } from './utils/layoutColors';
-import HexColorInput from '../Color/HexColorInput';
+import { HexColorInput } from '@shared/ui';
 
 const LayoutColorCustomizer = ({ colorPopup, setColorPopup, colors, setColors, onUpdateLayoutColors }) => {
     const [pickerColorIdx, setPickerColorIdx] = useState(null);

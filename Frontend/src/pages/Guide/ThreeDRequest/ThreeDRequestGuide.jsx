@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import ThreeDRequestPage, { threeDRequestPageSections } from './ThreeDRequestPage';
-import CustomScrollbar from '../../../components/CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 
 export const threeDRequestGuideSections = [
   ...threeDRequestPageSections

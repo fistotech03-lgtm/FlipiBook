@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import Effect from './controls/Effect';
-import ColorPicker from '../../Color';
+import ColorPicker from '@shared/color';
 import { ScrubPercentInput, normalizeHex, getIntAttr, getFloatAttr } from './controls/propertiesShared';
 
 export default function GroupProperties({

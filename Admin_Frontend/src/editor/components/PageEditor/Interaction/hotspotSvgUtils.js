@@ -1,4 +1,4 @@
-import { parseGradient } from '../../Color';
+import { parseGradient } from '@shared/color';
 
 export const generateSvgGradient = (colorStr, idPrefix) => {
   if (!colorStr || typeof colorStr !== 'string' || !colorStr.includes('gradient')) {

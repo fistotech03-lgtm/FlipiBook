@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Check, ChevronDown, Loader2, Trash2 } from 'lucide-react';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
-import AlertModal from '../../components/AlertModal';
+import { AlertModal } from '@shared/ui';
 import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnail';
 import FlipbookPreviewBar from '../../components/FlipbookPreviewBar';
 import TemplateCorrectionWorkspace from './TemplateCorrectionWorkspace';

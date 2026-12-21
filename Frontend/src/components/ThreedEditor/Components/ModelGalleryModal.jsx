@@ -6,8 +6,8 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { View, OrbitControls, Environment, PerspectiveCamera, Html } from "@react-three/drei";
 import axios from "axios";
 import RenderModel from "./ModelLoaders";
-import AlertModal from "../../AlertModal";
-import { useToast } from "../../../components/CustomToast";
+import { AlertModal } from '@shared/ui';
+import { useToast } from '@shared/ui';
 import { resolveUploadsPath } from "../../../utils/assets/assetUtils";
 import { useAuth } from "../../../store/hooks";
 

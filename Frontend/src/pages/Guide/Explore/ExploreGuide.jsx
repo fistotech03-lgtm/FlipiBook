@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import ExploreSection, { exploreSections } from './ExploreSection';
-import CustomScrollbar from '../../../components/CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 
 export const exploreGuideSections = [
   ...exploreSections

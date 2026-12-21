@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useRef, useEffect, useCallback } from 'react';
 import TranslateBookModal from '../components/Translation/TranslateBookModal';
 import TranslationTaskWidget from '../components/Translation/TranslationTaskWidget';
-import { useModernToast } from '../components/ModernToast';
+import { useModernToast } from '@shared/ui';
 import { queryClient } from '../queryClient';
 import { useEntitlements } from '../store/hooks';
 import { getFeaturePlanAccess } from '../utils/featureEntitlements';

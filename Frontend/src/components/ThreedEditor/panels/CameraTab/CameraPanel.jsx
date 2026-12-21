@@ -90,10 +90,10 @@ function CameraSlider({ label, value, onChange, min = 0, max = 100, step = 1, un
 import React, { useState, useRef, useEffect } from "react";
 import { Icon } from "@iconify/react";
 import * as THREE from "three";
-import ColorPicker from "../../../Color";
+import ColorPicker from "@shared/color";
 import { AxisInput, SCRUB_HOVER_CURSOR, FloatingColorPicker } from "../common/PanelInputs";
-import { ElementSlider } from "../../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls";
-import { handleScrubHelper } from "../../../PageEditor/utils/scrubValue";
+import { ElementSlider } from '@shared/ui';
+import { handleScrubHelper } from '@shared/utils/scrubValue';
 
 export const CAMERA_BG_PRESETS = [
   { id: "transparent", type: "pattern", value: "transparent" },

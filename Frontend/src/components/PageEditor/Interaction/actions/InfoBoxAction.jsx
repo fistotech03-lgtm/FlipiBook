@@ -1,9 +1,9 @@
 import { useState } from "react";
-import ColorPicker from "../../../Color";
+import ColorPicker from "@shared/color";
 import { Icon } from "@iconify/react";
 import { createPortal } from "react-dom";
 import { fontFamilies } from "../../../../utils/pageEditor/constants";
-import HexColorInput from '../../../Color/HexColorInput';
+import { HexColorInput } from '@shared/ui';
 
 /** Interaction editor — Info Box: content, typography and styling of the info box. */
 const InfoBoxAction = ({

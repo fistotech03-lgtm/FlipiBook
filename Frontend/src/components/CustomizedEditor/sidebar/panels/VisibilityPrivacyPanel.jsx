@@ -4,7 +4,7 @@ import { Icon } from '@iconify/react';
 import { ChevronsLeft } from 'lucide-react';
 import axios from 'axios';
 import { Switch } from '../../components';
-import { useToast } from '../../../CustomToast';
+import { useToast } from '@shared/ui';
 import { useAuth } from '../../../../store/hooks';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';

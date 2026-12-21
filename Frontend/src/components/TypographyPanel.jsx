@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { Icon } from '@iconify/react';
-import { ColorPallet as ColorPicker } from './Color';
-import HexColorInput from './Color/HexColorInput';
+import { ColorPallet as ColorPicker } from '@shared/color';
+import { HexColorInput } from '@shared/ui';
 
 const TypographyPanel = ({ 
     isT1, 

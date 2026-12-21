@@ -4,8 +4,8 @@ import { Folder, Plus, RotateCcw, MoreVertical, Edit2, Trash2 } from 'lucide-rea
 import { useAdmin } from '../context/AdminContext';
 import { useDesignerTemplates } from '../context/DesignerTemplatesContext';
 import { isDesignerOnlyUser } from '../store/slices/adminAuthSlice';
-import CustomScrollbar from './CustomScrollbar';
-import AlertModal from './AlertModal';
+import { CustomScrollbar } from '@shared/ui';
+import { AlertModal } from '@shared/ui';
 
 /**
  * Left navigation sidebar for the Designer workspace (/designer/*).

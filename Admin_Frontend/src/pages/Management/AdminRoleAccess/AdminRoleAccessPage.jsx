@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Shield, X, Save, Check, Search, Edit2, Trash2, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import AdminHeaderActions from '../../../components/AdminHeaderActions';
-import AdminDropdown from '../../../components/AdminDropdown';
-import AlertModal from '../../../components/AlertModal';
+import { AdminDropdown } from '@shared/ui';
+import { AlertModal } from '@shared/ui';
 import { useAdmin } from '../../../context/AdminContext';
 import {
   getAdminRoles,

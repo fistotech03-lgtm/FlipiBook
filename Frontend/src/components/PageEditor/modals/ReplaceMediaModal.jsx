@@ -4,7 +4,7 @@ import { Icon } from '@iconify/react';
 import axios from 'axios';
 import { resolveUploadsPath } from '../../../utils/assets/assetUtils';
 import { checkIsAnimatedWebp } from '../utils/editorUtils';
-import { useToast } from '../../CustomToast';
+import { useToast } from '@shared/ui';
 import { useAuth } from '../../../store/hooks';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../utils/imageOptimizer';
 import { createManagedBlobUrl, revokeManagedBlobUrl, revokeBlobUrlsByOwner } from '../../../utils/assets/blobUrlRegistry';

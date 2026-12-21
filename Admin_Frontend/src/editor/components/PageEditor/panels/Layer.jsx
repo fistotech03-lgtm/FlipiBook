@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback  } from 'react';
 import { useNavigate, useParams, useOutletContext, useLocation } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import {
@@ -13,14 +13,14 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence, useMotionValue } from 'framer-motion';
 import axios from 'axios';
-import AlertModal from '../../AlertModal';
+import { AlertModal } from '@shared/ui';
 import { Icon as FileReplaceIcon, Icon } from '@iconify/react';
 import pageCacheManager from '../utils/PageCacheManager';
 import { parseLayersFromSVG } from '../utils/editorUtils';
 import { useAuth } from '../../../context/AuthContext';
 import { isDesignerEditorRoute } from '../../../utils/designerBridge';
 import { useConfirm } from '../../../context/ConfirmationContext';
-import CustomScrollbar from '../../CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 import { MaskIcon, FlattenIcon } from '../mainEditor/components/editorIcons';
 import { getCachedPageThumbnail, renderPageThumbnail } from '../utils/pageThumbnailRenderer';
 import { findByIdIn } from '../utils/findById';

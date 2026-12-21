@@ -5,7 +5,7 @@ import { Provider } from 'react-redux';
 import { store } from './store';
 import App from './App';
 import { AdminProvider } from './context/AdminContext';
-import { ToastProvider } from './components/CustomToast';
+import { ToastProvider } from '@shared/ui';
 import './index.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(

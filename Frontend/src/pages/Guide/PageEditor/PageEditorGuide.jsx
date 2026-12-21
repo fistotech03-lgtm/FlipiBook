@@ -12,7 +12,7 @@ import PageInteractions3dAr, { pageInteractions3dArSections } from './PageIntera
 import PageInteractionsPopup, { pageInteractionsPopupSections } from './PageInteractionsPopup';
 import PageAnimations, { pageAnimationsSections } from './PageAnimations';
 import PageHotspots, { pageHotspotsSections } from './PageHotspots';
-import CustomScrollbar from '../../../components/CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 
 export const pageEditorSections = [
   ...pageSettingsSections,

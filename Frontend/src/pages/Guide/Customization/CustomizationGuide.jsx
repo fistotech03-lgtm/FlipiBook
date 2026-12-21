@@ -5,7 +5,7 @@ import CustomLeadForm, { customLeadFormSections } from './CustomLeadForm';
 import CustomVisibilityPrivacy, { customVisibilityPrivacySections } from './CustomVisibilityPrivacy';
 import CustomPreviewShareExport, { customPreviewShareExportSections } from './CustomPreviewShareExport';
 import CustomDevicesViewports, { customDevicesViewportsSections } from './CustomDevicesViewports';
-import CustomScrollbar from '../../../components/CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 
 export const customizationGuideSections = [
   ...customBgThemeSections,

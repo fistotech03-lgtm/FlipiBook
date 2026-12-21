@@ -11,7 +11,7 @@ import LazyPreview from './LazyPreview';
 import AnalyticsDatePicker from '../Analytics/AnalyticsDatePicker';
 import { getPaginationPages, formatFullDate, formatShortDate } from '../Analytics/analyticsUtils';
 import { exportProfessionalExcel } from '../../utils/excelExportHelper';
-import { useToast } from '../CustomToast';
+import { useToast } from '@shared/ui';
 
 const STATUS_OPTIONS = ['All Status', 'New', 'Contacted', 'Qualified', 'Converted', 'Lost'];
 const STATUS_MENU_OPTIONS = [

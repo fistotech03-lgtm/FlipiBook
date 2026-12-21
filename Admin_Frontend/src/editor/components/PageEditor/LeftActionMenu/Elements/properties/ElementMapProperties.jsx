@@ -2,11 +2,11 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, AlertCircle, Loader2, X, Copy, Check } from 'lucide-react';
 import { Icon } from '@iconify/react';
-import ColorPicker from '../../../../Color';
+import ColorPicker from '@shared/color';
 import { DEFAULT_MAP_DATA, MAP_TEMPLATES, generateOverlayHtml, escapeXml } from '../utils/mapElementUtils';
-import { ElementToggle, ElementDropdown, ElementSlider } from './ElementUIControls';
+import { ElementToggle, ElementDropdown, ElementSlider } from '@shared/ui';
 import { ScrubPercentInput } from '../../../properties/controls/propertiesShared';
-import HexColorInput from '../../../../Color/HexColorInput';
+import { HexColorInput } from '@shared/ui';
 
 // Section header matching editor design standards
 const SectionHeader = ({ title, rightElement }) => (

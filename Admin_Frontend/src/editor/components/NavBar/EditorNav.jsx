@@ -553,10 +553,10 @@ const EditorNavbar = ({
               !isStatusLoading &&
               templateStatus === "Under Review" &&
               !isSubmitting;
-            const isSuperAdminApprovedNoChanges =
+            const isAdminApprovedNoChanges =
               isDesignerEditor &&
               !isStatusLoading &&
-              templateStatus === "Super Admin Approved" &&
+              templateStatus === "Admin Approved" &&
               !isSubmitting;
             const isApprovedNoChanges =
               isDesignerEditor &&
@@ -573,15 +573,15 @@ const EditorNavbar = ({
                   (Boolean(designerMode?.editedAfterApproval) || hasUnsavedChanges))) &&
               !isSubmitting;
             const isSubmitDisabled =
-              isDesignerEditor && (isStatusLoading || isSubmitting || isUnderReviewNoChanges || isSuperAdminApprovedNoChanges || isApprovedNoChanges);
+              isDesignerEditor && (isStatusLoading || isSubmitting || isUnderReviewNoChanges || isAdminApprovedNoChanges || isApprovedNoChanges);
             const designerSubmitLabel = isStatusLoading
               ? "Loading..."
               : isSubmitting
               ? "Submitting..."
               : isUnderReviewNoChanges
               ? "Under Review"
-              : isSuperAdminApprovedNoChanges
-              ? "Under Review By Admin"
+              : isAdminApprovedNoChanges
+              ? "Under Review By Super Admin"
               : isApprovedNoChanges
               ? "Approved"
               : designerMode?.hasCorrections
@@ -592,11 +592,11 @@ const EditorNavbar = ({
             const designerSubmitTooltip = isSubmitting
               ? "Submitting template for review..."
               : isUnderReviewNoChanges
-              ? "Template submitted and awaiting review"
-              : isSuperAdminApprovedNoChanges
-              ? "Approved by Super Admin, awaiting Admin review"
+              ? "Template submitted and awaiting Admin review"
+              : isAdminApprovedNoChanges
+              ? "Approved by Admin, awaiting Super Admin review"
               : isApprovedNoChanges
-              ? "Template approved by Super Admin and Admin"
+              ? "Template approved by Admin and Super Admin"
               : designerMode?.hasCorrections
               ? "Submit updated corrections for review"
               : isResubmitMode
@@ -609,7 +609,7 @@ const EditorNavbar = ({
                 className={`h-[2.3vw] flex items-center text-white shadow-xs ${
                   "rounded-[0.5vw]"
                 } ${
-                  isUnderReviewNoChanges || isSuperAdminApprovedNoChanges || isApprovedNoChanges
+                  isUnderReviewNoChanges || isAdminApprovedNoChanges || isApprovedNoChanges
                     ? "bg-emerald-600"
                     : "bg-[#EC5137]"
                 }`}
@@ -619,7 +619,7 @@ const EditorNavbar = ({
                     onClick={onPublish}
                     disabled={isSubmitDisabled}
                     className={`h-full flex items-center gap-[0.4vw] px-[0.95vw] transition-all duration-200 ${
-                      isSuperAdminApprovedNoChanges ? "rounded-[0.5vw]" : "rounded-l-[0.5vw]"
+                      (isAdminApprovedNoChanges || (isDesignerEditor && templateStatus === "Approved")) ? "rounded-[0.5vw]" : "rounded-l-[0.5vw]"
                     } ${
                       isSubmitDisabled
                         ? "opacity-90 cursor-not-allowed"
@@ -667,7 +667,7 @@ const EditorNavbar = ({
                   </div>
                 </div>
 
-                {!isSuperAdminApprovedNoChanges && (
+                {!isAdminApprovedNoChanges && !(isDesignerEditor && templateStatus === "Approved") && (
                   <>
                     <div className="w-[1px] h-[1.2vw] bg-white/35"></div>
 
@@ -700,7 +700,7 @@ const EditorNavbar = ({
                 )}
               </div>
 
-              {isPublishMenuOpen && !isSuperAdminApprovedNoChanges && (
+              {isPublishMenuOpen && !isAdminApprovedNoChanges && !(isDesignerEditor && templateStatus === "Approved") && (
                 <>
                   <div
                     className="fixed inset-0 z-40"

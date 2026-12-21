@@ -336,19 +336,17 @@ export default function UserManagementPage() {
       <div className="flex-1 min-h-0 flex flex-col bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden">
         <table className="w-full table-fixed text-left border-collapse text-[0.76vw] shrink-0">
             <colgroup>
-              <col className="w-[10%]" />
-              <col className="w-[15%]" />
-              <col className="w-[15%]" />
-              <col className="w-[12%]" />
-              <col className="w-[10%]" />
+              <col className="w-[17%]" />
+              <col className="w-[17%]" />
+              <col className="w-[14%]" />
+              <col className="w-[11%]" />
+              <col className="w-[14%]" />
               <col className="w-[13%]" />
-              <col className="w-[12%]" />
-              <col className="w-[13%]" />
+              <col className="w-[14%]" />
             </colgroup>
             <thead className="bg-slate-50">
               <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
-                <th className="py-[0.7vw] px-[1.5vw]">User ID</th>
-                <th className="py-[0.7vw] px-[1.2vw]">User Name</th>
+                <th className="py-[0.7vw] px-[1.5vw]">User Name</th>
                 <th className="py-[0.7vw] px-[1.2vw]">Display Name</th>
                 <th className="py-[0.7vw] px-[1.2vw]">Account Type</th>
                 <th className="py-[0.7vw] px-[1.2vw]">Plan</th>
@@ -361,26 +359,25 @@ export default function UserManagementPage() {
           <CustomScrollbar direction="vertical" className="flex-1 min-h-0">
             <table className="w-full table-fixed text-left border-collapse text-[0.76vw]">
               <colgroup>
-                <col className="w-[10%]" />
-                <col className="w-[15%]" />
-                <col className="w-[15%]" />
-                <col className="w-[12%]" />
-                <col className="w-[10%]" />
+                <col className="w-[17%]" />
+                <col className="w-[17%]" />
+                <col className="w-[14%]" />
+                <col className="w-[11%]" />
+                <col className="w-[14%]" />
                 <col className="w-[13%]" />
-                <col className="w-[12%]" />
-                <col className="w-[13%]" />
+                <col className="w-[14%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
                 {loading ? (
                   <tr>
-                    <td colSpan={8} className="py-[4vw] text-center">
+                    <td colSpan={7} className="py-[4vw] text-center">
                       <div className="inline-block w-[1.8vw] h-[1.8vw] border-[3px] border-[#F05338] border-t-transparent rounded-full animate-spin mb-[0.5vw]" />
                       <p className="text-[0.78vw] font-medium text-slate-600">Loading user records...</p>
                     </td>
                   </tr>
                 ) : paginatedUsers.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-[3.5vw] text-center">
+                    <td colSpan={7} className="py-[3.5vw] text-center">
                       <Users size="2vw" className="mx-auto text-slate-300 mb-[0.4vw]" />
                       <p className="text-[0.84vw] font-semibold text-slate-700">No users found</p>
                       <p className="text-[0.72vw] text-slate-400 font-normal mt-[0.2vw]">
@@ -405,13 +402,8 @@ export default function UserManagementPage() {
                         onClick={() => navigate(`/users/${user._id || displayUserId}`)}
                         className="group hover:bg-[#fafafa] transition-colors duration-150 cursor-pointer"
                       >
-                        {/* User ID */}
-                        <td className="py-[1.05vw] px-[1.5vw] text-[#4b5563]">
-                          {displayUserId}
-                        </td>
-
                         {/* User Name */}
-                        <td className="py-[1.05vw] px-[1.2vw] font-medium text-[#111827]">
+                        <td className="py-[1.05vw] px-[1.5vw] font-medium text-[#111827]">
                           {userName}
                         </td>
 

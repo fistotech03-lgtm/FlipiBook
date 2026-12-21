@@ -583,7 +583,7 @@ export default function DesignerMyTemplatesPage() {
                                       setIsActionLoading(false);
                                     }
                                   }}
-                                  className={`w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-[#22A559] hover:bg-black hover:text-white transition-colors cursor-pointer ${item.status !== 'Under Review' && item.status !== 'Super Admin Approved' ? 'border-b border-gray-100' : ''
+                                  className={`w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-[#22A559] hover:bg-black hover:text-white transition-colors cursor-pointer ${item.status !== 'Under Review' && item.status !== 'Admin Approved' && item.status !== 'Approved' ? 'border-b border-gray-100' : ''
                                     }`}
                                 >
                                   <Send size="0.9vw" className="shrink-0" />
@@ -659,7 +659,7 @@ export default function DesignerMyTemplatesPage() {
                                 </button>
                               ) : null}
 
-                              {item.status !== 'Under Review' && item.status !== 'Super Admin Approved' && (
+                              {item.status !== 'Under Review' && item.status !== 'Admin Approved' && item.status !== 'Approved' && (
                                 <button
                                   type="button"
                                   disabled={isActionLoading}

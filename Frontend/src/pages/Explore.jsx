@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -16,6 +16,30 @@ import { resolveUploadsPath, getAssetBaseUrl } from '../utils/assets/assetUtils'
 import { getAvatarColor, getUserAvatarColor, getBannerStyle } from '../utils/profile/profileMedia';
 
 const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || '').trim().replace(/\/+$/, '');
+
+const EXPLORE_BOOK_CATEGORIES = [
+    'Product Based',
+    'Business',
+    'Catalog',
+    'Brochure',
+    'Magazine',
+    'Portfolio',
+    'Education',
+    'Storybook',
+    'Photography Book',
+    'Product Catalog',
+    'Other'
+];
+
+const matchesBookCategory = (bookCategory, filterCategory) => {
+    if (!filterCategory) return false;
+    const normCat = filterCategory.toLowerCase().trim();
+    const bookCat = (bookCategory || '').toLowerCase().trim();
+    if (normCat.includes('photograph') && bookCat.includes('photo')) return true;
+    if (normCat === 'catalog' && (bookCat === 'catalog' || bookCat === 'product catalog' || bookCat === 'catalogue')) return true;
+    if (normCat === 'product catalog' && (bookCat === 'catalog' || bookCat === 'product catalog' || bookCat === 'catalogue')) return true;
+    return bookCat === normCat;
+};
 
 
 
@@ -187,26 +211,26 @@ const FlipbookCard = ({ v_id, shareId, access, rawBook, authorPicture, authorBgC
                 />
             </div>
 
-            {/* Top Right Floating Action Buttons (Heart + Three-Dots) - Visible on hover */}
+            {/* Top Right Floating Action Buttons (Heart + Three-Dots) */}
             <div
-                className={`absolute top-[0.6vw] right-[0.6vw] flex flex-col items-center gap-[0.35vw] z-30 transition-opacity duration-200 ${isMenuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                className="absolute top-[0.6vw] right-[0.6vw] flex flex-col items-center gap-[0.35vw] z-30"
                 onClick={(e) => e.stopPropagation()}
             >
-                {/* Heart Button */}
+                {/* Heart Button (always visible when favorited, otherwise on card hover) */}
                 <button
                     type="button"
                     onClick={(e) => {
                         e.stopPropagation();
                         onToggleFavorite?.(rawBook);
                     }}
-                    className="w-[2vw] h-[2vw] min-w-[30px] min-h-[30px] rounded-full bg-white/95 hover:bg-white shadow-md flex items-center justify-center text-gray-700 hover:text-red-500 hover:scale-105 transition-all cursor-pointer focus:outline-none"
-                    title={isFavorited ? "Favorited" : "Add to Favorites"}
+                    className={`w-[2vw] h-[2vw] min-w-[30px] min-h-[30px] rounded-full bg-white/95 hover:bg-white shadow-md flex items-center justify-center text-gray-700 hover:text-red-500 hover:scale-105 transition-all duration-200 cursor-pointer focus:outline-none ${isFavorited || isMenuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                    title={isFavorited ? "Remove from Favorites" : "Add to Favorites"}
                 >
                     <Icon icon={isFavorited ? "mdi:heart" : "lucide:heart"} className={`w-[1vw] h-[1vw] min-w-[15px] min-h-[15px] transition-colors ${isFavorited ? 'text-red-500' : 'text-gray-700'}`} />
                 </button>
 
                 {/* Three-Dot Button & Dropdown */}
-                <div className="relative" ref={menuRef}>
+                <div className={`relative transition-opacity duration-200 ${isMenuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} ref={menuRef}>
                     <button
                         type="button"
                         onClick={(e) => {
@@ -486,11 +510,9 @@ const Explore = () => {
     
     // Creator Sidebar Filter States
     const [industrySearch, setIndustrySearch] = useState('');
+    const [serviceSearch, setServiceSearch] = useState('');
     const [selectedCreatorCategories, setSelectedCreatorCategories] = useState([]);
     const [selectedCreatorTypes, setSelectedCreatorTypes] = useState([]);
-    const [selectedLocationCountry, setSelectedLocationCountry] = useState('All Countries');
-    const [selectedLocationState, setSelectedLocationState] = useState('All States');
-    const [selectedLocationCity, setSelectedLocationCity] = useState('All Cities');
     const [selectedSpecializations, setSelectedSpecializations] = useState([]);
     const [selectedCreatorBooks, setSelectedCreatorBooks] = useState([]);
     const [selectedCreatorFollowers, setSelectedCreatorFollowers] = useState([]);
@@ -509,8 +531,9 @@ const Explore = () => {
     const [selectedRating, setSelectedRating] = useState(null);
     const [maxPages, setMaxPages] = useState(100);
 
-    const { user } = useAuth();
+    const { user, isAuthenticated } = useAuth();
     const currentUserEmail = (user?.emailId || user?.email || '').toLowerCase();
+    const isLoggedIn = Boolean(isAuthenticated || currentUserEmail);
 
     const [topCreators, setTopCreators] = useState([]);
     const [isCreatorsLoading, setIsCreatorsLoading] = useState(true);
@@ -551,24 +574,38 @@ const Explore = () => {
         return () => window.removeEventListener('resize', updateSidebarSticky);
     }, [exploreMode, showMoreCategories, showMoreTypes, showMoreIndustries]);
 
-    useEffect(() => {
-        if (!currentUserEmail) return;
-
-        const fetchFavBooks = async () => {
-            try {
-                const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-                const res = await axios.get(`${backendUrl}/api/flipbook/favorites?emailId=${encodeURIComponent(currentUserEmail)}`, { withCredentials: true });
-                if (res.data && res.data.books) {
-                    const favIds = res.data.books.map(b => b.v_id).filter(Boolean);
-                    setFavoriteBookIds(favIds);
-                }
-            } catch (err) {
-                console.error("Error fetching favorite books:", err);
+    const fetchFavBooks = useCallback(async () => {
+        if (!isLoggedIn) {
+            setFavoriteBookIds([]);
+            return;
+        }
+        try {
+            const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+            const query = currentUserEmail ? `?emailId=${encodeURIComponent(currentUserEmail)}` : '';
+            const res = await axios.get(`${backendUrl}/api/flipbook/favorites${query}`, { withCredentials: true });
+            if (res.data && Array.isArray(res.data.books)) {
+                const favIds = Array.from(new Set(
+                    res.data.books.flatMap(b => [b.v_id, b.book_v_id]).filter(Boolean)
+                ));
+                setFavoriteBookIds(favIds);
             }
-        };
+        } catch (err) {
+            console.error("Error fetching favorite books:", err);
+        }
+    }, [isLoggedIn, currentUserEmail]);
 
+    useEffect(() => {
         fetchFavBooks();
-    }, [currentUserEmail]);
+    }, [fetchFavBooks]);
+
+    useEffect(() => {
+        if (!isLoggedIn) return;
+        const handleFocus = () => {
+            fetchFavBooks();
+        };
+        window.addEventListener('focus', handleFocus);
+        return () => window.removeEventListener('focus', handleFocus);
+    }, [isLoggedIn, fetchFavBooks]);
 
     const handleToggleFollow = async (targetEmail) => {
         if (!currentUserEmail) {
@@ -652,7 +689,7 @@ const Explore = () => {
     };
 
     const handleToggleFavorite = async (rawBook) => {
-        if (!currentUserEmail) {
+        if (!isLoggedIn) {
             toast.error("Please log in to add books to your favorites.");
             return;
         }
@@ -669,29 +706,31 @@ const Explore = () => {
             toast.error("You cannot favorite your own book.");
             return;
         }
-        const isFav = favoriteBookIds.includes(targetVId);
+        const altVId = rawBook?.book_v_id && rawBook.book_v_id !== targetVId ? rawBook.book_v_id : null;
+        const isFav = favoriteBookIds.includes(targetVId) || Boolean(altVId && favoriteBookIds.includes(altVId));
         const next = !isFav;
         const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+        const idsToToggle = [targetVId, altVId].filter(Boolean);
 
         try {
             if (next) {
-                setFavoriteBookIds(prev => [...prev, targetVId]);
+                setFavoriteBookIds(prev => Array.from(new Set([...prev, ...idsToToggle])));
             } else {
-                setFavoriteBookIds(prev => prev.filter(id => id !== targetVId));
+                setFavoriteBookIds(prev => prev.filter(id => !idsToToggle.includes(id)));
             }
             const res = await axios.post(`${backendUrl}/api/flipbook/favorite`, {
-                emailId: currentUserEmail,
+                ...(currentUserEmail ? { emailId: currentUserEmail } : {}),
                 v_id: targetVId,
                 isFavorite: next
             }, { withCredentials: true });
             if (res.data?.success) {
                 toast.success(next ? "Book added to your Favorites!" : "Book removed from your Favorites.");
             } else {
-                setFavoriteBookIds(prev => next ? prev.filter(id => id !== targetVId) : [...prev, targetVId]);
+                setFavoriteBookIds(prev => next ? prev.filter(id => !idsToToggle.includes(id)) : Array.from(new Set([...prev, ...idsToToggle])));
                 toast.error(res.data?.message || "Failed to update favorites");
             }
         } catch (err) {
-            setFavoriteBookIds(prev => next ? prev.filter(id => id !== targetVId) : [...prev, targetVId]);
+            setFavoriteBookIds(prev => next ? prev.filter(id => !idsToToggle.includes(id)) : Array.from(new Set([...prev, ...idsToToggle])));
             toast.error(err.response?.data?.message || "Error updating favorites");
         }
     };
@@ -801,7 +840,7 @@ const Explore = () => {
             if (!bName.includes(q) && !aName.includes(q)) return false;
         }
 
-        if (isFavoritesOnly && !favoriteBookIds.includes(book.v_id)) {
+        if (isFavoritesOnly && !favoriteBookIds.includes(book.v_id) && !(book.rawBook?.book_v_id && favoriteBookIds.includes(book.rawBook.book_v_id))) {
             return false;
         }
 
@@ -817,15 +856,7 @@ const Explore = () => {
         }
 
         if (selectedCategories.length > 0) {
-            const isCatMatched = selectedCategories.some(catOpt => {
-                if (!catOpt) return false;
-                const normCat = catOpt.toLowerCase().trim();
-                const bookCat = (book.category || '').toLowerCase().trim();
-                if (normCat.includes('photograph') && bookCat.includes('photo')) return true;
-                if (normCat === 'catalog' && (bookCat === 'catalog' || bookCat === 'product catalog' || bookCat === 'catalogue')) return true;
-                if (normCat === 'product catalog' && (bookCat === 'catalog' || bookCat === 'product catalog' || bookCat === 'catalogue')) return true;
-                return bookCat === normCat;
-            });
+            const isCatMatched = selectedCategories.some(catOpt => matchesBookCategory(book.category, catOpt));
             if (!isCatMatched) return false;
         }
 
@@ -899,14 +930,7 @@ const Explore = () => {
 
     // Dynamic Filter Count Helpers for Books
     const getCategoryCount = (item) => {
-        const norm = item.toLowerCase().trim();
-        return booksData.filter(b => {
-            const cat = (b.category || '').toLowerCase().trim();
-            if (norm.includes('photograph') && cat.includes('photo')) return true;
-            if (norm === 'catalog' && (cat === 'catalog' || cat === 'product catalog' || cat === 'catalogue')) return true;
-            if (norm === 'product catalog' && (cat === 'catalog' || cat === 'product catalog' || cat === 'catalogue')) return true;
-            return cat === norm;
-        }).length;
+        return booksData.filter(b => matchesBookCategory(b.category, item)).length;
     };
 
     const getTypeCount = (item) => {
@@ -942,29 +966,81 @@ const Explore = () => {
         }).length;
     };
 
+    const getCreatorServiceTags = (creator) => {
+        const raw = [
+            ...(Array.isArray(creator?.services) ? creator.services : (creator?.services ? [creator.services] : [])),
+            ...(Array.isArray(creator?.skills) ? creator.skills : (creator?.skills ? [creator.skills] : [])),
+            ...(Array.isArray(creator?.specialization) ? creator.specialization : (creator?.specialization ? [creator.specialization] : []))
+        ];
+        return raw.map((v) => String(v || '').trim()).filter(Boolean);
+    };
+
+    const matchesCreatorIndustry = (creator, industryOpt) => {
+        if (!industryOpt || industryOpt === 'All') return true;
+        const norm = industryOpt.toLowerCase().trim();
+        const ind = (creator?.industryType || creator?.industry || creator?.companyName || '').toLowerCase().trim();
+        if (!ind) return false;
+        return ind === norm || ind.includes(norm);
+    };
+
+    const matchesCreatorType = (creator, typeOpt) => {
+        if (!typeOpt) return true;
+        const norm = typeOpt.toLowerCase().trim();
+        const role = (creator?.creatorType || creator?.profileType || creator?.accountType || creator?.role || '').toLowerCase().trim();
+        if (!role) return false;
+        if (norm.includes('company') || norm.includes('organization')) {
+            return role.includes('company') || role.includes('organization');
+        }
+        return role === norm || role.includes(norm);
+    };
+
+    const matchesCreatorService = (creator, serviceOpt) => {
+        if (!serviceOpt) return true;
+        const norm = serviceOpt.toLowerCase().trim();
+        const tags = getCreatorServiceTags(creator).map((t) => t.toLowerCase());
+        return tags.some((t) => t === norm || t.includes(norm));
+    };
+
     const getIndustryCount = (item) => {
-        const norm = item.toLowerCase();
-        return topCreators.filter(c => {
-            const ind = (c.industryType || c.companyName || '').toLowerCase();
-            return ind ? ind.includes(norm) : false;
-        }).length;
+        return topCreators.filter(c => matchesCreatorIndustry(c, item)).length;
     };
 
     const getCreatorTypeCount = (item) => {
-        const norm = item.toLowerCase();
-        return topCreators.filter(c => {
-            const role = (c.role || c.creatorType || '').toLowerCase();
-            return role ? role.includes(norm) : false;
-        }).length;
+        return topCreators.filter(c => matchesCreatorType(c, item)).length;
     };
 
     const getSpecializationCount = (item) => {
-        const norm = item.toLowerCase().split(' ')[0];
-        return topCreators.filter(c => {
-            const spec = (c.specialization || c.industryType || '').toLowerCase();
-            return spec ? spec.includes(norm) : false;
-        }).length;
+        return topCreators.filter(c => matchesCreatorService(c, item)).length;
     };
+
+    const industryOptions = Array.from(new Set([
+        'Software Development',
+        'Design & Creative',
+        'Marketing & Sales',
+        'Manufacturing',
+        'Healthcare',
+        'Education',
+        'Real estate',
+        'Retail & E-commerce',
+        'Travel & Hospitality',
+        'Food & Beverage',
+        'Automotive',
+        'Architecture',
+        'Finance & Banking',
+        ...topCreators.map(c => (c.industryType || '').trim()).filter(Boolean)
+    ])).filter(opt => !industrySearch.trim() || opt.toLowerCase().includes(industrySearch.trim().toLowerCase()));
+
+    const serviceOptions = Array.from(new Set([
+        'Website',
+        'Mobile Application',
+        'Software Development',
+        'UI/UX Design',
+        'Graphic Design',
+        '3D / AR',
+        'Digital Marketing',
+        'Branding',
+        ...topCreators.flatMap(getCreatorServiceTags)
+    ])).filter(opt => !serviceSearch.trim() || opt.toLowerCase().includes(serviceSearch.trim().toLowerCase()));
 
     const getCreatorCategoryCount = (item) => {
         if (item === 'All') return topCreators.length;
@@ -1008,20 +1084,17 @@ const Explore = () => {
         }
 
         if (selectedCreatorCategories.length > 0 && !selectedCreatorCategories.includes('All')) {
-            const ind = (creator.industryType || creator.companyName || '').toLowerCase();
-            const isMatch = ind && selectedCreatorCategories.some(cat => ind.includes(cat.toLowerCase().split(' ')[0]));
+            const isMatch = selectedCreatorCategories.some(cat => matchesCreatorIndustry(creator, cat));
             if (!isMatch) return false;
         }
 
         if (selectedCreatorTypes.length > 0) {
-            const role = (creator.role || creator.creatorType || '').toLowerCase();
-            const isMatch = role && selectedCreatorTypes.some(type => role.includes(type.toLowerCase().split(' ')[0]));
+            const isMatch = selectedCreatorTypes.some(type => matchesCreatorType(creator, type));
             if (!isMatch) return false;
         }
 
         if (selectedSpecializations.length > 0) {
-            const spec = (creator.specialization || creator.industryType || '').toLowerCase();
-            const isMatch = spec && selectedSpecializations.some(s => spec.includes(s.toLowerCase().split(' ')[0]));
+            const isMatch = selectedSpecializations.some(s => matchesCreatorService(creator, s));
             if (!isMatch) return false;
         }
 
@@ -1058,11 +1131,9 @@ const Explore = () => {
         setSelectedRating(null);
         setMaxPages(100);
         setIndustrySearch('');
+        setServiceSearch('');
         setSelectedCreatorCategories([]);
         setSelectedCreatorTypes([]);
-        setSelectedLocationCountry('All Countries');
-        setSelectedLocationState('All States');
-        setSelectedLocationCity('All Cities');
         setSelectedSpecializations([]);
         setSelectedCreatorBooks([]);
         setSelectedCreatorFollowers([]);
@@ -1311,14 +1382,7 @@ const Explore = () => {
                                             <span>Category</span>
                                         </div>
                                         <div className="space-y-2 pt-1">
-                                            {[
-                                                'Brochure',
-                                                'Catalog',
-                                                'Magazine',
-                                                'Portfolio',
-                                                'Storybook',
-                                                'Photographs Book'
-                                            ].map((item, idx) => (
+                                            {EXPLORE_BOOK_CATEGORIES.map((item, idx) => (
                                                 <label key={idx} className="flex items-center justify-between cursor-pointer group">
                                                     <div className="flex items-center gap-2.5">
                                                         <input
@@ -1516,7 +1580,7 @@ const Explore = () => {
                             </button>
                             <button
                                 type="button"
-                                onClick={() => setExploreMode('creators')}
+                                onClick={() => { setExploreMode('creators'); setIsFavoritesOnly(false); }}
                                 className={`px-[1.1vw] py-[0.38vw] rounded-[0.45vw] text-[0.84vw] font-semibold transition-all duration-200 cursor-pointer ${
                                     exploreMode === 'creators'
                                         ? 'bg-black text-white shadow-xs'
@@ -1574,19 +1638,31 @@ const Explore = () => {
                             )}
                         </div>
 
-                        {/* Favorites Tab Button */}
-                        <button
-                            type="button"
-                            onClick={() => setIsFavoritesOnly(!isFavoritesOnly)}
-                            className={`flex items-center gap-[0.45vw] px-[0.9vw] py-[0.5vw] border rounded-[0.6vw] text-[0.84vw] font-medium shadow-sm cursor-pointer transition-colors ${
-                                isFavoritesOnly
-                                    ? 'bg-[#fff5f3] border-[#ec5137] text-[#ec5137]'
-                                    : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
-                            }`}
-                        >
-                            <Icon icon="fa6-solid:heart" className="w-[0.9vw] h-[0.9vw] text-[#ec5137]" />
-                            <span>Favorites</span>
-                        </button>
+                        {/* Favorites Tab Button (Books mode only) */}
+                        {exploreMode === 'books' && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (!isLoggedIn) {
+                                        toast.error("Please log in to view your favorites.");
+                                        return;
+                                    }
+                                    const next = !isFavoritesOnly;
+                                    if (next) {
+                                        fetchFavBooks();
+                                    }
+                                    setIsFavoritesOnly(next);
+                                }}
+                                className={`flex items-center gap-[0.45vw] px-[0.9vw] py-[0.5vw] border rounded-[0.6vw] text-[0.84vw] font-medium shadow-sm cursor-pointer transition-colors ${
+                                    isFavoritesOnly
+                                        ? 'bg-[#fff5f3] border-[#ec5137] text-[#ec5137]'
+                                        : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+                                }`}
+                            >
+                                <Icon icon="fa6-solid:heart" className="w-[0.9vw] h-[0.9vw] text-[#ec5137]" />
+                                <span>View Favorites</span>
+                            </button>
+                        )}
                     </div>
                 </div>
 
@@ -1608,7 +1684,7 @@ const Explore = () => {
                                 {exploreMode === 'books' ? 'Filter Books By' : 'Filter Creators'}
                             </span>
                         </div>
-                        {(isFavoritesOnly || selectedCategories.length > 0 || selectedTypes.length > 0 || selectedPages.length > 0 || selectedPublishDates.length > 0 || selectedCreatorCategories.length > 0 || selectedCreatorTypes.length > 0 || selectedSpecializations.length > 0 || industrySearch) && (
+                        {(isFavoritesOnly || selectedCategories.length > 0 || selectedTypes.length > 0 || selectedPages.length > 0 || selectedPublishDates.length > 0 || selectedCreatorCategories.length > 0 || selectedCreatorTypes.length > 0 || selectedSpecializations.length > 0 || industrySearch || serviceSearch) && (
                             <button
                                 type="button"
                                 onClick={handleResetAll}
@@ -1631,15 +1707,7 @@ const Explore = () => {
                                         <span>Category</span>
                                     </div>
                                     <div className="space-y-[1.2vh] pt-[0.5vh]">
-                                        {[
-                                            'Brochure',
-                                            'Catalog',
-                                            'Magazine',
-                                            'Portfolio',
-                                            'Storybook',
-                                            'Photography Book',
-                                            'Product Catalog'
-                                        ].slice(0, showMoreCategories ? 7 : 6).map((item, idx) => (
+                                        {EXPLORE_BOOK_CATEGORIES.slice(0, showMoreCategories ? EXPLORE_BOOK_CATEGORIES.length : 6).map((item, idx) => (
                                             <label key={idx} className="flex items-center justify-between cursor-pointer group py-[0.1vh]">
                                                 <div className="flex items-center gap-[0.6vw]">
                                                     <input
@@ -1798,28 +1866,19 @@ const Explore = () => {
                                         <Icon icon="lucide:line-chart" className="w-[1.1vw] h-[1.1vw] text-slate-800" />
                                         <span>Industry</span>
                                     </div>
-                                    {/* Search Creators input */}
+                                    {/* Search Industry input */}
                                     <div className="relative flex items-center w-full">
                                         <Icon icon="lucide:search" className="w-[0.9vw] h-[0.9vw] text-gray-400 absolute left-[0.6vw]" />
                                         <input
                                             type="text"
-                                            placeholder="Search Creators..."
+                                            placeholder="Search Industry..."
                                             value={industrySearch}
                                             onChange={(e) => setIndustrySearch(e.target.value)}
                                             className="w-full pl-[2vw] pr-[0.8vw] py-[0.5vh] rounded-[0.35vw] border border-gray-200 text-[0.8vw] text-gray-800 placeholder-gray-400 focus:outline-none focus:border-black bg-white"
                                         />
                                     </div>
                                     <div className="space-y-[1.2vh] pt-[0.5vh]">
-                                        {[
-                                            'Manufacturing',
-                                            'Healthcare',
-                                            'Education',
-                                            'Real estate',
-                                            'Travel & Hospitality',
-                                            'Food & Beverage',
-                                            'Automotive',
-                                            'Architecture'
-                                        ].slice(0, showMoreIndustries ? 8 : 6).map((item, idx) => (
+                                        {(industrySearch.trim() ? industryOptions : industryOptions.slice(0, showMoreIndustries ? industryOptions.length : 6)).map((item, idx) => (
                                             <label key={idx} className="flex items-center justify-between cursor-pointer group py-[0.1vh]">
                                                 <div className="flex items-center gap-[0.6vw]">
                                                     <input
@@ -1838,15 +1897,20 @@ const Explore = () => {
                                                 </span>
                                             </label>
                                         ))}
+                                        {industryOptions.length === 0 && (
+                                            <p className="text-[0.78vw] text-slate-400">No matching industries</p>
+                                        )}
                                     </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowMoreIndustries(!showMoreIndustries)}
-                                        className="text-[0.8vw] text-slate-400 font-medium flex items-center gap-[0.3vw] pt-[0.2vh] hover:text-slate-600 cursor-pointer"
-                                    >
-                                        <span>{showMoreIndustries ? 'Show less' : 'Show more'}</span>
-                                        <Icon icon="lucide:chevron-down" className={`w-[0.85vw] h-[0.85vw] transition-transform ${showMoreIndustries ? 'rotate-180' : ''}`} />
-                                    </button>
+                                    {!industrySearch.trim() && industryOptions.length > 6 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowMoreIndustries(!showMoreIndustries)}
+                                            className="text-[0.8vw] text-slate-400 font-medium flex items-center gap-[0.3vw] pt-[0.2vh] hover:text-slate-600 cursor-pointer"
+                                        >
+                                            <span>{showMoreIndustries ? 'Show less' : 'Show more'}</span>
+                                            <Icon icon="lucide:chevron-down" className={`w-[0.85vw] h-[0.85vw] transition-transform ${showMoreIndustries ? 'rotate-180' : ''}`} />
+                                        </button>
+                                    )}
                                 </div>
 
                                 {/* 2. Creator Type */}
@@ -1883,74 +1947,7 @@ const Explore = () => {
                                     </div>
                                 </div>
 
-                                {/* 3. Location */}
-                                <div className="p-[1.2vw] space-y-[1.5vh]">
-                                    <div className="flex items-center gap-[0.5vw] text-slate-900 font-bold text-[0.95vw]">
-                                        <Icon icon="fa6-solid:map-pin" className="w-[1.1vw] h-[1.1vw] text-black" />
-                                        <span>Location</span>
-                                    </div>
-                                    <div className="space-y-[1vh] pt-[0.5vh]">
-                                        <CustomDropdown
-                                            options={['All Countries', 'United States', 'India', 'United Kingdom', 'Canada', 'Australia', 'Germany', 'France']}
-                                            value={selectedLocationCountry}
-                                            onChange={(val) => { setSelectedLocationCountry(val); setSelectedLocationState('All States'); setSelectedLocationCity('All Cities'); }}
-                                            className="w-full"
-                                            renderButton={(val, isOpen, setIsOpen) => (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setIsOpen(!isOpen)}
-                                                    className="flex items-center justify-between w-full border border-gray-200 rounded-[0.4vw] px-[0.8vw] py-[0.6vh] text-[0.85vw] text-gray-700 bg-white hover:bg-gray-50 focus:outline-none cursor-pointer"
-                                                >
-                                                    <div className="flex items-center gap-[0.5vw]">
-                                                        <Icon icon="lucide:globe" className="w-[0.9vw] h-[0.9vw] text-gray-600" />
-                                                        <span>{val === 'All Countries' ? 'Countries' : val}</span>
-                                                    </div>
-                                                    <Icon icon="lucide:chevron-down" className={`w-[0.9vw] h-[0.9vw] text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-                                                </button>
-                                            )}
-                                        />
-                                        <CustomDropdown
-                                            options={['All States', 'California', 'Tamil Nadu', 'Texas', 'New York', 'Ontario', 'England']}
-                                            value={selectedLocationState}
-                                            onChange={(val) => { setSelectedLocationState(val); setSelectedLocationCity('All Cities'); }}
-                                            className="w-full"
-                                            renderButton={(val, isOpen, setIsOpen) => (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setIsOpen(!isOpen)}
-                                                    className="flex items-center justify-between w-full border border-gray-200 rounded-[0.4vw] px-[0.8vw] py-[0.6vh] text-[0.85vw] text-gray-700 bg-white hover:bg-gray-50 focus:outline-none cursor-pointer"
-                                                >
-                                                    <div className="flex items-center gap-[0.5vw]">
-                                                        <Icon icon="fa6-solid:map-pin" className="w-[0.9vw] h-[0.9vw] text-gray-600" />
-                                                        <span>{val === 'All States' ? 'State' : val}</span>
-                                                    </div>
-                                                    <Icon icon="lucide:chevron-down" className={`w-[0.9vw] h-[0.9vw] text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-                                                </button>
-                                            )}
-                                        />
-                                        <CustomDropdown
-                                            options={['All Cities', 'New York', 'Los Angeles', 'Coimbatore', 'Chennai', 'San Francisco', 'London', 'Toronto']}
-                                            value={selectedLocationCity}
-                                            onChange={setSelectedLocationCity}
-                                            className="w-full"
-                                            renderButton={(val, isOpen, setIsOpen) => (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setIsOpen(!isOpen)}
-                                                    className="flex items-center justify-between w-full border border-gray-200 rounded-[0.4vw] px-[0.8vw] py-[0.6vh] text-[0.85vw] text-gray-700 bg-white hover:bg-gray-50 focus:outline-none cursor-pointer"
-                                                >
-                                                    <div className="flex items-center gap-[0.5vw]">
-                                                        <Icon icon="fa6-solid:map-pin" className="w-[0.9vw] h-[0.9vw] text-gray-600" />
-                                                        <span>{val === 'All Cities' ? 'City' : val}</span>
-                                                    </div>
-                                                    <Icon icon="lucide:chevron-down" className={`w-[0.9vw] h-[0.9vw] text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-                                                </button>
-                                            )}
-                                        />
-                                    </div>
-                                </div>
-
-                                {/* 4. Service & Expertise */}
+                                {/* 3. Service & Expertise */}
                                 <div className="p-[1.2vw] space-y-[1.5vh]">
                                     <div className="flex items-center gap-[0.5vw] text-slate-900 font-bold text-[0.95vw]">
                                         <Icon icon="lucide:wrench" className="w-[1.1vw] h-[1.1vw] text-slate-800" />
@@ -1961,19 +1958,14 @@ const Explore = () => {
                                         <Icon icon="lucide:search" className="w-[0.9vw] h-[0.9vw] text-gray-400 absolute left-[0.6vw]" />
                                         <input
                                             type="text"
-                                            placeholder="Search Creators..."
+                                            placeholder="Search Service..."
+                                            value={serviceSearch}
+                                            onChange={(e) => setServiceSearch(e.target.value)}
                                             className="w-full pl-[2vw] pr-[0.8vw] py-[0.5vh] rounded-[0.35vw] border border-gray-200 text-[0.8vw] text-gray-800 placeholder-gray-400 focus:outline-none focus:border-black bg-white"
                                         />
                                     </div>
                                     <div className="space-y-[1.2vh] pt-[0.5vh]">
-                                        {[
-                                            'Website',
-                                            'Mobile Application',
-                                            'Before 3 days',
-                                            'This Week',
-                                            'This Month',
-                                            'This Year'
-                                        ].map((item, idx) => (
+                                        {serviceOptions.map((item, idx) => (
                                             <label key={idx} className="flex items-center justify-between cursor-pointer group py-[0.1vh]">
                                                 <div className="flex items-center gap-[0.6vw]">
                                                     <input
@@ -1992,6 +1984,9 @@ const Explore = () => {
                                                 </span>
                                             </label>
                                         ))}
+                                        {serviceOptions.length === 0 && (
+                                            <p className="text-[0.78vw] text-slate-400">No matching services</p>
+                                        )}
                                     </div>
                                 </div>
                             </>
@@ -2168,7 +2163,7 @@ const Explore = () => {
                                     onDownload={handleOpenExportModal}
                                     onProfileClick={handleProfileClick}
                                     onToggleFavorite={handleToggleFavorite}
-                                    isFavorited={favoriteBookIds.includes(book.v_id)}
+                                    isFavorited={favoriteBookIds.includes(book.v_id) || Boolean(book.rawBook?.book_v_id && favoriteBookIds.includes(book.rawBook.book_v_id))}
                                     isOwner={Boolean(
                                         currentUserEmail && (
                                             (book.rawBook?.userEmail && book.rawBook.userEmail.trim().toLowerCase() === currentUserEmail.trim().toLowerCase()) ||

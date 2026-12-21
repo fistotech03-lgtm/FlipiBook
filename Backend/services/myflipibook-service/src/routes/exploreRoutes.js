@@ -482,15 +482,27 @@ router.get('/top-creators', async (req, res) => {
       if (!p.emailId) return;
       const emailKey = p.emailId.trim().toLowerCase();
       const followersArr = p.followers || [];
+      const linkedUser = users.find((u) => u.emailId && u.emailId.trim().toLowerCase() === emailKey);
+      const servicesArr = Array.isArray(p.services)
+        ? p.services
+        : (Array.isArray(p.skills) ? p.skills : []);
+      const specializationArr = Array.isArray(p.specialization)
+        ? p.specialization
+        : (p.specialization ? [p.specialization] : []);
+
       creatorMap[emailKey] = {
         emailId: emailKey,
         email: emailKey,
-        name: p.name || emailKey.split('@')[0],
-        picture: p.picture || null,
+        name: p.displayName || p.name || linkedUser?.name || emailKey.split('@')[0],
+        picture: p.picture || linkedUser?.picture || null,
         avatarBgColor: p.avatarBgColor || '#E8D4C8',
         bannerBg: p.bannerBg || { type: 'gradient', value: 'linear-gradient(120deg, #9fe6cb 0%, #72ceaf 50%, #9fe6cb 100%)' },
         about: p.about || '',
-        industryType: p.industryType || p.companyName || '',
+        industryType: p.industryType || p.industry || linkedUser?.designation || p.companyName || '',
+        creatorType: p.profileType || p.accountType || p.creatorType || p.role || '',
+        profileType: p.profileType || p.accountType || '',
+        services: servicesArr,
+        specialization: specializationArr,
         companyName: p.companyName || '',
         city: p.city || '',
         state: p.state || '',
@@ -514,7 +526,11 @@ router.get('/top-creators', async (req, res) => {
           avatarBgColor: '#E8D4C8',
           bannerBg: { type: 'gradient', value: 'linear-gradient(120deg, #9fe6cb 0%, #72ceaf 50%, #9fe6cb 100%)' },
           about: '',
-          industryType: '',
+          industryType: u.designation || '',
+          creatorType: '',
+          profileType: '',
+          services: [],
+          specialization: [],
           companyName: '',
           city: '',
           state: '',

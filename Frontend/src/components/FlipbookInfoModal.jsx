@@ -158,7 +158,7 @@ const FlipbookInfoModal = ({ isOpen, onClose, currentBook, onSaveSuccess }) => {
 
     try {
       const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-      const res = await axios.post(`${backendUrl}/api/flipbook/upload-asset`, formData);
+      const res = await axios.post(`${backendUrl}/api/flipbook/upload-asset`, formData, { withCredentials: true });
       if (res.data.url) {
         const fullUrl = res.data.url.startsWith('http') ? res.data.url : `${backendUrl}${res.data.url}`;
         return {
@@ -220,10 +220,10 @@ const FlipbookInfoModal = ({ isOpen, onClose, currentBook, onSaveSuccess }) => {
         };
 
         try {
-          await axios.post(`${backendUrl}/api/customized-editor/book-info`, payload);
+          await axios.post(`${backendUrl}/api/customized-editor/book-info`, payload, { withCredentials: true });
         } catch (postErr) {
           console.warn("Direct book-info endpoint failed, attempting fallback to update-settings:", postErr);
-          await axios.post(`${backendUrl}/api/flipbook/update-settings`, payload);
+          await axios.post(`${backendUrl}/api/flipbook/update-settings`, payload, { withCredentials: true });
         }
       }
 

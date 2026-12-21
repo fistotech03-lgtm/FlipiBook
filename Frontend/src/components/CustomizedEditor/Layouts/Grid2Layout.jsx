@@ -1409,7 +1409,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                 className="absolute w-[42vh] h-[42vh] z-[100] flex items-center justify-center pointer-events-none"
                             >
                                 <div className="relative w-full h-full flex items-center justify-center">
-                                    <div className="absolute z-[150] flex items-center" style={{ transform: 'translateX(-5.5vh)' }}>
+                                    <div className="absolute z-[150] flex items-center" style={{ transform: 'translateX(-6vh)' }}>
                                         <div className="w-[1vw] h-[1vw] bg-white rotate-45 -mr-[0.5vw] rounded-[0.08vw]" />
                                         {(() => {
                                             if (!displaySpreads || displaySpreads.length === 0) return null;
@@ -1424,7 +1424,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                             const pageW = initialWidth || 400;
                                             const pageH = initialHeight || 566;
                                             const spreadRatio = (pageW * spread.pages.length) / pageH;
-                                            const boxHeightVW = Math.min(5.6, 11.5 / spreadRatio);
+                                            const boxHeightVW = Math.min(7.0, 13.2 / spreadRatio);
                                             const boxWidthVW = boxHeightVW * spreadRatio;
                                             const vw = typeof window !== 'undefined' ? window.innerWidth / 100 : 19.2;
                                             const thumbScale = (boxHeightVW * vw) / pageH;

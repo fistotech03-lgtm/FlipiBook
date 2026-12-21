@@ -3,7 +3,7 @@ import ThreeDStudioCreateUpload, { threeDStudioCreateUploadSections } from './Th
 import ThreeDStudioMaterialTexture, { threeDStudioMaterialTextureSections } from './ThreeDStudioMaterialTexture';
 import ThreeDStudioLightingEnvironments, { threeDStudioLightingEnvironmentsSections } from './ThreeDStudioLightingEnvironments';
 import ThreeDStudioRenderSaveExport, { threeDStudioRenderSaveExportSections } from './ThreeDStudioRenderSaveExport';
-import CustomScrollbar from '../../../components/CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 
 export const threeDStudioEditorSections = [
   ...threeDStudioCreateUploadSections,

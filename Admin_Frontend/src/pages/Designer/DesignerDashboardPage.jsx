@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
-import CustomScrollbar from '../../components/CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnail';
 import DesignerTemplateModal from '../../components/DesignerTemplateModal';
 import { useDesignerTemplates } from '../../context/DesignerTemplatesContext';

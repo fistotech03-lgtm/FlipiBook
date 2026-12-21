@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
-import { useToast } from '../components/CustomToast';
+import { useToast } from '@shared/ui';
 import {
   verifyCurrentSession,
   loginAdmin,

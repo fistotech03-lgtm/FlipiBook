@@ -1,7 +1,7 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect  } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '@iconify/react';
-import PremiumDropdown from './PremiumDropdown';
+import { PremiumDropdown } from '@shared/ui';
 import { Trash2 } from 'lucide-react';
 import { FONT_FAMILIES } from '../../../config/fonts';
 

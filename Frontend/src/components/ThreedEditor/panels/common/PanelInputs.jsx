@@ -5,8 +5,8 @@ import { Lock, Unlock } from "lucide-react";
 import {
   ElementToggle,
   ElementSlider,
-} from "../../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls";
-import { handleScrubHelper } from "../../../PageEditor/utils/scrubValue";
+} from '@shared/ui';
+import { handleScrubHelper } from '@shared/utils/scrubValue';
 
 export const SCRUB_HOVER_CURSOR = `url("data:image/svg+xml;utf8,${encodeURIComponent(
   '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M18 15L21 12L18 9M6 9L3 12L6 15M4 12H20" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 15L21 12L18 9M6 9L3 12L6 15M4 12H20" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'

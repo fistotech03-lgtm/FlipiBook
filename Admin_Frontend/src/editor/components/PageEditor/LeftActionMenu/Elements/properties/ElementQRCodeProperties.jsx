@@ -18,12 +18,12 @@ import { renderQRWithFrame, generateStyledQRImage, drawRoundRect, loadImg, FONT_
 import Color from '../../../properties/FillStrokeProperties';
 import { ScrubPercentInput } from '../../../properties/controls/propertiesShared';
 import Effect from '../../../properties/controls/Effect';
-import ColorPicker from '../../../../Color';
+import ColorPicker from '@shared/color';
 import MediaGalleryPopup from '../../../modals/MediaGalleryPopup';
 import ReplaceMediaModal from '../../../modals/ReplaceMediaModal';
-import { ElementToggle, ElementSlider } from './ElementUIControls';
+import { ElementToggle, ElementSlider } from '@shared/ui';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../../../utils/imageOptimizer';
-import HexColorInput from '../../../../Color/HexColorInput';
+import { HexColorInput } from '@shared/ui';
 
 // Predefined brand logos (clean inline SVG data URIs)
 const PREDEFINED_LOGOS = [

@@ -4,7 +4,7 @@ import { X, Link as LinkIcon, Copy, QrCode, Download, Share2, Mail, Edit3, Arrow
 import { Icon } from '@iconify/react';
 import QRCodeStyling from 'qr-code-styling';
 import html2canvas from 'html2canvas';
-import ColorPicker, { default as TemplateColorPicker } from './Color';
+import ColorPicker, { default as TemplateColorPicker } from '@shared/color';
 import { getAssetBaseUrl, getSupabaseBaseUrl, rewriteHtmlUploadsToSupabase } from '../utils/assets/assetUtils';
 import { useAuth } from '../store/hooks';
 import { useEntitlements } from '../store/hooks';
@@ -12,7 +12,7 @@ import { getFeaturePlanAccess } from '../utils/featureEntitlements';
 import { analyticsApi } from '../api/analyticsApi';
 import { TemplatePreview, COVER_TEMPLATES } from './FlipbookInfoModal';
 import { FONT_FAMILIES, buildGoogleFontLinks, buildCustomFontFaceCss } from '../config/fonts';
-import HexColorInput from './Color/HexColorInput';
+import { HexColorInput } from '@shared/ui';
 
 
 // Lazy-load preview iframe: only fetches HTML when card is visible in viewport

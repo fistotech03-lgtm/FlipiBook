@@ -21,7 +21,7 @@ import {
   ListFilter,
   Check
 } from 'lucide-react';
-import { useToast } from '../CustomToast';
+import { useToast } from '@shared/ui';
 
 const defaultNotificationItems = [
   {

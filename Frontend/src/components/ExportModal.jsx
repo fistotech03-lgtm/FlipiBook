@@ -7,7 +7,7 @@ import { jsPDF } from 'jspdf';
 import { saveAs } from 'file-saver';
 import html2canvas from 'html2canvas';
 import domtoimage from 'dom-to-image-more';
-import ColorPicker, { default as TemplateColorPicker } from './Color';
+import ColorPicker, { default as TemplateColorPicker } from '@shared/color';
 import { getAssetBaseUrl, getSupabaseBaseUrl } from '../utils/assets/assetUtils';
 import { useAuth } from '../store/hooks';
 import { useEntitlements } from '../store/hooks';
@@ -15,7 +15,7 @@ import { getFeaturePlanAccess } from '../utils/featureEntitlements';
 import { prepareExportSvg } from './PageEditor/utils/exportPageRenderer';
 import { analyticsApi } from '../api/analyticsApi';
 import { TemplatePreview, COVER_TEMPLATES, detectFlipbookOrientation } from './FlipbookInfoModal';
-import HexColorInput from './Color/HexColorInput';
+import { HexColorInput } from '@shared/ui';
 
 
 const SCRIBBLE_ICONS = {

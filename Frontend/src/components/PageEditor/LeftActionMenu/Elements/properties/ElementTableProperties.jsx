@@ -35,7 +35,7 @@ import ExcelJS from 'exceljs';
 import { TableMatrix } from '../helpers/TableMatrix';
 import { normalizeForeignObjectNamespaces } from '../utils/tableElementUtils';
 import Color from '../../../properties/FillStrokeProperties';
-import ColorPicker from '../../../../Color';
+import ColorPicker from '@shared/color';
 import { PropertySlider, handleScrubHelper, ScrubPercentInput } from '../../../properties/controls/propertiesShared';
 import {
   fontFamilies,
@@ -45,7 +45,7 @@ import {
   normalizeToTailwindWeight
 } from '../../../properties/TextProperties';
 import { FONT_FAMILIES } from '../../../../../config/fonts';
-import HexColorInput from '../../../../Color/HexColorInput';
+import { HexColorInput } from '@shared/ui';
 
 
 const BORDER_STYLES = [

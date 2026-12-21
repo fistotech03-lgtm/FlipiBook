@@ -45,7 +45,7 @@ const storageStaticMiddleware = async (req, res, next) => {
   const relPath = decodeURIComponent(req.path.replace(/^\/+/, ''));
 
   // Normalize legacy casing, environment prefixes, and renamed folders
-  const candidateRelPaths = [
+  const baseRelPaths = [
     relPath,
     relPath.replace(/^(?:testing|production)[/\\]/i, ''),
     relPath.replace(/\/images?\//gi, '/Image/').replace(/\/videos?\//gi, '/video/').replace(/\/gifs?\//gi, '/gif/'),
@@ -54,6 +54,21 @@ const storageStaticMiddleware = async (req, res, next) => {
     relPath.replace(/\/gallery\//g, '/Gallery/').replace(/\/images\//g, '/Images/').replace(/\/videos\//g, '/Videos/').replace(/\/profile\//g, '/Profile/').replace(/\/company_logo\//g, '/Company_logo/').replace(/\/customizationGallery\//g, '/CustomizationGallery/').replace(/\/3dGallery\//g, '/3DGallery/'),
     relPath.replace(/\/(?:Profile|profile)\//g, '/userdetails/profile/').replace(/\/(?:Company_logo|company_logo)\//g, '/userdetails/company_logo/')
   ];
+
+  const candidateRelPaths = [];
+  for (const p of baseRelPaths) {
+    candidateRelPaths.push(p);
+    if (!/^clientAssets[/\\]/i.test(p)) {
+      candidateRelPaths.push(`clientAssets/${p}`);
+    }
+    if (p.includes('/default/')) {
+      const renamed = p.replace(/\/default\//g, '/My flipibooks/');
+      candidateRelPaths.push(renamed);
+      if (!/^clientAssets[/\\]/i.test(renamed)) {
+        candidateRelPaths.push(`clientAssets/${renamed}`);
+      }
+    }
+  }
 
   // 1. Direct path & My_Flipbooks -> books fallback
   for (const candRel of new Set(candidateRelPaths)) {
@@ -67,9 +82,12 @@ const storageStaticMiddleware = async (req, res, next) => {
   }
 
   // Determine the single owning user folder (from URL prefix or authenticated caller — never scan other users)
-  const strippedRel = relPath.replace(/^(?:testing|production)[/\\]/i, '');
+  const strippedRel = relPath.replace(/^(?:testing|production)[/\\]/i, '').replace(/^clientAssets[/\\]/i, '');
   const parts = strippedRel.split(/[/\\]/).filter(Boolean);
-  let scopedUserFolder = parts[0] && /^FLIPI[A-Z0-9_-]+$/i.test(parts[0]) ? parts[0] : null;
+  let scopedUserFolder =
+    parts[0] && (/^FLIPI[A-Z0-9_-]+$/i.test(parts[0]) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(parts[0]))
+      ? parts[0]
+      : null;
   if (!scopedUserFolder) {
     try {
       const identity = await resolveGatewayIdentity(req);
@@ -85,6 +103,8 @@ const storageStaticMiddleware = async (req, res, next) => {
 
   // 2. Scoped user-folder fallback (only when URL omitted the user folder prefix)
   if (parts[0]?.toLowerCase() !== scopedUserFolder.toLowerCase()) {
+    const scopedClientDirect = safeJoinStorage('clientAssets', scopedUserFolder, strippedRel);
+    if (await isFileAsync(scopedClientDirect)) return sendStaticFile(res, scopedClientDirect);
     const scopedDirect = safeJoinStorage(scopedUserFolder, strippedRel);
     if (await isFileAsync(scopedDirect)) return sendStaticFile(res, scopedDirect);
   }
@@ -97,6 +117,11 @@ const storageStaticMiddleware = async (req, res, next) => {
 
     try {
       const candidatePagesDirs = [
+        safeJoinStorage('clientAssets', scopedUserFolder, 'books', 'My flipibooks', bookId, 'pages', 'webp_page'),
+        safeJoinStorage('clientAssets', scopedUserFolder, 'books', bookId, 'pages', 'webp_page'),
+        safeJoinStorage('clientAssets', scopedUserFolder, 'books', 'default', bookId, 'pages', 'webp_page'),
+        safeJoinStorage('clientAssets', scopedUserFolder, 'books', 'My flipibooks', bookId, 'pages'),
+        safeJoinStorage('clientAssets', scopedUserFolder, 'books', bookId, 'pages'),
         safeJoinStorage(scopedUserFolder, 'books', bookId, 'pages', 'webp_page'),
         safeJoinStorage(scopedUserFolder, 'books', 'default', bookId, 'pages', 'webp_page'),
         safeJoinStorage(scopedUserFolder, 'books', bookId, 'pages'),
@@ -146,10 +171,15 @@ const storageStaticMiddleware = async (req, res, next) => {
       return null;
     };
 
-    const userBooksDir = safeJoinStorage(scopedUserFolder, 'books');
-    if (await isDirAsync(userBooksDir)) {
-      const found = await scanForFileAsync(userBooksDir);
-      if (found) return sendStaticFile(res, found);
+    const userBooksDirs = [
+      safeJoinStorage('clientAssets', scopedUserFolder, 'books'),
+      safeJoinStorage(scopedUserFolder, 'books')
+    ].filter(Boolean);
+    for (const userBooksDir of userBooksDirs) {
+      if (await isDirAsync(userBooksDir)) {
+        const found = await scanForFileAsync(userBooksDir);
+        if (found) return sendStaticFile(res, found);
+      }
     }
   }
 

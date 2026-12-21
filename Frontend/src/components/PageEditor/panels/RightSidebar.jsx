@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { getVisualBBox, getCanvasBounds } from '../mainEditor/utils/geometryUtils';
 import { Icon } from '@iconify/react';
+import { BookColorsContext, extractColorsFromPages } from '@shared/color/bookColorsContext';
 import {
   TransformProperties,
   PageProperties,
@@ -26,7 +27,7 @@ import {
 import AnimationPanel from '../Animation';
 import InteractionPanel from '../Interaction';
 import PopupTemplateSelection from '../Interaction/PopupTemplateSelection';
-import CustomScrollbar from '../../CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 import { useParams, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../../../store/hooks';
@@ -1013,7 +1014,10 @@ const RightSidebar = ({
     });
   };
 
+  const bookColors = useMemo(() => extractColorsFromPages(pages), [pages]);
+
   return (
+    <BookColorsContext.Provider value={bookColors}>
     <div
       onFocusCapture={handleSidebarFocusCapture}
       onMouseUpCapture={handleSidebarMouseUpCapture}
@@ -1763,6 +1767,7 @@ const RightSidebar = ({
         )}
       </div>
     </div>
+    </BookColorsContext.Provider>
   );
 };
 

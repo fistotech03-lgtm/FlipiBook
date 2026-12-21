@@ -32,13 +32,13 @@ import {
 import { Icon } from '@iconify/react';
 import dashboardBannerImg from '../../assets/Dashboard/Main.png';
 import { resolveUploadsPath } from '../../utils/assets/assetUtils';
-import AlertModal from '../AlertModal';
+import { AlertModal } from '@shared/ui';
 import ThreeDBanner from './ThreeDBanner';
 import ThreeDUploadHero from './ThreeDUploadHero';
 import ThreeDRecentPresets from './ThreeDRecentPresets';
 import AddToFlipbookModal from './AddToFlipbookModal';
 import ViewAll3DModelsModal from './ViewAll3DModelsModal';
-import CustomScrollbar from '../CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 import { useAuth } from '../../store/hooks';
 import { useEntitlements } from '../../store/hooks';
 import { get3dPlanAccess } from '../../utils/threedEntitlements';

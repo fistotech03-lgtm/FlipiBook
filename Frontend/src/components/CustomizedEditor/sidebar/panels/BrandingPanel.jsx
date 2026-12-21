@@ -1,10 +1,10 @@
-import React, { useRef, useState, useEffect } from "react";
+import React, { useRef, useState, useEffect  } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@iconify/react";
 import { Trash2, ChevronDown, ChevronsLeft, Upload } from "lucide-react";
 import axios from "axios";
-import PremiumDropdown from "../../components/PremiumDropdown";
-import AlertModal from "../../../AlertModal";
+import { PremiumDropdown } from '@shared/ui';
+import { AlertModal } from '@shared/ui';
 import {
   AdjustmentSlider,
   ImageCropOverlay,
@@ -16,10 +16,10 @@ import { useEntitlements } from "../../../../store/hooks";
 import { getFeaturePlanAccess } from "../../../../utils/featureEntitlements";
 import { fontFamilies } from "../../utils/fontConstants";
 import { getLogoAnimationStyle } from "../../components/PreloaderOverlay";
-import HexColorInput from '../../../Color/HexColorInput';
-import ColorPicker from '../../../Color/ColorPicker';
+import { HexColorInput } from '@shared/ui';
+import ColorPicker from '@shared/color/ColorPicker';
 import { ScrubPercentInput } from '../../../PageEditor/properties/controls/propertiesShared';
-import { ElementSlider } from '../../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls';
+import { ElementSlider } from '@shared/ui';
 
 const Branding = ({
   logoSettings,

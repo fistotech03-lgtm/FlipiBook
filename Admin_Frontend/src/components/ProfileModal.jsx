@@ -11,7 +11,7 @@ import {
   IdCard,
 } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
-import AlertModal from './AlertModal';
+import { AlertModal } from '@shared/ui';
 
 export default function ProfileModal({ isOpen, onClose, user }) {
   const navigate = useNavigate();

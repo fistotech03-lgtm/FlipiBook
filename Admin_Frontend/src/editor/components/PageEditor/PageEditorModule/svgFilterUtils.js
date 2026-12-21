@@ -3,7 +3,7 @@
  * SVG DOM manipulation, layer parsing, gradient definitions, and complex SVG filter pipelines
  * (drop-shadow, inner-shadow, blur, backdrop-blur, clip wrappers).
  */
-import { createOrUpdateSvgPatternGradient } from '../../Color/utils/colorUtils';
+import { createOrUpdateSvgPatternGradient } from '@shared/color/utils/colorUtils';
 
 export const parseLayersFromSVG = (element) => {
   return Array.from(element.children)

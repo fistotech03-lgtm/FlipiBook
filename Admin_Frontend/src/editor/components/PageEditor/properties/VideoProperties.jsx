@@ -17,7 +17,7 @@ import ImageAdjustmentModal, { AdjustmentIcon } from '../modals/ImageAdjustmentM
 import Color from './FillStrokeProperties';
 import CornerRadius from './controls/CornerRadius';
 import Effect from './controls/Effect';
-import { parseGradient } from "../../Color";
+import { parseGradient } from "@shared/color";
 import { syncGradient, getEmbedVideoUrl } from '../utils/editorUtils';
 import { formatBytes } from './controls/propertiesShared';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../utils/imageOptimizer';

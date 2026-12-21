@@ -13,9 +13,9 @@ import backgroundComponents from '../../Backgrounds';
 import animationComponents from '../../Animations';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
-import PremiumDropdown from '../../components/PremiumDropdown';
+import { PremiumDropdown } from '@shared/ui';
 import { Switch } from '../../components';
-import { ElementSlider } from '../../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls';
+import { ElementSlider } from '@shared/ui';
 import { ScrubPercentInput } from '../../../PageEditor/properties/controls/propertiesShared';
 import {
   solidPalette,
@@ -28,10 +28,10 @@ import {
 } from '../../AppearanceShared';
 import ImageCropModal from '../../../Settings/ImageCropModal';
 import CroppedImage from '../../../Settings/CroppedImage';
-import ColorPicker from '../../../Color/ColorPicker';
+import ColorPicker from '@shared/color/ColorPicker';
 import ReplaceMediaModal from '../../../PageEditor/modals/ReplaceMediaModal';
 import { useAuth } from '../../../../store/hooks';
-import HexColorInput from '../../../Color/HexColorInput';
+import { HexColorInput } from '@shared/ui';
 import { optimizeImageForWeb } from '../../../../utils/assets/imageOptimizer';
 
 const formatFileSize = (bytes) => {

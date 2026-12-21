@@ -8,7 +8,7 @@ import {
   Info
 } from 'lucide-react';
 import { FORUM_MODULES } from './data/forumData';
-import CustomDropdown from '../../components/CustomDropdown';
+import { CustomDropdown } from '@shared/ui';
 
 export default function CreatePostModal({ isOpen, onClose, onSubmit, targetModuleId }) {
   const [moduleId, setModuleId] = useState(targetModuleId || 'my-flipbooks');

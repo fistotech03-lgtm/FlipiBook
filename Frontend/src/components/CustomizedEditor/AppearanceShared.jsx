@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { Icon, addIcon } from '@iconify/react';
-import { ElementSlider } from '../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls';
+import { ElementSlider } from '@shared/ui';
 
 // Clean Background Icon (pure stroke only, NO inside gray color shade)
 export const BackgroundIcon = ({ className = "w-[1.4vw] h-[1.4vw]" }) => (
@@ -155,7 +155,7 @@ export const generateGradientString = (type, stops, angle = 0, radius = 100) => 
     }
 };
 
-import { ColorPallet as ColorPicker } from '../Color';
+import { ColorPallet as ColorPicker } from '@shared/color';
 
 export const CustomColorPicker = React.memo(({ color, onChange, onClose, position, opacity, onOpacityChange }) => {
   if (typeof document === 'undefined') return null;

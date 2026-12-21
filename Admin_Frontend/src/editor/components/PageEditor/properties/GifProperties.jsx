@@ -14,7 +14,7 @@ import Effect from './controls/Effect';
 import ReplaceMediaModal from '../modals/ReplaceMediaModal';
 import ImageAdjustmentModal, { AdjustmentIcon } from '../modals/ImageAdjustmentModal';
 import Color from './FillStrokeProperties';
-import { parseGradient } from '../../Color';
+import { parseGradient } from '@shared/color';
 import { formatBytes } from './controls/propertiesShared';
 import { uploadDesignerAsset } from '../../../utils/designerBridge';
 

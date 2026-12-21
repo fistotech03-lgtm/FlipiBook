@@ -69,6 +69,10 @@ const storageStaticMiddleware = async (req, res, next) => {
   if (fs.existsSync(directPath) && fs.statSync(directPath).isFile()) {
     return res.sendFile(directPath);
   }
+  const clientDirectPath = path.join(storageRoot, 'clientAssets', relPath);
+  if (fs.existsSync(clientDirectPath) && fs.statSync(clientDirectPath).isFile()) {
+    return res.sendFile(clientDirectPath);
+  }
 
   const parts = relPath.split(/[/\\]/);
   if (parts.length > 1) {
@@ -79,6 +83,15 @@ const storageStaticMiddleware = async (req, res, next) => {
         const candidatePath = path.join(storageRoot, d, restOfPath);
         if (fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()) {
           return res.sendFile(candidatePath);
+        }
+      }
+      const clientAssetsRoot = path.join(storageRoot, 'clientAssets');
+      if (fs.existsSync(clientAssetsRoot)) {
+        for (const d of fs.readdirSync(clientAssetsRoot)) {
+          const candidatePath = path.join(clientAssetsRoot, d, restOfPath);
+          if (fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()) {
+            return res.sendFile(candidatePath);
+          }
         }
       }
     } catch (e) {}

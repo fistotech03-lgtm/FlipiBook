@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Icon } from '@iconify/react';
 import { ChevronsLeft } from 'lucide-react';
 import LayoutColorCustomizer from '../../LayoutColorCustomizer';
-import { ColorPallet as ColorPicker } from '../../../Color';
+import { ColorPallet as ColorPicker } from '@shared/color';
 import { LAYOUT_DEFAULT_COLORS } from '../../utils/layoutColors';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
@@ -16,7 +16,7 @@ import layout5 from '../../../../assets/layout/Layout5.webp';
 import layout6 from '../../../../assets/layout/Layout6.webp';
 import layout7 from '../../../../assets/layout/Layout7.webp';
 import layout8 from '../../../../assets/layout/Layout8.webp';
-import HexColorInput from '../../../Color/HexColorInput';
+import { HexColorInput } from '@shared/ui';
 
 const layoutImages = [layout1, layout2, layout3, layout4, layout5, layout6, layout7, layout8];
 

@@ -4,7 +4,7 @@ import { handleScrubHelper } from './FillStrokeProperties';
 import Color from './FillStrokeProperties';
 import CornerRadius from './controls/CornerRadius';
 import Effect from './controls/Effect';
-import { ElementSlider } from '../LeftActionMenu/Elements/properties/ElementUIControls';
+import { ElementSlider } from '@shared/ui';
 import { MaskIcon, FlattenIcon } from '../mainEditor/components/editorIcons';
 import {
   Trash2,
@@ -28,7 +28,7 @@ import {
   updateShapeMaskTransform,
   applySvgGradientOrSolid
 } from '../LeftActionMenu/Elements/utils/shapeMaskUtils';
-import { parseGradient } from '../../Color';
+import { parseGradient } from '@shared/color';
 import { PropertySlider } from './controls/propertiesShared';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../utils/imageOptimizer';
 

@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo, useId } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo, useId  } from "react";
 import { Icon } from "@iconify/react";
 import { ArrowLeftRight, Minus, X } from "lucide-react";
-import PremiumDropdown from "../PageEditor/LeftActionMenu/Elements/components/PremiumDropdown";
+import { PremiumDropdown } from '@shared/ui';
 
 import { createScreenEyeDropper, canPickScreenColor } from '../../utils/screenColorPicker';
-import { ScrubPercentInput } from '../PageEditor/properties/controls/propertiesShared';
-import HexColorInput from './HexColorInput';
+import { ScrubPercentInput } from '../../components/PageEditor/properties/controls/propertiesShared';
+import { HexColorInput } from '@shared/ui';
+import { useBookColors } from './bookColorsContext';
 // Helper functions for color conversion
 export const rgbToHex = (r, g, b) => {
   return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1).toUpperCase();
@@ -255,6 +256,7 @@ export default function ColorPicker({
   ...props
 }) {
   const instanceId = useId();
+  const bookColors = useBookColors();
   const normalizedColor = useMemo(() => normalizeColorForMatch(color), [color]);
   const [view, setView] = useState(hidePalette ? "custom" : "palette"); // "palette" or "custom"
   const [mode, setMode] = useState(disableSolid ? "gradient" : (color?.includes("gradient") && !disableGradient ? "gradient" : "solid"));
@@ -406,8 +408,8 @@ export default function ColorPicker({
   const displayColors = useMemo(() => {
     const colors = new Set();
 
-    // 1. Add any valid colors explicitly passed from parent
-    if (colorsOnPage && Array.isArray(colorsOnPage) && colorsOnPage.length > 0) {
+    // 1. Outside book editor: respect explicit colorsOnPage prop if provided
+    if (!Array.isArray(bookColors) && colorsOnPage && Array.isArray(colorsOnPage) && colorsOnPage.length > 0) {
       colorsOnPage.forEach(c => {
         if (typeof c === 'string' && c.startsWith('#')) colors.add(c.toUpperCase());
       });
@@ -418,7 +420,19 @@ export default function ColorPicker({
       return [];
     }
 
-    // 2. Extract colors from iframe or page SVG containers
+    // 2. Inside book editor: merge book-wide colors (all pages) + any parent-passed colorsOnPage
+    if (Array.isArray(bookColors) && bookColors.length > 0) {
+      bookColors.forEach((c) => {
+        if (typeof c === 'string' && c.startsWith('#')) colors.add(c.toUpperCase());
+      });
+    }
+    if (colorsOnPage && Array.isArray(colorsOnPage) && colorsOnPage.length > 0) {
+      colorsOnPage.forEach((c) => {
+        if (typeof c === 'string' && c.startsWith('#')) colors.add(c.toUpperCase());
+      });
+    }
+
+    // 3. Also extract live DOM colors from active page so unsaved edits appear immediately
     const addColor = (c) => {
       if (!c || typeof c !== 'string' || c === 'none' || c === 'transparent' || c.includes('url(') || c.includes('gradient')) return;
       let hex = c.trim().toLowerCase();
@@ -467,8 +481,9 @@ export default function ColorPicker({
     colors.add('#DADBE8');
     colors.add('#FFFFFF');
     colors.add('#000000');
-    return Array.from(colors).slice(0, 12);
-  }, [colorsOnPage, showColorsOnPage]);
+    const list = Array.from(colors);
+    return Array.isArray(bookColors) ? list : list.slice(0, 12);
+  }, [colorsOnPage, showColorsOnPage, bookColors]);
 
   useEffect(() => {
     if (isDraggingColorRef.current) return;
@@ -770,13 +785,14 @@ export default function ColorPicker({
         <div
           ref={satDrag.ref}
           onPointerDown={satDrag.onPointerDown}
-          className="flex-1 rounded-[0.5vw] relative cursor-crosshair overflow-hidden border border-gray-200 shadow-2xs touch-none"
-          style={{ backgroundColor: hueColor }}
+          className="flex-1 rounded-[0.5vw] relative cursor-crosshair border border-gray-200 shadow-2xs touch-none"
         >
-          <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, #fff, transparent)' }}></div>
-          <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, #000, transparent)' }}></div>
+          <div className="absolute inset-0 rounded-[0.5vw] overflow-hidden" style={{ backgroundColor: hueColor }}>
+            <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, #fff, transparent)' }}></div>
+            <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, #000, transparent)' }}></div>
+          </div>
           <div
-            className="absolute w-[0.8vw] h-[0.8vw] border-2 border-white rounded-full shadow-md -ml-[0.4vw] -mt-[0.4vw] pointer-events-none"
+            className="absolute z-10 w-[0.8vw] h-[0.8vw] border-2 border-white rounded-full shadow-md -ml-[0.4vw] -mt-[0.4vw] pointer-events-none"
             style={{
               left: `${Math.min(Math.max(hsv.s, 0), 100)}%`,
               top: `${Math.min(Math.max(100 - hsv.v, 0), 100)}%`,
@@ -789,11 +805,11 @@ export default function ColorPicker({
         <div
           ref={hueDrag.ref}
           onPointerDown={hueDrag.onPointerDown}
-          className="w-[1.2vw] rounded-full relative cursor-pointer border border-gray-200 shadow-2xs overflow-hidden touch-none"
+          className="w-[1.2vw] rounded-full relative cursor-pointer border border-gray-200 shadow-2xs touch-none"
           style={{ background: "linear-gradient(to bottom, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)" }}
         >
           <div
-            className="absolute left-1/2 -translate-x-1/2 w-[1.1vw] h-[1.1vw] rounded-full border-2 border-white shadow-md pointer-events-none -mt-[0.55vw]"
+            className="absolute z-10 left-1/2 -translate-x-1/2 w-[1.1vw] h-[1.1vw] rounded-full border-2 border-white shadow-md pointer-events-none -mt-[0.55vw]"
             style={{
               top: `${Math.min(Math.max((hsv.h / 360) * 100, 0), 100)}%`,
               backgroundColor: hsvToHex(hsv)
@@ -955,14 +971,16 @@ export default function ColorPicker({
 
         {mode === 'solid' ? (
           <div className="flex flex-col gap-[1.5vw]">
-            {/* Colors on this page */}
+            {/* Colors on this book / page */}
             {displayColors && displayColors.length > 0 && (
               <div className="mb-[0.5vw]">
                 <div className="flex items-center gap-[1vw] mb-[1.25vw]">
-                  <span className="text-[0.85vw] font-semibold text-gray-900 whitespace-nowrap">Colors on this page</span>
+                  <span className="text-[0.85vw] font-semibold text-gray-900 whitespace-nowrap">
+                    {Array.isArray(bookColors) ? 'Colors on this book' : 'Colors on this page'}
+                  </span>
                   <div className="h-[0.0925vw] bg-gray-200 flex-1"></div>
                 </div>
-                <div className="grid grid-cols-6 gap-[0.6vw]">
+                <div className={`grid grid-cols-6 gap-[0.6vw] p-[0.15vw] ${displayColors.length > 18 ? 'max-h-[8.2vw] overflow-y-auto custom-scrollbar pr-[0.25vw]' : ''}`}>
                   {displayColors.map((c, i) => (
                     <button
                       key={i}

@@ -6,7 +6,7 @@ import { checkIsAnimatedWebp } from '../utils/editorUtils';
 import { resolveUploadsPath } from '../../../utils/assets/assetUtils';
 import { optimizeImageForWeb } from '../../../utils/assets/imageOptimizer';
 import { isSvgFile } from '../utils/svgVectorImport';
-import { useToast } from '../../CustomToast';
+import { useToast } from '@shared/ui';
 import { useAuth } from '../../../context/AuthContext';
 import { uploadDesignerAsset, isDesignerEditorRoute } from '../../../utils/designerBridge';
 

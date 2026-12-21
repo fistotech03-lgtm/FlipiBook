@@ -28,7 +28,7 @@ export {
 } from './controls/propertiesShared';
 
 export { default as Color, ColorField, default as FillStrokeProperties } from './FillStrokeProperties';
-export { default as ColorPicker, parseGradient } from '../../Color';
+export { default as ColorPicker, parseGradient } from '@shared/color';
 export { default as Crop, default as CropController, isElementCropped } from './controls/Crop';
 export { default as CornerRadius } from './controls/CornerRadius';
 export { default as Effect } from './controls/Effect';

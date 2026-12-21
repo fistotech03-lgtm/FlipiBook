@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import GetStartedAuth, { getStartedAuthSections } from './GetStartedAuth';
-import CustomScrollbar from '../../../components/CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 
 export const getStartedGuideSections = [
   ...getStartedAuthSections

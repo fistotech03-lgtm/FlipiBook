@@ -5,10 +5,10 @@ import { Icon } from "@iconify/react";
 import * as THREE from "three";
 import { jsPDF } from "jspdf";
 import RenderModel from "./ModelLoaders";
-import { ColorPallet as ColorPicker } from "../../Color";
+import { ColorPallet as ColorPicker } from "@shared/color";
 import axios from "axios";
 import { useAuth } from "../../../store/hooks";
-import HexColorInput from '../../Color/HexColorInput';
+import { HexColorInput } from '@shared/ui';
 export default function CameraModal({ 
     isOpen, 
     onClose, 

@@ -9,7 +9,7 @@ import Footer from './Footer';
 import ShareModal from '../components/ShareModal';
 import ExportModal from '../components/ExportModal';
 import CreatorProfileModal from './CreatorProfileModal';
-import { useToast } from '../components/CustomToast';
+import { useToast } from '@shared/ui';
 import { useAuth } from '../store/hooks';
 import { LazyPreview } from '../components/MyFlipbooks/LazyPreview';
 import { resolveUploadsPath, getAssetBaseUrl } from '../utils/assets/assetUtils';

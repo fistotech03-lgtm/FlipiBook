@@ -8,8 +8,8 @@ import {
 import { formatForumDate } from './utils';
 import { ProfileAvatarImage } from '../../components/Settings/ProfileMedia';
 import { resolveAuthorAvatar, isSameUser, getAvatarColor, getUserAvatarColor } from '../../utils/profile/profileMedia';
-import { useToast } from '../../components/CustomToast';
-import CustomScrollbar from '../../components/CustomScrollbar';
+import { useToast } from '@shared/ui';
+import { CustomScrollbar } from '@shared/ui';
 import TypingBubble from '../../components/common/TypingBubble';
 import { useTypingIndicator } from '../../hooks/useTypingIndicator';
 import forumAdminLogo from '../../assets/forum/forum_admin_logo.webp';

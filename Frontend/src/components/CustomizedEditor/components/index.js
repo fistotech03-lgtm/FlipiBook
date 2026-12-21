@@ -1,8 +1,8 @@
 /**
  * CustomizedEditor Shared Components Barrel Export
  */
-export { default as PremiumDropdown } from './PremiumDropdown';
-export { ColorPallet } from '../../Color';
+export { PremiumDropdown as PremiumDropdown } from '@shared/ui';
+export { ColorPallet } from '@shared/color';
 export { default as BottomToolbar } from './BottomToolbar';
 export { default as TransparentSheetUI, TransparentSheetSection } from './TransparentSheetUI';
 export { default as BookmarkStylesPopup, getBookmarkClipPath, getBookmarkBorderRadius } from './BookmarkStylesPopup';

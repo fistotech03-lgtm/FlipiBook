@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { Icon, addIcon } from '@iconify/react';
 import { paymentApi } from '../../../api/paymentApi';
-import { useToast } from '../../CustomToast';
+import { useToast } from '@shared/ui';
 
 import CurrentSubscription from './CurrentSubscription';
 import PaymentMethod from './PaymentMethod';

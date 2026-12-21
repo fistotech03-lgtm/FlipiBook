@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState  } from 'react';
 import { ExternalLink, Play, CheckCircle2, Lightbulb } from 'lucide-react';
-import CustomScrollbar from '../../../components/CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 import { GUIDE_VIDEOS, getYoutubeVideoId } from '../guideVideos';
 
 export const pageInteractionsPopupSections = [

@@ -9,8 +9,11 @@ const UserGallery = require("../../../../shared/models/UserGallery");
 const InteractionThreedModel = require("../../../../shared/models/InteractionThreedModel");
 const User = require("../../../../shared/models/User");
 const {
+  CLIENT_ASSETS_DIR,
+  DEFAULT_BOOKS_FOLDER,
   deleteBookStorage,
   getStorageRoot,
+  getUserBooksRoot,
   initFlipbookStorage,
 } = require("../utils/storageHelper");
 const { getAuthUser, resolveAuthUser, getFlipbookUserQuery } = require("../utils/userHelper");
@@ -87,44 +90,44 @@ const resolveFolder = (folderName, folderMap = null) => {
     if (realFolders.length > 0) {
       return resolveFolder(realFolders[0], folderMap);
     }
-    return "default";
+    return DEFAULT_BOOKS_FOLDER;
   }
   if (typeof folderName === "string" && folderName.trim()) {
     const clean = folderName.trim();
     const lower = clean.toLowerCase();
-    if (VIRTUAL_FOLDERS.has(lower) || lower === "my flipbooks" || lower === "default" || lower === "fol_default") {
-      return "default";
+    if (VIRTUAL_FOLDERS.has(lower) || lower === "my flipbooks" || lower === "my flipibooks" || lower === "default" || lower === "fol_default") {
+      return DEFAULT_BOOKS_FOLDER;
     }
     if (isFolderId(clean)) {
       if (folderMap && folderMap.has(clean)) {
         const mapped = folderMap.get(clean);
         return resolveFolder(mapped, folderMap);
       }
-      return "default";
+      return DEFAULT_BOOKS_FOLDER;
     }
     return clean;
   }
-  return "default";
+  return DEFAULT_BOOKS_FOLDER;
 };
 
 const resolvePhysicalFolderForBook = async ({ book = null, folderName = null, folder_id = null, userQuery = null, userFolderDoc = null }) => {
   let target = folderName || (book ? (book.folder_id || book.folderName) : null) || folder_id;
 
   if (!target || target === "fol_default" || target === "default") {
-    return "default";
+    return DEFAULT_BOOKS_FOLDER;
   }
 
   if (Array.isArray(target)) {
     const flat = target.flat(Infinity);
     const valid = flat.filter(f => f && typeof f === "string" && !VIRTUAL_FOLDERS.has(String(f).trim().toLowerCase()));
     if (valid.length > 0) target = valid[0];
-    else return "default";
+    else return DEFAULT_BOOKS_FOLDER;
   }
 
   const str = String(target).trim();
   const lower = str.toLowerCase();
-  if (VIRTUAL_FOLDERS.has(lower) || lower === "my flipbooks" || lower === "default" || lower === "fol_default") {
-    return "default";
+  if (VIRTUAL_FOLDERS.has(lower) || lower === "my flipbooks" || lower === "my flipibooks" || lower === "default" || lower === "fol_default") {
+    return DEFAULT_BOOKS_FOLDER;
   }
 
   if (isFolderId(str)) {
@@ -1588,10 +1591,13 @@ exports.moveBook = async (req, res) => {
             : "default");
 
       const srcSubfolder = await resolvePhysicalFolderForBook({ book, userQuery, userFolderDoc });
-      const destSubfolder = isDefaultTarget ? "default" : targetFolderName;
+      const destSubfolder = isDefaultTarget ? DEFAULT_BOOKS_FOLDER : targetFolderName;
 
-      const srcDir = path.join(storageRoot, userFolder, "books", srcSubfolder, book.flipbookName);
-      const destDir = path.join(storageRoot, userFolder, "books", destSubfolder, book.flipbookName);
+      const booksRoot = getUserBooksRoot(userFolder);
+      const srcDir = fs.existsSync(path.join(booksRoot, srcSubfolder, book.flipbookName))
+        ? path.join(booksRoot, srcSubfolder, book.flipbookName)
+        : path.join(storageRoot, userFolder, "books", srcSubfolder, book.flipbookName);
+      const destDir = path.join(booksRoot, destSubfolder, book.flipbookName);
 
       if (fs.existsSync(srcDir) && srcDir !== destDir) {
         fs.mkdirSync(path.dirname(destDir), { recursive: true });
@@ -2060,6 +2066,7 @@ exports.saveBook = async (req, res) => {
 
       const wsBookDir = path.join(
         storageRoot,
+        CLIENT_ASSETS_DIR,
         userFolder,
         "books",
         targetSubfolder,
@@ -2069,7 +2076,7 @@ exports.saveBook = async (req, res) => {
 
       // Self-healing: if an edge-extracted stray directory exists under books/:v_id, migrate its WebP pages into wsBookDir/pages/webp_page/
       try {
-        const strayVIdDir = path.join(storageRoot, userFolder, "books", resolvedVId);
+        const strayVIdDir = path.join(storageRoot, CLIENT_ASSETS_DIR, userFolder, "books", resolvedVId);
         if (fs.existsSync(strayVIdDir) && strayVIdDir !== wsBookDir) {
           const strayPagesDir = path.join(strayVIdDir, "pages");
           const targetWebpDir = path.join(wsBookDir, "pages", "webp_page");
@@ -2100,7 +2107,7 @@ exports.saveBook = async (req, res) => {
 
       // Self-healing: clean up any duplicate/stray book directories (e.g. books/fol_* or redundant folder)
       try {
-        const booksBase = path.join(storageRoot, userFolder, "books");
+        const booksBase = path.join(storageRoot, CLIENT_ASSETS_DIR, userFolder, "books");
         if (fs.existsSync(booksBase)) {
           const subdirs = fs.readdirSync(booksBase);
           for (const sd of subdirs) {
@@ -2193,13 +2200,13 @@ exports.saveBook = async (req, res) => {
 
         svgContent = cleanSvgMarkup(svgContent);
 
-        // Normalize WebP page image URLs to point strictly to the book's own userFolder/targetSubfolder/finalFlipbookName/pages/webp_page/ subfolder
-        const targetWebpBase = `/storage/${userFolder}/books/${targetSubfolder}/${finalFlipbookName}/pages/webp_page/`;
+        // Normalize WebP page image URLs to point strictly to the book's own clientAssets/userFolder/targetSubfolder/finalFlipbookName/pages/webp_page/ subfolder
+        const targetWebpBase = `/storage/${CLIENT_ASSETS_DIR}/${userFolder}/books/${targetSubfolder}/${finalFlipbookName}/pages/webp_page/`;
         const escapedVId = resolvedVId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const escapedBookName = finalFlipbookName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         svgContent = svgContent
-          .replace(new RegExp(`/storage/[^/]+/books/(?:${escapedVId}|default/${escapedVId}|[^/]+/${escapedBookName})/pages/(?:webp_page/)?`, 'g'), targetWebpBase)
-          .replace(new RegExp(`/storage/${userFolder}/books/${targetSubfolder}/${escapedBookName}/pages/(\\d+\\.webp)`, 'g'), `${targetWebpBase}$1`);
+          .replace(new RegExp(`/storage/(?:${CLIENT_ASSETS_DIR}/)?[^/]+/books/(?:${escapedVId}|default/${escapedVId}|[^/]+/${escapedBookName})/pages/(?:webp_page/)?`, 'g'), targetWebpBase)
+          .replace(new RegExp(`/storage/(?:${CLIENT_ASSETS_DIR}/)?${userFolder}/books/${targetSubfolder}/${escapedBookName}/pages/(\\d+\\.webp)`, 'g'), `${targetWebpBase}$1`);
 
         await fs.promises.writeFile(
           path.join(pagesDir, targetFileName),
@@ -2606,6 +2613,7 @@ exports.savePagesBatch = async (req, res) => {
 
       const wsBookDir = path.join(
         storageRoot,
+        CLIENT_ASSETS_DIR,
         userFolder,
         "books",
         folder,
@@ -2615,7 +2623,7 @@ exports.savePagesBatch = async (req, res) => {
 
       // Self-healing: clean up any duplicate/stray book directories (e.g. books/fol_* or redundant folder)
       try {
-        const booksBase = path.join(storageRoot, userFolder, "books");
+        const booksBase = path.join(storageRoot, CLIENT_ASSETS_DIR, userFolder, "books");
         if (fs.existsSync(booksBase)) {
           const subdirs = fs.readdirSync(booksBase);
           for (const sd of subdirs) {
@@ -2976,6 +2984,9 @@ exports.getBook = async (req, res) => {
       for (const f of folders) {
         for (const bn of bookNames) {
           candidateDirs.push(
+            path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books", f, bn),
+            path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books", DEFAULT_BOOKS_FOLDER, bn),
+            path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books", bn),
             path.join(storageRoot, uf, "books", f, bn),
             path.join(storageRoot, uf, "books", bn),
             path.join(storageRoot, uf, f, bn),
@@ -2987,30 +2998,31 @@ exports.getBook = async (req, res) => {
       }
     }
 
-    // Fallback: scan subdirectories inside booksBase to find where book actually lives
+    // Fallback: scan subdirectories inside booksBase (canonical clientAssets + legacy root) to find where book actually lives
     for (const uf of userFolders) {
-      const booksBase = path.join(storageRoot, uf, "books");
-      if (fs.existsSync(booksBase)) {
-        try {
-          const subdirs = fs.readdirSync(booksBase);
-          for (const sd of subdirs) {
-            const fullSd = path.join(booksBase, sd);
-            try {
-              if (fs.statSync(fullSd).isDirectory()) {
-                for (const bn of bookNames) {
-                  const nestedBook = path.join(fullSd, bn);
-                  if (fs.existsSync(nestedBook)) {
-                    candidateDirs.unshift(nestedBook);
+      for (const booksBase of [path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books"), path.join(storageRoot, uf, "books")]) {
+        if (fs.existsSync(booksBase)) {
+          try {
+            const subdirs = fs.readdirSync(booksBase);
+            for (const sd of subdirs) {
+              const fullSd = path.join(booksBase, sd);
+              try {
+                if (fs.statSync(fullSd).isDirectory()) {
+                  for (const bn of bookNames) {
+                    const nestedBook = path.join(fullSd, bn);
+                    if (fs.existsSync(nestedBook)) {
+                      candidateDirs.unshift(nestedBook);
+                    }
+                  }
+                  const sdLower = sd.toLowerCase();
+                  if (bookNames.some(bn => sdLower === bn.toLowerCase() || sdLower.includes(bn.toLowerCase()))) {
+                    candidateDirs.unshift(fullSd);
                   }
                 }
-                const sdLower = sd.toLowerCase();
-                if (bookNames.some(bn => sdLower === bn.toLowerCase() || sdLower.includes(bn.toLowerCase()))) {
-                  candidateDirs.unshift(fullSd);
-                }
-              }
-            } catch (_) {}
-          }
-        } catch (_) {}
+              } catch (_) {}
+            }
+          } catch (_) {}
+        }
       }
     }
 
@@ -3070,11 +3082,16 @@ exports.getBook = async (req, res) => {
       if (!uf) continue;
       for (const f of folders) {
         for (const bn of bookNames) {
-          possibleManifestPaths.push(path.join(storageRoot, uf, 'books', f, bn, 'manifest.json'));
+          possibleManifestPaths.push(
+            path.join(storageRoot, CLIENT_ASSETS_DIR, uf, 'books', f, bn, 'manifest.json'),
+            path.join(storageRoot, uf, 'books', f, bn, 'manifest.json')
+          );
         }
       }
       if (book.v_id) {
         possibleManifestPaths.push(
+          path.join(storageRoot, CLIENT_ASSETS_DIR, uf, 'books', DEFAULT_BOOKS_FOLDER, book.v_id, 'manifest.json'),
+          path.join(storageRoot, CLIENT_ASSETS_DIR, uf, 'books', book.v_id, 'manifest.json'),
           path.join(storageRoot, uf, 'books', book.v_id, 'manifest.json'),
           path.join(storageRoot, uf, 'books', 'default', book.v_id, 'manifest.json')
         );
@@ -3155,7 +3172,7 @@ exports.getBook = async (req, res) => {
         const imageFile = pageObj.fileName && /\.(webp|png|jpe?g)$/i.test(pageObj.fileName)
           ? pageObj.fileName
           : `${pageObj.pageNumber}.webp`;
-        const webpRel = pageObj.imageUrl || `/storage/${book.userID || customUserId || 'FLIPI0001'}/books/${effectiveFolder}/${effectiveBookName}/pages/webp_page/${imageFile}`;
+        const webpRel = pageObj.imageUrl || `/storage/${CLIENT_ASSETS_DIR}/${book.userID || customUserId || 'FLIPI0001'}/books/${effectiveFolder}/${effectiveBookName}/pages/webp_page/${imageFile}`;
         const w = (book.meta && book.meta.width) || 210;
         const h = (book.meta && book.meta.height) || 297;
         pageContent = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${w} ${h}" width="100%" height="100%" style="overflow: visible"><g id="g-page-${pageObj.pageNumber}" data-name="Page ${pageObj.pageNumber}"><image id="img-page-${pageObj.pageNumber}" x="0" y="0" width="${w}" height="${h}" href="${webpRel}" xlink:href="${webpRel}" preserveAspectRatio="none" style="image-rendering: -webkit-optimize-contrast; image-rendering: high-quality;" /></g></svg>`;
@@ -3505,6 +3522,9 @@ exports.previewBook = async (req, res) => {
           for (const bn of bookNames) {
             if (!bn || typeof bn !== "string") continue;
             candidateDirs.push(
+              path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books", f, bn),
+              path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books", DEFAULT_BOOKS_FOLDER, bn),
+              path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books", bn),
               path.join(storageRoot, uf, "books", f, bn),
               path.join(storageRoot, uf, "books", bn),
               path.join(storageRoot, uf, f, bn),
@@ -3516,15 +3536,15 @@ exports.previewBook = async (req, res) => {
         }
       }
 
-      // 2. Scan inside each user's books/ subfolders
+      // 2. Scan inside each user's books/ subfolders (canonical clientAssets + legacy root)
       for (const uf of userFolders) {
         if (!uf || typeof uf !== "string") continue;
-        const booksBase = path.join(storageRoot, uf, "books");
-        if (fs.existsSync(booksBase)) {
-          try {
-            const folderDirs = fs.readdirSync(booksBase);
-            for (const fd of folderDirs) {
-              const fullFolder = path.join(booksBase, fd);
+        for (const booksBase of [path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books"), path.join(storageRoot, uf, "books")]) {
+          if (fs.existsSync(booksBase)) {
+            try {
+              const folderDirs = fs.readdirSync(booksBase);
+              for (const fd of folderDirs) {
+                const fullFolder = path.join(booksBase, fd);
               try {
                 if (fs.statSync(fullFolder).isDirectory()) {
                   for (const bn of bookNames) {
@@ -3543,6 +3563,7 @@ exports.previewBook = async (req, res) => {
           } catch (_) {}
         }
       }
+    }
 
       // 3. Fallback scan all top-level storage directories if needed
       try {
@@ -4122,6 +4143,7 @@ exports.useGalleryAsset = async (req, res) => {
     // Target flipbook assets folder
     const targetDir = path.join(
       storageRoot,
+      CLIENT_ASSETS_DIR,
       userFolder,
       "books",
       safeFolderName,
@@ -4160,7 +4182,7 @@ exports.useGalleryAsset = async (req, res) => {
       }
     }
 
-    const relativeUrl = `/storage/${userFolder}/books/${safeFolderName}/${safeFlipbookName}/assets/${subFolder}/${newFileName}`;
+    const relativeUrl = `/storage/${CLIENT_ASSETS_DIR}/${userFolder}/books/${safeFolderName}/${safeFlipbookName}/assets/${subFolder}/${newFileName}`;
     const svgRelativePath = `../assets/${subFolder}/${newFileName}`;
 
     // Create a NEW FlipbookAsset document for this flipbook (isGallery: false)
@@ -5020,8 +5042,8 @@ exports.translateCloneBook = async (req, res) => {
               userQuery
             })
           : null;
-        const targetFolderName = requestedTargetFolder || folder || "default";
-        const userBaseDir = path.join(storageRoot, targetOwnerFolder, "books", targetFolderName);
+        const targetFolderName = requestedTargetFolder || folder || DEFAULT_BOOKS_FOLDER;
+        const userBaseDir = path.join(storageRoot, CLIENT_ASSETS_DIR, targetOwnerFolder, "books", targetFolderName);
         const targetBookDir = path.join(userBaseDir, newBookName);
         if (!fs.existsSync(targetBookDir)) {
           fs.mkdirSync(targetBookDir, { recursive: true });

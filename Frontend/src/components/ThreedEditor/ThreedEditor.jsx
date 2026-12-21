@@ -22,7 +22,7 @@ import AddMaterial from "./Components/AddMaterial";
 import HotspotModal from "./Components/HotspotModal";
 import SaveAsModal from "./Components/SaveAsModal";
 import ThreedCanvasViewport from "./Components/ThreedCanvasViewport";
-import AlertModal from "../AlertModal";
+import { AlertModal } from '@shared/ui';
 
 // ============================================================================
 // 2. HOOKS & UTILITIES
@@ -30,7 +30,7 @@ import AlertModal from "../AlertModal";
 import useModalHistory from "./hooks/useModalHistory";
 import { resolveUploadsPath } from "../../utils/assets/assetUtils";
 import { getFromDB } from "../../utils/storage/dbUtils";
-import { useToast } from "../../components/CustomToast";
+import { useToast } from '@shared/ui';
 import { executeExport3D, captureCameraSnapshot } from "./utils/threedExportHandlers";
 import { executeSave3D } from "./utils/threedSaveHandlers";
 import { checkFbxLegacyVersion, convertModelFileIfNeeded } from "./utils/modelConversionUtils";

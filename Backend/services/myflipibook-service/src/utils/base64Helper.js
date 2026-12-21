@@ -99,8 +99,13 @@ const processAndCopyGalleryAssets = ({
     let srcFile = null;
 
     for (const uDir of candidateDirs) {
+      const p0 = path.join(storageRoot, 'clientAssets', uDir, 'gallery', cleanSub.toLowerCase(), fileName);
       const p1 = path.join(storageRoot, uDir, cleanSub, fileName);
       const p2 = path.join(storageRoot, uDir, 'Gallery', cleanSub, fileName);
+      if (fs.existsSync(p0)) {
+        srcFile = p0;
+        break;
+      }
       if (fs.existsSync(p1)) {
         srcFile = p1;
         break;

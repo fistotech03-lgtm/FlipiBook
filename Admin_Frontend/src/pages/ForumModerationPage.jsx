@@ -26,7 +26,7 @@ import {
 } from '../services/adminApi';
 import { useAdmin } from '../context/AdminContext';
 import AdminHeaderActions from '../components/AdminHeaderActions';
-import AlertModal from '../components/AlertModal';
+import { AlertModal } from '@shared/ui';
 import { ProfileAvatarImage } from '../components/profile/ProfileMedia';
 import { getAvatarColor } from '../utils/profile/profileMedia';
 import TypingBubble from '../components/TypingBubble';

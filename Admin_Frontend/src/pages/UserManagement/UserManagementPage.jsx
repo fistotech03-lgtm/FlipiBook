@@ -9,7 +9,7 @@ import {
 import { getUsers } from '../../services/adminApi';
 import { useAdmin } from '../../context/AdminContext';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
-import CustomScrollbar from '../../components/CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 
 export default function UserManagementPage() {
   const navigate = useNavigate();

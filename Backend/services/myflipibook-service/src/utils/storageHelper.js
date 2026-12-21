@@ -1,6 +1,9 @@
 const fs = require('fs');
 const path = require('path');
 
+const CLIENT_ASSETS_DIR = 'clientAssets';
+const DEFAULT_BOOKS_FOLDER = 'My flipibooks';
+
 /**
  * Resolve root storage path:
  * 1. process.env.STORAGE_PATH (e.g. /app/storage in Docker)
@@ -17,6 +20,13 @@ const getStorageRoot = () => {
     } catch (e) {}
   }
   return localDefault;
+};
+
+/**
+ * Resolve canonical user books root: <storageRoot>/clientAssets/<userFolder>/books
+ */
+const getUserBooksRoot = (userFolder) => {
+  return path.join(getStorageRoot(), CLIENT_ASSETS_DIR, String(userFolder), 'books');
 };
 
 /**
@@ -346,6 +356,7 @@ const deleteBookStorage = (userId, emailId, folderName, bookName, book = null) =
 
       const targetFolders = [
         folderName,
+        DEFAULT_BOOKS_FOLDER,
         'default',
         ...(book && Array.isArray(book.folderName) ? book.folderName : (book?.folderName ? [book.folderName] : []))
       ].filter(Boolean);
@@ -362,23 +373,25 @@ const deleteBookStorage = (userId, emailId, folderName, bookName, book = null) =
       userFolders.forEach(uf => {
         targetFolders.forEach(tf => {
           bookNames.forEach(bn => {
+            dirsToDelete.add(path.join(storageRoot, CLIENT_ASSETS_DIR, uf, 'books', tf, bn));
             dirsToDelete.add(path.join(storageRoot, uf, 'books', tf, bn));
             dirsToDelete.add(path.join(storageRoot, uf, tf, bn));
             dirsToDelete.add(path.join(storageRoot, 'flipbooks', uf, tf, bn));
           });
         });
-        // Also inspect subdirectories in books directly
-        const userSubDir = path.join(storageRoot, uf, 'books');
-        if (fs.existsSync(userSubDir)) {
-          try {
-            const subdirs = fs.readdirSync(userSubDir);
-            subdirs.forEach(sd => {
-              bookNames.forEach(bn => {
-                dirsToDelete.add(path.join(userSubDir, sd, bn));
+        // Also inspect subdirectories in books directly (canonical clientAssets + legacy root)
+        [path.join(storageRoot, CLIENT_ASSETS_DIR, uf, 'books'), path.join(storageRoot, uf, 'books')].forEach(userSubDir => {
+          if (fs.existsSync(userSubDir)) {
+            try {
+              const subdirs = fs.readdirSync(userSubDir);
+              subdirs.forEach(sd => {
+                bookNames.forEach(bn => {
+                  dirsToDelete.add(path.join(userSubDir, sd, bn));
+                });
               });
-            });
-          } catch (e) {}
-        }
+            } catch (e) {}
+          }
+        });
       });
 
       for (const d of dirsToDelete) {
@@ -404,6 +417,7 @@ const deleteFolderStorage = (userId, emailId, folderName) => {
       const dirs = [];
       if (userId) {
         dirs.push(
+          path.join(storageRoot, CLIENT_ASSETS_DIR, String(userId), 'books', folderName),
           path.join(storageRoot, String(userId), 'books', folderName),
           path.join(storageRoot, String(userId), folderName),
           path.join(storageRoot, 'flipbooks', String(userId), folderName)
@@ -412,6 +426,7 @@ const deleteFolderStorage = (userId, emailId, folderName) => {
       if (emailId) {
         const sanitizedEmail = emailId.replace(/[@.]/g, '_');
         dirs.push(
+          path.join(storageRoot, CLIENT_ASSETS_DIR, sanitizedEmail, 'books', folderName),
           path.join(storageRoot, sanitizedEmail, 'books', folderName),
           path.join(storageRoot, sanitizedEmail, folderName),
           path.join(storageRoot, 'flipbooks', sanitizedEmail, folderName)
@@ -514,7 +529,7 @@ const ensureUserWorkspace = (userId, emailId, folderName = null) => {
       ensureDirPerms(fp);
     }
 
-    const defaultBooks = path.join(userDir, 'books');
+    const defaultBooks = path.join(userDir, 'books', DEFAULT_BOOKS_FOLDER);
     ensureDirPerms(defaultBooks);
 
     if (folderName) {
@@ -522,13 +537,13 @@ const ensureUserWorkspace = (userId, emailId, folderName = null) => {
       ensureDirPerms(customF);
     }
 
-    // Clean up any legacy books/fol_* directories and merge books into books/default
+    // Clean up any legacy books/fol_* or books/default directories and merge books into books/My flipibooks
     const booksDir = path.join(userDir, 'books');
     if (fs.existsSync(booksDir)) {
       try {
         const subdirs = fs.readdirSync(booksDir);
         for (const sd of subdirs) {
-          if (sd.startsWith('fol_')) {
+          if (sd.startsWith('fol_') || sd === 'default') {
             const strayFolPath = path.join(booksDir, sd);
             if (fs.statSync(strayFolPath).isDirectory()) {
               const bookItems = fs.readdirSync(strayFolPath);
@@ -557,7 +572,10 @@ const ensureUserWorkspace = (userId, emailId, folderName = null) => {
 };
 
 module.exports = {
+  CLIENT_ASSETS_DIR,
+  DEFAULT_BOOKS_FOLDER,
   getStorageRoot,
+  getUserBooksRoot,
   getDirSize,
   parseSizeToBytes,
   calculateGallerySize,

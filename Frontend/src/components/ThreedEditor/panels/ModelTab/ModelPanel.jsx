@@ -3,12 +3,12 @@ import { Icon } from "@iconify/react";
 import { Lock, Unlock } from "lucide-react";
 import { resolveUploadsPath } from "../../../../utils/assets/assetUtils";
 import { textureData } from "../../../../data/textureData";
-import ColorPicker from "../../../Color";
+import ColorPicker from "@shared/color";
 import { AxisInput, SliderRow, DualAxisInput, ToggleSwitch, SCRUB_HOVER_CURSOR, FloatingColorPicker } from "../common/PanelInputs";
 import FloorPresetSelector from "../../Components/FloorPresetSelector";
-import { ElementSlider } from "../../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls";
-import { handleScrubHelper } from "../../../PageEditor/utils/scrubValue";
-import HexColorInput from '../../../Color/HexColorInput';
+import { ElementSlider } from '@shared/ui';
+import { handleScrubHelper } from '@shared/utils/scrubValue';
+import { HexColorInput } from '@shared/ui';
 
 export function ModelPanel({
   // Position & View transforms

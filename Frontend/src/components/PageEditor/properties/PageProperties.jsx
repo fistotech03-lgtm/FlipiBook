@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import ColorPicker, { parseGradient, generateGradientString } from '../../Color';
+import ColorPicker, { parseGradient, generateGradientString } from '@shared/color';
 import { ScrubPercentInput } from './controls/propertiesShared';
-import HexColorInput from '../../Color/HexColorInput';
+import { HexColorInput } from '@shared/ui';
 
 export const getDocumentInfo = (w, h) => {
   const roundedW = Math.round(w || 210);

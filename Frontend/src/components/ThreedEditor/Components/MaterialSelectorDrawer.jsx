@@ -5,7 +5,7 @@ import axios from "axios";
 import { textureData, fetchMaterials } from "../../../data/textureData";
 import { resolveUploadsPath } from "../../../utils/assets/assetUtils";
 import AddMaterial from "./AddMaterial";
-import AlertModal from "../../../components/AlertModal";
+import { AlertModal } from '@shared/ui';
 import { useAuth } from "../../../store/hooks";
 import { useEntitlements } from "../../../store/hooks";
 import { get3dPlanAccess } from "../../../utils/threedEntitlements";

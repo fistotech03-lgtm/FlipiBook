@@ -1,10 +1,10 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect  } from 'react';
 import { createPortal } from 'react-dom';
 import axios from 'axios';
 import { Icon } from '@iconify/react';
 import { Plus, Trash2, Mail, Sliders, ChevronsLeft } from 'lucide-react';
-import PremiumDropdown from '../../components/PremiumDropdown';
-import { ColorPallet } from '../../../Color';
+import { PremiumDropdown } from '@shared/ui';
+import { ColorPallet } from '@shared/color';
 import { FONT_FAMILIES } from '../../../../config/fonts';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';

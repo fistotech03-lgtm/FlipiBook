@@ -4,7 +4,7 @@ import { User, Eye, EyeOff, ArrowRight, Loader2, ArrowLeft } from 'lucide-react'
 import { Icon } from '@iconify/react';
 import axios from 'axios';
 
-import { useToast } from '../CustomToast';
+import { useToast } from '@shared/ui';
 import { useAuth } from '../../store/hooks';
 import { getErrorMessage, setSessionToken } from '../../utils/auth/authUtils';
 import { getClientDeviceInfo, getPublicClientIpAndLocation } from '../../utils/auth/deviceUtils';

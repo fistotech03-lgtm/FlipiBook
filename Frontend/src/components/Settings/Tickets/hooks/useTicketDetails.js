@@ -4,7 +4,7 @@ import { getStoredTickets, saveStoredTickets } from '../data/ticketData';
 import { fetchTicketById, updateTicketStatusApi, addTicketMessageApi } from '../../../../api/ticketApi';
 import { checkIsAdmin } from '../utils/ticketUtils';
 import { processImageAttachmentsSequentially } from '../functions/imageCompressor';
-import { useToast } from '../../../CustomToast';
+import { useToast } from '@shared/ui';
 import { useAuth } from '../../../../store/hooks';
 import { useOutletContext } from 'react-router-dom';
 

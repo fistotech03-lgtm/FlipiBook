@@ -579,10 +579,10 @@ export default function CreatorProfileModal({
         if (propFavoriteBookIds || !currentUserEmail || !isOpen) return;
         const fetchFavs = async () => {
             try {
-                const res = await axios.get(`${backendUrl}/api/flipbook/list?emailId=${encodeURIComponent(currentUserEmail)}`, { withCredentials: true });
+                const res = await axios.get(`${backendUrl}/api/flipbook/favorites?emailId=${encodeURIComponent(currentUserEmail)}`, { withCredentials: true });
                 if (res.data && res.data.books) {
-                    const favIds = res.data.books.filter(b => b.isFavorite).map(b => b.v_id).filter(Boolean);
-                    setInternalFavoriteBookIds(favIds);
+                    const favIds = res.data.books.flatMap(b => [b.v_id, b.book_v_id]).filter(Boolean);
+                    setInternalFavoriteBookIds(Array.from(new Set(favIds)));
                 }
             } catch (err) {
                 console.error("Error fetching favorites in CreatorProfileModal:", err);

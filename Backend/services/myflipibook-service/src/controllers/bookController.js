@@ -607,15 +607,16 @@ exports.getFavoriteBooks = async (req, res) => {
 
     const favVIds = Array.from(new Set(favRecords.map((r) => r.bookVId).filter(Boolean)));
     const favDocs = await Flipbook.find({
-      v_id: { $in: favVIds },
+      $or: [{ v_id: { $in: favVIds } }, { book_v_id: { $in: favVIds } }],
       trash: { $ne: true }
     }).lean();
 
     const favSettingsMap = new Map();
-    if (mongoose.connection && mongoose.connection.db && favVIds.length > 0) {
+    const docSettingIds = Array.from(new Set(favDocs.flatMap((d) => [d.v_id, d.book_v_id]).filter(Boolean)));
+    if (mongoose.connection && mongoose.connection.db && docSettingIds.length > 0) {
       const sDocs = await mongoose.connection.db
         .collection("customizedsettings")
-        .find({ v_id: { $in: favVIds } })
+        .find({ v_id: { $in: docSettingIds } })
         .toArray();
       for (const s of sDocs) favSettingsMap.set(s.v_id, s);
     }
@@ -626,12 +627,23 @@ exports.getFavoriteBooks = async (req, res) => {
       customUserId || null
     ].filter(Boolean);
 
-    const docByVId = new Map(favDocs.map((d) => [d.v_id, d]));
+    const docByVId = new Map();
+    for (const d of favDocs) {
+      if (d.v_id) docByVId.set(d.v_id, d);
+      if (d.book_v_id) docByVId.set(d.book_v_id, d);
+    }
+    const seenFavDocIds = new Set();
     const favoriteOtherBooks = favVIds
       .map((vid) => docByVId.get(vid))
-      .filter(Boolean)
+      .filter((doc) => {
+        if (!doc) return false;
+        const key = doc._id ? String(doc._id) : doc.v_id;
+        if (seenFavDocIds.has(key)) return false;
+        seenFavDocIds.add(key);
+        return true;
+      })
       .map((doc) => {
-        const base = formatBook({ ...doc, _isFavoritedByMe: true }, favSettingsMap.get(doc.v_id) || {}, userTokens, null, null);
+        const base = formatBook({ ...doc, _isFavoritedByMe: true }, favSettingsMap.get(doc.v_id) || favSettingsMap.get(doc.book_v_id) || {}, userTokens, null, null);
         return {
           ...base,
           folder: "Favorites",
@@ -699,9 +711,11 @@ exports.toggleFavorite = async (req, res) => {
     }
 
     // Enforce rule: A user CANNOT favorite their own book!
+    const bookEmail = (targetBook.userEmail || targetBook.emailId || '').trim().toLowerCase();
     const isOwner = Boolean(
       (objectId && targetBook.userObjectID && targetBook.userObjectID.toString() === objectId.toString()) ||
-      (customUserId && targetBook.userID && targetBook.userID === customUserId)
+      (customUserId && targetBook.userID && targetBook.userID === customUserId) ||
+      (userEmail && bookEmail && bookEmail === userEmail)
     );
 
     if (isOwner) {

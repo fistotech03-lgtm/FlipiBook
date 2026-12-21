@@ -953,10 +953,13 @@ const verifySignupOtp = async (req, res) => {
       message: "Account verified and created successfully",
       token,
       user: {
+        userID: user.userID || "",
         name: user.name,
         picture: user.picture,
         pictureCrop: user.pictureCrop ?? null,
         avatarBgColor: await getProfileAvatarColor(user.emailId || user.email),
+        emailId: user.emailId,
+        email: user.emailId,
       },
     });
   } catch (error) {

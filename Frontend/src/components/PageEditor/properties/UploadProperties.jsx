@@ -7,7 +7,7 @@ import {
   Video
 } from 'lucide-react';
 import { Icon } from '@iconify/react';
-import { useToast } from '../../CustomToast';
+import { useToast } from '@shared/ui';
 import { useAuth } from '../../../store/hooks';
 import { checkIsAnimatedWebp } from '../utils/editorUtils';
 import ImportViaUrlModal from '../modals/ImportViaUrlModal';

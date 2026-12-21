@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback  } from 'react';
 import { useNavigate, useParams, useOutletContext, useLocation } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import {
@@ -13,14 +13,14 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence, useMotionValue } from 'framer-motion';
 import axios from 'axios';
-import AlertModal from '../../AlertModal';
+import { AlertModal } from '@shared/ui';
 import { Icon as FileReplaceIcon, Icon } from '@iconify/react';
 import pageCacheManager from '../utils/PageCacheManager';
 import { parseLayersFromSVG } from '../utils/editorUtils';
 import { useAuth } from '../../../context/AuthContext';
 import { isDesignerEditorRoute } from '../../../utils/designerBridge';
 import { useConfirm } from '../../../context/ConfirmationContext';
-import CustomScrollbar from '../../CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 import { MaskIcon, FlattenIcon } from '../mainEditor/components/editorIcons';
 import { getCachedPageThumbnail, renderPageThumbnail } from '../utils/pageThumbnailRenderer';
 import { findByIdIn } from '../utils/findById';
@@ -998,7 +998,12 @@ const Layer = ({
   const { folder, v_id } = useParams();
   const { hasUnsavedChanges, isAutoSaveEnabled } = useOutletContext() || {};
   const [activeLayerMenu, setActiveLayerMenu] = useState(null); // { layerId, x, y }
+  const [collapsedPageIds, setCollapsedPageIds] = useState(() => new Set());
   const [, setLayerSyncTick] = useState(0);
+
+  useEffect(() => {
+    setCollapsedPageIds(new Set());
+  }, [activePageIndex]);
 
   useEffect(() => {
     const onSyncLayers = () => setLayerSyncTick(t => t + 1);
@@ -1794,6 +1799,7 @@ const Layer = ({
                 pages.map((page, index) => {
                   const isExpanded = checkIsExpanded(index);
                   const pageKey = (page.id && page.id !== v_id) ? page.id : `page-card-${page.pageNumber || index + 1}-${index}`;
+                  const isLayersOpen = isExpanded && !collapsedPageIds.has(pageKey);
 
                   return (
                     <div
@@ -1851,7 +1857,7 @@ const Layer = ({
                           }}
                           onContextMenu={(e) => handleMenuClick(e, page.id)}
                           className={`flex items-center py-[1vh] px-[0.8vw] relative group/pageitem cursor-pointer transition-colors ${
-                            isExpanded ? 'bg-[#EC5137]/10 border-b border-[#EC5137]/20' : 'hover:bg-gray-50'
+                            isExpanded ? `bg-[#EC5137]/10 ${isLayersOpen ? 'border-b border-[#EC5137]/20' : ''}` : 'hover:bg-gray-50'
                           }`}
                         >
                           {!editingPageId && (
@@ -1888,9 +1894,48 @@ const Layer = ({
 
                           <div className="flex items-center gap-[0.35vw] flex-shrink-0">
                             {page.isHidden && <EyeOff size="0.85vw" className="text-gray-400" />}
-                            <div className={`p-[0.2vw] rounded-[0.25vw] flex items-center justify-center ${isExpanded ? 'text-[#EC5137]' : 'text-gray-400 group-hover/pageitem:text-gray-600'}`}>
-                              <Layers size="0.95vw" strokeWidth={isExpanded ? 2.5 : 2} />
-                            </div>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (!isExpanded) {
+                                  setCollapsedPageIds((prev) => {
+                                    if (!prev.has(pageKey)) return prev;
+                                    const next = new Set(prev);
+                                    next.delete(pageKey);
+                                    return next;
+                                  });
+                                  if (isDoublePage) {
+                                    if (index === 0) {
+                                      setActivePageIndex(0);
+                                    } else if (index === pages.length - 1) {
+                                      setActivePageIndex(index);
+                                    } else {
+                                      const potentialStart = index % 2 === 0 ? index - 1 : index;
+                                      const isStartASpread = potentialStart > 0 && potentialStart + 1 < pages.length - 1;
+                                      setActivePageIndex(isStartASpread ? potentialStart : index);
+                                    }
+                                  } else {
+                                    setActivePageIndex(index);
+                                  }
+                                  return;
+                                }
+                                setCollapsedPageIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(pageKey)) next.delete(pageKey);
+                                  else next.add(pageKey);
+                                  return next;
+                                });
+                              }}
+                              title={isLayersOpen ? 'Collapse layers' : 'Expand layers'}
+                              className={`p-[0.2vw] rounded-[0.25vw] flex items-center justify-center cursor-pointer transition-colors ${
+                                isExpanded
+                                  ? 'text-[#EC5137] hover:bg-[#EC5137]/15'
+                                  : 'text-gray-400 group-hover/pageitem:text-gray-600 hover:bg-gray-200/80'
+                              }`}
+                            >
+                              <Layers size="0.95vw" strokeWidth={isLayersOpen ? 2.5 : 2} />
+                            </button>
                             {!editingPageId && (
                               <button
                                 onClick={(e) => handleMenuClick(e, page.id)}
@@ -1903,7 +1948,7 @@ const Layer = ({
                         </div>
 
                         <AnimatePresence>
-                          {isExpanded && !editingPageId && (
+                          {isLayersOpen && !editingPageId && (
                             <motion.div
                               initial={{ height: 0, opacity: 0 }}
                               animate={{ height: 'auto', opacity: 1 }}

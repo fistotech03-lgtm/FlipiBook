@@ -8,7 +8,7 @@ import { LAYOUT_DEFAULT_COLORS } from '../../components/CustomizedEditor/utils/l
 import { Icon } from '@iconify/react';
 import { Ghost, ArrowLeft, Home, BookOpen, Clock, X, Heart } from 'lucide-react';
 import { resolveUploadsPath, rewriteHtmlUploadsToSupabase } from '../../utils/assets/assetUtils';
-import { useToast } from '../../components/CustomToast';
+import { useToast } from '@shared/ui';
 import { useAuth } from '../../store/hooks';
 
 import WhiteAttachedCurve from './WhiteAttachedCurve';

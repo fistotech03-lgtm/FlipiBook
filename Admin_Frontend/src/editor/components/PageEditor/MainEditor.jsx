@@ -13,6 +13,7 @@ import {
 } from './penTool';
 
 import { CropController } from './properties/controls/Crop';
+import { setActiveFontBookId } from '../../utils/storage/dbUtils';
 
 
 import CanvasRuler from './toolbar/CanvasRuler';
@@ -633,6 +634,10 @@ const MainEditor = ({
     folderName,
     flipbookName
   });
+
+  useEffect(() => {
+    setActiveFontBookId(v_id || flipbookVId || null);
+  }, [v_id, flipbookVId]);
 
   // ── Marquee Selection State ───────────────────────────────────────────────
   const [marquee, setMarquee] = useState(null); // { pageIndex }
@@ -1909,6 +1914,7 @@ const getDraggableElement = (target, canvasRoot) => {
             baseLogicalHeight={baseHeight}
             baseCanvasWidth={window.innerHeight * 0.78 * (baseWidth / baseHeight)}
             baseCanvasHeight={window.innerHeight * 0.78}
+            isSelectionTool={activeTopTool === 'editor' && activeMainTool === 'select'}
           />
         )}
 

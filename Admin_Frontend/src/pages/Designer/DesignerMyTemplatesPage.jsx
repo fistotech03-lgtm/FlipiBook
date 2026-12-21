@@ -2,8 +2,8 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Edit3, FileText, RotateCcw, Send, SlidersHorizontal, Trash2 } from 'lucide-react';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
-import AlertModal from '../../components/AlertModal';
-import CustomScrollbar from '../../components/CustomScrollbar';
+import { AlertModal } from '@shared/ui';
+import { CustomScrollbar } from '@shared/ui';
 import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnail';
 import DesignerTemplateModal from '../../components/DesignerTemplateModal';
 import { useDesignerTemplates } from '../../context/DesignerTemplatesContext';
@@ -14,6 +14,7 @@ const FILTER_OPTIONS = [
   'All Templates',
   'Draft',
   'Under Review',
+  'Rejected',
   'Corrections',
   'Product Based',
   'Product Catalogue',
@@ -55,6 +56,7 @@ export default function DesignerMyTemplatesPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState(null);
   const [correctionPreview, setCorrectionPreview] = useState(null);
+  const [rejectionPreview, setRejectionPreview] = useState(null);
   const [isActionLoading, setIsActionLoading] = useState(false);
   const [templateToDelete, setTemplateToDelete] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -92,6 +94,7 @@ export default function DesignerMyTemplatesPage() {
       }
       if (filterBy === 'Draft' && item.status !== 'Draft') return false;
       if (filterBy === 'Under Review' && item.status !== 'Under Review') return false;
+      if (filterBy === 'Rejected' && item.status !== 'Rejected') return false;
       if (filterBy === 'Corrections' && !item.hasCorrections) return false;
       if (
         ['Product Based', 'Product Catalogue', 'Business', 'Portfolio'].includes(filterBy) &&
@@ -165,6 +168,21 @@ export default function DesignerMyTemplatesPage() {
           title="Click to view correction note"
         >
           Corrections
+        </button>
+      );
+    }
+    if (item.status === 'Rejected') {
+      return (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setRejectionPreview(item);
+          }}
+          className="inline-block whitespace-nowrap px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#fee2e2] text-[#ef4444] hover:bg-[#fecaca] transition cursor-pointer"
+          title="Click to view rejection reason"
+        >
+          Rejected
         </button>
       );
     }
@@ -565,36 +583,56 @@ export default function DesignerMyTemplatesPage() {
                                       setIsActionLoading(false);
                                     }
                                   }}
-                                  className={`w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-[#22A559] hover:bg-black hover:text-white transition-colors cursor-pointer ${item.status !== 'Under Review' && item.status !== 'Super Admin Approved' ? 'border-b border-gray-100' : ''
+                                  className={`w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-[#22A559] hover:bg-black hover:text-white transition-colors cursor-pointer ${item.status !== 'Under Review' && item.status !== 'Admin Approved' && item.status !== 'Approved' ? 'border-b border-gray-100' : ''
                                     }`}
                                 >
                                   <Send size="0.9vw" className="shrink-0" />
                                   <span>Submit Correction</span>
                                 </button>
-                              ) : item.status === 'Draft' ? (
-                                <button
-                                  type="button"
-                                  disabled={isActionLoading}
-                                  onClick={async () => {
-                                    setOpenMenuId(null);
-                                    try {
-                                      setIsActionLoading(true);
-                                      await submitTemplate(item.id);
-                                      showToast('Template submitted for review.', 'success');
-                                    } catch (err) {
-                                      showToast(
-                                        err?.response?.data?.message || 'Failed to submit template.',
-                                        'error'
-                                      );
-                                    } finally {
-                                      setIsActionLoading(false);
-                                    }
-                                  }}
-                                  className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-[#2196f3] hover:bg-black hover:text-white transition-colors border-b border-gray-100 cursor-pointer"
-                                >
-                                  <Send size="0.9vw" className="shrink-0" />
-                                  <span>Submit for Review</span>
-                                </button>
+                              ) : item.status === 'Draft' || item.status === 'Rejected' ? (
+                                <>
+                                  {item.status === 'Rejected' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenMenuId(null);
+                                        setRejectionPreview(item);
+                                      }}
+                                      className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-red-600 hover:bg-black hover:text-white transition-colors border-b border-gray-100 cursor-pointer"
+                                    >
+                                      <FileText size="0.9vw" className="shrink-0" />
+                                      <span>View Reason</span>
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    disabled={isActionLoading}
+                                    onClick={async () => {
+                                      setOpenMenuId(null);
+                                      try {
+                                        setIsActionLoading(true);
+                                        await submitTemplate(item.id);
+                                        showToast(
+                                          item.status === 'Rejected'
+                                            ? 'Template resubmitted for review.'
+                                            : 'Template submitted for review.',
+                                          'success'
+                                        );
+                                      } catch (err) {
+                                        showToast(
+                                          err?.response?.data?.message || 'Failed to submit template.',
+                                          'error'
+                                        );
+                                      } finally {
+                                        setIsActionLoading(false);
+                                      }
+                                    }}
+                                    className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-[#2196f3] hover:bg-black hover:text-white transition-colors border-b border-gray-100 cursor-pointer"
+                                  >
+                                    <Send size="0.9vw" className="shrink-0" />
+                                    <span>{item.status === 'Rejected' ? 'Resubmit' : 'Submit for Review'}</span>
+                                  </button>
+                                </>
                               ) : item.status === 'Under Review' ? (
                                 <button
                                   type="button"
@@ -621,7 +659,7 @@ export default function DesignerMyTemplatesPage() {
                                 </button>
                               ) : null}
 
-                              {item.status !== 'Under Review' && item.status !== 'Super Admin Approved' && (
+                              {item.status !== 'Under Review' && item.status !== 'Admin Approved' && item.status !== 'Approved' && (
                                 <button
                                   type="button"
                                   disabled={isActionLoading}
@@ -817,6 +855,74 @@ export default function DesignerMyTemplatesPage() {
                 className="px-[1.11vw] py-[0.56vw] rounded-[0.5vw] text-[0.8vw] font-medium bg-[#F05338] text-white hover:bg-[#d94127] cursor-pointer"
               >
                 Edit &amp; Resubmit
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Rejection Reason Modal */}
+      {rejectionPreview && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[0.14vw] p-[1.11vw]">
+          <div className="w-full max-w-[30vw] bg-white rounded-[0.85vw] shadow-xl border border-slate-200 p-[1.67vw] space-y-[1.11vw]">
+            <div className="flex items-center justify-between">
+              <h3 className="text-[1.1vw] font-semibold text-slate-900">Rejection Reason</h3>
+              <button
+                type="button"
+                onClick={() => setRejectionPreview(null)}
+                className="text-[0.8vw] text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+            <div className="text-[0.8vw] text-slate-500 space-y-[0.2vw]">
+              <p className="font-medium text-slate-700">
+                {rejectionPreview.title} ({rejectionPreview.templateCode})
+              </p>
+              <p>
+                Rejected by {rejectionPreview.reviewedBy?.name || 'Super Admin'}
+                {rejectionPreview.reviewedAt
+                  ? ` on ${new Date(rejectionPreview.reviewedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
+                  : ''}
+              </p>
+            </div>
+            <div className="p-[0.97vw] rounded-[0.65vw] bg-red-50 border border-red-200 text-[0.82vw] text-red-700 leading-relaxed whitespace-pre-wrap">
+              {rejectionPreview.rejectionNote || 'Rejected by Super Admin.'}
+            </div>
+            <div className="flex items-center justify-end gap-[0.56vw]">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = rejectionPreview;
+                  setRejectionPreview(null);
+                  openFrontendPageEditor(target, { isNew: !target.bookVId, navigate });
+                }}
+                className="px-[1.11vw] py-[0.56vw] rounded-[0.5vw] text-[0.8vw] font-medium border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Edit Template
+              </button>
+              <button
+                type="button"
+                disabled={isActionLoading}
+                onClick={async () => {
+                  const target = rejectionPreview;
+                  try {
+                    setIsActionLoading(true);
+                    await submitTemplate(target.id);
+                    setRejectionPreview(null);
+                    showToast('Template resubmitted for review.', 'success');
+                  } catch (err) {
+                    showToast(
+                      err?.response?.data?.message || 'Failed to resubmit template.',
+                      'error'
+                    );
+                  } finally {
+                    setIsActionLoading(false);
+                  }
+                }}
+                className="px-[1.11vw] py-[0.56vw] rounded-[0.5vw] text-[0.8vw] font-medium bg-[#F05338] text-white hover:bg-[#d94127] disabled:opacity-50 cursor-pointer"
+              >
+                {isActionLoading ? 'Resubmitting...' : 'Resubmit for Review'}
               </button>
             </div>
           </div>

@@ -1,14 +1,14 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect  } from 'react';
 import ReactDOM from 'react-dom';
 import { Icon } from '@iconify/react';
 import axios from 'axios';
-import PremiumDropdown from './PremiumDropdown';
+import { PremiumDropdown } from '@shared/ui';
 import ReplaceMediaModal from '../../PageEditor/modals/ReplaceMediaModal';
 import { useAuth } from '../../../store/hooks';
 import { SHEET_STYLE_DEFAULTS } from '../FlipBookEngine/utils/flipBookHelpers';
-import { ElementSlider } from '../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls';
-import ColorPicker from '../../Color/ColorPicker';
-import HexColorInput from '../../Color/HexColorInput';
+import { ElementSlider } from '@shared/ui';
+import ColorPicker from '@shared/color/ColorPicker';
+import { HexColorInput } from '@shared/ui';
 import { ScrubPercentInput } from '../../PageEditor/properties/controls/propertiesShared';
 
 const SectionHeader = ({ label }) => (

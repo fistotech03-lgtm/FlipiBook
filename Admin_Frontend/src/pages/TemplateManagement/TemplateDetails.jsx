@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Check, ChevronDown, Loader2, Trash2 } from 'lucide-react';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
-import AlertModal from '../../components/AlertModal';
+import { AlertModal } from '@shared/ui';
 import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnail';
 import FlipbookPreviewBar from '../../components/FlipbookPreviewBar';
 import TemplateCorrectionWorkspace from './TemplateCorrectionWorkspace';
@@ -216,13 +216,13 @@ export default function TemplateDetails() {
     if (template?.hasCorrections) return 'Correction Pending';
     if (
       template?.correctionResubmitted &&
-      (template?.status === 'Under Review' || template?.status === 'Super Admin Approved')
+      (template?.status === 'Under Review' || template?.status === 'Admin Approved')
     ) {
       return 'Updated Correction';
     }
     if (template?.status === 'Under Review') return 'Review Pending';
-    if (template?.status === 'Super Admin Approved') {
-      return isSuperAdmin ? 'Super Admin Approved' : 'Review Pending';
+    if (template?.status === 'Admin Approved') {
+      return isSuperAdmin ? 'Review Pending' : 'Admin Approved';
     }
     if (template?.status === 'Approved') return 'Approved';
     if (template?.status === 'Rejected') return 'Rejected';
@@ -238,17 +238,17 @@ export default function TemplateDetails() {
     }
     if (
       template?.correctionResubmitted &&
-      (template?.status === 'Under Review' || template?.status === 'Super Admin Approved')
+      (template?.status === 'Under Review' || template?.status === 'Admin Approved')
     ) {
       return 'bg-[#eff6ff] text-[#2563eb] border border-blue-200/70';
     }
     if (template?.status === 'Under Review') {
       return 'bg-[#fef3e6] text-[#f58e1e] border border-orange-200/70';
     }
-    if (template?.status === 'Super Admin Approved') {
+    if (template?.status === 'Admin Approved') {
       return isSuperAdmin
-        ? 'bg-[#eef2ff] text-[#4f46e5] border border-indigo-200/70'
-        : 'bg-[#fef3e6] text-[#f58e1e] border border-orange-200/70';
+        ? 'bg-[#fef3e6] text-[#f58e1e] border border-orange-200/70'
+        : 'bg-[#eef2ff] text-[#4f46e5] border border-indigo-200/70';
     }
     if (template?.status === 'Approved') {
       return 'bg-emerald-50 text-emerald-700 border border-emerald-200/70';
@@ -338,10 +338,10 @@ export default function TemplateDetails() {
       if (updated) {
         syncFormFromTemplate(updated, { preservePageIndex: true });
       }
-      showToast('Approved by Super Admin. Sent to Admin for final review.', 'success');
+      showToast('Template approved and published successfully', 'success');
     } catch (uiErr) {
       console.warn('Post-approve UI sync warning:', uiErr);
-      showToast('Approved by Super Admin. Sent to Admin for final review.', 'success');
+      showToast('Template approved and published successfully', 'success');
     } finally {
       setSaving(false);
     }
@@ -365,10 +365,10 @@ export default function TemplateDetails() {
       if (updated) {
         syncFormFromTemplate(updated, { preservePageIndex: true });
       }
-      showToast('Template approved successfully', 'success');
+      showToast('Approved by Admin. Sent to Super Admin for final approval.', 'success');
     } catch (uiErr) {
       console.warn('Post-admin-approve UI sync warning:', uiErr);
-      showToast('Template approved successfully', 'success');
+      showToast('Approved by Admin. Sent to Super Admin for final approval.', 'success');
     } finally {
       setSaving(false);
     }
@@ -377,17 +377,36 @@ export default function TemplateDetails() {
   const handleRejectDesignerTemplate = async () => {
     const targetId = template?._id || template?.id || template?.bookVId || id;
     if (!targetId) return;
+    const cleanReason = rejectReason.trim();
+    if (!cleanReason) {
+      showToast('Please enter a reason for rejecting this template.', 'error');
+      return;
+    }
     try {
       setSaving(true);
-      const updated = await rejectDesignerTemplateCtx(targetId, rejectReason.trim());
-      if (updated) {
-        syncFormFromTemplate(updated, { preservePageIndex: true });
-        setRejectModalOpen(false);
-        setRejectReason('');
-        showToast('Template rejected', 'warning');
+      const updated = await rejectDesignerTemplateCtx(targetId, cleanReason);
+      const nextTemplate = updated || {
+        ...(template || {}),
+        status: 'Rejected',
+        rejectionNote: cleanReason,
+        reviewedAt: new Date().toISOString(),
+      };
+      setRejectModalOpen(false);
+      setRejectReason('');
+      try {
+        syncFormFromTemplate(nextTemplate, { preservePageIndex: true });
+      } catch (syncErr) {
+        console.warn('[TemplateDetails] syncFormFromTemplate warning after reject:', syncErr);
       }
+      showToast('Template rejected', 'warning');
     } catch (err) {
-      showToast(err?.response?.data?.message || 'Failed to reject template', 'error');
+      showToast(
+        err?.response?.data?.error ||
+          err?.response?.data?.message ||
+          err?.message ||
+          'Failed to reject template',
+        'error'
+      );
     } finally {
       setSaving(false);
     }
@@ -509,6 +528,50 @@ export default function TemplateDetails() {
             </button>
           )}
         </div>
+
+        {/* Super Admin Rejection Reason Banner (Visible to Admin & Super Admin) */}
+        {isDesignerTemplate && template?.status === 'Rejected' && template?.rejectionNote && (
+          <div className="rounded-[0.65vw] border border-red-200 bg-red-50/80 px-[1vw] py-[0.8vw] flex items-start gap-[0.65vw]">
+            <svg
+              className="w-[1.05vw] h-[1.05vw] text-red-500 shrink-0 mt-[0.1vw]"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+            <div className="flex-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-[0.5vw]">
+                <span className="text-[0.8vw] font-semibold text-red-700">
+                  Rejected by Super Admin
+                </span>
+                {template?.reviewedBy?.name && (
+                  <span className="text-[0.72vw] text-red-500">
+                    • {template.reviewedBy.name}
+                  </span>
+                )}
+                {template?.reviewedAt && (
+                  <span className="text-[0.72vw] text-red-500">
+                    • {formatDate(template.reviewedAt)}
+                  </span>
+                )}
+              </div>
+              <p className="text-[0.78vw] text-red-800 mt-[0.25vw] whitespace-pre-wrap">
+                {template.rejectionNote}
+              </p>
+              {!isSuperAdmin && (
+                <p className="text-[0.72vw] text-red-600/90 mt-[0.3vw] font-medium">
+                  Use the Correction workspace below to add corrections and send this template back to the Designer.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Section 01: Template Preview */}
         <div>
@@ -804,7 +867,8 @@ export default function TemplateDetails() {
         </div>
       </div>
 
-      {/* Setup Publishing Preferences Card (matching LeadFormAnalytics) */}
+      {/* Setup Publishing Preferences Card (Super Admin only) */}
+      {isSuperAdmin && (
       <div className="bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] p-[1.4vw] space-y-[1.2vw]">
         {/* Title */}
         <div className="flex items-center gap-[0.5vw]">
@@ -1010,6 +1074,7 @@ export default function TemplateDetails() {
           </div>
         </div>
       </div>
+      )}
 
       {/* Footer Publishing Actions */}
       {(() => {
@@ -1033,18 +1098,20 @@ export default function TemplateDetails() {
           <span>
             {isDesignerTemplate
               ? template?.status === 'Approved'
-                ? 'This template has been approved by both Super Admin and Admin.'
+                ? 'This template has been approved by both Admin and Super Admin.'
                 : template?.status === 'Rejected'
-                ? 'This template was rejected by Super Admin.'
+                ? isSuperAdmin
+                  ? 'This template was rejected by Super Admin.'
+                  : 'Rejected by Super Admin. View the rejection reason above and create corrections for the Designer in Section 01.'
                 : hasPendingDesignerCorrections
                 ? 'Waiting for designer to complete corrections marked in Section 01 before approval.'
-                : template?.status === 'Super Admin Approved'
+                : template?.status === 'Admin Approved'
                 ? isSuperAdmin
-                  ? 'Approved by Super Admin. Waiting for Admin review and final approval.'
-                  : 'Super Admin approved this template. Review it in Section 01 above, send corrections, or Approve below.'
+                  ? 'Admin approved this template. Review the preview above, then Approve (publishes to library) or Reject.'
+                  : 'Approved by Admin. Waiting for Super Admin final approval.'
                 : isSuperAdmin
-                ? 'Review the template preview above, then Approve (sends to Admin) or Reject.'
-                : 'Awaiting Super Admin approval before Admin review.'
+                ? 'Awaiting Admin review before Super Admin approval.'
+                : 'Review it in Section 01 above, send corrections, or Approve & Send to Super Admin below.'
               : 'Publish this template to make it available to users in the Templates library.'}
           </span>
         </div>
@@ -1061,26 +1128,28 @@ export default function TemplateDetails() {
             <span>{isDesignerTemplate ? 'Delete Template' : 'Delete Book'}</span>
           </button>
 
-          <button
-            type="button"
-            disabled={saving || deleting}
-            onClick={handleSavePreferences}
-            className="inline-flex items-center justify-center gap-[0.45vw] px-[1vw] py-[0.5vw] rounded-[0.5vw] bg-white hover:bg-slate-50 border border-slate-300 text-[0.76vw] font-medium text-slate-700 shadow-xs transition active:scale-[0.99] cursor-pointer disabled:opacity-50"
-          >
-            <svg
-              className="w-[0.9vw] h-[0.9vw] text-slate-600 shrink-0"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+          {isSuperAdmin && (
+            <button
+              type="button"
+              disabled={saving || deleting}
+              onClick={handleSavePreferences}
+              className="inline-flex items-center justify-center gap-[0.45vw] px-[1vw] py-[0.5vw] rounded-[0.5vw] bg-white hover:bg-slate-50 border border-slate-300 text-[0.76vw] font-medium text-slate-700 shadow-xs transition active:scale-[0.99] cursor-pointer disabled:opacity-50"
             >
-              <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-              <path d="M18.375 2.625a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4Z" />
-            </svg>
-            <span>Save Changes</span>
-          </button>
+              <svg
+                className="w-[0.9vw] h-[0.9vw] text-slate-600 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                <path d="M18.375 2.625a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4Z" />
+              </svg>
+              <span>Save Changes</span>
+            </button>
+          )}
 
           {isDesignerTemplate ? (
             template?.status === 'Approved' ? (
@@ -1091,53 +1160,53 @@ export default function TemplateDetails() {
               <span className="inline-flex items-center justify-center gap-[0.4vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-red-50 border border-red-200 text-[0.76vw] font-semibold text-red-600">
                 Template Rejected
               </span>
-            ) : template?.status === 'Super Admin Approved' ? (
+            ) : template?.status === 'Admin Approved' ? (
               isSuperAdmin ? (
-                <span className="inline-flex items-center justify-center gap-[0.4vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-indigo-50 border border-indigo-200 text-[0.76vw] font-semibold text-indigo-700">
-                  Super Admin Approved (Awaiting Admin)
-                </span>
+                <>
+                  <button
+                    type="button"
+                    disabled={saving || deleting}
+                    onClick={() => setRejectModalOpen(true)}
+                    className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-white hover:bg-red-50 border border-red-200 hover:border-red-300 text-[0.76vw] font-medium text-red-600 shadow-xs transition active:scale-[0.99] cursor-pointer disabled:opacity-50"
+                  >
+                    <span>Reject</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving || deleting || hasPendingDesignerCorrections}
+                    onClick={handleApproveDesignerTemplate}
+                    title={
+                      hasPendingDesignerCorrections
+                        ? 'Pending corrections must be resolved or resubmitted by the designer before approving'
+                        : 'Approve and publish this template'
+                    }
+                    className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-[#10b981] hover:bg-[#059669] text-[0.76vw] font-medium text-white shadow-xs transition active:scale-[0.99] cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed"
+                  >
+                    <span>{saving ? 'Approving...' : 'Approve Template'}</span>
+                  </button>
+                </>
               ) : (
-                <button
-                  type="button"
-                  disabled={saving || deleting || hasPendingDesignerCorrections}
-                  onClick={handleAdminApproveDesignerTemplate}
-                  title={
-                    hasPendingDesignerCorrections
-                      ? 'Pending corrections must be resolved or resubmitted by the designer before approving'
-                      : 'Approve this template'
-                  }
-                  className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-[#10b981] hover:bg-[#059669] text-[0.76vw] font-medium text-white shadow-xs transition active:scale-[0.99] cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed"
-                >
-                  <span>{saving ? 'Approving...' : 'Approve Template'}</span>
-                </button>
+                <span className="inline-flex items-center justify-center gap-[0.4vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-indigo-50 border border-indigo-200 text-[0.76vw] font-semibold text-indigo-700">
+                  Admin Approved (Awaiting Super Admin)
+                </span>
               )
-            ) : isSuperAdmin ? (
-              <>
-                <button
-                  type="button"
-                  disabled={saving || deleting}
-                  onClick={() => setRejectModalOpen(true)}
-                  className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-white hover:bg-red-50 border border-red-200 hover:border-red-300 text-[0.76vw] font-medium text-red-600 shadow-xs transition active:scale-[0.99] cursor-pointer disabled:opacity-50"
-                >
-                  <span>Reject</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={saving || deleting || hasPendingDesignerCorrections}
-                  onClick={handleApproveDesignerTemplate}
-                  title={
-                    hasPendingDesignerCorrections
-                      ? 'Pending corrections must be resolved or resubmitted by the designer before approving'
-                      : 'Approve this template'
-                  }
-                  className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-[#10b981] hover:bg-[#059669] text-[0.76vw] font-medium text-white shadow-xs transition active:scale-[0.99] cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed"
-                >
-                  <span>{saving ? 'Approving...' : 'Approve Template'}</span>
-                </button>
-              </>
+            ) : !isSuperAdmin ? (
+              <button
+                type="button"
+                disabled={saving || deleting || hasPendingDesignerCorrections}
+                onClick={handleAdminApproveDesignerTemplate}
+                title={
+                  hasPendingDesignerCorrections
+                    ? 'Pending corrections must be resolved or resubmitted by the designer before approving'
+                    : 'Approve and forward to Super Admin'
+                }
+                className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-[#10b981] hover:bg-[#059669] text-[0.76vw] font-medium text-white shadow-xs transition active:scale-[0.99] cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed"
+              >
+                <span>{saving ? 'Approving...' : 'Approve & Send to Super Admin'}</span>
+              </button>
             ) : (
               <span className="inline-flex items-center justify-center gap-[0.4vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-amber-50 border border-amber-200 text-[0.76vw] font-semibold text-amber-700">
-                Awaiting Super Admin Approval
+                Awaiting Admin Review
               </span>
             )
           ) : isPublished ? (
@@ -1197,20 +1266,26 @@ export default function TemplateDetails() {
       {/* Super Admin Reject Template Modal */}
       {rejectModalOpen && (
         <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/40 backdrop-blur-[1px] p-[1.11vw]">
-          <div className="w-full max-w-md bg-white rounded-[0.8vw] shadow-xl border border-slate-200 p-[1.39vw] space-y-[1.11vw]">
+          <div className="w-full max-w-[30vw] bg-white rounded-[0.8vw] shadow-xl border border-slate-200 p-[1.39vw] space-y-[1.11vw]">
             <div>
               <h3 className="text-[1.1vw] font-semibold text-slate-900">Reject Designer Template</h3>
               <p className="text-[0.8vw] text-slate-500 mt-[0.28vw]">
-                Provide an optional reason for rejecting "{template?.title || template?.name || templateNameInput || 'this template'}". Rejected templates will not be shown to Admin.
+                Provide a reason for rejecting "{template?.title || template?.name || templateNameInput || 'this template'}". This reason will be shown to the creator.
               </p>
             </div>
-            <textarea
-              value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
-              rows={3}
-              placeholder="Enter rejection reason (optional)..."
-              className="w-full rounded-[0.55vw] border border-slate-300 px-[0.83vw] py-[0.56vw] text-[0.95vw] text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-red-400"
-            />
+            <div>
+              <label className="block text-[0.78vw] font-medium text-slate-700 mb-[0.35vw]">
+                Reason for Rejection <span className="text-red-500">*</span>
+              </label>
+              <textarea
+                autoFocus
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                rows={3}
+                placeholder="Enter rejection reason..."
+                className="w-full rounded-[0.55vw] border border-slate-300 px-[0.83vw] py-[0.56vw] text-[0.85vw] text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-red-400"
+              />
+            </div>
             <div className="flex items-center justify-end gap-[0.56vw]">
               <button
                 type="button"
@@ -1225,9 +1300,9 @@ export default function TemplateDetails() {
               </button>
               <button
                 type="button"
-                disabled={saving}
+                disabled={saving || !rejectReason.trim()}
                 onClick={handleRejectDesignerTemplate}
-                className="px-[1.11vw] py-[0.56vw] rounded-[0.55vw] bg-red-600 hover:bg-red-700 text-[0.8vw] font-medium text-white cursor-pointer disabled:opacity-50"
+                className="px-[1.11vw] py-[0.56vw] rounded-[0.55vw] bg-red-600 hover:bg-red-700 text-[0.8vw] font-medium text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {saving ? 'Rejecting...' : 'Confirm Reject'}
               </button>

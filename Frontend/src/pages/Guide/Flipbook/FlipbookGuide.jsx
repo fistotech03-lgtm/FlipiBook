@@ -3,7 +3,7 @@ import FlipbookFileCreate, { flipbookFileCreateSections } from './FlipbookFileCr
 import FlipbookFileUpload, { flipbookFileUploadSections } from './FlipbookFileUpload';
 import FlipbookBuildScratch, { flipbookBuildScratchSections } from './FlipbookBuildScratch';
 import FlipbookTemplate, { flipbookTemplateSections } from './FlipbookTemplate';
-import CustomScrollbar from '../../../components/CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 
 export const flipbookGuideSections = [
   ...flipbookFileCreateSections,

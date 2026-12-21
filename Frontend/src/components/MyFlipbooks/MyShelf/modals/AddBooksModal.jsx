@@ -1,7 +1,7 @@
 import React from 'react';
 import { Icon } from '@iconify/react';
 import { covers } from '../constants';
-import CustomScrollbar from '../../../CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 import { LazyPreview } from '../../LazyPreview';
 import { getAssetBaseUrl } from '../../../../utils/assets/assetUtils';
 import { useEntitlements } from '../../../../store/hooks';

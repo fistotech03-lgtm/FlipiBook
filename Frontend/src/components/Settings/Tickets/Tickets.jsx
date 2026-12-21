@@ -21,7 +21,7 @@ import {
 import { Icon } from '@iconify/react';
 import RaiseTicketModal from './RaiseTicketModal';
 import { TICKET_MODULES } from './data/ticketData';
-import CustomDropdown from '../../CustomDropdown';
+import { CustomDropdown } from '@shared/ui';
 import { useTickets } from './hooks';
 import { formatDateTime, formatDateOnly } from './utils';
 

@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo, useId } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo, useId  } from "react";
 import { Icon } from "@iconify/react";
 import { ArrowLeftRight, Minus, X } from "lucide-react";
-import PremiumDropdown from "../PageEditor/LeftActionMenu/Elements/components/PremiumDropdown";
+import { PremiumDropdown } from '@shared/ui';
 
 import { createScreenEyeDropper, canPickScreenColor } from '../../utils/screenColorPicker';
-import { ScrubPercentInput } from '../PageEditor/properties/controls/propertiesShared';
-import HexColorInput from './HexColorInput';
+import { ScrubPercentInput } from '../../components/PageEditor/properties/controls/propertiesShared';
+import { HexColorInput } from '@shared/ui';
+import { useBookColors } from './bookColorsContext';
 // Helper functions for color conversion
 export const rgbToHex = (r, g, b) => {
   return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1).toUpperCase();
@@ -217,17 +218,19 @@ export const hexToHsv = (hex) => {
 };
 
 export const hsvToHex = ({ h, s, v }) => {
-  s /= 100; v /= 100;
-  const c = v * s;
-  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
-  const m = v - c;
+  const normH = ((Number(h) || 0) % 360 + 360) % 360;
+  const normS = Math.min(Math.max(Number(s) || 0, 0), 100) / 100;
+  const normV = Math.min(Math.max(Number(v) || 0, 0), 100) / 100;
+  const c = normV * normS;
+  const x = c * (1 - Math.abs(((normH / 60) % 2) - 1));
+  const m = normV - c;
   let r = 0, g = 0, b = 0;
-  if (0 <= h && h < 60) { r = c; g = x; b = 0; }
-  else if (60 <= h && h < 120) { r = x; g = c; b = 0; }
-  else if (120 <= h && h < 180) { r = 0; g = c; b = x; }
-  else if (180 <= h && h < 240) { r = 0; g = x; b = c; }
-  else if (240 <= h && h < 300) { r = x; g = 0; b = c; }
-  else if (300 <= h && h < 360) { r = c; g = 0; b = x; }
+  if (0 <= normH && normH < 60) { r = c; g = x; b = 0; }
+  else if (60 <= normH && normH < 120) { r = x; g = c; b = 0; }
+  else if (120 <= normH && normH < 180) { r = 0; g = c; b = x; }
+  else if (180 <= normH && normH < 240) { r = 0; g = x; b = c; }
+  else if (240 <= normH && normH < 300) { r = x; g = 0; b = c; }
+  else if (300 <= normH && normH < 360) { r = c; g = 0; b = x; }
 
   const toHex = (n) => Math.round((n + m) * 255).toString(16).padStart(2, "0");
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
@@ -253,6 +256,7 @@ export default function ColorPicker({
   ...props
 }) {
   const instanceId = useId();
+  const bookColors = useBookColors();
   const normalizedColor = useMemo(() => normalizeColorForMatch(color), [color]);
   const [view, setView] = useState(hidePalette ? "custom" : "palette"); // "palette" or "custom"
   const [mode, setMode] = useState(disableSolid ? "gradient" : (color?.includes("gradient") && !disableGradient ? "gradient" : "solid"));
@@ -270,6 +274,9 @@ export default function ColorPicker({
   const ignoreClickRef = useRef(false);
   const containerRef = useRef(null);
   const lastGeneratedColor = useRef(null);
+  const hsvRef = useRef(hsv);
+  hsvRef.current = hsv;
+  const isDraggingColorRef = useRef(false);
   const solidColorFallbackRef = useRef(null);
   const gradientBarRef = useRef(null);
 
@@ -401,8 +408,8 @@ export default function ColorPicker({
   const displayColors = useMemo(() => {
     const colors = new Set();
 
-    // 1. Add any valid colors explicitly passed from parent
-    if (colorsOnPage && Array.isArray(colorsOnPage) && colorsOnPage.length > 0) {
+    // 1. Outside book editor: respect explicit colorsOnPage prop if provided
+    if (!Array.isArray(bookColors) && colorsOnPage && Array.isArray(colorsOnPage) && colorsOnPage.length > 0) {
       colorsOnPage.forEach(c => {
         if (typeof c === 'string' && c.startsWith('#')) colors.add(c.toUpperCase());
       });
@@ -413,7 +420,19 @@ export default function ColorPicker({
       return [];
     }
 
-    // 2. Extract colors from iframe or page SVG containers
+    // 2. Inside book editor: merge book-wide colors (all pages) + any parent-passed colorsOnPage
+    if (Array.isArray(bookColors) && bookColors.length > 0) {
+      bookColors.forEach((c) => {
+        if (typeof c === 'string' && c.startsWith('#')) colors.add(c.toUpperCase());
+      });
+    }
+    if (colorsOnPage && Array.isArray(colorsOnPage) && colorsOnPage.length > 0) {
+      colorsOnPage.forEach((c) => {
+        if (typeof c === 'string' && c.startsWith('#')) colors.add(c.toUpperCase());
+      });
+    }
+
+    // 3. Also extract live DOM colors from active page so unsaved edits appear immediately
     const addColor = (c) => {
       if (!c || typeof c !== 'string' || c === 'none' || c === 'transparent' || c.includes('url(') || c.includes('gradient')) return;
       let hex = c.trim().toLowerCase();
@@ -462,11 +481,13 @@ export default function ColorPicker({
     colors.add('#DADBE8');
     colors.add('#FFFFFF');
     colors.add('#000000');
-    return Array.from(colors).slice(0, 12);
-  }, [colorsOnPage, showColorsOnPage]);
+    const list = Array.from(colors);
+    return Array.isArray(bookColors) ? list : list.slice(0, 12);
+  }, [colorsOnPage, showColorsOnPage, bookColors]);
 
   useEffect(() => {
-    if (color && color !== lastGeneratedColor.current) {
+    if (isDraggingColorRef.current) return;
+    if (color && normalizeColorForMatch(color) !== normalizeColorForMatch(lastGeneratedColor.current)) {
       if (color.includes("gradient") && !disableGradient) {
         setMode("gradient");
         const parsed = parseGradient(color);
@@ -478,7 +499,9 @@ export default function ColorPicker({
         }
       } else if (color !== "transparent") {
         setMode("solid");
-        setHsv(hexToHsv(color));
+        const nextHsv = hexToHsv(color);
+        hsvRef.current = nextHsv;
+        setHsv(nextHsv);
       }
     }
   }, [color, disableGradient]);
@@ -499,10 +522,13 @@ export default function ColorPicker({
   }, [onChange]);
 
   const handleSaturationChange = useCallback((e, container, isDragging = false) => {
+    if (!container) return;
     const { width, height, left, top } = container.getBoundingClientRect();
+    if (width <= 0 || height <= 0) return;
     const x = Math.min(Math.max((e.clientX - left) / width, 0), 1);
     const y = Math.min(Math.max((e.clientY - top) / height, 0), 1);
-    const newHsv = { ...hsv, s: x * 100, v: (1 - y) * 100 };
+    const newHsv = { ...hsvRef.current, s: x * 100, v: (1 - y) * 100 };
+    hsvRef.current = newHsv;
     setHsv(newHsv);
     const newColor = hsvToHex(newHsv);
     if (editingStopIndex !== null) {
@@ -514,12 +540,15 @@ export default function ColorPicker({
       lastGeneratedColor.current = newColor;
       onChange(newColor, isDragging);
     }
-  }, [hsv, onChange, editingStopIndex, gradientStops, gradientType, gradientAngle, gradientRadius, updateGradient]);
+  }, [onChange, editingStopIndex, gradientStops, gradientType, gradientAngle, gradientRadius, updateGradient]);
 
   const handleHueChange = useCallback((e, container, isDragging = false) => {
+    if (!container) return;
     const { height, top } = container.getBoundingClientRect();
+    if (height <= 0) return;
     const y = Math.min(Math.max((e.clientY - top) / height, 0), 1);
-    const newHsv = { ...hsv, h: y * 360 };
+    const newHsv = { ...hsvRef.current, h: Math.min(y * 360, 359.99) };
+    hsvRef.current = newHsv;
     setHsv(newHsv);
     const newColor = hsvToHex(newHsv);
     if (editingStopIndex !== null) {
@@ -531,31 +560,67 @@ export default function ColorPicker({
       lastGeneratedColor.current = newColor;
       onChange(newColor, isDragging);
     }
-  }, [hsv, onChange, editingStopIndex, gradientStops, gradientType, gradientAngle, gradientRadius, updateGradient]);
+  }, [onChange, editingStopIndex, gradientStops, gradientType, gradientAngle, gradientRadius, updateGradient]);
 
   const useDrag = (handler) => {
     const isDragging = useRef(false);
     const containerRef = useRef(null);
-    const onMouseDown = (e) => {
+    const handlerRef = useRef(handler);
+    handlerRef.current = handler;
+    const rafIdRef = useRef(null);
+    const pendingCoordsRef = useRef(null);
+
+    const onPointerDown = (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
       e.preventDefault();
+      e.stopPropagation();
       isDragging.current = true;
-      handler(e, containerRef.current, true);
-      window.addEventListener("mousemove", onMouseMove);
-      window.addEventListener("mouseup", onMouseUp);
-    };
-    const onMouseMove = (e) => {
-      if (isDragging.current) {
-        e.preventDefault();
-        handler(e, containerRef.current, true);
+      isDraggingColorRef.current = true;
+      try {
+        e.currentTarget?.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unsupported
       }
+      handlerRef.current(e, containerRef.current, true);
+
+      const onPointerMove = (moveEvent) => {
+        if (!isDragging.current) return;
+        moveEvent.preventDefault();
+        pendingCoordsRef.current = {
+          clientX: moveEvent.clientX,
+          clientY: moveEvent.clientY
+        };
+        if (rafIdRef.current === null) {
+          rafIdRef.current = requestAnimationFrame(() => {
+            rafIdRef.current = null;
+            if (isDragging.current && pendingCoordsRef.current) {
+              handlerRef.current(pendingCoordsRef.current, containerRef.current, true);
+            }
+          });
+        }
+      };
+
+      const onPointerUp = (upEvent) => {
+        if (!isDragging.current) return;
+        isDragging.current = false;
+        isDraggingColorRef.current = false;
+        if (rafIdRef.current !== null) {
+          cancelAnimationFrame(rafIdRef.current);
+          rafIdRef.current = null;
+        }
+        pendingCoordsRef.current = null;
+        handlerRef.current(upEvent, containerRef.current, false);
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", onPointerUp);
+        window.removeEventListener("pointercancel", onPointerUp);
+      };
+
+      window.addEventListener("pointermove", onPointerMove);
+      window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("pointercancel", onPointerUp);
     };
-    const onMouseUp = (e) => {
-      isDragging.current = false;
-      handler(e, containerRef.current, false);
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseup", onMouseUp);
-    };
-    return { onMouseDown, ref: containerRef };
+
+    return { onPointerDown, ref: containerRef };
   };
 
   const satDrag = useDrag(handleSaturationChange);
@@ -719,14 +784,15 @@ export default function ColorPicker({
         {/* Saturation Area */}
         <div
           ref={satDrag.ref}
-          onMouseDown={satDrag.onMouseDown}
-          className="flex-1 rounded-[0.5vw] relative cursor-crosshair overflow-hidden border border-gray-200 shadow-2xs"
-          style={{ backgroundColor: hueColor }}
+          onPointerDown={satDrag.onPointerDown}
+          className="flex-1 rounded-[0.5vw] relative cursor-crosshair border border-gray-200 shadow-2xs touch-none"
         >
-          <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, #fff, transparent)' }}></div>
-          <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, #000, transparent)' }}></div>
+          <div className="absolute inset-0 rounded-[0.5vw] overflow-hidden" style={{ backgroundColor: hueColor }}>
+            <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, #fff, transparent)' }}></div>
+            <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, #000, transparent)' }}></div>
+          </div>
           <div
-            className="absolute w-[0.8vw] h-[0.8vw] border-2 border-white rounded-full shadow-md -ml-[0.4vw] -mt-[0.4vw] pointer-events-none"
+            className="absolute z-10 w-[0.8vw] h-[0.8vw] border-2 border-white rounded-full shadow-md -ml-[0.4vw] -mt-[0.4vw] pointer-events-none"
             style={{
               left: `${Math.min(Math.max(hsv.s, 0), 100)}%`,
               top: `${Math.min(Math.max(100 - hsv.v, 0), 100)}%`,
@@ -738,12 +804,12 @@ export default function ColorPicker({
         {/* Hue Slider */}
         <div
           ref={hueDrag.ref}
-          onMouseDown={hueDrag.onMouseDown}
-          className="w-[1.2vw] rounded-full relative cursor-pointer border border-gray-200 shadow-2xs overflow-hidden"
+          onPointerDown={hueDrag.onPointerDown}
+          className="w-[1.2vw] rounded-full relative cursor-pointer border border-gray-200 shadow-2xs touch-none"
           style={{ background: "linear-gradient(to bottom, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)" }}
         >
           <div
-            className="absolute left-1/2 -translate-x-1/2 w-[1.1vw] h-[1.1vw] rounded-full border-2 border-white shadow-md pointer-events-none -mt-[0.55vw]"
+            className="absolute z-10 left-1/2 -translate-x-1/2 w-[1.1vw] h-[1.1vw] rounded-full border-2 border-white shadow-md pointer-events-none -mt-[0.55vw]"
             style={{
               top: `${Math.min(Math.max((hsv.h / 360) * 100, 0), 100)}%`,
               backgroundColor: hsvToHex(hsv)
@@ -905,14 +971,16 @@ export default function ColorPicker({
 
         {mode === 'solid' ? (
           <div className="flex flex-col gap-[1.5vw]">
-            {/* Colors on this page */}
+            {/* Colors on this book / page */}
             {displayColors && displayColors.length > 0 && (
               <div className="mb-[0.5vw]">
                 <div className="flex items-center gap-[1vw] mb-[1.25vw]">
-                  <span className="text-[0.85vw] font-semibold text-gray-900 whitespace-nowrap">Colors on this page</span>
+                  <span className="text-[0.85vw] font-semibold text-gray-900 whitespace-nowrap">
+                    {Array.isArray(bookColors) ? 'Colors on this book' : 'Colors on this page'}
+                  </span>
                   <div className="h-[0.0925vw] bg-gray-200 flex-1"></div>
                 </div>
-                <div className="grid grid-cols-6 gap-[0.6vw]">
+                <div className={`grid grid-cols-6 gap-[0.6vw] p-[0.15vw] ${displayColors.length > 18 ? 'max-h-[8.2vw] overflow-y-auto custom-scrollbar pr-[0.25vw]' : ''}`}>
                   {displayColors.map((c, i) => (
                     <button
                       key={i}

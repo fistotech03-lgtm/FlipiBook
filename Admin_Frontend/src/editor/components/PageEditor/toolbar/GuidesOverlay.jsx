@@ -9,7 +9,8 @@ const GuidesOverlay = ({
   baseCanvasWidth,
   baseCanvasHeight,
   baseLogicalWidth = 210,
-  baseLogicalHeight = 297
+  baseLogicalHeight = 297,
+  isSelectionTool = true
 }) => {
   const containerRef = useRef(null);
 
@@ -22,10 +23,12 @@ const GuidesOverlay = ({
   const containerDimensionsRef = useRef({ width: 0, height: 0 });
   const panRef = useRef(pan);
   const zoomRef = useRef(zoom);
+  const isSelectionToolRef = useRef(isSelectionTool);
   const animationFrameRef = useRef(null);
 
   useEffect(() => { panRef.current = pan; }, [pan]);
   useEffect(() => { zoomRef.current = zoom; }, [zoom]);
+  useEffect(() => { isSelectionToolRef.current = isSelectionTool; }, [isSelectionTool]);
 
   // Keep dimensions up to date
   useEffect(() => {
@@ -537,6 +540,7 @@ const GuidesOverlay = ({
 
     // Handle dragging and double-click delete on existing guides
     const handleGuideMouseDown = (e) => {
+      if (!isSelectionToolRef.current) return;
       const target = e.target.closest('.guide-line-h, .guide-line-v');
       if (!target) return;
 
@@ -631,11 +635,11 @@ const GuidesOverlay = ({
       {guides.h.map((val, idx) => (
         <div
           key={`h-${idx}`}
-          className="guide-line-h group absolute left-0 w-full h-[9px] cursor-row-resize pointer-events-auto select-none"
+          className={`guide-line-h group absolute left-0 w-full h-[9px] select-none ${isSelectionTool ? 'cursor-row-resize pointer-events-auto' : 'pointer-events-none'}`}
           style={{ top: '-4px' }}
           data-index={idx}
           data-logical={val}
-          title="Horizontal Guide: Drag to move, double-click to remove"
+          title={isSelectionTool ? 'Horizontal Guide: Drag to move, double-click to remove' : undefined}
         >
           <div className="absolute top-[4px] left-0 w-full h-[1px] bg-red-500 group-hover:bg-red-600 transition-colors pointer-events-none" />
         </div>
@@ -643,11 +647,11 @@ const GuidesOverlay = ({
       {guides.v.map((val, idx) => (
         <div
           key={`v-${idx}`}
-          className="guide-line-v group absolute top-0 h-full w-[9px] cursor-col-resize pointer-events-auto select-none"
+          className={`guide-line-v group absolute top-0 h-full w-[9px] select-none ${isSelectionTool ? 'cursor-col-resize pointer-events-auto' : 'pointer-events-none'}`}
           style={{ left: '-4px' }}
           data-index={idx}
           data-logical={val}
-          title="Vertical Guide: Drag to move, double-click to remove"
+          title={isSelectionTool ? 'Vertical Guide: Drag to move, double-click to remove' : undefined}
         >
           <div className="absolute left-[4px] top-0 w-[1px] h-full bg-red-500 group-hover:bg-red-600 transition-colors pointer-events-none" />
         </div>

@@ -442,34 +442,58 @@ export const deleteBookEditorState = async (v_id) => {
   }
 };
 
-const LAST_USED_FONT_KEY = 'last_used_font_family';
-let cachedLastUsedFontFamily = null;
+const DEFAULT_FONT_FAMILY = 'Outfit';
+const LAST_USED_FONT_KEY_PREFIX = 'last_used_font_family_';
+const UNSAVED_BOOK_FONT_KEY = '__unsaved_new_book__';
+let activeFontBookKey = UNSAVED_BOOK_FONT_KEY;
+const cachedBookFonts = new Map();
 
-export const getLastUsedFontFamilySync = () => cachedLastUsedFontFamily || 'Outfit';
+const resolveFontBookKey = (bookId) => {
+  if (bookId === undefined || bookId === null) return UNSAVED_BOOK_FONT_KEY;
+  const trimmed = String(bookId).trim();
+  return trimmed || UNSAVED_BOOK_FONT_KEY;
+};
 
-export const hydrateLastUsedFontFamily = async () => {
+export const setActiveFontBookId = (bookId) => {
+  const nextKey = resolveFontBookKey(bookId);
+  activeFontBookKey = nextKey;
+  if (nextKey === UNSAVED_BOOK_FONT_KEY) {
+    cachedBookFonts.delete(UNSAVED_BOOK_FONT_KEY);
+    return Promise.resolve(DEFAULT_FONT_FAMILY);
+  }
+  return hydrateLastUsedFontFamily(nextKey);
+};
+
+export const getLastUsedFontFamilySync = (bookId = null) => {
+  const key = bookId ? resolveFontBookKey(bookId) : activeFontBookKey;
+  return cachedBookFonts.get(key) || DEFAULT_FONT_FAMILY;
+};
+
+export const hydrateLastUsedFontFamily = async (bookId = null) => {
+  const key = bookId ? resolveFontBookKey(bookId) : activeFontBookKey;
+  if (key === UNSAVED_BOOK_FONT_KEY) {
+    return cachedBookFonts.get(key) || DEFAULT_FONT_FAMILY;
+  }
   try {
-    const saved = await getFromDB(LAST_USED_FONT_KEY);
+    const saved = await getFromDB(`${LAST_USED_FONT_KEY_PREFIX}${key}`);
     if (typeof saved === 'string' && saved.trim()) {
-      cachedLastUsedFontFamily = saved.trim();
+      cachedBookFonts.set(key, saved.trim());
     }
   } catch (err) {
     console.warn("[dbUtils] Load Last Used Font Error:", err);
   }
-  return cachedLastUsedFontFamily || 'Outfit';
+  return cachedBookFonts.get(key) || DEFAULT_FONT_FAMILY;
 };
 
-export const saveLastUsedFontFamily = async (fontFamily) => {
+export const saveLastUsedFontFamily = async (fontFamily, bookId = null) => {
   const clean = String(fontFamily || '').replace(/['"]/g, '').split(',')[0].trim();
   if (!clean) return;
-  cachedLastUsedFontFamily = clean;
+  const key = bookId ? resolveFontBookKey(bookId) : activeFontBookKey;
+  cachedBookFonts.set(key, clean);
+  if (key === UNSAVED_BOOK_FONT_KEY) return;
   try {
-    await saveToDB(LAST_USED_FONT_KEY, clean);
+    await saveToDB(`${LAST_USED_FONT_KEY_PREFIX}${key}`, clean);
   } catch (err) {
     console.warn("[dbUtils] Save Last Used Font Error:", err);
   }
 };
-
-if (typeof window !== 'undefined') {
-  hydrateLastUsedFontFamily();
-}

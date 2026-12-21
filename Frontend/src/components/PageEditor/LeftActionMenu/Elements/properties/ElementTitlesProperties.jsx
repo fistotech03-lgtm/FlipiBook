@@ -8,8 +8,8 @@ import {
   ArrowLeftRight
 } from 'lucide-react';
 import * as LucideIcons from 'lucide-react';
-import { ElementDropdown, ElementSlider } from './ElementUIControls';
-import ColorPicker from '../../../../Color';
+import { ElementDropdown, ElementSlider } from '@shared/ui';
+import ColorPicker from '@shared/color';
 import { IconsModal } from '../../Icons';
 import {
   MOTION_GRAPHIC_TEMPLATES,
@@ -18,7 +18,7 @@ import {
 } from '../utils/motionGraphicUtils';
 import { ScrubPercentInput } from '../../../properties/controls/propertiesShared';
 import { FONT_FAMILIES } from '../../../../../config/fonts';
-import HexColorInput from '../../../../Color/HexColorInput';
+import { HexColorInput } from '@shared/ui';
 
 const SectionHeader = ({ title, rightElement }) => (
   <div className="flex items-center gap-[0.8vw]">

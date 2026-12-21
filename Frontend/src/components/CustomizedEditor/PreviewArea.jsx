@@ -22,7 +22,7 @@ import { PageNumberingContext } from './previewAreaModules/pageNumbering';
 import { resolveBanner } from '../../utils/profile/profileMedia';
 import CroppedImage from '../Settings/CroppedImage';
 import { clearPageDocCache } from './FlipBookEngine/utils/flipBookHelpers';
-import { useToast } from '../CustomToast';
+import { useToast } from '@shared/ui';
 
 const PreviewArea = React.memo(({
     pages = [],

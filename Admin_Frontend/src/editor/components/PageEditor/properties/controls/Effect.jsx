@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom';
 import { ChevronUp, Trash2, Plus, X, Pipette, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Icon } from '@iconify/react';
 import { handleScrubHelper } from '../FillStrokeProperties';
-import ColorPicker from '../../../Color';
-import { ElementToggle } from '../../LeftActionMenu/Elements/properties/ElementUIControls';
+import ColorPicker from '@shared/color';
+import { ElementToggle } from '@shared/ui';
 
 import { createScreenEyeDropper, canPickScreenColor } from '../../../../utils/screenColorPicker';
 export const EffectDecimalInput = ({ value, onChange, min, max, className = '' }) => {

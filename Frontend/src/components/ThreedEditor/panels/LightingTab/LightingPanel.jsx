@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { Icon } from "@iconify/react";
-import ColorPicker from "../../../Color";
+import ColorPicker from "@shared/color";
 import { AxisInput, ToggleSwitch, SCRUB_HOVER_CURSOR, FloatingColorPicker } from "../common/PanelInputs";
 import { builtInHdris, fetchHdris } from "../../../../data/hdriData";
 import HdriSelectorModal from "../../Components/HdriSelectorModal";
@@ -8,8 +8,8 @@ import { useEntitlements } from "../../../../store/hooks";
 import { get3dPlanAccess } from "../../../../utils/threedEntitlements";
 import PlanLockBanner from "../../Components/PlanLockBanner";
 import FloorPresetSelector from "../../Components/FloorPresetSelector";
-import { ElementSlider } from "../../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls";
-import { handleScrubHelper } from "../../../PageEditor/utils/scrubValue";
+import { ElementSlider } from '@shared/ui';
+import { handleScrubHelper } from '@shared/utils/scrubValue';
 
 // Reusable Slider Component styled with editable Axis-like input pill
 const LightingSlider = ({

@@ -1,5 +1,5 @@
 import { consolidateTransforms } from '../mainEditor/utils/geometryUtils';
-import { createOrUpdateSvgPatternGradient } from '../../Color/utils/colorUtils';
+import { createOrUpdateSvgPatternGradient } from '@shared/color/utils/colorUtils';
 
 export const syncGradient = (doc, element, baseAttr) => {
   const type = element.getAttribute(`${baseAttr}-type`);

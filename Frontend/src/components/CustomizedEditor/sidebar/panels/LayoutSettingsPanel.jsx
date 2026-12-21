@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState  } from 'react';
 import { Icon } from '@iconify/react';
 import { motion, AnimatePresence } from 'framer-motion';
-import PremiumDropdown from '../../components/PremiumDropdown';
+import { PremiumDropdown } from '@shared/ui';
 import { Trash2, Edit2, ChevronsLeft } from 'lucide-react';
 import OtherSetup from '../../components/OtherSetup';
 import BookmarkStylesPopup from '../../components/BookmarkStylesPopup';

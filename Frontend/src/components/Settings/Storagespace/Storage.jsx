@@ -20,9 +20,9 @@ import {
   FolderOpen,
   ChevronRight
 } from 'lucide-react';
-import { useToast } from '../../CustomToast';
-import CustomScrollbar from '../../CustomScrollbar';
-import AlertModal from '../../AlertModal';
+import { useToast } from '@shared/ui';
+import { CustomScrollbar } from '@shared/ui';
+import { AlertModal } from '@shared/ui';
 import { formatStorageSize } from '../../../utils/storage/storageValidation';
 
 const CATEGORY_META = [

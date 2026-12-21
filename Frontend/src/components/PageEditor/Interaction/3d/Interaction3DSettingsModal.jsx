@@ -4,7 +4,7 @@ import { Icon } from '@iconify/react';
 import Model3DPreviewModal from './Interaction3DPreview';
 import Model3DEditor from './Model3DEditor';
 import HotspotModal from '../../../ThreedEditor/Components/HotspotModal';
-import { useToast } from '../../../CustomToast';
+import { useToast } from '@shared/ui';
 
 const DEFAULT_3D_SETTINGS = {
   shadowStrength: 80,

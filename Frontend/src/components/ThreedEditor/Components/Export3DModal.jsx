@@ -6,7 +6,7 @@ import { View, OrbitControls, Environment, PerspectiveCamera, ContactShadows, Ht
 import RenderModel from "./ModelLoaders";
 import { GlobalLoader } from "./GlobalLoader";
 import { builtInHdris, getRegisteredHdris } from "../../../data/hdriData";
-import { ElementSlider } from "../../PageEditor/LeftActionMenu/Elements/properties/ElementUIControls";
+import { ElementSlider } from '@shared/ui';
 import { useEntitlements } from "../../../store/hooks";
 import { get3dPlanAccess } from "../../../utils/threedEntitlements";
 import PlanLockBanner from "./PlanLockBanner";

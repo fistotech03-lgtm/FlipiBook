@@ -83,6 +83,8 @@ const formatTemplate = (doc, { includePages = false } = {}) => {
     downloads: Number(obj.downloads) || 0,
     createdBy: obj.createdBy || null,
     submittedAt: obj.submittedAt || null,
+    adminApprovedBy: obj.adminApprovedBy || null,
+    adminApprovedAt: obj.adminApprovedAt || null,
     superAdminApprovedBy: obj.superAdminApprovedBy || null,
     superAdminApprovedAt: obj.superAdminApprovedAt || null,
     reviewedBy: obj.reviewedBy || null,
@@ -125,9 +127,9 @@ const listTemplates = async (req, res) => {
       mineOnly !== 'true' &&
       (scope === 'management' || !hasDesignerPerm);
 
-    // Non-Super Admin reviewers (Admin) can only view templates after Super Admin approval
+    // Non-Super Admin reviewers (Admin) can view templates submitted for review, forwarded, approved, rejected, or in correction
     if (isManagementView) {
-      const allowedAdminStatuses = ['Super Admin Approved', 'Approved'];
+      const allowedAdminStatuses = ['Under Review', 'Admin Approved', 'Approved', 'Rejected'];
       if (status && allowedAdminStatuses.includes(status)) {
         filter.status = status;
       } else {
@@ -135,7 +137,7 @@ const listTemplates = async (req, res) => {
         filter.$and.push({
           $or: [
             { status: { $in: allowedAdminStatuses } },
-            { hasCorrections: true, superAdminApprovedAt: { $ne: null } }
+            { hasCorrections: true }
           ]
         });
       }
@@ -338,13 +340,15 @@ const getTemplateById = async (req, res) => {
         (actor.email && doc.createdBy?.email === actor.email) ||
         (actor.userId && doc.createdBy?.userId === actor.userId);
       const isVisibleToAdmin =
-        doc.status === 'Super Admin Approved' ||
+        doc.status === 'Under Review' ||
+        doc.status === 'Admin Approved' ||
         doc.status === 'Approved' ||
-        (doc.hasCorrections && Boolean(doc.superAdminApprovedAt));
+        doc.status === 'Rejected' ||
+        Boolean(doc.hasCorrections);
       if (!isCreator && !isVisibleToAdmin) {
         return res.status(403).json({
           success: false,
-          message: 'This template has not been approved by Super Admin yet.'
+          message: 'This template has not been submitted for review yet.'
         });
       }
     }
@@ -564,7 +568,11 @@ const deleteTemplate = async (req, res) => {
       );
     const canDeleteReviewedTemplate = Boolean(req.admin?.isSuperAdmin || hasTemplateManagement);
 
-    if (!canDeleteReviewedTemplate && (existing.status !== 'Draft' || existing.hasCorrections)) {
+    const isCreatorDeletable =
+      existing.status === 'Rejected' ||
+      (existing.status === 'Draft' && !existing.hasCorrections);
+
+    if (!canDeleteReviewedTemplate && !isCreatorDeletable) {
       return res.status(403).json({
         success: false,
         message: 'Access denied: Only Admin or Super Admin can delete submitted, correction-pending, or approved templates.'
@@ -653,8 +661,9 @@ const saveTemplatePages = async (req, res) => {
     if (height !== undefined && Number(height) > 0) {
       doc.editorHeight = Number(height);
     }
-    if (typeof pageName === 'string' && pageName.trim() && !doc.title) {
-      doc.title = pageName.trim();
+    const nextTitle = typeof pageName === 'string' ? pageName.trim() : '';
+    if (nextTitle && (!doc.title || (nextTitle !== doc.title && nextTitle !== 'Untitled Template'))) {
+      doc.title = nextTitle;
     }
     if (typeof thumbnailUrl === 'string' && thumbnailUrl.trim()) {
       doc.thumbnailUrl = thumbnailUrl.trim();
@@ -764,22 +773,17 @@ const submitTemplateForReview = async (req, res) => {
       });
     }
 
-    const isApprovedResubmit = doc.status === 'Approved';
     const isCorrectionSubmission =
       Boolean(req.body?.isCorrectionSubmission) ||
       Boolean(doc.hasCorrections) ||
       (Array.isArray(doc.corrections) && doc.corrections.some((c) => c && c.status === 'Pending'));
 
-    if (isApprovedResubmit) {
-      doc.status = 'Under Review';
-      doc.superAdminApprovedBy = undefined;
-      doc.superAdminApprovedAt = null;
-      doc.approvedAt = null;
-    } else {
-      doc.status = isCorrectionSubmission && doc.superAdminApprovedAt
-        ? 'Super Admin Approved'
-        : 'Under Review';
-    }
+    doc.status = 'Under Review';
+    doc.adminApprovedBy = undefined;
+    doc.adminApprovedAt = null;
+    doc.superAdminApprovedBy = undefined;
+    doc.superAdminApprovedAt = null;
+    doc.approvedAt = null;
     doc.hasCorrections = false;
     doc.correctionResubmitted = isCorrectionSubmission;
     doc.editedAfterApproval = false;
@@ -973,57 +977,10 @@ const approveTemplate = async (req, res) => {
       });
     }
 
-    const now = new Date();
-    doc.status = 'Super Admin Approved';
-    doc.hasCorrections = false;
-    doc.correctionResubmitted = false;
-    doc.correctionNote = '';
-    doc.rejectionNote = '';
-    doc.superAdminApprovedBy = getActor(req);
-    doc.superAdminApprovedAt = now;
-
-    await doc.save();
-
-    let formattedTemplate = null;
-    try {
-      formattedTemplate = formatTemplate(doc);
-    } catch (fmtErr) {
-      console.warn('[AdminDesignerController] formatTemplate warning after approve:', fmtErr?.message);
-      formattedTemplate = { id: String(doc._id), _id: String(doc._id), bookVId: doc.bookVId, status: doc.status };
-    }
-
-    return res.json({
-      success: true,
-      message: 'Template approved by Super Admin and sent for Admin review.',
-      template: formattedTemplate
-    });
-  } catch (error) {
-    console.error('[AdminDesignerController] approveTemplate error:', error);
-    return res.status(500).json({
-      success: false,
-      message: 'Failed to approve template',
-      error: error.message
-    });
-  }
-};
-
-/**
- * POST /api/admin/designer/templates/:idOrVId/admin-approve
- */
-const adminApproveTemplate = async (req, res) => {
-  try {
-    const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.idOrVId));
-    if (!doc) {
-      return res.status(404).json({
-        success: false,
-        message: 'Designer template not found.'
-      });
-    }
-
-    if (doc.status !== 'Super Admin Approved') {
+    if (doc.status !== 'Admin Approved') {
       return res.status(400).json({
         success: false,
-        message: 'Template must be approved by Super Admin before Admin approval.'
+        message: 'Template must be approved by Admin before Super Admin final approval.'
       });
     }
 
@@ -1040,6 +997,8 @@ const adminApproveTemplate = async (req, res) => {
         status: 'Resolved'
       }));
     }
+    doc.superAdminApprovedBy = getActor(req);
+    doc.superAdminApprovedAt = now;
     doc.reviewedBy = getActor(req);
     doc.reviewedAt = now;
     doc.approvedAt = now;
@@ -1094,13 +1053,75 @@ const adminApproveTemplate = async (req, res) => {
     try {
       formattedTemplate = formatTemplate(doc);
     } catch (fmtErr) {
+      console.warn('[AdminDesignerController] formatTemplate warning after approve:', fmtErr?.message);
+      formattedTemplate = { id: String(doc._id), _id: String(doc._id), bookVId: doc.bookVId, status: doc.status };
+    }
+
+    return res.json({
+      success: true,
+      message: 'Template approved and published.',
+      template: formattedTemplate
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] approveTemplate error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to approve template',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * POST /api/admin/designer/templates/:idOrVId/admin-approve
+ */
+const adminApproveTemplate = async (req, res) => {
+  try {
+    const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.idOrVId));
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        message: 'Designer template not found.'
+      });
+    }
+
+    if (doc.status !== 'Under Review') {
+      return res.status(400).json({
+        success: false,
+        message: 'Only templates Under Review can be approved by Admin.'
+      });
+    }
+
+    const now = new Date();
+    doc.status = 'Admin Approved';
+    doc.hasCorrections = false;
+    doc.correctionResubmitted = false;
+    doc.correctionNote = '';
+    doc.rejectionNote = '';
+    doc.adminApprovedBy = getActor(req);
+    doc.adminApprovedAt = now;
+    const relStoragePath = resolveTemplateStorageRelPath(
+      doc,
+      req.admin?.userID || req.admin?.emailId || 'ADMIN'
+    );
+    if (!doc.storagePath) {
+      doc.storagePath = relStoragePath;
+    }
+
+    await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
+    await doc.save();
+
+    let formattedTemplate = null;
+    try {
+      formattedTemplate = formatTemplate(doc);
+    } catch (fmtErr) {
       console.warn('[AdminDesignerController] formatTemplate warning after adminApprove:', fmtErr?.message);
       formattedTemplate = { id: String(doc._id), _id: String(doc._id), bookVId: doc.bookVId, status: doc.status };
     }
 
     return res.json({
       success: true,
-      message: 'Template approved.',
+      message: 'Template approved by Admin and sent to Super Admin for final approval.',
       template: formattedTemplate
     });
   } catch (error) {
@@ -1125,7 +1146,30 @@ const rejectTemplate = async (req, res) => {
       });
     }
 
-    const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.idOrVId));
+    const reason = String(req.body?.reason || req.body?.rejectionNote || '').trim();
+    if (!reason) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a reason for rejecting this template.'
+      });
+    }
+
+    const actor = getActor(req);
+    const now = new Date();
+    const doc = await DesignerTemplate.findOneAndUpdate(
+      buildIdOrVIdQuery(req.params.idOrVId),
+      {
+        $set: {
+          status: 'Rejected',
+          hasCorrections: false,
+          correctionResubmitted: false,
+          rejectionNote: reason,
+          reviewedBy: actor,
+          reviewedAt: now
+        }
+      },
+      { new: true, lean: true }
+    );
     if (!doc) {
       return res.status(404).json({
         success: false,
@@ -1133,20 +1177,26 @@ const rejectTemplate = async (req, res) => {
       });
     }
 
-    const reason = String(req.body?.reason || req.body?.rejectionNote || '').trim();
-    doc.status = 'Rejected';
-    doc.hasCorrections = false;
-    doc.correctionResubmitted = false;
-    doc.rejectionNote = reason || 'Rejected by Super Admin.';
-    doc.reviewedBy = getActor(req);
-    doc.reviewedAt = new Date();
-
-    await doc.save();
+    let formattedTemplate = null;
+    try {
+      formattedTemplate = formatTemplate(doc);
+    } catch (fmtErr) {
+      console.warn('[AdminDesignerController] formatTemplate warning after reject:', fmtErr?.message);
+      formattedTemplate = {
+        id: String(doc._id),
+        _id: String(doc._id),
+        bookVId: doc.bookVId,
+        status: doc.status,
+        rejectionNote: doc.rejectionNote,
+        reviewedBy: doc.reviewedBy,
+        reviewedAt: doc.reviewedAt
+      };
+    }
 
     return res.json({
       success: true,
       message: 'Template rejected.',
-      template: formatTemplate(doc)
+      template: formattedTemplate
     });
   } catch (error) {
     console.error('[AdminDesignerController] rejectTemplate error:', error);
@@ -1206,7 +1256,22 @@ const ensureDefaultFolderForActor = async (req) => {
 
 const listFolders = async (req, res) => {
   try {
-    await ensureDefaultFolderForActor(req);
+    const defaultFolder = await ensureDefaultFolderForActor(req);
+    if (defaultFolder) {
+      const actor = getActor(req);
+      const ownerOr = [];
+      if (actor.userId) ownerOr.push({ 'createdBy.userId': actor.userId });
+      if (actor.email) ownerOr.push({ 'createdBy.email': actor.email });
+      const tplFilter = {
+        $or: [{ folderId: null }, { folderId: '' }, { folderId: { $exists: false } }]
+      };
+      if (!req.admin?.isSuperAdmin && ownerOr.length > 0) {
+        tplFilter.$and = [{ $or: ownerOr }];
+      }
+      await DesignerTemplate.updateMany(tplFilter, {
+        $set: { folderId: String(defaultFolder._id), folderName: defaultFolder.name }
+      });
+    }
     const folders = await DesignerFolder.find(buildFolderOwnerFilter(req))
       .sort({ isDefault: -1, createdAt: 1 })
       .lean();

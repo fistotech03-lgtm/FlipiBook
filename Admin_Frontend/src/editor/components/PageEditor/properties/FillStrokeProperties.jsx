@@ -7,11 +7,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Icon } from '@iconify/react';
 import { createPortal } from 'react-dom';
-import ColorPicker, { parseGradient, generateGradientString, cssColorToHex } from '../../Color';
-import { createOrUpdateSvgPatternGradient } from '../../Color/utils/colorUtils';
+import ColorPicker, { parseGradient, generateGradientString, cssColorToHex } from '@shared/color';
+import { createOrUpdateSvgPatternGradient } from '@shared/color/utils/colorUtils';
 import { ChevronUp, ChevronDown } from 'lucide-react';
 import { handleScrubHelper, ScrubPercentInput } from './controls/propertiesShared';
-import HexColorInput from '../../Color/HexColorInput';
+import { HexColorInput } from '@shared/ui';
 export { handleScrubHelper };
 
 export const ColorField = ({ label, color, opacity, onColorChange, onOpacityChange, onPickerToggle, baseAttr, selectedElementProps }) => (

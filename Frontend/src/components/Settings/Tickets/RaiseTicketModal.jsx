@@ -9,7 +9,7 @@ import {
   Trash2
 } from 'lucide-react';
 import { TICKET_MODULES } from './data/ticketData';
-import CustomDropdown from '../../CustomDropdown';
+import { CustomDropdown } from '@shared/ui';
 import { createTicketApi } from '../../../api/ticketApi';
 import { 
   processImageAttachmentsSequentially, 

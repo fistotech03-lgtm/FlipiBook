@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Shield, X, Save, Check, Search, Edit2, Trash2, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import AdminHeaderActions from '../../../components/AdminHeaderActions';
-import AdminDropdown from '../../../components/AdminDropdown';
-import AlertModal from '../../../components/AlertModal';
+import { AdminDropdown } from '@shared/ui';
+import { AlertModal } from '@shared/ui';
 import { useAdmin } from '../../../context/AdminContext';
 import {
   getAdminRoles,
@@ -825,7 +825,104 @@ export default function AdminRoleAccessPage() {
               </button>
             </div>
 
-            {/* Modal Body */}
+            {/* Modal Body & Footer */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const roleTitle = newRoleName.trim();
+                if (!roleTitle || isSubmittingRole) return;
+                setIsSubmittingRole(true);
+
+                if (editingRole) {
+                  try {
+                    const targetId = editingRole._id || editingRole.id;
+                    const res = await updateAdminRole(targetId, {
+                      Role: roleTitle,
+                      roleName: roleTitle
+                    });
+                    if (!res?.success) {
+                      setRoleAlert({
+                        isOpen: true,
+                        type: 'danger',
+                        title: 'Update Failed',
+                        message: res?.message || 'Unable to update role.'
+                      });
+                      return;
+                    }
+
+                    const oldName = editingRole.name;
+                    setRolesList((prev) =>
+                      prev.map((r) => ((r._id || r.id) === targetId ? { ...r, name: roleTitle } : r))
+                    );
+                    setUsersList((prev) =>
+                      prev.map((u) =>
+                        String(u.designation || '').toLowerCase() === String(oldName || '').toLowerCase()
+                          ? { ...u, designation: roleTitle }
+                          : u
+                      )
+                    );
+                    if (String(designation || '').toLowerCase() === String(oldName || '').toLowerCase()) {
+                      setDesignation(roleTitle);
+                    }
+                    setShowAddRoleModal(false);
+                    setEditingRole(null);
+                    setNewRoleName('');
+                    showToast(`Role "${roleTitle}" updated successfully`, 'success');
+                  } catch (err) {
+                    setRoleAlert({
+                      isOpen: true,
+                      type: 'danger',
+                      title: 'Update Failed',
+                      message: err?.response?.data?.message || err.message || 'Server error'
+                    });
+                  } finally {
+                    setIsSubmittingRole(false);
+                  }
+                  return;
+                }
+
+                try {
+                  const res = await createAdminRole({
+                    roleId: nextRoleId,
+                    roleName: roleTitle,
+                    Role: roleTitle,
+                    designation: roleTitle
+                  });
+                  if (!res?.success) {
+                    setRoleAlert({
+                      isOpen: true,
+                      type: 'danger',
+                      title: 'Create Failed',
+                      message: res?.message || 'Server error'
+                    });
+                    return;
+                  }
+                  const createdId = res?.role?.roleId || nextRoleId;
+                  const newRoleObj = {
+                    _id: res?.role?._id,
+                    id: createdId,
+                    roleId: createdId,
+                    name: roleTitle,
+                    createdDate: res?.role?.createdDate || new Date().toISOString()
+                  };
+                  setRolesList((prev) => [...prev, newRoleObj]);
+                  handleSelectRole(roleTitle);
+                  setShowAddRoleModal(false);
+                  setNewRoleName('');
+                  showToast(`Role "${roleTitle}" created successfully`, 'success');
+                } catch (err) {
+                  console.error('Backend role create failed:', err);
+                  setRoleAlert({
+                    isOpen: true,
+                    type: 'danger',
+                    title: 'Create Failed',
+                    message: err?.response?.data?.message || err.message || 'Server error'
+                  });
+                } finally {
+                  setIsSubmittingRole(false);
+                }
+              }}
+            >
             <div className="p-[1.5vw] space-y-[1.1vw]">
               <div className="space-y-[0.4vw]">
                 <label className="text-[0.8vw] font-bold text-[#334155]">
@@ -833,6 +930,7 @@ export default function AdminRoleAccessPage() {
                 </label>
                 <input
                   type="text"
+                  autoFocus
                   placeholder="e.g. Content Manager, Finance Lead..."
                   value={newRoleName}
                   onChange={(e) => setNewRoleName(e.target.value)}
@@ -861,102 +959,8 @@ export default function AdminRoleAccessPage() {
                 Cancel
               </button>
               <button
-                type="button"
+                type="submit"
                 disabled={!newRoleName.trim() || isSubmittingRole}
-                onClick={async () => {
-                  const roleTitle = newRoleName.trim();
-                  if (!roleTitle || isSubmittingRole) return;
-                  setIsSubmittingRole(true);
-
-                  if (editingRole) {
-                    try {
-                      const targetId = editingRole._id || editingRole.id;
-                      const res = await updateAdminRole(targetId, {
-                        Role: roleTitle,
-                        roleName: roleTitle
-                      });
-                      if (!res?.success) {
-                        setRoleAlert({
-                          isOpen: true,
-                          type: 'danger',
-                          title: 'Update Failed',
-                          message: res?.message || 'Unable to update role.'
-                        });
-                        return;
-                      }
-
-                      const oldName = editingRole.name;
-                      setRolesList((prev) =>
-                        prev.map((r) => ((r._id || r.id) === targetId ? { ...r, name: roleTitle } : r))
-                      );
-                      setUsersList((prev) =>
-                        prev.map((u) =>
-                          String(u.designation || '').toLowerCase() === String(oldName || '').toLowerCase()
-                            ? { ...u, designation: roleTitle }
-                            : u
-                        )
-                      );
-                      if (String(designation || '').toLowerCase() === String(oldName || '').toLowerCase()) {
-                        setDesignation(roleTitle);
-                      }
-                      setShowAddRoleModal(false);
-                      setEditingRole(null);
-                      setNewRoleName('');
-                      showToast(`Role "${roleTitle}" updated successfully`, 'success');
-                    } catch (e) {
-                      setRoleAlert({
-                        isOpen: true,
-                        type: 'danger',
-                        title: 'Update Failed',
-                        message: e?.response?.data?.message || e.message || 'Server error'
-                      });
-                    } finally {
-                      setIsSubmittingRole(false);
-                    }
-                    return;
-                  }
-
-                  try {
-                    const res = await createAdminRole({
-                      roleId: nextRoleId,
-                      roleName: roleTitle,
-                      Role: roleTitle,
-                      designation: roleTitle
-                    });
-                    if (!res?.success) {
-                      setRoleAlert({
-                        isOpen: true,
-                        type: 'danger',
-                        title: 'Create Failed',
-                        message: res?.message || 'Server error'
-                      });
-                      return;
-                    }
-                    const createdId = res?.role?.roleId || nextRoleId;
-                    const newRoleObj = {
-                      _id: res?.role?._id,
-                      id: createdId,
-                      roleId: createdId,
-                      name: roleTitle,
-                      createdDate: res?.role?.createdDate || new Date().toISOString()
-                    };
-                    setRolesList((prev) => [...prev, newRoleObj]);
-                    handleSelectRole(roleTitle);
-                    setShowAddRoleModal(false);
-                    setNewRoleName('');
-                    showToast(`Role "${roleTitle}" created successfully`, 'success');
-                  } catch (e) {
-                    console.error('Backend role create failed:', e);
-                    setRoleAlert({
-                      isOpen: true,
-                      type: 'danger',
-                      title: 'Create Failed',
-                      message: e?.response?.data?.message || e.message || 'Server error'
-                    });
-                  } finally {
-                    setIsSubmittingRole(false);
-                  }
-                }}
                 className="bg-[#0f172a] hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[0.8vw] font-semibold px-[1.2vw] py-[0.5vw] rounded-[0.5vw] shadow-xs transition cursor-pointer inline-flex items-center gap-[0.45vw]"
               >
                 {isSubmittingRole && <Loader2 className="w-[0.9vw] h-[0.9vw] animate-spin" />}
@@ -967,6 +971,7 @@ export default function AdminRoleAccessPage() {
                 </span>
               </button>
             </div>
+            </form>
           </div>
         </div>
       )}

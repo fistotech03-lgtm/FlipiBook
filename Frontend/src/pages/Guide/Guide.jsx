@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect  } from 'react';
 import {
   Rocket,
   UserCheck,
@@ -17,7 +17,7 @@ import {
   X
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import CustomScrollbar from '../../components/CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 
 import GetStartedGuide, { getStartedGuideSections } from './GetStarted/GetStartedGuide';
 import ProfileAccountGuide, { profileAccountGuideSections } from './ProfileAccount/ProfileAccountGuide';

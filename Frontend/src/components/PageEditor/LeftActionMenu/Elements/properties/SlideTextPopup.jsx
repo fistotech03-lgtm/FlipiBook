@@ -4,7 +4,7 @@ import {
   AlignLeft, AlignCenter, AlignRight, Palette, Type
 } from 'lucide-react';
 import { Icon } from '@iconify/react';
-import { ElementDropdown, ElementSlider } from './ElementUIControls';
+import { ElementDropdown, ElementSlider } from '@shared/ui';
 
 const FONT_FAMILIES = [
   'Arial', 'Inter', 'Poppins', 'Roboto', 'Montserrat', 'Open Sans',

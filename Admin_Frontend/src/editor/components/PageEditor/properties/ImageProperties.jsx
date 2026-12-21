@@ -5,7 +5,7 @@ import { getSvgImageEl, syncGradient } from '../utils/editorUtils';
 import {
   ChevronDown,
 } from 'lucide-react';
-import { parseGradient } from '../../Color';
+import { parseGradient } from '@shared/color';
 import Color from './FillStrokeProperties';
 import CornerRadius from './controls/CornerRadius';
 import Effect from './controls/Effect';

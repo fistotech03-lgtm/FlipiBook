@@ -6,12 +6,12 @@ import {
   Check,
   Loader2
 } from 'lucide-react';
-import ColorPicker from '../../../../Color';
+import ColorPicker from '@shared/color';
 import Effect from '../../../properties/controls/Effect';
-import { ElementToggle, ElementDropdown } from './ElementUIControls';
+import { ElementToggle, ElementDropdown } from '@shared/ui';
 import { getEmbedOverlayHtml } from '../utils/embedElementUtils';
 import { handleScrubHelper, ScrubPercentInput } from '../../../properties/controls/propertiesShared';
-import HexColorInput from '../../../../Color/HexColorInput';
+import { HexColorInput } from '@shared/ui';
 
 const SectionHeader = ({ title, rightElement }) => (
   <div className="flex items-center gap-[0.8vw]">

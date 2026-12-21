@@ -19,7 +19,7 @@ import {
   Layers
 } from 'lucide-react';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
-import { useToast } from '../../components/CustomToast';
+import { useToast } from '@shared/ui';
 import { getAdminPlans, updateAdminPlan } from '../../services/adminApi';
 
 const FEATURE_GROUPS = [

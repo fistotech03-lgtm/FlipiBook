@@ -5,8 +5,8 @@
  * preset shapes and user-drawn shapes (paths, rects, ellipses, polygons, stars).
  */
 import { DEFAULT_FRAME_IMAGE } from './imageFramingUtils';
-import { parseGradient } from '../../../../Color';
-import { createOrUpdateSvgPatternGradient } from '../../../../Color/utils/colorUtils';
+import { parseGradient } from '@shared/color';
+import { createOrUpdateSvgPatternGradient } from '@shared/color/utils/colorUtils';
 
 /**
  * Applies either an SVG linear/radial gradient (via <defs>) or a solid color to an element.

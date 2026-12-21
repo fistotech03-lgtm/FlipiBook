@@ -18,7 +18,7 @@ const formatInr = (val) => Number(val || 0).toLocaleString('en-IN');
 
 const Pricing = () => {
   const navigate = useNavigate();
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, openAuthModal } = useAuth();
 
   const [billingCycle, setBillingCycle] = useState('monthly'); // 'monthly' | 'annual'
   const isAnnual = billingCycle === 'annual';
@@ -127,8 +127,25 @@ const Pricing = () => {
     setStatusBanner(null);
 
     const isFree = Number(plan.price) === 0 || plan.billingCycle === 'free';
+    const cycle = isAnnual ? 'yearly' : 'monthly';
+
+    if (!isAuthenticated) {
+      if (!isFree) {
+        try {
+          sessionStorage.setItem(
+            'flipibook_pending_payment_selection',
+            JSON.stringify({ plan, plans, billingCycle: cycle })
+          );
+        } catch (_) {}
+      }
+      openAuthModal(
+        'signin',
+        isFree ? '/pricing' : `/payment?planId=${encodeURIComponent(plan.planId)}&cycle=${cycle}`
+      );
+      return;
+    }
+
     if (!isFree) {
-      const cycle = isAnnual ? 'yearly' : 'monthly';
       try {
         sessionStorage.setItem(
           'flipibook_pending_payment_selection',
@@ -162,6 +179,7 @@ const Pricing = () => {
       },
       onAuthRequired: () => {
         setIsProcessingPlanId(null);
+        openAuthModal('signin', '/pricing');
         setStatusBanner({
           type: 'info',
           title: 'Sign in to Continue Checkout',
@@ -266,7 +284,7 @@ const Pricing = () => {
               {statusBanner.showLoginAction && (
                 <button
                   type="button"
-                  onClick={() => navigate('/')}
+                  onClick={() => openAuthModal('signin', '/pricing')}
                   className="px-[0.9vw] py-[0.4vw] rounded-[0.45vw] bg-[#ec5137] hover:bg-[#d94229] text-white text-[0.75vw] font-semibold cursor-pointer transition-colors"
                 >
                   Sign In

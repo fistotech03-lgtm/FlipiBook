@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback  } from 'react';
 import { Pipette, X } from 'lucide-react';
-import HexColorInput from './HexColorInput';
+import { HexColorInput } from '@shared/ui';
 
 // Helpers
 const hexToHsv = (hex, currentHue = 0) => {

@@ -1,10 +1,10 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import Color from './FillStrokeProperties';
 import Effect from './controls/Effect';
-import { handleScrubHelper } from '../utils/scrubValue';
+import { handleScrubHelper } from '@shared/utils/scrubValue';
 import { applyStyleToActiveTextSelection, safeSerializeSvg } from '../utils/editorUtils';
 import { applyStyleToCharacterRange, getSelectionCharacterOffsets, setSelectionCharacterOffsets, parseHtmlToRuns, runsToHtml } from '../utils/vectorTextRuns';
-import { createOrUpdateSvgPatternGradient, cssColorToHex } from '../../Color/utils/colorUtils';
+import { createOrUpdateSvgPatternGradient, cssColorToHex } from '@shared/color/utils/colorUtils';
 
 import { Icon } from '@iconify/react';
 import {

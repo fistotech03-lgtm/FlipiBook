@@ -7,7 +7,7 @@ import { Country, State } from 'country-state-city';
 import PhoneInputModule from 'react-phone-input-2';
 import 'react-phone-input-2/lib/style.css';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
-import { useToast } from '../../CustomToast';
+import { useToast } from '@shared/ui';
 import { useAuth } from '../../../store/hooks';
 const resolveUploadsPath = (path) => path || '';
 

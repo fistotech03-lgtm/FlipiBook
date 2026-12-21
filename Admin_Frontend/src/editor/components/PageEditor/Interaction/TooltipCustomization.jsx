@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import ColorPicker from '../../Color';
-import { handleScrubHelper } from '../utils/scrubValue';
+import ColorPicker from '@shared/color';
+import { handleScrubHelper } from '@shared/utils/scrubValue';
 import { ChevronLeft, ChevronRight, AlignLeft, AlignCenter, AlignRight, AlignJustify, Bold, Italic, List, ListOrdered, Minus, ChevronDown, PencilLine } from 'lucide-react';
 import { Icon } from '@iconify/react';
 import { motion } from 'framer-motion';
-import HexColorInput from '../../Color/HexColorInput';
+import { HexColorInput } from '@shared/ui';
 
 
 const TooltipCustomization = ({

@@ -4,7 +4,7 @@ import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import { OrbitControls, useGLTF, Environment, ContactShadows, Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { CustomQRCode } from './Model3DEditor';
-import ColorPicker from '../../../Color';
+import ColorPicker from '@shared/color';
 import Hotspot3DOverlay from '../../../ThreedEditor/Components/Hotspot3DOverlay';
 import axios from 'axios';
 import { resolveUploadsPath } from '../../../../utils/assets/assetUtils';

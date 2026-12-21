@@ -4,7 +4,7 @@ import axios from 'axios';
 import { AnimatePresence, motion } from 'framer-motion';
 
 import CreateFlipbookModal from '../components/CreateFlipbookModal';
-import AlertModal from '../components/AlertModal';
+import { AlertModal } from '@shared/ui';
 import Footer from './Footer';
 import { convertPdfWithInkscape, generatePdfPageSvg, getOfficeDocType, svgToDataUrl } from '../utils/pdf/pdfUtils';
 import { useDocumentUpload } from '../context/DocumentUploadContext';

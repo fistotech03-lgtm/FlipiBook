@@ -1,9 +1,9 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef  } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams } from 'react-router-dom';
 import { Icon } from '@iconify/react';
-import PremiumDropdown from './PremiumDropdown';
-import { ColorPallet as ColorPicker } from '../../Color';
+import { PremiumDropdown } from '@shared/ui';
+import { ColorPallet as ColorPicker } from '@shared/color';
 import axios from 'axios';
 import { useAuth } from '../../../store/hooks';
 import {
@@ -20,7 +20,7 @@ import NavIconStylesPopup, { NavIconRenderer } from '../popups/NavIconStylesPopu
 import { ImageCropOverlay } from '../AppearanceShared';
 import { CoverPicturePopup, TemplatePreview } from '../../FlipbookInfoModal';
 import BookmarkStylesPopup from './BookmarkStylesPopup';
-import AlertModal from '../../AlertModal';
+import { AlertModal } from '@shared/ui';
 import ReplaceMediaModal from '../../PageEditor/modals/ReplaceMediaModal';
 import Switch from './Switch';
 import { fontFamilies } from '../utils/fontConstants';

@@ -5,12 +5,12 @@ import { X, ChevronDown, ChevronUp, Info, Check, Plus, Upload, Edit2, Sliders, M
 import axios from 'axios';
 import { saveAs } from 'file-saver';
 import html2canvas from 'html2canvas';
-import { useToast } from './CustomToast';
+import { useToast } from '@shared/ui';
 import { useAuth } from '../store/hooks';
 import { Icon } from '@iconify/react';
-import PremiumDropdown from './CustomizedEditor/components/PremiumDropdown';
+import { PremiumDropdown } from '@shared/ui';
 import { ImageCropOverlay } from './CustomizedEditor/AppearanceShared';
-import ColorPicker from './Color';
+import ColorPicker from '@shared/color';
 import Switch from './CustomizedEditor/components/Switch';
 
 export const scrollbarStyles = `

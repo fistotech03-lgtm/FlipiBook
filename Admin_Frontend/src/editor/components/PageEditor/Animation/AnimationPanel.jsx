@@ -10,7 +10,7 @@ import {
   X,
   ScanEye
 } from 'lucide-react';
-import CustomScrollbar from '../../CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 
 import { getSlideKeyframes, SLIDE_DIRS, SLIDE_DISTANCE_PRESETS } from './slideDistance';
 /* -------------------------------------------------------------------------- */

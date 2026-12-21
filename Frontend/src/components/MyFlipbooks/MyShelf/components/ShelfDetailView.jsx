@@ -24,7 +24,7 @@ import {
   goldenShelfImg,
   listFrame,
 } from '../constants';
-import CustomScrollbar from '../../../CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 import ShelfLoadingOverlay from './ShelfLoadingOverlay';
 
 const ShelfDetailBookItem = ({

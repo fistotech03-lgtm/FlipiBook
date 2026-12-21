@@ -3,7 +3,7 @@ import ProfileSection, { profileSections } from './ProfileSection';
 import AccountSection, { accountSections } from './AccountSection';
 import BillingInvoiceSection, { billingInvoiceSections } from './BillingInvoiceSection';
 import SupportSection, { supportSections } from './SupportSection';
-import CustomScrollbar from '../../../components/CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 
 export const profileAccountGuideSections = [
   ...profileSections,

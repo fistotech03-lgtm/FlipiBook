@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '@iconify/react';
 import QRCodeStyling from 'qr-code-styling';
-import ColorPicker from '../../../Color';
+import ColorPicker from '@shared/color';
 import axios from 'axios';
 import ControlsTab from './tabs/ControlsTab';
 import VisualsTab from './tabs/VisualsTab';

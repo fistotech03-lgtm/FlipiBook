@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useAdmin } from '../../../context/AdminContext';
 import AdminHeaderActions from '../../../components/AdminHeaderActions';
-import AdminDropdown from '../../../components/AdminDropdown';
-import AlertModal from '../../../components/AlertModal';
-import CustomScrollbar from '../../../components/CustomScrollbar';
+import { AdminDropdown } from '@shared/ui';
+import { AlertModal } from '@shared/ui';
+import { CustomScrollbar } from '@shared/ui';
 import {
   Search,
   Plus,

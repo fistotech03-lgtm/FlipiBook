@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, ChevronDown, Info, Check, Plus } from 'lucide-react';
 import axios from 'axios';
-import { useToast } from './CustomToast';
+import { useToast } from '@shared/ui';
 import { useAuth } from '../store/hooks';
 import {
   COVER_TEMPLATES,

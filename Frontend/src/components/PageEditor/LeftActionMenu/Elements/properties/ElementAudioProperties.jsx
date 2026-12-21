@@ -16,7 +16,7 @@ import { useParams } from 'react-router-dom';
 import axios from 'axios';
 import { resolveUploadsPath } from '../../../../../utils/assets/assetUtils';
 import sampleAudio from '../../../../../assets/Audios/bg music1.mp3';
-import ColorPicker, { parseGradient, generateGradientString } from '../../../../Color';
+import ColorPicker, { parseGradient, generateGradientString } from '@shared/color';
 import { ScrubPercentInput } from '../../../properties/controls/propertiesShared';
 import Effect from '../../../properties/controls/Effect';
 import {
@@ -26,7 +26,7 @@ import {
   getTemplatePauseIconSvg,
   fitAudioTitle
 } from '../utils/audioElementUtils';
-import HexColorInput from '../../../../Color/HexColorInput';
+import { HexColorInput } from '@shared/ui';
 
 // Helper to sync live SVG filters on the DOM element for Drop Shadow
 const syncLiveFilters = (el) => {

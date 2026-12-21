@@ -3,12 +3,12 @@
  * Common shared utility functions and UI components for editor properties panels.
  */
 import React, { useState, useRef, useEffect } from 'react';
-import { ElementSlider } from '../../LeftActionMenu/Elements/properties/ElementUIControls';
+import { ElementSlider } from '@shared/ui';
 
 /**
  * Common horizontal scrub helper for dragging to change numbers.
  */
-import { handleScrubHelper } from '../../utils/scrubValue';
+import { handleScrubHelper } from '@shared/utils/scrubValue';
 export { handleScrubHelper };
 
 /**
@@ -55,6 +55,7 @@ export const ScrubPercentInput = ({
       <input
         ref={inputRef}
         type="text"
+        inputMode="numeric"
         value={displayText}
         onFocus={(e) => {
           setIsEditing(true);
@@ -77,6 +78,16 @@ export const ScrubPercentInput = ({
         }}
         onBlur={commit}
         onKeyDown={(e) => {
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            const delta = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1);
+            const base = parseInt(draft, 10);
+            const current = !isNaN(base) ? base : Number(value) || 0;
+            const clamped = Math.min(Math.max(current + delta, min), max);
+            setDraft(String(clamped));
+            onChange(clamped);
+            return;
+          }
           if (e.key === 'Enter') {
             commit();
             e.target.blur();
@@ -88,7 +99,7 @@ export const ScrubPercentInput = ({
           }
         }}
         onPointerDown={(e) => e.stopPropagation()}
-        style={{ width: `${charCount}ch` }}
+        style={{ width: `${Math.max(2, charCount)}ch` }}
         className={`${textClassName} bg-transparent border-none outline-none text-right p-0 m-0 cursor-default focus:cursor-text`}
         maxLength={3}
       />
@@ -105,7 +116,8 @@ export const ScrubPercentInput = ({
               const num = parseInt(val, 10);
               onChange(Math.min(Math.max(isNaN(num) ? value : num, min), max));
             },
-            5
+            2,
+            { min, max }
           );
         }}
       >

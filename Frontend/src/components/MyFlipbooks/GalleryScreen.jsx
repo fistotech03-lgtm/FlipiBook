@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef  } from 'react';
 import axios from 'axios';
 import {
     Images,
@@ -27,10 +27,10 @@ import {
     ChevronLeft,
     ChevronRight
 } from 'lucide-react';
-import CustomScrollbar from '../CustomScrollbar';
+import { CustomScrollbar } from '@shared/ui';
 import StorageLimitModal from '../StorageLimitModal';
-import AlertModal from '../AlertModal';
-import { useToast } from '../CustomToast';
+import { AlertModal } from '@shared/ui';
+import { useToast } from '@shared/ui';
 import { resolveUploadsPath } from '../../utils/assets/assetUtils';
 import { validateStorageBeforeUpload } from '../../utils/storage/storageValidation';
 

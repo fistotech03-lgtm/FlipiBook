@@ -122,6 +122,10 @@ const resolveFlipbookPaths = async ({ v_id, emailId, folderName, flipbookName })
     if (found) break;
     for (const variant of dirVariants) {
       const candidates = [
+        path.join(storageRoot, 'clientAssets', uf, 'books', effectiveFolder, variant),
+        path.join(storageRoot, 'clientAssets', uf, 'books', 'My flipibooks', variant),
+        path.join(storageRoot, 'clientAssets', uf, 'books', 'default', variant),
+        path.join(storageRoot, 'clientAssets', uf, 'books', variant),
         path.join(storageRoot, uf, 'books', effectiveFolder, variant),
         path.join(storageRoot, uf, 'books', 'default', variant),
         path.join(storageRoot, uf, 'books', variant),
@@ -137,20 +141,22 @@ const resolveFlipbookPaths = async ({ v_id, emailId, folderName, flipbookName })
       }
       if (found) break;
 
-      // Also scan subdirectories inside books
-      const subDir = path.join(storageRoot, uf, 'books');
-      if (fs.existsSync(subDir)) {
-        try {
-          const subdirs = fs.readdirSync(subDir);
-          for (const sd of subdirs) {
-            const nestedCand = path.join(subDir, sd, variant);
-            if (fs.existsSync(nestedCand)) {
-              bookDir = nestedCand;
-              found = true;
-              break;
+      // Also scan subdirectories inside books (clientAssets + legacy root)
+      for (const subDir of [path.join(storageRoot, 'clientAssets', uf, 'books'), path.join(storageRoot, uf, 'books')]) {
+        if (fs.existsSync(subDir)) {
+          try {
+            const subdirs = fs.readdirSync(subDir);
+            for (const sd of subdirs) {
+              const nestedCand = path.join(subDir, sd, variant);
+              if (fs.existsSync(nestedCand)) {
+                bookDir = nestedCand;
+                found = true;
+                break;
+              }
             }
-          }
-        } catch (e) {}
+          } catch (e) {}
+        }
+        if (found) break;
       }
       if (found) break;
     }
@@ -247,7 +253,7 @@ const ensureUserWorkspace = (userId, emailId, folderName = null) => {
       ensureDirPerms(fp);
     }
 
-    const defaultBooks = path.join(userDir, 'books');
+    const defaultBooks = path.join(userDir, 'books', 'My flipibooks');
     ensureDirPerms(defaultBooks);
 
     if (folderName) {

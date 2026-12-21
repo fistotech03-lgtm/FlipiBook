@@ -5,7 +5,13 @@ const crypto = require('crypto');
 const UserFolder = require('../models/userFolder');
 const Flipbook = require('../../../../shared/models/Flipbook');
 const backupService = require('../../../../shared/backupService');
-const { deleteFolderStorage, getStorageRoot } = require('../utils/storageHelper');
+const {
+  CLIENT_ASSETS_DIR,
+  DEFAULT_BOOKS_FOLDER,
+  deleteFolderStorage,
+  getStorageRoot,
+  getUserBooksRoot
+} = require('../utils/storageHelper');
 const { getAuthUser, resolveAuthUser, getUserQuery, getFlipbookUserQuery } = require('../utils/userHelper');
 
 /**
@@ -257,11 +263,10 @@ exports.createFolder = async (req, res) => {
       });
     }
 
-    // Create physical directory under storage/<userFolder>/books/<safeFolderName>
+    // Create physical directory under storage/clientAssets/<userFolder>/books/<safeFolderName>
     try {
-      const storageRoot = getStorageRoot();
-      const userFolder = customUserId || (objectId ? String(objectId) : (emailId ? emailId.replace(/[@.]/g, '_') : 'default'));
-      const targetDir = path.join(storageRoot, userFolder, 'books', safeFolderName);
+      const userFolder = customUserId || (objectId ? String(objectId) : (emailId ? emailId.replace(/[@.]/g, '_') : DEFAULT_BOOKS_FOLDER));
+      const targetDir = path.join(getUserBooksRoot(userFolder), safeFolderName);
       if (!fs.existsSync(targetDir)) {
         fs.mkdirSync(targetDir, { recursive: true });
         console.log(`[Folder Controller] Created physical folder: ${targetDir}`);
@@ -383,12 +388,15 @@ exports.renameFolder = async (req, res) => {
       );
     }
 
-    // 3. Rename physical directory on disk under books/<oldDiskName> -> books/<safeNewName>
+    // 3. Rename physical directory on disk under clientAssets/<userFolder>/books/<oldDiskName> -> <safeNewName>
     try {
       const storageRoot = getStorageRoot();
-      const userFolder = customUserId || (objectId ? String(objectId) : (emailId ? emailId.replace(/[@.]/g, '_') : 'default'));
-      const oldDir = path.join(storageRoot, userFolder, 'books', oldDiskName);
-      const newDir = path.join(storageRoot, userFolder, 'books', safeNewName);
+      const userFolder = customUserId || (objectId ? String(objectId) : (emailId ? emailId.replace(/[@.]/g, '_') : DEFAULT_BOOKS_FOLDER));
+      const booksRoot = getUserBooksRoot(userFolder);
+      const oldDir = fs.existsSync(path.join(booksRoot, oldDiskName))
+        ? path.join(booksRoot, oldDiskName)
+        : path.join(storageRoot, userFolder, 'books', oldDiskName);
+      const newDir = path.join(booksRoot, safeNewName);
 
       if (fs.existsSync(oldDir)) {
         if (!fs.existsSync(newDir)) {
@@ -732,9 +740,12 @@ exports.duplicateFolder = async (req, res) => {
       // Copy physical storage assets from source folder to new duplicated folder
       try {
         const storageRoot = getStorageRoot();
-        const userFolder = customUserId || (objectId ? String(objectId) : (emailId ? emailId.replace(/[@.]/g, '_') : 'default'));
-        const srcFolderDir = path.join(storageRoot, userFolder, 'books', folderName);
-        const destFolderDir = path.join(storageRoot, userFolder, 'books', newFolderName);
+        const userFolder = customUserId || (objectId ? String(objectId) : (emailId ? emailId.replace(/[@.]/g, '_') : DEFAULT_BOOKS_FOLDER));
+        const booksRoot = getUserBooksRoot(userFolder);
+        const srcFolderDir = fs.existsSync(path.join(booksRoot, folderName))
+          ? path.join(booksRoot, folderName)
+          : path.join(storageRoot, userFolder, 'books', folderName);
+        const destFolderDir = path.join(booksRoot, newFolderName);
         if (fs.existsSync(srcFolderDir)) {
           fs.cpSync(srcFolderDir, destFolderDir, { recursive: true });
           console.log(`[Folder Controller] Copied physical storage from "${srcFolderDir}" to "${destFolderDir}"`);

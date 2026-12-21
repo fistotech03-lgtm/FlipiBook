@@ -216,12 +216,15 @@ const uploadAsset = async (req, res) => {
         if (rf && rf !== 'default') resolvedF = rf;
       }
 
-      folderName = resolvedF || 'default';
+      folderName = resolvedF || 'My flipibooks';
     } else {
       folderName = resolveFolder(folderName);
     }
 
-    const safeFolderName = sanitizeName(resolveFolder(folderName), 'default');
+    const safeFolderName = sanitizeName(
+      (folderName === 'default' || String(folderName || '').toLowerCase() === 'my flipbooks') ? 'My flipibooks' : resolveFolder(folderName),
+      'My flipibooks'
+    );
     const safeFlipbookName = sanitizeName(flipbookName, 'Untitled_Document');
     const { userFolder, candidateDirs } = await resolveUserFolder(emailId, dbDoc);
     const storageRoot = getStorageRoot();
@@ -254,31 +257,17 @@ const uploadAsset = async (req, res) => {
       fs.mkdirSync(targetDir, { recursive: true });
       relativeUrlBase = `/storage/clientAssets/${userFolder}/gallery/${gallerySub}`;
     } else {
-      const bookVId = sanitizeName(dbDoc?.v_id || req.body?.v_id || '', '');
-      if (bookVId) {
-        targetDir = path.join(
-          storageRoot,
-          'clientAssets',
-          userFolder,
-          'books',
-          bookVId,
-          'assets',
-          subFolder
-        );
-        relativeUrlBase = `/storage/clientAssets/${userFolder}/books/${bookVId}/assets/${subFolder}`;
-      } else {
-        targetDir = path.join(
-          storageRoot,
-          'clientAssets',
-          userFolder,
-          'books',
-          safeFolderName,
-          safeFlipbookName,
-          'assets',
-          subFolder
-        );
-        relativeUrlBase = `/storage/clientAssets/${userFolder}/books/${safeFolderName}/${safeFlipbookName}/assets/${subFolder}`;
-      }
+      targetDir = path.join(
+        storageRoot,
+        'clientAssets',
+        userFolder,
+        'books',
+        safeFolderName,
+        safeFlipbookName,
+        'assets',
+        subFolder
+      );
+      relativeUrlBase = `/storage/clientAssets/${userFolder}/books/${safeFolderName}/${safeFlipbookName}/assets/${subFolder}`;
     }
 
     if (!fs.existsSync(targetDir)) {
@@ -530,11 +519,24 @@ const deleteAsset = async (req, res) => {
     const storageRoot = getStorageRoot();
     if (emailId && fileName) {
       const { candidateDirs } = await resolveUserFolder(emailId);
-      const safeFolder = sanitizeName(folderName, 'default');
+      const safeFolder = sanitizeName(
+        (folderName === 'default' || String(folderName || '').toLowerCase() === 'my flipbooks') ? 'My flipibooks' : folderName,
+        'My flipibooks'
+      );
       const safeBook = sanitizeName(bookName, 'Untitled_Document');
 
       for (const uDir of candidateDirs) {
         const candidatePaths = [
+          path.join(storageRoot, 'clientAssets', uDir, 'books', safeFolder, safeBook, 'assets', assetType, fileName),
+          path.join(storageRoot, 'clientAssets', uDir, 'books', safeFolder, safeBook, 'assets', 'Image', fileName),
+          path.join(storageRoot, 'clientAssets', uDir, 'books', safeFolder, safeBook, 'assets', 'video', fileName),
+          path.join(storageRoot, 'clientAssets', uDir, 'books', safeFolder, safeBook, 'assets', 'audio', fileName),
+          path.join(storageRoot, 'clientAssets', uDir, 'books', safeFolder, safeBook, 'assets', 'gif', fileName),
+          path.join(storageRoot, 'clientAssets', uDir, 'books', safeFolder, safeBook, 'assets', 'download', fileName),
+          path.join(storageRoot, 'clientAssets', uDir, 'books', safeFolder, safeBook, 'assets', '3D_Model', fileName),
+          path.join(storageRoot, 'clientAssets', uDir, 'gallery', 'images', fileName),
+          path.join(storageRoot, 'clientAssets', uDir, 'gallery', 'videos', fileName),
+          path.join(storageRoot, 'clientAssets', uDir, 'gallery', 'gifs', fileName),
           path.join(storageRoot, uDir, 'books', safeFolder, safeBook, 'assets', assetType, fileName),
           path.join(storageRoot, uDir, 'books', safeFolder, safeBook, 'assets', 'Image', fileName),
           path.join(storageRoot, uDir, 'books', safeFolder, safeBook, 'assets', 'video', fileName),

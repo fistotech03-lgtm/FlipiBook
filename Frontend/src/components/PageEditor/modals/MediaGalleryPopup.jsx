@@ -19,6 +19,11 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
   const { user } = useAuth();
   const entitlements = useEntitlements();
   const featureAccess = getFeaturePlanAccess(entitlements);
+  const acceptedUploadTypes = (imageOnly || (featureAccess.isLoaded && !featureAccess.canUseIconsAndGifs && !featureAccess.canUseVideosAndAudio))
+    ? 'image/jpeg,image/png,image/webp,image/svg+xml'
+    : (featureAccess.isLoaded && !featureAccess.canUseVideosAndAudio)
+    ? 'image/jpeg,image/png,image/webp,image/svg+xml,image/gif'
+    : 'image/jpeg,image/png,image/webp,video/mp4,image/svg+xml,video/x-matroska,image/gif';
   const [galleryType, setGalleryType] = useState(() => {
     return initialGalleryType || (imageOnly ? 'Image Gallery' : 'All');
   });
@@ -293,6 +298,32 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
     if (e.target.files?.length && itemToReplaceId) {
       const newFile = e.target.files[0];
       const lowerName = newFile.name.toLowerCase();
+      const isVideoFile = newFile.type.startsWith('video/') || /\.(mp4|webm|mov|mkv)$/i.test(lowerName);
+      const isGifFile = newFile.type === 'image/gif' || lowerName.endsWith('.gif');
+      if (isVideoFile && featureAccess.isLoaded && !featureAccess.canUseVideosAndAudio) {
+        window.dispatchEvent(
+          new CustomEvent('entitlement-upgrade-prompt', {
+            detail: {
+              featureLabel: 'Multimedia Assets (Videos)',
+              requiredPlan: 'Gold',
+              message: `Video uploads are included on Gold and Diamond plans (current plan: ${featureAccess.planName}).`,
+            },
+          })
+        );
+        return;
+      }
+      if (isGifFile && featureAccess.isLoaded && !featureAccess.canUseIconsAndGifs) {
+        window.dispatchEvent(
+          new CustomEvent('entitlement-upgrade-prompt', {
+            detail: {
+              featureLabel: 'Multimedia Assets (GIFs)',
+              requiredPlan: 'Silver',
+              message: `GIF uploads are included on Silver and above (current plan: ${featureAccess.planName}).`,
+            },
+          })
+        );
+        return;
+      }
       const isAllowedType = newFile.type.startsWith('image/') || newFile.type.startsWith('video/') || isSvgFile(newFile);
       if (!isAllowedType || lowerName.endsWith('.glb') || lowerName.endsWith('.gltf') || lowerName.endsWith('.pdf')) {
         toast.error('Only Image, Video, and GIF formats are allowed.');
@@ -569,7 +600,7 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
                 >
                   <Icon icon="lucide:upload" className="w-[0.75vw] h-[0.75vw] stroke-[2]" />
                   <span className="text-[0.75vw] font-medium">Browse Files</span>
-                  <input type="file" ref={fileInputRef} className="hidden" accept="image/jpeg,image/png,image/webp,video/mp4,image/svg+xml,video/x-matroska,image/gif" multiple onChange={handleFileChange} onClick={(e) => { e.target.value = null; }} />
+                  <input type="file" ref={fileInputRef} className="hidden" accept={acceptedUploadTypes} multiple onChange={handleFileChange} onClick={(e) => { e.target.value = null; }} />
                 </div>
               </div>
             </div>
@@ -749,7 +780,7 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
       type="file" 
       ref={fileInputRefReplaceItem} 
       className="hidden" 
-      accept="image/jpeg,image/png,image/webp,video/mp4,image/svg+xml,video/x-matroska,image/gif" 
+      accept={acceptedUploadTypes} 
       onChange={handleReplaceFileChange} 
       onClick={(e) => { e.target.value = null; }} 
     />

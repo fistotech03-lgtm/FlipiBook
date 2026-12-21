@@ -297,7 +297,19 @@ export const createOverlayHighlightRenderer = ({
       const isHover = type === 'hover' || type === 'child-hover';
       const isSelected = type === 'selected' || type === 'child-selected' || type === 'multi-child-selected';
       const zoomScale = zoom / 100;
-      const isVectorPath = el.getAttribute('data-type') === 'vector-path' || el.getAttribute('data-is-vector') === 'true';
+      const isNonRectPath = tagLower === 'path' && el.hasAttribute('d') && el.getAttribute('data-shape-type') !== 'rectangle' && el.getAttribute('data-name') !== 'Overlay' && el.getAttribute('data-type') !== 'background';
+      const innerVectorPaths = (tagLower === 'g' && !(el.getAttribute('data-type') === 'group' && el.id?.startsWith('group-')))
+        ? Array.from(el.querySelectorAll('path')).filter((p) => p.getAttribute('d') && p.getAttribute('data-shape-type') !== 'rectangle')
+        : [];
+      const singleInnerPath = innerVectorPaths.length === 1 ? innerVectorPaths[0] : null;
+      const vectorTarget = singleInnerPath || el;
+      const vectorD = vectorTarget?.getAttribute?.('d') || null;
+      const isVectorPath = Boolean(vectorD) && (
+        el.getAttribute('data-type') === 'vector-path' ||
+        el.getAttribute('data-is-vector') === 'true' ||
+        isNonRectPath ||
+        Boolean(singleInnerPath)
+      );
 
       // â”€â”€ PIXEL-PERFECT PATH for non-frame, non-line elements â”€â”€
       if (!isFrame && !isLine) {
@@ -374,7 +386,7 @@ export const createOverlayHighlightRenderer = ({
           let pathOverlay = findByIdIn(overlay, pathOverlayId);
 
           if (isVectorPath) {
-            const d = el.getAttribute('d');
+            const d = vectorD;
             // Path highlight on hover AND when selected (selected = box + handles + this outline)
             if (d && (isHover || isSelected)) {
               if (!pathOverlay) {
@@ -385,19 +397,26 @@ export const createOverlayHighlightRenderer = ({
                 overlay.appendChild(pathOverlay);
               }
 
-              if (elScreenCtm) {
-                pathOverlay.setAttribute('transform', `matrix(${localToOverlay.a} ${localToOverlay.b} ${localToOverlay.c} ${localToOverlay.d} ${localToOverlay.e} ${localToOverlay.f})`);
+              const vectorCtm = vectorTarget === el ? elScreenCtm : (vectorTarget.getScreenCTM?.() || elScreenCtm);
+              const vectorToOverlay = vectorCtm ? overlayCtm.inverse().multiply(vectorCtm) : localToOverlay;
+              if (vectorToOverlay) {
+                pathOverlay.setAttribute('transform', `matrix(${vectorToOverlay.a} ${vectorToOverlay.b} ${vectorToOverlay.c} ${vectorToOverlay.d} ${vectorToOverlay.e} ${vectorToOverlay.f})`);
               }
               pathOverlay.setAttribute('d', d);
 
               const vectorColor = '#5255CA';
+              const strokeW = zoomScale ? (1.5 / zoomScale).toFixed(3) : '1.5';
               pathOverlay.setAttribute('stroke', vectorColor);
               pathOverlay.setAttribute('vector-effect', 'non-scaling-stroke');
-              pathOverlay.setAttribute('stroke-width', '1.5');
-              pathOverlay.style.strokeWidth = '1.5px';
+              pathOverlay.setAttribute('stroke-width', strokeW);
+              if (zoomScale) {
+                pathOverlay.style.strokeWidth = `calc(1.5px * var(--fbe-inv-zoom, ${(1 / zoomScale).toFixed(4)}))`;
+              } else {
+                pathOverlay.style.strokeWidth = '1.5px';
+              }
               pathOverlay.style.removeProperty('stroke-dasharray');
-              pathOverlay.setAttribute('stroke-linecap', el.getAttribute('stroke-linecap') || 'round');
-              pathOverlay.setAttribute('stroke-linejoin', el.getAttribute('stroke-linejoin') || 'round');
+              pathOverlay.setAttribute('stroke-linecap', vectorTarget.getAttribute('stroke-linecap') || 'round');
+              pathOverlay.setAttribute('stroke-linejoin', vectorTarget.getAttribute('stroke-linejoin') || 'round');
               pathOverlay.setAttribute('fill', 'none');
               pathOverlay.removeAttribute('stroke-dasharray');
             } else if (pathOverlay) {

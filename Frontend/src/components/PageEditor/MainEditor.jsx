@@ -105,6 +105,7 @@ const MainEditor = ({
   const [showShapesOptions, setShowShapesOptions] = useState(false);
   const [localTrimView, setLocalTrimView] = useState(isTrimView);
   const [localRulerEnabled, setLocalRulerEnabled] = useState(isRulerEnabled);
+  const [guides, setGuides] = useState({ h: [], v: [] });
 
   useEffect(() => {
     setLocalTrimView(isTrimView);
@@ -1955,6 +1956,8 @@ const getDraggableElement = (target, canvasRoot) => {
             baseCanvasWidth={window.innerHeight * 0.78 * (baseWidth / baseHeight)}
             baseCanvasHeight={window.innerHeight * 0.78}
             isSelectionTool={activeTopTool === 'editor' && activeMainTool === 'select'}
+            guides={guides}
+            setGuides={setGuides}
           />
         )}
 

@@ -23,7 +23,7 @@ import {
 import { convertTextToForeignObject } from '../utils/textConversionUtils';
 import { snapLineEnd, showLineAngleGuide } from '../utils/lineAngleGuide';
 import { findGroupAtPoint, isStrokeOnly, isUserGroup } from '../utils/hitTargetResolver';
-import { isPageRootElement as fallbackIsPageRootElement } from '../utils/frameHierarchyUtils';
+import { isPageRootElement as fallbackIsPageRootElement, isPointInSelectedGroupGap } from '../utils/frameHierarchyUtils';
 import { findByIdIn } from '../../utils/findById';
 
 /**
@@ -315,7 +315,8 @@ export const useInteractEngine = ({
                   directHitLeaf.getAttribute?.('data-type') !== 'background';
 
                 if (!shouldTargetChild && !clickedDistinctSibling) {
-                  if (hitTest(selectedEl, event.clientX, event.clientY, 2)) {
+                  if (hitTest(selectedEl, event.clientX, event.clientY, 2) ||
+                      isPointInSelectedGroupGap(selectedEl, svgElement, event.clientX, event.clientY, 2)) {
                     target = selectedEl; // Redirect drag to the current selection!
                   }
                 } else if (shouldTargetChild) {

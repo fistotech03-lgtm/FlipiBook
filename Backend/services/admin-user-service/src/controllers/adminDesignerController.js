@@ -942,10 +942,26 @@ const sendTemplateToCorrection = async (req, res) => {
     await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
     await doc.save();
 
+    let formattedTemplate = null;
+    try {
+      formattedTemplate = formatTemplate(doc);
+    } catch (fmtErr) {
+      console.warn('[AdminDesignerController] formatTemplate warning after correction:', fmtErr?.message);
+      formattedTemplate = {
+        id: String(doc._id),
+        _id: String(doc._id),
+        bookVId: doc.bookVId,
+        status: doc.status,
+        hasCorrections: doc.hasCorrections,
+        correctionNote: doc.correctionNote,
+        corrections: Array.isArray(doc.corrections) ? doc.corrections : []
+      };
+    }
+
     return res.json({
       success: true,
       message: 'Template sent back for corrections.',
-      template: formatTemplate(doc)
+      template: formattedTemplate
     });
   } catch (error) {
     console.error('[AdminDesignerController] sendTemplateToCorrection error:', error);

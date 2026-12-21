@@ -415,20 +415,29 @@ export default function TemplateDetails() {
   const handleUpdateAllDesignerCorrections = async (correctionsList) => {
     const targetId = template?._id || template?.id || template?.bookVId || id;
     if (!targetId) return false;
+    let updated = null;
     try {
       setSaving(true);
-      const updated = await sendDesignerToCorrectionCtx(targetId, {
+      updated = await sendDesignerToCorrectionCtx(targetId, {
         corrections: correctionsList,
       });
+    } catch (err) {
+      console.error('Update designer corrections error:', err);
+      showToast(err?.response?.data?.message || 'Failed to update corrections', 'error');
+      setSaving(false);
+      return false;
+    }
+
+    try {
       if (updated) {
         syncFormFromTemplate(updated, { preservePageIndex: true });
-        showToast('All corrections updated and sent to designer', 'warning');
-        return true;
       }
-      return false;
-    } catch (err) {
-      showToast(err?.response?.data?.message || 'Failed to update corrections', 'error');
-      return false;
+      showToast('All corrections updated and sent to designer', 'warning');
+      return true;
+    } catch (uiErr) {
+      console.warn('Post-correction UI sync warning:', uiErr);
+      showToast('All corrections updated and sent to designer', 'warning');
+      return true;
     } finally {
       setSaving(false);
     }

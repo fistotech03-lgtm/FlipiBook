@@ -153,6 +153,113 @@ const processAndCopyGalleryAssets = ({
     }
   });
 
+  // Copy any published template assets (/storage/templates/{bookTemplates|popupTemplates}/<folder>/assets/<subfolder>/<file>)
+  // into the client's own book assets folder so client books remain independent of template unpublishing.
+  const tplAssetRegex = /(?:https?:\/\/[^\/"'\s]+)?\/(?:storage|uploads)\/templates\/(bookTemplates|popupTemplates)\/([^\/"'\s]+)\/assets\/(Image|gif|video|audio|3D_Model|download)\/([^"&'<>)\s,]+)/gi;
+  processed = processed.replace(tplAssetRegex, (match, typeSeg, rawTplFolder, subfolder, rawFileName) => {
+    if (savedGalleryMap.has(match)) {
+      return savedGalleryMap.get(match);
+    }
+    const tplFolder = decodeURIComponent(rawTplFolder);
+    const fileName = decodeURIComponent(rawFileName);
+    const candidates = [
+      path.join(storageRoot, 'templates', typeSeg, tplFolder, 'assets', subfolder, fileName),
+      path.join(storageRoot, 'templates', typeSeg, rawTplFolder, 'assets', subfolder, rawFileName),
+    ];
+    const srcFile = candidates.find((p) => fs.existsSync(p));
+    if (!srcFile) return match;
+
+    const targetDir = path.join(wsBookDir, 'assets', subfolder);
+    if (!fs.existsSync(targetDir)) {
+      fs.mkdirSync(targetDir, { recursive: true });
+    }
+
+    const assetFileName =
+      fileName.startsWith('asset_') || fileName.startsWith('svg_embedded_')
+        ? fileName
+        : `asset_${fileName}`;
+    const destPath = path.join(targetDir, assetFileName);
+    try {
+      if (!fs.existsSync(destPath)) {
+        fs.copyFileSync(srcFile, destPath);
+      }
+      const fileSize = fs.statSync(destPath).size;
+      const relativePath = `../assets/${subfolder}/${assetFileName}`;
+
+      newFlipbookAssets.push({
+        book_v_id: flipbook_v_id,
+        assetType: subfolder,
+        convertedName: assetFileName,
+        originalName: fileName,
+        page_v_id: pageVId || 'global',
+        url: relativePath,
+        size: fileSize,
+      });
+
+      savedGalleryMap.set(match, relativePath);
+      return relativePath;
+    } catch (err) {
+      console.warn('[Asset Helper] Failed to copy template asset to flipbook assets folder:', err.message);
+      return match;
+    }
+  });
+
+  // Fallback: if HTML already has ../assets/<subfolder>/<fileName> missing from wsBookDir/assets/,
+  // check published templates/<type>/<folder>/assets/<subfolder>/<fileName> and copy it over.
+  // Also record already-copied relative assets so FlipbookAsset DB stays in sync.
+  const relTemplateAssetRegex = /\.\.\/assets\/(Image|gif|video|audio|3D_Model|download)\/([^"&'<>)\s,]+)/gi;
+  processed.replace(relTemplateAssetRegex, (match, subfolder, rawFileName) => {
+    const fileName = decodeURIComponent(rawFileName);
+    const destPath = path.join(wsBookDir, 'assets', subfolder, fileName);
+    if (savedGalleryMap.has(match)) return match;
+
+    if (fs.existsSync(destPath)) {
+      try {
+        const fileSize = fs.statSync(destPath).size;
+        newFlipbookAssets.push({
+          book_v_id: flipbook_v_id,
+          assetType: subfolder,
+          convertedName: fileName,
+          originalName: fileName,
+          page_v_id: pageVId || 'global',
+          url: match,
+          size: fileSize,
+        });
+        savedGalleryMap.set(match, match);
+      } catch (_) {}
+      return match;
+    }
+
+    for (const typeSeg of ['bookTemplates', 'popupTemplates']) {
+      const typeDir = path.join(storageRoot, 'templates', typeSeg);
+      if (!fs.existsSync(typeDir)) continue;
+      let tplDirs = [];
+      try { tplDirs = fs.readdirSync(typeDir); } catch (_) { continue; }
+      for (const td of tplDirs) {
+        const candidate = path.join(typeDir, td, 'assets', subfolder, fileName);
+        if (fs.existsSync(candidate)) {
+          try {
+            fs.mkdirSync(path.dirname(destPath), { recursive: true });
+            fs.copyFileSync(candidate, destPath);
+            const fileSize = fs.statSync(destPath).size;
+            newFlipbookAssets.push({
+              book_v_id: flipbook_v_id,
+              assetType: subfolder,
+              convertedName: fileName,
+              originalName: fileName,
+              page_v_id: pageVId || 'global',
+              url: match,
+              size: fileSize,
+            });
+            savedGalleryMap.set(match, match);
+          } catch (_) {}
+          return match;
+        }
+      }
+    }
+    return match;
+  });
+
   return processed;
 };
 

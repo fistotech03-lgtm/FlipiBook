@@ -62,6 +62,295 @@ const isFolderId = (str) => {
   return s.startsWith("fol_") || /^[0-9a-fA-F]{12,24}$/.test(s);
 };
 
+/**
+ * Upsert extracted/copied media items into the nested FlipbookAsset document
+ * matching FlipbookAsset schema (userObjectID, userID, book_v_id, flipbookName, folder_id, assets.{images,video,gif}).
+ */
+async function upsertFlipbookAssetsToDb({
+  assetsList,
+  bookVId,
+  userObjectID,
+  userID,
+  flipbookName,
+  folderId,
+}) {
+  if (!Array.isArray(assetsList) || assetsList.length === 0 || !bookVId) return;
+
+  const grouped = { images: [], video: [], gif: [] };
+  const seen = new Set();
+
+  for (const assetObj of assetsList) {
+    const convertedName = assetObj.convertedName || assetObj.fileName;
+    if (!convertedName) continue;
+    const pageVId = assetObj.page_v_id || "global";
+    const subLower = String(assetObj.assetType || "Image").toLowerCase();
+    const category = subLower.includes("video")
+      ? "video"
+      : subLower.includes("gif")
+        ? "gif"
+        : "images";
+
+    const dedupeKey = `${category}:${convertedName}:${pageVId}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    grouped[category].push({
+      originalName: assetObj.originalName || convertedName,
+      convertedName,
+      page_v_id: pageVId,
+      url:
+        assetObj.url ||
+        `../assets/${assetObj.assetType || "Image"}/${convertedName}`,
+      size: assetObj.size || 0,
+      timestamp: new Date(),
+    });
+  }
+
+  const mergeAndSave = async () => {
+    let doc = await FlipbookAsset.findOne({ book_v_id: bookVId });
+    if (!doc) {
+      doc = new FlipbookAsset({
+        userObjectID: userObjectID || new mongoose.Types.ObjectId(),
+        userID: userID || "default",
+        book_v_id: bookVId,
+        flipbookName: flipbookName || "Untitled",
+        folder_id: folderId || undefined,
+        assets: { images: [], video: [], gif: [] },
+      });
+    }
+
+    if (!doc.assets) doc.assets = { images: [], video: [], gif: [] };
+    for (const cat of ["images", "video", "gif"]) {
+      if (grouped[cat].length === 0) continue;
+      if (!Array.isArray(doc.assets[cat])) doc.assets[cat] = [];
+      for (const item of grouped[cat]) {
+        const existingIdx = doc.assets[cat].findIndex(
+          (m) =>
+            m.convertedName === item.convertedName &&
+            (m.page_v_id || "global") === item.page_v_id,
+        );
+        if (existingIdx >= 0) {
+          doc.assets[cat][existingIdx].url = item.url;
+          doc.assets[cat][existingIdx].size = item.size;
+          doc.assets[cat][existingIdx].originalName = item.originalName;
+        } else {
+          doc.assets[cat].push(item);
+        }
+      }
+    }
+
+    await doc.save();
+  };
+
+  try {
+    await mergeAndSave();
+  } catch (err) {
+    if (err?.code === 11000) {
+      await mergeAndSave();
+    } else {
+      throw err;
+    }
+  }
+}
+
+/**
+ * Remove unreferenced media items from FlipbookAsset (nested images/video/gif arrays)
+ * and delete their physical files from `wsBookDir/assets/<subfolder>/`.
+ * If all arrays become empty, delete the FlipbookAsset document.
+ */
+async function cleanupUnusedFlipbookAssets({ bookVId, wsBookDir, allPageSvgs }) {
+  if (!bookVId || !wsBookDir) return;
+  const assetsRoot = path.join(wsBookDir, "assets");
+  const defaultSubfolderByCat = { images: "Image", video: "video", gif: "gif" };
+
+  const docs = await FlipbookAsset.find({
+    $or: [{ book_v_id: bookVId }, { flipbook_v_id: bookVId }],
+  });
+
+  for (const doc of docs) {
+    if (doc.isGallery) continue;
+
+    // Handle nested FlipbookAsset schema: assets.{images, video, gif}
+    if (doc.assets && (Array.isArray(doc.assets.images) || Array.isArray(doc.assets.video) || Array.isArray(doc.assets.gif))) {
+      let modified = false;
+      for (const cat of ["images", "video", "gif"]) {
+        const list = Array.isArray(doc.assets[cat]) ? doc.assets[cat] : [];
+        if (list.length === 0) continue;
+
+        const kept = [];
+        for (const item of list) {
+          const name = item?.convertedName || item?.fileName || "";
+          const nameLower = name.toLowerCase();
+          const isReferenced = nameLower && allPageSvgs.includes(nameLower);
+          if (isReferenced) {
+            kept.push(item);
+            continue;
+          }
+
+          modified = true;
+          // Resolve physical subfolder from item.url (e.g. ../assets/<subfolder>/<file>) or fallback
+          let subfolder = defaultSubfolderByCat[cat] || "Image";
+          const urlMatch = String(item?.url || "").match(/\/assets\/(Image|gif|video|audio|3D_Model|download)\//i);
+          if (urlMatch && urlMatch[1]) {
+            subfolder = urlMatch[1];
+          }
+          if (name) {
+            const candidatePaths = [
+              path.join(assetsRoot, subfolder, name),
+              path.join(assetsRoot, defaultSubfolderByCat[cat] || "Image", name),
+            ];
+            for (const p of candidatePaths) {
+              if (fs.existsSync(p)) {
+                try {
+                  fs.unlinkSync(p);
+                  console.log(`[Book Controller] Deleted unused asset file from disk: ${p}`);
+                } catch (e) {}
+              }
+            }
+          }
+        }
+        doc.assets[cat] = kept;
+      }
+
+      if (modified) {
+        const remainingCount =
+          (doc.assets.images?.length || 0) +
+          (doc.assets.video?.length || 0) +
+          (doc.assets.gif?.length || 0);
+        if (remainingCount === 0) {
+          await FlipbookAsset.deleteOne({ _id: doc._id });
+          console.log(`[Book Controller] Deleted empty FlipbookAsset doc for book ${bookVId}`);
+        } else {
+          doc.markModified("assets");
+          await doc.save();
+        }
+      }
+      continue;
+    }
+
+    // Fallback for any legacy flat FlipbookAsset documents
+    const fNameLower = (doc.fileName || "").toLowerCase();
+    const isReferenced = fNameLower && allPageSvgs.includes(fNameLower);
+    if (!isReferenced) {
+      const diskAssetPath = path.join(assetsRoot, doc.assetType || "Image", doc.fileName || "");
+      if (doc.fileName && fs.existsSync(diskAssetPath)) {
+        try {
+          fs.unlinkSync(diskAssetPath);
+        } catch (e) {}
+      }
+      await FlipbookAsset.deleteOne({ _id: doc._id });
+      if (doc.assetType === "3D_Model" || fNameLower.endsWith(".glb")) {
+        await InteractionThreedModel.deleteMany({
+          $or: [{ fileName: doc.fileName }, { v_id: doc.file_v_id }, { url: doc.url }],
+        }).catch(() => {});
+      }
+    }
+  }
+}
+
+const decodeXmlAttrEntities = (str) => {
+  if (!str || typeof str !== "string") return "";
+  return str
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#39;/g, "'")
+    .replace(/&#x27;/gi, "'")
+    .replace(/&amp;/g, "&");
+};
+
+/**
+ * Extracts inline `data-interaction-popup-custom-html` SVG attributes from a page SVG,
+ * processes any base64/template/gallery assets inside each popup (saving them to `assets/`
+ * and tracking them in `newFlipbookAssets` for `flipbookAssets` DB upsert), writes each
+ * popup SVG to `wsBookDir/pages/pop/<file>.svg`, and replaces the inline attribute with
+ * `data-interaction-popup-src="/storage/.../pages/pop/<file>.svg"`.
+ */
+const extractAndSavePopupSvgs = ({
+  svgContent,
+  pageVId,
+  pageNumber,
+  wsBookDir,
+  flipbook_v_id,
+  flipbookName,
+  folderName,
+  userEmail,
+  userFolder,
+  newFlipbookAssets,
+  savedBase64Map,
+  keepBase64,
+}) => {
+  if (!svgContent || typeof svgContent !== "string") return svgContent;
+  if (!svgContent.includes("data-interaction-popup-custom-html")) {
+    return svgContent;
+  }
+
+  const popDir = path.join(wsBookDir, "pages", "pop");
+  if (!fs.existsSync(popDir)) {
+    fs.mkdirSync(popDir, { recursive: true });
+  }
+
+  const safePageKey = String(pageVId || `page_${pageNumber || 1}`).replace(
+    /[^a-zA-Z0-9_-]/g,
+    "_",
+  );
+  let popIdx = 0;
+
+  // Match any opening/self-closing tag that contains data-interaction-popup-custom-html="..."
+  return svgContent.replace(
+    /<([a-zA-Z0-9:_-]+)\b([^>]*\bdata-interaction-popup-custom-html=(["'])([\s\S]*?)\3[^>]*)>/gi,
+    (fullTag, tagName, attrs, quote, rawPopupHtml) => {
+      const decodedPopupSvg = decodeXmlAttrEntities(rawPopupHtml).trim();
+      if (!decodedPopupSvg) return fullTag;
+
+      popIdx += 1;
+      const idMatch = attrs.match(/\bid=(["'])([^"']+)\1/i);
+      const safeElId = idMatch
+        ? idMatch[2].replace(/[^a-zA-Z0-9_-]/g, "_")
+        : `el_${popIdx}`;
+      const popFileName = `pop_${safePageKey}_${safeElId}.svg`;
+
+      let processedPopupSvg = processAndSaveBase64Assets({
+        htmlContent: decodedPopupSvg,
+        pageVId: pageVId || `page_${pageNumber || 1}`,
+        wsBookDir,
+        flipbook_v_id,
+        flipbookName,
+        folderName,
+        userEmail,
+        userFolder,
+        newFlipbookAssets,
+        savedBase64Map,
+        skipBase64Extraction: keepBase64,
+      });
+
+      processedPopupSvg = normalizeToRelativeAssetPaths(processedPopupSvg);
+      processedPopupSvg = cleanSvgMarkup(processedPopupSvg);
+
+      fs.writeFileSync(
+        path.join(popDir, popFileName),
+        processedPopupSvg,
+        "utf8",
+      );
+
+      const popupPublicSrc = `/storage/${CLIENT_ASSETS_DIR}/${userFolder}/books/${folderName}/${flipbookName}/pages/pop/${popFileName}`;
+
+      // Strip data-interaction-popup-custom-html and any stale data-interaction-popup-src, then set the new src
+      let cleanedAttrs = attrs
+        .replace(/\s*\bdata-interaction-popup-custom-html=(["'])[\s\S]*?\1/gi, "")
+        .replace(/\s*\bdata-interaction-popup-src=(["'])[\s\S]*?\1/gi, "");
+
+      const isSelfClosing = cleanedAttrs.trimEnd().endsWith("/");
+      if (isSelfClosing) {
+        cleanedAttrs = cleanedAttrs.replace(/\/\s*$/, "");
+        return `<${tagName}${cleanedAttrs} data-interaction-popup-src="${popupPublicSrc}" />`;
+      }
+      return `<${tagName}${cleanedAttrs} data-interaction-popup-src="${popupPublicSrc}">`;
+    },
+  );
+};
+
 const cleanSvgMarkup = (str) => {
   if (!str || typeof str !== "string") return str;
   let cleaned = str.trim();
@@ -1050,32 +1339,72 @@ exports.renameBook = async (req, res) => {
     if (oldNameOnDoc !== trimmedNew) {
       try {
         const storageRoot = getStorageRoot();
+        const physicalFolder = await resolvePhysicalFolderForBook({
+          book: existing,
+          userQuery,
+        });
+        const fallbackFolder = resolveFolder(existing.folderName);
+        const folderCandidates = [
+          ...new Set([physicalFolder, fallbackFolder, existing.folderName].filter(Boolean)),
+        ];
         const userFolders = [
-          existing.userID,
-          existing.userId ? String(existing.userId) : null,
-          existing.userEmail ? existing.userEmail.replace(/[@.]/g, "_") : null,
-        ].filter(Boolean);
-        const folder = resolveFolder(existing.folderName);
+          ...new Set(
+            [
+              existing.userID,
+              existing.userObjectID ? String(existing.userObjectID) : null,
+              existing.userId ? String(existing.userId) : null,
+              existing.userEmail ? existing.userEmail.replace(/[@.]/g, "_") : null,
+            ].filter(Boolean),
+          ),
+        ];
 
         for (const uf of userFolders) {
-          const candidateOldDirs = [
-            path.join(storageRoot, uf, "books", folder, oldNameOnDoc),
-            path.join(storageRoot, uf, "books", oldNameOnDoc),
-            path.join(storageRoot, uf, folder, oldNameOnDoc),
-            path.join(storageRoot, uf, oldNameOnDoc),
-          ];
-          for (const oldDir of candidateOldDirs) {
-            if (fs.existsSync(oldDir)) {
-              const newDir = path.join(path.dirname(oldDir), trimmedNew);
-              if (!fs.existsSync(newDir)) {
-                fs.renameSync(oldDir, newDir);
-                console.log(
-                  `[Book Controller] Renamed physical book directory: ${oldDir} -> ${newDir}`,
-                );
+          let renamed = false;
+          for (const folder of folderCandidates) {
+            const candidateOldDirs = [
+              path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books", folder, oldNameOnDoc),
+              path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books", oldNameOnDoc),
+              path.join(storageRoot, uf, "books", folder, oldNameOnDoc),
+              path.join(storageRoot, uf, "books", oldNameOnDoc),
+              path.join(storageRoot, uf, folder, oldNameOnDoc),
+              path.join(storageRoot, uf, oldNameOnDoc),
+            ];
+            for (const oldDir of candidateOldDirs) {
+              if (fs.existsSync(oldDir)) {
+                const newDir = path.join(path.dirname(oldDir), trimmedNew);
+                if (oldDir.toLowerCase() === newDir.toLowerCase()) {
+                  const tempDir = `${oldDir}__tmp_${Date.now()}`;
+                  fs.renameSync(oldDir, tempDir);
+                  fs.renameSync(tempDir, newDir);
+                  console.log(
+                    `[Book Controller] Renamed physical book directory (case): ${oldDir} -> ${newDir}`,
+                  );
+                } else if (!fs.existsSync(newDir)) {
+                  fs.renameSync(oldDir, newDir);
+                  console.log(
+                    `[Book Controller] Renamed physical book directory: ${oldDir} -> ${newDir}`,
+                  );
+                } else {
+                  copyDirSyncRecursive(oldDir, newDir);
+                  fs.rmSync(oldDir, { recursive: true, force: true });
+                  console.log(
+                    `[Book Controller] Merged and removed old physical book directory: ${oldDir} -> ${newDir}`,
+                  );
+                }
+                renamed = true;
+                break;
               }
-              break;
             }
+            if (renamed) break;
           }
+          if (renamed) break;
+        }
+
+        if (existing.v_id) {
+          await FlipbookAsset.updateMany(
+            { $or: [{ book_v_id: existing.v_id }, { flipbook_v_id: existing.v_id }] },
+            { $set: { flipbookName: trimmedNew } },
+          ).catch(() => {});
         }
       } catch (renameErr) {
         console.warn(
@@ -2100,9 +2429,13 @@ exports.saveBook = async (req, res) => {
           targetSubfolder,
           previousFlipbookName,
         );
-        if (fs.existsSync(oldWsBookDir) && oldWsBookDir !== wsBookDir) {
+        if (fs.existsSync(oldWsBookDir)) {
           try {
-            if (!fs.existsSync(wsBookDir)) {
+            if (oldWsBookDir.toLowerCase() === wsBookDir.toLowerCase()) {
+              const tempDir = `${oldWsBookDir}__tmp_${Date.now()}`;
+              fs.renameSync(oldWsBookDir, tempDir);
+              fs.renameSync(tempDir, wsBookDir);
+            } else if (!fs.existsSync(wsBookDir)) {
               fs.renameSync(oldWsBookDir, wsBookDir);
             } else {
               copyDirSyncRecursive(oldWsBookDir, wsBookDir);
@@ -2111,6 +2444,12 @@ exports.saveBook = async (req, res) => {
           } catch (renameBookErr) {
             console.warn('[Book Controller] Rename book directory warning:', renameBookErr.message);
           }
+        }
+        if (resolvedVId) {
+          await FlipbookAsset.updateMany(
+            { $or: [{ book_v_id: resolvedVId }, { flipbook_v_id: resolvedVId }] },
+            { $set: { flipbookName: finalFlipbookName } },
+          ).catch(() => {});
         }
       }
 
@@ -2225,6 +2564,22 @@ exports.saveBook = async (req, res) => {
             .replace(/<\/svg>/i, "</g>\n</svg>");
         }
 
+        // Extract any inline popup SVGs to pages/pop/ while keeping assets/ & DB tracking intact
+        svgContent = extractAndSavePopupSvgs({
+          svgContent,
+          pageVId: sp.v_id,
+          pageNumber: sp.pageNumber,
+          wsBookDir,
+          flipbook_v_id: resolvedVId,
+          flipbookName: finalFlipbookName,
+          folderName: targetSubfolder,
+          userEmail: emailId,
+          userFolder,
+          newFlipbookAssets,
+          savedBase64Map,
+          keepBase64,
+        });
+
         // Extract base64 assets, write to assets/ folder on disk, and link with ./assets/... in SVG
         svgContent = processAndSaveBase64Assets({
           htmlContent: svgContent,
@@ -2247,8 +2602,9 @@ exports.saveBook = async (req, res) => {
         const escapedVId = resolvedVId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const escapedBookName = finalFlipbookName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         svgContent = svgContent
-          .replace(new RegExp(`/storage/(?:${CLIENT_ASSETS_DIR}/)?[^/]+/books/(?:${escapedVId}|default/${escapedVId}|[^/]+/${escapedBookName})/pages/(?:webp_page/)?`, 'g'), targetWebpBase)
-          .replace(new RegExp(`/storage/(?:${CLIENT_ASSETS_DIR}/)?${userFolder}/books/${targetSubfolder}/${escapedBookName}/pages/(\\d+\\.webp)`, 'g'), `${targetWebpBase}$1`);
+          .replace(new RegExp(`/storage/(?:${CLIENT_ASSETS_DIR}/)?[^/]+/books/(?:${escapedVId}|default/${escapedVId}|[^/]+/${escapedBookName})/pages/(?:webp_page/)?(?!pop/)`, 'g'), targetWebpBase)
+          .replace(new RegExp(`/storage/(?:${CLIENT_ASSETS_DIR}/)?${userFolder}/books/${targetSubfolder}/${escapedBookName}/pages/(\\d+\\.webp)`, 'g'), `${targetWebpBase}$1`)
+          .replace(/\/pages\/webp_page\/pop\//g, '/pages/pop/');
 
         await fs.promises.writeFile(
           path.join(pagesDir, targetFileName),
@@ -2274,46 +2630,69 @@ exports.saveBook = async (req, res) => {
         }
       }
 
-      // Upsert extracted base64 assets in MongoDB
+      // Upsert extracted base64 / template assets in MongoDB
       if (newFlipbookAssets.length > 0) {
-        for (const assetObj of newFlipbookAssets) {
-          try {
-            await FlipbookAsset.updateOne(
-              {
-                flipbook_v_id: assetObj.flipbook_v_id,
-                fileName: assetObj.fileName,
-              },
-              { $set: assetObj },
-              { upsert: true },
-            );
-          } catch (assetUpsertErr) {
-            console.error(
-              "[Book Controller] Error upserting asset to DB:",
-              assetUpsertErr.message,
-            );
-          }
+        try {
+          await upsertFlipbookAssetsToDb({
+            assetsList: newFlipbookAssets,
+            bookVId: resolvedVId,
+            userObjectID: book.userObjectID || objectId,
+            userID: book.userID || userFolder,
+            flipbookName: finalFlipbookName,
+            folderId: book.folder_id,
+          });
+          console.log(
+            `[Book Controller] Upserted ${newFlipbookAssets.length} extracted/template assets in DB`,
+          );
+        } catch (assetUpsertErr) {
+          console.error(
+            "[Book Controller] Error upserting asset to DB:",
+            assetUpsertErr.message,
+          );
         }
-        console.log(
-          `[Book Controller] Upserted ${newFlipbookAssets.length} extracted base64 assets in DB`,
-        );
       }
 
       // Clean up unused FlipbookAsset & InteractionThreedModel records & files if removed from canvas
       try {
         if (fs.existsSync(pagesDir)) {
           let allPageSvgs = "";
+          let parentPageSvgs = "";
           const pageFiles = fs.readdirSync(pagesDir);
           pageFiles.forEach((pf) => {
             if (pf.endsWith(".svg") || pf.endsWith(".html")) {
               try {
-                allPageSvgs +=
-                  " " +
-                  fs
-                    .readFileSync(path.join(pagesDir, pf), "utf8")
-                    .toLowerCase();
+                const contentLower = fs
+                  .readFileSync(path.join(pagesDir, pf), "utf8")
+                  .toLowerCase();
+                allPageSvgs += " " + contentLower;
+                parentPageSvgs += " " + contentLower;
               } catch (e) {}
             }
           });
+          const popDir = path.join(pagesDir, "pop");
+          if (fs.existsSync(popDir)) {
+            const popFiles = fs.readdirSync(popDir);
+            popFiles.forEach((pf) => {
+              if (pf.endsWith(".svg")) {
+                if (
+                  parentPageSvgs &&
+                  !parentPageSvgs.includes(pf.toLowerCase())
+                ) {
+                  try {
+                    fs.unlinkSync(path.join(popDir, pf));
+                  } catch (e) {}
+                } else {
+                  try {
+                    allPageSvgs +=
+                      " " +
+                      fs
+                        .readFileSync(path.join(popDir, pf), "utf8")
+                        .toLowerCase();
+                  } catch (e) {}
+                }
+              }
+            });
+          }
           if (Array.isArray(safePages)) {
             safePages.forEach((sp) => {
               if (sp.content) allPageSvgs += " " + String(sp.content).toLowerCase();
@@ -2321,43 +2700,12 @@ exports.saveBook = async (req, res) => {
             });
           }
 
-          // 1. Clean up unused FlipbookAsset records
-          const allFlipbookAssets = await FlipbookAsset.find({
-            flipbook_v_id: resolvedVId,
+          // 1. Clean up unused FlipbookAsset records & physical files
+          await cleanupUnusedFlipbookAssets({
+            bookVId: resolvedVId,
+            wsBookDir,
+            allPageSvgs,
           });
-          for (const asset of allFlipbookAssets) {
-            if (asset.isGallery) continue;
-            const fNameLower = (asset.fileName || "").toLowerCase();
-            const isReferenced = fNameLower && allPageSvgs.includes(fNameLower);
-            if (!isReferenced) {
-              const diskAssetPath = path.join(
-                wsBookDir,
-                "assets",
-                asset.assetType || "Image",
-                asset.fileName,
-              );
-              if (fs.existsSync(diskAssetPath)) {
-                try {
-                  fs.unlinkSync(diskAssetPath);
-                } catch (e) {}
-              }
-              await FlipbookAsset.deleteOne({ _id: asset._id });
-              console.log(
-                `[Book Controller] Cleaned up unused asset from disk & DB: ${asset.fileName}`,
-              );
-
-              // Also delete corresponding InteractionThreedModel if it was 3D
-              if (asset.assetType === "3D_Model" || fNameLower.endsWith(".glb")) {
-                await InteractionThreedModel.deleteMany({
-                  $or: [
-                    { fileName: asset.fileName },
-                    { v_id: asset.file_v_id },
-                    { url: asset.url }
-                  ]
-                }).catch(() => {});
-              }
-            }
-          }
 
           // 2. Clean up unreferenced InteractionThreedModel records for this flipbook
           const userMail = emailId || book?.userEmail;
@@ -2713,6 +3061,21 @@ exports.savePagesBatch = async (req, res) => {
               .replace(/<\/svg>/i, "</g>\n</svg>");
           }
 
+          svgContent = extractAndSavePopupSvgs({
+            svgContent,
+            pageVId: sp.v_id,
+            pageNumber: sp.pageNumber,
+            wsBookDir,
+            flipbook_v_id: book.v_id,
+            flipbookName: book.flipbookName,
+            folderName: folder,
+            userEmail: emailId,
+            userFolder,
+            newFlipbookAssets,
+            savedBase64Map,
+            keepBase64,
+          });
+
           svgContent = processAndSaveBase64Assets({
             htmlContent: svgContent,
             pageVId: sp.v_id,
@@ -2739,22 +3102,20 @@ exports.savePagesBatch = async (req, res) => {
       });
 
       if (newFlipbookAssets.length > 0) {
-        for (const assetObj of newFlipbookAssets) {
-          try {
-            await FlipbookAsset.updateOne(
-              {
-                flipbook_v_id: assetObj.flipbook_v_id,
-                fileName: assetObj.fileName,
-              },
-              { $set: assetObj },
-              { upsert: true },
-            );
-          } catch (assetUpsertErr) {
-            console.error(
-              "[Book Controller] Error upserting asset in savePagesBatch:",
-              assetUpsertErr.message,
-            );
-          }
+        try {
+          await upsertFlipbookAssetsToDb({
+            assetsList: newFlipbookAssets,
+            bookVId: book.v_id,
+            userObjectID: book.userObjectID || objectId,
+            userID: book.userID || userFolder,
+            flipbookName: book.flipbookName,
+            folderId: book.folder_id,
+          });
+        } catch (assetUpsertErr) {
+          console.error(
+            "[Book Controller] Error upserting asset in savePagesBatch:",
+            assetUpsertErr.message,
+          );
         }
       }
 
@@ -2762,51 +3123,50 @@ exports.savePagesBatch = async (req, res) => {
       try {
         if (fs.existsSync(pagesDir)) {
           let allPageSvgs = "";
+          let parentPageSvgs = "";
           const pageFiles = fs.readdirSync(pagesDir);
           pageFiles.forEach((pf) => {
             if (pf.endsWith(".svg") || pf.endsWith(".html")) {
               try {
-                allPageSvgs +=
-                  " " +
-                  fs
-                    .readFileSync(path.join(pagesDir, pf), "utf8")
-                    .toLowerCase();
+                const contentLower = fs
+                  .readFileSync(path.join(pagesDir, pf), "utf8")
+                  .toLowerCase();
+                allPageSvgs += " " + contentLower;
+                parentPageSvgs += " " + contentLower;
               } catch (e) {}
             }
           });
+          const popDir = path.join(pagesDir, "pop");
+          if (fs.existsSync(popDir)) {
+            const popFiles = fs.readdirSync(popDir);
+            popFiles.forEach((pf) => {
+              if (pf.endsWith(".svg")) {
+                if (
+                  parentPageSvgs &&
+                  !parentPageSvgs.includes(pf.toLowerCase())
+                ) {
+                  try {
+                    fs.unlinkSync(path.join(popDir, pf));
+                  } catch (e) {}
+                } else {
+                  try {
+                    allPageSvgs +=
+                      " " +
+                      fs
+                        .readFileSync(path.join(popDir, pf), "utf8")
+                        .toLowerCase();
+                  } catch (e) {}
+                }
+              }
+            });
+          }
 
           const currentFlipbookVId = book.v_id || v_id;
-          const allFlipbookAssets = await FlipbookAsset.find({
-            flipbook_v_id: currentFlipbookVId,
+          await cleanupUnusedFlipbookAssets({
+            bookVId: currentFlipbookVId,
+            wsBookDir,
+            allPageSvgs,
           });
-          for (const asset of allFlipbookAssets) {
-            if (asset.isGallery) continue;
-            const fNameLower = (asset.fileName || "").toLowerCase();
-            const isReferenced = fNameLower && allPageSvgs.includes(fNameLower);
-            if (!isReferenced) {
-              const diskAssetPath = path.join(
-                wsBookDir,
-                "assets",
-                asset.assetType || "Image",
-                asset.fileName,
-              );
-              if (fs.existsSync(diskAssetPath)) {
-                try {
-                  fs.unlinkSync(diskAssetPath);
-                } catch (e) {}
-              }
-              await FlipbookAsset.deleteOne({ _id: asset._id });
-              if (asset.assetType === "3D_Model" || fNameLower.endsWith(".glb")) {
-                await InteractionThreedModel.deleteMany({
-                  $or: [
-                    { fileName: asset.fileName },
-                    { v_id: asset.file_v_id },
-                    { url: asset.url }
-                  ]
-                }).catch(() => {});
-              }
-            }
-          }
 
           // Clean up unreferenced InteractionThreedModel
           const query3DOr = [{ flipbook_v_id: currentFlipbookVId }];

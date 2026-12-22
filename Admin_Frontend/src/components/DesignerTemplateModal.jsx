@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Check, Minus, Plus, ChevronDown, FilePlus2, FilePenLine } from 'lucide-react';
+import { resolvePageSetup } from '../utils/editorRedirect';
 
 const TEMPLATE_TYPES = [
   { value: 'book', label: 'Book Template' },
@@ -213,6 +214,7 @@ export default function DesignerTemplateModal({
     try {
       setIsSubmitting(true);
       setError('');
+      const setup = resolvePageSetup(pageSize, orientation);
       await onSave({
         title: title.trim(),
         templateCode: templateCode.trim() || defaultTemplateCode,
@@ -221,6 +223,8 @@ export default function DesignerTemplateModal({
         description: description.trim(),
         pageSize,
         orientation,
+        editorWidth: setup.width,
+        editorHeight: setup.height,
         pages: templateType === 'popup' ? 1 : Math.max(4, Number(pages) || 4),
         accentColor: initialTemplate?.accentColor || '#EC5137',
         thumbnailUrl: initialTemplate?.thumbnailUrl || '',

@@ -5,7 +5,7 @@
  */
 
 import { useState } from 'react';
-import { TEMPLATES as popupTemplates } from '../Interaction/PopupTemplateSelection';
+import { TEMPLATES as popupTemplates, fetchPopupTemplates } from '../Interaction/PopupTemplateSelection';
 import { formatTemplateSvgToPageSvg, safeSerializeSvg } from '../utils/editorUtils';
 import { parseLayersFromSVG } from './svgFilterUtils';
 import { consolidateTransforms } from '../mainEditor/utils/geometryUtils';
@@ -42,9 +42,10 @@ export const usePopupAndTemplateManager = ({
     const onCustomizePopup = async (templateId, elementId, pageIndex) => {
     const isAlreadyEditing = !!popupEditContext;
 
-    // Try to find existing custom HTML on the element
+    // Try to find existing custom HTML (or saved pages/pop/ SVG src) on the element
     let initialSvgText = null;
     let existingTemplateId = null;
+    let existingPopupSrc = null;
     try {
       const originalPage = isAlreadyEditing ? popupEditContext.backup.pages[pageIndex] : pages[pageIndex];
       if (originalPage && originalPage.html) {
@@ -55,6 +56,9 @@ export const usePopupAndTemplateManager = ({
           existingTemplateId = el.getAttribute('data-interaction-value');
           if (existingTemplateId === templateId || !templateId) {
             initialSvgText = el.getAttribute('data-interaction-popup-custom-html');
+            if (!initialSvgText) {
+              existingPopupSrc = el.getAttribute('data-interaction-popup-src');
+            }
           }
         }
       }
@@ -63,6 +67,25 @@ export const usePopupAndTemplateManager = ({
         const liveEl = editorDoc.getElementById?.(elementId) || document.getElementById(elementId) || editorDoc.querySelector?.(`[data-name="${elementId}"]`);
         if (liveEl) {
           initialSvgText = liveEl.getAttribute('data-interaction-popup-custom-html');
+          if (!initialSvgText && !existingPopupSrc) {
+            existingPopupSrc = liveEl.getAttribute('data-interaction-popup-src');
+          }
+        }
+      }
+      if (!initialSvgText && existingPopupSrc) {
+        const backendUrl = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/+$/, '');
+        const fullPopupUrl = existingPopupSrc.startsWith('http')
+          ? existingPopupSrc
+          : `${backendUrl}${existingPopupSrc.startsWith('/') ? '' : '/'}${existingPopupSrc}`;
+        const res = await fetch(fullPopupUrl);
+        if (res.ok) {
+          let fetchedSvg = await res.text();
+          const bookBasePath = existingPopupSrc.replace(/\/pages\/pop\/[^/]+$/i, '');
+          if (bookBasePath && bookBasePath !== existingPopupSrc) {
+            const absAssetsPrefix = `${backendUrl}${bookBasePath.startsWith('/') ? '' : '/'}${bookBasePath}/assets/`;
+            fetchedSvg = fetchedSvg.replace(/(href|xlink:href|src)=(["'])\.\.\/assets\//gi, `$1=$2${absAssetsPrefix}`);
+          }
+          initialSvgText = fetchedSvg;
         }
       }
     } catch (e) {
@@ -189,10 +212,17 @@ export const usePopupAndTemplateManager = ({
     if (initialSvgText && initialSvgText.trim() !== '') {
       loadPopupData(initialSvgText, false);
     } else {
-      const template = popupTemplates.find(t => t.id === templateId);
-      if (template && template.image) {
+      let template = popupTemplates.find(t => t.id === templateId);
+      if (!template) {
         try {
-          const res = await fetch(template.image);
+          const fetched = await fetchPopupTemplates();
+          template = fetched.find(t => t.id === templateId);
+        } catch {}
+      }
+      const svgSourceUrl = template?.pageUrl || template?.image;
+      if (svgSourceUrl) {
+        try {
+          const res = await fetch(svgSourceUrl);
           if (!res.ok) throw new Error("Failed to fetch template image");
           const svgText = await res.text();
           loadPopupData(svgText, true);

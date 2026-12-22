@@ -17,183 +17,119 @@ let hasSyncedBooks = false;
 let hasSyncedPopups = false;
 
 /**
- * Sync template folders from <storageRoot>/{bookTemplates,popupTemplates}
+ * Sync template folders from <storageRoot>/templates/{bookTemplates,popupTemplates}
  * into the MongoDB `templates` collection if not yet registered.
  */
 async function syncTemplatesFromStorage({ force = false, only = null } = {}) {
   const storageRoot = getStorageRoot();
-  const bookTemplatesDir = path.join(storageRoot, "bookTemplates");
-  const popupTemplatesDir = path.join(storageRoot, "popupTemplates");
+  const bookTemplatesDir = path.join(storageRoot, "templates", "bookTemplates");
+  const popupTemplatesDir = path.join(storageRoot, "templates", "popupTemplates");
 
-  if (
-    (!only || only === "book") &&
-    (!hasSyncedBooks || force) &&
-    fs.existsSync(bookTemplatesDir)
-  ) {
-    const entries = await fs.promises.readdir(bookTemplatesDir, {
-      withFileTypes: true,
-    });
-    const dirs = entries.filter((e) => e.isDirectory());
+  const syncTypeDir = async (type, baseDir, typeSeg) => {
+    const entries = await fs.promises.readdir(baseDir, { withFileTypes: true });
+    const dirs = entries.filter((e) => e.isDirectory() && e.name !== "assets");
 
     const existingCount = force
       ? 0
-      : await Template.countDocuments({ type: "book", isActive: true });
-    if (force || existingCount === 0 || existingCount < dirs.length) {
-      for (const dir of dirs) {
-        const dirName = dir.name;
-        const isObjId =
-          mongoose.Types.ObjectId.isValid(dirName) &&
-          String(new mongoose.Types.ObjectId(dirName)) === dirName;
+      : await Template.countDocuments({ type, isActive: true });
+    if (!force && existingCount > 0 && existingCount >= dirs.length) return;
 
-        let existing = null;
-        if (isObjId) {
-          existing = await Template.findById(dirName);
-        }
-        if (!existing) {
-          existing = await Template.findOne({
-            type: "book",
-            $or: [{ folder: dirName }, { slug: dirName.toLowerCase() }],
-          });
-        }
-        if (existing && !force) continue;
+    for (const dir of dirs) {
+      const dirName = dir.name;
+      const isObjId =
+        mongoose.Types.ObjectId.isValid(dirName) &&
+        String(new mongoose.Types.ObjectId(dirName)) === dirName;
 
-        const folderPath = path.join(bookTemplatesDir, dirName);
-        const files = await fs.promises.readdir(folderPath);
-        const svgFiles = sortPageFiles(files);
-        if (svgFiles.length === 0) continue;
+      let existing = null;
+      if (isObjId) {
+        existing = await Template.findById(dirName);
+      }
+      if (!existing) {
+        existing = await Template.findOne({
+          type,
+          $or: [{ folder: dirName }, { slug: dirName.toLowerCase() }],
+        });
+      }
+      if (existing && !force) continue;
 
-        const docId =
-          existing?._id ||
-          (isObjId
-            ? new mongoose.Types.ObjectId(dirName)
-            : new mongoose.Types.ObjectId());
-        const targetFolderName = docId.toString();
-        const targetFolderPath = path.join(bookTemplatesDir, targetFolderName);
+      const folderPath = path.join(baseDir, dirName);
+      const pagesSubDir = path.join(folderPath, "pages");
+      const hasPagesSubDir = fs.existsSync(pagesSubDir);
+      const scanDir = hasPagesSubDir ? pagesSubDir : folderPath;
+      const files = await fs.promises.readdir(scanDir);
+      const svgFiles = sortPageFiles(files);
+      if (svgFiles.length === 0) continue;
 
-        // Normalize folder name to the template's ObjectId
-        if (dirName !== targetFolderName && !fs.existsSync(targetFolderPath)) {
-          await fs.promises.rename(folderPath, targetFolderPath);
-        }
+      let totalSize = 0;
+      const pages = [];
+      for (let i = 0; i < svgFiles.length; i++) {
+        const fileName = svgFiles[i];
+        const stat = await fs.promises
+          .stat(path.join(scanDir, fileName))
+          .catch(() => null);
+        const size = stat ? stat.size : 0;
+        totalSize += size;
+        const pageUrl = hasPagesSubDir
+          ? `/storage/templates/${typeSeg}/${encodeURIComponent(dirName)}/pages/${encodeURIComponent(fileName)}`
+          : `/storage/templates/${typeSeg}/${encodeURIComponent(dirName)}/${encodeURIComponent(fileName)}`;
+        pages.push({
+          pageNumber: i + 1,
+          fileName,
+          size,
+          url: pageUrl,
+        });
+      }
 
-        const activeFolderPath = fs.existsSync(targetFolderPath)
-          ? targetFolderPath
-          : folderPath;
-        const activeFolderName = fs.existsSync(targetFolderPath)
-          ? targetFolderName
-          : dirName;
+      const slug = dirName.toLowerCase();
+      const relStoragePath = `templates/${typeSeg}/${dirName}`;
 
-        let totalSize = 0;
-        const pages = [];
-        for (let i = 0; i < svgFiles.length; i++) {
-          const fileName = svgFiles[i];
-          const stat = await fs.promises
-            .stat(path.join(activeFolderPath, fileName))
-            .catch(() => null);
-          const size = stat ? stat.size : 0;
-          totalSize += size;
-          pages.push({
-            pageNumber: i + 1,
-            fileName,
-            size,
-            url: `/storage/bookTemplates/${encodeURIComponent(activeFolderName)}/${encodeURIComponent(fileName)}`,
-          });
-        }
-
-        const slug = dirName.toLowerCase();
-
-        if (existing) {
-          existing.folder = activeFolderName;
-          existing.storagePath = `bookTemplates/${activeFolderName}`;
-          existing.pagesCount = pages.length;
-          existing.pages = pages;
-          existing.totalSize = totalSize;
-          existing.thumbnail = pages[0]?.url || "";
-          existing.isMultiPageBook = pages.length > 1;
-          await existing.save();
-        } else {
-          await Template.create({
-            _id: docId,
-            name: dirName.replace(/_/g, " "),
-            slug,
-            type: "book",
-            folder: activeFolderName,
-            storagePath: `bookTemplates/${activeFolderName}`,
-            category: "Product Catalog",
-            badge: `${pages.length} Pages Book`,
-            formatId: "corporate",
-            formatLabel: "A4",
-            dim: "A4 (Portrait)",
-            width: 210,
-            height: 297,
-            description: `Full ${pages.length} page template book.`,
-            pagesCount: pages.length,
-            pages,
-            totalSize,
-            thumbnail: pages[0]?.url || "",
-            popular: true,
-            popularity: 50,
-            isMultiPageBook: pages.length > 1,
-            isActive: true,
-          });
-        }
+      if (existing) {
+        existing.folder = dirName;
+        existing.storagePath = relStoragePath;
+        existing.pagesCount = pages.length;
+        existing.pages = pages;
+        existing.totalSize = totalSize;
+        existing.thumbnail = pages[0]?.url || "";
+        existing.isMultiPageBook = type !== "popup" && pages.length > 1;
+        await existing.save();
+      } else {
+        await Template.create({
+          name: dirName.replace(/_/g, " "),
+          slug,
+          type,
+          folder: dirName,
+          storagePath: relStoragePath,
+          category: type === "popup" ? "Popup" : "Product Catalog",
+          badge: type === "popup" ? "Popup" : `${pages.length} Pages Book`,
+          formatId: "corporate",
+          formatLabel: "A4",
+          dim: "A4 (Portrait)",
+          width: 210,
+          height: 297,
+          description:
+            type === "popup"
+              ? "Popup template."
+              : `Full ${pages.length} page template book.`,
+          pagesCount: pages.length,
+          pages,
+          totalSize,
+          thumbnail: pages[0]?.url || "",
+          popular: true,
+          popularity: 50,
+          isMultiPageBook: type !== "popup" && pages.length > 1,
+          isActive: true,
+        });
       }
     }
+  };
+
+  if ((!only || only === "book") && (!hasSyncedBooks || force) && fs.existsSync(bookTemplatesDir)) {
+    await syncTypeDir("book", bookTemplatesDir, "bookTemplates");
     hasSyncedBooks = true;
   }
 
-  if (
-    (!only || only === "popup") &&
-    (!hasSyncedPopups || force) &&
-    fs.existsSync(popupTemplatesDir)
-  ) {
-    const files = await fs.promises.readdir(popupTemplatesDir);
-    const svgFiles = files
-      .filter((f) => f.toLowerCase().endsWith(".svg"))
-      .sort();
-    const existingPopups = force
-      ? 0
-      : await Template.countDocuments({ type: "popup", isActive: true });
-    if (force || existingPopups === 0 || existingPopups < svgFiles.length) {
-      for (let i = 0; i < svgFiles.length; i++) {
-        const fileName = svgFiles[i];
-        const slug = path.basename(fileName, ".svg").toLowerCase();
-        const existing = await Template.findOne({ type: "popup", slug });
-        if (existing && !force) continue;
-
-        const stat = await fs.promises
-          .stat(path.join(popupTemplatesDir, fileName))
-          .catch(() => null);
-        const size = stat ? stat.size : 0;
-        const url = `/storage/popupTemplates/${encodeURIComponent(fileName)}`;
-
-        if (existing) {
-          existing.totalSize = size;
-          existing.thumbnail = url;
-          existing.pages = [{ pageNumber: 1, fileName, size, url }];
-          await existing.save();
-        } else {
-          await Template.create({
-            name: path
-              .basename(fileName, ".svg")
-              .replace(/([a-z])([A-Z0-9])/g, "$1 $2"),
-            slug,
-            type: "popup",
-            folder: "popupTemplates",
-            storagePath: `popupTemplates/${fileName}`,
-            category: "Popup",
-            badge: "Popup",
-            pagesCount: 1,
-            pages: [{ pageNumber: 1, fileName, size, url }],
-            totalSize: size,
-            thumbnail: url,
-            popular: true,
-            popularity: 100 - i,
-            isMultiPageBook: false,
-            isActive: true,
-          });
-        }
-      }
-    }
+  if ((!only || only === "popup") && (!hasSyncedPopups || force) && fs.existsSync(popupTemplatesDir)) {
+    await syncTypeDir("popup", popupTemplatesDir, "popupTemplates");
     hasSyncedPopups = true;
   }
 }
@@ -279,10 +215,14 @@ exports.getPopupTemplates = async (req, res) => {
       objectId: t._id.toString(),
       slug: t.slug,
       name: t.name,
+      category: t.category || "Popup",
+      width: t.width || 210,
+      height: t.height || 297,
       fileName: t.pages?.[0]?.fileName || path.basename(t.storagePath || ""),
       totalSize: t.totalSize || 0,
       url: t.thumbnail || t.pages?.[0]?.url || "",
       thumbnail: t.thumbnail || t.pages?.[0]?.url || "",
+      pages: (t.pages || []).map((p) => p.url),
     }));
 
     return res.status(200).json({ success: true, popups });

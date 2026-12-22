@@ -21,7 +21,6 @@ services:
     build: ./Backend
     expose:
       - "8000"
-      - "5001"
     volumes:
       - /home/flipibook/storage/testing:/app/storage
     environment:
@@ -62,7 +61,12 @@ services:
       - RSA_PRIVATE_KEY=${RSA_PRIVATE_KEY}
       - RSA_PUBLIC_KEY=${RSA_PUBLIC_KEY}
       - STORAGE_PATH=/app/storage
-      - REDIS_URL=${REDIS_URL:-redis://default:Flipibook123@flipibook-redis-vatxsj:6379}
+      - NODE_ENV=${NODE_ENV:-production}
+      - REDIS_NAMESPACE=${REDIS_NAMESPACE:-test}
+      - REDIS_URL=${REDIS_URL:?REDIS_URL is required}
+      - ADMIN_JWT_SECRET=${ADMIN_JWT_SECRET:?ADMIN_JWT_SECRET is required}
+      - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET is required}
+      - COOKIE_SECURE=${COOKIE_SECURE:-true}
       - TRANSLATION_SERVICE_URL=${TRANSLATION_SERVICE_URL:-http://flipibook-translate:8010/translate/page}
       - IMAGE_GEN_SERVICE_URL=${IMAGE_GEN_SERVICE_URL:-http://flipibook-image:8020}
       - IMAGE_GEN_PROVIDER=${IMAGE_GEN_PROVIDER:-auto}

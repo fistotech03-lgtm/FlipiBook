@@ -1,114 +1,75 @@
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
+const {
+  JWT_ISSUER,
+  JWT_AUDIENCE,
+  ACCESS_TOKEN_TTL_SEC,
+  SESSION_MAX_AGE_MS,
+  REVOCATION_TTL_SEC,
+  loadPublicKey,
+  loadPrivateKey,
+  hashToken,
+  signAccessToken,
+  signRefreshToken,
+  verifyAccessToken,
+  verifyRefreshToken
+} = require('../../../../shared/utils/jwtContract');
 
-/**
- * Format RSA Key string (supports raw PEM, \n escaped, or base64)
- */
-const parseKey = (keyString) => {
-  if (!keyString) return null;
-  const trimmed = keyString.trim();
-  if (trimmed.startsWith('-----BEGIN')) {
-    return trimmed.replace(/\\n/g, '\n');
-  }
-  try {
-    const decoded = Buffer.from(trimmed, 'base64').toString('utf8');
-    if (decoded.includes('-----BEGIN')) {
-      return decoded;
-    }
-  } catch {
-    // Ignore base64 decode failure
-  }
-  return trimmed.replace(/\\n/g, '\n');
+// Load RSA keys on auth-service startup (only auth-service possesses privateKey)
+const privateKey = loadPrivateKey();
+const publicKey = loadPublicKey();
+
+if (!privateKey || !publicKey) {
+  throw new Error(
+    '[JWT Helper] RSA keys are missing! Ensure RSA_PRIVATE_KEY and RSA_PUBLIC_KEY are set in environment variables or placed in the certs directory.'
+  );
+}
+
+const generateToken = (payload, opts = {}) => {
+  return signAccessToken(payload, { ...opts, privateKeyOverride: privateKey });
+};
+
+const generateRefreshToken = (payload, opts = {}) => {
+  return signRefreshToken(payload, { ...opts, privateKeyOverride: privateKey }).token;
+};
+
+const generateRefreshTokenWithMeta = (payload, opts = {}) => {
+  return signRefreshToken(payload, { ...opts, privateKeyOverride: privateKey });
+};
+
+const verifyToken = (token, opts = {}) => {
+  return verifyAccessToken(token, { ...opts, publicKeyOverride: publicKey });
+};
+
+const verifyRefresh = (token, opts = {}) => {
+  return verifyRefreshToken(token, { ...opts, publicKeyOverride: publicKey });
 };
 
 /**
- * Load RSA Key from Environment or filesystem certs
- */
-const loadKeys = () => {
-  let priv = parseKey(process.env.RSA_PRIVATE_KEY);
-  let pub = parseKey(process.env.RSA_PUBLIC_KEY);
-
-  // If not provided in env, load from certs directory
-  if (!priv || !pub) {
-    const certsDir = path.resolve(__dirname, '../../certs');
-    const privPath = path.join(certsDir, 'private.pem');
-    const pubPath = path.join(certsDir, 'public.pem');
-
-    try {
-      if (fs.existsSync(privPath) && !priv) {
-        priv = fs.readFileSync(privPath, 'utf8');
-      }
-      if (fs.existsSync(pubPath) && !pub) {
-        pub = fs.readFileSync(pubPath, 'utf8');
-      }
-    } catch (err) {
-      console.warn('[JWT Helper] Warning loading cert files:', err.message);
-    }
-  }
-
-  if (!priv || !pub) {
-    throw new Error('[JWT Helper] RSA keys are missing! Ensure RSA_PRIVATE_KEY and RSA_PUBLIC_KEY are set in environment variables or placed in the certs directory.');
-  }
-
-  return { privateKey: priv, publicKey: pub };
-};
-
-const { privateKey, publicKey } = loadKeys();
-
-const ACCESS_TOKEN_EXPIRES_IN = '1h';
-const REFRESH_TOKEN_EXPIRES_IN = '7d';
-
-/**
- * Sign Access Token using RS256 with Private Key (1 hour)
- */
-const generateToken = (payload) => {
-  return jwt.sign(payload, privateKey, {
-    algorithm: 'RS256',
-    expiresIn: ACCESS_TOKEN_EXPIRES_IN
-  });
-};
-
-/**
- * Sign Refresh Token using RS256 with Private Key (7 days)
- */
-const generateRefreshToken = (payload) => {
-  return jwt.sign({ ...payload, type: 'refresh' }, privateKey, {
-    algorithm: 'RS256',
-    expiresIn: REFRESH_TOKEN_EXPIRES_IN
-  });
-};
-
-/**
- * Verify token strictly using RS256 with Public Key
- */
-const verifyToken = (token) => {
-  if (!token) return null;
-  try {
-    return jwt.verify(token, publicKey, { algorithms: ['RS256'] });
-  } catch (err) {
-    return null;
-  }
-};
-
-/**
- * Decode token payload without signature verification (useful for logout/audit tracking on expired tokens)
+ * Decode token payload without signature verification (audit/diagnostics only, never for authorization).
  */
 const decodeToken = (token) => {
   if (!token) return null;
   try {
     return jwt.decode(token);
-  } catch (err) {
+  } catch (_) {
     return null;
   }
 };
 
 module.exports = {
+  JWT_ISSUER,
+  JWT_AUDIENCE,
+  ACCESS_TOKEN_TTL_SEC,
+  SESSION_MAX_AGE_MS,
+  REVOCATION_TTL_SEC,
   generateToken,
   generateRefreshToken,
+  generateRefreshTokenWithMeta,
   verifyToken,
+  verifyAccessToken: verifyToken,
+  verifyRefreshToken: verifyRefresh,
   decodeToken,
+  hashToken,
   publicKey,
   privateKey
 };

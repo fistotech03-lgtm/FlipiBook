@@ -20,15 +20,25 @@ const RefreshToken = require("../../../../shared/models/RefreshToken");
 const LoginLog = require("../models/loginLog");
 const SignupOtp = require("../models/signupOtp");
 const {
+  SESSION_MAX_AGE_MS,
+  ACCESS_TOKEN_TTL_SEC,
+  REVOCATION_TTL_SEC,
   generateToken,
   generateRefreshToken,
+  generateRefreshTokenWithMeta,
   verifyToken,
+  verifyAccessToken,
+  verifyRefreshToken,
   decodeToken,
 } = require("../utils/jwtHelper");
 const { sendOtpEmail, sendSignupOtpEmail } = require("../utils/emailService");
 const { createUserWorkspace } = require("../utils/workspaceHelper");
 const { parseUserAgent, resolveLocation } = require("../utils/deviceParser");
 const { getRedis, isAvailable } = require("../../../../shared/redisClient");
+const { revokedSessionKey, legacyRevokedSessionKey } = require("../../../../shared/redisKeys");
+const { CSRF_COOKIE_NAME, generateCsrfToken } = require("../../../../shared/middlewares/csrfMiddleware");
+const { getGatewayInternalSecret } = require("../../../../shared/utils/securityConfig");
+const { publishSessionRevocation, rotateRefreshSession } = require("../services/sessionRotationService");
 
 /**
  * Fast Redis session blacklisting & profile caching helpers
@@ -37,19 +47,18 @@ const isSessionRevokedInRedis = async (sessionId) => {
   const redis = getRedis();
   if (!isAvailable() || !redis || !sessionId) return false;
   try {
-    const val = await redis.get(`revoked:session:${sessionId}`);
-    return val === "1";
+    const [nsVal, legVal] = await Promise.all([
+      redis.get(revokedSessionKey(sessionId)),
+      redis.get(legacyRevokedSessionKey(sessionId))
+    ]);
+    return nsVal === "1" || legVal === "1";
   } catch (_) {
     return false;
   }
 };
 
-const markSessionRevokedInRedis = async (sessionId, ttlSeconds = 7 * 24 * 60 * 60) => {
-  const redis = getRedis();
-  if (!isAvailable() || !redis || !sessionId) return;
-  try {
-    await redis.set(`revoked:session:${sessionId}`, "1", "EX", ttlSeconds);
-  } catch (_) {}
+const markSessionRevokedInRedis = async (sessionId, ttlSeconds = REVOCATION_TTL_SEC) => {
+  return publishSessionRevocation(sessionId, ttlSeconds);
 };
 
 /**
@@ -380,11 +389,21 @@ const hashToken = (token) => {
 /**
  * Securely store refresh token hash in DB with 7-day TTL index
  */
-const storeRefreshTokenInDB = async ({ user, refreshToken, sessionId, deviceId, deviceInfo, ipAddress, req = null }) => {
+const storeRefreshTokenInDB = async ({
+  user,
+  refreshToken,
+  jti = null,
+  sessionId,
+  deviceId,
+  deviceInfo,
+  ipAddress,
+  expiresAt = null,
+  req = null
+}) => {
   if (!user || !refreshToken) return null;
   try {
     const tokenHash = hashToken(refreshToken);
-    const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+    const effectiveExpiresAt = expiresAt || new Date(Date.now() + SESSION_MAX_AGE_MS);
 
     let resolvedDeviceInfo = deviceInfo;
     let resolvedIp = ipAddress;
@@ -404,12 +423,15 @@ const storeRefreshTokenInDB = async ({ user, refreshToken, sessionId, deviceId, 
       userCanonicalId: user.userID || user.userId,
       emailId: (user.emailId || user.email || "").trim().toLowerCase(),
       sessionId: sessionId ? String(sessionId) : undefined,
+      familyId: sessionId ? String(sessionId) : undefined,
+      jti: jti || undefined,
       tokenHash,
+      status: "ACTIVE",
       deviceId: deviceId || undefined,
       deviceInfo: resolvedDeviceInfo || "Desktop / Mobile",
       ipAddress: resolvedIp || undefined,
       isRevoked: false,
-      expiresAt: new Date(Date.now() + SEVEN_DAYS_MS),
+      expiresAt: effectiveExpiresAt,
     });
   } catch (err) {
     console.error("[RefreshToken DB Save Error]:", err.message);
@@ -655,44 +677,71 @@ const resolveClientDeviceId = (req, browser = "device") => {
  * Helper to securely attach HttpOnly cookies for Access Token and Refresh Token (7 days),
  * an HttpOnly device identifier cookie, and a non-sensitive cookie indicator for client UI routing
  */
-const setAuthCookies = (res, accessToken, refreshToken = null, req = null, user = null, deviceId = null) => {
+const setAuthCookies = (
+  res,
+  accessToken,
+  refreshToken = null,
+  req = null,
+  user = null,
+  deviceId = null,
+  absoluteExpiresAt = null
+) => {
   const isSecure = isSecureConnection(req);
-  const SEVEN_DAYS = 7 * 24 * 60 * 60 * 1000;
+  const nowMs = Date.now();
+  const remainingSessionMs = absoluteExpiresAt
+    ? Math.max(1000, new Date(absoluteExpiresAt).getTime() - nowMs)
+    : SESSION_MAX_AGE_MS;
+  const accessMaxAgeMs = Math.min(ACCESS_TOKEN_TTL_SEC * 1000, remainingSessionMs);
 
-  const cookieOptions = {
+  const baseCookieOptions = {
     httpOnly: true,
     secure: isSecure,
     sameSite: "lax",
-    maxAge: SEVEN_DAYS,
     path: "/",
   };
 
-  // 1. HttpOnly Access Token cookie
+  // 1. HttpOnly Access Token cookie (15m default, capped at absolute session deadline)
   if (accessToken) {
-    res.cookie("token", accessToken, cookieOptions);
+    res.cookie("token", accessToken, { ...baseCookieOptions, maxAge: accessMaxAgeMs });
   }
 
-  // 2. HttpOnly Refresh Token cookie (7 days)
+  // 2. HttpOnly Refresh Token cookie (scoped strictly to /api/auth so it never travels to other services)
   if (refreshToken) {
-    res.cookie("refreshToken", refreshToken, cookieOptions);
+    res.cookie("refreshToken", refreshToken, {
+      ...baseCookieOptions,
+      path: "/api/auth",
+      maxAge: remainingSessionMs,
+    });
   }
 
-  // 2b. HttpOnly persistent device identifier cookie (prevents client-side tampering via localStorage)
+  // 2b. HttpOnly persistent device identifier cookie
   const effectiveDeviceId = deviceId || req?.cookies?.flipibook_device_id || null;
   if (effectiveDeviceId) {
     res.cookie("flipibook_device_id", effectiveDeviceId, {
-      ...cookieOptions,
+      ...baseCookieOptions,
       maxAge: DEVICE_COOKIE_MAX_AGE,
     });
   }
 
-  // 3. Non-sensitive client indicator (zero credentials, zero user IDs)
-  res.cookie("flipibook_logged_in", "true", {
-    ...cookieOptions,
+  // 3. Double-submit CSRF cookie (readable by same-origin JS for X-CSRF-Token header)
+  const existingCsrf = req?.cookies?.[CSRF_COOKIE_NAME];
+  const csrfValue = existingCsrf && /^[a-f0-9]{32,96}$/i.test(existingCsrf)
+    ? existingCsrf
+    : generateCsrfToken();
+  res.cookie(CSRF_COOKIE_NAME, csrfValue, {
+    ...baseCookieOptions,
     httpOnly: false,
+    maxAge: remainingSessionMs,
   });
 
-  // 4. Non-sensitive client user display info for instant UI hydration without localStorage
+  // 4. Non-sensitive client indicator (zero credentials, zero user IDs)
+  res.cookie("flipibook_logged_in", "true", {
+    ...baseCookieOptions,
+    httpOnly: false,
+    maxAge: remainingSessionMs,
+  });
+
+  // 5. Non-sensitive client user display info for instant UI hydration without localStorage
   if (user) {
     const safeUserData = {
       userID: user.userID || "",
@@ -703,8 +752,9 @@ const setAuthCookies = (res, accessToken, refreshToken = null, req = null, user 
       pictureCrop: user.pictureCrop ?? null,
     };
     res.cookie("flipibook_user", encodeURIComponent(JSON.stringify(safeUserData)), {
-      ...cookieOptions,
+      ...baseCookieOptions,
       httpOnly: false,
+      maxAge: remainingSessionMs,
     });
   }
 };
@@ -718,9 +768,92 @@ const clearAuthCookies = (res, req = null) => {
     path: "/",
   };
   res.clearCookie("token", cookieOpts);
+  res.clearCookie("refreshToken", { ...cookieOpts, path: "/api/auth" });
   res.clearCookie("refreshToken", cookieOpts);
+  res.clearCookie(CSRF_COOKIE_NAME, { ...cookieOpts, httpOnly: false });
   res.clearCookie("flipibook_logged_in", { ...cookieOpts, httpOnly: false });
   res.clearCookie("flipibook_user", { ...cookieOpts, httpOnly: false });
+};
+
+/**
+ * Shared helper to issue a brand-new login session (LoginLog + RefreshToken + RS256 tokens + cookies).
+ * Preserves MongoDB ObjectId for _id while generating a distinct cryptographically random UUIDv4 sessionId.
+ */
+const issueLoginSession = async ({
+  req,
+  res,
+  user,
+  loginMethod = "EMAIL_PASSWORD",
+  eventType = "SUCCESSFUL_LOGIN",
+  ipAddress,
+  userAgent,
+  browser,
+  operatingSystem,
+  deviceType,
+  location,
+  clientDeviceId,
+  logErrorTag = "[Login Log Error]"
+}) => {
+  const sessionObjectId = new mongoose.Types.ObjectId();
+  const sessionId = crypto.randomUUID();
+  const now = new Date();
+  const absoluteExpiresAt = new Date(now.getTime() + SESSION_MAX_AGE_MS);
+
+  const tokenPayload = {
+    userId: user.userID || String(user._id),
+    emailId: user.emailId,
+    id: user._id,
+    sessionId,
+    deviceId: clientDeviceId,
+  };
+
+  const token = generateToken(tokenPayload, { absoluteExpiresAt });
+  const refreshMeta = generateRefreshTokenWithMeta(tokenPayload, { absoluteExpiresAt });
+  const refreshToken = refreshMeta.token;
+  const refreshHash = hashToken(refreshToken);
+
+  try {
+    await LoginLog.create({
+      _id: sessionObjectId,
+      userId: user.userID || String(user._id),
+      userObjectId: user._id,
+      emailId: user.emailId,
+      sessionId,
+      deviceId: clientDeviceId,
+      ipAddress,
+      userAgent,
+      browser,
+      operatingSystem,
+      deviceType,
+      location,
+      loginTime: now,
+      lastActiveAt: now,
+      absoluteExpiresAt,
+      currentRefreshJti: refreshMeta.jti,
+      currentTokenHash: refreshHash,
+      status: "ACTIVE",
+      isRevoked: false,
+      eventType,
+      loginMethod,
+    });
+  } catch (logErr) {
+    console.error(`${logErrorTag}:`, logErr.message);
+  }
+
+  await storeRefreshTokenInDB({
+    user,
+    refreshToken,
+    jti: refreshMeta.jti,
+    sessionId,
+    deviceId: clientDeviceId,
+    deviceInfo: `${browser || "Browser"} on ${operatingSystem || "OS"}`,
+    ipAddress,
+    expiresAt: refreshMeta.expiresAt,
+    req,
+  });
+
+  setAuthCookies(res, token, refreshToken, req, user, clientDeviceId, absoluteExpiresAt);
+  return { sessionId, token, refreshToken, absoluteExpiresAt };
 };
 
 /**
@@ -891,62 +1024,22 @@ const verifySignupOtp = async (req, res) => {
     const deviceType = req.body?.deviceType || parsed.deviceType;
     const location = resolveLocation(req, ipAddress);
     const clientDeviceId = resolveClientDeviceId(req, browser);
-    const sessionObjectId = new mongoose.Types.ObjectId();
-    const sessionId = sessionObjectId.toString();
 
-    let loginLog = null;
-    try {
-      loginLog = await LoginLog.create({
-        _id: sessionObjectId,
-        userId: user.userID || String(user._id),
-        userObjectId: user._id,
-        emailId: user.emailId,
-        sessionId,
-        deviceId: clientDeviceId,
-        ipAddress,
-        userAgent,
-        browser,
-        operatingSystem,
-        deviceType,
-        location,
-        loginTime: new Date(),
-        lastActiveAt: new Date(),
-        status: "ACTIVE",
-        isRevoked: false,
-        eventType: "NEW_DEVICE_LOGIN",
-        loginMethod: "EMAIL_PASSWORD",
-      });
-    } catch (logErr) {
-      console.error("[Verify Signup LoginLog Error]:", logErr.message);
-    }
-
-    const token = generateToken({
-      userId: user.userID,
-      emailId: user.emailId,
-      id: user._id,
-      sessionId: sessionId,
-      deviceId: clientDeviceId,
-    });
-
-    const refreshToken = generateRefreshToken({
-      userId: user.userID,
-      emailId: user.emailId,
-      id: user._id,
-      sessionId: sessionId,
-      deviceId: clientDeviceId,
-    });
-
-    await storeRefreshTokenInDB({
-      user,
-      refreshToken,
-      sessionId,
-      deviceId: clientDeviceId,
-      deviceInfo: `${browser || "Browser"} on ${operatingSystem || "OS"}`,
-      ipAddress,
+    await issueLoginSession({
       req,
+      res,
+      user,
+      loginMethod: "EMAIL_PASSWORD",
+      eventType: "NEW_DEVICE_LOGIN",
+      ipAddress,
+      userAgent,
+      browser,
+      operatingSystem,
+      deviceType,
+      location,
+      clientDeviceId,
+      logErrorTag: "[Verify Signup LoginLog Error]",
     });
-
-    setAuthCookies(res, token, refreshToken, req, user, clientDeviceId);
 
     return res.status(201).json({
       success: true,
@@ -1062,8 +1155,6 @@ const login = async (req, res) => {
     const deviceType = req.body?.deviceType || parsed.deviceType;
     const location = resolveLocation(req, ipAddress);
     const clientDeviceId = resolveClientDeviceId(req, browser);
-    const sessionObjectId = new mongoose.Types.ObjectId();
-    const sessionId = sessionObjectId.toString();
 
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
@@ -1073,7 +1164,7 @@ const login = async (req, res) => {
           userId: user.userID || String(user._id),
           userObjectId: user._id,
           emailId: user.emailId,
-          sessionId: new mongoose.Types.ObjectId().toString(),
+          sessionId: crypto.randomUUID(),
           deviceId: clientDeviceId,
           ipAddress,
           userAgent,
@@ -1124,6 +1215,18 @@ const login = async (req, res) => {
 
     // Close any previous active session on this exact same device for this user
     try {
+      const stale = await LoginLog.find({
+        $or: [
+          { userId: user.userID },
+          { userObjectId: user._id },
+          { emailId: user.emailId.toLowerCase() }
+        ],
+        deviceId: clientDeviceId,
+        status: "ACTIVE"
+      }).select("sessionId");
+      for (const s of stale) {
+        if (s.sessionId) markSessionRevokedInRedis(s.sessionId);
+      }
       await LoginLog.updateMany(
         {
           $or: [
@@ -1137,67 +1240,34 @@ const login = async (req, res) => {
         {
           $set: {
             status: "LOGGED_OUT",
-            logoutTime: new Date()
+            logoutTime: new Date(),
+            revokedReason: "REPLACED_ON_DEVICE"
           }
         }
+      );
+      await RefreshToken.updateMany(
+        { userId: user._id, deviceId: clientDeviceId, status: "ACTIVE" },
+        { $set: { status: "REVOKED", isRevoked: true, revokedAt: new Date(), revokedReason: "REPLACED_ON_DEVICE" } }
       );
     } catch (staleErr) {
       console.warn("[Stale Session Cleanup Warning]:", staleErr.message);
     }
 
-    let loginLog = null;
-    try {
-      loginLog = await LoginLog.create({
-        _id: sessionObjectId,
-        userId: user.userID || String(user._id),
-        userObjectId: user._id,
-        emailId: user.emailId,
-        sessionId,
-        deviceId: clientDeviceId,
-        ipAddress,
-        userAgent,
-        browser,
-        operatingSystem,
-        deviceType,
-        location,
-        loginTime: new Date(),
-        lastActiveAt: new Date(),
-        status: "ACTIVE",
-        isRevoked: false,
-        eventType,
-        loginMethod: "EMAIL_PASSWORD",
-      });
-    } catch (logErr) {
-      console.error("[Login Log Error]:", logErr.message);
-    }
-
-    const token = generateToken({
-      userId: user.userID,
-      emailId: user.emailId,
-      id: user._id,
-      sessionId: sessionId,
-      deviceId: clientDeviceId,
-    });
-
-    const refreshToken = generateRefreshToken({
-      userId: user.userID,
-      emailId: user.emailId,
-      id: user._id,
-      sessionId: sessionId,
-      deviceId: clientDeviceId,
-    });
-
-    await storeRefreshTokenInDB({
-      user,
-      refreshToken,
-      sessionId,
-      deviceId: clientDeviceId,
-      deviceInfo: `${browser || "Browser"} on ${operatingSystem || "OS"}`,
-      ipAddress,
+    await issueLoginSession({
       req,
+      res,
+      user,
+      loginMethod: "EMAIL_PASSWORD",
+      eventType,
+      ipAddress,
+      userAgent,
+      browser,
+      operatingSystem,
+      deviceType,
+      location,
+      clientDeviceId,
+      logErrorTag: "[Login Log Error]",
     });
-
-    setAuthCookies(res, token, refreshToken, req, user, clientDeviceId);
 
     // Ensure user storage workspace & subfolders exist
     try {
@@ -1311,8 +1381,6 @@ const googleLogin = async (req, res) => {
     const deviceType = req.body?.deviceType || parsed.deviceType;
     const location = resolveLocation(req, ipAddress);
     const clientDeviceId = resolveClientDeviceId(req, browser);
-    const sessionObjectId = new mongoose.Types.ObjectId();
-    const sessionId = sessionObjectId.toString();
 
     // Determine if this is a newly seen device for this account
     let eventType = "SUCCESSFUL_LOGIN";
@@ -1338,6 +1406,18 @@ const googleLogin = async (req, res) => {
 
     // Close any previous active session on this exact same device for this user
     try {
+      const stale = await LoginLog.find({
+        $or: [
+          { userId: user.userID },
+          { userObjectId: user._id },
+          { emailId: user.emailId.toLowerCase() }
+        ],
+        deviceId: clientDeviceId,
+        status: "ACTIVE"
+      }).select("sessionId");
+      for (const s of stale) {
+        if (s.sessionId) markSessionRevokedInRedis(s.sessionId);
+      }
       await LoginLog.updateMany(
         {
           $or: [
@@ -1351,67 +1431,34 @@ const googleLogin = async (req, res) => {
         {
           $set: {
             status: "LOGGED_OUT",
-            logoutTime: new Date()
+            logoutTime: new Date(),
+            revokedReason: "REPLACED_ON_DEVICE"
           }
         }
+      );
+      await RefreshToken.updateMany(
+        { userId: user._id, deviceId: clientDeviceId, status: "ACTIVE" },
+        { $set: { status: "REVOKED", isRevoked: true, revokedAt: new Date(), revokedReason: "REPLACED_ON_DEVICE" } }
       );
     } catch (staleErr) {
       console.warn("[Google Stale Session Cleanup Warning]:", staleErr.message);
     }
 
-    let loginLog = null;
-    try {
-      loginLog = await LoginLog.create({
-        _id: sessionObjectId,
-        userId: user.userID || String(user._id),
-        userObjectId: user._id,
-        emailId: user.emailId,
-        sessionId,
-        deviceId: clientDeviceId,
-        ipAddress,
-        userAgent,
-        browser,
-        operatingSystem,
-        deviceType,
-        location,
-        loginTime: new Date(),
-        lastActiveAt: new Date(),
-        status: "ACTIVE",
-        isRevoked: false,
-        eventType,
-        loginMethod: "GOOGLE",
-      });
-    } catch (logErr) {
-      console.error("[Google Login Log Error]:", logErr.message);
-    }
-
-    const token = generateToken({
-      userId: user.userID,
-      emailId: user.emailId,
-      id: user._id,
-      sessionId: sessionId,
-      deviceId: clientDeviceId,
-    });
-
-    const refreshToken = generateRefreshToken({
-      userId: user.userID,
-      emailId: user.emailId,
-      id: user._id,
-      sessionId: sessionId,
-      deviceId: clientDeviceId,
-    });
-
-    await storeRefreshTokenInDB({
-      user,
-      refreshToken,
-      sessionId,
-      deviceId: clientDeviceId,
-      deviceInfo: `${browser || "Browser"} on ${operatingSystem || "OS"}`,
-      ipAddress,
+    const { token } = await issueLoginSession({
       req,
+      res,
+      user,
+      loginMethod: "GOOGLE",
+      eventType,
+      ipAddress,
+      userAgent,
+      browser,
+      operatingSystem,
+      deviceType,
+      location,
+      clientDeviceId,
+      logErrorTag: "[Google Login Log Error]",
     });
-
-    setAuthCookies(res, token, refreshToken, req, user, clientDeviceId);
 
     // Ensure user storage workspace & subfolders exist
     try {
@@ -1508,7 +1555,7 @@ const forgotPassword = async (req, res) => {
  */
 const sendAddPasswordOtp = async (req, res) => {
   try {
-    const emailId = req.body?.emailId || req.user?.emailId || req.user?.email;
+    const emailId = req.user?.emailId || req.user?.email || req.body?.emailId;
 
     if (!emailId) {
       return res
@@ -1556,7 +1603,7 @@ const sendAddPasswordOtp = async (req, res) => {
  */
 const setPasswordWithOtp = async (req, res) => {
   try {
-    const emailId = req.body?.emailId || req.user?.emailId || req.user?.email;
+    const emailId = req.user?.emailId || req.user?.email || req.body?.emailId;
     const { otp, password } = req.body;
 
     if (!emailId || !otp || !password) {
@@ -1615,8 +1662,21 @@ const setPasswordWithOtp = async (req, res) => {
     // Revoke all refresh tokens on password change
     await RefreshToken.updateMany(
       { userId: user._id },
-      { $set: { isRevoked: true, revokedAt: new Date() } }
+      { $set: { status: "REVOKED", isRevoked: true, revokedAt: new Date(), revokedReason: "PASSWORD_UPDATED" } }
     ).catch(() => {});
+
+    // Revoke any existing active sessions in Redis & DB upon password change/reset
+    try {
+      const activeSessions = await LoginLog.find({ userObjectId: user._id, status: "ACTIVE" }).select("sessionId");
+      for (const s of activeSessions) {
+        if (s.sessionId) markSessionRevokedInRedis(s.sessionId);
+      }
+      await LoginLog.updateMany(
+        { userObjectId: user._id, status: "ACTIVE" },
+        { $set: { status: "REVOKED", isRevoked: true, revokedAt: new Date(), logoutTime: new Date(), revokedReason: "PASSWORD_UPDATED" } }
+      );
+      purgeCachedUserProfile(user._id);
+    } catch (_) {}
 
     return res.status(200).json({
       success: true,
@@ -1706,22 +1766,21 @@ const resetPassword = async (req, res) => {
     // Revoke all refresh tokens on password change
     await RefreshToken.updateMany(
       { userId: user._id },
-      { $set: { isRevoked: true, revokedAt: new Date() } }
+      { $set: { status: "REVOKED", isRevoked: true, revokedAt: new Date(), revokedReason: "PASSWORD_UPDATED" } }
     ).catch(() => {});
 
-    // Revoke any existing active sessions in Redis & DB upon password reset (OWASP standard)
+    // Revoke any existing active sessions in Redis & DB upon password change/reset
     try {
-      const activeSessions = await LoginLog.find({ userId: user.userID, status: "ACTIVE" }).select("sessionId");
+      const activeSessions = await LoginLog.find({ userObjectId: user._id, status: "ACTIVE" }).select("sessionId");
       for (const s of activeSessions) {
         if (s.sessionId) markSessionRevokedInRedis(s.sessionId);
       }
+      await LoginLog.updateMany(
+        { userObjectId: user._id, status: "ACTIVE" },
+        { $set: { status: "REVOKED", isRevoked: true, revokedAt: new Date(), logoutTime: new Date(), revokedReason: "PASSWORD_UPDATED" } }
+      );
       purgeCachedUserProfile(user._id);
     } catch (_) {}
-
-    await LoginLog.updateMany(
-      { userId: user.userID, status: "ACTIVE" },
-      { $set: { status: "LOGGED_OUT", logoutTime: new Date() } }
-    );
 
     return res.status(200).json({
       success: true,
@@ -1751,89 +1810,84 @@ const logout = async (req, res) => {
         : null);
     const refreshToken = getCookie(req, "refreshToken");
 
-    // Decode token to identify who is logging out (try verification first, then fallback to decode)
+    // Strictly verify RS256 signature (allowing expired tokens on logout, never trusting unverified decodeToken or body.sessionId)
     const decoded =
-      verifyToken(accessToken) ||
-      verifyToken(refreshToken) ||
-      decodeToken(accessToken) ||
-      decodeToken(refreshToken);
+      verifyAccessToken(accessToken, { ignoreExpiration: true, allowLegacyClaims: true }) ||
+      verifyRefreshToken(refreshToken, { ignoreExpiration: true, allowLegacyClaims: true });
 
     let updatedCount = 0;
 
-    const targetSessionId = decoded?.sessionId || req.body?.sessionId || null;
-    if (targetSessionId) {
-      markSessionRevokedInRedis(targetSessionId);
+    if (!decoded) {
+      clearAuthCookies(res, req);
+      return res.status(200).json({
+        success: true,
+        message: "Logged out successfully",
+        sessionsUpdated: 0,
+      });
     }
-    if (decoded?.id) {
+
+    const targetSessionId = decoded.sessionId ? String(decoded.sessionId) : null;
+    if (decoded.id) {
       purgeCachedUserProfile(decoded.id);
     }
 
-    // Instantly revoke active RefreshToken in MongoDB
-    if (refreshToken) {
-      const rHash = hashToken(refreshToken);
-      RefreshToken.updateMany(
-        { tokenHash: rHash },
-        { $set: { isRevoked: true, revokedAt: new Date() } }
-      ).catch((err) => console.warn("[Logout RefreshToken Revoke Warning]:", err.message));
-    }
-    if (targetSessionId) {
-      RefreshToken.updateMany(
-        { sessionId: String(targetSessionId) },
-        { $set: { isRevoked: true, revokedAt: new Date() } }
-      ).catch((err) => console.warn("[Logout Session Revoke Warning]:", err.message));
-    }
-
     try {
-      const dbUpdatePromise = (async () => {
-        const targetDeviceId = decoded?.deviceId || req.cookies?.flipibook_device_id || null;
+      const now = new Date();
+      if (refreshToken) {
+        const rHash = hashToken(refreshToken);
+        await RefreshToken.updateMany(
+          { tokenHash: rHash },
+          { $set: { status: "REVOKED", isRevoked: true, revokedAt: now, revokedReason: "USER_LOGOUT" } }
+        );
+      }
+      if (targetSessionId) {
+        await RefreshToken.updateMany(
+          { sessionId: targetSessionId },
+          { $set: { status: "REVOKED", isRevoked: true, revokedAt: now, revokedReason: "USER_LOGOUT" } }
+        );
 
         const sessionMatches = [
-          targetSessionId ? { sessionId: String(targetSessionId) } : null,
-          targetSessionId && mongoose.Types.ObjectId.isValid(targetSessionId) ? { _id: targetSessionId } : null,
-          targetDeviceId ? { deviceId: targetDeviceId } : null,
+          { sessionId: targetSessionId },
+          mongoose.Types.ObjectId.isValid(targetSessionId) ? { _id: targetSessionId } : null,
         ].filter(Boolean);
 
         const orClauses = [
-          decoded?.id && mongoose.Types.ObjectId.isValid(decoded.id)
+          decoded.id && mongoose.Types.ObjectId.isValid(decoded.id)
             ? { userObjectId: decoded.id }
             : null,
-          decoded?.userId ? { userId: decoded.userId } : null,
-          decoded?.emailId ? { emailId: decoded.emailId.toLowerCase() } : null,
+          decoded.userId ? { userId: decoded.userId } : null,
+          decoded.emailId ? { emailId: decoded.emailId.toLowerCase() } : null,
         ].filter(Boolean);
 
-        // Terminate ONLY this specific session / device, preserving other active sessions
-        if (sessionMatches.length > 0 && orClauses.length > 0) {
+        if (orClauses.length > 0) {
           const resSession = await LoginLog.updateMany(
             {
               $or: orClauses,
               $and: [{ $or: sessionMatches }],
               status: { $in: ["ACTIVE", "active"] },
             },
-            { $set: { logoutTime: new Date(), status: "LOGGED_OUT", isRevoked: true } }
-          );
-          updatedCount = resSession.modifiedCount;
-        } else if (sessionMatches.length > 0) {
-          const resSession = await LoginLog.updateMany(
             {
-              $or: sessionMatches,
-              status: { $in: ["ACTIVE", "active"] },
-            },
-            { $set: { logoutTime: new Date(), status: "LOGGED_OUT", isRevoked: true } }
+              $set: {
+                logoutTime: now,
+                revokedAt: now,
+                status: "LOGGED_OUT",
+                isRevoked: true,
+                revokedReason: "USER_LOGOUT",
+              },
+            }
           );
           updatedCount = resSession.modifiedCount;
         }
-      })();
-
-      // Race with 1000ms timeout so logout response is never blocked by DB connection buffering
-      await Promise.race([
-        dbUpdatePromise,
-        new Promise((resolve) => setTimeout(resolve, 1000))
-      ]);
+      }
     } catch (logErr) {
       console.warn('[Logout] Non-critical error updating session log:', logErr.message);
     }
 
-    console.log(`[Logout] Successfully marked ${updatedCount} session(s) as LOGGED_OUT for:`, decoded?.emailId || decoded?.userId || decoded?.sessionId || "unknown");
+    if (targetSessionId) {
+      await markSessionRevokedInRedis(targetSessionId, REVOCATION_TTL_SEC);
+    }
+
+    console.log(`[Logout] Successfully marked ${updatedCount} session(s) as LOGGED_OUT for:`, decoded?.emailId || decoded?.userId || "session");
 
     clearAuthCookies(res, req);
 
@@ -1972,7 +2026,9 @@ const getLoginLogs = async (req, res) => {
 };
 
 /**
- * 8. Verify Session (Current Authenticated User Context)
+ * 8. Verify Session (Read-Only Current Authenticated User Context)
+ * Strictly validates access token + Redis negative cache + authoritative MongoDB LoginLog primary.
+ * Never mutates LoginLog or rotates/mints tokens on GET; returns needsRefresh: true when renewal is needed.
  */
 const verifySession = async (req, res) => {
   try {
@@ -1982,217 +2038,130 @@ const verifySession = async (req, res) => {
         ? req.headers.authorization.split(" ")[1]
         : null);
     const refreshToken = getCookie(req, "refreshToken");
+    const hasRefreshCookie = Boolean(refreshToken);
 
-    let targetUserId = null;
-    let activeToken = accessToken;
-    let tokenEmail = null;
-
-    // 1. Try verifying the Access Token (1 hour)
-    if (accessToken) {
-      const decodedAccess = verifyToken(accessToken);
-      if (decodedAccess && decodedAccess.id) {
-        // Verify session is active in LoginLog (safeguarded against DB buffering delay)
-        if (decodedAccess.sessionId) {
-          // Fast in-memory check for remote session revocation
-          if (await isSessionRevokedInRedis(decodedAccess.sessionId)) {
-            clearAuthCookies(res, req);
-            return res.status(200).json({
-              success: true,
-              isAuthenticated: false,
-              user: null,
-              message: "Session has been revoked or logged out",
-            });
-          }
-
-          try {
-            const session = await LoginLog.findOne({
-              $or: [
-                { sessionId: String(decodedAccess.sessionId) },
-                mongoose.Types.ObjectId.isValid(decodedAccess.sessionId) ? { _id: decodedAccess.sessionId } : null
-              ].filter(Boolean)
-            });
-
-            if (session && (session.status === "LOGGED_OUT" || session.status === "REVOKED" || session.isRevoked === true)) {
-              clearAuthCookies(res, req);
-              return res.status(200).json({
-                success: true,
-                isAuthenticated: false,
-                user: null,
-                message: "Session has been revoked or logged out",
-              });
-            }
-
-            // Update lastActiveAt throttled (once every 60s)
-            if (session && session.status === "ACTIVE") {
-              const lastActive = session.lastActiveAt ? new Date(session.lastActiveAt).getTime() : 0;
-              if (Date.now() - lastActive > 60000) {
-                session.lastActiveAt = new Date();
-                await session.save().catch(() => {});
-              }
-            }
-          } catch (sessionErr) {
-            console.warn("[Verify Session] Warning checking LoginLog:", sessionErr.message);
-          }
-        }
-        targetUserId = decodedAccess.id;
-        tokenEmail = decodedAccess.emailId || null;
-        activeToken = accessToken;
-      }
-    }
-
-    // 2. If Access Token expired/missing, fallback to Refresh Token (7 days)
-    if (!targetUserId && refreshToken) {
-      const decodedRefresh = verifyToken(refreshToken);
-      if (decodedRefresh && decodedRefresh.id) {
-        // Strict DB Verification: Verify refresh token exists in DB and is active
-        const incomingHash = hashToken(refreshToken);
-        const storedRefreshToken = await RefreshToken.findOne({
-          tokenHash: incomingHash,
-          isRevoked: false,
+    if (!accessToken) {
+      if (hasRefreshCookie) {
+        return res.status(200).json({
+          success: true,
+          isAuthenticated: false,
+          needsRefresh: true,
+          user: null,
+          message: "Access token missing; refresh required",
         });
-
-        // If the refresh token was not found in DB or has been revoked: REJECT!
-        if (!storedRefreshToken) {
-          console.warn("[Verify Session] Refresh token rejected: not found in DB or revoked");
-          clearAuthCookies(res, req);
-          return res.status(200).json({
-            success: true,
-            isAuthenticated: false,
-            user: null,
-            message: "Session has expired or was revoked. Please sign in again.",
-          });
-        }
-
-        tokenEmail = decodedRefresh.emailId || null;
-        // Verify session is active in LoginLog (safeguarded against DB buffering delay)
-        if (decodedRefresh.sessionId) {
-          // Fast in-memory check for remote session revocation
-          if (await isSessionRevokedInRedis(decodedRefresh.sessionId)) {
-            clearAuthCookies(res, req);
-            return res.status(200).json({
-              success: true,
-              isAuthenticated: false,
-              user: null,
-              message: "Session has been revoked or logged out",
-            });
-          }
-
-          try {
-            const session = await LoginLog.findOne({
-              $or: [
-                { sessionId: String(decodedRefresh.sessionId) },
-                mongoose.Types.ObjectId.isValid(decodedRefresh.sessionId) ? { _id: decodedRefresh.sessionId } : null
-              ].filter(Boolean)
-            });
-
-            if (session && (session.status === "LOGGED_OUT" || session.status === "REVOKED" || session.isRevoked === true)) {
-              clearAuthCookies(res, req);
-              return res.status(200).json({
-                success: true,
-                isAuthenticated: false,
-                user: null,
-                message: "Session has been revoked or logged out",
-              });
-            }
-
-            if (session && session.status === "ACTIVE") {
-              session.lastActiveAt = new Date();
-              await session.save().catch(() => {});
-            }
-          } catch (sessionErr) {
-            console.warn("[Verify Session] Warning checking refresh LoginLog:", sessionErr.message);
-          }
-        }
-
-        // Issue a fresh new Access Token (1 hour)
-        const newAccessToken = generateToken({
-          userId: decodedRefresh.userId,
-          emailId: decodedRefresh.emailId,
-          id: decodedRefresh.id,
-          sessionId: decodedRefresh.sessionId,
-          deviceId: decodedRefresh.deviceId,
-        });
-
-        targetUserId = decodedRefresh.id;
-        activeToken = newAccessToken;
       }
-    }
-
-    // 3. If no tokens were provided in the request, return unauthenticated without altering cookies
-    if (!accessToken && !refreshToken) {
       return res.status(200).json({
         success: true,
         isAuthenticated: false,
+        needsRefresh: false,
         user: null,
         message: "No active session",
       });
     }
 
-    // 4. If tokens were provided but could not be validated or refreshed, clear and return unauthenticated
-    if (!targetUserId && !tokenEmail) {
+    const decodedAccess = verifyAccessToken(accessToken);
+    if (!decodedAccess || !decodedAccess.id || !decodedAccess.sessionId) {
+      if (hasRefreshCookie) {
+        return res.status(200).json({
+          success: true,
+          isAuthenticated: false,
+          needsRefresh: true,
+          user: null,
+          message: "Access token expired; refresh required",
+        });
+      }
       clearAuthCookies(res, req);
       return res.status(200).json({
         success: true,
         isAuthenticated: false,
+        needsRefresh: false,
         user: null,
         message: "Session has expired",
       });
     }
 
-    // 5. Retrieve user details by ID (Check fast Redis cache first)
-    let user = null;
-    if (targetUserId) {
-      user = await getCachedUserProfile(targetUserId);
-    }
+    const sessionIdStr = String(decodedAccess.sessionId);
 
-    if (!user && targetUserId && mongoose.Types.ObjectId.isValid(targetUserId)) {
-      try {
-        user = await User.findById(targetUserId).select(
-          "name picture emailId userID",
-        );
-        if (user) {
-          setCachedUserProfile(targetUserId, user);
-        }
-      } catch (userErr) {
-        console.warn("[Verify Session] User lookup by ID warning:", userErr.message);
-      }
-    }
-
-    // Fallback: If not found by _id, check if user exists by verified email in token
-    if (!user && tokenEmail) {
-      try {
-        user = await User.findOne({ emailId: tokenEmail.trim().toLowerCase() }).select(
-          "name picture emailId userID",
-        );
-        if (user) {
-          // Auto-repair cookie session with current active user _id
-          const repairedAccessToken = generateToken({
-            userId: user.userID || String(user._id),
-            emailId: user.emailId,
-            id: user._id,
-          });
-          activeToken = repairedAccessToken;
-        }
-      } catch (emailErr) {
-        console.warn("[Verify Session] User lookup by email warning:", emailErr.message);
-      }
-    }
-
-    if (!user) {
-      console.warn("[Verify Session] User not found for id/email:", targetUserId || tokenEmail);
+    // 1. Fast Redis negative-cache check
+    if (await isSessionRevokedInRedis(sessionIdStr)) {
       clearAuthCookies(res, req);
       return res.status(200).json({
         success: true,
         isAuthenticated: false,
+        needsRefresh: false,
         user: null,
-        message: "User no longer exists",
+        message: "Session has been revoked or logged out",
       });
     }
 
-    // Refresh cookies with user display info for instant client hydration
-    setAuthCookies(res, activeToken, refreshToken, req, user, req.user?.deviceId || req.cookies?.flipibook_device_id || null);
+    // 2. Authoritative MongoDB primary check (Redis miss never authorizes revoked sessions)
+    let sessionDoc;
+    try {
+      const sessionQuery = mongoose.Types.ObjectId.isValid(sessionIdStr)
+        ? { $or: [{ sessionId: sessionIdStr }, { _id: sessionIdStr }] }
+        : { sessionId: sessionIdStr };
+      sessionDoc = await LoginLog.findOne(sessionQuery).read("primary").lean();
+    } catch (sessionErr) {
+      console.error("[Verify Session] Authoritative session store unavailable:", sessionErr.message);
+      return res.status(503).json({
+        success: false,
+        code: "SESSION_STORE_UNAVAILABLE",
+        message: "Session store temporarily unavailable. Please retry.",
+      });
+    }
 
-    // Ensure user storage workspace & subfolders exist on session verification
+    const now = new Date();
+    if (
+      !sessionDoc ||
+      sessionDoc.status !== "ACTIVE" ||
+      sessionDoc.isRevoked === true ||
+      (sessionDoc.absoluteExpiresAt && new Date(sessionDoc.absoluteExpiresAt) <= now)
+    ) {
+      await markSessionRevokedInRedis(sessionIdStr).catch(() => {});
+      clearAuthCookies(res, req);
+      return res.status(200).json({
+        success: true,
+        isAuthenticated: false,
+        needsRefresh: false,
+        user: null,
+        message: "Session has been revoked or expired",
+      });
+    }
+
+    // 3. Retrieve user details by ID
+    const targetUserId = decodedAccess.id;
+    let user = await getCachedUserProfile(targetUserId);
+    if (!user && mongoose.Types.ObjectId.isValid(targetUserId)) {
+      user = await User.findById(targetUserId)
+        .select("name picture pictureCrop emailId userID isActive isDeleted")
+        .lean();
+      if (user) {
+        setCachedUserProfile(targetUserId, user);
+      }
+    }
+
+    if (!user || user.isDeleted || user.isActive === false) {
+      clearAuthCookies(res, req);
+      return res.status(200).json({
+        success: true,
+        isAuthenticated: false,
+        needsRefresh: false,
+        user: null,
+        message: "User account is inactive or no longer exists",
+      });
+    }
+
+    // Ensure CSRF double-submit cookie is present without rotating auth tokens
+    if (!req.cookies?.[CSRF_COOKIE_NAME]) {
+      res.cookie(CSRF_COOKIE_NAME, generateCsrfToken(), {
+        httpOnly: false,
+        secure: isSecureConnection(req),
+        sameSite: "lax",
+        path: "/",
+        maxAge: SESSION_MAX_AGE_MS,
+      });
+    }
+
     try {
       createUserWorkspace(user);
     } catch (wsErr) {
@@ -2202,6 +2171,7 @@ const verifySession = async (req, res) => {
     return res.status(200).json({
       success: true,
       isAuthenticated: true,
+      needsRefresh: false,
       user: {
         userID: user.userID || "",
         name: user.name,
@@ -2219,6 +2189,101 @@ const verifySession = async (req, res) => {
       message: "Server error verifying session",
     });
   }
+};
+
+/**
+ * 8b. Refresh Session (POST /api/auth/refresh)
+ * Rotates refresh token atomically inside MongoDB transaction with strict replay detection.
+ */
+const refreshSession = async (req, res) => {
+  try {
+    const refreshToken = getCookie(req, "refreshToken");
+    if (!refreshToken) {
+      return res.status(401).json({
+        success: false,
+        code: "REFRESH_TOKEN_MISSING",
+        message: "Refresh token required. Please sign in.",
+      });
+    }
+
+    const userAgent = req.headers["user-agent"] || "";
+    const parsed = parseUserAgent(userAgent);
+    const deviceInfo = `${parsed.browser} on ${parsed.operatingSystem}`;
+    const ipAddress = getClientIp(req);
+
+    const result = await rotateRefreshSession({
+      refreshToken,
+      ipAddress,
+      deviceInfo,
+    });
+
+    if (!result.ok) {
+      if (result.clearCookies) {
+        clearAuthCookies(res, req);
+      }
+      return res.status(result.status || 401).json({
+        success: false,
+        code: result.code || "REFRESH_FAILED",
+        message: result.message || "Unable to refresh session.",
+      });
+    }
+
+    setAuthCookies(
+      res,
+      result.accessToken,
+      result.refreshToken,
+      req,
+      result.user,
+      result.deviceId,
+      result.absoluteExpiresAt
+    );
+
+    return res.status(200).json({
+      success: true,
+      isAuthenticated: true,
+      expiresAt: result.expiresAt,
+      absoluteExpiresAt: result.absoluteExpiresAt,
+      user: {
+        userID: result.user.userID || "",
+        name: result.user.name,
+        picture: result.user.picture,
+        pictureCrop: result.user.pictureCrop ?? null,
+        avatarBgColor: await getProfileAvatarColor(result.user.emailId),
+        emailId: result.user.emailId,
+        email: result.user.emailId,
+      },
+    });
+  } catch (error) {
+    console.error("[Refresh Session Error]:", error);
+    return res.status(503).json({
+      success: false,
+      code: "SESSION_STORE_UNAVAILABLE",
+      message: "Session refresh temporarily unavailable.",
+    });
+  }
+};
+
+/**
+ * 8c. Issue Double-Submit CSRF Token Cookie (GET /api/auth/csrf)
+ */
+const issueCsrfToken = async (req, res) => {
+  const existing = req.cookies?.[CSRF_COOKIE_NAME];
+  const token = existing && /^[a-f0-9]{32,96}$/i.test(existing)
+    ? existing
+    : generateCsrfToken();
+
+  res.cookie(CSRF_COOKIE_NAME, token, {
+    httpOnly: false,
+    secure: isSecureConnection(req),
+    sameSite: "lax",
+    path: "/",
+    maxAge: SESSION_MAX_AGE_MS,
+  });
+
+  return res.status(200).json({
+    success: true,
+    csrfToken: token,
+  });
 };
 
 /**
@@ -2257,55 +2322,12 @@ const getActiveSessions = async (req, res) => {
       .limit(20)
       .lean();
 
-    // 3. Find if caller's device/session is already in the active list
-    let callerSessionFound = sessions.find((s) => {
-      if (callerSessionId && (s.sessionId === callerSessionId || s._id?.toString() === callerSessionId)) {
-        return true;
-      }
-      if (callerDeviceId && s.deviceId === callerDeviceId) {
-        return true;
-      }
-      return false;
-    });
+    // 3. Identify the caller's session strictly by sessionId (never deviceId)
+    let callerSessionFound = callerSessionId
+      ? sessions.find((s) => s.sessionId === callerSessionId || s._id?.toString() === callerSessionId)
+      : null;
 
-    // 4. Auto-heal: If authenticated caller has no active session record, register one immediately
-    if (!callerSessionFound) {
-      try {
-        const sessionObjectId = new mongoose.Types.ObjectId();
-        const ipAddress = getClientIp(req);
-        const location = resolveLocation(req, ipAddress);
-        const assignedDeviceId = callerDeviceId || `dev_${callerBrowser.toLowerCase()}_${crypto.randomBytes(8).toString("hex")}`;
-        const safeEmailId = emailId || req.user?.emailId || 'account@flipibook.com';
-        const safeUserId = userId || req.user?.userId || (userObjectId ? String(userObjectId) : '');
-
-        const createdSession = await LoginLog.create({
-          _id: sessionObjectId,
-          userId: safeUserId,
-          userObjectId: userObjectId || (req.user.id && mongoose.Types.ObjectId.isValid(req.user.id) ? new mongoose.Types.ObjectId(req.user.id) : undefined),
-          emailId: safeEmailId,
-          sessionId: sessionObjectId.toString(),
-          deviceId: assignedDeviceId,
-          ipAddress,
-          userAgent,
-          browser: callerBrowser,
-          operatingSystem: callerOS,
-          deviceType: parsed.deviceType,
-          location,
-          loginTime: new Date(),
-          lastActiveAt: new Date(),
-          status: "ACTIVE",
-          isRevoked: false,
-          eventType: "SUCCESSFUL_LOGIN",
-          loginMethod: "TOKEN_AUTH",
-        });
-
-        const createdObj = createdSession.toObject ? createdSession.toObject() : createdSession;
-        sessions.unshift(createdObj);
-        callerSessionFound = createdObj;
-      } catch (healErr) {
-        console.warn("[Auto-heal Session Warning]:", healErr.message);
-      }
-    } else {
+    if (callerSessionFound) {
       // Touch lastActiveAt throttled (every 30s) and auto-update IP/location if previously loopback
       try {
         const detectedIp = getClientIp(req);
@@ -2343,20 +2365,12 @@ const getActiveSessions = async (req, res) => {
       }
     }
 
-    // 5. Map sessions and accurately mark isCurrent for the caller device
-    let hasCurrentMatched = false;
+    // 4. Map sessions and mark isCurrent strictly by sessionId
     const mappedSessions = sessions.map((sess) => {
-      let isCurrent = false;
-      if (!hasCurrentMatched) {
-        if (callerSessionId && (sess.sessionId === callerSessionId || sess._id?.toString() === callerSessionId)) {
-          isCurrent = true;
-        } else if (callerDeviceId && sess.deviceId === callerDeviceId) {
-          isCurrent = true;
-        } else if (callerSessionFound && (sess.sessionId === callerSessionFound.sessionId || sess._id?.toString() === callerSessionFound._id?.toString())) {
-          isCurrent = true;
-        }
-      }
-      if (isCurrent) hasCurrentMatched = true;
+      const isCurrent = Boolean(
+        callerSessionId &&
+        (sess.sessionId === callerSessionId || sess._id?.toString() === callerSessionId)
+      );
 
       return {
         id: sess._id,
@@ -2374,18 +2388,6 @@ const getActiveSessions = async (req, res) => {
       };
     });
 
-    // Fallback if neither sessionId nor deviceId matched: match by same browser & OS
-    if (!hasCurrentMatched && mappedSessions.length > 0) {
-      const sameBrowserSession = mappedSessions.find(
-        (s) => s.browser === callerBrowser && s.operatingSystem === callerOS
-      );
-      if (sameBrowserSession) {
-        sameBrowserSession.isCurrent = true;
-      } else {
-        mappedSessions[0].isCurrent = true;
-      }
-    }
-
     return res.status(200).json({
       success: true,
       sessions: mappedSessions,
@@ -2394,9 +2396,7 @@ const getActiveSessions = async (req, res) => {
     console.error("[Get Active Sessions Error]:", error);
     return res.status(500).json({
       success: false,
-      message: "Failed to retrieve active sessions: " + error.message,
-      error: error.message,
-      stack: error.stack,
+      message: "Failed to retrieve active sessions",
     });
   }
 };
@@ -2441,16 +2441,19 @@ const revokeSession = async (req, res) => {
 
     targetSession.status = "REVOKED";
     targetSession.isRevoked = true;
+    targetSession.revokedAt = new Date();
+    targetSession.revokedReason = "USER_REVOKED";
     targetSession.logoutTime = new Date();
     await targetSession.save();
 
-    // Revoke matching RefreshToken in DB
+    // Revoke matching RefreshToken in DB (both status + isRevoked)
+    const revokeTokenSessionIds = [String(sessionId), targetSession.sessionId].filter(Boolean);
     await RefreshToken.updateMany(
-      { sessionId: String(sessionId) },
-      { $set: { isRevoked: true, revokedAt: new Date() } }
+      { sessionId: { $in: revokeTokenSessionIds } },
+      { $set: { status: "REVOKED", isRevoked: true, revokedAt: new Date(), revokedReason: "USER_REVOKED" } }
     ).catch(() => {});
 
-    // Instantly blacklist revoked session in Redis (< 0.5ms)
+    // Instantly blacklist revoked session in Redis
     if (targetSession.sessionId) {
       await markSessionRevokedInRedis(targetSession.sessionId);
     }
@@ -2478,7 +2481,6 @@ const revokeOtherSessions = async (req, res) => {
     }
 
     const currentSessionId = req.user.sessionId ? String(req.user.sessionId) : null;
-    const currentDeviceId = req.user.deviceId || req.cookies?.flipibook_device_id || null;
 
     const { userQueries } = await getUserIdentityQueries(req.user);
     if (userQueries.length === 0) {
@@ -2494,28 +2496,31 @@ const revokeOtherSessions = async (req, res) => {
     const excludeQueries = [
       currentSessionId ? { sessionId: currentSessionId } : null,
       currentSessionId && mongoose.Types.ObjectId.isValid(currentSessionId) ? { _id: currentSessionId } : null,
-      currentDeviceId ? { deviceId: currentDeviceId } : null,
     ].filter(Boolean);
 
     if (excludeQueries.length > 0) {
       filter.$nor = excludeQueries;
     }
 
-    // Instantly blacklist other sessions in Redis (< 0.5ms)
-    try {
-      const revokedSessions = await LoginLog.find(filter).select("sessionId");
-      for (const s of revokedSessions) {
-        if (s.sessionId) markSessionRevokedInRedis(s.sessionId);
-      }
-    } catch (_) {}
+    // Revoke in DB first, then publish Redis markers
+    const sessionsToRevoke = await LoginLog.find(filter).select("sessionId").lean();
+    const now = new Date();
 
     const result = await LoginLog.updateMany(filter, {
       $set: {
         status: "REVOKED",
         isRevoked: true,
-        logoutTime: new Date(),
+        revokedAt: now,
+        revokedReason: "USER_REVOKE_OTHERS",
+        logoutTime: now,
       },
     });
+
+    for (const s of sessionsToRevoke) {
+      if (s.sessionId) {
+        await markSessionRevokedInRedis(s.sessionId).catch(() => {});
+      }
+    }
 
     // Revoke all other RefreshTokens in DB
     try {
@@ -2530,7 +2535,7 @@ const revokeOtherSessions = async (req, res) => {
           tokenRevokeFilter.sessionId = { $ne: String(currentSessionId) };
         }
         await RefreshToken.updateMany(tokenRevokeFilter, {
-          $set: { isRevoked: true, revokedAt: new Date() },
+          $set: { status: "REVOKED", isRevoked: true, revokedAt: now, revokedReason: "USER_REVOKE_OTHERS" },
         });
       }
     } catch (_) {}
@@ -2572,67 +2577,12 @@ const getRecentActivities = async (req, res) => {
       .limit(Math.min(Math.max(1, Number(limit) || 20), 50))
       .lean();
 
-    // If no activities found yet, pull from active sessions or auto-register current activity
-    if (logs.length === 0) {
-      const activeSession = await LoginLog.findOne({
-        $or: userQueries,
-        status: { $in: ["ACTIVE", "active"] },
-        isRevoked: { $ne: true },
-      })
-        .sort({ lastActiveAt: -1 })
-        .lean();
-
-      if (activeSession) {
-        logs.push(activeSession);
-      } else {
-        try {
-          const userAgent = req.headers["user-agent"] || "";
-          const parsed = parseUserAgent(userAgent);
-          const callerBrowser = req.headers["x-client-browser"] || parsed.browser;
-          const callerOS = req.headers["x-client-os"] || parsed.operatingSystem;
-          const callerDeviceId = req.user.deviceId || req.cookies?.flipibook_device_id || `dev_${callerBrowser.toLowerCase()}_${crypto.randomBytes(8).toString("hex")}`;
-          const sessionObjectId = new mongoose.Types.ObjectId();
-          const ipAddress = getClientIp(req);
-          const location = resolveLocation(req, ipAddress);
-          const safeEmailId = emailId || req.user?.emailId || 'account@flipibook.com';
-          const safeUserId = userId || req.user?.userId || (userObjectId ? String(userObjectId) : '');
-
-          const initialLog = await LoginLog.create({
-            _id: sessionObjectId,
-            userId: safeUserId,
-            userObjectId: userObjectId || (req.user.id && mongoose.Types.ObjectId.isValid(req.user.id) ? new mongoose.Types.ObjectId(req.user.id) : undefined),
-            emailId: safeEmailId,
-            sessionId: sessionObjectId.toString(),
-            deviceId: callerDeviceId,
-            ipAddress,
-            userAgent,
-            browser: callerBrowser,
-            operatingSystem: callerOS,
-            deviceType: parsed.deviceType,
-            location,
-            loginTime: new Date(),
-            lastActiveAt: new Date(),
-            status: "ACTIVE",
-            isRevoked: false,
-            eventType: "SUCCESSFUL_LOGIN",
-            loginMethod: "TOKEN_AUTH",
-          });
-          const initialObj = initialLog.toObject ? initialLog.toObject() : initialLog;
-          logs.push(initialObj);
-        } catch (initialErr) {
-          console.warn("[Recent Activities Initial Log Warning]:", initialErr.message);
-        }
-      }
-    }
-
     const currentSessionId = req.user.sessionId ? String(req.user.sessionId) : null;
-    const callerDeviceId = req.user.deviceId || req.cookies?.flipibook_device_id || null;
     const detectedPublicIp = req.headers["x-client-ip"] || getClientIp(req);
 
     const activities = logs.map((log) => {
       const isCurrent = Boolean(
-        (currentSessionId && (log.sessionId === currentSessionId || log._id?.toString() === currentSessionId)) ||
-        (callerDeviceId && log.deviceId === callerDeviceId)
+        currentSessionId && (log.sessionId === currentSessionId || log._id?.toString() === currentSessionId)
       );
 
       let effectiveIp = log.ipAddress || "127.0.0.1";
@@ -2671,9 +2621,67 @@ const getRecentActivities = async (req, res) => {
     console.error("[Get Recent Activities Error]:", error);
     return res.status(500).json({
       success: false,
-      message: "Failed to retrieve login activities: " + error.message,
-      error: error.message,
-      stack: error.stack,
+      message: "Failed to retrieve login activities",
+    });
+  }
+};
+
+/**
+ * Internal Auth Session Status Verification (GET /api/auth/internal/session-status/:sessionId)
+ * Protected by HMAC/shared internal secret; queries authoritative MongoDB primary LoginLog.
+ */
+const checkInternalSessionStatus = async (req, res) => {
+  try {
+    const expectedSecret = getGatewayInternalSecret();
+    const providedSecret = req.headers["x-gateway-internal-secret"];
+    if (!expectedSecret || !providedSecret) {
+      return res.status(403).json({ success: false, code: "FORBIDDEN", message: "Internal secret required" });
+    }
+    const bufA = Buffer.from(String(expectedSecret));
+    const bufB = Buffer.from(String(providedSecret));
+    if (bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) {
+      return res.status(403).json({ success: false, code: "FORBIDDEN", message: "Invalid internal secret" });
+    }
+
+    const rawSessionId = String(req.params.sessionId || "").trim();
+    if (!rawSessionId) {
+      return res.status(400).json({ active: false, reason: "MISSING_SESSION_ID" });
+    }
+
+    const sessionQuery = mongoose.Types.ObjectId.isValid(rawSessionId)
+      ? { $or: [{ sessionId: rawSessionId }, { _id: rawSessionId }] }
+      : { sessionId: rawSessionId };
+
+    const sessionDoc = await LoginLog.findOne(sessionQuery)
+      .read("primary")
+      .select("sessionId status isRevoked absoluteExpiresAt userId userObjectId revokedReason")
+      .lean();
+
+    const now = new Date();
+    if (!sessionDoc) {
+      return res.status(200).json({ active: false, reason: "SESSION_NOT_FOUND" });
+    }
+    if (sessionDoc.status !== "ACTIVE" || sessionDoc.isRevoked === true) {
+      await markSessionRevokedInRedis(sessionDoc.sessionId || rawSessionId).catch(() => {});
+      return res.status(200).json({
+        active: false,
+        reason: sessionDoc.revokedReason || "SESSION_REVOKED",
+      });
+    }
+    if (sessionDoc.absoluteExpiresAt && new Date(sessionDoc.absoluteExpiresAt) <= now) {
+      return res.status(200).json({ active: false, reason: "SESSION_EXPIRED" });
+    }
+
+    return res.status(200).json({
+      active: true,
+      sessionId: sessionDoc.sessionId,
+    });
+  } catch (error) {
+    console.error("[Internal Session Status Error]:", error.message);
+    return res.status(503).json({
+      active: false,
+      code: "SESSION_STORE_UNAVAILABLE",
+      message: "Session store unavailable",
     });
   }
 };
@@ -2692,6 +2700,9 @@ module.exports = {
   logout,
   getLoginLogs,
   verifySession,
+  refreshSession,
+  issueCsrfToken,
+  checkInternalSessionStatus,
   getActiveSessions,
   revokeSession,
   revokeOtherSessions,

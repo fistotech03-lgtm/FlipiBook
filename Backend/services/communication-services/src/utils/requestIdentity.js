@@ -1,26 +1,30 @@
-const jwt = require('jsonwebtoken');
 const User = require('../../../../shared/models/User');
+const { verifyAdminToken } = require('../../../../shared/utils/jwtContract');
+const { verifyGatewayIdentityHeaders } = require('../../../../shared/utils/securityConfig');
 
-const ADMIN_JWT_SECRET =
-  process.env.ADMIN_JWT_SECRET ||
-  process.env.JWT_SECRET ||
-  'flipibook_admin_hs256_secure_key_2026';
-
-/** Verified admin session (Admin app cookie), or null. Never trusts client headers/params alone. */
+/**
+ * Verified admin session (HMAC-verified gateway admin or Admin app cookie), or null.
+ * Never trusts unverified client headers or query params.
+ */
 const getAdminSession = (req) => {
-  if (req.headers['x-gateway-admin'] === '1') return { viaGateway: true };
+  const gw = verifyGatewayIdentityHeaders(req.headers);
+  if (gw?.isAdminSession) {
+    return {
+      viaGateway: true,
+      userId: gw.userId,
+      email: gw.email,
+      emailId: gw.email,
+      role: gw.role,
+      sessionId: gw.sessionId
+    };
+  }
   const token = req.cookies?.adminSessionToken;
   if (!token) return null;
-  try {
-    return jwt.verify(token, ADMIN_JWT_SECRET, { algorithms: ['HS256'] });
-  } catch (_) {
-    return null;
-  }
+  return verifyAdminToken(token);
 };
 
 /**
  * Admin access = a valid admin session AND an explicit admin-app request (`isAdmin=true`).
- * The explicit flag keeps the user app (which may share cookies on localhost) scoped to the user.
  */
 const isAdminRequest = (req) => {
   const flagged =
@@ -30,16 +34,15 @@ const isAdminRequest = (req) => {
 };
 
 /**
- * The logged-in user making the request, resolved from the verified token (req.user)
- * and the User collection. userID is the stable identity used for ownership checks.
+ * The logged-in user making the request, resolved exclusively from verified token (req.user)
+ * or HMAC-signed gateway identity headers and the User collection.
  */
 const getCaller = async (req) => {
-  const tokenUser = req.user || {};
-  const userID = String(tokenUser.userId || tokenUser.userID || req.headers['x-user-id'] || '').trim();
-  const objectId = String(tokenUser.id || tokenUser._id || req.headers['x-user-object-id'] || '').trim();
-  const email = String(tokenUser.emailId || tokenUser.email || req.headers['x-user-email'] || '')
-    .trim()
-    .toLowerCase();
+  const gw = req.gatewayTrusted ? null : verifyGatewayIdentityHeaders(req.headers);
+  const tokenUser = req.user || gw || {};
+  const userID = String(tokenUser.userId || tokenUser.userID || '').trim();
+  const objectId = String(tokenUser.id || tokenUser._id || tokenUser.objectId || '').trim();
+  const email = String(tokenUser.emailId || tokenUser.email || '').trim().toLowerCase();
 
   const conds = [];
   if (userID) conds.push({ userID });
@@ -71,7 +74,7 @@ const ownerFilter = (caller, userIdPath, emailPath) => {
       $or: [{ [userIdPath]: { $exists: false } }, { [userIdPath]: '' }, { [userIdPath]: null }]
     });
   }
-  return ors.length ? { $or: ors } : { _id: null }; // no identity → match nothing
+  return ors.length ? { $or: ors } : { _id: null };
 };
 
 /** True when the record (by its userID, or legacy email) belongs to the caller. */

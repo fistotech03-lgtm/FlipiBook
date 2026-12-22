@@ -1,6 +1,7 @@
 const { createProxyMiddleware } = require('http-proxy-middleware');
 const { SERVICES } = require('../config/gatewayConfig');
 const { injectGatewayAuthHeaders } = require('../middlewares/gatewayAuthMiddleware');
+const { stripUntrustedIdentityHeaders } = require('../../../shared/utils/securityConfig');
 
 // Forward original client IP headers and verified gateway identity headers downstream
 const forwardClientContext = (proxyReq, req) => {
@@ -62,9 +63,21 @@ const isPageEditorRoute = (pathname) =>
 const isCustomizedEditorRoute = (pathname) =>
   /^\/api\/flipbook\/(public|preview-image|preview-card|update-settings|reset-settings|branding|background|book-appearance|appearance|transparent-sheet|upload-customized-asset|delete-customized-asset|background-assets|copy-theme-asset|submit-lead|get-leads|leads|verify-credential|send-visibility-otp|verify-visibility-otp|customized-settings|customized_settings)(\/|$|\?)/i.test(pathname);
 
-// Mount /api/auth BEFORE gatewayAuthMiddleware so login/signup/refresh work unauthenticated
+// Mount /api/auth BEFORE gatewayAuthMiddleware so login/signup/refresh work unauthenticated.
+// Always strip client-spoofed identity headers and block external /api/auth/internal access.
 const mountAuthProxy = (app) => {
-  app.use('/api/auth', createServiceProxy({
+  app.use('/api/auth', (req, res, next) => {
+    stripUntrustedIdentityHeaders(req.headers);
+    const subPath = (req.path || '').toLowerCase();
+    if (subPath.startsWith('/internal/') || subPath === '/internal') {
+      return res.status(403).json({
+        success: false,
+        code: 'FORBIDDEN',
+        message: 'Internal authentication endpoints are not externally accessible.'
+      });
+    }
+    return next();
+  }, createServiceProxy({
     target: `${SERVICES.AUTH}/api/auth`,
     serviceName: 'auth-service',
     unavailableMessage: 'Auth Service unavailable. Please ensure auth service is running.'

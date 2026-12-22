@@ -9,6 +9,7 @@ const PaymentTransaction = require('../../../../shared/models/PaymentTransaction
 const SubscriptionEvent = require('../../../../shared/models/SubscriptionEvent');
 const { syncSubscriptionExpiry } = require('../../../../shared/utils/subscriptionState');
 const { getRedis, isAvailable } = require('../../../../shared/redisClient');
+const { subGuardKey } = require('../../../../shared/redisKeys');
 const backupService = require('../../../../shared/backupService');
 
 const clearUserGuardCache = async (user) => {
@@ -16,9 +17,9 @@ const clearUserGuardCache = async (user) => {
     if (!isAvailable() || !redis || !user) return;
     try {
         const keys = [];
-        if (user._id) keys.push(`sub:guard:${String(user._id)}`);
-        if (user.userID) keys.push(`sub:guard:${String(user.userID)}`);
-        if (user.emailId) keys.push(`sub:guard:${String(user.emailId).toLowerCase()}`);
+        if (user._id) keys.push(subGuardKey(String(user._id)), `sub:guard:${String(user._id)}`);
+        if (user.userID) keys.push(subGuardKey(String(user.userID)), `sub:guard:${String(user.userID)}`);
+        if (user.emailId) keys.push(subGuardKey(String(user.emailId).toLowerCase()), `sub:guard:${String(user.emailId).toLowerCase()}`);
         if (keys.length > 0) await redis.del(...keys);
     } catch (_) {}
 };

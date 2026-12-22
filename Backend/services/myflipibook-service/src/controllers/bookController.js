@@ -4732,7 +4732,7 @@ exports.deletePage = async (req, res) => {
 // -------------------------------------------------------------
 const activeTranslationJobs = new Map();
 const TRANSLATION_JOB_TTL_SEC = 60 * 60;
-const TRANSLATION_JOB_PREFIX = "flipibook:trans_job:";
+const { translationJobKey } = require("../../../../shared/redisKeys");
 const MAX_LOCAL_TRANSLATION_CACHE = 500;
 
 async function saveTranslationJob(job) {
@@ -4742,10 +4742,31 @@ async function saveTranslationJob(job) {
     if (oldestKey) activeTranslationJobs.delete(oldestKey);
   }
   activeTranslationJobs.set(job.jobId, job);
+
+  // Persist durably to MongoDB so restarts or Redis loss never drop accepted jobs
+  try {
+    const db = mongoose.connection?.db;
+    if (db) {
+      await db.collection("translationjobs").updateOne(
+        { jobId: job.jobId },
+        {
+          $set: {
+            ...job,
+            updatedAt: new Date(),
+            expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+          }
+        },
+        { upsert: true }
+      );
+    }
+  } catch (dbErr) {
+    console.warn("[Translation] MongoDB durable job write warning:", dbErr.message);
+  }
+
   if (isRedisAvailable()) {
     try {
       await getRedis().set(
-        `${TRANSLATION_JOB_PREFIX}${job.jobId}`,
+        translationJobKey(job.jobId),
         JSON.stringify(job),
         "EX",
         TRANSLATION_JOB_TTL_SEC
@@ -4760,7 +4781,7 @@ async function loadTranslationJob(jobId) {
   if (!jobId) return null;
   if (isRedisAvailable()) {
     try {
-      const raw = await getRedis().get(`${TRANSLATION_JOB_PREFIX}${jobId}`);
+      const raw = await getRedis().get(translationJobKey(jobId));
       if (raw) {
         const parsed = JSON.parse(raw);
         activeTranslationJobs.set(jobId, parsed);
@@ -4770,7 +4791,22 @@ async function loadTranslationJob(jobId) {
       console.warn("[Translation] Redis job read warning:", e.message);
     }
   }
-  return activeTranslationJobs.get(jobId) || null;
+  const local = activeTranslationJobs.get(jobId);
+  if (local) return local;
+
+  // Recover durably from MongoDB if Redis missed or process restarted
+  try {
+    const db = mongoose.connection?.db;
+    if (db) {
+      const doc = await db.collection("translationjobs").findOne({ jobId });
+      if (doc) {
+        activeTranslationJobs.set(jobId, doc);
+        return doc;
+      }
+    }
+  } catch (_) {}
+
+  return null;
 }
 
 // Helper to copy directory contents
@@ -5033,7 +5069,7 @@ exports.translateCloneBook = async (req, res) => {
     }
 
     const userQuotaKey = customUserId || (objectId ? String(objectId) : null) || emailId || "anon";
-    const hasUserSlot = await acquireUserQuota(userQuotaKey);
+    const hasUserSlot = await acquireUserQuota(userQuotaKey, jobId);
     if (!hasUserSlot) {
       res.setHeader("Retry-After", "15");
       return res.status(429).json({
@@ -5068,7 +5104,7 @@ exports.translateCloneBook = async (req, res) => {
       newBookName
     });
 
-    // Run translation worker via bounded queue to protect Node & Python under high concurrency
+    // Run translation worker via bounded queue with per-job renewable lease
     enqueueTranslationJob(async () => {
       try {
         const queuedJob = activeTranslationJobs.get(jobId);
@@ -5380,9 +5416,9 @@ exports.translateCloneBook = async (req, res) => {
           await saveTranslationJob(job);
         }
       } finally {
-        await releaseUserQuota(userQuotaKey);
+        await releaseUserQuota(userQuotaKey, jobId);
       }
-    });
+    }, { jobId, userKey: userQuotaKey });
   } catch (err) {
     console.error("[Book Controller] Error starting translation:", err);
     res.status(500).json({ success: false, message: "Server error initiating translation", error: err.message });

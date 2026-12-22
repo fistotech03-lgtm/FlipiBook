@@ -8,6 +8,10 @@ import {
 } from "../../utils/auth/authUtils";
 import { prefetchMyFlipbooks } from "../../queryClient";
 import { fetchEntitlements } from "./subscriptionSlice";
+import {
+  refreshSessionSingleFlight,
+  notifySessionEndedAcrossTabs,
+} from "../../utils/auth/tokenRefreshCoordinator";
 
 export const checkAuth = createAsyncThunk(
   "auth/checkAuth",
@@ -28,14 +32,51 @@ export const checkAuth = createAsyncThunk(
         return { isAuthenticated: true, user: res.data.user || null };
       }
 
+      // Access token expired/missing while refresh cookie exists: run single-flight POST /api/auth/refresh
+      if (res.data?.needsRefresh) {
+        try {
+          const refreshRes = await refreshSessionSingleFlight(backendUrl);
+          if (refreshRes?.success && refreshRes?.isAuthenticated) {
+            const refreshedUser = refreshRes.user || getInitialUser();
+            const targetEmail = refreshedUser?.emailId || refreshedUser?.email;
+            dispatch(fetchEntitlements());
+            if (targetEmail) {
+              prefetchMyFlipbooks(targetEmail);
+            }
+            return { isAuthenticated: true, user: refreshedUser || null };
+          }
+          // Sibling tab refreshed: re-read verify once
+          if (refreshRes?.coordinatedFromSiblingTab) {
+            const verifyAgain = await axios.get(`${backendUrl}/api/auth/verify`, {
+              withCredentials: true,
+            });
+            if (verifyAgain.data?.isAuthenticated) {
+              const targetEmail = verifyAgain.data.user?.emailId || verifyAgain.data.user?.email;
+              dispatch(fetchEntitlements());
+              if (targetEmail) prefetchMyFlipbooks(targetEmail);
+              return { isAuthenticated: true, user: verifyAgain.data.user || null };
+            }
+          }
+        } catch (refreshErr) {
+          const rStatus = refreshErr?.response?.status;
+          if (rStatus === 503) {
+            // Transient session store outage: preserve recoverable local state
+            return rejectWithValue({
+              message: refreshErr?.response?.data?.message || "Session service unavailable",
+              isAuthFailure: false,
+            });
+          }
+        }
+      }
+
       // Explicit unauthenticated response from server
       if (res.data && res.data.isAuthenticated === false) {
         clearSession();
       }
       return { isAuthenticated: false, user: null };
     } catch (err) {
-      const isAuthFailure =
-        err.response?.status === 401 || err.response?.status === 403;
+      const status = err.response?.status;
+      const isAuthFailure = status === 401 || status === 403;
       if (isAuthFailure) {
         clearSession();
       }
@@ -59,6 +100,7 @@ export const logoutUser = createAsyncThunk("auth/logoutUser", async () => {
     console.warn("Logout request warning:", err);
   } finally {
     clearSession();
+    notifySessionEndedAcrossTabs();
   }
   return null;
 });

@@ -2,9 +2,12 @@ const User = require('../../../../shared/models/User');
 const AdminUser = require('../models/AdminUser');
 const { verifyToken } = require('../utils/jwtHelper');
 const { verifyAdminSessionToken } = require('../utils/adminSessionHelper');
+const { verifyGatewayIdentityHeaders } = require('../../../../shared/utils/securityConfig');
 
 /**
  * Middleware: Verify Admin Access
+ * Strictly relies on verified HS256 admin session token, RS256 access token, or HMAC-signed gateway admin identity.
+ * Never trusts raw client headers (x-admin-email, x-user-email) or req.query.adminEmail.
  */
 const verifyAdmin = async (req, res, next) => {
   try {
@@ -15,42 +18,38 @@ const verifyAdmin = async (req, res, next) => {
         ? req.headers.authorization.split(' ')[1]
         : null);
 
-    // Check for HS256 admin session token in HttpOnly cookies
+    const gwIdentity = verifyGatewayIdentityHeaders(req.headers);
     const adminSessionToken = req.cookies?.adminSessionToken;
     const adminSessionDecoded = verifyAdminSessionToken(adminSessionToken);
 
-    // Prefer dedicated Admin session cookie over shared `token` cookie (which Frontend user auth also uses on localhost)
-    let decoded = adminSessionDecoded || verifyToken(token);
-    let email = decoded?.emailId || decoded?.email;
-    const tokenUserId = decoded?.userId ? String(decoded.userId).trim() : '';
+    let decoded =
+      adminSessionDecoded ||
+      (gwIdentity?.isAdminSession ? gwIdentity : null) ||
+      verifyToken(token);
 
-    // Header fallback (from API gateway or admin-frontend)
-    if (!email) {
-      email = req.headers['x-user-email'] || req.headers['x-admin-email'] || req.query?.adminEmail;
-    }
+    const email = decoded?.emailId || decoded?.email;
+    const tokenUserId = decoded?.userId ? String(decoded.userId).trim() : '';
 
     if (!email && !tokenUserId) {
       return res.status(401).json({
         success: false,
-        message: 'Authentication required: Admin credentials missing.'
+        message: 'Authentication required: Admin credentials missing or invalid.'
       });
     }
 
     const cleanEmail = email ? String(email).trim().toLowerCase() : '';
-    let user = cleanEmail
-      ? await User.findOne({ $or: [{ emailId: cleanEmail }, { email: cleanEmail }] })
+    const user = cleanEmail
+      ? await User.findOne({ $or: [{ emailId: cleanEmail }, { email: cleanEmail }] }).lean()
       : null;
 
     const staffOr = [];
     if (cleanEmail) staffOr.push({ email: cleanEmail });
     if (tokenUserId) {
       staffOr.push({ userId: tokenUserId.toUpperCase() }, { userId: tokenUserId });
-    } else if (email) {
-      staffOr.push({ userId: String(email).trim().toUpperCase() }, { userId: String(email).trim() });
     }
 
     const adminStaff = staffOr.length > 0
-      ? await AdminUser.findOne({ $or: staffOr })
+      ? await AdminUser.findOne({ $or: staffOr }).lean()
       : null;
 
     if (!user && !adminStaff) {
@@ -78,10 +77,10 @@ const verifyAdmin = async (req, res, next) => {
       sessionId: adminSessionDecoded?.sessionId || decoded?.sessionId || ''
     };
 
-    next();
+    return next();
   } catch (error) {
     console.error('[AdminAuthMiddleware] Error:', error);
-    res.status(500).json({ success: false, message: 'Internal authorization error', error: error.message });
+    return res.status(500).json({ success: false, message: 'Internal authorization error' });
   }
 };
 

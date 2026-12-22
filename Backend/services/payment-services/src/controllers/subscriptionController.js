@@ -10,6 +10,7 @@ const {
   computeSubscriptionFlags
 } = require('../../../../shared/utils/subscriptionState');
 const { getRedis, isAvailable } = require('../../../../shared/redisClient');
+const { subGuardKey } = require('../../../../shared/redisKeys');
 const { syncDefaultPlans } = require('./planController');
 const { DEFAULT_PLANS } = require('../config/defaultPlans');
 
@@ -28,9 +29,15 @@ const clearSubscriptionGuardCache = async ({ userObjectID, userID, emailId }) =>
   if (!isAvailable() || !redis) return;
   try {
     const keys = [];
-    if (userObjectID) keys.push(`sub:guard:${String(userObjectID)}`);
-    if (userID) keys.push(`sub:guard:${String(userID)}`);
-    if (emailId) keys.push(`sub:guard:${String(emailId).toLowerCase()}`);
+    if (userObjectID) {
+      keys.push(subGuardKey(String(userObjectID)), `sub:guard:${String(userObjectID)}`);
+    }
+    if (userID) {
+      keys.push(subGuardKey(String(userID)), `sub:guard:${String(userID)}`);
+    }
+    if (emailId) {
+      keys.push(subGuardKey(String(emailId).toLowerCase()), `sub:guard:${String(emailId).toLowerCase()}`);
+    }
     if (keys.length > 0) await redis.del(...keys);
   } catch (_) {}
 };

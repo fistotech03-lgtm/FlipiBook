@@ -63,6 +63,7 @@ const corsMiddleware = cors({
 module.exports = {
   PORT,
   SERVICES,
+  isAllowedOrigin,
   securityHeadersMiddleware,
   corsMiddleware
 };

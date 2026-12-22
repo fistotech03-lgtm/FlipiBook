@@ -51,9 +51,35 @@ app.use(cookieParser());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
-// Health check endpoint
+// Health check & readiness endpoints
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'UP', service: 'customized-editor-service' });
+});
+
+app.get('/health/ready', async (req, res) => {
+  const mongoose = require('mongoose');
+  const fs = require('fs');
+  const dbReady = mongoose.connection?.readyState === 1;
+  const storageRoot = process.env.STORAGE_PATH || path.resolve(__dirname, '../../../storage');
+  const storageOk = fs.existsSync(storageRoot);
+  let redisOk = true;
+  try {
+    const { isReady } = require('../../../shared/redisClient');
+    if (process.env.REDIS_URL || process.env.REDIS_URL_FILE) {
+      redisOk = await isReady(800);
+    }
+  } catch (_) {}
+
+  const ok = dbReady && storageOk;
+  return res.status(ok ? 200 : 503).json({
+    status: ok ? (redisOk ? 'READY' : 'DEGRADED') : 'UNAVAILABLE',
+    service: 'customized-editor-service',
+    dependencies: {
+      mongodb: dbReady ? 'ready' : 'unavailable',
+      storage: storageOk ? 'ready' : 'unavailable',
+      redis: redisOk ? 'ready' : 'degraded'
+    }
+  });
 });
 
 // Service routes - support /api/customized-editor
@@ -82,8 +108,30 @@ process.on('unhandledRejection', (reason, promise) => {
   console.error('[CRITICAL] Unhandled rejection in customized-editor-service:', reason);
 });
 
-app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`[Customized Editor Service] Running on port ${PORT} (active: ${Date.now()})`);
 });
+
+let draining = false;
+const shutdown = async (sig) => {
+  if (draining) return;
+  draining = true;
+  console.log(`[Customized Editor Service] Received ${sig}, draining queue & server...`);
+  try {
+    const queueManager = require('./services/queueService');
+    await queueManager.close();
+  } catch (_) {}
+  try {
+    const { quitGracefully } = require('../../../shared/redisClient');
+    await quitGracefully(2000);
+  } catch (_) {}
+  await new Promise((resolve) => {
+    server.close(() => resolve());
+    setTimeout(resolve, 4000);
+  });
+  process.exit(0);
+};
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 
 module.exports = app;

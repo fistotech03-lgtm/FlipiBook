@@ -85,6 +85,11 @@ export const approveDesignerTemplate = async (idOrVId) => {
   return res.data;
 };
 
+export const publishDesignerTemplate = async (idOrVId, isPublished) => {
+  const res = await api.patch(`${BASE}/templates/${encodeURIComponent(idOrVId)}/publish`, { isPublished });
+  return res.data;
+};
+
 export const adminApproveDesignerTemplate = async (idOrVId) => {
   const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/admin-approve`);
   return res.data;

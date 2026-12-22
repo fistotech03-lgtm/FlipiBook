@@ -28,9 +28,9 @@ export const getTemplateUrl = (fileName) => {
 export const getBookPageUrl = (folderName, pageNum) => {
   if (!folderName) return '';
   const pageFile = typeof pageNum === 'number' || !isNaN(Number(pageNum))
-    ? `Page_${pageNum}.svg`
+    ? `Page ${pageNum}.svg`
     : String(pageNum).endsWith('.svg') ? pageNum : `${pageNum}.svg`;
-  return `${BACKEND_URL}/storage/templates/bookTemplates/${encodeURIComponent(folderName)}/${encodeURIComponent(pageFile)}`;
+  return `${BACKEND_URL}/storage/templates/bookTemplates/${encodeURIComponent(folderName)}/pages/${encodeURIComponent(pageFile)}`;
 };
 
 /**

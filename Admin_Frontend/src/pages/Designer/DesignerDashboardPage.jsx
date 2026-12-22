@@ -207,19 +207,21 @@ export default function DesignerDashboardPage() {
         <div className="flex-1 min-h-0 border border-slate-200 rounded-[0.65vw] overflow-hidden flex flex-col">
           <table className="w-full table-fixed text-left border-collapse text-[0.76vw] shrink-0">
             <colgroup>
+              <col className="w-[8%]" />
+              <col className="w-[20%]" />
+              <col className="w-[12%]" />
+              <col className="w-[12%]" />
+              <col className="w-[12%]" />
               <col className="w-[9%]" />
-              <col className="w-[24%]" />
+              <col className="w-[13%]" />
               <col className="w-[14%]" />
-              <col className="w-[14%]" />
-              <col className="w-[10%]" />
-              <col className="w-[14%]" />
-              <col className="w-[15%]" />
             </colgroup>
             <thead className="bg-slate-50">
               <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
                 <th className="py-[0.7vw] px-[1.5vw]">Template</th>
                 <th className="py-[0.7vw] px-[1.2vw]">Template Name</th>
                 <th className="py-[0.7vw] px-[1.2vw]">Template ID</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Type</th>
                 <th className="py-[0.7vw] px-[1.2vw]">Category</th>
                 <th className="py-[0.7vw] px-[1.2vw]">Pages</th>
                 <th className="py-[0.7vw] px-[1.2vw]">Updated</th>
@@ -230,30 +232,31 @@ export default function DesignerDashboardPage() {
           <CustomScrollbar direction="vertical" className="flex-1 min-h-0">
             <table className="w-full table-fixed text-left border-collapse text-[0.76vw]">
               <colgroup>
+                <col className="w-[8%]" />
+                <col className="w-[20%]" />
+                <col className="w-[12%]" />
+                <col className="w-[12%]" />
+                <col className="w-[12%]" />
                 <col className="w-[9%]" />
-                <col className="w-[24%]" />
+                <col className="w-[13%]" />
                 <col className="w-[14%]" />
-                <col className="w-[14%]" />
-                <col className="w-[10%]" />
-                <col className="w-[14%]" />
-                <col className="w-[15%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={7} className="py-[3vw] text-center text-slate-500">
+                    <td colSpan={8} className="py-[3vw] text-center text-slate-500">
                       Loading templates...
                     </td>
                   </tr>
                 ) : error ? (
                   <tr>
-                    <td colSpan={7} className="py-[3vw] text-center text-red-500">
+                    <td colSpan={8} className="py-[3vw] text-center text-red-500">
                       {error}
                     </td>
                   </tr>
                 ) : paginatedTemplates.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-[3vw] text-center text-slate-500">
+                    <td colSpan={8} className="py-[3vw] text-center text-slate-500">
                       No templates created yet.
                     </td>
                   </tr>
@@ -277,6 +280,9 @@ export default function DesignerDashboardPage() {
                       </td>
                       <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
                         {item.templateCode}
+                      </td>
+                      <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
+                        {item.templateType === 'popup' ? 'Pop-up Template' : 'Book Template'}
                       </td>
                       <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
                         {item.category}

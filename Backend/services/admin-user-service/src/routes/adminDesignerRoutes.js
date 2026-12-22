@@ -40,6 +40,7 @@ router.post('/templates/:idOrVId/submit', requireDesignerAccess, adminDesignerCo
 router.post('/templates/:idOrVId/revoke-submit', requireDesignerAccess, adminDesignerController.revokeSubmission);
 router.post('/templates/:idOrVId/correction', requireReviewerAccess, adminDesignerController.sendTemplateToCorrection);
 router.post('/templates/:idOrVId/approve', requireSuperAdminAccess, adminDesignerController.approveTemplate);
+router.patch('/templates/:idOrVId/publish', requireSuperAdminAccess, adminDesignerController.togglePublishTemplate);
 router.post('/templates/:idOrVId/admin-approve', requireReviewerAccess, adminDesignerController.adminApproveTemplate);
 router.post('/templates/:idOrVId/reject', requireSuperAdminAccess, adminDesignerController.rejectTemplate);
 

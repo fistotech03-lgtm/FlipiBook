@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { attachAuthInterceptors } from '../utils/auth/tokenRefreshCoordinator';
 
 let backendUrl = (import.meta.env.VITE_BACKEND_URL || '').trim().replace(/\/+$/, '');
 if (
@@ -11,10 +12,13 @@ if (
   }
 }
 
-const api = axios.create({
-  baseURL: backendUrl,
-  withCredentials: true
-});
+const api = attachAuthInterceptors(
+  axios.create({
+    baseURL: backendUrl,
+    withCredentials: true
+  }),
+  backendUrl
+);
 
 export const paymentApi = {
   // Public plans & comparison matrix from database (bypass browser/ETag cache for live-sync)

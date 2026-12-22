@@ -1,35 +1,24 @@
-const { verifyToken } = require('../../../app-service/src/utils/jwtHelper');
+const { createServiceAuthMiddleware, extractAccessToken } = require('../../../../shared/middlewares/createServiceAuthMiddleware');
+const { verifyAccessToken, attachTrustedGatewayIdentity } = require('../../../../shared/utils/jwtContract');
+
+const { authenticateUser } = createServiceAuthMiddleware({
+  serviceName: 'Notification Service',
+  unauthMessage: 'Authentication required'
+});
 
 const extractDecodedUser = (req) => {
-  const token =
-    req.cookies?.token ||
-    req.cookies?.accessToken ||
-    (req.headers.authorization?.startsWith('Bearer ')
-      ? req.headers.authorization.split(' ')[1]
-      : null);
-  const refreshToken = req.cookies?.refreshToken;
-
-  let decoded = token ? verifyToken(token) : null;
-  if ((!decoded || (!decoded.userId && !decoded.id && !decoded.emailId)) && refreshToken) {
-    decoded = verifyToken(refreshToken);
+  if (attachTrustedGatewayIdentity(req)) {
+    return req.user;
   }
-
-  if (decoded && (decoded.userId || decoded.id || decoded.emailId)) {
+  const token = extractAccessToken(req);
+  const decoded = verifyAccessToken(token);
+  if (decoded && (decoded.userId || decoded.id || decoded.emailId || decoded.sub)) {
     return decoded;
   }
   return null;
 };
 
-/**
- * Strict authentication: verifies JWT from HttpOnly cookies or Bearer header.
- */
-const requireAuth = (req, res, next) => {
-  const decoded = extractDecodedUser(req);
-  if (!decoded) {
-    return res.status(401).json({ success: false, message: 'Authentication required' });
-  }
-  req.user = decoded;
-  return next();
+module.exports = {
+  requireAuth: authenticateUser,
+  extractDecodedUser
 };
-
-module.exports = { requireAuth, extractDecodedUser };

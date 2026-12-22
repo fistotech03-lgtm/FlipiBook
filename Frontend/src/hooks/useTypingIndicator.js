@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { apiFetch } from '../utils/auth/tokenRefreshCoordinator';
 
 const SEND_EVERY_MS = 2500; // throttle "typing" pings
 const SHOW_FOR_MS = 5000; // hide the bubble if no ping arrives
@@ -20,13 +21,13 @@ export const useTypingIndicator = ({ kind, id, toUserID = '', toEmail = '' }) =>
   const send = useCallback(
     (typing) => {
       if (!kind || !id) return;
-      fetch(`${backendUrl}/api/realtime/typing`, {
+      apiFetch(`${backendUrl}/api/realtime/typing`, {
         method: 'POST',
         credentials: 'include',
         keepalive: !typing,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ kind, id, typing, toUserID, toEmail })
-      }).catch(() => {});
+      }, { backendUrl, retryOnAuth: false }).catch(() => {});
     },
     [backendUrl, kind, id, toUserID, toEmail]
   );

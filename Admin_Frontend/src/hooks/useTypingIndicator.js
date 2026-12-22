@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { adminFetch } from '../services/apiClient';
 
 const SEND_EVERY_MS = 2500; // throttle "typing" pings
 const SHOW_FOR_MS = 5000; // hide the bubble if no ping arrives
@@ -17,7 +18,7 @@ export const useTypingIndicator = ({ kind, id, toUserID = '', toEmail = '' }) =>
   const send = useCallback(
     (typing) => {
       if (!kind || !id) return;
-      fetch('/api/realtime/typing?app=admin', {
+      adminFetch('/api/realtime/typing?app=admin', {
         method: 'POST',
         credentials: 'include',
         keepalive: !typing,

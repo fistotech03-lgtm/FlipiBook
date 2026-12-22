@@ -13,6 +13,7 @@
 
 import * as pdfjsLib from 'pdfjs-dist';
 import { extractDocumentViaServer } from './resumableUploader.js';
+import { apiFetch } from '../utils/auth/tokenRefreshCoordinator';
 import { generatePdfPageSvg } from '../utils/pdf/pdfUtils.js';
 import { extractPdfPageLinks } from '../utils/pdf/pdfLinks.js';
 import { getHardwareProfile } from '../utils/pdf/hardwareCapability.js';
@@ -306,12 +307,12 @@ async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI00
     let lastUploadErr = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const upRes = await fetch(uploadUrl, {
+        const upRes = await apiFetch(uploadUrl, {
           method: 'POST',
           body: formData,
           credentials: 'include',
           signal
-        });
+        }, { backendUrl: backendUrl || '' });
         if (upRes.ok) {
           const upData = await upRes.json();
           if (upData?.url) {
@@ -380,30 +381,26 @@ async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI00
     }
   }
 
-  // Finalize manifest.json on disk (matches server-side manifest for instant manifest loads)
-  try {
-    const finRes = await fetch(`${backendUrl || ''}/api/customized-editor/finalize-edge-book`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({
-        userId,
-        bookId: resolvedBookId,
-        folderName: resolvedFolder,
-        bookName: resolvedBookName,
-        totalPages,
-        width: firstWidthMm,
-        height: firstHeightMm,
-        aspectRatio: parseFloat((firstWidthMm / firstHeightMm).toFixed(4))
-      }),
-      signal
-    });
-    if (!finRes.ok) {
-      console.warn(`[EdgePipeline] Finalize manifest returned HTTP ${finRes.status}`);
-    }
-  } catch (finErr) {
-    if (finErr.name === 'AbortError' || signal?.aborted) throw finErr;
-    console.warn('[EdgePipeline] Finalize manifest warning:', finErr.message);
+  // Finalize manifest.json on disk (fail explicitly if finalization fails so UI doesn't declare false success)
+  const finRes = await apiFetch(`${backendUrl || ''}/api/customized-editor/finalize-edge-book`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({
+      userId,
+      bookId: resolvedBookId,
+      folderName: resolvedFolder,
+      bookName: resolvedBookName,
+      totalPages,
+      width: firstWidthMm,
+      height: firstHeightMm,
+      aspectRatio: parseFloat((firstWidthMm / firstHeightMm).toFixed(4))
+    }),
+    signal
+  }, { backendUrl: backendUrl || '' });
+  if (!finRes.ok) {
+    const errText = await finRes.text().catch(() => '');
+    throw new Error(`[EdgePipeline] Finalize manifest failed (HTTP ${finRes.status}): ${errText || finRes.statusText}`);
   }
 
   // Cleanup PDF document

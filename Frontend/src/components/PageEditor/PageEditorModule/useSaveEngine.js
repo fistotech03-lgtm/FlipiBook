@@ -227,10 +227,14 @@ export const useSaveEngine = ({
         let cleaned = htmlStr.replace(/(assets\/(?:Image|video|gif|audio|3D_Model|download)\/[A-Za-z0-9_.-]+)(?:[\s/]+[A-Za-z0-9+/=_%-]+)+(?=["'])/g, "$1");
         const assetRegex =
           /(?:https?:\/\/[^\/"'\s]+(?:\/(?:storage|uploads)(?:\/[^\/"'\s]+)*|\/assets)?|\/(?:storage|uploads)(?:\/[^\/"'\s]+)*)\/assets\/(Image|video|gif|audio|3D_Model|download)\/([A-Za-z0-9_.-]+)/gi;
-        let res = cleaned.replace(assetRegex, "../assets/$1/$2");
+        let res = cleaned.replace(assetRegex, (match, sub, file) =>
+          /\/templates\/(?:bookTemplates|popupTemplates)\//i.test(match) ? match : `../assets/${sub}/${file}`
+        );
         const escapedAssetRegex =
           /(?:https?:\\\/\\\/[^\\/"'\s]+(?:\\?\/(?:storage|uploads)(?:\\?\/[^\\/"'\s]+)*|\\?\/assets)?|\\?\/(?:storage|uploads)(?:\\?\/[^\\/"'\s]+)*)\\?\/assets\\?\/(Image|video|gif|audio|3D_Model|download)\\?\/([A-Za-z0-9_.-]+)/gi;
-        res = res.replace(escapedAssetRegex, "../assets/$1/$2");
+        res = res.replace(escapedAssetRegex, (match, sub, file) =>
+          /templates\\?\/(?:bookTemplates|popupTemplates)/i.test(match) ? match : `../assets/${sub}/${file}`
+        );
         res = res.replace(
           /(["'\s(])\/assets\/(Image|video|gif|audio|3D_Model|download)\/([A-Za-z0-9_.-]+)/gi,
           "$1../assets/$2/$3",
@@ -1480,14 +1484,29 @@ export const useSaveEngine = ({
         return;
       }
       console.error("Failed to save flipbook:", err);
+      const status = err?.response?.status;
+      const isTransient = !status || status === 502 || status === 503 || status === 504;
       const errorMsg =
         err?.response?.data?.message || err?.message || "Internal server error";
-      const is413 = err?.response?.status === 413;
-      alert(
-        is413
-          ? "Save failed: The content size is too large for the server."
-          : `Failed to save flipbook: ${errorMsg}`,
-      );
+      const is413 = status === 413;
+
+      if (isTransient) {
+        window.dispatchEvent(
+          new CustomEvent("flipibook-save-status", {
+            detail: { status: "pending_device", message: "Saved on this device. Waiting to sync." },
+          })
+        );
+      }
+
+      if (isManual || !isTransient) {
+        alert(
+          is413
+            ? "Save failed: The content size is too large for the server."
+            : isTransient
+              ? "Server temporarily unavailable (reconnecting). Your changes stay saved on this device — please retry shortly."
+              : `Failed to save flipbook: ${errorMsg}`,
+        );
+      }
     } finally {
       endInFlightActivity(saveActivityId);
       setIsSaving(false);

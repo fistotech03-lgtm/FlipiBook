@@ -54,6 +54,7 @@ export function DesignerTemplatesProvider({ children }) {
   const { adminUser, isValidatingSession, hasPermission } = useAdmin();
   const [templates, setTemplates] = useState([]);
   const [folders, setFolders] = useState([]);
+  const [activeTemplateType, setActiveTemplateType] = useState('book'); // 'book' | 'popup'
   const [activeFolderId, setActiveFolderId] = useState(null); // null = All Templates, 'recent' = Recent, or folderId
   const [nextTemplateCode, setNextTemplateCode] = useState('DESIG-TP01');
   const [isLoading, setIsLoading] = useState(false);
@@ -79,7 +80,7 @@ export function DesignerTemplatesProvider({ children }) {
       setError(null);
       try {
         const [res, folderRes] = await Promise.all([
-          getDesignerTemplates(params),
+          getDesignerTemplates({ mineOnly: 'true', ...params }),
           getDesignerFolders().catch(() => ({ folders: [] }))
         ]);
         const list = Array.isArray(res?.templates) ? res.templates : [];
@@ -206,8 +207,8 @@ export function DesignerTemplatesProvider({ children }) {
     return updated;
   };
 
-  const createFolder = async (name) => {
-    const res = await createDesignerFolder(name);
+  const createFolder = async (name, templateType = activeTemplateType) => {
+    const res = await createDesignerFolder(name, templateType);
     if (res?.folder) {
       setFolders((prev) => [...prev, res.folder]);
     }
@@ -245,6 +246,8 @@ export function DesignerTemplatesProvider({ children }) {
       value={{
         templates,
         folders,
+        activeTemplateType,
+        setActiveTemplateType,
         activeFolderId,
         setActiveFolderId,
         nextTemplateCode,

@@ -28,7 +28,7 @@ const PAGE_SIZES = [
 /**
  * Custom rounded dropdown matching the Create/Edit Template modal styling.
  */
-function ModalDropdown({ value, options, onChange, formatOption }) {
+function ModalDropdown({ value, options, onChange, formatOption, disabled = false }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
 
@@ -64,14 +64,19 @@ function ModalDropdown({ value, options, onChange, formatOption }) {
     <div ref={containerRef} className="relative">
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        className={`w-full flex items-center justify-between px-[0.83vw] py-[0.42vw] rounded-[0.4vw] border text-[0.8vw] text-gray-800 bg-white transition cursor-pointer ${
-          open
-            ? 'border-[#EB4B36] ring-2 ring-[#EB4B36]/15'
-            : 'border-gray-200 hover:border-gray-300'
+        disabled={disabled}
+        onClick={() => {
+          if (!disabled) setOpen((prev) => !prev);
+        }}
+        className={`w-full flex items-center justify-between px-[0.83vw] py-[0.42vw] rounded-[0.4vw] border text-[0.8vw] transition ${
+          disabled
+            ? 'bg-gray-50/70 text-gray-500 border-gray-200 cursor-not-allowed'
+            : open
+            ? 'text-gray-800 bg-white border-[#EB4B36] ring-2 ring-[#EB4B36]/15 cursor-pointer'
+            : 'text-gray-800 bg-white border-gray-200 hover:border-gray-300 cursor-pointer'
         }`}
       >
-        <span className="truncate font-medium text-gray-800">{displayText}</span>
+        <span className={`truncate font-medium ${disabled ? 'text-gray-500' : 'text-gray-800'}`}>{displayText}</span>
         <ChevronDown
           className={`w-[0.97vw] h-[0.97vw] text-gray-400 shrink-0 ml-[0.56vw] transition-transform duration-150 ${
             open ? 'rotate-180 text-[#EB4B36]' : ''
@@ -130,6 +135,7 @@ export default function DesignerTemplateModal({
   onSave,
   initialTemplate = null,
   defaultTemplateCode = 'DESIG-TP01',
+  defaultTemplateType = 'book',
   folders = [],
   defaultFolderId = null,
 }) {
@@ -171,19 +177,20 @@ export default function DesignerTemplateModal({
       setPages(initialTemplate.pages || 4);
       setFolderId(initialTemplate.folderId || fallbackFolderId);
     } else {
-      setTitle('');
+      const initType = defaultTemplateType === 'popup' ? 'popup' : 'book';
+      setTitle(initType === 'popup' ? 'Untitled Pop' : 'Untitled Book');
       setTemplateCode(defaultTemplateCode);
-      setTemplateType('book');
+      setTemplateType(initType);
       setCategory('Product Based');
       setCustomCategory('');
       setDescription('');
       setPageSize('A4 (210 × 297 mm)');
       setOrientation('Portrait');
-      setPages(4);
+      setPages(initType === 'popup' ? 1 : 4);
       setFolderId(fallbackFolderId);
     }
     setError('');
-  }, [isOpen, initialTemplate, defaultTemplateCode, defaultFolderId, folders]);
+  }, [isOpen, initialTemplate, defaultTemplateCode, defaultTemplateType, defaultFolderId, folders]);
 
   if (!isOpen) return null;
 
@@ -295,6 +302,10 @@ export default function DesignerTemplateModal({
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
+                  onFocus={(e) => {
+                    const input = e.target;
+                    requestAnimationFrame(() => input.select());
+                  }}
                   placeholder="Enter template name"
                   className="w-full px-[0.83vw] py-[0.42vw] rounded-[0.4vw] border border-gray-200 text-[0.8vw] text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#EB4B36] transition"
                 />
@@ -307,9 +318,9 @@ export default function DesignerTemplateModal({
                 <input
                   type="text"
                   value={templateCode}
-                  onChange={(e) => setTemplateCode(e.target.value)}
-                  readOnly={Boolean(initialTemplate)}
-                  className="w-full px-[0.83vw] py-[0.42vw] rounded-[0.4vw] border border-gray-200 bg-gray-50/70 text-[0.8vw] text-gray-700 focus:outline-none focus:border-[#EB4B36] transition"
+                  disabled
+                  readOnly
+                  className="w-full px-[0.83vw] py-[0.42vw] rounded-[0.4vw] border border-gray-200 bg-gray-50/70 text-[0.8vw] text-gray-500 cursor-not-allowed focus:outline-none transition"
                 />
               </div>
             </div>
@@ -322,11 +333,17 @@ export default function DesignerTemplateModal({
                 <ModalDropdown
                   value={templateType}
                   options={TEMPLATE_TYPES}
+                  disabled={Boolean(initialTemplate)}
                   onChange={(val) => {
+                    if (initialTemplate) return;
                     setTemplateType(val);
+                    const trimmed = title.trim();
+                    if (!trimmed || trimmed === 'Untitled Book' || trimmed === 'Untitled Pop') {
+                      setTitle(val === 'popup' ? 'Untitled Pop' : 'Untitled Book');
+                    }
                     if (val === 'popup') {
                       setPages(1);
-                    } else if (pages === 1 && !initialTemplate) {
+                    } else if (pages === 1) {
                       setPages(4);
                     }
                   }}
@@ -402,6 +419,7 @@ export default function DesignerTemplateModal({
                 <ModalDropdown
                   value={pageSize}
                   options={PAGE_SIZES}
+                  disabled={Boolean(initialTemplate)}
                   onChange={setPageSize}
                 />
               </div>
@@ -413,8 +431,13 @@ export default function DesignerTemplateModal({
                 <div className="grid grid-cols-2 gap-[0.56vw]">
                   <button
                     type="button"
-                    onClick={() => setOrientation('Portrait')}
-                    className={`flex items-center justify-center gap-[0.42vw] py-[0.42vw] px-[0.69vw] rounded-[0.4vw] text-[0.8vw] font-medium border transition cursor-pointer ${
+                    disabled={Boolean(initialTemplate)}
+                    onClick={() => {
+                      if (!initialTemplate) setOrientation('Portrait');
+                    }}
+                    className={`flex items-center justify-center gap-[0.42vw] py-[0.42vw] px-[0.69vw] rounded-[0.4vw] text-[0.8vw] font-medium border transition ${
+                      initialTemplate ? 'opacity-60 cursor-not-allowed ' : 'cursor-pointer '
+                    }${
                       orientation === 'Portrait'
                         ? 'bg-[#EB4B36] border-[#EB4B36] text-white shadow-xs'
                         : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
@@ -434,8 +457,13 @@ export default function DesignerTemplateModal({
 
                   <button
                     type="button"
-                    onClick={() => setOrientation('Landscape')}
-                    className={`flex items-center justify-center gap-[0.42vw] py-[0.42vw] px-[0.69vw] rounded-[0.4vw] text-[0.8vw] font-medium border transition cursor-pointer ${
+                    disabled={Boolean(initialTemplate)}
+                    onClick={() => {
+                      if (!initialTemplate) setOrientation('Landscape');
+                    }}
+                    className={`flex items-center justify-center gap-[0.42vw] py-[0.42vw] px-[0.69vw] rounded-[0.4vw] text-[0.8vw] font-medium border transition ${
+                      initialTemplate ? 'opacity-60 cursor-not-allowed ' : 'cursor-pointer '
+                    }${
                       orientation === 'Landscape'
                         ? 'bg-[#EB4B36] border-[#EB4B36] text-white shadow-xs'
                         : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
@@ -466,10 +494,10 @@ export default function DesignerTemplateModal({
                     : '(Minimum 4 pages)'}
                 </span>
               </label>
-              <div className={`inline-flex items-center rounded-[0.4vw] border border-gray-200 overflow-hidden bg-white ${templateType === 'popup' ? 'opacity-60' : ''}`}>
+              <div className={`inline-flex items-center rounded-[0.4vw] border border-gray-200 overflow-hidden bg-white ${templateType === 'popup' || Boolean(initialTemplate) ? 'opacity-60' : ''}`}>
                 <button
                   type="button"
-                  disabled={templateType === 'popup' || Number(pages) <= 4}
+                  disabled={Boolean(initialTemplate) || templateType === 'popup' || Number(pages) <= 4}
                   onClick={() => setPages((p) => Math.max(4, (Number(p) || 4) - 1))}
                   className="w-[2.22vw] h-[1.94vw] flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:text-gray-800 border-r border-gray-200 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
@@ -479,7 +507,7 @@ export default function DesignerTemplateModal({
                   type="number"
                   min={4}
                   max={500}
-                  disabled={templateType === 'popup'}
+                  disabled={Boolean(initialTemplate) || templateType === 'popup'}
                   value={templateType === 'popup' ? 1 : pages}
                   onChange={(e) => {
                     const val = e.target.value;
@@ -494,7 +522,7 @@ export default function DesignerTemplateModal({
                 />
                 <button
                   type="button"
-                  disabled={templateType === 'popup' || Number(pages) >= 500}
+                  disabled={Boolean(initialTemplate) || templateType === 'popup' || Number(pages) >= 500}
                   onClick={() => setPages((p) => Math.min(500, Math.max(4, (Number(p) || 4) + 1)))}
                   className="w-[2.22vw] h-[1.94vw] flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:text-gray-800 border-l border-gray-200 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >

@@ -21,6 +21,53 @@ const {
 } = require('../utils/storageHelper');
 
 /**
+ * Atomically append a media item to a FlipbookAsset document (safe against concurrent uploads).
+ */
+const appendFlipbookAsset = async ({
+  bookVId,
+  category,
+  item,
+  userObjectID,
+  userID,
+  flipbookName,
+  folderId
+}) => {
+  const pushUpdate = { $push: { [`assets.${category}`]: item } };
+  const existing = await FlipbookAsset.findOneAndUpdate(
+    { $or: [{ book_v_id: bookVId }, { flipbook_v_id: bookVId }] },
+    pushUpdate,
+    { new: true }
+  );
+  if (existing) return existing;
+
+  try {
+    return await FlipbookAsset.findOneAndUpdate(
+      { book_v_id: bookVId },
+      {
+        ...pushUpdate,
+        $setOnInsert: {
+          userObjectID: userObjectID || new mongoose.Types.ObjectId(),
+          userID: userID || 'default',
+          book_v_id: bookVId,
+          flipbookName,
+          folder_id: folderId
+        }
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+  } catch (err) {
+    if (err?.code === 11000) {
+      return await FlipbookAsset.findOneAndUpdate(
+        { $or: [{ book_v_id: bookVId }, { flipbook_v_id: bookVId }] },
+        pushUpdate,
+        { new: true }
+      );
+    }
+    throw err;
+  }
+};
+
+/**
  * Helper to find or create UserGallery document for a user
  */
 const findOrCreateUserGallery = async (emailId, userFolder = null) => {
@@ -421,30 +468,23 @@ const uploadAsset = async (req, res) => {
       else if (subLower.includes('gif')) cat = 'gif';
 
       const bookVId = dbDoc?.book_v_id || dbDoc?.v_id || v_id || 'Untitled';
-      let assetDoc = await FlipbookAsset.findOne({
-        $or: [{ book_v_id: bookVId }, { flipbook_v_id: bookVId }]
+      const resolvedFolderId = dbDoc?.folder_id || (safeFolderName && safeFolderName !== 'default' && safeFolderName !== 'fol_default' ? safeFolderName : ('fol_' + crypto.randomBytes(6).toString('hex')));
+      await appendFlipbookAsset({
+        bookVId,
+        category: cat,
+        item: {
+          originalName: file.originalname,
+          convertedName: uniqueFilename,
+          page_v_id: finalPageVId,
+          url: assetSavedUrl,
+          size: finalFileSize,
+          timestamp: new Date()
+        },
+        userObjectID: dbDoc?.userObjectID || req.user?.userObjectID || req.user?._id,
+        userID: userFolder || 'default',
+        flipbookName: safeFlipbookName,
+        folderId: resolvedFolderId
       });
-      if (!assetDoc) {
-        assetDoc = new FlipbookAsset({
-          userObjectID: dbDoc?.userObjectID || req.user?.userObjectID || req.user?._id || new mongoose.Types.ObjectId(),
-          userID: userFolder || 'default',
-          book_v_id: bookVId,
-          flipbookName: safeFlipbookName,
-          folder_id: dbDoc?.folder_id || (safeFolderName && safeFolderName !== 'default' && safeFolderName !== 'fol_default' ? safeFolderName : ('fol_' + crypto.randomBytes(6).toString('hex'))),
-          assets: { images: [], video: [], gif: [] }
-        });
-      }
-      if (!Array.isArray(assetDoc.assets[cat])) assetDoc.assets[cat] = [];
-      assetDoc.assets[cat].push({
-        originalName: file.originalname,
-        convertedName: uniqueFilename,
-        page_v_id: finalPageVId,
-        url: assetSavedUrl,
-        size: finalFileSize,
-        timestamp: new Date()
-      });
-      assetDoc.markModified('assets');
-      await assetDoc.save();
     }
 
     return res.status(200).json({
@@ -1089,30 +1129,23 @@ const useGalleryAsset = async (req, res) => {
     else if (subLower.includes('gif')) cat = 'gif';
 
     const bookVId = dbDoc?.book_v_id || dbDoc?.v_id || v_id || 'flipbook_asset';
-    let assetDoc = await FlipbookAsset.findOne({
-      $or: [{ book_v_id: bookVId }, { flipbook_v_id: bookVId }]
+    const resolvedFolderId = dbDoc?.folder_id || (safeFolderName && safeFolderName !== 'default' && safeFolderName !== 'fol_default' ? safeFolderName : ('fol_' + crypto.randomBytes(6).toString('hex')));
+    await appendFlipbookAsset({
+      bookVId,
+      category: cat,
+      item: {
+        originalName: sourceFileName,
+        convertedName: newFileName,
+        page_v_id: page_v_id || 'global',
+        url: svgRelativePath,
+        size: fileSize,
+        timestamp: new Date()
+      },
+      userObjectID: dbDoc?.userObjectID,
+      userID: userFolder || 'default',
+      flipbookName: safeFlipbookName,
+      folderId: resolvedFolderId
     });
-    if (!assetDoc) {
-      assetDoc = new FlipbookAsset({
-        userObjectID: dbDoc?.userObjectID || new mongoose.Types.ObjectId(),
-        userID: userFolder || 'default',
-        book_v_id: bookVId,
-        flipbookName: safeFlipbookName,
-        folder_id: dbDoc?.folder_id || (safeFolderName && safeFolderName !== 'default' && safeFolderName !== 'fol_default' ? safeFolderName : ('fol_' + crypto.randomBytes(6).toString('hex'))),
-        assets: { images: [], video: [], gif: [] }
-      });
-    }
-    if (!Array.isArray(assetDoc.assets[cat])) assetDoc.assets[cat] = [];
-    assetDoc.assets[cat].push({
-      originalName: sourceFileName,
-      convertedName: newFileName,
-      page_v_id: page_v_id || 'global',
-      url: svgRelativePath,
-      size: fileSize,
-      timestamp: new Date()
-    });
-    assetDoc.markModified('assets');
-    await assetDoc.save();
 
     return res.status(200).json({
       success: true,

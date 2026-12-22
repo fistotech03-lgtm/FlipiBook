@@ -134,7 +134,9 @@ const resolveTemplateStorageRelPath = (doc, fallbackUserId = 'ADMIN') => {
 
   const userId = doc?.createdBy?.userId || fallbackUserId || 'ADMIN';
   const tplFolder = doc?.title || doc?.templateCode || doc?.bookVId || 'Untitled_Template';
-  return buildDesignerStorageRelPath(userId, tplFolder);
+  const tplType = String(doc?.templateType || doc?.type || '').toLowerCase().includes('pop') ? 'popup' : 'book';
+  const folderName = doc?.folderName || 'default';
+  return buildDesignerStorageRelPath(userId, tplFolder, tplType, folderName);
 };
 
 /**
@@ -540,6 +542,51 @@ const publishDesignerTemplateToLibraryStorage = async (doc) => {
   };
 };
 
+const getDesignerFolderRelPath = (userId, templateType = 'book', folderName = 'default') => {
+  const userSeg = sanitizeSegment(userId, 'ADMIN');
+  const typeSeg = String(templateType || 'book').toLowerCase().includes('pop') ? 'popupTemplates' : 'bookTemplates';
+  const folderSeg = sanitizeBookFolderName(folderName, 'default');
+  return `adminAssets/designerTemplates/${userSeg}/${typeSeg}/${folderSeg}`;
+};
+
+const ensureDesignerFolderDir = (userId, templateType = 'book', folderName = 'default') => {
+  try {
+    const rel = getDesignerFolderRelPath(userId, templateType, folderName);
+    const abs = resolveDesignerAbsPath(rel);
+    fs.mkdirSync(abs, { recursive: true });
+    return rel;
+  } catch (err) {
+    console.warn('[DesignerStorageHelper] ensureDesignerFolderDir error:', err.message);
+    return null;
+  }
+};
+
+const renameDesignerFolderDir = async (userId, templateType = 'book', oldFolderName, newFolderName) => {
+  try {
+    const oldAbs = resolveDesignerAbsPath(getDesignerFolderRelPath(userId, templateType, oldFolderName));
+    const newAbs = resolveDesignerAbsPath(getDesignerFolderRelPath(userId, templateType, newFolderName));
+    if (oldAbs !== newAbs && fs.existsSync(oldAbs) && !fs.existsSync(newAbs)) {
+      await fs.promises.mkdir(path.dirname(newAbs), { recursive: true });
+      await fs.promises.rename(oldAbs, newAbs);
+    } else {
+      await fs.promises.mkdir(newAbs, { recursive: true });
+    }
+  } catch (err) {
+    console.warn('[DesignerStorageHelper] renameDesignerFolderDir error:', err.message);
+  }
+};
+
+const deleteDesignerFolderDir = async (userId, templateType = 'book', folderName) => {
+  try {
+    const abs = resolveDesignerAbsPath(getDesignerFolderRelPath(userId, templateType, folderName));
+    if (fs.existsSync(abs)) {
+      await fs.promises.rm(abs, { recursive: true, force: true });
+    }
+  } catch (err) {
+    console.warn('[DesignerStorageHelper] deleteDesignerFolderDir error:', err.message);
+  }
+};
+
 module.exports = {
   storageRoot,
   designerStorageRoot,
@@ -555,5 +602,8 @@ module.exports = {
   copyTemplateStorage,
   renameTemplateStorage,
   deleteTemplateStorage,
+  ensureDesignerFolderDir,
+  renameDesignerFolderDir,
+  deleteDesignerFolderDir,
   publishDesignerTemplateToLibraryStorage
 };

@@ -2,13 +2,14 @@ import api from '../apiClient';
 
 const BASE = '/api/admin/designer';
 
-export const getDesignerFolders = async () => {
-  const res = await api.get(`${BASE}/folders`);
+export const getDesignerFolders = async (type) => {
+  const params = type ? { type } : undefined;
+  const res = await api.get(`${BASE}/folders`, { params });
   return res.data;
 };
 
-export const createDesignerFolder = async (name) => {
-  const res = await api.post(`${BASE}/folders`, { name });
+export const createDesignerFolder = async (name, templateType = 'book') => {
+  const res = await api.post(`${BASE}/folders`, { name, templateType });
   return res.data;
 };
 

@@ -34,6 +34,7 @@ export default function DesignerMyTemplatesPage() {
   const {
     templates,
     folders,
+    activeTemplateType,
     activeFolderId,
     nextTemplateCode,
     isLoading,
@@ -81,7 +82,10 @@ export default function DesignerMyTemplatesPage() {
   // My Templates lists active workspace items (Draft, Under Review, Corrections)
   const myTemplates = useMemo(() => {
     const base = (Array.isArray(templates) ? templates : []).filter(
-      (item) => item && item.status !== 'Approved'
+      (item) =>
+        item &&
+        item.status !== 'Approved' &&
+        (item.templateType || 'book') === activeTemplateType
     );
 
     const filtered = base.filter((item) => {
@@ -123,11 +127,11 @@ export default function DesignerMyTemplatesPage() {
       }
       return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
     });
-  }, [templates, activeFolderId, filterBy, sortBy, search]);
+  }, [templates, activeTemplateType, activeFolderId, filterBy, sortBy, search]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeFolderId, search, filterBy, sortBy]);
+  }, [activeTemplateType, activeFolderId, search, filterBy, sortBy]);
 
   const totalPages = Math.ceil(myTemplates.length / pageSize) || 1;
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
@@ -232,10 +236,12 @@ export default function DesignerMyTemplatesPage() {
       <div className="flex items-start justify-between shrink-0">
         <div>
           <h1 className="text-[1.45vw] font-semibold text-slate-900 tracking-tight leading-tight">
-            My Templates
+            {activeTemplateType === 'popup' ? 'Pop-up Templates' : 'Book Templates'}
           </h1>
           <p className="text-[0.76vw] text-slate-600 font-normal mt-[0.1vw]">
-            Manage and edit your Flipbook templates.
+            {activeTemplateType === 'popup'
+              ? 'Manage and edit your Pop-up templates.'
+              : 'Manage and edit your Book templates.'}
           </p>
         </div>
 
@@ -496,6 +502,7 @@ export default function DesignerMyTemplatesPage() {
                           title={item.title}
                           accentColor={item.accentColor}
                           thumbnailUrl={item.thumbnailUrl}
+                          updatedAt={item.updatedAt}
                           className="w-[3.2vw] h-[2.3vw]"
                         />
                       </td>
@@ -749,7 +756,8 @@ export default function DesignerMyTemplatesPage() {
         onSave={handleSaveTemplate}
         initialTemplate={editingTemplate}
         defaultTemplateCode={nextTemplateCode}
-        folders={folders}
+        defaultTemplateType={activeTemplateType}
+        folders={folders.filter((f) => (f.templateType || 'book') === activeTemplateType)}
         defaultFolderId={activeFolderId && activeFolderId !== 'recent' ? activeFolderId : null}
       />
 

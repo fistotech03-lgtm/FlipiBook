@@ -26,12 +26,14 @@ router.delete('/templates/:idOrVId', requireDesignerAccess, adminDesignerControl
 
 // Page Editor Content & Assets
 router.put('/templates/:bookVId/pages', requireDesignerAccess, adminDesignerController.saveTemplatePages);
+router.get('/templates/:bookVId/assets', requireDesignerAccess, adminDesignerController.listTemplateAssets);
 router.post(
   '/templates/:bookVId/assets',
   requireDesignerAccess,
   uploadDesignerAsset.any(),
   adminDesignerController.uploadTemplateAssets
 );
+router.delete('/templates/:bookVId/assets/:fileName', requireDesignerAccess, adminDesignerController.deleteTemplateAsset);
 
 // Review Workflow
 router.post('/templates/:idOrVId/submit', requireDesignerAccess, adminDesignerController.submitTemplateForReview);

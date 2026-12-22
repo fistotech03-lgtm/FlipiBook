@@ -814,7 +814,7 @@ const LayerItem = ({
         }}
         onClick={handleItemClick}
         onContextMenu={(e) => {
-          if (isInteractionDisabled || isAudioDisabledInInteraction) {
+          if (e.ctrlKey || isInteractionDisabled || isAudioDisabledInInteraction) {
             e.preventDefault();
             return;
           }
@@ -2146,6 +2146,17 @@ const Layer = ({
                                   }
                                   const realLayers = applyFigmaLayerNames(effectiveLayers || [], activeSvgRef, page.name);
                                   if (realLayers.length === 0) {
+                                    const isWaitingForPage =
+                                      Boolean(page?.isLoading) ||
+                                      (!(page?.html || page?.content || page?.svgString) &&
+                                        Boolean(page?.fileName || page?.url || page?.page_v_id || page?.v_id));
+                                    if (isWaitingForPage) {
+                                      return (
+                                        <div className="flex items-center justify-center py-[1.4vh]">
+                                          <div className="w-[1.2vw] h-[1.2vw] border-2 border-[#ea543a]/25 border-t-[#ea543a] rounded-full animate-spin" />
+                                        </div>
+                                      );
+                                    }
                                     return (
                                       <div className="text-[0.7vw] text-gray-400 italic px-[0.8vw] py-[0.5vh]">
                                         No layers found

@@ -325,6 +325,7 @@ const MainEditor = ({
           if (setMultiSelectedIds) setMultiSelectedIds(new Set());
           multiSelectedIdsRef.current = new Set();
           document.querySelectorAll('.selection-overlay-layer polygon, .selection-overlay-layer g, .selection-overlay-layer circle').forEach(el => el.remove());
+          document.querySelectorAll('[id^="highlight-overlay-html-"] .resize-handle, [id^="highlight-overlay-html-"] [id^="rotate-"]').forEach(el => el.remove());
         }
       }
     }
@@ -1766,6 +1767,7 @@ const getDraggableElement = (target, canvasRoot) => {
         }}
         onContextMenu={(e) => {
           e.preventDefault();
+          if (e.ctrlKey) return;
           window.dispatchEvent(new CustomEvent('show-layer-context-menu', {
             detail: { e, layerId: 'outside-background', pageIndex: activePageIndex, isOverlay: true }
           }));

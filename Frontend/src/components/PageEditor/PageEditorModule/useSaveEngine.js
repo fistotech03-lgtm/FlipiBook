@@ -36,14 +36,14 @@ const resolvePhysicalFolder = (folderInput) => {
     const real = folderInput.find(
       (f) => f && !VIRTUAL_FOLDERS.has(String(f).trim().toLowerCase()),
     );
-    return real ? resolvePhysicalFolder(real) : "My_Flipbooks";
+    return real ? resolvePhysicalFolder(real) : "My flipibooks";
   }
   if (folderInput && typeof folderInput === "string") {
     const clean = folderInput.trim();
-    if (VIRTUAL_FOLDERS.has(clean.toLowerCase()) || isFolderIdVal(clean)) return "My_Flipbooks";
-    return clean || "My_Flipbooks";
+    if (VIRTUAL_FOLDERS.has(clean.toLowerCase()) || isFolderIdVal(clean)) return "My flipibooks";
+    return clean || "My flipibooks";
   }
-  return "My_Flipbooks";
+  return "My flipibooks";
 };
 
 export const useSaveEngine = ({
@@ -1251,8 +1251,8 @@ export const useSaveEngine = ({
           folderName: resolvePhysicalFolder(
             currentBook?.folderName || location.state?.folderName,
           ),
-          folder_id: currentBook?.folder_v_id || currentBook?.folder_id || location.state?.folder_v_id || undefined,
-          fol_v_id: currentBook?.folder_v_id || currentBook?.folder_id || location.state?.folder_v_id || undefined,
+          folder_id: currentBook?.folder_v_id || currentBook?.folder_id || location.state?.folder_v_id || (isFolderIdVal(folder) ? folder : undefined),
+          fol_v_id: currentBook?.folder_v_id || currentBook?.folder_id || location.state?.folder_v_id || (isFolderIdVal(folder) ? folder : undefined),
           bookType: resolvedType,
           overwrite: true,
           keepBase64: false,
@@ -1359,8 +1359,8 @@ export const useSaveEngine = ({
           folderName: resolvePhysicalFolder(
             currentBook?.folderName || location.state?.folderName,
           ),
-          folder_id: currentBook?.folder_v_id || currentBook?.folder_id || location.state?.folder_v_id || undefined,
-          fol_v_id: currentBook?.folder_v_id || currentBook?.folder_id || location.state?.folder_v_id || undefined,
+          folder_id: currentBook?.folder_v_id || currentBook?.folder_id || location.state?.folder_v_id || (isFolderIdVal(folder) ? folder : undefined),
+          fol_v_id: currentBook?.folder_v_id || currentBook?.folder_id || location.state?.folder_v_id || (isFolderIdVal(folder) ? folder : undefined),
           bookType: resolvedType,
           overwrite: true,
           keepBase64: false,

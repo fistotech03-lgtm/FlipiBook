@@ -71,14 +71,14 @@ const resolvePhysicalFolder = (folderInput) => {
     const real = folderInput.find(
       (f) => f && !VIRTUAL_FOLDERS.has(String(f).trim().toLowerCase()),
     );
-    return real ? String(real).trim() : "My_Flipbooks";
+    return real ? String(real).trim() : "My flipibooks";
   }
   if (folderInput && typeof folderInput === "string") {
     const clean = folderInput.trim();
-    if (VIRTUAL_FOLDERS.has(clean.toLowerCase())) return "My_Flipbooks";
-    return clean || "My_Flipbooks";
+    if (VIRTUAL_FOLDERS.has(clean.toLowerCase())) return "My flipibooks";
+    return clean || "My flipibooks";
   }
-  return "My_Flipbooks";
+  return "My flipibooks";
 };
 
 const PageEditor = () => {
@@ -1086,6 +1086,10 @@ const PageEditor = () => {
     const activeVId = v_id || currentBook?.v_id || location.state?.v_id;
     const pagesToSave = latestPagesRef.current;
     if (!activeVId || !pagesToSave || pagesToSave.length === 0) return;
+    const hasRenderableHtml = pagesToSave.some(
+      (p) => typeof (p?.html || p?.content) === "string" && (p.html || p.content).trim().length > 0
+    );
+    if (!hasRenderableHtml) return;
     try {
       savePageEditorState({
         v_id: activeVId,
@@ -1095,6 +1099,7 @@ const PageEditor = () => {
           currentBook?.flipbookName ||
           location.state?.flipbookName ||
           "Untitled Flipbook",
+        hasUnsavedChanges: Boolean(hasUnsavedChangesRef.current),
         timestamp: Date.now(),
       });
     } catch (err) {
@@ -1480,6 +1485,7 @@ const PageEditor = () => {
 
       let hasLocalCachedPages = false;
       let loadedCachedPages = null;
+      let hasLocalUnsavedChanges = false;
       try {
         if (activeVId) {
           // 1. Quick-load cached state from IndexedDB for instant UI render & refresh persistence
@@ -1490,12 +1496,19 @@ const PageEditor = () => {
               cachedState &&
               cachedState.v_id === activeVId &&
               Array.isArray(cachedState.pages) &&
-              cachedState.pages.length > 0
+              cachedState.pages.length > 0 &&
+              cachedState.pages.some(
+                (p) => typeof (p?.html || p?.content) === "string" && (p.html || p.content).trim().length > 0
+              )
             ) {
               console.log("[PageEditor] Quick-load cache hit from IndexedDB for", activeVId);
               setPages(cachedState.pages);
               hasLocalCachedPages = true;
               loadedCachedPages = cachedState.pages;
+              hasLocalUnsavedChanges = Boolean(cachedState.hasUnsavedChanges);
+              if (hasLocalUnsavedChanges) {
+                setHasUnsavedChanges(true);
+              }
               if (
                 typeof cachedState.activePageIndex === "number" &&
                 cachedState.activePageIndex >= 0
@@ -1984,17 +1997,29 @@ const PageEditor = () => {
                 processPageItem(p, idx),
               );
 
-              setPages(mappedPages);
-              setIsLoading(false);
+              const shouldKeepLocalUnsaved =
+                hasLocalCachedPages &&
+                hasLocalUnsavedChanges &&
+                Array.isArray(loadedCachedPages) &&
+                loadedCachedPages.length > 0;
 
-              // Background-persist pages to IndexedDB to eliminate memory pressure for large books
-              if (activeVId && mappedPages.length > 5) {
-                try {
-                  saveAllPagesToIDB(activeVId, mappedPages).catch(() => {});
-                } catch (_) {}
+              if (shouldKeepLocalUnsaved) {
+                console.log("[PageEditor] Preserving unsaved IndexedDB edits over older backend state for", activeVId);
+                setIsLoading(false);
+              } else {
+                setPages(mappedPages);
+                setIsLoading(false);
+
+                // Background-persist pages to IndexedDB to eliminate memory pressure for large books
+                if (activeVId && mappedPages.length > 5) {
+                  try {
+                    saveAllPagesToIDB(activeVId, mappedPages).catch(() => {});
+                  } catch (_) {}
+                }
               }
 
-              const firstRootId = mappedPages[0]?.layers?.[0]?.id;
+              const activeInitialPages = shouldKeepLocalUnsaved ? loadedCachedPages : mappedPages;
+              const firstRootId = activeInitialPages[0]?.layers?.[0]?.id;
               if (firstRootId) {
                 setSelectedLayerIdRaw(firstRootId);
                 setMultiSelectedIds(new Set([firstRootId]));
@@ -2037,7 +2062,16 @@ const PageEditor = () => {
                   "Untitled Flipbook",
                 share: shareData,
               }));
-              setHasUnsavedChanges(false);
+              if (shouldKeepLocalUnsaved) {
+                setHasUnsavedChanges(true);
+                if (isAutoSaveEnabled) {
+                  setTimeout(() => {
+                    saveFlipbookRef.current?.(false, loadedCachedPages);
+                  }, 500);
+                }
+              } else {
+                setHasUnsavedChanges(false);
+              }
             }
           } catch (err) {
             console.error("Failed to fetch flipbook:", err);

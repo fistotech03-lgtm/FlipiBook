@@ -220,6 +220,12 @@ const designerTemplateSchema = new mongoose.Schema(
       default: null,
       index: true
     },
+    folder_v_id: {
+      type: String,
+      trim: true,
+      default: null,
+      index: true
+    },
     folderName: {
       type: String,
       trim: true,

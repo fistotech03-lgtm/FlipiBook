@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { Folder, Plus, RotateCcw, MoreVertical, Edit2, Trash2 } from 'lucide-react';
+import { Folder, Plus, RotateCcw, MoreVertical, Edit2, Trash2, BookOpen, Layers } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
 import { useDesignerTemplates } from '../context/DesignerTemplatesContext';
 import { isDesignerOnlyUser } from '../store/slices/adminAuthSlice';
@@ -18,6 +18,8 @@ export default function DesignerSidebar() {
   const {
     templates,
     folders,
+    activeTemplateType,
+    setActiveTemplateType,
     activeFolderId,
     setActiveFolderId,
     createFolder,
@@ -26,6 +28,7 @@ export default function DesignerSidebar() {
   } = useDesignerTemplates();
   const hideBackToSuperAdmin = isDesignerOnlyUser(adminUser);
 
+  const [isMyTemplatesOpen, setIsMyTemplatesOpen] = useState(true);
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   const [newFolderInputName, setNewFolderInputName] = useState('');
   const [creatingFolderName, setCreatingFolderName] = useState('');
@@ -36,26 +39,31 @@ export default function DesignerSidebar() {
   const [isFolderLoading, setIsFolderLoading] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
+  const typeFolders = useMemo(
+    () => (folders || []).filter((f) => (f.templateType || 'book') === activeTemplateType),
+    [folders, activeTemplateType]
+  );
+
   const isNewFolderDuplicate = useMemo(() => {
     const trimmed = newFolderInputName.trim().toLowerCase();
     if (!trimmed) return false;
     if (['recent', 'all templates'].includes(trimmed)) return true;
-    return (folders || []).some((f) => (f.name || '').trim().toLowerCase() === trimmed);
-  }, [newFolderInputName, folders]);
+    return typeFolders.some((f) => (f.name || '').trim().toLowerCase() === trimmed);
+  }, [newFolderInputName, typeFolders]);
 
   const isEditFolderDuplicate = useMemo(() => {
     if (!editingId) return false;
     const trimmed = tempName.trim().toLowerCase();
     if (!trimmed) return false;
-    const currentFolder = (folders || []).find((f) => f.id === editingId);
+    const currentFolder = typeFolders.find((f) => f.id === editingId);
     if (currentFolder && (currentFolder.name || '').trim().toLowerCase() === trimmed) {
       return false;
     }
     if (['recent', 'all templates'].includes(trimmed)) return true;
-    return (folders || []).some(
+    return typeFolders.some(
       (f) => f.id !== editingId && (f.name || '').trim().toLowerCase() === trimmed
     );
-  }, [editingId, tempName, folders]);
+  }, [editingId, tempName, typeFolders]);
 
   const saveNewFolder = async () => {
     const trimmed = newFolderInputName.trim();
@@ -69,7 +77,7 @@ export default function DesignerSidebar() {
     setNewFolderInputName('');
     setCreatingFolderName(trimmed);
     try {
-      const created = await createFolder(trimmed);
+      const created = await createFolder(trimmed, activeTemplateType);
       if (created?.id) selectFolder(created.id);
       showToast('Folder created successfully.', 'success');
     } catch (err) {
@@ -120,7 +128,10 @@ export default function DesignerSidebar() {
     return () => document.removeEventListener('mousedown', closeMenu);
   }, []);
 
-  const workspaceTemplates = (templates || []).filter((t) => t && t.status !== 'Approved');
+  const workspaceTemplates = (templates || []).filter((t) => {
+    if (!t || t.status === 'Approved') return false;
+    return (t.templateType || 'book') === activeTemplateType;
+  });
   const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
   const recentCount = workspaceTemplates.filter((t) => {
     const ts = new Date(t.updatedAt || t.createdAt || 0).getTime();
@@ -128,6 +139,15 @@ export default function DesignerSidebar() {
   }).length;
   const allCount = workspaceTemplates.length;
   const isMyTemplatesRoute = location.pathname === '/designer/my-templates';
+
+  const selectTemplateType = (nextType) => {
+    setActiveTemplateType(nextType);
+    setActiveFolderId(null);
+    setIsMyTemplatesOpen(true);
+    if (!isMyTemplatesRoute) {
+      navigate('/designer/my-templates');
+    }
+  };
 
   const selectFolder = (nextId) => {
     setActiveFolderId(nextId);
@@ -178,27 +198,96 @@ export default function DesignerSidebar() {
             <span>Dashboard</span>
           </NavLink>
 
-          {/* My Templates */}
-          <NavLink to="/designer/my-templates" className={navLinkClass}>
-            <span>
+          {/* My Templates Accordion Dropdown (matching Management dropdown) */}
+          <div
+            className={`rounded-[0.5vw] overflow-hidden transition-all duration-300 ${
+              isMyTemplatesOpen
+                ? 'ring-1 ring-[#283548] bg-[#1a2232]/60'
+                : ''
+            }`}
+          >
+            <div
+              onClick={() => {
+                setIsMyTemplatesOpen((prev) => !prev);
+                if (!isMyTemplatesRoute) {
+                  navigate('/designer/my-templates');
+                }
+              }}
+              className={`w-full flex items-center justify-between px-[0.85vw] py-[0.55vw] rounded-[0.5vw] transition-all text-[0.875vw] cursor-pointer select-none ${
+                isMyTemplatesRoute && !isMyTemplatesOpen
+                  ? 'text-white font-medium bg-[#1e2738]'
+                  : isMyTemplatesOpen
+                  ? 'text-white font-medium hover:bg-[#1e2738]/70'
+                  : 'text-gray-300 hover:bg-[#1e2738] hover:text-white font-normal'
+              }`}
+            >
+              <div className="flex items-center gap-[0.75vw]">
+                <span className="shrink-0">
+                  <svg
+                    className="w-[1.1vw] h-[1.1vw]"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <line x1="16" y1="13" x2="8" y2="13" />
+                    <line x1="16" y1="17" x2="8" y2="17" />
+                    <polyline points="10 9 9 9 8 9" />
+                  </svg>
+                </span>
+                <span>My Templates</span>
+              </div>
               <svg
-                className="w-[1.1vw] h-[1.1vw]"
-                viewBox="0 0 24 24"
+                className={`w-[0.9vw] h-[0.9vw] transition-transform duration-300 text-gray-300 ${isMyTemplatesOpen ? 'rotate-180' : ''}`}
                 fill="none"
+                viewBox="0 0 24 24"
                 stroke="currentColor"
                 strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
               >
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <line x1="16" y1="13" x2="8" y2="13" />
-                <line x1="16" y1="17" x2="8" y2="17" />
-                <polyline points="10 9 9 9 8 9" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
               </svg>
-            </span>
-            <span>My Templates</span>
-          </NavLink>
+            </div>
+
+            <div
+              className={`grid transition-all duration-300 ease-in-out ${
+                isMyTemplatesOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+              }`}
+            >
+              <div className="overflow-hidden">
+                <div className="px-[0.35vw] pb-[0.35vw] pt-[0.15vw] space-y-[0.2vw]">
+                  <button
+                    type="button"
+                    onClick={() => selectTemplateType('book')}
+                    className={`w-full flex items-center gap-[0.7vw] px-[0.75vw] py-[0.48vw] rounded-[0.45vw] text-[0.82vw] transition-all cursor-pointer select-none ${
+                      isMyTemplatesRoute && activeTemplateType === 'book'
+                        ? 'bg-[#2c3749] text-white font-medium shadow-xs'
+                        : 'text-gray-300 hover:bg-[#1e2738] hover:text-white font-normal'
+                    }`}
+                  >
+                    <BookOpen className="w-[1vw] h-[1vw] shrink-0" strokeWidth={1.8} />
+                    <span>Book Template</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => selectTemplateType('popup')}
+                    className={`w-full flex items-center gap-[0.7vw] px-[0.75vw] py-[0.48vw] rounded-[0.45vw] text-[0.82vw] transition-all cursor-pointer select-none ${
+                      isMyTemplatesRoute && activeTemplateType === 'popup'
+                        ? 'bg-[#2c3749] text-white font-medium shadow-xs'
+                        : 'text-gray-300 hover:bg-[#1e2738] hover:text-white font-normal'
+                    }`}
+                  >
+                    <Layers className="w-[1vw] h-[1vw] shrink-0" strokeWidth={1.8} />
+                    <span>Pop-up Template</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
 
           {/* Approved Templates */}
           <NavLink to="/designer/approved-templates" className={navLinkClass}>
@@ -281,7 +370,7 @@ export default function DesignerSidebar() {
               </div>
 
               {/* Custom Folders */}
-              {folders.map((folder) => {
+              {typeFolders.map((folder) => {
                 const count = workspaceTemplates.filter((t) => t.folderId === folder.id).length;
                 const isSelected = isMyTemplatesRoute && activeFolderId === folder.id;
                 const isEditing = editingId === folder.id;

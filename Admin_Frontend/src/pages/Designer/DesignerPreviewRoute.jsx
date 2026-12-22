@@ -121,9 +121,11 @@ export default function DesignerPreviewRoute() {
       window.close();
       return;
     }
-    const v_id = new URLSearchParams(location.search).get('v_id');
+    const searchParams = new URLSearchParams(location.search);
+    const v_id = searchParams.get('v_id');
+    const folder = searchParams.get('folder') || 'default';
     if (v_id) {
-      navigate(`/designer/editor/default/${encodeURIComponent(v_id)}`, { replace: true });
+      navigate(`/designer/editor/${encodeURIComponent(folder)}/${encodeURIComponent(v_id)}`, { replace: true });
     } else {
       navigate('/designer/my-templates', { replace: true });
     }

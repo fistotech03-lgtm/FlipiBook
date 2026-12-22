@@ -1,52 +1,47 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import { FileText } from 'lucide-react';
+import { resolveUploadsPath } from '../editor/utils/assets/assetUtils';
 
 /**
- * Renders an uploaded template cover image or a styled angled dual-book mockup
- * matching the Designer My Templates card preview.
+ * Renders the template's 1st page SVG thumbnail (or a clean blank page placeholder).
  */
 export default function DesignerTemplateThumbnail({
   title = 'Product Catalogue',
-  accentColor = '#EC5137',
   thumbnailUrl = '',
+  updatedAt = '',
   className = 'w-[6.2vw] h-[4.1vw]',
 }) {
-  if (thumbnailUrl) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const baseUrl = thumbnailUrl ? resolveUploadsPath(thumbnailUrl) : '';
+  const cacheBust = updatedAt ? new Date(updatedAt).getTime() : '';
+  const resolvedUrl = baseUrl
+    ? `${baseUrl}${cacheBust ? `${baseUrl.includes('?') ? '&' : '?'}v=${cacheBust}` : ''}`
+    : '';
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [resolvedUrl]);
+
+  if (resolvedUrl && !imgFailed) {
     return (
       <div
-        className={`${className} rounded-[0.45vw] overflow-hidden border border-gray-200/80 bg-[#f6ebe3] shrink-0`}
+        className={`${className} rounded-[0.45vw] overflow-hidden border border-gray-200/80 bg-white shrink-0`}
       >
-        <img src={thumbnailUrl} alt={title} className="w-full h-full object-cover" />
+        <img
+          src={resolvedUrl}
+          alt={title}
+          onError={() => setImgFailed(true)}
+          className="w-full h-full object-contain bg-white"
+        />
       </div>
     );
   }
 
   return (
     <div
-      className={`${className} rounded-[0.45vw] overflow-hidden border border-gray-200/70 bg-gradient-to-br from-[#f9ebe2] via-[#f4dfd3] to-[#ebd0c1] shrink-0 relative flex items-center justify-center p-[0.35vw]`}
+      className={`${className} rounded-[0.45vw] overflow-hidden border border-gray-200/80 bg-white shrink-0 flex items-center justify-center`}
     >
-      {/* Left angled booklet */}
-      <div
-        className="w-[44%] h-[82%] rounded-[0.2vw] shadow-md flex flex-col justify-between p-[0.28vw] -rotate-6 -mr-[0.25vw] relative z-10 border border-white/40"
-        style={{ backgroundColor: accentColor }}
-      >
-        <div className="space-y-[0.12vw]">
-          <div className="w-[80%] h-[0.16vw] bg-white/85 rounded-full" />
-          <div className="w-[55%] h-[0.14vw] bg-white/60 rounded-full" />
-        </div>
-        <div className="w-[65%] h-[0.28vw] bg-black/20 rounded-[0.08vw]" />
-      </div>
-
-      {/* Right angled booklet */}
-      <div className="w-[46%] h-[84%] rounded-[0.2vw] bg-white shadow-md flex flex-col justify-between p-[0.28vw] rotate-6 border border-gray-200/80">
-        <div
-          className="w-full h-[45%] rounded-[0.12vw] opacity-85"
-          style={{ backgroundColor: accentColor }}
-        />
-        <div className="space-y-[0.12vw]">
-          <div className="w-[90%] h-[0.14vw] bg-gray-300 rounded-full" />
-          <div className="w-[60%] h-[0.14vw] bg-gray-200 rounded-full" />
-        </div>
-      </div>
+      <FileText className="w-[1.2vw] h-[1.2vw] text-gray-300" />
     </div>
   );
 }

@@ -177,10 +177,17 @@ const INHERITABLE_PROPS = [
   'fill-rule'
 ];
 
+let _svgColorCtx = null;
+
 const normalizeCssColor = (prop, val) => {
   if (!val) return val;
   const trimmed = val.trim();
-  if (prop !== 'fill' && prop !== 'stroke') return trimmed;
+  if (prop !== 'fill' && prop !== 'stroke' && prop !== 'stop-color') return trimmed;
+
+  const lower = trimmed.toLowerCase();
+  if (lower === 'none' || lower === 'transparent' || lower === 'inherit' || lower === 'currentcolor' || lower.startsWith('url(') || lower.includes('gradient')) {
+    return trimmed;
+  }
 
   const shortHex = trimmed.match(/^#([0-9a-fA-F]{3})$/);
   if (shortHex) {
@@ -192,6 +199,20 @@ const normalizeCssColor = (prop, val) => {
   if (rgbMatch) {
     const toHex = (n) => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, '0');
     return `#${toHex(rgbMatch[1])}${toHex(rgbMatch[2])}${toHex(rgbMatch[3])}`;
+  }
+
+  if (!/^#[0-9a-fA-F]{6}$/.test(trimmed) && typeof document !== 'undefined') {
+    if (!_svgColorCtx) {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      _svgColorCtx = canvas.getContext('2d');
+    }
+    if (_svgColorCtx) {
+      _svgColorCtx.fillStyle = '#010203';
+      _svgColorCtx.fillStyle = trimmed;
+      const out = _svgColorCtx.fillStyle;
+      if (/^#[0-9a-fA-F]{6}$/.test(out)) return out.toLowerCase();
+    }
   }
 
   return trimmed;
@@ -314,6 +335,77 @@ const inlineSvgStylesToAttributes = (svgRoot) => {
   };
 
   propagate(svgRoot, {});
+};
+
+/**
+ * Populate FlipiBook's `fill-type` / `fill-stops` / `fill-angle` (and stroke equivalents)
+ * from standard `<linearGradient>` / `<radialGradient>` definitions so the sidebar swatch
+ * and gradient editor show the true gradient colors on imported SVGs.
+ */
+const populateGradientMetadata = (svgRoot) => {
+  const parseStopOffset = (raw, idx, total) => {
+    if (!raw) return idx === total - 1 && total > 1 ? 100 : 0;
+    const s = String(raw).trim();
+    if (s.endsWith('%')) {
+      const n = parseFloat(s);
+      return Number.isNaN(n) ? 0 : Math.max(0, Math.min(100, n));
+    }
+    const n = parseFloat(s);
+    if (Number.isNaN(n)) return 0;
+    return n <= 1 ? Math.round(n * 100) : Math.max(0, Math.min(100, n));
+  };
+
+  const resolveGradientEl = (el, attrName) => {
+    const val = el.getAttribute(attrName);
+    if (!val || !val.includes('url(#')) return null;
+    const match = val.match(/url\(\s*['"]?#([^'")]+)['"]?\s*\)/);
+    if (!match) return null;
+    const gradId = match[1].trim();
+    const grad = svgRoot.querySelector(`[id="${CSS.escape(gradId)}"]`);
+    if (!grad) return null;
+    const gTag = (grad.tagName || '').toLowerCase();
+    if (gTag !== 'lineargradient' && gTag !== 'radialgradient') return null;
+    return { grad, gTag };
+  };
+
+  const allEls = Array.from(svgRoot.querySelectorAll('*'));
+  for (const el of allEls) {
+    const tag = (el.tagName || '').toLowerCase();
+    if (DEFS_CONTAINER_TAGS.has(tag) || tag === 'g') continue;
+
+    for (const baseAttr of ['fill', 'stroke']) {
+      if (el.hasAttribute(`${baseAttr}-stops`)) continue;
+      const found = resolveGradientEl(el, baseAttr);
+      if (!found) continue;
+      const { grad, gTag } = found;
+      const stopEls = Array.from(grad.querySelectorAll('stop'));
+      if (stopEls.length === 0) continue;
+
+      const stops = stopEls.map((s, idx) => {
+        const rawColor = s.getAttribute('stop-color') || '#000000';
+        const color = normalizeCssColor('stop-color', rawColor).toUpperCase();
+        const offset = parseStopOffset(s.getAttribute('offset'), idx, stopEls.length);
+        const opRaw = s.getAttribute('stop-opacity');
+        const opacity = opRaw !== null && !Number.isNaN(parseFloat(opRaw)) ? parseFloat(opRaw) : 1;
+        return { color, offset, opacity };
+      });
+
+      el.setAttribute(`${baseAttr}-type`, 'gradient');
+      el.setAttribute(`${baseAttr}-gradient-type`, gTag === 'radialgradient' ? 'radial' : 'linear');
+      el.setAttribute(`${baseAttr}-stops`, JSON.stringify(stops));
+
+      if (gTag === 'lineargradient') {
+        const x1 = parseFloat(grad.getAttribute('x1') || '0');
+        const y1 = parseFloat(grad.getAttribute('y1') || '0');
+        const x2 = parseFloat(grad.getAttribute('x2') ?? '100');
+        const y2 = parseFloat(grad.getAttribute('y2') || '0');
+        if ([x1, y1, x2, y2].every(Number.isFinite)) {
+          const angle = Math.round((Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI);
+          el.setAttribute(`${baseAttr}-angle`, String((angle + 360) % 360));
+        }
+      }
+    }
+  }
 };
 
 const fmtNum = (n) => {
@@ -494,13 +586,67 @@ const bakeSvgTransformsToPageUnits = (svgRoot, vbX, vbY, scale) => {
   const walk = (node, parentMatrix) => {
     const tag = (node.tagName || '').toLowerCase();
 
-    // <defs> / <clipPath>: their shapes live in the same user space as the baked content, so they
-    // must get the same scale / offset (otherwise clipping lands in the wrong place / size).
-    if (tag === 'defs' || tag === 'clippath') {
+    // <defs>: only coordinate-space definitions (clipPath, mask, gradients, filter) should be
+    // walked with parentMatrix; reusable <image>, <pattern>, <symbol>, etc. keep their native space
+    // so <pattern>/<use> references are never double-scaled.
+    if (tag === 'defs') {
       const own = node.getAttribute?.('transform');
       const m = own ? parentMatrix.multiply(parseSvgTransformMatrix(own)) : parentMatrix;
       if (own) node.removeAttribute('transform');
-      for (const child of Array.from(node.children || [])) walk(child, m);
+      for (const child of Array.from(node.children || [])) {
+        const cTag = (child.tagName || '').toLowerCase();
+        if (cTag === 'defs' || cTag === 'clippath' || cTag === 'mask' || cTag === 'lineargradient' || cTag === 'radialgradient' || cTag === 'filter') {
+          walk(child, m);
+        }
+      }
+      return;
+    }
+    // <clipPath>: shapes in userSpaceOnUse (default) must get the same scale / offset as baked content
+    if (tag === 'clippath') {
+      const own = node.getAttribute?.('transform');
+      const m = own ? parentMatrix.multiply(parseSvgTransformMatrix(own)) : parentMatrix;
+      if (own) node.removeAttribute('transform');
+      if ((node.getAttribute('clipPathUnits') || '').toLowerCase() !== 'objectboundingbox') {
+        for (const child of Array.from(node.children || [])) walk(child, m);
+      }
+      return;
+    }
+    // <filter>: userSpaceOnUse region and userSpaceOnUse primitives (default) must be scaled to page units
+    if (tag === 'filter') {
+      if ((node.getAttribute('filterUnits') || '').toLowerCase() === 'userspaceonuse') {
+        const x = parseFloat(node.getAttribute('x') || '0');
+        const y = parseFloat(node.getAttribute('y') || '0');
+        const w = parseFloat(node.getAttribute('width') || '0');
+        const h = parseFloat(node.getAttribute('height') || '0');
+        const p0 = transformPoint(parentMatrix, x, y);
+        const p1 = transformPoint(parentMatrix, x + w, y + h);
+        node.setAttribute('x', fmtNum(Math.min(p0.x, p1.x)));
+        node.setAttribute('y', fmtNum(Math.min(p0.y, p1.y)));
+        node.setAttribute('width', fmtNum(Math.abs(p1.x - p0.x)));
+        node.setAttribute('height', fmtNum(Math.abs(p1.y - p0.y)));
+      }
+      if ((node.getAttribute('primitiveUnits') || '').toLowerCase() !== 'objectboundingbox') {
+        const filterScale = (Math.hypot(parentMatrix.a, parentMatrix.b) + Math.hypot(parentMatrix.c, parentMatrix.d)) / 2;
+        for (const prim of Array.from(node.children || [])) {
+          const pTag = (prim.tagName || '').toLowerCase();
+          if (pTag === 'feoffset' || pTag === 'fedropshadow') {
+            const dx = prim.getAttribute('dx');
+            const dy = prim.getAttribute('dy');
+            if (dx !== null && !Number.isNaN(parseFloat(dx))) prim.setAttribute('dx', fmtNum(parseFloat(dx) * filterScale));
+            if (dy !== null && !Number.isNaN(parseFloat(dy))) prim.setAttribute('dy', fmtNum(parseFloat(dy) * filterScale));
+          }
+          if (pTag === 'fegaussianblur' || pTag === 'fedropshadow') {
+            const sd = prim.getAttribute('stdDeviation');
+            if (sd) {
+              const scaled = sd.trim().split(/[\s,]+/).map((v) => {
+                const n = parseFloat(v);
+                return Number.isNaN(n) ? v : fmtNum(n * filterScale);
+              }).join(' ');
+              prim.setAttribute('stdDeviation', scaled);
+            }
+          }
+        }
+      }
       return;
     }
     // <mask>: content (maskContentUnits defaults to userSpaceOnUse) and a userSpaceOnUse region
@@ -717,6 +863,7 @@ export const parseAndSanitizeSvg = (svgText, prefix, maxDim = 80, pageSize = nul
   sanitizeNodeTree(svgRoot);
   scopeSvgIdsAndClasses(svgRoot, prefix);
   inlineSvgStylesToAttributes(svgRoot);
+  populateGradientMetadata(svgRoot);
   assignEditableLayerIds(svgRoot, prefix);
 
   let vbX = 0;

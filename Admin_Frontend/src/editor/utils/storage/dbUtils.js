@@ -314,6 +314,7 @@ export const savePageEditorState = async (data) => {
       bookName: data.pageName || data.bookName || 'Untitled Flipbook',
       activePageIndex: data.activePageIndex || 0,
       pages: sanitizedPages,
+      hasUnsavedChanges: Boolean(data.hasUnsavedChanges),
       timestamp: data.timestamp || Date.now()
     };
     const payload = safeClone(rawPayload);

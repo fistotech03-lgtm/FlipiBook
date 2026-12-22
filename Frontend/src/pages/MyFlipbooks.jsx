@@ -2576,8 +2576,12 @@ export default function MyFlipbooks() {
                 activeBookMenu={activeBookMenu}
                 setActiveBookMenu={setActiveBookMenu}
                 menuPosition={menuPosition}
-                books={books}
-                activeFolder={activeFolder}
+                books={
+                    (dashboardMode === 'favorites' || activeFolder === 'Favorites')
+                        ? (favoriteBooksList.length > 0 ? favoriteBooksList : books)
+                        : books
+                }
+                activeFolder={dashboardMode === 'favorites' ? 'Favorites' : activeFolder}
                 handleShareClick={handleShareClick}
                 handleDownloadClick={handleDownloadClick}
                 handleToggleFavorite={handleToggleFavorite}

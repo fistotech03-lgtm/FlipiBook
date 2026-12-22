@@ -52,12 +52,19 @@ export function generateTemplateBookVId() {
 export function buildDesignerEditorTarget(template, { isNew = true } = {}) {
   const bookVId = template?.bookVId || generateTemplateBookVId();
   const setup = resolvePageSetup(template?.pageSize, template?.orientation);
-  const path = `/designer/editor/default/${encodeURIComponent(bookVId)}`;
+  const rawFolderVId =
+    template?.folder_v_id ||
+    template?.folderId ||
+    template?.folder_id ||
+    'default';
+  const folderVId = String(rawFolderVId).replace(/^fol_/, '');
+  const folderName = template?.folderName || 'My Flipbooks';
+  const path = `/designer/editor/${encodeURIComponent(folderVId)}/${encodeURIComponent(bookVId)}`;
 
   const state = {
     v_id: bookVId,
-    folderName: 'default',
-    folder_v_id: 'default',
+    folderName,
+    folder_v_id: folderVId,
     flipbookName: template?.title || 'Untitled Template',
     pageCount: Math.max(1, Number(template?.pages) || 20),
     width: setup.width,

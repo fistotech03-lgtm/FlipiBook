@@ -33,6 +33,8 @@ import { AlertModal } from '@shared/ui';
 import { useToast } from '@shared/ui';
 import { resolveUploadsPath } from '../../utils/assets/assetUtils';
 import { validateStorageBeforeUpload } from '../../utils/storage/storageValidation';
+import { useEntitlements } from '../../store/hooks';
+import { getFeaturePlanAccess, getPlanTierRank } from '../../utils/featureEntitlements';
 
 export default function GalleryScreen({
     navigate,
@@ -56,6 +58,9 @@ export default function GalleryScreen({
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [isDeleting, setIsDeleting] = useState(false);
     const toast = useToast();
+    const entitlements = useEntitlements();
+    const featureAccess = getFeaturePlanAccess(entitlements);
+    const isFreePlan = featureAccess.isLoaded && getPlanTierRank(featureAccess.planName) === 0;
 
     // Upload State
     const [isUploading, setIsUploading] = useState(false);
@@ -335,6 +340,40 @@ export default function GalleryScreen({
     const executeUpload = async (fileList) => {
         if (!fileList || fileList.length === 0) return;
         const filesArray = Array.from(fileList);
+        if (isFreePlan) {
+            const hasNonImage = filesArray.some((f) => detectFileType(f) !== 'image');
+            if (hasNonImage) {
+                if (fileInputRef.current) fileInputRef.current.value = '';
+                window.dispatchEvent(
+                    new CustomEvent('entitlement-upgrade-prompt', {
+                        detail: {
+                            featureLabel: 'Gallery Media Uploads',
+                            requiredPlan: 'Silver',
+                            message: `Uploading GIFs, videos, audio, and 3D models to Gallery requires a higher plan (current plan: ${featureAccess.planName}). Free plan supports Images only.`
+                        }
+                    })
+                );
+                return;
+            }
+        } else if (featureAccess.isLoaded && !featureAccess.canUseVideosAndAudio) {
+            const hasVideoOrAudio = filesArray.some((f) => {
+                const t = detectFileType(f);
+                return t === 'video' || t === 'audio';
+            });
+            if (hasVideoOrAudio) {
+                if (fileInputRef.current) fileInputRef.current.value = '';
+                window.dispatchEvent(
+                    new CustomEvent('entitlement-upgrade-prompt', {
+                        detail: {
+                            featureLabel: 'Video & Audio Uploads',
+                            requiredPlan: 'Gold',
+                            message: `Video and Audio uploads are included on Gold and Diamond plans (current plan: ${featureAccess.planName}).`
+                        }
+                    })
+                );
+                return;
+            }
+        }
         const userEmail = propEmailId || user?.emailId || user?.email;
         const incomingBytes = filesArray.reduce((acc, f) => acc + (f.size || 0), 0);
         const validation = await validateStorageBeforeUpload(userEmail, incomingBytes, mediaStorage, 'media');
@@ -430,7 +469,13 @@ export default function GalleryScreen({
                 ref={fileInputRef}
                 type="file"
                 multiple
-                accept="image/*,video/*,audio/*,.gif,.glb,.gltf"
+                accept={
+                    isFreePlan
+                        ? 'image/png,image/jpeg,image/webp,image/svg+xml'
+                        : (featureAccess.isLoaded && !featureAccess.canUseVideosAndAudio)
+                        ? 'image/png,image/jpeg,image/webp,image/svg+xml,.gif,.glb,.gltf'
+                        : 'image/*,video/*,audio/*,.gif,.glb,.gltf'
+                }
                 onChange={handleFileInputChange}
                 className="hidden"
             />
@@ -442,7 +487,9 @@ export default function GalleryScreen({
                         <UploadCloud size={32} />
                     </div>
                     <h3 className="text-lg font-bold text-gray-900 mb-1">Drop files here to upload to Gallery</h3>
-                    <p className="text-xs text-[#FF5733] font-medium">Images, Videos, GIFs, Audio, and 3D Models (.glb, .gltf)</p>
+                    <p className="text-xs text-[#FF5733] font-medium">
+                        {isFreePlan ? 'Images only (Free plan)' : 'Images, Videos, GIFs, Audio, and 3D Models (.glb, .gltf)'}
+                    </p>
                 </div>
             )}
 

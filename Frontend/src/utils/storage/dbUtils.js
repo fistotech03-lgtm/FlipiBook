@@ -314,6 +314,7 @@ export const savePageEditorState = async (data) => {
       bookName: data.pageName || data.bookName || 'Untitled Flipbook',
       activePageIndex: data.activePageIndex || 0,
       pages: sanitizedPages,
+      hasUnsavedChanges: Boolean(data.hasUnsavedChanges),
       timestamp: data.timestamp || Date.now()
     };
     const payload = safeClone(rawPayload);
@@ -373,7 +374,7 @@ export const saveCustomizedEditorState = async (data) => {
     const rawPayload = {
       v_id: data.v_id,
       bookName: data.bookName || 'Untitled Flipbook',
-      folderName: data.folderName || 'My_Flipbooks',
+      folderName: data.folderName || 'My flipibooks',
       targetPage: data.targetPage || data.activePageIndex || 0,
       activePageIndex: data.targetPage || data.activePageIndex || 0,
       pages: sanitizedPages,

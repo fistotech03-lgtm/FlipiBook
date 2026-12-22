@@ -530,7 +530,9 @@ const ensureUserWorkspace = (userId, emailId, folderName = null) => {
     }
 
     const defaultBooks = path.join(userDir, 'books', DEFAULT_BOOKS_FOLDER);
-    ensureDirPerms(defaultBooks);
+    if (!folderName || folderName === DEFAULT_BOOKS_FOLDER) {
+      ensureDirPerms(defaultBooks);
+    }
 
     if (folderName) {
       const customF = path.join(userDir, 'books', folderName);

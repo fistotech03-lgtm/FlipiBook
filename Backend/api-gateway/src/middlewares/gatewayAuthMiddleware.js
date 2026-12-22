@@ -61,7 +61,8 @@ const requiresActivePlanForWrite = (req) => {
     rawPath.startsWith('/api/payment/') ||
     rawPath.startsWith('/api/tickets/') ||
     rawPath.startsWith('/api/admin/') ||
-    rawPath.startsWith('/api/analytics/')
+    rawPath.startsWith('/api/analytics/') ||
+    rawPath === '/api/flipbook/favorite'
   ) {
     return false;
   }

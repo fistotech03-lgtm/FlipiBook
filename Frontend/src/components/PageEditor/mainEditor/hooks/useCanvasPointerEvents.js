@@ -13,7 +13,7 @@ import {
 } from '../utils/geometryUtils';
 import { clearSmartGuides, initSmartGuides, computeResizeSmartGuides, collectResizeGuideLines, renderSmartGuides, getBoxInSvg } from '../utils/smartGuides';
 import { snapLineEnd, showLineAngleGuide, clearLineAngleGuide } from '../utils/lineAngleGuide';
-import { getTopLevelFrames, getDirectChildFrames, hitTest, isPageRootElement, getAllSelectablePageElements } from '../utils/frameHierarchyUtils';
+import { getTopLevelFrames, getDirectChildFrames, hitTest, isPageRootElement, getAllSelectablePageElements, isPointInSelectedGroupGap } from '../utils/frameHierarchyUtils';
 import { useInlineTextEditor } from './useInlineTextEditor';
 import { resolveGroupTarget, findGroupAtPoint, isStrokeOnly } from '../utils/hitTargetResolver';
 import editCacheManager from '../../utils/EditCacheManager';
@@ -1449,7 +1449,8 @@ export const useCanvasPointerEvents = ({
     if (currentMultiIds.size > 0) {
       for (const id of currentMultiIds) {
         const el = findByIdIn(svg, id);
-        if (el && hitTest(el, e.clientX, e.clientY, 2)) {
+        if (el && (hitTest(el, e.clientX, e.clientY, 2) ||
+            (currentMultiIds.size === 1 && isPointInSelectedGroupGap(el, svg, e.clientX, e.clientY, 2)))) {
           hitAnySelected = true;
           break;
         }
@@ -2191,8 +2192,27 @@ export const useCanvasPointerEvents = ({
         curr = curr.parentElement;
       }
       if (curr && curr.parentElement === svg && curr.id && curr.getAttribute('data-name') !== 'Overlay' && curr.getAttribute('data-locked') !== 'true' && curr.tagName.toLowerCase() !== 'style' && curr.tagName.toLowerCase() !== 'defs') {
-        candidate = curr;
-        isChild = false;
+        if (isPageRootElement(curr, svg) || curr.getAttribute('data-type') === 'frame') {
+          const leafTarget = getDraggableElement(e.target, svg);
+          if (
+            leafTarget &&
+            leafTarget !== svg &&
+            leafTarget !== curr &&
+            leafTarget.id &&
+            !isPageRootElement(leafTarget, svg) &&
+            leafTarget.getAttribute('data-type') !== 'frame' &&
+            leafTarget.getAttribute('data-name') !== 'Overlay' &&
+            leafTarget.getAttribute('data-type') !== 'background' &&
+            leafTarget.getAttribute('data-locked') !== 'true' &&
+            leafTarget.getAttribute('data-hidden') !== 'true'
+          ) {
+            candidate = leafTarget;
+            isChild = true;
+          }
+        } else {
+          candidate = curr;
+          isChild = false;
+        }
       }
     }
 
@@ -3438,7 +3458,8 @@ export const useCanvasPointerEvents = ({
 
           // 2. Fallback: keep current selection if click is within a small 4px tolerance and no other element was hit
           const activeSel = selectedLayerIdRef.current ? findByIdIn(svg, selectedLayerIdRef.current) : null;
-          if (activeSel && frameEl.contains(activeSel) && hitTest(activeSel, e.clientX, e.clientY, 4)) {
+          if (activeSel && frameEl.contains(activeSel) &&
+              (hitTest(activeSel, e.clientX, e.clientY, 4) || isPointInSelectedGroupGap(activeSel, svg, e.clientX, e.clientY, 4))) {
             setSingleSelection(activeSel.id);
             return;
           }
@@ -3584,7 +3605,8 @@ export const useCanvasPointerEvents = ({
 
       // Sticky fallback (Case 2) only if no other element was hit
       const activeSel = selectedLayerIdRef.current ? findByIdIn(svg, selectedLayerIdRef.current) : null;
-      if (activeSel && hitFrame.contains(activeSel) && hitTest(activeSel, e.clientX, e.clientY, 4)) {
+      if (activeSel && hitFrame.contains(activeSel) &&
+          (hitTest(activeSel, e.clientX, e.clientY, 4) || isPointInSelectedGroupGap(activeSel, svg, e.clientX, e.clientY, 4))) {
         setCurrentFrameId(hitFrame.id);
         currentFrameIdRef.current = hitFrame.id;
         setSingleSelection(activeSel.id);
@@ -3625,7 +3647,7 @@ export const useCanvasPointerEvents = ({
       // If we are about to clear the selection, check if the click was VERY close to the active selection!
       // This protects against accidental deselection when trying to double-click text!
       const activeSel = selectedLayerIdRef.current ? findByIdIn(svg, selectedLayerIdRef.current) : null;
-      if (activeSel && hitTest(activeSel, e.clientX, e.clientY, 4)) {
+      if (activeSel && (hitTest(activeSel, e.clientX, e.clientY, 4) || isPointInSelectedGroupGap(activeSel, svg, e.clientX, e.clientY, 4))) {
         return; // Keep selection intact!
       }
 

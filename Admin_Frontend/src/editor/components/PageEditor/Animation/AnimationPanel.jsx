@@ -1908,8 +1908,8 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
           });
 
           // Play live animation preview on element immediately!
-          const type = el.getAttribute('data-animation-open-type') || 'fade-in';
-          if (typeof previewAnimation === 'function') {
+          const type = el.getAttribute('data-animation-open-type') || 'none';
+          if (type !== 'none' && typeof previewAnimation === 'function') {
             previewAnimation(null, type, {
               duration: el.getAttribute('data-animation-open-duration') || '1',
               delay: el.getAttribute('data-animation-open-delay') || '0',
@@ -2044,7 +2044,7 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
     const targetId = elToAdd.id || elToAdd.getAttribute('data-name');
     if (!targetId) return;
 
-    elToAdd.setAttribute('data-animation-open-type', 'fade-in');
+    elToAdd.setAttribute('data-animation-open-type', 'none');
     elToAdd.setAttribute('data-animation-open-duration', '1');
     elToAdd.setAttribute('data-animation-open-delay', '0');
     elToAdd.setAttribute('data-animation-open-easing', 'Linear');
@@ -2052,7 +2052,7 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
     elToAdd.setAttribute('data-animation-intent', 'true');
 
     if (onUpdate) {
-      onUpdate(targetId, 'data-animation-open-type', 'fade-in');
+      onUpdate(targetId, 'data-animation-open-type', 'none');
       onUpdate(targetId, 'data-animation-open-duration', 1);
       onUpdate(targetId, 'data-animation-open-delay', 0);
       onUpdate(targetId, 'data-animation-open-easing', 'Linear');
@@ -2066,7 +2066,7 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
     if (setSelectedLayerId) setSelectedLayerId(targetId);
 
     window.dispatchEvent(new CustomEvent('update-interaction-badge', {
-      detail: { elementId: targetId, actionType: { id: 'fade-in', label: 'Fade In', icon: 'tdesign:animation-1' } }
+      detail: { elementId: targetId, actionType: { id: 'none', label: 'None', icon: 'tdesign:animation-1' } }
     }));
   };
 

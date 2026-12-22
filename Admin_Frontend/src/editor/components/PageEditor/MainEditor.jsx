@@ -107,6 +107,7 @@ const MainEditor = ({
   const [showShapesOptions, setShowShapesOptions] = useState(false);
   const [localTrimView, setLocalTrimView] = useState(isTrimView);
   const [localRulerEnabled, setLocalRulerEnabled] = useState(isRulerEnabled);
+  const [guides, setGuides] = useState({ h: [], v: [] });
 
   useEffect(() => {
     setLocalTrimView(isTrimView);
@@ -324,6 +325,7 @@ const MainEditor = ({
           if (setMultiSelectedIds) setMultiSelectedIds(new Set());
           multiSelectedIdsRef.current = new Set();
           document.querySelectorAll('.selection-overlay-layer polygon, .selection-overlay-layer g, .selection-overlay-layer circle').forEach(el => el.remove());
+          document.querySelectorAll('[id^="highlight-overlay-html-"] .resize-handle, [id^="highlight-overlay-html-"] [id^="rotate-"]').forEach(el => el.remove());
         }
       }
     }
@@ -1765,6 +1767,7 @@ const getDraggableElement = (target, canvasRoot) => {
         }}
         onContextMenu={(e) => {
           e.preventDefault();
+          if (e.ctrlKey) return;
           window.dispatchEvent(new CustomEvent('show-layer-context-menu', {
             detail: { e, layerId: 'outside-background', pageIndex: activePageIndex, isOverlay: true }
           }));
@@ -1915,6 +1918,8 @@ const getDraggableElement = (target, canvasRoot) => {
             baseCanvasWidth={window.innerHeight * 0.78 * (baseWidth / baseHeight)}
             baseCanvasHeight={window.innerHeight * 0.78}
             isSelectionTool={activeTopTool === 'editor' && activeMainTool === 'select'}
+            guides={guides}
+            setGuides={setGuides}
           />
         )}
 

@@ -111,7 +111,8 @@ const resolveFolder = (folderName, folderMap = null) => {
 };
 
 const resolvePhysicalFolderForBook = async ({ book = null, folderName = null, folder_id = null, userQuery = null, userFolderDoc = null }) => {
-  let target = folderName || (book ? (book.folder_id || book.folderName) : null) || folder_id;
+  const validIncomingId = (folder_id && isFolderId(String(folder_id).trim())) ? String(folder_id).trim() : null;
+  let target = validIncomingId || (book ? (book.folder_id || book.folderName) : null) || folderName || folder_id;
 
   if (!target || target === "fol_default" || target === "default") {
     return DEFAULT_BOOKS_FOLDER;
@@ -126,7 +127,7 @@ const resolvePhysicalFolderForBook = async ({ book = null, folderName = null, fo
 
   const str = String(target).trim();
   const lower = str.toLowerCase();
-  if (VIRTUAL_FOLDERS.has(lower) || lower === "my flipbooks" || lower === "my flipibooks" || lower === "default" || lower === "fol_default") {
+  if (VIRTUAL_FOLDERS.has(lower) || lower === DEFAULT_BOOKS_FOLDER.toLowerCase()) {
     return DEFAULT_BOOKS_FOLDER;
   }
 
@@ -140,14 +141,15 @@ const resolvePhysicalFolderForBook = async ({ book = null, folderName = null, fo
       if (ufDoc && Array.isArray(ufDoc.folders)) {
         const item = ufDoc.folders.find(f => f && (f.fol_v_id === str || (f._id && f._id.toString() === str) || f.id === str));
         if (item) {
-          if (item.isDefault || item.name === "default" || item.name.toLowerCase() === "my flipbooks") {
-            return "default";
+          const itemNameLower = (item.name || "").trim().toLowerCase();
+          if (itemNameLower === "default" || itemNameLower === "my flipbooks" || itemNameLower === "my_flipbooks" || itemNameLower === DEFAULT_BOOKS_FOLDER.toLowerCase()) {
+            return DEFAULT_BOOKS_FOLDER;
           }
           return item.name.trim();
         }
       }
     } catch (_) {}
-    return "default";
+    return DEFAULT_BOOKS_FOLDER;
   }
 
   return str;
@@ -607,15 +609,16 @@ exports.getFavoriteBooks = async (req, res) => {
 
     const favVIds = Array.from(new Set(favRecords.map((r) => r.bookVId).filter(Boolean)));
     const favDocs = await Flipbook.find({
-      v_id: { $in: favVIds },
+      $or: [{ v_id: { $in: favVIds } }, { book_v_id: { $in: favVIds } }],
       trash: { $ne: true }
     }).lean();
 
     const favSettingsMap = new Map();
-    if (mongoose.connection && mongoose.connection.db && favVIds.length > 0) {
+    const docSettingIds = Array.from(new Set(favDocs.flatMap((d) => [d.v_id, d.book_v_id]).filter(Boolean)));
+    if (mongoose.connection && mongoose.connection.db && docSettingIds.length > 0) {
       const sDocs = await mongoose.connection.db
         .collection("customizedsettings")
-        .find({ v_id: { $in: favVIds } })
+        .find({ v_id: { $in: docSettingIds } })
         .toArray();
       for (const s of sDocs) favSettingsMap.set(s.v_id, s);
     }
@@ -626,12 +629,23 @@ exports.getFavoriteBooks = async (req, res) => {
       customUserId || null
     ].filter(Boolean);
 
-    const docByVId = new Map(favDocs.map((d) => [d.v_id, d]));
+    const docByVId = new Map();
+    for (const d of favDocs) {
+      if (d.v_id) docByVId.set(d.v_id, d);
+      if (d.book_v_id) docByVId.set(d.book_v_id, d);
+    }
+    const seenFavDocIds = new Set();
     const favoriteOtherBooks = favVIds
       .map((vid) => docByVId.get(vid))
-      .filter(Boolean)
+      .filter((doc) => {
+        if (!doc) return false;
+        const key = doc._id ? String(doc._id) : doc.v_id;
+        if (seenFavDocIds.has(key)) return false;
+        seenFavDocIds.add(key);
+        return true;
+      })
       .map((doc) => {
-        const base = formatBook({ ...doc, _isFavoritedByMe: true }, favSettingsMap.get(doc.v_id) || {}, userTokens, null, null);
+        const base = formatBook({ ...doc, _isFavoritedByMe: true }, favSettingsMap.get(doc.v_id) || favSettingsMap.get(doc.book_v_id) || {}, userTokens, null, null);
         return {
           ...base,
           folder: "Favorites",
@@ -699,9 +713,11 @@ exports.toggleFavorite = async (req, res) => {
     }
 
     // Enforce rule: A user CANNOT favorite their own book!
+    const bookEmail = (targetBook.userEmail || targetBook.emailId || '').trim().toLowerCase();
     const isOwner = Boolean(
       (objectId && targetBook.userObjectID && targetBook.userObjectID.toString() === objectId.toString()) ||
-      (customUserId && targetBook.userID && targetBook.userID === customUserId)
+      (customUserId && targetBook.userID && targetBook.userID === customUserId) ||
+      (userEmail && bookEmail && bookEmail === userEmail)
     );
 
     if (isOwner) {
@@ -1933,6 +1949,8 @@ exports.saveBook = async (req, res) => {
       }
     }
 
+    const previousFlipbookName = book?.flipbookName ? String(book.flipbookName).trim() : null;
+
     if (book) {
       book.flipbookName = safeName;
       if (objectId && !book.userObjectID) {
@@ -2072,6 +2090,30 @@ exports.saveBook = async (req, res) => {
         targetSubfolder,
         finalFlipbookName,
       );
+
+      if (previousFlipbookName && previousFlipbookName !== finalFlipbookName) {
+        const oldWsBookDir = path.join(
+          storageRoot,
+          CLIENT_ASSETS_DIR,
+          userFolder,
+          "books",
+          targetSubfolder,
+          previousFlipbookName,
+        );
+        if (fs.existsSync(oldWsBookDir) && oldWsBookDir !== wsBookDir) {
+          try {
+            if (!fs.existsSync(wsBookDir)) {
+              fs.renameSync(oldWsBookDir, wsBookDir);
+            } else {
+              copyDirSyncRecursive(oldWsBookDir, wsBookDir);
+              fs.rmSync(oldWsBookDir, { recursive: true, force: true });
+            }
+          } catch (renameBookErr) {
+            console.warn('[Book Controller] Rename book directory warning:', renameBookErr.message);
+          }
+        }
+      }
+
       initFlipbookStorage(wsBookDir);
 
       // Self-healing: if an edge-extracted stray directory exists under books/:v_id, migrate its WebP pages into wsBookDir/pages/webp_page/

@@ -249,3 +249,20 @@ export const hitTest = (el, clientX, clientY, buffer = 0, selectedLayerId = null
   return clientX >= rect.left - buffer && clientX <= rect.right + buffer &&
     clientY >= rect.top - buffer && clientY <= rect.bottom + buffer;
 };
+
+/**
+ * Checks if a point falls inside the bounding box of an already-selected non-root <g> group,
+ * allowing clicks/drags in empty gaps inside the selection box to move/keep the group.
+ */
+export const isPointInSelectedGroupGap = (el, svg, clientX, clientY, tolerance = 2) => {
+  if (!el || el.tagName?.toLowerCase() !== 'g') return false;
+  if (svg && isPageRootElement(el, svg)) return false;
+  if (svg) {
+    const topFrames = getTopLevelFrames(svg);
+    if (topFrames.some(f => f.id === el.id)) return false;
+  }
+  const rect = el.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0 &&
+    clientX >= rect.left - tolerance && clientX <= rect.right + tolerance &&
+    clientY >= rect.top - tolerance && clientY <= rect.bottom + tolerance;
+};

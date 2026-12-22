@@ -10,12 +10,16 @@ const GuidesOverlay = ({
   baseCanvasHeight,
   baseLogicalWidth = 210,
   baseLogicalHeight = 297,
-  isSelectionTool = true
+  isSelectionTool = true,
+  guides: controlledGuides,
+  setGuides: controlledSetGuides
 }) => {
   const containerRef = useRef(null);
 
   // Store guides as logical coordinates in the flipbook space (0 to unscaled canvas dimension)
-  const [guides, setGuides] = useState({ h: [], v: [] });
+  const [internalGuides, setInternalGuides] = useState({ h: [], v: [] });
+  const guides = controlledGuides ?? internalGuides;
+  const setGuides = controlledSetGuides ?? setInternalGuides;
 
   const guidesStateRef = useRef(guides);
   guidesStateRef.current = guides;

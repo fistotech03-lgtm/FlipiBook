@@ -696,14 +696,14 @@ export const CanvasViewport = ({
                                 {/* Selection Overlay (Overlay rotated element perfectly) */}
                                 <svg
                                   id={`highlight-overlay-${displayIndex}`}
-                                  className={`absolute inset-0 w-full h-full selection-overlay-layer z-20 transition-opacity duration-200 ${isSpaceDown ? 'opacity-0' : 'opacity-100'}`}
+                                  className={`absolute inset-0 w-full h-full selection-overlay-layer z-20 ${isSpaceDown || activeMainTool === 'hand' ? 'hidden' : ''}`}
                                   style={{ overflow: 'visible', pointerEvents: 'none', zIndex: 20 }}
                                 />
 
                                 {/* HTML Overlay for Resize Handles (Clickable) */}
                                 <div
                                   id={`highlight-overlay-html-${displayIndex}`}
-                                  className={`absolute inset-0 w-full h-full z-30 transition-opacity duration-200 ${isSpaceDown ? 'opacity-0' : 'opacity-100'}`}
+                                  className={`absolute inset-0 w-full h-full z-30 ${isSpaceDown || activeMainTool === 'hand' ? 'hidden' : ''}`}
                                   style={{ overflow: 'visible', pointerEvents: 'none', zIndex: 30 }}
                                 />
                                 <AnimatePresence>

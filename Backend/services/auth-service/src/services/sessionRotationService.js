@@ -398,9 +398,58 @@ const rotateRefreshSession = async ({ refreshToken, ipAddress = null, deviceInfo
   };
 };
 
+/**
+ * Atomically persist both LoginLog and hashed RefreshToken in a single MongoDB transaction.
+ * Throws retryable 503 error if either write fails or transaction aborts; never issues partial sessions.
+ */
+const persistLoginSessionWithRefresh = async ({
+  loginLogData,
+  refreshTokenData,
+  deps = {}
+}) => {
+  const LoginLogModel = deps.LoginLog || LoginLog;
+  const RefreshTokenModel = deps.RefreshToken || RefreshToken;
+  const txRunner = deps.runInTransaction || runInSessionTransaction;
+  const txActive = deps.isReplicaSet !== undefined ? deps.isReplicaSet : isReplicaSetAvailable();
+
+  try {
+    return await txRunner(async (dbSession) => {
+      const opt = dbSession ? { session: dbSession } : {};
+
+      const logInstance = new LoginLogModel(loginLogData);
+      const savedLog = await logInstance.save(opt);
+      if (!savedLog || !savedLog._id) {
+        throw new Error('Failed to save authoritative LoginLog record');
+      }
+
+      try {
+        const refreshInstance = new RefreshTokenModel(refreshTokenData);
+        const savedRefresh = await refreshInstance.save(opt);
+        if (!savedRefresh || !savedRefresh._id) {
+          throw new Error('Failed to save RefreshToken record');
+        }
+        return { loginLog: savedLog, refreshTokenDoc: savedRefresh };
+      } catch (refreshErr) {
+        // Compensate on non-transactional standalone MongoDB if second write fails
+        if (!dbSession && !txActive) {
+          await LoginLogModel.deleteOne({ _id: savedLog._id }).catch(() => {});
+        }
+        throw refreshErr;
+      }
+    });
+  } catch (err) {
+    const wrapped = new Error(`Unable to persist authenticated session: ${err.message}`);
+    wrapped.statusCode = 503;
+    wrapped.code = 'SESSION_STORE_UNAVAILABLE';
+    wrapped.retryable = true;
+    throw wrapped;
+  }
+};
+
 module.exports = {
   publishSessionRevocation,
   isReplicaSetAvailable,
   runInSessionTransaction,
+  persistLoginSessionWithRefresh,
   rotateRefreshSession
 };

@@ -56,9 +56,32 @@ app.use(express.urlencoded({ limit: '250mb', extended: true }));
 const fs = require('fs');
 const { getStorageRoot } = require('./utils/storageHelper');
 
-// Health check endpoint
+// Health check & readiness endpoints
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'UP', service: 'myflipibook-service' });
+});
+
+app.get('/health/ready', async (req, res) => {
+  const mongoose = require('mongoose');
+  const dbReady = mongoose.connection?.readyState === 1;
+  const storageOk = fs.existsSync(getStorageRoot());
+  let redisOk = true;
+  try {
+    const { isReady } = require('../../../shared/redisClient');
+    if (process.env.REDIS_URL || process.env.REDIS_URL_FILE) {
+      redisOk = await isReady(800);
+    }
+  } catch (_) {}
+  const ok = dbReady && storageOk;
+  return res.status(ok ? 200 : 503).json({
+    status: ok ? (redisOk ? 'READY' : 'DEGRADED') : 'UNAVAILABLE',
+    service: 'myflipibook-service',
+    dependencies: {
+      mongodb: dbReady ? 'ready' : 'unavailable',
+      storage: storageOk ? 'ready' : 'unavailable',
+      redis: redisOk ? 'ready' : 'degraded'
+    }
+  });
 });
 
 // Static storage serving with fallback across user folder aliases (e.g. FLIPI0001 vs sanitizedEmail)
@@ -232,8 +255,30 @@ app.use((req, res) => {
   res.status(404).json({ success: false, message: 'Route not found on myflipibook-service' });
 });
 
-app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`[MyFlipibook Service] Running on port ${PORT} (reloaded: ${Date.now()})`);
 });
+
+let draining = false;
+const shutdown = async (sig) => {
+  if (draining) return;
+  draining = true;
+  console.log(`[MyFlipibook Service] Received ${sig}, draining translation workers & server...`);
+  try {
+    const { waitForTranslationDrain } = require('./utils/translationQueue');
+    await waitForTranslationDrain(15000);
+  } catch (_) {}
+  try {
+    const { quitGracefully } = require('../../../shared/redisClient');
+    await quitGracefully(2000);
+  } catch (_) {}
+  await new Promise((resolve) => {
+    server.close(() => resolve());
+    setTimeout(resolve, 4000);
+  });
+  process.exit(0);
+};
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 
 module.exports = app;

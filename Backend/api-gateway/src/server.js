@@ -50,23 +50,60 @@ app.get('/health', (req, res) => {
 });
 
 app.get('/health/ready', async (req, res) => {
+  if (isShuttingDown) {
+    return res.status(503).json({
+      status: 'DRAINING',
+      service: 'api-gateway',
+      instance: os.hostname(),
+      timestamp: new Date().toISOString()
+    });
+  }
+
   const redisConfigured = Boolean(process.env.REDIS_URL || process.env.REDIS_URL_FILE);
   const redisUp = redisConfigured ? await isRedisReady(1000) : false;
-  const degraded = redisConfigured && !redisUp;
+  const redisDegraded = redisConfigured && !redisUp;
+
+  // Probe critical downstream services so Traefik / Swarm routes only when workers & auth are ready
+  const probeService = async (url, pathSuffix = '/health') => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 800);
+    try {
+      const r = await fetch(`${url}${pathSuffix}`, { signal: controller.signal });
+      return r.ok ? 'ready' : 'unavailable';
+    } catch (_) {
+      return 'unavailable';
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const [authStatus, flipbookStatus, customEdStatus, paymentStatus] = await Promise.all([
+    probeService(SERVICES.AUTH, '/health/ready'),
+    probeService(SERVICES.MYFLIPIBOOK, '/health/ready'),
+    probeService(SERVICES.CUSTOMIZED_EDITOR, '/health/ready'),
+    probeService(SERVICES.PAYMENT, '/health')
+  ]);
+
+  const criticalDown = [authStatus, flipbookStatus, customEdStatus].some((s) => s !== 'ready');
+  const degraded = redisDegraded || paymentStatus !== 'ready';
 
   const body = {
-    status: degraded ? 'DEGRADED' : 'READY',
+    status: criticalDown ? 'UNAVAILABLE' : (degraded ? 'DEGRADED' : 'READY'),
     service: 'api-gateway',
     instance: os.hostname(),
     degraded,
     dependencies: {
-      redis: !redisConfigured ? 'disabled' : (redisUp ? 'ready' : 'unavailable')
+      redis: !redisConfigured ? 'disabled' : (redisUp ? 'ready' : 'unavailable'),
+      auth: authStatus,
+      myflipibook: flipbookStatus,
+      customizedEditor: customEdStatus,
+      payment: paymentStatus
     },
     metrics: metrics.snapshot(),
     timestamp: new Date().toISOString()
   };
 
-  if (degraded && String(req.query?.strict || '') === 'true') {
+  if (criticalDown || (degraded && String(req.query?.strict || '') === 'true')) {
     return res.status(503).json(body);
   }
   return res.status(200).json(body);

@@ -1480,14 +1480,29 @@ export const useSaveEngine = ({
         return;
       }
       console.error("Failed to save flipbook:", err);
+      const status = err?.response?.status;
+      const isTransient = !status || status === 502 || status === 503 || status === 504;
       const errorMsg =
         err?.response?.data?.message || err?.message || "Internal server error";
-      const is413 = err?.response?.status === 413;
-      alert(
-        is413
-          ? "Save failed: The content size is too large for the server."
-          : `Failed to save flipbook: ${errorMsg}`,
-      );
+      const is413 = status === 413;
+
+      if (isTransient) {
+        window.dispatchEvent(
+          new CustomEvent("flipibook-save-status", {
+            detail: { status: "pending_device", message: "Saved on this device. Waiting to sync." },
+          })
+        );
+      }
+
+      if (isManual || !isTransient) {
+        alert(
+          is413
+            ? "Save failed: The content size is too large for the server."
+            : isTransient
+              ? "Server temporarily unavailable (reconnecting). Your changes stay saved on this device — please retry shortly."
+              : `Failed to save flipbook: ${errorMsg}`,
+        );
+      }
     } finally {
       endInFlightActivity(saveActivityId);
       setIsSaving(false);

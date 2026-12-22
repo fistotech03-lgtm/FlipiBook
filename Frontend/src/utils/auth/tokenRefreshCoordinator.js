@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const CSRF_COOKIE_NAME = 'flipibook_csrf';
+export const CSRF_COOKIE_NAME = 'flipibook_csrf';
 const AUTH_CHANNEL_NAME = 'flipibook_auth_sync';
 const LOCK_NAME = 'flipibook_auth_refresh_lock';
 
@@ -46,6 +46,59 @@ export const getCookieValue = (name) => {
   return null;
 };
 
+/**
+ * Verify whether a target URL belongs to this FlipiBook frontend origin or configured backend origin.
+ * Never attach FlipiBook credentials or X-CSRF-Token headers to arbitrary external URLs.
+ */
+export const isTrustedApiDestination = (url, backendUrl = '') => {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+
+  // Relative same-origin path (reject protocol-relative '//evil.com')
+  if (trimmed.startsWith('/')) {
+    return !trimmed.startsWith('//');
+  }
+
+  const baseOrigin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'http://localhost';
+
+  try {
+    const target = new URL(trimmed, baseOrigin);
+    if (target.origin === baseOrigin) return true;
+
+    const configuredBackend = (
+      backendUrl ||
+      (typeof import.meta !== 'undefined' && import.meta.env?.VITE_BACKEND_URL) ||
+      ''
+    ).trim();
+
+    if (configuredBackend) {
+      try {
+        const allowedBackend = new URL(configuredBackend, baseOrigin);
+        if (target.origin === allowedBackend.origin) return true;
+      } catch {
+        // Ignore malformed VITE_BACKEND_URL
+      }
+    }
+
+    // Same root FlipiBook domain in deployed environments (e.g., testing.flipibook.com <-> api.flipibook.com)
+    if (
+      typeof window !== 'undefined' &&
+      /(^|\.)flipibook\.com$/i.test(window.location.hostname) &&
+      /(^|\.)flipibook\.com$/i.test(target.hostname)
+    ) {
+      return true;
+    }
+
+    return false;
+  } catch {
+    return false;
+  }
+};
+
 const broadcastStatus = (type, extra = {}) => {
   try {
     const ch = getAuthChannel();
@@ -57,27 +110,30 @@ const broadcastStatus = (type, extra = {}) => {
   }
 };
 
-// Dedicated raw Axios client so refresh calls never recurse through interceptors
+// Dedicated raw Axios client so refresh/csrf calls never recurse through interceptors
 const rawClient = axios.create({
   withCredentials: true,
   timeout: 10000,
 });
 
-const ensureCsrfHeader = async (backendUrl) => {
+export const ensureCsrfToken = async (backendUrl = '') => {
   let csrf = getCookieValue(CSRF_COOKIE_NAME);
-  if (!csrf) {
-    try {
-      const res = await rawClient.get(`${backendUrl}/api/auth/csrf`);
-      csrf = res?.data?.csrfToken || getCookieValue(CSRF_COOKIE_NAME);
-    } catch {
-      // Proceed; server will respond accurately
-    }
+  if (csrf) return csrf;
+  const resolvedBackend =
+    (backendUrl !== undefined && backendUrl !== null
+      ? backendUrl
+      : (typeof import.meta !== 'undefined' && import.meta.env?.VITE_BACKEND_URL) || '') || '';
+  try {
+    const res = await rawClient.get(`${resolvedBackend}/api/auth/csrf`);
+    csrf = res?.data?.csrfToken || getCookieValue(CSRF_COOKIE_NAME);
+  } catch {
+    // Proceed; server will respond accurately
   }
   return csrf || '';
 };
 
 const performRefreshRequest = async (backendUrl) => {
-  const csrfToken = await ensureCsrfHeader(backendUrl);
+  const csrfToken = await ensureCsrfToken(backendUrl);
   const headers = csrfToken ? { 'X-CSRF-Token': csrfToken } : {};
   const res = await rawClient.post(`${backendUrl}/api/auth/refresh`, {}, { headers });
   lastRefreshedAt = Date.now();
@@ -90,7 +146,9 @@ const performRefreshRequest = async (backendUrl) => {
  * and across browser tabs using Web Locks + status-only BroadcastChannel messages.
  * Never persists or broadcasts raw tokens.
  */
-export const refreshSessionSingleFlight = async (backendUrl = import.meta.env.VITE_BACKEND_URL || '') => {
+export const refreshSessionSingleFlight = async (
+  backendUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_BACKEND_URL) || ''
+) => {
   getAuthChannel();
 
   if (inFlightRefreshPromise) {
@@ -102,7 +160,6 @@ export const refreshSessionSingleFlight = async (backendUrl = import.meta.env.VI
   const runWithCrossTabLock = async () => {
     if (typeof navigator !== 'undefined' && navigator.locks?.request) {
       return navigator.locks.request(LOCK_NAME, async () => {
-        // Re-check if another tab already completed a refresh while we waited for the lock
         if (lastRefreshedAt > startedAt - 2000) {
           return { success: true, isAuthenticated: true, coordinatedFromSiblingTab: true };
         }
@@ -150,25 +207,110 @@ const NON_RETRYABLE_ERROR_CODES = new Set([
   'CSRF_ORIGIN_DENIED',
 ]);
 
+const isMutatingMethod = (method = 'GET') => {
+  const m = String(method || 'GET').toUpperCase();
+  return m === 'POST' || m === 'PUT' || m === 'PATCH' || m === 'DELETE';
+};
+
+/**
+ * Shared CSRF-aware fetch wrapper for all native fetch() calls (JSON, FormData, keepalive).
+ * Only attaches credentials and X-CSRF-Token when targeting a trusted FlipiBook API destination.
+ * Optionally coordinates one single-flight refresh + safe retry on 401 TOKEN_EXPIRED.
+ */
+export const apiFetch = async (
+  url,
+  options = {},
+  {
+    backendUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_BACKEND_URL) || '',
+    retryOnAuth = true,
+  } = {}
+) => {
+  const trusted = isTrustedApiDestination(String(url || ''), backendUrl);
+  const method = String(options.method || 'GET').toUpperCase();
+  const headers = new Headers(options.headers || {});
+
+  const buildFetchOptions = async () => {
+    const nextOpts = { ...options, method, headers: new Headers(headers) };
+    if (trusted) {
+      if (!nextOpts.credentials) nextOpts.credentials = 'include';
+      if (isMutatingMethod(method)) {
+        // Note: on keepalive exit unload we must stay synchronous (avoid async /csrf GET if cookie already exists)
+        const csrf = options.keepalive
+          ? (getCookieValue(CSRF_COOKIE_NAME) || '')
+          : await ensureCsrfToken(backendUrl);
+        if (csrf && !nextOpts.headers.has('X-CSRF-Token') && !nextOpts.headers.has('x-csrf-token')) {
+          nextOpts.headers.set('X-CSRF-Token', csrf);
+        }
+      }
+    }
+    return nextOpts;
+  };
+
+  let res = await fetch(url, await buildFetchOptions());
+
+  if (
+    trusted &&
+    retryOnAuth &&
+    !options.keepalive &&
+    res.status === 401 &&
+    !NON_REFRESHABLE_URL_PATTERNS.some((rx) => rx.test(String(url)))
+  ) {
+    let errCode = null;
+    try {
+      const clone = res.clone();
+      const body = await clone.json();
+      errCode = body?.code || null;
+    } catch {
+      errCode = null;
+    }
+
+    if (
+      (!errCode || errCode === 'TOKEN_EXPIRED' || errCode === 'AUTHENTICATION_REQUIRED' || errCode === 'INVALID_ACCESS_TOKEN') &&
+      !NON_RETRYABLE_ERROR_CODES.has(errCode) &&
+      !/\/api\/payment\/checkout\//i.test(String(url))
+    ) {
+      try {
+        await refreshSessionSingleFlight(backendUrl);
+        res = await fetch(url, await buildFetchOptions());
+      } catch {
+        // Fall through returning original 401 response
+      }
+    }
+  }
+
+  return res;
+};
+
 const attachedClients = new WeakSet();
 
 /**
- * Attach CSRF header injection and single-flight 401 refresh + safe retry interceptors
- * to an Axios instance (or default axios).
+ * Attach trusted-destination credential guard, CSRF header injection, and single-flight
+ * 401 refresh + safe retry interceptors to an Axios instance (or default axios).
  */
 export const attachAuthInterceptors = (
   axiosInstance,
-  backendUrl = import.meta.env.VITE_BACKEND_URL || ''
+  backendUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_BACKEND_URL) || ''
 ) => {
   if (!axiosInstance || attachedClients.has(axiosInstance)) return axiosInstance;
   attachedClients.add(axiosInstance);
   getAuthChannel();
 
-  axiosInstance.interceptors.request.use((config) => {
-    const method = (config.method || 'GET').toUpperCase();
+  axiosInstance.interceptors.request.use(async (config) => {
+    const resolvedTarget = config.baseURL && !/^https?:\/\//i.test(String(config.url || ''))
+      ? `${String(config.baseURL).replace(/\/+$/, '')}/${String(config.url || '').replace(/^\/+/, '')}`
+      : String(config.url || '');
+
+    const trusted = isTrustedApiDestination(resolvedTarget, backendUrl || config.baseURL || '');
+    if (!trusted) {
+      // Explicitly prevent leaking cookies or FlipiBook CSRF token to unrelated third-party URLs
+      config.withCredentials = false;
+      return config;
+    }
+
     config.withCredentials = true;
-    if (method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE') {
-      const csrf = getCookieValue(CSRF_COOKIE_NAME);
+    const method = (config.method || 'GET').toUpperCase();
+    if (isMutatingMethod(method)) {
+      const csrf = await ensureCsrfToken(backendUrl || config.baseURL || '');
       if (csrf) {
         config.headers = config.headers || {};
         if (!config.headers['X-CSRF-Token'] && !config.headers['x-csrf-token']) {
@@ -193,17 +335,16 @@ export const attachAuthInterceptors = (
         originalConfig._authRetried ||
         originalConfig._skipAuthRefresh ||
         NON_RETRYABLE_ERROR_CODES.has(code) ||
-        NON_REFRESHABLE_URL_PATTERNS.some((rx) => rx.test(requestUrl))
+        NON_REFRESHABLE_URL_PATTERNS.some((rx) => rx.test(requestUrl)) ||
+        !isTrustedApiDestination(requestUrl, backendUrl || originalConfig.baseURL || '')
       ) {
         return Promise.reject(error);
       }
 
-      // Only refresh on explicit access-token expiry / missing access credential
       if (code && code !== 'TOKEN_EXPIRED' && code !== 'AUTHENTICATION_REQUIRED' && code !== 'INVALID_ACCESS_TOKEN') {
         return Promise.reject(error);
       }
 
-      // Prevent blindly retrying un-keyed payment checkout creation mutations
       const method = (originalConfig.method || 'GET').toUpperCase();
       if (
         method !== 'GET' &&

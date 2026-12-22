@@ -38,7 +38,11 @@ const { getRedis, isAvailable } = require("../../../../shared/redisClient");
 const { revokedSessionKey, legacyRevokedSessionKey } = require("../../../../shared/redisKeys");
 const { CSRF_COOKIE_NAME, generateCsrfToken } = require("../../../../shared/middlewares/csrfMiddleware");
 const { getGatewayInternalSecret } = require("../../../../shared/utils/securityConfig");
-const { publishSessionRevocation, rotateRefreshSession } = require("../services/sessionRotationService");
+const {
+  publishSessionRevocation,
+  persistLoginSessionWithRefresh,
+  rotateRefreshSession
+} = require("../services/sessionRotationService");
 
 /**
  * Fast Redis session blacklisting & profile caching helpers
@@ -400,43 +404,40 @@ const storeRefreshTokenInDB = async ({
   expiresAt = null,
   req = null
 }) => {
-  if (!user || !refreshToken) return null;
-  try {
-    const tokenHash = hashToken(refreshToken);
-    const effectiveExpiresAt = expiresAt || new Date(Date.now() + SESSION_MAX_AGE_MS);
-
-    let resolvedDeviceInfo = deviceInfo;
-    let resolvedIp = ipAddress;
-    if (req) {
-      if (!resolvedIp) resolvedIp = getClientIp(req);
-      if (!resolvedDeviceInfo) {
-        const userAgent = req.headers["user-agent"] || "";
-        const parsed = parseUserAgent(userAgent);
-        const b = req.body?.browser || req.headers["x-client-browser"] || parsed.browser || "Browser";
-        const os = req.body?.operatingSystem || req.headers["x-client-os"] || parsed.operatingSystem || "OS";
-        resolvedDeviceInfo = `${b} on ${os}`;
-      }
-    }
-
-    return await RefreshToken.create({
-      userId: user._id,
-      userCanonicalId: user.userID || user.userId,
-      emailId: (user.emailId || user.email || "").trim().toLowerCase(),
-      sessionId: sessionId ? String(sessionId) : undefined,
-      familyId: sessionId ? String(sessionId) : undefined,
-      jti: jti || undefined,
-      tokenHash,
-      status: "ACTIVE",
-      deviceId: deviceId || undefined,
-      deviceInfo: resolvedDeviceInfo || "Desktop / Mobile",
-      ipAddress: resolvedIp || undefined,
-      isRevoked: false,
-      expiresAt: effectiveExpiresAt,
-    });
-  } catch (err) {
-    console.error("[RefreshToken DB Save Error]:", err.message);
-    return null;
+  if (!user || !refreshToken) {
+    throw new Error("Cannot store refresh token without user and token");
   }
+  const tokenHash = hashToken(refreshToken);
+  const effectiveExpiresAt = expiresAt || new Date(Date.now() + SESSION_MAX_AGE_MS);
+
+  let resolvedDeviceInfo = deviceInfo;
+  let resolvedIp = ipAddress;
+  if (req) {
+    if (!resolvedIp) resolvedIp = getClientIp(req);
+    if (!resolvedDeviceInfo) {
+      const userAgent = req.headers["user-agent"] || "";
+      const parsed = parseUserAgent(userAgent);
+      const b = req.body?.browser || req.headers["x-client-browser"] || parsed.browser || "Browser";
+      const os = req.body?.operatingSystem || req.headers["x-client-os"] || parsed.operatingSystem || "OS";
+      resolvedDeviceInfo = `${b} on ${os}`;
+    }
+  }
+
+  return RefreshToken.create({
+    userId: user._id,
+    userCanonicalId: user.userID || user.userId,
+    emailId: (user.emailId || user.email || "").trim().toLowerCase(),
+    sessionId: sessionId ? String(sessionId) : undefined,
+    familyId: sessionId ? String(sessionId) : undefined,
+    jti: jti || undefined,
+    tokenHash,
+    status: "ACTIVE",
+    deviceId: deviceId || undefined,
+    deviceInfo: resolvedDeviceInfo || "Desktop / Mobile",
+    ipAddress: resolvedIp || undefined,
+    isRevoked: false,
+    expiresAt: effectiveExpiresAt,
+  });
 };
 
 /**
@@ -792,7 +793,8 @@ const issueLoginSession = async ({
   deviceType,
   location,
   clientDeviceId,
-  logErrorTag = "[Login Log Error]"
+  logErrorTag = "[Login Log Error]",
+  deps = {}
 }) => {
   const sessionObjectId = new mongoose.Types.ObjectId();
   const sessionId = crypto.randomUUID();
@@ -807,50 +809,65 @@ const issueLoginSession = async ({
     deviceId: clientDeviceId,
   };
 
-  const token = generateToken(tokenPayload, { absoluteExpiresAt });
-  const refreshMeta = generateRefreshTokenWithMeta(tokenPayload, { absoluteExpiresAt });
+  const signAccessFn = deps.generateToken || generateToken;
+  const signRefreshFn = deps.generateRefreshTokenWithMeta || generateRefreshTokenWithMeta;
+  const persistFn = deps.persistLoginSessionWithRefresh || persistLoginSessionWithRefresh;
+
+  const token = signAccessFn(tokenPayload, { absoluteExpiresAt });
+  const refreshMeta = signRefreshFn(tokenPayload, { absoluteExpiresAt });
   const refreshToken = refreshMeta.token;
   const refreshHash = hashToken(refreshToken);
 
-  try {
-    await LoginLog.create({
-      _id: sessionObjectId,
-      userId: user.userID || String(user._id),
-      userObjectId: user._id,
-      emailId: user.emailId,
-      sessionId,
-      deviceId: clientDeviceId,
-      ipAddress,
-      userAgent,
-      browser,
-      operatingSystem,
-      deviceType,
-      location,
-      loginTime: now,
-      lastActiveAt: now,
-      absoluteExpiresAt,
-      currentRefreshJti: refreshMeta.jti,
-      currentTokenHash: refreshHash,
-      status: "ACTIVE",
-      isRevoked: false,
-      eventType,
-      loginMethod,
-    });
-  } catch (logErr) {
-    console.error(`${logErrorTag}:`, logErr.message);
-  }
+  const resolvedIp = ipAddress || (req ? getClientIp(req) : "127.0.0.1");
+  const resolvedDeviceInfo = `${browser || "Browser"} on ${operatingSystem || "OS"}`;
 
-  await storeRefreshTokenInDB({
-    user,
-    refreshToken,
-    jti: refreshMeta.jti,
-    sessionId,
-    deviceId: clientDeviceId,
-    deviceInfo: `${browser || "Browser"} on ${operatingSystem || "OS"}`,
-    ipAddress,
-    expiresAt: refreshMeta.expiresAt,
-    req,
-  });
+  // Commit both LoginLog & hashed RefreshToken in one transaction BEFORE setting any auth cookies
+  try {
+    await persistFn({
+      loginLogData: {
+        _id: sessionObjectId,
+        userId: user.userID || String(user._id),
+        userObjectId: user._id,
+        emailId: (user.emailId || "").trim().toLowerCase(),
+        sessionId,
+        deviceId: clientDeviceId,
+        ipAddress: resolvedIp,
+        userAgent,
+        browser,
+        operatingSystem,
+        deviceType,
+        location,
+        loginTime: now,
+        lastActiveAt: now,
+        absoluteExpiresAt,
+        currentRefreshJti: refreshMeta.jti,
+        currentTokenHash: refreshHash,
+        status: "ACTIVE",
+        isRevoked: false,
+        eventType,
+        loginMethod,
+      },
+      refreshTokenData: {
+        userId: user._id,
+        userCanonicalId: user.userID || user.userId,
+        emailId: (user.emailId || user.email || "").trim().toLowerCase(),
+        sessionId,
+        familyId: sessionId,
+        jti: refreshMeta.jti,
+        tokenHash: refreshHash,
+        status: "ACTIVE",
+        deviceId: clientDeviceId,
+        deviceInfo: resolvedDeviceInfo,
+        ipAddress: resolvedIp,
+        isRevoked: false,
+        expiresAt: refreshMeta.expiresAt,
+      },
+      deps: deps.rotationDeps || {},
+    });
+  } catch (err) {
+    console.error(`${logErrorTag}:`, err.message);
+    throw err;
+  }
 
   setAuthCookies(res, token, refreshToken, req, user, clientDeviceId, absoluteExpiresAt);
   return { sessionId, token, refreshToken, absoluteExpiresAt };
@@ -1025,7 +1042,7 @@ const verifySignupOtp = async (req, res) => {
     const location = resolveLocation(req, ipAddress);
     const clientDeviceId = resolveClientDeviceId(req, browser);
 
-    await issueLoginSession({
+    const { token } = await issueLoginSession({
       req,
       res,
       user,
@@ -1057,11 +1074,15 @@ const verifySignupOtp = async (req, res) => {
     });
   } catch (error) {
     console.error("[Verify Signup OTP Error]:", error);
+    const statusCode = error?.statusCode === 503 ? 503 : 500;
     return res
-      .status(500)
+      .status(statusCode)
       .json({
         success: false,
-        message: error.message || "Server error during verification",
+        code: error?.code || undefined,
+        message: statusCode === 503
+          ? "Session storage temporarily unavailable. Please try again."
+          : (error.message || "Server error during verification"),
       });
   }
 };
@@ -1291,11 +1312,15 @@ const login = async (req, res) => {
     });
   } catch (error) {
     console.error("[Login Error]:", error);
+    const statusCode = error?.statusCode === 503 ? 503 : 500;
     return res
-      .status(500)
+      .status(statusCode)
       .json({
         success: false,
-        message: error.message || "Server error during login",
+        code: error?.code || undefined,
+        message: statusCode === 503
+          ? "Session storage temporarily unavailable. Please retry sign in."
+          : (error.message || "Server error during login"),
       });
   }
 };
@@ -1483,11 +1508,15 @@ const googleLogin = async (req, res) => {
     });
   } catch (error) {
     console.error("[Google Login Error]:", error);
+    const statusCode = error?.statusCode === 503 ? 503 : 500;
     return res
-      .status(500)
+      .status(statusCode)
       .json({
         success: false,
-        message: error.message || "Server error during Google auth",
+        code: error?.code || undefined,
+        message: statusCode === 503
+          ? "Session storage temporarily unavailable. Please retry Google sign in."
+          : (error.message || "Server error during Google auth"),
       });
   }
 };
@@ -2708,4 +2737,5 @@ module.exports = {
   revokeOtherSessions,
   getRecentActivities,
   sendDeviceLogoutOtp,
+  issueLoginSession,
 };

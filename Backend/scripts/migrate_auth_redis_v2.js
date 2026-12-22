@@ -41,6 +41,7 @@ async function run() {
   const loginLogCol = db.collection('loginlogs');
   const transJobsCol = db.collection('translationjobs');
   const extractJobsCol = db.collection('extractionjobs');
+  const uploadSessionsCol = db.collection('uploadsessions');
 
   // 1. Preflight checks
   const [
@@ -160,10 +161,26 @@ async function run() {
   if (preflight.duplicateJtis === 0) {
     await refreshCol.createIndex({ jti: 1 }, { unique: true, partialFilterExpression: { jti: { $type: 'string' } } });
   }
+  // Drop legacy expiresAt TTL index on job collections so active jobs are never deleted mid-flight
+  for (const jobCol of [transJobsCol, extractJobsCol]) {
+    try {
+      await jobCol.dropIndex('expiresAt_1');
+    } catch (_) {}
+  }
+
   await transJobsCol.createIndex({ jobId: 1 }, { unique: true });
-  await transJobsCol.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  await transJobsCol.createIndex({ status: 1, leaseExpiresAt: 1, nextRunAt: 1 });
+  await transJobsCol.createIndex({ operationId: 1 }, { unique: true, partialFilterExpression: { operationId: { $type: 'string' } } });
+  await transJobsCol.createIndex({ ttlDeleteAt: 1 }, { expireAfterSeconds: 0 });
+
   await extractJobsCol.createIndex({ jobId: 1 }, { unique: true });
-  await extractJobsCol.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  await extractJobsCol.createIndex({ status: 1, leaseExpiresAt: 1, nextRunAt: 1 });
+  await extractJobsCol.createIndex({ operationId: 1 }, { unique: true, partialFilterExpression: { operationId: { $type: 'string' } } });
+  await extractJobsCol.createIndex({ ttlDeleteAt: 1 }, { expireAfterSeconds: 0 });
+
+  await uploadSessionsCol.createIndex({ uploadId: 1 }, { unique: true });
+  await uploadSessionsCol.createIndex({ ownerId: 1, status: 1 });
+  await uploadSessionsCol.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
   console.log('[Migration] Additive backfills & indexes applied successfully.');
   await mongoose.disconnect();

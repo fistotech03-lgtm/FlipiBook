@@ -1,6 +1,18 @@
 const path = require('path');
+const os = require('os');
 const { EventEmitter } = require('events');
 const mongoose = require('mongoose');
+const {
+  buildInputSignature,
+  createOrGetIdempotentJob,
+  claimNextRunnableJob,
+  renewJobLease,
+  saveCheckpointFenced,
+  completeJobFenced,
+  failJobFenced,
+  cancelJob: cancelDurableJob,
+  manualRetryJob
+} = require('../../../../shared/utils/durableJobStore');
 
 let redisMod = {};
 try {
@@ -28,25 +40,43 @@ const getJobChannel = redisKeys.jobUpdateChannel || ((jobId) => `ch:job:update:$
 const getJobPattern = redisKeys.jobUpdatePattern || (() => 'ch:job:update:*');
 
 const MAX_LOCAL_JOBS = 200;
+const EXTRACTION_LEASE_MS = Math.max(30000, Number(process.env.EXTRACTION_LEASE_MS) || 90000);
+const SWEEP_INTERVAL_MS = Math.max(1500, Number(process.env.EXTRACTION_SWEEP_MS) || 5000);
 
 class ExtractionQueueManager extends EventEmitter {
   constructor() {
     super();
     this.instanceId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    this.workerId = `${os.hostname()}:${process.pid}:${this.instanceId}`;
     this.redis = initRedis();
     this.subRedis = null;
     this.subInitialized = false;
     this.inMemoryJobs = new Map();
     this.activeWorkers = 0;
-    this.maxConcurrentWorkers = 1;
-    this.pendingQueue = [];
+    this.maxConcurrentWorkers = Math.max(1, Number(process.env.MAX_EXTRACTION_WORKERS) || 1);
+    this.collectionOverride = null;
+    this.sweepTimer = null;
+    this.isDraining = false;
+    this.isSweeping = false;
 
     this.setupRedisSubscriber();
   }
 
   /**
-   * Set up dedicated environment-scoped Redis subscriber for cross-instance Pub/Sub sync
+   * Inject a custom collection (used in isolated tests)
    */
+  setCollectionOverride(col) {
+    this.collectionOverride = col;
+  }
+
+  getJobsCollection() {
+    if (this.collectionOverride) return this.collectionOverride;
+    if (mongoose.connection && mongoose.connection.readyState === 1 && mongoose.connection.db) {
+      return mongoose.connection.db.collection('extractionjobs');
+    }
+    return null;
+  }
+
   setupRedisSubscriber() {
     if (this.subInitialized) return;
     const sub = createSubscriber() || (this.redis && typeof this.redis.duplicate === 'function' ? this.redis.duplicate() : null);
@@ -54,7 +84,6 @@ class ExtractionQueueManager extends EventEmitter {
 
     this.subInitialized = true;
     this.subRedis = sub;
-
     sub.on('error', () => {});
 
     const pattern = getJobPattern();
@@ -80,6 +109,7 @@ class ExtractionQueueManager extends EventEmitter {
         const jobData = payload && payload.data ? payload.data : payload;
         const jobId = jobData?.jobId;
         if (jobId) {
+          this.setLocalJob(jobId, jobData);
           super.emit(`job:update:${jobId}`, jobData);
         }
         super.emit(channel, jobData);
@@ -88,7 +118,32 @@ class ExtractionQueueManager extends EventEmitter {
     });
   }
 
+  startRecoveryLoop() {
+    if (this.sweepTimer || this.isDraining) return;
+    this.sweepTimer = setInterval(() => {
+      this.sweepAndClaim().catch((err) => {
+        console.warn('[QueueManager] Recovery sweep warning:', err.message);
+      });
+    }, SWEEP_INTERVAL_MS);
+    if (this.sweepTimer.unref) this.sweepTimer.unref();
+
+    // Run an immediate startup recovery pass shortly after DB connects
+    setImmediate(() => {
+      this.sweepAndClaim().catch(() => {});
+    });
+  }
+
   setLocalJob(jobId, jobData) {
+    if (!jobId || !jobData) return;
+    const existing = this.inMemoryJobs.get(jobId);
+    if (
+      existing &&
+      typeof existing.attemptVersion === 'number' &&
+      typeof jobData.attemptVersion === 'number' &&
+      existing.attemptVersion > jobData.attemptVersion
+    ) {
+      return;
+    }
     if (!this.inMemoryJobs.has(jobId) && this.inMemoryJobs.size >= MAX_LOCAL_JOBS) {
       const oldestKey = this.inMemoryJobs.keys().next().value;
       if (oldestKey) this.inMemoryJobs.delete(oldestKey);
@@ -96,69 +151,122 @@ class ExtractionQueueManager extends EventEmitter {
     this.inMemoryJobs.set(jobId, jobData);
   }
 
-  async persistJobDurable(jobData) {
-    try {
-      const db = mongoose.connection?.db;
-      if (db && jobData?.jobId) {
-        await db.collection('extractionjobs').updateOne(
-          { jobId: jobData.jobId },
-          {
-            $set: {
-              ...jobData,
-              updatedAt: Date.now(),
-              expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-            }
-          },
-          { upsert: true }
+  async publishJobUpdate(jobData) {
+    if (!jobData?.jobId) return;
+    this.setLocalJob(jobData.jobId, jobData);
+
+    if (this.redis && isRedisAvailable()) {
+      try {
+        await this.redis.set(getJobKey(jobData.jobId), JSON.stringify(jobData), 'EX', 86400);
+        await this.redis.publish(
+          getJobChannel(jobData.jobId),
+          JSON.stringify({ instanceId: this.instanceId, data: jobData })
         );
-      }
-    } catch (err) {
-      console.warn('[QueueManager] Durable MongoDB persist warning:', err.message);
+      } catch (_) {}
     }
+
+    this.emit(`job:update:${jobData.jobId}`, jobData);
+    this.emit('job:updated', jobData);
   }
 
   /**
-   * Persist durable job record BEFORE queuing worker so reconnects & restarts never lose accepted jobs.
+   * Persist durable job BEFORE returning acceptance.
+   * Throws HTTP 503 if MongoDB is unavailable or write fails; deduplicates by owner & operationId.
    */
   async createJob(jobData) {
-    const { jobId, userId, bookId, filePath, fileName, totalPages } = jobData;
-    const initialJob = {
+    const col = this.getJobsCollection();
+    const {
       jobId,
+      uploadId = null,
+      operationId = null,
       userId,
       bookId,
       filePath,
       fileName,
-      totalPages: totalPages || 0,
+      fileSize = 0,
+      folderName = 'default',
+      bookName = null,
+      title = null,
+      totalPages = 0
+    } = jobData;
+
+    const cleanFolder = folderName || 'default';
+    const cleanBookName = bookName || title || fileName || 'My Flipbook';
+    const effectiveOpId = operationId || (uploadId ? `upload:${uploadId}` : `job:${jobId}`);
+    const inputSignature = buildInputSignature({
+      userId: String(userId || ''),
+      bookId: String(bookId || ''),
+      folderName: cleanFolder,
+      bookName: cleanBookName,
+      fileName: fileName || '',
+      fileSize: Number(fileSize) || 0
+    });
+
+    const nowMs = Date.now();
+    const initialFields = {
+      jobId: String(jobId),
+      uploadId: uploadId || null,
+      userId: String(userId || ''),
+      ownerId: String(userId || ''),
+      bookId: String(bookId || ''),
+      folderName: cleanFolder,
+      bookName: cleanBookName,
+      title: title || cleanBookName,
+      filePath,
+      fileName,
+      fileSize: Number(fileSize) || 0,
+      totalPages: Number(totalPages) || 0,
       availablePages: 0,
       initialPagesReady: false,
       progress: 0,
       stage: 'queued',
       status: 'queued',
       pages: [],
+      completedPages: {},
       error: null,
-      createdAt: Date.now(),
-      updatedAt: Date.now()
+      lastError: null,
+      createdAt: new Date(nowMs),
+      updatedAt: new Date(nowMs)
     };
 
-    await this.persistJobDurable(initialJob);
+    const { job, deduplicated } = await createOrGetIdempotentJob(col, {
+      jobId: String(jobId),
+      ownerId: String(userId || ''),
+      operationId: effectiveOpId,
+      inputSignature,
+      jobFields: initialFields,
+      maxAttempts: 5
+    });
 
-    if (this.redis && isRedisAvailable()) {
-      try {
-        await this.redis.set(getJobKey(jobId), JSON.stringify(initialJob), 'EX', 86400);
-      } catch (_) {}
+    await this.publishJobUpdate(job);
+    if (!deduplicated) {
+      this.emit('job:created', job);
     }
-    this.setLocalJob(jobId, initialJob);
 
-    this.pendingQueue.push(jobId);
-    this.emit('job:created', initialJob);
-    this.processNext();
-    return initialJob;
+    // Trigger worker claim loop after durable commit succeeds
+    setImmediate(() => {
+      this.sweepAndClaim().catch(() => {});
+    });
+
+    return { ...job, deduplicated };
   }
 
   /**
-   * Restore job progress from Redis, local cache, or durable MongoDB collection after SSE reconnect.
+   * Read latest authoritative job state from MongoDB (falling back to Redis/local only cleanly).
    */
   async getJob(jobId) {
+    if (!jobId) return null;
+    const col = this.getJobsCollection();
+    if (col) {
+      try {
+        const doc = await col.findOne({ jobId: String(jobId) });
+        if (doc) {
+          this.setLocalJob(jobId, doc);
+          return doc;
+        }
+      } catch (_) {}
+    }
+
     if (this.redis && isRedisAvailable()) {
       try {
         const raw = await this.redis.get(getJobKey(jobId));
@@ -170,71 +278,162 @@ class ExtractionQueueManager extends EventEmitter {
       } catch (_) {}
     }
 
-    const local = this.inMemoryJobs.get(jobId);
-    if (local) return local;
+    return this.inMemoryJobs.get(jobId) || null;
+  }
 
-    try {
-      const db = mongoose.connection?.db;
-      if (db) {
-        const doc = await db.collection('extractionjobs').findOne({ jobId });
-        if (doc) {
-          this.setLocalJob(jobId, doc);
-          return doc;
-        }
+  async renewLease(jobId, workerId, attemptVersion) {
+    const col = this.getJobsCollection();
+    if (!col) return false;
+    return renewJobLease(col, {
+      jobId,
+      workerId: workerId || this.workerId,
+      attemptVersion,
+      leaseMs: EXTRACTION_LEASE_MS
+    });
+  }
+
+  /**
+   * Version-fenced checkpoint update + optional per-page completion record.
+   */
+  async checkpointJob(jobId, workerId, attemptVersion, setFields = {}, pageCheckpoint = null) {
+    const col = this.getJobsCollection();
+    const updated = await saveCheckpointFenced(col, {
+      jobId,
+      workerId: workerId || this.workerId,
+      attemptVersion,
+      setFields,
+      pageCheckpoint,
+      leaseMs: EXTRACTION_LEASE_MS
+    });
+    await this.publishJobUpdate(updated);
+    return updated;
+  }
+
+  async completeJob(jobId, workerId, attemptVersion, setFields = {}) {
+    const col = this.getJobsCollection();
+    const completed = await completeJobFenced(col, {
+      jobId,
+      workerId: workerId || this.workerId,
+      attemptVersion,
+      setFields
+    });
+    await this.publishJobUpdate(completed);
+    return completed;
+  }
+
+  async failJob(jobId, workerId, attemptVersion, errorMessage, retryable = true) {
+    const col = this.getJobsCollection();
+    const failedDoc = await failJobFenced(col, {
+      jobId,
+      workerId: workerId || this.workerId,
+      attemptVersion,
+      errorMessage,
+      retryable
+    });
+    if (failedDoc) {
+      await this.publishJobUpdate(failedDoc);
+    }
+    return failedDoc;
+  }
+
+  async cancelJob(jobId, ownerId = null) {
+    const col = this.getJobsCollection();
+    const cancelled = await cancelDurableJob(col, { jobId, ownerId });
+    if (cancelled) {
+      await this.publishJobUpdate(cancelled);
+    }
+    return cancelled;
+  }
+
+  async retryJob(jobId, ownerId = null) {
+    const col = this.getJobsCollection();
+    const retried = await manualRetryJob(col, { jobId, ownerId });
+    if (retried) {
+      await this.publishJobUpdate(retried);
+      setImmediate(() => this.sweepAndClaim().catch(() => {}));
+    }
+    return retried;
+  }
+
+  /**
+   * Un-fenced helper for legacy callers when no worker lease context exists.
+   */
+  async updateJob(jobId, updates) {
+    const col = this.getJobsCollection();
+    const now = new Date();
+    if (col) {
+      const res = await col.findOneAndUpdate(
+        { jobId: String(jobId) },
+        { $set: { ...updates, updatedAt: now } },
+        { returnDocument: 'after' }
+      );
+      const doc = res && res.value !== undefined ? res.value : res;
+      if (doc) {
+        await this.publishJobUpdate(doc);
+        return doc;
       }
-    } catch (_) {}
-
+    }
     return null;
   }
 
   /**
-   * Update durable job state, Redis cache, and notify SSE listeners on scoped Pub/Sub channel.
+   * Sweep MongoDB for queued or expired-lease interrupted extraction jobs and claim one atomically.
    */
-  async updateJob(jobId, updates) {
-    const job = await this.getJob(jobId);
-    if (!job) return null;
+  async sweepAndClaim() {
+    if (this.isDraining || this.isSweeping) return null;
+    if (this.activeWorkers >= this.maxConcurrentWorkers) return null;
 
-    const merged = { ...job, ...updates, updatedAt: Date.now() };
-    this.setLocalJob(jobId, merged);
+    const col = this.getJobsCollection();
+    if (!col) return null;
 
-    await this.persistJobDurable(merged);
+    this.isSweeping = true;
+    try {
+      while (!this.isDraining && this.activeWorkers < this.maxConcurrentWorkers) {
+        const claimed = await claimNextRunnableJob(col, {
+          workerId: this.workerId,
+          claimStatus: 'extracting',
+          activeStatuses: ['extracting', 'extracting_initial', 'streaming_remaining', 'in_progress', 'processing'],
+          leaseMs: EXTRACTION_LEASE_MS
+        });
 
-    if (this.redis && isRedisAvailable()) {
-      try {
-        await this.redis.set(getJobKey(jobId), JSON.stringify(merged), 'EX', 86400);
-        await this.redis.publish(getJobChannel(jobId), JSON.stringify({
-          instanceId: this.instanceId,
-          data: merged
-        }));
-      } catch (_) {}
+        if (!claimed) break;
+
+        this.activeWorkers += 1;
+        await this.publishJobUpdate(claimed);
+
+        if (this.listenerCount('worker:start') > 0) {
+          this.emit('worker:start', claimed);
+        } else {
+          this.activeWorkers = Math.max(0, this.activeWorkers - 1);
+          break;
+        }
+        return claimed;
+      }
+      return null;
+    } finally {
+      this.isSweeping = false;
     }
-
-    this.emit(`job:update:${jobId}`, merged);
-    this.emit('job:updated', merged);
-    return merged;
   }
 
-  async processNext() {
-    if (this.activeWorkers >= this.maxConcurrentWorkers || this.pendingQueue.length === 0) {
-      return;
-    }
-
-    const jobId = this.pendingQueue.shift();
-    const job = await this.getJob(jobId);
-    if (!job || job.status === 'completed' || job.status === 'failed') {
-      return this.processNext();
-    }
-
-    this.activeWorkers++;
-    this.emit('worker:start', job);
+  processNext() {
+    return this.sweepAndClaim();
   }
 
   releaseWorker() {
     this.activeWorkers = Math.max(0, this.activeWorkers - 1);
-    this.processNext();
+    if (!this.isDraining) {
+      setImmediate(() => {
+        this.sweepAndClaim().catch(() => {});
+      });
+    }
   }
 
   async close() {
+    this.isDraining = true;
+    if (this.sweepTimer) {
+      clearInterval(this.sweepTimer);
+      this.sweepTimer = null;
+    }
     if (this.subRedis) {
       try {
         await this.subRedis.quit();
@@ -247,5 +446,7 @@ class ExtractionQueueManager extends EventEmitter {
 }
 
 const queueManager = new ExtractionQueueManager();
+queueManager.startRecoveryLoop();
 
 module.exports = queueManager;
+module.exports.ExtractionQueueManager = ExtractionQueueManager;

@@ -1,4 +1,5 @@
 // Frontend/src/api/forumApi.js
+import { apiFetch } from '../utils/auth/tokenRefreshCoordinator';
 
 export const getBackendUrl = () => {
   const envUrl = (import.meta.env.VITE_BACKEND_URL || '').trim().replace(/\/+$/, '');
@@ -62,12 +63,12 @@ export const fetchPostById = async (id, userOrEmail, options = {}) => {
  */
 export const createPostApi = async (postData) => {
   const userEmail = postData?.author?.email || postData?.userEmail || '';
-  const res = await fetch(`${getBackendUrl()}/api/forum`, {
+  const res = await apiFetch(`${getBackendUrl()}/api/forum`, {
     method: 'POST',
     headers: getAuthHeaders(userEmail),
     credentials: 'include',
     body: JSON.stringify(postData)
-  });
+  }, { backendUrl: getBackendUrl() });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Failed to create discussion');
   return data.post;
@@ -78,12 +79,12 @@ export const createPostApi = async (postData) => {
  */
 export const toggleVoteApi = async (postId, user) => {
   const userEmail = typeof user === 'string' ? user : (user?.email || user?.emailId || '');
-  const res = await fetch(`${getBackendUrl()}/api/forum/${postId}/vote`, {
+  const res = await apiFetch(`${getBackendUrl()}/api/forum/${postId}/vote`, {
     method: 'POST',
     headers: getAuthHeaders(userEmail),
     credentials: 'include',
     body: JSON.stringify({ user, userEmail })
-  });
+  }, { backendUrl: getBackendUrl() });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Failed to toggle vote');
   return data;
@@ -94,12 +95,12 @@ export const toggleVoteApi = async (postId, user) => {
  */
 export const toggleSaveApi = async (postId, user) => {
   const userEmail = typeof user === 'string' ? user : (user?.email || user?.emailId || '');
-  const res = await fetch(`${getBackendUrl()}/api/forum/${postId}/save`, {
+  const res = await apiFetch(`${getBackendUrl()}/api/forum/${postId}/save`, {
     method: 'POST',
     headers: getAuthHeaders(userEmail),
     credentials: 'include',
     body: JSON.stringify({ user, userEmail })
-  });
+  }, { backendUrl: getBackendUrl() });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Failed to save discussion');
   return data;
@@ -110,12 +111,12 @@ export const toggleSaveApi = async (postId, user) => {
  */
 export const addCommentApi = async (postId, { content, author }) => {
   const userEmail = author?.email || '';
-  const res = await fetch(`${getBackendUrl()}/api/forum/${postId}/comments`, {
+  const res = await apiFetch(`${getBackendUrl()}/api/forum/${postId}/comments`, {
     method: 'POST',
     headers: getAuthHeaders(userEmail),
     credentials: 'include',
     body: JSON.stringify({ content, author })
-  });
+  }, { backendUrl: getBackendUrl() });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Failed to post comment');
   return data;
@@ -126,12 +127,12 @@ export const addCommentApi = async (postId, { content, author }) => {
  */
 export const addFollowUpApi = async (postId, { question, author }) => {
   const userEmail = author?.email || '';
-  const res = await fetch(`${getBackendUrl()}/api/forum/${postId}/follow-up`, {
+  const res = await apiFetch(`${getBackendUrl()}/api/forum/${postId}/follow-up`, {
     method: 'POST',
     headers: getAuthHeaders(userEmail),
     credentials: 'include',
     body: JSON.stringify({ question, author })
-  });
+  }, { backendUrl: getBackendUrl() });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Failed to submit follow-up');
   return data;
@@ -142,12 +143,12 @@ export const addFollowUpApi = async (postId, { question, author }) => {
  */
 export const addAdminReplyApi = async (postId, { content, status, author }) => {
   const userEmail = author?.email || '';
-  const res = await fetch(`${getBackendUrl()}/api/forum/${postId}/admin-reply`, {
+  const res = await apiFetch(`${getBackendUrl()}/api/forum/${postId}/admin-reply`, {
     method: 'POST',
     headers: getAuthHeaders(userEmail),
     credentials: 'include',
     body: JSON.stringify({ content, status, author })
-  });
+  }, { backendUrl: getBackendUrl() });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Failed to publish official reply');
   return data;
@@ -158,12 +159,12 @@ export const addAdminReplyApi = async (postId, { content, status, author }) => {
  */
 export const replyToFollowUpApi = async (postId, followUpId, { content, author }) => {
   const userEmail = author?.email || '';
-  const res = await fetch(`${getBackendUrl()}/api/forum/${postId}/follow-up/${followUpId}/admin-reply`, {
+  const res = await apiFetch(`${getBackendUrl()}/api/forum/${postId}/follow-up/${followUpId}/admin-reply`, {
     method: 'POST',
     headers: getAuthHeaders(userEmail),
     credentials: 'include',
     body: JSON.stringify({ content, author })
-  });
+  }, { backendUrl: getBackendUrl() });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Failed to submit reply to follow-up');
   return data;
@@ -173,12 +174,12 @@ export const replyToFollowUpApi = async (postId, followUpId, { content, author }
  * Update post lifecycle status (Admin)
  */
 export const updateStatusApi = async (postId, status, userEmail) => {
-  const res = await fetch(`${getBackendUrl()}/api/forum/${postId}/status`, {
+  const res = await apiFetch(`${getBackendUrl()}/api/forum/${postId}/status`, {
     method: 'PATCH',
     headers: getAuthHeaders(userEmail),
     credentials: 'include',
     body: JSON.stringify({ status, userEmail })
-  });
+  }, { backendUrl: getBackendUrl() });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Failed to update status');
   return data;
@@ -188,11 +189,11 @@ export const updateStatusApi = async (postId, status, userEmail) => {
  * Delete a post (Admin or Author)
  */
 export const deletePostApi = async (postId, userEmail) => {
-  const res = await fetch(`${getBackendUrl()}/api/forum/${postId}?userEmail=${encodeURIComponent(userEmail || '')}`, {
+  const res = await apiFetch(`${getBackendUrl()}/api/forum/${postId}?userEmail=${encodeURIComponent(userEmail || '')}`, {
     method: 'DELETE',
     headers: getAuthHeaders(userEmail),
     credentials: 'include'
-  });
+  }, { backendUrl: getBackendUrl() });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Failed to delete post');
   return data;

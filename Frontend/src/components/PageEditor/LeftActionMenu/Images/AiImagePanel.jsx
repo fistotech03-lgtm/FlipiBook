@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '@iconify/react';
+import { apiFetch } from '../../../../utils/auth/tokenRefreshCoordinator';
 
 const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/+$/, '');
 const HISTORY_CHUNK_LIMIT = 6;
@@ -370,12 +371,12 @@ const AiImagePanel = ({ pageIndex, initialEditSource = null, onClearInitialEditS
             output_format: 'png',
           };
 
-      const resp = await fetch(`${BACKEND_URL}${endpoint}`, {
+      const resp = await apiFetch(`${BACKEND_URL}${endpoint}`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-      });
+      }, { backendUrl: BACKEND_URL });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.success || !data.historyItem) {
         throw new Error(data.message || data.detail || 'Image generation failed');

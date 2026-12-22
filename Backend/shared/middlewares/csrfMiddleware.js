@@ -9,7 +9,15 @@ const defaultIsAllowedOrigin = (origin) => {
   if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return true;
   if (/^https:\/\/([a-zA-Z0-9-]+\.)*flipibook\.com$/.test(origin)) return true;
   if (/^https?:\/\/([a-zA-Z0-9-]+\.)*sslip\.io(:\d+)?$/.test(origin)) return true;
-  if (process.env.CLIENT_URL && origin === process.env.CLIENT_URL) return true;
+  const envOrigins = [
+    process.env.CLIENT_URL,
+    process.env.ADMIN_URL,
+    process.env.APP_URL,
+    ...(String(process.env.ALLOWED_ORIGINS || '').split(','))
+  ]
+    .map((s) => String(s || '').trim())
+    .filter(Boolean);
+  if (envOrigins.includes(origin)) return true;
   return false;
 };
 

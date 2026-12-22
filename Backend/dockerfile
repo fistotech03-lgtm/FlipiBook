@@ -13,4 +13,4 @@ COPY . .
 
 EXPOSE 8000 5001 5002 5003 5004 5005 5006 5007 5008 5009
 
-CMD ["npm", "run", "start"]
+CMD ["node", "scripts/start_cluster.js"]

@@ -481,7 +481,12 @@ const initFlipbookStorage = (bookDir) => {
       fs.mkdirSync(webpPagesDir, { recursive: true });
     }
 
-    return { bookDir, assetsDir, customAssetsDir: transparentSheetDir, transparentSheetDir, pagesDir, webpPagesDir };
+    const popPagesDir = path.join(pagesDir, 'pop');
+    if (!fs.existsSync(popPagesDir)) {
+      fs.mkdirSync(popPagesDir, { recursive: true });
+    }
+
+    return { bookDir, assetsDir, customAssetsDir: transparentSheetDir, transparentSheetDir, pagesDir, webpPagesDir, popPagesDir };
   } catch (err) {
     console.error('[Storage Helper] Error initializing flipbook storage:', err.message);
     return null;

@@ -90,6 +90,8 @@ export default function TemplateManagementPage() {
             : 'Admin Approved'
           : item.status === 'Rejected'
           ? 'Rejected'
+          : item.isPublished
+          ? 'Published'
           : 'Approved';
 
         const creatorLabel =
@@ -116,6 +118,7 @@ export default function TemplateManagementPage() {
           submittedDate,
           sortTimestamp: dateSource ? new Date(dateSource).getTime() : 0,
           status: mappedStatus,
+          templateType: item.templateType || 'book',
           isDesignerTemplate: true,
           thumbnailUrl: item.thumbnailUrl || '',
           accentColor: item.accentColor || '#EC5137',
@@ -547,20 +550,22 @@ export default function TemplateManagementPage() {
         <table className="w-full table-fixed text-center border-collapse text-[0.76vw] shrink-0">
             <colgroup>
               <col className="w-[7%]" />
-              <col className="w-[14%]" />
+              <col className="w-[12%]" />
+              <col className="w-[9%]" />
+              <col className="w-[10%]" />
+              <col className="w-[10%]" />
+              <col className="w-[7%]" />
               <col className="w-[10%]" />
               <col className="w-[11%]" />
-              <col className="w-[8%]" />
               <col className="w-[11%]" />
-              <col className="w-[12%]" />
-              <col className="w-[15%]" />
-              <col className="w-[12%]" />
+              <col className="w-[13%]" />
             </colgroup>
             <thead className="bg-slate-50">
               <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
                 <th className="py-[0.7vw] px-[1.5vw] text-center whitespace-nowrap">Template</th>
                 <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Template Name</th>
                 <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Template ID</th>
+                <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Type</th>
                 <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Category</th>
                 <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Plan</th>
                 <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Created By</th>
@@ -574,19 +579,20 @@ export default function TemplateManagementPage() {
             <table className="w-full table-fixed text-center border-collapse text-[0.76vw]">
               <colgroup>
                 <col className="w-[7%]" />
-                <col className="w-[14%]" />
+                <col className="w-[13%]" />
+                <col className="w-[9%]" />
+                <col className="w-[10%]" />
+                <col className="w-[10%]" />
+                <col className="w-[7%]" />
                 <col className="w-[10%]" />
                 <col className="w-[11%]" />
-                <col className="w-[8%]" />
-                <col className="w-[11%]" />
-                <col className="w-[12%]" />
-                <col className="w-[15%]" />
-                <col className="w-[12%]" />
+                <col className="w-[13%]" />
+                <col className="w-[10%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
                 {(loadingTemplates || loadingDesignerTemplates) && allTemplates.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-[3vw] text-center text-slate-500">
+                    <td colSpan={10} className="py-[3vw] text-center text-slate-500">
                       <div className="inline-flex items-center gap-[0.5vw]">
                         <Loader2 className="w-[1.1vw] h-[1.1vw] animate-spin text-[#F05338]" />
                         <span>Loading templates...</span>
@@ -595,7 +601,7 @@ export default function TemplateManagementPage() {
                   </tr>
                 ) : paginatedTemplates.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-[3vw] text-center text-slate-500">
+                    <td colSpan={10} className="py-[3vw] text-center text-slate-500">
                       No templates found.
                     </td>
                   </tr>
@@ -654,6 +660,11 @@ export default function TemplateManagementPage() {
                       {template.templateId}
                     </td>
 
+                    {/* Template Type */}
+                    <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
+                      {template.templateType === 'popup' ? 'Pop-up Template' : 'Book Template'}
+                    </td>
+
                     {/* Category */}
                     <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
                       {template.category}
@@ -695,7 +706,7 @@ export default function TemplateManagementPage() {
                     </td>
 
                     {/* Action: View Details ↗ */}
-                    <td className="py-[1.05vw] px-[1vw] text-center">
+                    <td className="py-[1.05vw] px-[0.6vw] text-center">
                       <button
                         type="button"
                         onClick={(e) => {
@@ -704,7 +715,7 @@ export default function TemplateManagementPage() {
                             state: { template }
                           });
                         }}
-                        className="inline-flex items-center gap-[0.35vw] px-[0.95vw] py-[0.42vw] rounded-[0.55vw] bg-[#fef2f2] text-[#ef4444] hover:bg-[#fee2e2] transition text-[0.72vw] font-medium whitespace-nowrap cursor-pointer"
+                        className="inline-flex items-center gap-[0.3vw] px-[0.8vw] py-[0.42vw] rounded-[0.55vw] bg-[#fef2f2] text-[#ef4444] hover:bg-[#fee2e2] transition text-[0.72vw] font-medium whitespace-nowrap cursor-pointer"
                       >
                         <span>View Details</span>
                         <svg

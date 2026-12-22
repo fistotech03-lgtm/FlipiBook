@@ -6,6 +6,7 @@ const DesignerTemplate = require('../models/DesignerTemplate');
 const DesignerFolder = require('../models/DesignerFolder');
 const DesignerTemplateAsset = require('../models/DesignerTemplateAsset');
 const Template = require('../../../../shared/models/Template');
+const TemplateAsset = require('../../../../shared/models/TemplateAsset');
 const {
   sanitizeSegment,
   allocateDesignerStorageRelPath,
@@ -19,7 +20,8 @@ const {
   ensureDesignerFolderDir,
   renameDesignerFolderDir,
   deleteDesignerFolderDir,
-  publishDesignerTemplateToLibraryStorage
+  publishDesignerTemplateToLibraryStorage,
+  removePublishedTemplateFromLibraryStorage
 } = require('../utils/designerStorageHelper');
 
 const mapSubfolderToAssetCategory = (subfolder = 'Image') => {
@@ -188,6 +190,8 @@ const formatTemplate = (doc, { includePages = false } = {}) => {
     reviewedBy: obj.reviewedBy || null,
     reviewedAt: obj.reviewedAt || null,
     approvedAt: obj.approvedAt || null,
+    isPublished: Boolean(obj.isPublished),
+    publishedAt: obj.publishedAt || null,
     folderId: obj.folderId || null,
     folder_v_id: obj.folder_v_id || obj.folderId || null,
     folderName: obj.folderName || '',
@@ -287,13 +291,13 @@ const listTemplates = async (req, res) => {
         .select('-pagesData')
         .sort({ createdAt: -1 })
         .lean(),
-      computeNextTemplateCode()
+      scope === 'management' ? Promise.resolve(null) : computeNextTemplateCode()
     ]);
 
     return res.json({
       success: true,
       total: docs.length,
-      nextTemplateCode,
+      ...(nextTemplateCode ? { nextTemplateCode } : {}),
       templates: docs.map((d) => formatTemplate(d))
     });
   } catch (error) {
@@ -384,6 +388,7 @@ const createTemplate = async (req, res) => {
     initDesignerTemplateStorage(storagePath);
 
     const templateType = payload.templateType === 'popup' ? 'popup' : 'book';
+    const resolvedDims = resolveEditorDimensions(payload.pageSize, orientation);
     const created = await DesignerTemplate.create({
       bookVId,
       templateCode,
@@ -397,8 +402,8 @@ const createTemplate = async (req, res) => {
       accentColor: payload.accentColor || '#EC5137',
       thumbnailUrl: payload.thumbnailUrl || '',
       storagePath,
-      editorWidth: Number(payload.editorWidth) || (orientation === 'Landscape' ? 297 : 210),
-      editorHeight: Number(payload.editorHeight) || (orientation === 'Landscape' ? 210 : 297),
+      editorWidth: Number(payload.editorWidth) || resolvedDims.width,
+      editorHeight: Number(payload.editorHeight) || resolvedDims.height,
       status: 'Draft',
       hasCorrections: false,
       correctionNote: '',
@@ -1365,6 +1370,7 @@ const approveTemplate = async (req, res) => {
     doc.reviewedBy = getActor(req);
     doc.reviewedAt = now;
     doc.approvedAt = now;
+    doc.isPublished = false;
     const relStoragePath = resolveTemplateStorageRelPath(
       doc,
       req.admin?.userID || req.admin?.emailId || 'ADMIN'
@@ -1386,15 +1392,78 @@ const approveTemplate = async (req, res) => {
     await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
     await doc.save();
 
-    // Copy final-approved template into <storageRoot>/templates/{bookTemplates,popupTemplates} and upsert Template library record
+    let formattedTemplate = null;
     try {
+      formattedTemplate = formatTemplate(doc);
+    } catch (fmtErr) {
+      console.warn('[AdminDesignerController] formatTemplate warning after approve:', fmtErr?.message);
+      formattedTemplate = { id: String(doc._id), _id: String(doc._id), bookVId: doc.bookVId, status: doc.status, isPublished: false };
+    }
+
+    return res.json({
+      success: true,
+      message: 'Template approved. Ready to publish.',
+      template: formattedTemplate
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] approveTemplate error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to approve template',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * PATCH /api/admin/designer/templates/:idOrVId/publish
+ */
+const togglePublishTemplate = async (req, res) => {
+  try {
+    if (!req.admin?.isSuperAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only Super Admin can publish or unpublish templates.'
+      });
+    }
+
+    const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.idOrVId));
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        message: 'Designer template not found.'
+      });
+    }
+
+    if (doc.status !== 'Approved') {
+      return res.status(400).json({
+        success: false,
+        message: 'Template must be approved before publishing.'
+      });
+    }
+
+    const nextPublish = Boolean(req.body?.isPublished);
+    const now = new Date();
+    const assetCategories = ['images', 'gif', 'video', 'audio', 'download'];
+
+    if (nextPublish) {
+      const relStoragePath = resolveTemplateStorageRelPath(
+        doc,
+        req.admin?.userID || req.admin?.emailId || 'ADMIN'
+      );
+      if (!doc.storagePath) {
+        doc.storagePath = relStoragePath;
+      }
+      await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
+
       const publishedMeta = await publishDesignerTemplateToLibraryStorage(doc);
       const isLandscape = doc.orientation === 'Landscape';
-      await Template.findOneAndUpdate(
-        { slug: publishedMeta.slug },
+      const templateDoc = await Template.findOneAndUpdate(
+        { $or: [{ bookVId: doc.bookVId }, { slug: publishedMeta.slug }] },
         {
           $set: {
             name: doc.title,
+            bookVId: doc.bookVId,
             slug: publishedMeta.slug,
             type: publishedMeta.type,
             folder: publishedMeta.folder,
@@ -1410,7 +1479,7 @@ const approveTemplate = async (req, res) => {
             pagesCount: publishedMeta.pagesCount,
             pages: publishedMeta.pages,
             totalSize: publishedMeta.totalSize,
-            thumbnail: doc.thumbnailUrl || publishedMeta.thumbnail,
+            thumbnail: publishedMeta.thumbnail || doc.thumbnailUrl,
             isMultiPageBook: publishedMeta.isMultiPageBook,
             isActive: true,
             isPublished: true
@@ -1418,28 +1487,82 @@ const approveTemplate = async (req, res) => {
         },
         { upsert: true, new: true }
       );
-    } catch (pubErr) {
-      console.error('[AdminDesignerController] Library template sync warning:', pubErr);
+
+      // Copy DesignerTemplateAsset -> TemplateAsset (templateassets collection), keeping DesignerTemplateAsset intact
+      const draftAssetDoc = await DesignerTemplateAsset.findOne({ bookVId: doc.bookVId }).lean().catch(() => null);
+      if (draftAssetDoc?.assets) {
+        const oldAssetPrefix = `/storage/${String(publishedMeta.designerRelPath || relStoragePath).replace(/\\/g, '/').replace(/^\/+/, '')}/assets/`;
+        const newAssetPrefix = publishedMeta.publishedAssetBaseUrl;
+        const copiedAssets = {};
+        for (const cat of assetCategories) {
+          copiedAssets[cat] = Array.isArray(draftAssetDoc.assets[cat])
+            ? draftAssetDoc.assets[cat].map((item) => ({
+                ...item,
+                url: typeof item.url === 'string' ? item.url.split(oldAssetPrefix).join(newAssetPrefix) : item.url
+              }))
+            : [];
+        }
+        await TemplateAsset.findOneAndUpdate(
+          { bookVId: doc.bookVId },
+          {
+            $set: {
+              templateId: templateDoc?._id || null,
+              bookVId: doc.bookVId,
+              slug: publishedMeta.slug,
+              templateType: publishedMeta.type,
+              templateTitle: doc.title,
+              assets: copiedAssets
+            }
+          },
+          { upsert: true, new: true }
+        );
+      }
+
+      doc.isPublished = true;
+      doc.publishedAt = now;
+      await doc.save();
+    } else {
+      await removePublishedTemplateFromLibraryStorage(doc);
+      const slug = String(doc?.templateCode || doc?.bookVId || doc?._id || 'template')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '');
+
+      await Template.updateMany(
+        { $or: [{ bookVId: doc.bookVId }, { slug }] },
+        { $set: { isPublished: false, isActive: false } }
+      ).catch(() => {});
+
+      await TemplateAsset.deleteOne({ bookVId: doc.bookVId }).catch(() => {});
+
+      doc.isPublished = false;
+      await doc.save();
     }
 
     let formattedTemplate = null;
     try {
       formattedTemplate = formatTemplate(doc);
     } catch (fmtErr) {
-      console.warn('[AdminDesignerController] formatTemplate warning after approve:', fmtErr?.message);
-      formattedTemplate = { id: String(doc._id), _id: String(doc._id), bookVId: doc.bookVId, status: doc.status };
+      console.warn('[AdminDesignerController] formatTemplate warning after publish toggle:', fmtErr?.message);
+      formattedTemplate = {
+        id: String(doc._id),
+        _id: String(doc._id),
+        bookVId: doc.bookVId,
+        status: doc.status,
+        isPublished: Boolean(doc.isPublished)
+      };
     }
 
     return res.json({
       success: true,
-      message: 'Template approved and published.',
+      message: nextPublish ? 'Template published to library.' : 'Template unpublished.',
       template: formattedTemplate
     });
   } catch (error) {
-    console.error('[AdminDesignerController] approveTemplate error:', error);
+    console.error('[AdminDesignerController] togglePublishTemplate error:', error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to approve template',
+      message: 'Failed to update publish status',
       error: error.message
     });
   }
@@ -1605,6 +1728,33 @@ const RESERVED_FOLDER_NAMES = new Set(['recent', 'all templates']);
 
 const normalizeFolderTemplateType = (raw) =>
   String(raw || '').toLowerCase().includes('pop') ? 'popup' : 'book';
+
+const PAGE_SIZE_DIMENSIONS = {
+  a3: { width: 297, height: 420 },
+  a4: { width: 210, height: 297 },
+  a5: { width: 148, height: 210 },
+  letter: { width: 216, height: 279 },
+  'us letter': { width: 216, height: 279 },
+  legal: { width: 216, height: 356 },
+  dl: { width: 99, height: 210 },
+  square: { width: 210, height: 210 }
+};
+
+const resolveEditorDimensions = (pageSize = '', orientation = 'Portrait') => {
+  const raw = String(pageSize || '').toLowerCase();
+  let base = PAGE_SIZE_DIMENSIONS.a4;
+  for (const [key, dims] of Object.entries(PAGE_SIZE_DIMENSIONS)) {
+    if (raw.startsWith(key)) {
+      base = dims;
+      break;
+    }
+  }
+  const isLandscape = String(orientation || '').toLowerCase() === 'landscape';
+  if (base.width === base.height) return base;
+  return isLandscape
+    ? { width: base.height, height: base.width }
+    : { width: base.width, height: base.height };
+};
 
 const formatFolderDto = (f) => ({
   id: String(f._id),
@@ -2000,6 +2150,7 @@ module.exports = {
   revokeSubmission,
   sendTemplateToCorrection,
   approveTemplate,
+  togglePublishTemplate,
   adminApproveTemplate,
   rejectTemplate
 };

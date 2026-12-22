@@ -17,6 +17,12 @@ const templateSchema = new mongoose.Schema(
       required: true,
       trim: true
     },
+    bookVId: {
+      type: String,
+      trim: true,
+      default: '',
+      index: true
+    },
     slug: {
       type: String,
       trim: true,

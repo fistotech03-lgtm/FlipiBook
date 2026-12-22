@@ -419,6 +419,7 @@ const rewriteTemplateAssetUrls = (svgContent, designerStoragePath, publishedAsse
  */
 const publishDesignerTemplateToLibraryStorage = async (doc) => {
   const cleanType = doc?.templateType === 'popup' ? 'popup' : 'book';
+  const typeSeg = cleanType === 'popup' ? 'popupTemplates' : 'bookTemplates';
   const slug = String(doc?.templateCode || doc?.bookVId || doc?._id || 'template')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
@@ -441,70 +442,29 @@ const publishDesignerTemplateToLibraryStorage = async (doc) => {
     designerAssetsDir = null;
   }
 
-  if (cleanType === 'popup') {
-    const popupDir = path.join(storageRoot, 'popupTemplates');
-    await fs.promises.mkdir(popupDir, { recursive: true });
-    const fileName = `${slug || folderName}.svg`;
-    const destPath = path.join(popupDir, fileName);
+  const destRelPath = `templates/${typeSeg}/${folderName}`;
+  const templateDir = path.join(storageRoot, 'templates', typeSeg, folderName);
+  const pagesDir = path.join(templateDir, 'pages');
+  const destAssetsDir = path.join(templateDir, 'assets');
+  await fs.promises.mkdir(pagesDir, { recursive: true });
+  await fs.promises.mkdir(destAssetsDir, { recursive: true });
 
-    const destAssetsDir = path.join(popupDir, 'assets', slug || folderName);
-    let assetsSize = 0;
-    if (designerAssetsDir) {
-      await fs.promises.mkdir(destAssetsDir, { recursive: true });
-      await fs.promises.cp(designerAssetsDir, destAssetsDir, { recursive: true, force: true });
-      assetsSize = await getDirByteSize(destAssetsDir);
-    }
-
-    const publishedAssetBaseUrl = `/storage/popupTemplates/assets/${encodeURIComponent(slug || folderName)}/`;
-    const rawSvg = extractSvgContent(pagesData[0]?.html, width, height);
-    const svgContent = rewriteTemplateAssetUrls(rawSvg, designerRelPath, publishedAssetBaseUrl);
-    await fs.promises.writeFile(destPath, svgContent, 'utf8');
-    const stat = await fs.promises.stat(destPath).catch(() => null);
-    const size = stat ? stat.size : Buffer.byteLength(svgContent, 'utf8');
-    const url = `/storage/popupTemplates/${encodeURIComponent(fileName)}`;
-
-    // Move semantics: remove draft folder under adminAssets/designerTemplates/ after publishing
-    if (designerRelPath && designerRelPath.startsWith('adminAssets/designerTemplates/')) {
-      try {
-        const absDesignerDir = resolveDesignerAbsPath(designerRelPath);
-        if (fs.existsSync(absDesignerDir)) {
-          await fs.promises.rm(absDesignerDir, { recursive: true, force: true });
-        }
-      } catch (_) {}
-    }
-
-    return {
-      slug,
-      type: 'popup',
-      folder: folderName,
-      storagePath: `popupTemplates/${fileName}`,
-      pages: [{ pageNumber: 1, fileName, size, url }],
-      pagesCount: 1,
-      totalSize: size + assetsSize,
-      thumbnail: url,
-      isMultiPageBook: false
-    };
-  }
-
-  const bookDir = path.join(storageRoot, 'bookTemplates', folderName);
-  await fs.promises.mkdir(bookDir, { recursive: true });
-
-  const destAssetsDir = path.join(bookDir, 'assets');
   let assetsSize = 0;
   if (designerAssetsDir) {
-    await fs.promises.mkdir(destAssetsDir, { recursive: true });
     await fs.promises.cp(designerAssetsDir, destAssetsDir, { recursive: true, force: true });
     assetsSize = await getDirByteSize(destAssetsDir);
   }
 
-  const publishedAssetBaseUrl = `/storage/bookTemplates/${encodeURIComponent(folderName)}/assets/`;
-  const sourcePages = pagesData.length > 0 ? pagesData : [{ html: '' }];
+  const publishedAssetBaseUrl = `/storage/templates/${typeSeg}/${encodeURIComponent(folderName)}/assets/`;
+  const sourcePages = cleanType === 'popup'
+    ? [pagesData[0] || { html: '' }]
+    : (pagesData.length > 0 ? pagesData : [{ html: '' }]);
   const pages = [];
   let totalSize = assetsSize;
 
   for (let i = 0; i < sourcePages.length; i++) {
-    const fileName = `page-${i + 1}.svg`;
-    const destPath = path.join(bookDir, fileName);
+    const fileName = `Page ${i + 1}.svg`;
+    const destPath = path.join(pagesDir, fileName);
     const rawSvg = extractSvgContent(sourcePages[i]?.html, width, height);
     const svgContent = rewriteTemplateAssetUrls(rawSvg, designerRelPath, publishedAssetBaseUrl);
     await fs.promises.writeFile(destPath, svgContent, 'utf8');
@@ -515,31 +475,43 @@ const publishDesignerTemplateToLibraryStorage = async (doc) => {
       pageNumber: i + 1,
       fileName,
       size,
-      url: `/storage/bookTemplates/${encodeURIComponent(folderName)}/${encodeURIComponent(fileName)}`
+      url: `/storage/templates/${typeSeg}/${encodeURIComponent(folderName)}/pages/${encodeURIComponent(fileName)}`
     });
-  }
-
-  // Move semantics: remove draft folder under adminAssets/designerTemplates/ after publishing
-  if (designerRelPath && designerRelPath.startsWith('adminAssets/designerTemplates/')) {
-    try {
-      const absDesignerDir = resolveDesignerAbsPath(designerRelPath);
-      if (fs.existsSync(absDesignerDir)) {
-        await fs.promises.rm(absDesignerDir, { recursive: true, force: true });
-      }
-    } catch (_) {}
   }
 
   return {
     slug,
-    type: 'book',
+    type: cleanType,
     folder: folderName,
-    storagePath: `bookTemplates/${folderName}`,
+    storagePath: destRelPath,
     pages,
     pagesCount: pages.length,
     totalSize,
     thumbnail: pages[0]?.url || '',
-    isMultiPageBook: pages.length > 1
+    isMultiPageBook: cleanType !== 'popup' && pages.length > 1,
+    publishedAssetBaseUrl,
+    designerRelPath
   };
+};
+
+/**
+ * Remove only the published copy under `<storageRoot>/templates/{bookTemplates|popupTemplates}/<Template Title>/`
+ * while keeping the Designer's source files under `adminAssets/designerTemplates/` untouched.
+ */
+const removePublishedTemplateFromLibraryStorage = async (doc) => {
+  const cleanType = doc?.templateType === 'popup' ? 'popup' : 'book';
+  const typeSeg = cleanType === 'popup' ? 'popupTemplates' : 'bookTemplates';
+  const slug = String(doc?.templateCode || doc?.bookVId || doc?._id || 'template')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+  const folderName = sanitizeBookFolderName(doc?.title || doc?.templateCode || slug, slug);
+
+  const publishedAbsDir = path.join(storageRoot, 'templates', typeSeg, folderName);
+  if (fs.existsSync(publishedAbsDir)) {
+    await fs.promises.rm(publishedAbsDir, { recursive: true, force: true });
+  }
+  return `templates/${typeSeg}/${folderName}`;
 };
 
 const getDesignerFolderRelPath = (userId, templateType = 'book', folderName = 'default') => {
@@ -605,5 +577,6 @@ module.exports = {
   ensureDesignerFolderDir,
   renameDesignerFolderDir,
   deleteDesignerFolderDir,
-  publishDesignerTemplateToLibraryStorage
+  publishDesignerTemplateToLibraryStorage,
+  removePublishedTemplateFromLibraryStorage
 };

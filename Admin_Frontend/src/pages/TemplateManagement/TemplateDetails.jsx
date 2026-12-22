@@ -10,6 +10,7 @@ import TurnBook from '../../components/TurnBook';
 import { useAdmin } from '../../context/AdminContext';
 import { useDesignerTemplates } from '../../context/DesignerTemplatesContext';
 import { getDesignerTemplate } from '../../services/api/designerApi';
+import { injectFonts, loadFontsUsedIn } from '../../editor/config/fonts';
 import api from '../../services/apiClient';
 
 const formatDate = (val) => {
@@ -36,6 +37,7 @@ export default function TemplateDetails() {
     deleteTemplate: deleteDesignerTemplateCtx,
     sendToCorrection: sendDesignerToCorrectionCtx,
     approveTemplate: approveDesignerTemplateCtx,
+    togglePublishTemplate: togglePublishDesignerTemplateCtx,
     adminApproveTemplate: adminApproveDesignerTemplateCtx,
     rejectTemplate: rejectDesignerTemplateCtx,
   } = useDesignerTemplates();
@@ -207,6 +209,17 @@ export default function TemplateDetails() {
   const previewPageWidth = isDesignerTemplate
     ? (template?.editorWidth || (template?.orientation === 'Landscape' ? 842 : 595))
     : (template?.width || 595);
+
+  useEffect(() => {
+    injectFonts();
+  }, []);
+
+  useEffect(() => {
+    if (!isDesignerTemplate || !Array.isArray(previewPages)) return;
+    previewPages.forEach((p) => {
+      if (p?.html) loadFontsUsedIn(p.html);
+    });
+  }, [isDesignerTemplate, previewPages]);
   const previewPageHeight = isDesignerTemplate
     ? (template?.editorHeight || (template?.orientation === 'Landscape' ? 595 : 842))
     : (template?.height || 842);
@@ -224,7 +237,7 @@ export default function TemplateDetails() {
     if (template?.status === 'Admin Approved') {
       return isSuperAdmin ? 'Review Pending' : 'Admin Approved';
     }
-    if (template?.status === 'Approved') return 'Approved';
+    if (template?.status === 'Approved') return template?.isPublished ? 'Published' : 'Approved';
     if (template?.status === 'Rejected') return 'Rejected';
     return template?.status || 'Draft';
   }, [isDesignerTemplate, isPublished, isSuperAdmin, template]);
@@ -338,10 +351,43 @@ export default function TemplateDetails() {
       if (updated) {
         syncFormFromTemplate(updated, { preservePageIndex: true });
       }
-      showToast('Template approved and published successfully', 'success');
+      showToast('Template approved successfully. Ready to publish.', 'success');
     } catch (uiErr) {
       console.warn('Post-approve UI sync warning:', uiErr);
-      showToast('Template approved and published successfully', 'success');
+      showToast('Template approved successfully. Ready to publish.', 'success');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleTogglePublishDesignerTemplate = async (nextPublishState) => {
+    const targetId = template?._id || template?.id || template?.bookVId || id;
+    if (!targetId) return;
+    let updated = null;
+    try {
+      setSaving(true);
+      updated = await togglePublishDesignerTemplateCtx(targetId, nextPublishState);
+    } catch (err) {
+      console.error('Toggle publish designer template error:', err);
+      showToast(err?.response?.data?.message || 'Failed to update publish status', 'error');
+      setSaving(false);
+      return;
+    }
+
+    try {
+      if (updated) {
+        syncFormFromTemplate(updated, { preservePageIndex: true });
+      }
+      showToast(
+        nextPublishState ? 'Template published to library' : 'Template unpublished',
+        'success'
+      );
+    } catch (uiErr) {
+      console.warn('Post-publish UI sync warning:', uiErr);
+      showToast(
+        nextPublishState ? 'Template published to library' : 'Template unpublished',
+        'success'
+      );
     } finally {
       setSaving(false);
     }
@@ -1162,9 +1208,47 @@ export default function TemplateDetails() {
 
           {isDesignerTemplate ? (
             template?.status === 'Approved' ? (
-              <span className="inline-flex items-center justify-center gap-[0.4vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-emerald-50 border border-emerald-200 text-[0.76vw] font-semibold text-emerald-700">
-                Template Approved ✓
-              </span>
+              isSuperAdmin ? (
+                template?.isPublished ? (
+                  <button
+                    type="button"
+                    disabled={saving || deleting}
+                    onClick={() => handleTogglePublishDesignerTemplate(false)}
+                    className="inline-flex items-center justify-center gap-[0.45vw] px-[1vw] py-[0.5vw] rounded-[0.5vw] bg-white hover:bg-slate-50 border border-slate-300 text-[0.76vw] font-medium text-slate-700 shadow-xs transition active:scale-[0.99] cursor-pointer disabled:opacity-50"
+                  >
+                    <span>{saving ? 'Updating...' : 'Unpublish Template'}</span>
+                    <svg
+                      className="w-[0.9vw] h-[0.9vw] text-slate-600 shrink-0"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+                    </svg>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={saving || deleting}
+                    onClick={() => handleTogglePublishDesignerTemplate(true)}
+                    className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-[#F05338] hover:bg-[#d94127] text-[0.76vw] font-medium text-white shadow-xs transition active:scale-[0.99] cursor-pointer disabled:opacity-50"
+                  >
+                    <span>{saving ? 'Publishing...' : 'Publish This Template'}</span>
+                    <svg className="w-[0.9vw] h-[0.9vw] text-white shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                      <polyline points="9 3 9 21" />
+                    </svg>
+                  </button>
+                )
+              ) : (
+                <span className="inline-flex items-center justify-center gap-[0.4vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-emerald-50 border border-emerald-200 text-[0.76vw] font-semibold text-emerald-700">
+                  {template?.isPublished ? 'Published ✓' : 'Approved (Not Published)'}
+                </span>
+              )
             ) : template?.status === 'Rejected' ? (
               <span className="inline-flex items-center justify-center gap-[0.4vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-red-50 border border-red-200 text-[0.76vw] font-semibold text-red-600">
                 Template Rejected

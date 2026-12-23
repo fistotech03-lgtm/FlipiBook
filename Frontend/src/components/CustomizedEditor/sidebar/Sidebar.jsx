@@ -315,12 +315,12 @@ const Sidebar = ({
       {activeSubView && activeTab && isPanelCollapsed && (
         <div className="absolute left-full top-0 -w-[3vw] h-full pointer-events-none z-50">
           {/* The full-height vertical line (0.25vw wide) */}
-          <div className="absolute left-[-1px] top-0 w-[0.25vw] h-full bg-[#ffffff] pointer-events-auto select-none shadow-[0.1vw_0_0.5vw_rgba(0,0,0,0.1)]" />
+          <div className="absolute left-[-1px] top-0 w-[0.25vw] h-full bg-[#ffffff] pointer-events-auto select-none" />
 
           {/* The Draggable icon itself - repositioned to overlap with the line */}
           <div
             onMouseDown={handleMouseDown}
-            className={`absolute flex items-stretch rounded-r-[0.6vw] cursor-pointer shadow-[0.2vw_0_1vw_rgba(0,0,0,0.15)] pointer-events-auto select-none group ${
+            className={`absolute flex items-stretch rounded-r-[0.6vw] cursor-pointer pointer-events-auto select-none group ${
               isDragging ? "cursor-grabbing scale-100" : "cursor-grab"
             }`}
             style={{

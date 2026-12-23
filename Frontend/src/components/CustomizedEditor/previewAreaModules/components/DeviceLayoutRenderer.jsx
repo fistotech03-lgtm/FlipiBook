@@ -134,6 +134,7 @@ const DeviceLayoutRenderer = ({
       left: '3.14%',
       right: '4.48%',
       borderRadius: '14px',
+      backgroundColor: '#ffffff',
       overflow: 'hidden',
       display: 'flex',
       flexDirection: 'column',
@@ -147,7 +148,7 @@ const DeviceLayoutRenderer = ({
       {activeDevice === 'Mobile' ? (
                 (() => {
                     const mobileContent = (
-                        <div ref={screenRef} className="w-full h-full relative overflow-hidden" style={{ backgroundColor: commonLayoutProps?.backgroundSettings?.color || 'transparent' }}>
+                        <div ref={screenRef} className="w-full h-full relative overflow-hidden" style={{ backgroundColor: '#ffffff' }}>
                             {backgroundLayers}
 
                             <style>{`

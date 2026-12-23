@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import Effect from './controls/Effect';
 import ColorPicker from '@shared/color';
+import { Slider } from '@shared/ui';
 import { ScrubPercentInput, normalizeHex, getIntAttr, getFloatAttr } from './controls/propertiesShared';
 
 export default function GroupProperties({
@@ -801,16 +802,11 @@ export default function GroupProperties({
       <div className="flex items-center justify-between gap-[1vw] py-[0.1vw]">
         <span className="text-[0.82vw] font-medium text-gray-800 whitespace-nowrap">Opacity</span>
         <div className="flex-1 px-[0.2vw] flex items-center">
-          <input
-            type="range"
-            min="0"
-            max="100"
+          <Slider
+            min={0}
+            max={100}
             value={opacity}
-            onChange={(e) => handleOpacityChange(Number(e.target.value))}
-            className="custom-range-slider h-[0.2vw] w-full bg-gray-200 rounded-lg cursor-pointer"
-            style={{
-              background: `linear-gradient(to right, #EC5137 0%, #EC5137 ${opacity}%, #E5E7EB ${opacity}%, #E5E7EB 100%)`
-            }}
+            onChange={(val) => handleOpacityChange(Number(val))}
           />
         </div>
         <div className="w-[3.3vw] h-[2vw] rounded-[0.4vw] border border-gray-300 bg-white flex items-center justify-center text-[0.8vw] font-medium text-gray-700 shadow-2xs">

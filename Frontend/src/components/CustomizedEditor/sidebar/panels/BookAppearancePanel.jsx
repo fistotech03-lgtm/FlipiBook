@@ -1,9 +1,8 @@
 import React from 'react';
 import { Icon } from '@iconify/react';
 import { ChevronsLeft } from 'lucide-react';
-import { PremiumDropdown } from '@shared/ui';
+import { PremiumDropdown, Slider, ToggleSwitch as Switch } from '@shared/ui';
 import { TransparentSheetSection } from '../../components/TransparentSheetUI';
-import Switch from '../../components/Switch';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 
@@ -215,7 +214,6 @@ const BookAppearanceSection = ({
             value={bookAppearanceSettings?.flipStyle || 'Classic Flip'}
             onChange={(opt) => onUpdateBookAppearance({ ...bookAppearanceSettings, flipStyle: opt })}
             width="10vw"
-            buttonClassName="!border-gray-600 !rounded-[0.5vw]"
             align="right"
           />
         </div>
@@ -226,7 +224,6 @@ const BookAppearanceSection = ({
             value={bookAppearanceSettings?.flipSpeed || 'Fast'}
             onChange={(opt) => onUpdateBookAppearance({ ...bookAppearanceSettings, flipSpeed: opt, speedChanged: true })}
             width="10vw"
-            buttonClassName="!border-gray-600 !rounded-[0.5vw]"
             align="right"
           />
         </div>
@@ -248,7 +245,6 @@ const BookAppearanceSection = ({
             value={bookAppearanceSettings?.corner || 'Sharp'}
             onChange={(opt) => onUpdateBookAppearance({ ...bookAppearanceSettings, corner: opt })}
             width="10vw"
-            buttonClassName="!border-gray-600 !rounded-[0.5vw]"
             align="right"
           />
         </div>
@@ -269,7 +265,6 @@ const BookAppearanceSection = ({
               value={bookAppearanceSettings?.dropShadow?.position || 'Bottom Right'}
               onChange={(opt) => onUpdateBookAppearance({ ...bookAppearanceSettings, dropShadow: { ...bookAppearanceSettings.dropShadow, position: opt } })}
               width="10vw"
-              buttonClassName="!border-gray-600 !rounded-[0.5vw]"
               align="right"
             />
           </div>
@@ -285,26 +280,15 @@ const BookAppearanceSection = ({
                 <span className="text-[0.75vw] font-semibold text-gray-700">{item.label}</span>
                 <div className="flex items-center gap-[1vw] w-[14.5vw]">
                   <div className="flex-1 relative h-[1.2vw] flex items-center">
-                    <input
-                      type="range"
+                    <Slider
                       min={item.min}
                       max={item.max}
                       value={val}
-                      onChange={(e) => onUpdateBookAppearance({
+                      onChange={(newVal) => onUpdateBookAppearance({
                         ...bookAppearanceSettings,
-                        dropShadow: { ...bookAppearanceSettings.dropShadow, [item.key]: parseInt(e.target.value) }
+                        dropShadow: { ...bookAppearanceSettings.dropShadow, [item.key]: parseInt(newVal, 10) }
                       })}
-                      className="w-full h-[0.4vw] rounded-full appearance-none cursor-pointer z-10 bg-transparent relative [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-[0.8vw] [&::-webkit-slider-thumb]:h-[0.8vw] [&::-webkit-slider-thumb]:bg-[#5551FF] [&::-webkit-slider-thumb]:rounded-full [&::-moz-range-thumb]:w-[0.8vw] [&::-moz-range-thumb]:h-[0.8vw] [&::-moz-range-thumb]:bg-[#5551FF] [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-none"
-                      style={{ margin: 0 }}
                     />
-                    <div className="absolute inset-x-0 h-[0.25vw] rounded-full bg-gray-200 pointer-events-none">
-                      <div
-                        className="h-full bg-[#5551FF] rounded-full"
-                        style={{
-                          width: `${((val - item.min) / (item.max - item.min)) * 100}%`
-                        }}
-                      />
-                    </div>
                   </div>
                   <span className="text-[0.7vw] font-semibold text-gray-900 w-[2vw] text-right whitespace-nowrap">
                     {val} %

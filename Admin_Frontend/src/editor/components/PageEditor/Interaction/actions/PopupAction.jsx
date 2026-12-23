@@ -160,6 +160,8 @@ const PopupAction = ({
                             null,
                           "data-interaction-popup-custom-html":
                             null,
+                          "data-interaction-popup-src":
+                            null,
                         },
                       );
                     }

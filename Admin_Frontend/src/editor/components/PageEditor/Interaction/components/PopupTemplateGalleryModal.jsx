@@ -25,7 +25,7 @@ const PopupTemplateGalleryModal = ({
       }
       setActiveTemplateSelectionId(null);
     }}
-    onSelect={async (templateId) => {
+    onSelect={async (templateId, templateObj = null) => {
       if (updateElementAttribute && activeTemplateSelectionId) {
         setItemValueOverrides((prev) => ({
           ...prev,
@@ -33,12 +33,22 @@ const PopupTemplateGalleryModal = ({
         }));
 
         let fallbackHtml = "";
-        const template = TEMPLATES.find((t) => t.id === templateId);
-        if (template && template.image) {
+        const template = templateObj || TEMPLATES.find((t) => t.id === templateId);
+        const svgSourceUrl = template?.pageUrl || template?.image;
+        if (svgSourceUrl) {
           try {
-            const res = await fetch(template.image);
+            const res = await fetch(svgSourceUrl);
             if (res.ok) {
               fallbackHtml = await res.text();
+              if (template?.assetBaseUrl) {
+                const base = template.assetBaseUrl.endsWith("/")
+                  ? template.assetBaseUrl
+                  : `${template.assetBaseUrl}/`;
+                fallbackHtml = fallbackHtml.replace(
+                  /(href|xlink:href|src)=(["'])\.\.\/assets\//gi,
+                  `$1=$2${base}`
+                );
+              }
             }
           } catch {}
         }
@@ -58,6 +68,7 @@ const PopupTemplateGalleryModal = ({
           "data-interaction": "popup",
           "data-interaction-value": templateId,
           "data-interaction-popup-custom-html": fallbackHtml,
+          "data-interaction-popup-src": null,
         });
       }
     }}

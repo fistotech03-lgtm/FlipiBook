@@ -17,6 +17,7 @@ import axios from 'axios';
 import { resolveUploadsPath } from '../../../../../utils/assets/assetUtils';
 import sampleAudio from '../../../../../assets/Audios/bg music1.mp3';
 import ColorPicker, { parseGradient, generateGradientString } from '@shared/color';
+import { Slider, Dropdown } from '@shared/ui';
 import { ScrubPercentInput } from '../../../properties/controls/propertiesShared';
 import Effect from '../../../properties/controls/Effect';
 import {
@@ -149,73 +150,15 @@ const PropertyRow = ({ label, children, className = '' }) => (
 );
 
 // Custom Select Dropdown matching ElementQRCodeProperties
-const CustomSelect = ({ value, onChange, options, placeholder = 'Select...' }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const containerRef = useRef(null);
-
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
-        setIsOpen(false);
-      }
-    };
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isOpen]);
-
-  const selectedOption = options.find((opt) => String(opt.value) === String(value));
-
-  return (
-    <div ref={containerRef} className="relative w-full">
-      <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className={`w-full h-[2vw] min-h-[30px] flex items-center justify-between bg-white border ${
-          isOpen ? 'border-[#4D47FF] ring-1 ring-[#4D47FF] shadow-xs' : 'border-gray-300 hover:border-gray-400'
-        } rounded-[0.4vw] px-[0.6vw] text-[0.8vw] text-gray-800 transition-colors cursor-pointer shadow-2xs font-medium`}
-      >
-        <span className="truncate">{selectedOption ? selectedOption.label : placeholder}</span>
-        <ChevronDown
-          size="0.8vw"
-          className={`text-gray-400 transition-transform duration-200 flex-shrink-0 ml-[0.3vw] ${
-            isOpen ? 'rotate-180 text-[#4D47FF]' : ''
-          }`}
-        />
-      </button>
-
-      {isOpen && (
-        <>
-          <div className="fixed inset-0 z-[90]" onClick={() => setIsOpen(false)} />
-          <div className="absolute left-0 right-0 top-full mt-[0.35vw] bg-white border border-gray-100 rounded-[0.5vw] shadow-2xl overflow-hidden z-[100] flex flex-col py-[0.25vw] max-h-[14vw] overflow-y-auto custom-scrollbar animate-in fade-in zoom-in-95 duration-150">
-            {options.map((opt) => {
-              const isSelected = String(opt.value) === String(value);
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => {
-                    onChange(opt.value);
-                    setIsOpen(false);
-                  }}
-                  className={`px-[0.8vw] py-[0.4vw] text-[0.8vw] font-medium transition-colors text-left flex items-center justify-between cursor-pointer ${
-                    isSelected
-                      ? 'text-[#4D47FF] bg-gray-50 font-semibold'
-                      : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                  }`}
-                >
-                  <span className="truncate">{opt.label}</span>
-                  {isSelected && <Check size="0.8vw" className="text-[#4D47FF] flex-shrink-0 ml-[0.3vw]" />}
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
-    </div>
-  );
-};
+const CustomSelect = ({ value, onChange, options, placeholder = 'Select...' }) => (
+  <Dropdown
+    variant="compact"
+    value={value}
+    options={options}
+    onChange={onChange}
+    placeholder={placeholder}
+  />
+);
 
 // Reused Fill Color Card matching ElementQRCodeProperties and Color.jsx
 const FillColorCard = ({
@@ -248,7 +191,7 @@ const FillColorCard = ({
         {/* Swatch */}
         <div
           className={`w-[3.6vw] h-[2.1vw] rounded-[0.45vw] border ${
-            isPickerActive ? 'border-[#4D47FF] ring-2 ring-[#4D47FF]/20' : 'border-gray-300'
+            isPickerActive ? 'border-[#E05638] ring-2 ring-[#E05638]/20' : 'border-gray-300'
           } shadow-2xs cursor-pointer flex-shrink-0 relative overflow-hidden transition-transform hover:scale-105 color-swatch-trigger`}
           onClick={onPickerToggle}
           title={`Change ${label || 'color'}`}
@@ -265,7 +208,7 @@ const FillColorCard = ({
         </div>
 
         {/* Input box */}
-        <div className="flex-1 h-[2.1vw] rounded-[0.45vw] border border-gray-300 bg-white flex items-center justify-between px-[0.75vw] hover:border-gray-400 focus-within:border-[#4D47FF] transition-colors shadow-2xs">
+        <div className="flex-1 h-[2.1vw] rounded-[0.45vw] border border-gray-300 bg-white flex items-center justify-between px-[0.75vw] hover:border-gray-400 focus-within:border-[#E05638] transition-colors shadow-2xs">
           <HexColorInput
             allowEmpty
             type="text"
@@ -1999,18 +1942,17 @@ const ElementAudioProperties = ({
           <span className="text-gray-900 font-semibold text-[0.8vw]">:</span>
         </div>
         <div className="flex-1 flex items-center h-[1.6vw] px-[0.2vw]">
-          <input
-            type="range"
-            min="0"
-            max="100"
+          <Slider
+            min={0}
+            max={100}
             value={defaultVolume}
-            onChange={(e) => {
-              const val = parseInt(e.target.value, 10);
-              setDefaultVolume(val);
-              updateAttribute('data-audio-volume', (val / 100).toString());
+            onChange={(val) => {
+              const numVal = parseInt(val, 10);
+              setDefaultVolume(numVal);
+              updateAttribute('data-audio-volume', (numVal / 100).toString());
               if (audioRef.current) {
-                audioRef.current.volume = val / 100;
-                if (val > 0 && isMuted) {
+                audioRef.current.volume = numVal / 100;
+                if (numVal > 0 && isMuted) {
                   setIsMuted(false);
                   audioRef.current.muted = false;
                   updateAttribute('data-audio-muted', 'false');
@@ -2024,15 +1966,13 @@ const ElementAudioProperties = ({
                 if (volFill && volKnob) {
                   const bgX = volBg ? parseFloat(volBg.getAttribute('x') || '0') : 0;
                   const bgWidth = volBg ? parseFloat(volBg.getAttribute('width') || '50') : 50;
-                  const fillW = (val / 100) * bgWidth;
+                  const fillW = (numVal / 100) * bgWidth;
                   volFill.setAttribute('width', fillW.toString());
                   volKnob.setAttribute('cx', (bgX + fillW).toString());
                 }
               }
               if (onUpdate) onUpdate();
             }}
-            className="w-full cursor-pointer custom-range-slider"
-            style={{ backgroundImage: `linear-gradient(to right, #EC5137 0%, #EC5137 ${defaultVolume}%, #E2E8F0 ${defaultVolume}%, #E2E8F0 100%)` }}
           />
         </div>
         <div className="w-[3.3vw] h-[2vw] rounded-[0.4vw] border border-gray-300 bg-white flex items-center justify-center text-[0.8vw] font-medium text-gray-700 shadow-2xs shrink-0">

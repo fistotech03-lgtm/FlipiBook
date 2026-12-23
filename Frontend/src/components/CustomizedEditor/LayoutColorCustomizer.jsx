@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Icon } from '@iconify/react';
-import { ColorPallet as ColorPicker } from '@shared/color';
+import ColorPicker from '@shared/color';
 import { LAYOUT_DEFAULT_COLORS } from './utils/layoutColors';
 import { HexColorInput } from '@shared/ui';
 
@@ -596,6 +596,7 @@ const LayoutColorCustomizer = ({ colorPopup, setColorPopup, colors, setColors, o
                                         <div className="fixed inset-0 z-[500] flex items-center justify-center pointer-events-none">
                                             <div className="pointer-events-auto">
                                                 <ColorPicker
+                                                    hidePalette={true}
                                                     color={colorItem.hex}
                                                     opacity={colorItem.opacity}
                                                     referenceMin={referenceMin}

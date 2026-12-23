@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const DesignerTemplate = require('../models/DesignerTemplate');
 const DesignerFolder = require('../models/DesignerFolder');
 const DesignerTemplateAsset = require('../models/DesignerTemplateAsset');
+const DesignerCorrectionAsset = require('../models/DesignerCorrectionAsset');
 const Template = require('../../../../shared/models/Template');
 const TemplateAsset = require('../../../../shared/models/TemplateAsset');
 const {
@@ -13,6 +14,9 @@ const {
   resolveTemplateStorageRelPath,
   resolveDesignerAbsPath,
   initDesignerTemplateStorage,
+  ensureCorrectionRefsDir,
+  removeCorrectionRefsDir,
+  extractAndSaveDesignerPopupSvgs,
   writeTemplatePagesToDisk,
   copyTemplateStorage,
   renameTemplateStorage,
@@ -106,6 +110,22 @@ const syncTemplateAssetUrls = async ({
     if (folderId !== undefined) assetDoc.folderId = folderId;
     if (folder_v_id !== undefined) assetDoc.folder_v_id = folder_v_id;
     await assetDoc.save();
+
+    const corrAssetDoc = await DesignerCorrectionAsset.findOne({ bookVId });
+    if (corrAssetDoc) {
+      if (normOld && normNew && normOld !== normNew && Array.isArray(corrAssetDoc.references)) {
+        const oldPrefix = `/storage/${normOld}/`;
+        const newPrefix = `/storage/${normNew}/`;
+        corrAssetDoc.references.forEach((item) => {
+          if (typeof item.url === 'string' && item.url.includes(oldPrefix)) {
+            item.url = item.url.split(oldPrefix).join(newPrefix);
+          }
+        });
+        corrAssetDoc.markModified('references');
+      }
+      if (templateTitle !== undefined) corrAssetDoc.templateTitle = templateTitle;
+      await corrAssetDoc.save().catch(() => {});
+    }
   } catch (err) {
     console.warn('[AdminDesignerController] syncTemplateAssetUrls warning:', err.message);
   }
@@ -585,7 +605,96 @@ const updateTemplate = async (req, res) => {
       doc.thumbnailUrl = `/storage/${normStorage}/pages/Page 1.svg`;
     }
 
-    await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
+    const extractedAssets = [];
+    const savedBase64Map = new Map();
+    doc.pagesData = doc.pagesData.map((p, index) => ({
+      ...p,
+      html: extractAndSaveDesignerPopupSvgs({
+        svgContent: p.html,
+        pageVId: p.v_id || p.id,
+        pageNumber: index + 1,
+        relStoragePath,
+        extractedAssets,
+        savedBase64Map
+      })
+    }));
+
+    const { allReferencedSvgs } = await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
+
+    // Sync popup-extracted assets to DesignerTemplateAsset and clean up orphaned popup assets
+    try {
+      const actor = getActor(req);
+      let assetDoc = await DesignerTemplateAsset.findOne({ bookVId: doc.bookVId });
+      const existingNames = new Set();
+      if (assetDoc?.assets) {
+        for (const cat of ['images', 'gif', 'video', 'audio', 'download']) {
+          for (const item of assetDoc.assets[cat] || []) {
+            if (item?.filename) existingNames.add(String(item.filename).toLowerCase());
+          }
+        }
+      }
+
+      for (const extItem of extractedAssets) {
+        const lowerName = String(extItem.filename || '').toLowerCase();
+        if (!lowerName || existingNames.has(lowerName)) continue;
+        existingNames.add(lowerName);
+        const category = mapSubfolderToAssetCategory(extItem.subfolder);
+        await appendDesignerTemplateAsset({
+          bookVId: doc.bookVId,
+          category,
+          item: {
+            file_v_id: crypto.randomBytes(6).toString('hex'),
+            originalName: extItem.originalName,
+            filename: extItem.filename,
+            subfolder: extItem.subfolder,
+            page_v_id: extItem.page_v_id || 'popup',
+            url: extItem.url,
+            mimetype: extItem.mimetype || '',
+            size: extItem.size || 0,
+            timestamp: new Date()
+          },
+          templateDoc: doc,
+          actor
+        });
+      }
+
+      if (allReferencedSvgs) {
+        assetDoc = await DesignerTemplateAsset.findOne({ bookVId: doc.bookVId });
+        if (assetDoc?.assets) {
+          let modified = false;
+          const templateAbsDir = resolveDesignerAbsPath(relStoragePath);
+          for (const cat of ['images', 'gif', 'video', 'audio', 'download']) {
+            const list = Array.isArray(assetDoc.assets[cat]) ? assetDoc.assets[cat] : [];
+            const kept = [];
+            for (const item of list) {
+              const fn = String(item?.filename || '');
+              const isPopupOrEmbedded =
+                (item?.page_v_id && item.page_v_id !== 'global') ||
+                fn.startsWith('svg_embedded_') ||
+                fn.startsWith('asset_');
+              if (isPopupOrEmbedded && fn && !allReferencedSvgs.includes(fn.toLowerCase())) {
+                modified = true;
+                const sub = item.subfolder || 'Image';
+                const physPath = path.join(templateAbsDir, 'assets', sub, fn);
+                await fs.promises.rm(physPath, { force: true }).catch(() => {});
+              } else {
+                kept.push(item);
+              }
+            }
+            if (kept.length !== list.length) {
+              assetDoc.assets[cat] = kept;
+            }
+          }
+          if (modified) {
+            assetDoc.markModified('assets');
+            await assetDoc.save().catch(() => {});
+          }
+        }
+      }
+    } catch (assetSyncErr) {
+      console.warn('[AdminDesignerController] popup asset sync warning:', assetSyncErr.message);
+    }
+
     await doc.save();
 
     return res.json({
@@ -765,6 +874,7 @@ const deleteTemplate = async (req, res) => {
 
     await deleteTemplateStorage(doc.storagePath, doc.bookVId, doc);
     await DesignerTemplateAsset.deleteOne({ bookVId: doc.bookVId }).catch(() => {});
+    await DesignerCorrectionAsset.deleteOne({ bookVId: doc.bookVId }).catch(() => {});
 
     return res.json({
       success: true,
@@ -904,7 +1014,96 @@ const saveTemplatePages = async (req, res) => {
       doc.thumbnailUrl = `/storage/${normStorage}/pages/Page 1.svg`;
     }
 
-    await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
+    const extractedAssets = [];
+    const savedBase64Map = new Map();
+    doc.pagesData = doc.pagesData.map((p, index) => ({
+      ...p,
+      html: extractAndSaveDesignerPopupSvgs({
+        svgContent: p.html,
+        pageVId: p.v_id || p.id,
+        pageNumber: index + 1,
+        relStoragePath,
+        extractedAssets,
+        savedBase64Map
+      })
+    }));
+
+    const { allReferencedSvgs } = await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
+
+    // Sync popup-extracted assets to DesignerTemplateAsset and clean up orphaned popup assets
+    try {
+      const actor = getActor(req);
+      let assetDoc = await DesignerTemplateAsset.findOne({ bookVId: doc.bookVId });
+      const existingNames = new Set();
+      if (assetDoc?.assets) {
+        for (const cat of ['images', 'gif', 'video', 'audio', 'download']) {
+          for (const item of assetDoc.assets[cat] || []) {
+            if (item?.filename) existingNames.add(String(item.filename).toLowerCase());
+          }
+        }
+      }
+
+      for (const extItem of extractedAssets) {
+        const lowerName = String(extItem.filename || '').toLowerCase();
+        if (!lowerName || existingNames.has(lowerName)) continue;
+        existingNames.add(lowerName);
+        const category = mapSubfolderToAssetCategory(extItem.subfolder);
+        await appendDesignerTemplateAsset({
+          bookVId: doc.bookVId,
+          category,
+          item: {
+            file_v_id: crypto.randomBytes(6).toString('hex'),
+            originalName: extItem.originalName,
+            filename: extItem.filename,
+            subfolder: extItem.subfolder,
+            page_v_id: extItem.page_v_id || 'popup',
+            url: extItem.url,
+            mimetype: extItem.mimetype || '',
+            size: extItem.size || 0,
+            timestamp: new Date()
+          },
+          templateDoc: doc,
+          actor
+        });
+      }
+
+      if (allReferencedSvgs) {
+        assetDoc = await DesignerTemplateAsset.findOne({ bookVId: doc.bookVId });
+        if (assetDoc?.assets) {
+          let modified = false;
+          const templateAbsDir = resolveDesignerAbsPath(relStoragePath);
+          for (const cat of ['images', 'gif', 'video', 'audio', 'download']) {
+            const list = Array.isArray(assetDoc.assets[cat]) ? assetDoc.assets[cat] : [];
+            const kept = [];
+            for (const item of list) {
+              const fn = String(item?.filename || '');
+              const isPopupOrEmbedded =
+                (item?.page_v_id && item.page_v_id !== 'global') ||
+                fn.startsWith('svg_embedded_') ||
+                fn.startsWith('asset_');
+              if (isPopupOrEmbedded && fn && !allReferencedSvgs.includes(fn.toLowerCase())) {
+                modified = true;
+                const sub = item.subfolder || 'Image';
+                const physPath = path.join(templateAbsDir, 'assets', sub, fn);
+                await fs.promises.rm(physPath, { force: true }).catch(() => {});
+              } else {
+                kept.push(item);
+              }
+            }
+            if (kept.length !== list.length) {
+              assetDoc.assets[cat] = kept;
+            }
+          }
+          if (modified) {
+            assetDoc.markModified('assets');
+            await assetDoc.save().catch(() => {});
+          }
+        }
+      }
+    } catch (assetSyncErr) {
+      console.warn('[AdminDesignerController] popup asset sync warning:', assetSyncErr.message);
+    }
+
     await doc.save();
 
     return res.json({
@@ -1146,7 +1345,96 @@ const submitTemplateForReview = async (req, res) => {
       doc.thumbnailUrl = `/storage/${normStorage}/pages/Page 1.svg`;
     }
 
-    await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
+    const extractedAssets = [];
+    const savedBase64Map = new Map();
+    doc.pagesData = doc.pagesData.map((p, index) => ({
+      ...p,
+      html: extractAndSaveDesignerPopupSvgs({
+        svgContent: p.html,
+        pageVId: p.v_id || p.id,
+        pageNumber: index + 1,
+        relStoragePath,
+        extractedAssets,
+        savedBase64Map
+      })
+    }));
+
+    const { allReferencedSvgs } = await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
+
+    // Sync popup-extracted assets to DesignerTemplateAsset and clean up orphaned popup assets
+    try {
+      const actor = getActor(req);
+      let assetDoc = await DesignerTemplateAsset.findOne({ bookVId: doc.bookVId });
+      const existingNames = new Set();
+      if (assetDoc?.assets) {
+        for (const cat of ['images', 'gif', 'video', 'audio', 'download']) {
+          for (const item of assetDoc.assets[cat] || []) {
+            if (item?.filename) existingNames.add(String(item.filename).toLowerCase());
+          }
+        }
+      }
+
+      for (const extItem of extractedAssets) {
+        const lowerName = String(extItem.filename || '').toLowerCase();
+        if (!lowerName || existingNames.has(lowerName)) continue;
+        existingNames.add(lowerName);
+        const category = mapSubfolderToAssetCategory(extItem.subfolder);
+        await appendDesignerTemplateAsset({
+          bookVId: doc.bookVId,
+          category,
+          item: {
+            file_v_id: crypto.randomBytes(6).toString('hex'),
+            originalName: extItem.originalName,
+            filename: extItem.filename,
+            subfolder: extItem.subfolder,
+            page_v_id: extItem.page_v_id || 'popup',
+            url: extItem.url,
+            mimetype: extItem.mimetype || '',
+            size: extItem.size || 0,
+            timestamp: new Date()
+          },
+          templateDoc: doc,
+          actor
+        });
+      }
+
+      if (allReferencedSvgs) {
+        assetDoc = await DesignerTemplateAsset.findOne({ bookVId: doc.bookVId });
+        if (assetDoc?.assets) {
+          let modified = false;
+          const templateAbsDir = resolveDesignerAbsPath(relStoragePath);
+          for (const cat of ['images', 'gif', 'video', 'audio', 'download']) {
+            const list = Array.isArray(assetDoc.assets[cat]) ? assetDoc.assets[cat] : [];
+            const kept = [];
+            for (const item of list) {
+              const fn = String(item?.filename || '');
+              const isPopupOrEmbedded =
+                (item?.page_v_id && item.page_v_id !== 'global') ||
+                fn.startsWith('svg_embedded_') ||
+                fn.startsWith('asset_');
+              if (isPopupOrEmbedded && fn && !allReferencedSvgs.includes(fn.toLowerCase())) {
+                modified = true;
+                const sub = item.subfolder || 'Image';
+                const physPath = path.join(templateAbsDir, 'assets', sub, fn);
+                await fs.promises.rm(physPath, { force: true }).catch(() => {});
+              } else {
+                kept.push(item);
+              }
+            }
+            if (kept.length !== list.length) {
+              assetDoc.assets[cat] = kept;
+            }
+          }
+          if (modified) {
+            assetDoc.markModified('assets');
+            await assetDoc.save().catch(() => {});
+          }
+        }
+      }
+    } catch (assetSyncErr) {
+      console.warn('[AdminDesignerController] popup asset sync warning:', assetSyncErr.message);
+    }
+
     await doc.save();
 
     return res.json({
@@ -1228,6 +1516,13 @@ const sendTemplateToCorrection = async (req, res) => {
       });
     }
 
+    if (doc.isPublished) {
+      return res.status(400).json({
+        success: false,
+        message: 'Template is published. Please contact Super Admin to unpublish it before adding corrections.'
+      });
+    }
+
     const rawNote = String(req.body?.correctionNote || '').trim();
     const incomingCorrections = Array.isArray(req.body?.corrections)
       ? req.body.corrections
@@ -1291,8 +1586,135 @@ const sendTemplateToCorrection = async (req, res) => {
       doc.thumbnailUrl = `/storage/${normStorage}/pages/Page 1.svg`;
     }
 
-    await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
+    const extractedAssets = [];
+    const savedBase64Map = new Map();
+    doc.pagesData = doc.pagesData.map((p, index) => ({
+      ...p,
+      html: extractAndSaveDesignerPopupSvgs({
+        svgContent: p.html,
+        pageVId: p.v_id || p.id,
+        pageNumber: index + 1,
+        relStoragePath,
+        extractedAssets,
+        savedBase64Map
+      })
+    }));
+
+    const { allReferencedSvgs } = await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
+
+    // Sync popup-extracted assets to DesignerTemplateAsset and clean up orphaned popup assets
+    try {
+      const actor = getActor(req);
+      let assetDoc = await DesignerTemplateAsset.findOne({ bookVId: doc.bookVId });
+      const existingNames = new Set();
+      if (assetDoc?.assets) {
+        for (const cat of ['images', 'gif', 'video', 'audio', 'download']) {
+          for (const item of assetDoc.assets[cat] || []) {
+            if (item?.filename) existingNames.add(String(item.filename).toLowerCase());
+          }
+        }
+      }
+
+      for (const extItem of extractedAssets) {
+        const lowerName = String(extItem.filename || '').toLowerCase();
+        if (!lowerName || existingNames.has(lowerName)) continue;
+        existingNames.add(lowerName);
+        const category = mapSubfolderToAssetCategory(extItem.subfolder);
+        await appendDesignerTemplateAsset({
+          bookVId: doc.bookVId,
+          category,
+          item: {
+            file_v_id: crypto.randomBytes(6).toString('hex'),
+            originalName: extItem.originalName,
+            filename: extItem.filename,
+            subfolder: extItem.subfolder,
+            page_v_id: extItem.page_v_id || 'popup',
+            url: extItem.url,
+            mimetype: extItem.mimetype || '',
+            size: extItem.size || 0,
+            timestamp: new Date()
+          },
+          templateDoc: doc,
+          actor
+        });
+      }
+
+      if (allReferencedSvgs) {
+        assetDoc = await DesignerTemplateAsset.findOne({ bookVId: doc.bookVId });
+        if (assetDoc?.assets) {
+          let modified = false;
+          const templateAbsDir = resolveDesignerAbsPath(relStoragePath);
+          for (const cat of ['images', 'gif', 'video', 'audio', 'download']) {
+            const list = Array.isArray(assetDoc.assets[cat]) ? assetDoc.assets[cat] : [];
+            const kept = [];
+            for (const item of list) {
+              const fn = String(item?.filename || '');
+              const isPopupOrEmbedded =
+                (item?.page_v_id && item.page_v_id !== 'global') ||
+                fn.startsWith('svg_embedded_') ||
+                fn.startsWith('asset_');
+              if (isPopupOrEmbedded && fn && !allReferencedSvgs.includes(fn.toLowerCase())) {
+                modified = true;
+                const sub = item.subfolder || 'Image';
+                const physPath = path.join(templateAbsDir, 'assets', sub, fn);
+                await fs.promises.rm(physPath, { force: true }).catch(() => {});
+              } else {
+                kept.push(item);
+              }
+            }
+            if (kept.length !== list.length) {
+              assetDoc.assets[cat] = kept;
+            }
+          }
+          if (modified) {
+            assetDoc.markModified('assets');
+            await assetDoc.save().catch(() => {});
+          }
+        }
+      }
+    } catch (assetSyncErr) {
+      console.warn('[AdminDesignerController] popup asset sync warning:', assetSyncErr.message);
+    }
+
     await doc.save();
+
+    // Reconcile correction_refs/ and DesignerCorrectionAsset against active corrections[].references[]
+    try {
+      const referencedUrls = new Set();
+      const referencedFiles = new Set();
+      for (const corr of Array.isArray(doc.corrections) ? doc.corrections : []) {
+        for (const ref of Array.isArray(corr?.references) ? corr.references : []) {
+          if (typeof ref?.url === 'string' && ref.url.trim()) {
+            referencedUrls.add(ref.url.trim());
+            const cleanUrl = ref.url.split('?')[0];
+            const base = path.basename(cleanUrl);
+            if (base) referencedFiles.add(base.toLowerCase());
+          }
+        }
+      }
+      const { correctionRefsDir } = ensureCorrectionRefsDir(relStoragePath);
+      if (fs.existsSync(correctionRefsDir)) {
+        const diskFiles = await fs.promises.readdir(correctionRefsDir).catch(() => []);
+        for (const df of diskFiles) {
+          if (!referencedFiles.has(df.toLowerCase())) {
+            await fs.promises.rm(path.join(correctionRefsDir, df), { force: true }).catch(() => {});
+          }
+        }
+      }
+      const corrAssetDoc = await DesignerCorrectionAsset.findOne({ bookVId: doc.bookVId });
+      if (corrAssetDoc) {
+        const prevLen = corrAssetDoc.references.length;
+        corrAssetDoc.references = corrAssetDoc.references.filter(
+          (r) => referencedUrls.has(r.url) || referencedFiles.has(String(r.filename || '').toLowerCase())
+        );
+        if (corrAssetDoc.references.length !== prevLen) {
+          corrAssetDoc.markModified('references');
+          await corrAssetDoc.save().catch(() => {});
+        }
+      }
+    } catch (corrSyncErr) {
+      console.warn('[AdminDesignerController] correction_refs sync warning:', corrSyncErr.message);
+    }
 
     let formattedTemplate = null;
     try {
@@ -1389,8 +1811,101 @@ const approveTemplate = async (req, res) => {
       doc.thumbnailUrl = `/storage/${normStorage}/pages/Page 1.svg`;
     }
 
-    await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
+    const extractedAssets = [];
+    const savedBase64Map = new Map();
+    doc.pagesData = doc.pagesData.map((p, index) => ({
+      ...p,
+      html: extractAndSaveDesignerPopupSvgs({
+        svgContent: p.html,
+        pageVId: p.v_id || p.id,
+        pageNumber: index + 1,
+        relStoragePath,
+        extractedAssets,
+        savedBase64Map
+      })
+    }));
+
+    const { allReferencedSvgs } = await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
+
+    // Sync popup-extracted assets to DesignerTemplateAsset and clean up orphaned popup assets
+    try {
+      const actor = getActor(req);
+      let assetDoc = await DesignerTemplateAsset.findOne({ bookVId: doc.bookVId });
+      const existingNames = new Set();
+      if (assetDoc?.assets) {
+        for (const cat of ['images', 'gif', 'video', 'audio', 'download']) {
+          for (const item of assetDoc.assets[cat] || []) {
+            if (item?.filename) existingNames.add(String(item.filename).toLowerCase());
+          }
+        }
+      }
+
+      for (const extItem of extractedAssets) {
+        const lowerName = String(extItem.filename || '').toLowerCase();
+        if (!lowerName || existingNames.has(lowerName)) continue;
+        existingNames.add(lowerName);
+        const category = mapSubfolderToAssetCategory(extItem.subfolder);
+        await appendDesignerTemplateAsset({
+          bookVId: doc.bookVId,
+          category,
+          item: {
+            file_v_id: crypto.randomBytes(6).toString('hex'),
+            originalName: extItem.originalName,
+            filename: extItem.filename,
+            subfolder: extItem.subfolder,
+            page_v_id: extItem.page_v_id || 'popup',
+            url: extItem.url,
+            mimetype: extItem.mimetype || '',
+            size: extItem.size || 0,
+            timestamp: new Date()
+          },
+          templateDoc: doc,
+          actor
+        });
+      }
+
+      if (allReferencedSvgs) {
+        assetDoc = await DesignerTemplateAsset.findOne({ bookVId: doc.bookVId });
+        if (assetDoc?.assets) {
+          let modified = false;
+          const templateAbsDir = resolveDesignerAbsPath(relStoragePath);
+          for (const cat of ['images', 'gif', 'video', 'audio', 'download']) {
+            const list = Array.isArray(assetDoc.assets[cat]) ? assetDoc.assets[cat] : [];
+            const kept = [];
+            for (const item of list) {
+              const fn = String(item?.filename || '');
+              const isPopupOrEmbedded =
+                (item?.page_v_id && item.page_v_id !== 'global') ||
+                fn.startsWith('svg_embedded_') ||
+                fn.startsWith('asset_');
+              if (isPopupOrEmbedded && fn && !allReferencedSvgs.includes(fn.toLowerCase())) {
+                modified = true;
+                const sub = item.subfolder || 'Image';
+                const physPath = path.join(templateAbsDir, 'assets', sub, fn);
+                await fs.promises.rm(physPath, { force: true }).catch(() => {});
+              } else {
+                kept.push(item);
+              }
+            }
+            if (kept.length !== list.length) {
+              assetDoc.assets[cat] = kept;
+            }
+          }
+          if (modified) {
+            assetDoc.markModified('assets');
+            await assetDoc.save().catch(() => {});
+          }
+        }
+      }
+    } catch (assetSyncErr) {
+      console.warn('[AdminDesignerController] popup asset sync warning:', assetSyncErr.message);
+    }
+
     await doc.save();
+
+    // Remove correction_refs/ and DesignerCorrectionAsset when template is approved by Super Admin
+    await removeCorrectionRefsDir(relStoragePath);
+    await DesignerCorrectionAsset.deleteOne({ bookVId: doc.bookVId }).catch(() => {});
 
     let formattedTemplate = null;
     try {
@@ -1614,7 +2129,96 @@ const adminApproveTemplate = async (req, res) => {
       doc.thumbnailUrl = `/storage/${normStorage}/pages/Page 1.svg`;
     }
 
-    await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
+    const extractedAssets = [];
+    const savedBase64Map = new Map();
+    doc.pagesData = doc.pagesData.map((p, index) => ({
+      ...p,
+      html: extractAndSaveDesignerPopupSvgs({
+        svgContent: p.html,
+        pageVId: p.v_id || p.id,
+        pageNumber: index + 1,
+        relStoragePath,
+        extractedAssets,
+        savedBase64Map
+      })
+    }));
+
+    const { allReferencedSvgs } = await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
+
+    // Sync popup-extracted assets to DesignerTemplateAsset and clean up orphaned popup assets
+    try {
+      const actor = getActor(req);
+      let assetDoc = await DesignerTemplateAsset.findOne({ bookVId: doc.bookVId });
+      const existingNames = new Set();
+      if (assetDoc?.assets) {
+        for (const cat of ['images', 'gif', 'video', 'audio', 'download']) {
+          for (const item of assetDoc.assets[cat] || []) {
+            if (item?.filename) existingNames.add(String(item.filename).toLowerCase());
+          }
+        }
+      }
+
+      for (const extItem of extractedAssets) {
+        const lowerName = String(extItem.filename || '').toLowerCase();
+        if (!lowerName || existingNames.has(lowerName)) continue;
+        existingNames.add(lowerName);
+        const category = mapSubfolderToAssetCategory(extItem.subfolder);
+        await appendDesignerTemplateAsset({
+          bookVId: doc.bookVId,
+          category,
+          item: {
+            file_v_id: crypto.randomBytes(6).toString('hex'),
+            originalName: extItem.originalName,
+            filename: extItem.filename,
+            subfolder: extItem.subfolder,
+            page_v_id: extItem.page_v_id || 'popup',
+            url: extItem.url,
+            mimetype: extItem.mimetype || '',
+            size: extItem.size || 0,
+            timestamp: new Date()
+          },
+          templateDoc: doc,
+          actor
+        });
+      }
+
+      if (allReferencedSvgs) {
+        assetDoc = await DesignerTemplateAsset.findOne({ bookVId: doc.bookVId });
+        if (assetDoc?.assets) {
+          let modified = false;
+          const templateAbsDir = resolveDesignerAbsPath(relStoragePath);
+          for (const cat of ['images', 'gif', 'video', 'audio', 'download']) {
+            const list = Array.isArray(assetDoc.assets[cat]) ? assetDoc.assets[cat] : [];
+            const kept = [];
+            for (const item of list) {
+              const fn = String(item?.filename || '');
+              const isPopupOrEmbedded =
+                (item?.page_v_id && item.page_v_id !== 'global') ||
+                fn.startsWith('svg_embedded_') ||
+                fn.startsWith('asset_');
+              if (isPopupOrEmbedded && fn && !allReferencedSvgs.includes(fn.toLowerCase())) {
+                modified = true;
+                const sub = item.subfolder || 'Image';
+                const physPath = path.join(templateAbsDir, 'assets', sub, fn);
+                await fs.promises.rm(physPath, { force: true }).catch(() => {});
+              } else {
+                kept.push(item);
+              }
+            }
+            if (kept.length !== list.length) {
+              assetDoc.assets[cat] = kept;
+            }
+          }
+          if (modified) {
+            assetDoc.markModified('assets');
+            await assetDoc.save().catch(() => {});
+          }
+        }
+      }
+    } catch (assetSyncErr) {
+      console.warn('[AdminDesignerController] popup asset sync warning:', assetSyncErr.message);
+    }
+
     await doc.save();
 
     let formattedTemplate = null;
@@ -2129,6 +2733,216 @@ const moveTemplateToFolder = async (req, res) => {
   }
 };
 
+/**
+ * POST /api/admin/designer/templates/:idOrVId/reopen-correction
+ * Super Admin moves an Approved (unpublished) template back to Correction Pending
+ * so Admin can add and send corrections to the Designer.
+ */
+const reopenTemplateForCorrection = async (req, res) => {
+  try {
+    if (!req.admin?.isSuperAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only Super Admin can move an approved template to correction.'
+      });
+    }
+
+    const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.idOrVId));
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        message: 'Designer template not found.'
+      });
+    }
+
+    if (doc.isPublished) {
+      return res.status(400).json({
+        success: false,
+        message: 'Unpublish template first before sending to correction.'
+      });
+    }
+
+    if (doc.status !== 'Approved') {
+      return res.status(400).json({
+        success: false,
+        message: 'Only approved templates can be moved to correction.'
+      });
+    }
+
+    doc.status = 'Draft';
+    doc.hasCorrections = true;
+    doc.correctionResubmitted = false;
+    doc.reviewedBy = getActor(req);
+    doc.reviewedAt = new Date();
+    await doc.save();
+
+    return res.json({
+      success: true,
+      message: 'Template moved to correction. Admin can now add corrections for the designer.',
+      template: formatTemplate(doc)
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] reopenTemplateForCorrection error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to move template to correction',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * POST /api/admin/designer/templates/:bookVId/correction-references
+ */
+const uploadCorrectionReferenceAssets = async (req, res) => {
+  try {
+    const files = Array.isArray(req.files)
+      ? req.files
+      : req.file
+        ? [req.file]
+        : [];
+
+    if (files.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'No correction reference file provided.'
+      });
+    }
+
+    const relStoragePath =
+      req._designerStorageRelPath ||
+      resolveTemplateStorageRelPath(
+        { bookVId: sanitizeSegment(req.params.bookVId) },
+        req.admin?.userID || req.admin?.emailId || 'ADMIN'
+      );
+
+    const actor = getActor(req);
+    const tplDoc =
+      req._designerTemplateDoc ||
+      (await DesignerTemplate.findOne({ bookVId: sanitizeSegment(req.params.bookVId) }).lean().catch(() => null));
+    const targetBookVId = tplDoc?.bookVId || sanitizeSegment(req.params.bookVId);
+    const normStorage = String(relStoragePath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+
+    const items = files.map((file) => ({
+      file_v_id: crypto.randomBytes(6).toString('hex'),
+      correctionId: String(req.body?.correctionId || ''),
+      originalName: file.originalname,
+      filename: file.filename,
+      url: `/storage/${normStorage}/correction_refs/${file.filename}`,
+      mimetype: file.mimetype || '',
+      size: file.size || 0,
+      uploadedBy: {
+        userId: actor.userId || '',
+        email: actor.email || '',
+        name: actor.name || ''
+      },
+      createdAt: new Date()
+    }));
+
+    const setOnInsert = {
+      bookVId: targetBookVId,
+      templateId: tplDoc?._id || null,
+      templateType: normalizeFolderTemplateType(tplDoc?.templateType || tplDoc?.type),
+      templateTitle: tplDoc?.title || '',
+      ownerUserId: tplDoc?.createdBy?.userId || actor.userId || '',
+      ownerEmail: tplDoc?.createdBy?.email || actor.email || ''
+    };
+
+    try {
+      await DesignerCorrectionAsset.findOneAndUpdate(
+        { bookVId: targetBookVId },
+        { $push: { references: { $each: items } }, $setOnInsert: setOnInsert },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+    } catch (err) {
+      if (err?.code === 11000) {
+        await DesignerCorrectionAsset.findOneAndUpdate(
+          { bookVId: targetBookVId },
+          { $push: { references: { $each: items } } },
+          { new: true }
+        );
+      } else {
+        throw err;
+      }
+    }
+
+    return res.status(201).json({
+      success: true,
+      url: items[0].url,
+      file: items[0],
+      files: items
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] uploadCorrectionReferenceAssets error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to upload correction reference asset',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * GET /api/admin/designer/templates/:bookVId/correction-references
+ */
+const listCorrectionReferenceAssets = async (req, res) => {
+  try {
+    const bookVId = sanitizeSegment(req.params.bookVId);
+    const doc = await DesignerCorrectionAsset.findOne({ bookVId }).lean();
+    return res.json({
+      success: true,
+      bookVId,
+      references: Array.isArray(doc?.references) ? doc.references : []
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] listCorrectionReferenceAssets error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch correction reference assets',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * DELETE /api/admin/designer/templates/:bookVId/correction-references/:fileName
+ */
+const deleteCorrectionReferenceAsset = async (req, res) => {
+  try {
+    const rawParam = sanitizeSegment(req.params.bookVId);
+    const fileName = path.basename(String(req.params.fileName || '').trim());
+    if (!fileName) {
+      return res.status(400).json({ success: false, message: 'fileName is required.' });
+    }
+
+    const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(rawParam)).lean();
+    const bookVId = doc?.bookVId || rawParam;
+    const relStoragePath = resolveTemplateStorageRelPath(
+      doc || { bookVId },
+      req.admin?.userID || req.admin?.emailId || 'ADMIN'
+    );
+    const { correctionRefsDir } = ensureCorrectionRefsDir(relStoragePath);
+    const filePath = path.join(correctionRefsDir, fileName);
+    if (fs.existsSync(filePath)) {
+      await fs.promises.rm(filePath, { force: true }).catch(() => {});
+    }
+
+    await DesignerCorrectionAsset.updateOne(
+      { bookVId },
+      { $pull: { references: { filename: fileName } } }
+    ).catch(() => {});
+
+    return res.json({ success: true, message: 'Correction reference deleted.', fileName });
+  } catch (error) {
+    console.error('[AdminDesignerController] deleteCorrectionReferenceAsset error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to delete correction reference asset',
+      error: error.message
+    });
+  }
+};
+
 module.exports = {
   listFolders,
   createFolder,
@@ -2146,9 +2960,13 @@ module.exports = {
   uploadTemplateAssets,
   listTemplateAssets,
   deleteTemplateAsset,
+  uploadCorrectionReferenceAssets,
+  listCorrectionReferenceAssets,
+  deleteCorrectionReferenceAsset,
   submitTemplateForReview,
   revokeSubmission,
   sendTemplateToCorrection,
+  reopenTemplateForCorrection,
   approveTemplate,
   togglePublishTemplate,
   adminApproveTemplate,

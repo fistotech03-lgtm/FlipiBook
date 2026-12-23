@@ -6,6 +6,56 @@ import BrandLogo from '../../common/BrandLogo';
 import PageThumbnail from '../../common/PageThumbnail';
 import useTabletThumbnailSize, { isPdfBook } from './useTabletThumbnailSize';
 
+const TabletToolbarBtn = ({
+    icon,
+    iconClass = 'w-[1.8cqw] h-[1.8cqw]',
+    iconStyle,
+    label,
+    tooltip,
+    onClick,
+    opacity = 1,
+    extraClassName = '',
+    addTextBelowIcons,
+    textFont,
+}) => (
+    <button
+        className={`flex flex-col items-center justify-center relative hover:text-gray-200 transition-colors group ${!addTextBelowIcons ? 'translate-y-[0.8vh]' : ''} ${extraClassName}`}
+        onClick={onClick}
+        style={{ opacity }}
+    >
+        <Icon icon={icon} className={iconClass} style={iconStyle} />
+        <span
+            className={`mt-[0.3cqw] text-[1cqw] font-medium whitespace-nowrap transition-opacity duration-200 ${addTextBelowIcons ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+            style={{ fontFamily: textFont }}
+        >
+            {label}
+        </span>
+        {!addTextBelowIcons && (
+            <div
+                className="absolute bottom-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]"
+                style={{
+                    background: 'rgba(10, 10, 12, 0.65)',
+                    backdropFilter: 'blur(20px)',
+                    border: '1px solid rgba(255, 255, 255, 0.15)',
+                    color: '#ffffff',
+                    padding: '0.3cqw 0.8cqw',
+                    borderRadius: '0.4cqw',
+                    fontSize: '0.85cqw',
+                    fontWeight: 600,
+                    boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)',
+                    fontFamily: textFont,
+                }}
+            >
+                {tooltip || label}
+                <div
+                    className="absolute top-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-t-[0.4cqw] border-l-[0.4cqw] border-r-[0.4cqw]"
+                    style={{ borderTopColor: 'rgba(10, 10, 12, 0.65)' }}
+                />
+            </div>
+        )}
+    </button>
+);
+
 const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, settings, logoSettings, showTOC, setShowTOCMemo, showThumbnailBar, setShowThumbnailBarMemo, onPageClick, showSoundPopup, setShowSoundPopupMemo, showProfilePopup, setShowProfilePopupMemo, showGalleryPopup, setShowGalleryPopupMemo, currentBook, activeLayout, handleFullScreen, currentZoom = 1, setCurrentZoom, handleZoomIn, handleZoomOut, resetZoom, maxZoom = 2, handleDownload, searchQuery, setSearchQuery, handleQuickSearch, bookName, isAutoFlipping, setIsPlaying, layoutColors: propLayoutColors }) => {
     const { containerRef: tabletContainerRef, pageWidth, pageHeight, getSpreadMetrics } = useTabletThumbnailSize(children);
     const isPdfProject = isPdfBook({ currentBook, settings, pages });
@@ -710,29 +760,34 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
             <div id="tablet-profile-portal" className="absolute inset-0 z-50 pointer-events-none"></div>
 
             {/* Bottom Bar */}
+            {(() => {
+                const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
+                const textFont = settings?.toolbar?.textProperties?.font || settings?.navigation?.addTextToIconsSettings?.font || 'inherit';
+                const iconColorStyle = { color: getLayoutColor('toolbar-text-main', '#FFFFFF') };
+
+                return (
             <div className="w-full h-[8%] flex items-center justify-between px-[2cqw] flex-shrink-0 z-10 shadow-[0_-2px_10px_rgba(0,0,0,0.1)]" style={{ backgroundColor: getLayoutColorRgba('bottom-toolbar-bg', '87, 92, 156', 1), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>
 
                 {/* Left Icons */}
                 <div className="flex items-center gap-[1.5cqw]">
                     {(settings?.navigation?.tableOfContents ?? true) && (
-                        <button
-                            className={`flex flex-col items-center justify-center relative hover:text-gray-200 transition-colors group ${!settings?.toolbar?.addTextBelowIcons ? 'translate-y-[0.8vh]' : ''}`}
+                        <TabletToolbarBtn
+                            icon="fluent:text-bullet-list-24-filled"
+                            label="Contents"
+                            tooltip="TOC"
+                            opacity={showTOC ? 0.7 : 1}
+                            addTextBelowIcons={addTextBelowIcons}
+                            textFont={textFont}
                             onClick={(e) => { e.stopPropagation(); setShowTOCMemo?.(!showTOC); }}
-                            style={{ opacity: showTOC ? 0.7 : 1 }}
-                        >
-                            <Icon icon="fluent:text-bullet-list-24-filled" className="w-[1.8cqw] h-[1.8cqw]" />
-                            <span className={`mt-[0.3cqw] text-[1cqw] font-medium whitespace-nowrap transition-opacity duration-200 ${settings?.toolbar?.addTextBelowIcons ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>Contents</span>
-                            {!settings?.toolbar?.addTextBelowIcons && (
-                                <div className="absolute bottom-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
-                                    TOC
-                                    <div className="absolute top-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-t-[0.4cqw] border-l-[0.4cqw] border-r-[0.4cqw]" style={{ borderTopColor: 'rgba(10, 10, 12, 0.65)' }} />
-                                </div>
-                            )}
-                        </button>
+                        />
                     )}
                     {(settings?.navigation?.pageThumbnails ?? true) && (
-                        <button
-                            className={`flex flex-col items-center justify-center relative hover:text-gray-200 transition-colors group ${!settings?.toolbar?.addTextBelowIcons ? 'translate-y-[0.8vh]' : ''}`}
+                        <TabletToolbarBtn
+                            icon="ph:squares-four-fill"
+                            label="Thumbnails"
+                            opacity={showThumbnailBar ? 0.7 : 1}
+                            addTextBelowIcons={addTextBelowIcons}
+                            textFont={textFont}
                             onClick={(e) => {
                                 e.stopPropagation();
                                 if (showThumbnailBar) {
@@ -742,62 +797,43 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
                                     setShowThumbnailBarMemo?.(true);
                                 }
                             }}
-                            style={{ opacity: showThumbnailBar ? 0.7 : 1 }}
-                        >
-                            <Icon icon="ph:squares-four-fill" className="w-[1.8cqw] h-[1.8cqw]" />
-                            <span className={`mt-[0.3cqw] text-[1cqw] font-medium whitespace-nowrap transition-opacity duration-200 ${settings?.toolbar?.addTextBelowIcons ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>Thumbnails</span>
-                            {!settings?.toolbar?.addTextBelowIcons && (
-                                <div className="absolute bottom-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
-                                    Thumbnails
-                                    <div className="absolute top-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-t-[0.4cqw] border-l-[0.4cqw] border-r-[0.4cqw]" style={{ borderTopColor: 'rgba(10, 10, 12, 0.65)' }} />
-                                </div>
-                            )}
-                        </button>
+                        />
                     )}
                 </div>
 
                 {/* Middle Playback & Scrubber */}
                 <div className="flex items-center gap-[1.5cqw] flex-1 max-w-[40cqw] mx-[2cqw]">
                     {(settings?.navigation?.startEndNav ?? true) && (
-                        <button
-                            className={`flex flex-col items-center justify-center relative hover:text-gray-200 transition-colors group ${!settings?.toolbar?.addTextBelowIcons ? 'translate-y-[0.8vh]' : ''}`}
+                        <TabletToolbarBtn
+                            icon="ph:skip-back"
+                            label="First"
+                            addTextBelowIcons={addTextBelowIcons}
+                            textFont={textFont}
                             onClick={() => {
                                 setShowTOCMemo?.(false);
                                 setShowThumbnailBarMemo?.(false);
                                 if (onPageClick) onPageClick(0);
                             }}
-                        >
-                            <Icon icon="ph:skip-back" className="w-[1.8cqw] h-[1.8cqw]" />
-                            <span className={`mt-[0.3cqw] text-[1cqw] font-medium whitespace-nowrap transition-opacity duration-200 ${settings?.toolbar?.addTextBelowIcons ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>First</span>
-                            {!settings?.toolbar?.addTextBelowIcons && (
-                                <div className="absolute bottom-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
-                                    First
-                                    <div className="absolute top-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-t-[0.4cqw] border-l-[0.4cqw] border-r-[0.4cqw]" style={{ borderTopColor: 'rgba(10, 10, 12, 0.65)' }} />
-                                </div>
-                            )}
-                        </button>
+                        />
                     )}
                     {(settings?.media?.autoFlip ?? true) && (
-                        <button 
-                            className={`flex flex-col items-center justify-center relative hover:text-gray-200 transition-colors group ${!settings?.toolbar?.addTextBelowIcons ? 'translate-y-[0.8vh]' : ''}`}
+                        <TabletToolbarBtn
+                            icon={isAutoFlipping ? "ph:pause-fill" : "ph:play-fill"}
+                            label={isAutoFlipping ? 'Pause' : 'Play'}
+                            addTextBelowIcons={addTextBelowIcons}
+                            textFont={textFont}
                             onClick={(e) => {
                                 e.stopPropagation();
                                 setIsPlaying?.(!isAutoFlipping);
                             }}
-                        >
-                            <Icon icon={isAutoFlipping ? "ph:pause-fill" : "ph:play-fill"} className="w-[1.8cqw] h-[1.8cqw] " />
-                            <span className={`mt-[0.3cqw] text-[1cqw] font-medium whitespace-nowrap transition-opacity duration-200 ${settings?.toolbar?.addTextBelowIcons ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>{isAutoFlipping ? 'Pause' : 'Play'}</span>
-                            {!settings?.toolbar?.addTextBelowIcons && (
-                                <div className="absolute bottom-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
-                                    {isAutoFlipping ? 'Pause' : 'Play'}
-                                    <div className="absolute top-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-t-[0.4cqw] border-l-[0.4cqw] border-r-[0.4cqw]" style={{ borderTopColor: 'rgba(10, 10, 12, 0.65)' }} />
-                                </div>
-                            )}
-                        </button>
+                        />
                     )}
                     {(settings?.navigation?.startEndNav ?? true) && (
-                        <button
-                            className={`flex flex-col items-center justify-center relative hover:text-gray-200 transition-colors group ${!settings?.toolbar?.addTextBelowIcons ? 'translate-y-[0.8vh]' : ''}`}
+                        <TabletToolbarBtn
+                            icon="ph:skip-forward"
+                            label="Last"
+                            addTextBelowIcons={addTextBelowIcons}
+                            textFont={textFont}
                             onClick={() => {
                                 setShowTOCMemo?.(false);
                                 setShowThumbnailBarMemo?.(false);
@@ -807,16 +843,7 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
                                     onPageClick(pages - 1);
                                 }
                             }}
-                        >
-                            <Icon icon="ph:skip-forward" className="w-[1.8cqw] h-[1.8cqw]" />
-                            <span className={`mt-[0.3cqw] text-[1cqw] font-medium whitespace-nowrap transition-opacity duration-200 ${settings?.toolbar?.addTextBelowIcons ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>Last</span>
-                            {!settings?.toolbar?.addTextBelowIcons && (
-                                <div className="absolute bottom-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
-                                    Last
-                                    <div className="absolute top-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-t-[0.4cqw] border-l-[0.4cqw] border-r-[0.4cqw]" style={{ borderTopColor: 'rgba(10, 10, 12, 0.65)' }} />
-                                </div>
-                            )}
-                        </button>
+                        />
                     )}
 
                     <div
@@ -839,8 +866,13 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
                 <div className="flex items-center gap-[1.2cqw]">
                     {(settings?.media?.backgroundAudio ?? settings?.media?.audio ?? true) && (
                         <div className="relative">
-                            <button
-                                className={`flex flex-col items-center justify-center relative hover:text-gray-200 transition-colors group ${!settings?.toolbar?.addTextBelowIcons ? 'translate-y-[0.8vh]' : ''}`}
+                            <TabletToolbarBtn
+                                icon="solar:music-notes-bold"
+                                iconClass="w-[1.6cqw] h-[1.6cqw]"
+                                label="Sound"
+                                opacity={showSoundPopup ? 0.7 : 1}
+                                addTextBelowIcons={addTextBelowIcons}
+                                textFont={textFont}
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     setShowTOCMemo?.(false);
@@ -849,22 +881,17 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
                                     setShowGalleryPopupMemo?.(false);
                                     setShowSoundPopupMemo?.(!showSoundPopup);
                                 }}
-                                style={{ opacity: showSoundPopup ? 0.7 : 1 }}
-                            >
-                                <Icon icon="solar:music-notes-bold" className="w-[1.6cqw] h-[1.6cqw]" />
-                                <span className={`mt-[0.3cqw] text-[1cqw] font-medium whitespace-nowrap transition-opacity duration-200 ${settings?.toolbar?.addTextBelowIcons ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>Sound</span>
-                                {!settings?.toolbar?.addTextBelowIcons && (
-                                    <div className="absolute bottom-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
-                                        Sound
-                                        <div className="absolute top-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-t-[0.4cqw] border-l-[0.4cqw] border-r-[0.4cqw]" style={{ borderTopColor: 'rgba(10, 10, 12, 0.65)' }} />
-                                    </div>
-                                )}
-                            </button>
+                            />
                         </div>
                     )}
                     {(settings?.interaction?.gallery ?? true) && (
-                        <button
-                            className={`flex flex-col items-center justify-center relative hover:text-gray-200 transition-colors group ${!settings?.toolbar?.addTextBelowIcons ? 'translate-y-[0.8vh]' : ''}`}
+                        <TabletToolbarBtn
+                            icon="clarity:image-gallery-solid"
+                            iconClass="w-[1.6cqw] h-[1.6cqw]"
+                            label="Gallery"
+                            opacity={showGalleryPopup ? 0.7 : 1}
+                            addTextBelowIcons={addTextBelowIcons}
+                            textFont={textFont}
                             onClick={(e) => {
                                 e.stopPropagation();
                                 setShowTOCMemo?.(false);
@@ -873,17 +900,7 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
                                 setShowProfilePopupMemo?.(false);
                                 setShowGalleryPopupMemo?.(!showGalleryPopup);
                             }}
-                            style={{ opacity: showGalleryPopup ? 0.7 : 1 }}
-                        >
-                            <Icon icon="clarity:image-gallery-solid" className="w-[1.6cqw] h-[1.6cqw]" />
-                            <span className={`mt-[0.3cqw] text-[1cqw] font-medium whitespace-nowrap transition-opacity duration-200 ${settings?.toolbar?.addTextBelowIcons ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>Gallery</span>
-                            {!settings?.toolbar?.addTextBelowIcons && (
-                                <div className="absolute bottom-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
-                                    Gallery
-                                    <div className="absolute top-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-t-[0.4cqw] border-l-[0.4cqw] border-r-[0.4cqw]" style={{ borderTopColor: 'rgba(10, 10, 12, 0.65)' }} />
-                                </div>
-                            )}
-                        </button>
+                        />
                     )}
 
 
@@ -941,8 +958,14 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
                     )}
 
                     {(settings?.shareExport?.share ?? true) && (
-                        <button
-                            className={`flex flex-col items-center justify-center relative hover:text-gray-200 transition-colors ml-[1cqw] group ${!settings?.toolbar?.addTextBelowIcons ? 'translate-y-[0.8vh]' : ''}`}
+                        <TabletToolbarBtn
+                            icon="mage:share-fill"
+                            iconClass="w-[1.6cqw] h-[1.6cqw]"
+                            iconStyle={iconColorStyle}
+                            label="Share"
+                            extraClassName="ml-[1cqw]"
+                            addTextBelowIcons={addTextBelowIcons}
+                            textFont={textFont}
                             onClick={(e) => {
                                 e.stopPropagation();
                                 setShowTOCMemo?.(false);
@@ -952,50 +975,35 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
                                 setShowGalleryPopupMemo?.(false);
                                 setIsShareOpen(true);
                             }}
-                        >
-                            <Icon icon="mage:share-fill" className="w-[1.6cqw] h-[1.6cqw]" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }} />
-                            <span className={`mt-[0.3cqw] text-[1cqw] font-medium whitespace-nowrap transition-opacity duration-200 ${settings?.toolbar?.addTextBelowIcons ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>Share</span>
-                            {!settings?.toolbar?.addTextBelowIcons && (
-                                <div className="absolute bottom-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
-                                    Share
-                                    <div className="absolute top-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-t-[0.4cqw] border-l-[0.4cqw] border-r-[0.4cqw]" style={{ borderTopColor: 'rgba(10, 10, 12, 0.65)' }} />
-                                </div>
-                            )}
-                        </button>
+                        />
                     )}
                     {(settings?.shareExport?.download ?? true) && (
-                        <button
-                            className={`flex flex-col items-center justify-center relative hover:text-gray-200 transition-colors group ${!settings?.toolbar?.addTextBelowIcons ? 'translate-y-[0.8vh]' : ''}`}
+                        <TabletToolbarBtn
+                            icon="meteor-icons:download"
+                            iconClass="w-[1.6cqw] h-[1.6cqw]"
+                            iconStyle={iconColorStyle}
+                            label="Download"
+                            addTextBelowIcons={addTextBelowIcons}
+                            textFont={textFont}
                             onClick={(e) => { e.stopPropagation(); handleDownload?.(); }}
-                        >
-                            <Icon icon="meteor-icons:download" className="w-[1.6cqw] h-[1.6cqw]" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }} />
-                            <span className={`mt-[0.3cqw] text-[1cqw] font-medium whitespace-nowrap transition-opacity duration-200 ${settings?.toolbar?.addTextBelowIcons ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>Download</span>
-                            {!settings?.toolbar?.addTextBelowIcons && (
-                                <div className="absolute bottom-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
-                                    Download
-                                    <div className="absolute top-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-t-[0.4cqw] border-l-[0.4cqw] border-r-[0.4cqw]" style={{ borderTopColor: 'rgba(10, 10, 12, 0.65)' }} />
-                                </div>
-                            )}
-                        </button>
+                        />
                     )}
                     {(settings?.viewing?.fullScreen ?? true) && (
-                        <button
-                            className={`flex flex-col items-center justify-center relative hover:text-gray-200 transition-colors group ${!settings?.toolbar?.addTextBelowIcons ? 'translate-y-[0.8vh]' : ''}`}
+                        <TabletToolbarBtn
+                            icon="lucide:fullscreen"
+                            iconClass="w-[1.6cqw] h-[1.6cqw]"
+                            iconStyle={iconColorStyle}
+                            label="Fullscreen"
+                            addTextBelowIcons={addTextBelowIcons}
+                            textFont={textFont}
                             onClick={(e) => { e.stopPropagation(); handleFullScreen?.(); }}
-                        >
-                            <Icon icon="lucide:fullscreen" className="w-[1.6cqw] h-[1.6cqw]" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }} />
-                            <span className={`mt-[0.3cqw] text-[1cqw] font-medium whitespace-nowrap transition-opacity duration-200 ${settings?.toolbar?.addTextBelowIcons ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>Fullscreen</span>
-                            {!settings?.toolbar?.addTextBelowIcons && (
-                                <div className="absolute bottom-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
-                                    Fullscreen
-                                    <div className="absolute top-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-t-[0.4cqw] border-l-[0.4cqw] border-r-[0.4cqw]" style={{ borderTopColor: 'rgba(10, 10, 12, 0.65)' }} />
-                                </div>
-                            )}
-                        </button>
+                        />
                     )}
                 </div>
 
             </div>
+                );
+            })()}
 
             <ShareModal
                 isOpen={isShareOpen}

@@ -233,11 +233,11 @@ const isPublicApiRequest = (req) => {
   }
   if (
     method === 'POST' &&
-    /^\/api\/flipbook\/(verify-credential|send-visibility-otp|verify-visibility-otp|submit-lead|get-leads|leads)(\/|$|\?)/i.test(
+    /^\/api\/flipbook\/(verify-credential|submit-lead)(\/|$|\?)/i.test(
       rawPath
     )
   ) {
-    return rawPath.includes('submit-lead') || rawPath.includes('verify-credential') || rawPath.includes('visibility-otp');
+    return true;
   }
   if (method === 'GET' && /^\/api\/(customized-editor|page-editor)\/public(\/|$)/i.test(rawPath)) return true;
 

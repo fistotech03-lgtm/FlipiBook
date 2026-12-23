@@ -8,6 +8,7 @@ const {
   sanitizeSegment,
   resolveTemplateStorageRelPath,
   initDesignerTemplateStorage,
+  ensureCorrectionRefsDir,
   resolveAssetSubfolder
 } = require('../utils/designerStorageHelper');
 
@@ -68,7 +69,49 @@ const uploadDesignerAsset = multer({
   }
 });
 
+const correctionRefDiskStorage = multer.diskStorage({
+  destination: async (req, file, cb) => {
+    try {
+      const rawParam = req.params.bookVId || req.params.idOrVId;
+
+      if (!req._designerStorageRelPath) {
+        const doc = await lookupTemplateByParam(rawParam);
+        const fallbackUserId = req.admin?.userID || req.admin?.emailId || 'ADMIN';
+        req._designerTemplateDoc = doc;
+        req._designerBookVId = doc?.bookVId || sanitizeSegment(rawParam);
+        req._designerStorageRelPath = resolveTemplateStorageRelPath(
+          doc || { bookVId: req._designerBookVId },
+          fallbackUserId
+        );
+      }
+
+      const { correctionRefsDir } = ensureCorrectionRefsDir(req._designerStorageRelPath);
+      cb(null, correctionRefsDir);
+    } catch (err) {
+      cb(err);
+    }
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const base =
+      path
+        .basename(file.originalname || 'ref', ext)
+        .replace(/[^a-zA-Z0-9_-]/g, '_')
+        .slice(0, 50) || 'ref';
+    const unique = crypto.randomBytes(4).toString('hex');
+    cb(null, `corr_${base}_${Date.now()}_${unique}${ext}`);
+  }
+});
+
+const uploadCorrectionReference = multer({
+  storage: correctionRefDiskStorage,
+  limits: {
+    fileSize: 25 * 1024 * 1024 // 25 MB per correction reference
+  }
+});
+
 module.exports = {
   designerStorageRoot,
-  uploadDesignerAsset
+  uploadDesignerAsset,
+  uploadCorrectionReference
 };

@@ -17,3 +17,8 @@ audio.mp3
 .git
 .DS_Store
 *.log
+
+Backend/**/node_modules
+Backend/.env
+Backend/**/.env
+Backend/**/.env.*

@@ -363,37 +363,32 @@ const SharedOverlays = ({
       {/* Default Product Watermark (Powered_By_Flipibook.svg - Bottom Right across all layouts) */}
       {(() => {
         const canRemove = typeof onUpdateOtherSetup === 'function';
+        if (watermarkSettings?.platformWatermark?.src) return null;
         if (otherSetupSettings?.hideProductWatermark === true && canRemoveLayoutWatermark) return null;
 
         const layoutNum = Number(activeLayout);
         const hasPageQuickAccess = settings?.navigation?.pageQuickAccess ?? true;
         const isBottomRightPageBoxLayout = (layoutNum === 2 || layoutNum === 6) && hasPageQuickAccess;
-        const hasBrandingPlatformWm = Boolean(watermarkSettings?.platformWatermark?.src);
 
         let bottomClass = isTablet ? 'bottom-[4.5vw]' : (isMobile ? (layoutNum === 7 ? 'bottom-36' : layoutNum === 5 ? 'bottom-28' : [1, 2, 3, 4, 6, 8].includes(layoutNum) ? 'bottom-24' : 'bottom-16') : 'bottom-[4.5vw]');
         let bottomStyle;
         if (isBottomRightPageBoxLayout) {
           if (isTablet) {
             bottomClass = '';
-            bottomStyle = hasBrandingPlatformWm ? '24%' : '17%';
+            bottomStyle = '17%';
           } else if (isMobile) {
             if (layoutNum === 2 && isMobileLandscape) {
               bottomClass = '';
-              bottomStyle = hasBrandingPlatformWm ? 'calc(7vh + 6vw)' : 'calc(7vh + 2vw)';
+              bottomStyle = 'calc(7vh + 2vw)';
             } else if (layoutNum === 6) {
-              bottomClass = hasBrandingPlatformWm ? 'bottom-36' : 'bottom-24';
+              bottomClass = 'bottom-24';
             }
           } else {
             bottomClass = '';
             bottomStyle = layoutNum === 6
-              ? (hasBrandingPlatformWm ? 'calc(9.5vh + 7.5vw)' : 'calc(9.5vh + 2.8vw)')
-              : (isFullscreen
-                  ? (hasBrandingPlatformWm ? 'calc(10.5vh + 7.2vw)' : 'calc(10.5vh + 2.6vw)')
-                  : (hasBrandingPlatformWm ? 'calc(8.5vh + 7.2vw)' : 'calc(8.5vh + 2.6vw)'));
+              ? 'calc(9.5vh + 2.8vw)'
+              : (isFullscreen ? 'calc(10.5vh + 2.6vw)' : 'calc(8.5vh + 2.6vw)');
           }
-        } else if (hasBrandingPlatformWm) {
-          bottomClass = '';
-          bottomStyle = isTablet ? '9vw' : (isMobile ? (layoutNum === 7 ? '10.5rem' : layoutNum === 5 ? '8.5rem' : [1, 2, 3, 4, 6, 8].includes(layoutNum) ? '7.5rem' : '5.5rem') : '9vw');
         }
         const rightClass = isTablet ? 'right-[2vw]' : (isMobile ? 'right-4' : 'right-[2vw]');
 
@@ -407,6 +402,11 @@ const SharedOverlays = ({
                 src="/Logo/Powered_By_Flipibook.svg"
                 alt="Powered by FlipiBook"
                 className={isMobile ? 'h-[24px] w-auto object-contain rounded-[6px]' : isTablet ? 'h-[2.2vw] w-auto object-contain rounded-[0.4vw]' : 'h-[2.4vw] max-w-[9.5vw] w-auto object-contain rounded-[0.45vw]'}
+                style={
+                  canRemoveLayoutWatermark
+                    ? { opacity: (watermarkSettings?.platformWatermark?.opacity ?? 100) / 100 }
+                    : undefined
+                }
                 draggable={false}
               />
               {canRemove && (

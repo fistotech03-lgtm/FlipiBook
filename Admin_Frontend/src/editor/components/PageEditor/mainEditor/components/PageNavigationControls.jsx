@@ -9,7 +9,8 @@ export const PageNavigationControls = ({
   activePageIndex,
   setActivePageIndex,
   handlePrevPage,
-  handleNextPage
+  handleNextPage,
+  isRulerEnabled = true
 }) => {
   const [isEditingPage, setIsEditingPage] = useState(false);
   const [pageInputVal, setPageInputVal] = useState('');
@@ -17,7 +18,13 @@ export const PageNavigationControls = ({
   if (!pages || pages.length === 0) return null;
 
   return (
-    <div className="absolute bottom-[1vw] right-[1vw] z-40 select-none">
+    <div
+      className="absolute z-40 select-none transition-all duration-300 ease-in-out"
+      style={{
+        left: isRulerEnabled ? '2.2vw' : '1vw',
+        bottom: '1vw',
+      }}
+    >
       <div className="bg-white border border-gray-200 shadow-sm rounded-full px-[1.1vw] py-[0.5vw] flex items-center gap-[0.8vw]">
         {/* Left Arrow Button */}
         <button

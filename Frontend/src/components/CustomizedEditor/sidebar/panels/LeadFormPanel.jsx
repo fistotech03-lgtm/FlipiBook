@@ -3,36 +3,13 @@ import { createPortal } from 'react-dom';
 import axios from 'axios';
 import { Icon } from '@iconify/react';
 import { Plus, Trash2, Mail, Sliders, ChevronsLeft } from 'lucide-react';
-import { PremiumDropdown } from '@shared/ui';
-import { ColorPallet } from '@shared/color';
+import { PremiumDropdown, ToggleSwitch as Switch } from '@shared/ui';
+import ColorPicker from '@shared/color';
 import { FONT_FAMILIES } from '../../../../config/fonts';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 
 const fontFamilies = [...FONT_FAMILIES];
-
-const Switch = ({ enabled, onChange }) => (
-  <button
-    type="button"
-    onClick={(e) => {
-      e.stopPropagation();
-      onChange(!enabled);
-    }}
-    className={`relative inline-flex items-center w-[1.9vw] min-w-[34px] h-[0.9vw] min-h-[15px] rounded-full transition-colors duration-200 ease-in-out outline-none shrink-0 cursor-pointer ${enabled ? 'bg-[#E54826]' : 'bg-[#D1D5DB]'
-      }`}
-  >
-    <div
-      className={`absolute w-[1.15vw] min-w-[18px] h-[1.15vw] min-h-[18px] rounded-full transition-transform duration-200 ease-in-out flex items-center justify-center shadow-[0_2px_4px_rgba(0,0,0,0.22)] -top-[0.12vw] ${enabled
-        ? 'right-0 bg-[#E54826]'
-        : 'left-0 bg-white'
-        }`}
-    >
-      {enabled && (
-        <Icon icon="lucide:check" className="w-[0.65vw] min-w-[10px] h-[0.65vw] min-h-[10px] text-white stroke-[3.2]" />
-      )}
-    </div>
-  </button>
-);
 
 const CategoryGroupItem = ({
   catName,
@@ -728,7 +705,7 @@ const LeadForm = ({ onBack, settings, onUpdate, pages = [], folderName, bookName
       {/* Sub-header */}
       <div className="h-[8vh] flex items-center justify-between px-[1vw] border-b border-gray-100">
         <div className="flex items-center gap-[0.5vw]">
-          <Icon icon="fluent:form-48-regular" className="w-[1.2vw] h-[1.2vw] text-gray-900" />
+          <Icon icon="fluent:form-multiple-24-regular" className="w-[1.2vw] h-[1.2vw] text-gray-900" />
           <span className="text-[1.05vw] font-bold text-gray-900">Lead & Enquiry Form</span>
         </div>
         <button onClick={onBack} className="w-[2vw] h-[2vw] rounded-full flex items-center justify-center text-gray-700 hover:text-gray-900 hover:bg-gray-100 transition-all active:scale-90">
@@ -2786,7 +2763,8 @@ const ColorPickerItem = ({ label, color, opacity = 100, onChange, onOpacityChang
       </div>
       {isOpen && createPortal(
         <div ref={pickerRef}>
-          <ColorPallet
+          <ColorPicker
+            hidePalette={true}
             color={color && color.startsWith('#') && color.length >= 7 ? color.substring(0, 7) : '#ffffff'}
             onChange={onChange}
             onClear={() => onChange('')}

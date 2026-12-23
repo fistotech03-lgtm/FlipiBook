@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CheckCircle2, ChevronDown } from 'lucide-react';
+import ReferencePreviewModal from '../../../../../components/common/ReferencePreviewModal';
 
 export function ViewCorrectionToggle({
   enabled,
@@ -54,26 +55,30 @@ export function ViewCorrectionToggle({
       className="relative select-none"
       onMouseDown={(e) => e.stopPropagation()}
     >
-      {/* Single View Correction Card with Total : N + Dropdown Arrow */}
-      <div className="bg-white border border-slate-200/90 rounded-xl shadow-[0_4px_16px_rgba(0,0,0,0.06)] px-3.5 py-2 flex items-center gap-3.5">
-        <div className="leading-tight">
-          <div className="text-[12px] font-semibold text-slate-800">View Correction</div>
+      {/* Single View Correction Pill matching Page Box UI */}
+      <div className="bg-white border border-gray-200 shadow-sm rounded-full px-[1.1vw] py-[0.45vw] flex items-center gap-[0.8vw]">
+        <div className="flex items-center gap-[0.55vw]">
+          <span className="text-[0.82vw] font-semibold text-[#111827] whitespace-nowrap">
+            View Correction
+          </span>
           {pageGroups.length > 0 ? (
             <button
               type="button"
               onClick={() => setDropdownOpen((prev) => !prev)}
-              className="mt-0.5 inline-flex items-center gap-1 text-[10.5px] text-slate-500 hover:text-[#F05338] transition cursor-pointer"
+              className="inline-flex items-center gap-[0.25vw] px-[0.55vw] py-[0.15vw] rounded-full bg-slate-100 hover:bg-orange-50 text-[0.72vw] font-medium text-[#4B5563] hover:text-[#F05338] transition cursor-pointer whitespace-nowrap"
               title="View pages with corrections"
             >
               <span>Total : {totalCount}</span>
               <ChevronDown
-                className={`w-3 h-3 transition-transform duration-150 ${
+                className={`w-[0.78vw] h-[0.78vw] transition-transform duration-150 ${
                   dropdownOpen ? 'rotate-180 text-[#F05338]' : 'text-slate-400'
                 }`}
               />
             </button>
           ) : (
-            <div className="text-[10.5px] text-slate-500 mt-0.5">Total : {totalCount}</div>
+            <span className="px-[0.55vw] py-[0.15vw] rounded-full bg-slate-100 text-[0.72vw] font-medium text-[#4B5563] whitespace-nowrap">
+              Total : {totalCount}
+            </span>
           )}
         </div>
 
@@ -82,22 +87,22 @@ export function ViewCorrectionToggle({
           role="switch"
           aria-checked={enabled}
           onClick={onToggle}
-          className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
+          className={`relative inline-flex h-[1.15vw] w-[2.05vw] shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
             enabled ? 'bg-[#F05338]' : 'bg-slate-300'
           }`}
           title={enabled ? 'Hide corrections' : 'Show corrections'}
         >
           <span
-            className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ${
-              enabled ? 'translate-x-4' : 'translate-x-0'
+            className={`pointer-events-none inline-block h-[0.9vw] w-[0.9vw] transform rounded-full bg-white shadow ring-0 transition duration-200 ${
+              enabled ? 'translate-x-[0.9vw]' : 'translate-x-0'
             }`}
           />
         </button>
       </div>
 
-      {/* Dropdown directly under View Correction card */}
+      {/* Dropdown directly above View Correction card */}
       {dropdownOpen && pageGroups.length > 0 && (
-        <div className="absolute right-0 top-[calc(100%+6px)] min-w-full w-[215px] bg-white border border-slate-200 rounded-xl shadow-[0_10px_28px_rgba(15,23,42,0.12)] py-1.5 px-1.5 z-50 max-h-[240px] overflow-y-auto">
+        <div className="absolute right-0 bottom-[calc(100%+6px)] min-w-full w-[215px] bg-white border border-slate-200 rounded-xl shadow-[0_10px_28px_rgba(15,23,42,0.12)] py-1.5 px-1.5 z-50 max-h-[240px] overflow-y-auto">
           <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
             Pages with Corrections
           </div>
@@ -236,6 +241,29 @@ export function DesignerCorrectionCanvasOverlay({
   visible = false,
 }) {
   const [hoveredId, setHoveredId] = useState(null);
+  const [previewReference, setPreviewReference] = useState(null);
+  const hoverTimeoutRef = useRef(null);
+
+  const openHover = (key) => {
+    if (hoverTimeoutRef.current) {
+      clearTimeout(hoverTimeoutRef.current);
+      hoverTimeoutRef.current = null;
+    }
+    setHoveredId(key);
+  };
+
+  const scheduleCloseHover = (key) => {
+    if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
+    hoverTimeoutRef.current = setTimeout(() => {
+      setHoveredId((prev) => (prev === key ? null : prev));
+    }, 150);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
+    };
+  }, []);
 
   const pageCorrections = useMemo(() => {
     if (!visible || !Array.isArray(corrections)) return [];
@@ -384,8 +412,8 @@ export function DesignerCorrectionCanvasOverlay({
               transform: 'translate(-50%, -50%)',
               zIndex: isHovered ? 60 : 45,
             }}
-            onMouseEnter={() => setHoveredId(itemKey)}
-            onMouseLeave={() => setHoveredId((prev) => (prev === itemKey ? null : prev))}
+            onMouseEnter={() => openHover(itemKey)}
+            onMouseLeave={() => scheduleCloseHover(itemKey)}
           >
             {/* Highlighted Yellow Letter Circle */}
             <button
@@ -402,14 +430,17 @@ export function DesignerCorrectionCanvasOverlay({
               {item.label || String.fromCharCode(65 + idx)}
             </button>
 
-            {/* Hover Message Box */}
+            {/* Hover Message Box (wrapped with padding bridge so moving mouse across gap never closes it) */}
             {isHovered && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className={`absolute w-[260px] bg-white rounded-xl border border-slate-200 shadow-[0_12px_32px_rgba(15,23,42,0.16)] p-3.5 text-left space-y-2.5 ${
-                  openLeft ? 'right-full mr-2.5' : 'left-full ml-2.5'
+                onMouseEnter={() => openHover(itemKey)}
+                onMouseLeave={() => scheduleCloseHover(itemKey)}
+                className={`absolute ${
+                  openLeft ? 'right-full pr-2.5' : 'left-full pl-2.5'
                 } ${openUp ? 'bottom-0' : 'top-0'}`}
               >
+                <div className="w-[260px] bg-white rounded-xl border border-slate-200 shadow-[0_12px_32px_rgba(15,23,42,0.16)] p-3.5 text-left space-y-2.5">
                 <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
                   <span className="text-[12px] font-semibold text-[#F05338]">
                     Correction {item.label ? `(${item.label})` : ''}
@@ -442,12 +473,14 @@ export function DesignerCorrectionCanvasOverlay({
                       {item.references
                         .filter((r) => r && r.url)
                         .map((r, rIdx) => (
-                          <a
+                          <button
                             key={`${r.name || 'ref'}-${rIdx}`}
-                            href={r.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="w-11 h-11 rounded-md border border-slate-200 overflow-hidden block bg-slate-50 hover:border-[#F05338] transition"
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPreviewReference(r);
+                            }}
+                            className="w-11 h-11 rounded-md border border-slate-200 overflow-hidden block bg-slate-50 hover:border-[#F05338] transition cursor-pointer"
                             title={r.name || 'View reference'}
                           >
                             {/\.pdf$/i.test(r.name || '') || r.type === 'application/pdf' ? (
@@ -461,16 +494,21 @@ export function DesignerCorrectionCanvasOverlay({
                                 className="w-full h-full object-cover"
                               />
                             )}
-                          </a>
+                          </button>
                         ))}
                     </div>
                   </div>
                 )}
+                </div>
               </div>
             )}
           </div>
         );
       })}
+      <ReferencePreviewModal
+        reference={previewReference}
+        onClose={() => setPreviewReference(null)}
+      />
     </div>
   );
 }

@@ -1006,7 +1006,7 @@ const CustomizedEditor = () => {
         <div className="flex-1 min-w-0 flex flex-col relative z-0 overflow-hidden">
           <PreloaderOverlay
             isLoading={isLoading && pages.length === 0}
-            preloaderSettings={{ isCustom: false }}
+            preloaderSettings={{ ...(preloaderSettings || {}), isCustom: false }}
             loadingProgress={loadingProgress}
             contained
           />
@@ -1017,6 +1017,7 @@ const CustomizedEditor = () => {
             onFlip={setTargetPage}
             logoSettings={logoSettings}
             watermarkSettings={watermarkSettings}
+            preloaderSettings={preloaderSettings}
             backgroundSettings={backgroundSettings}
             bookAppearanceSettings={bookAppearanceSettings}
             menuBarSettings={menuBarSettings}

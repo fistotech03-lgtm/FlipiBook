@@ -67,28 +67,41 @@ const PreloaderOverlay = ({ isLoading, preloaderSettings, loadingProgress = 0, c
     `}</style>
   );
 
-  const displayOption = preloaderSettings?.displayOption || (
-    preloaderSettings?.layout === 'logo-only'
-      ? 'logo-only'
-      : (preloaderSettings?.logo ? 'both' : 'preloader-only')
-  );
+  const displayOption = !isCustom
+    ? 'preloader-only'
+    : (preloaderSettings?.displayOption || (
+        preloaderSettings?.layout === 'logo-only'
+          ? 'logo-only'
+          : (preloaderSettings?.logo ? 'both' : 'preloader-only')
+      ));
 
   const rawText = preloaderSettings?.text;
-  const displayText = (!rawText || rawText === 'Loading Modal Please Wait....' || rawText === 'Loading Flipbook Please Wait....' || rawText === 'Preparing Flipbook...')
+  const displayText = !isCustom
     ? 'Preparing Flipibook'
-    : rawText;
+    : ((!rawText || rawText === 'Loading Modal Please Wait....' || rawText === 'Loading Flipbook Please Wait....' || rawText === 'Preparing Flipbook...')
+        ? 'Preparing Flipibook'
+        : rawText);
 
   // Logo animation (enabled for both logo-only and both)
   const logoAnimation = preloaderSettings?.logoAnimation || 'fade';
   const animStyle = getLogoAnimationStyle(logoAnimation);
 
-  const customBg = (!preloaderSettings?.bgColor || preloaderSettings.bgColor === '#D6E0F4')
+  const customBg = !isCustom
     ? DEFAULT_BG
-    : preloaderSettings.bgColor;
-  const customColor = preloaderSettings?.textColor || DEFAULT_TEXT;
-  const customSpinner = (!preloaderSettings?.spinnerColor || preloaderSettings.spinnerColor === '#3B3C8A')
+    : ((!preloaderSettings?.bgColor || preloaderSettings.bgColor === '#D6E0F4')
+        ? DEFAULT_BG
+        : preloaderSettings.bgColor);
+  const customColor = !isCustom ? DEFAULT_TEXT : (preloaderSettings?.textColor || DEFAULT_TEXT);
+  const customSpinner = !isCustom
     ? DEFAULT_SPINNER
-    : preloaderSettings.spinnerColor;
+    : ((!preloaderSettings?.spinnerColor || preloaderSettings.spinnerColor === '#3B3C8A')
+        ? DEFAULT_SPINNER
+        : preloaderSettings.spinnerColor);
+
+  const activeLayout = !isCustom ? 'spinner' : (preloaderSettings?.layout || 'spinner');
+  const shouldShowText = !isCustom ? true : (preloaderSettings?.showText !== false);
+  const activeTextPosition = !isCustom ? 'bottom' : (preloaderSettings?.textPosition || 'bottom');
+  const shouldShowPercentage = !isCustom ? false : Boolean(preloaderSettings?.showPercentage);
 
   // Logo sizing (default 100%)
   const logoScale = ((preloaderSettings?.logoSize !== undefined ? preloaderSettings.logoSize : 100) / 100);
@@ -105,7 +118,7 @@ const PreloaderOverlay = ({ isLoading, preloaderSettings, loadingProgress = 0, c
     >
       {keyframesStyle}
 
-      <div className={`flex items-center gap-5 px-4 text-center ${preloaderSettings?.textPosition === 'top' ? 'flex-col-reverse' : 'flex-col'}`}>
+      <div className={`flex items-center gap-5 px-4 text-center ${activeTextPosition === 'top' ? 'flex-col-reverse' : 'flex-col'}`}>
         {/* OPTION A: Logo Only */}
         {displayOption === 'logo-only' ? (
           <div className="flex flex-col items-center gap-3">
@@ -134,7 +147,7 @@ const PreloaderOverlay = ({ isLoading, preloaderSettings, loadingProgress = 0, c
                 </div>
               </div>
             )}
-            {preloaderSettings?.showPercentage && (
+            {shouldShowPercentage && (
               <span
                 className="font-bold text-sm tracking-wide"
                 style={{
@@ -167,7 +180,7 @@ const PreloaderOverlay = ({ isLoading, preloaderSettings, loadingProgress = 0, c
             )}
 
             {/* Preloader Indicator (Spinner, Bar, or Dots) */}
-            {preloaderSettings?.layout === 'bar' ? (
+            {activeLayout === 'bar' ? (
               <div className="flex flex-col items-center gap-2.5 w-[220px] max-w-[80vw]">
                 <div className="w-full bg-gray-600/30 h-[6px] rounded-full overflow-hidden">
                   <div 
@@ -178,7 +191,7 @@ const PreloaderOverlay = ({ isLoading, preloaderSettings, loadingProgress = 0, c
                     }}
                   />
                 </div>
-                {preloaderSettings?.showPercentage && (
+                {shouldShowPercentage && (
                   <span 
                     className="font-semibold text-xs"
                     style={{ 
@@ -192,7 +205,7 @@ const PreloaderOverlay = ({ isLoading, preloaderSettings, loadingProgress = 0, c
                   </span>
                 )}
               </div>
-            ) : preloaderSettings?.layout === 'dots' ? (
+            ) : activeLayout === 'dots' ? (
               <div className="flex flex-col items-center gap-2 py-1">
                 <div className="flex items-center gap-2">
                   <div
@@ -208,7 +221,7 @@ const PreloaderOverlay = ({ isLoading, preloaderSettings, loadingProgress = 0, c
                     style={{ backgroundColor: customSpinner }}
                   />
                 </div>
-                {preloaderSettings?.showPercentage && (
+                {shouldShowPercentage && (
                   <span 
                     className="font-semibold text-xs mt-1"
                     style={{ 
@@ -231,7 +244,7 @@ const PreloaderOverlay = ({ isLoading, preloaderSettings, loadingProgress = 0, c
                     borderColor: `${customSpinner} ${customSpinner} ${customSpinner} transparent` 
                   }}
                 />
-                {preloaderSettings?.showPercentage && (
+                {shouldShowPercentage && (
                   <span 
                     className="font-bold text-[11px] mt-2"
                     style={{ 
@@ -250,13 +263,13 @@ const PreloaderOverlay = ({ isLoading, preloaderSettings, loadingProgress = 0, c
         )}
 
         {/* Text */}
-        {preloaderSettings?.showText !== false && displayText && (
+        {shouldShowText && displayText && (
           <p 
             className="font-medium text-sm tracking-wide text-center max-w-[320px] truncate"
             style={{ 
               color: customColor,
-              fontFamily: preloaderSettings?.font || 'Poppins',
-              fontSize: preloaderSettings?.fontSize ? `${preloaderSettings.fontSize}px` : undefined
+              fontFamily: isCustom ? (preloaderSettings?.font || 'Poppins') : 'Poppins',
+              fontSize: isCustom && preloaderSettings?.fontSize ? `${preloaderSettings.fontSize}px` : undefined
             }}
           >
             {displayText}

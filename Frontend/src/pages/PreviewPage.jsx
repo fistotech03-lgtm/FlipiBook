@@ -9,15 +9,42 @@ import { resolveUploadsPath, rewriteHtmlUploadsToSupabase } from '../utils/asset
 import { useAuth } from '../store/hooks';
 import { getFromDB, CUSTOMIZED_EDITOR_KEY, getCustomizedEditorKey, getPageEditorState } from '../utils/storage/dbUtils';
 
+const readCachedPreloader = (search) => {
+  try {
+    const params = new URLSearchParams(search);
+    const vId = params.get('v_id');
+    const shareId = params.get('shareId');
+    const keys = [
+      vId ? `flipibook_preloader_${vId}` : null,
+      shareId ? `flipibook_preloader_${shareId}` : null,
+    ].filter(Boolean);
+    for (const key of keys) {
+      const raw = sessionStorage.getItem(key) || localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+};
+
 const PreviewPage = () => {
   const [data, setData] = useState(null);
-  const [earlyPreloaderSettings, setEarlyPreloaderSettings] = useState(null);
   const location = useLocation();
+  const [earlyPreloaderSettings, setEarlyPreloaderSettings] = useState(() => readCachedPreloader(location.search));
   const { user, isAuthenticated, isLoading } = useAuth();
   const lastFetchedKeyRef = React.useRef(null);
 
   useEffect(() => {
     let active = true;
+    const syncCached = readCachedPreloader(location.search);
+    if (syncCached) {
+      setEarlyPreloaderSettings(syncCached);
+      return () => { active = false; };
+    }
     const loadEarlyPreloader = async () => {
       try {
         const searchParams = new URLSearchParams(location.search);
@@ -212,15 +239,19 @@ const PreviewPage = () => {
               }
             }
 
+            const syncCachedPreloader = readCachedPreloader(location.search);
             let cachedCust = activeVId ? await getFromDB(getCustomizedEditorKey(activeVId)) : null;
             if (!cachedCust) cachedCust = await getFromDB(CUSTOMIZED_EDITOR_KEY);
             if (cachedCust && (!activeVId || cachedCust.v_id === activeVId)) {
               if (cachedCust.leadForm && (cachedCust.leadForm.enabled !== undefined || cachedCust.leadForm.fields)) {
                 leadFormObj = { ...leadFormObj, ...cachedCust.leadForm };
               }
-              if (cachedCust.Branding?.preloaderSettings) {
+              if (!syncCachedPreloader && cachedCust.Branding?.preloaderSettings) {
                 brandingObj.preloaderSettings = cachedCust.Branding.preloaderSettings;
               }
+            }
+            if (syncCachedPreloader) {
+              brandingObj.preloaderSettings = syncCachedPreloader;
             }
           } catch (cErr) {
             console.warn('[PreviewPage] Could not read IndexedDB cache:', cErr);
@@ -266,8 +297,15 @@ const PreviewPage = () => {
 
   if (isLoading || !data) {
     const activePreloader = earlyPreloaderSettings || createDefaultPreloaderSettings();
+    const isPreloaderDisabled = activePreloader?.enabled === false;
+    const isCustomPreloader = activePreloader?.isCustom === true;
+    const wrapperBg = isPreloaderDisabled
+      ? '#ffffff'
+      : (isCustomPreloader && activePreloader?.bgColor && activePreloader.bgColor !== '#D6E0F4'
+          ? activePreloader.bgColor
+          : '#22252A');
     return (
-      <div style={{ width: '100vw', height: '100vh', margin: 0, padding: 0, backgroundColor: '#22252A' }}>
+      <div style={{ width: '100vw', height: '100vh', margin: 0, padding: 0, backgroundColor: wrapperBg }}>
         <PreloaderOverlay isLoading={true} preloaderSettings={activePreloader} />
       </div>
     );

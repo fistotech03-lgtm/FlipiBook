@@ -10,11 +10,11 @@ import { LAYOUT_DEFAULT_COLORS } from './utils/layoutColors';
 import LeadFormPopup from './popups/LeadFormPopup';
 
 import {
-  getIframeContent,
-  SharedOverlays,
-  InteractionPopupModal,
-  InteractionSlideshowModal,
-  DeviceLayoutRenderer
+    getIframeContent,
+    SharedOverlays,
+    InteractionPopupModal,
+    InteractionSlideshowModal,
+    DeviceLayoutRenderer
 } from './previewAreaModules';
 import tabFrameSvg from '../../assets/cover/Tab 1.svg';
 import { useCustomizerState, useActiveBook } from '../../store/hooks';
@@ -361,14 +361,26 @@ const PreviewArea = React.memo(({
             menuBar?.toolbar?.addTextBelowIconsByLayout?.[layoutKey] ??
             otherSetupSettings?.toolbar?.addTextBelowIcons ??
             menuBar?.toolbar?.addTextBelowIcons ??
+            nav?.addTextToIcons ??
             false;
+        const resolvedIconTextFont =
+            otherSetupSettings?.toolbar?.textProperties?.font ||
+            menuBar?.toolbar?.textProperties?.font ||
+            nav?.addTextToIconsSettings?.font ||
+            menuBar?.addTextToIconsSettings?.font ||
+            'inherit';
         return {
             ...otherSetupSettings,
             ...menuBar,
             toolbar: {
                 ...(otherSetupSettings?.toolbar || {}),
                 ...(menuBar?.toolbar || {}),
-                addTextBelowIcons: resolvedAddTextBelowIcons
+                addTextBelowIcons: resolvedAddTextBelowIcons,
+                textProperties: {
+                    ...(otherSetupSettings?.toolbar?.textProperties || {}),
+                    ...(menuBar?.toolbar?.textProperties || {}),
+                    font: resolvedIconTextFont
+                }
             },
             navigation: {
                 ...defaultMenuBarSettings.navigation,
@@ -887,9 +899,13 @@ const PreviewArea = React.memo(({
             finalPages.push({ ...page, isTransparentSheet: false, logicalPageIndex: logicalIndexCounter });
             logicalIndexCounter++;
 
-            // "Page 2-3" means after Page 2 (index 1), before Page 3 (index 2)
-            // Based on standard flipbooks, sheet between 2-3 is added after index 1.
-            const sheetForThisGap = transparentSheets.find(s => s.page === `Page ${index + 1}-${index + 2}`);
+            // "Page 2-3" means after Page 2 (index 1), before Page 3 (index 2).
+            // For even-count books, the final option (e.g. "Page 10") attaches after the last page.
+            const sheetForThisGap = transparentSheets.find(
+                s =>
+                    s.page === `Page ${index + 1}-${index + 2}` ||
+                    (index === basePages.length - 1 && index % 2 === 1 && s.page === `Page ${index + 1}`)
+            );
             if (sheetForThisGap) {
                 const sImgScale = sheetForThisGap.scale !== undefined ? sheetForThisGap.scale / 100 : 1;
                 const sImgRotate = sheetForThisGap.rotate !== undefined ? sheetForThisGap.rotate : 0;
@@ -1105,6 +1121,7 @@ const PreviewArea = React.memo(({
             left: '3.14%',
             right: '4.48%',
             borderRadius: '14px',
+            backgroundColor: '#ffffff',
             overflow: 'hidden',
             display: 'flex',
             flexDirection: 'column',
@@ -1440,7 +1457,7 @@ const PreviewArea = React.memo(({
             setIsFullscreen(true);
         } else {
             if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
-                document.exitFullscreen().catch(() => {});
+                document.exitFullscreen().catch(() => { });
             }
             setIsFullscreen(false);
         }
@@ -1640,6 +1657,17 @@ const PreviewArea = React.memo(({
         shadowActive
     } = processedAppearance;
 
+    const buildBgFilter = (adj = {}) => {
+        const exposure = adj.exposure || 0;
+        const contrast = adj.contrast || 0;
+        const saturation = adj.saturation || 0;
+        const temperature = adj.temperature || 0;
+        const tint = adj.tint || 0;
+        const highlights = (adj.highlights || 0) / 5;
+        const shadows = (adj.shadows || 0) / 5;
+        return `brightness(${100 + exposure}%) contrast(${100 + contrast}%) saturate(${100 + saturation}%) hue-rotate(${tint}deg) sepia(${temperature > 0 ? temperature : 0}%) brightness(${100 + highlights}%) contrast(${100 + shadows}%)`;
+    };
+
     // Memoize background style to prevent re-render loops
     const backgroundStyle = React.useMemo(() => {
         // Helper to mix hex and opacity
@@ -1662,16 +1690,7 @@ const PreviewArea = React.memo(({
         if (backgroundSettings?.style === 'Gradient') {
             return { background: backgroundSettings.gradient, opacity };
         } else if (backgroundSettings?.style === 'Image' && backgroundSettings.image) {
-            const adj = backgroundSettings.adjustments || {};
-            const exposure = adj.exposure || 0;
-            const contrast = adj.contrast || 0;
-            const saturation = adj.saturation || 0;
-            const temperature = adj.temperature || 0;
-            const tint = adj.tint || 0;
-            const highlights = (adj.highlights || 0) / 5;
-            const shadows = (adj.shadows || 0) / 5;
-
-            const filterStr = `brightness(${100 + exposure}%) contrast(${100 + contrast}%) saturate(${100 + saturation}%) hue-rotate(${tint}deg) sepia(${temperature > 0 ? temperature : 0}%) brightness(${100 + highlights}%) contrast(${100 + shadows}%)`;
+            const filterStr = buildBgFilter(backgroundSettings.imageAdjustments || backgroundSettings.adjustments || {});
 
             const fitMap = {
                 'Fit': 'contain',
@@ -2089,7 +2108,7 @@ const PreviewArea = React.memo(({
         const currentEnabled = leadFormSettings?.enabled === true || leadFormSettings?.enabled === 'true';
         const prevEnabled = prevEnabledRef.current === true || prevEnabledRef.current === 'true';
         const templateChanged = leadFormSettings?._previewKey && leadFormSettings?._previewKey !== prevTemplateKeyRef.current;
-        
+
         // When a template is selected or preview key changes, reset submitted and show form
         if (templateChanged) {
             prevTemplateKeyRef.current = leadFormSettings._previewKey;
@@ -2870,7 +2889,8 @@ const PreviewArea = React.memo(({
                         playsInline
                         className="absolute inset-0 w-full h-full"
                         style={{
-                            objectFit: backgroundSettings.fit === 'Fit' ? 'contain' : backgroundSettings.fit === 'Stretch' ? 'fill' : 'cover'
+                            objectFit: backgroundSettings.fit === 'Fit' ? 'contain' : backgroundSettings.fit === 'Stretch' ? 'fill' : 'cover',
+                            filter: buildBgFilter(backgroundSettings.videoAdjustments || backgroundSettings.adjustments || {})
                         }}
                     />
                 </div>
@@ -2890,127 +2910,127 @@ const PreviewArea = React.memo(({
 
     return (
         <PageNumberingContext.Provider value={toBookIndex}>
-        <div
-            ref={containerRef}
-            id="preview-area-root"
-            className={`flex-1 flex flex-col relative min-h-0 select-none overflow-hidden ${activeDevice !== 'Desktop' ? 'items-center justify-center' : ''}`}
-            style={{
-                width: activeDevice !== 'Desktop' ? '100%' : 'auto',
-                height: activeDevice !== 'Desktop' ? '100%' : 'auto',
-                backgroundColor: '#ffffff',
-                touchAction: twoClickToZoom ? 'manipulation' : 'auto',
-                ...(layoutColorVars ? Object.fromEntries(layoutColorVars.split(';').filter(v => v.trim()).map(v => {
-                    const i = v.indexOf(':');
-                    return [v.slice(0, i).trim(), v.slice(i + 1).trim()];
-                })) : {})
-            }}
-        >
+            <div
+                ref={containerRef}
+                id="preview-area-root"
+                className={`flex-1 flex flex-col relative min-h-0 select-none overflow-hidden ${activeDevice !== 'Desktop' ? 'items-center justify-center' : ''}`}
+                style={{
+                    width: activeDevice !== 'Desktop' ? '100%' : 'auto',
+                    height: activeDevice !== 'Desktop' ? '100%' : 'auto',
+                    backgroundColor: '#ffffff',
+                    touchAction: twoClickToZoom ? 'manipulation' : 'auto',
+                    ...(layoutColorVars ? Object.fromEntries(layoutColorVars.split(';').filter(v => v.trim()).map(v => {
+                        const i = v.indexOf(':');
+                        return [v.slice(0, i).trim(), v.slice(i + 1).trim()];
+                    })) : {})
+                }}
+            >
 
-            {(!['Tablet', 'Mobile'].includes(activeDevice) || (activeDevice === 'Tablet' && isPhysicalTablet) || (activeDevice === 'Mobile' && isPhysicalMobile)) && backgroundLayers}
+                {(!['Tablet', 'Mobile'].includes(activeDevice) || (activeDevice === 'Tablet' && isPhysicalTablet) || (activeDevice === 'Mobile' && isPhysicalMobile)) && backgroundLayers}
 
-            {isInitialPreparing && !onBookReady && (
-                <PreloaderOverlay
-                    isLoading={true}
-                    preloaderSettings={preloaderSettings}
-                    contained
-                />
-            )}
-
-            <DeviceLayoutRenderer
-                activeDevice={activeDevice}
-                isPublishedPreview={isPublishedPreview}
-                isPhysicalTablet={isPhysicalTablet}
-                isPhysicalMobile={isPhysicalMobile}
-                backgroundLayers={backgroundLayers}
-                screenRef={screenRef}
-                commonLayoutProps={commonLayoutProps}
-                bookRendererProps={bookRendererProps}
-                currentBookmarks={currentBookmarks}
-                currentNotes={currentNotes}
-                isLandscape={isLandscape}
-                activeLayout={activeLayout}
-                isTablet={isTablet}
-                deviceStyles={deviceStyles}
-                getScreenWrapperStyle={getScreenWrapperStyle}
-                renderSharedOverlays={renderSharedOverlays}
-                layout1Bookmarks={layout1Bookmarks} layout1Notes={layout1Notes}
-                layout2Bookmarks={layout2Bookmarks} layout2Notes={layout2Notes}
-                layout3Bookmarks={layout3Bookmarks} layout3Notes={layout3Notes}
-                layout4Bookmarks={layout4Bookmarks} layout4Notes={layout4Notes}
-                layout5Bookmarks={layout5Bookmarks} layout5Notes={layout5Notes}
-                layout6Bookmarks={layout6Bookmarks} layout6Notes={layout6Notes}
-                layout7Bookmarks={layout7Bookmarks} layout7Notes={layout7Notes}
-                layout8Bookmarks={layout8Bookmarks} layout8Notes={layout8Notes}
-                setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
-                setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-                setShowViewBookmarkPopup={setShowViewBookmarkPopupMemo}
-                setShowProfilePopup={setShowProfilePopup}
-                showProfilePopup={showProfilePopup}
-                setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                showGalleryPopup={showGalleryPopup}
-                showExportPopup={showExportPopup}
-                showSoundPopup={showSoundPopup}
-                setShowSoundPopupMemo={setShowSoundPopupMemo}
-                showSharePopup={showSharePopup}
-                showBookmarkMenu={showBookmarkMenu}
-                setShowBookmarkMenuMemo={setShowBookmarkMenuMemo}
-                showMoreMenu={showMoreMenu}
-                setShowMoreMenuMemo={setShowMoreMenuMemo}
-                showNotesMenu={showNotesMenu}
-                setShowNotesMenuMemo={setShowNotesMenuMemo}
-            />
-
-            <AnimatePresence>
-                {activePopupInteraction && (
-                    <InteractionPopupModal
-                        activePopupInteraction={activePopupInteraction}
-                        onClose={() => setActivePopupInteraction(null)}
+                {isInitialPreparing && !onBookReady && (
+                    <PreloaderOverlay
+                        isLoading={true}
+                        preloaderSettings={preloaderSettings}
+                        contained
                     />
                 )}
-                {activeSlideshowInteraction && (
-                    <InteractionSlideshowModal
-                        activeSlideshowInteraction={activeSlideshowInteraction}
-                        setActiveSlideshowInteraction={setActiveSlideshowInteraction}
+
+                <DeviceLayoutRenderer
+                    activeDevice={activeDevice}
+                    isPublishedPreview={isPublishedPreview}
+                    isPhysicalTablet={isPhysicalTablet}
+                    isPhysicalMobile={isPhysicalMobile}
+                    backgroundLayers={backgroundLayers}
+                    screenRef={screenRef}
+                    commonLayoutProps={commonLayoutProps}
+                    bookRendererProps={bookRendererProps}
+                    currentBookmarks={currentBookmarks}
+                    currentNotes={currentNotes}
+                    isLandscape={isLandscape}
+                    activeLayout={activeLayout}
+                    isTablet={isTablet}
+                    deviceStyles={deviceStyles}
+                    getScreenWrapperStyle={getScreenWrapperStyle}
+                    renderSharedOverlays={renderSharedOverlays}
+                    layout1Bookmarks={layout1Bookmarks} layout1Notes={layout1Notes}
+                    layout2Bookmarks={layout2Bookmarks} layout2Notes={layout2Notes}
+                    layout3Bookmarks={layout3Bookmarks} layout3Notes={layout3Notes}
+                    layout4Bookmarks={layout4Bookmarks} layout4Notes={layout4Notes}
+                    layout5Bookmarks={layout5Bookmarks} layout5Notes={layout5Notes}
+                    layout6Bookmarks={layout6Bookmarks} layout6Notes={layout6Notes}
+                    layout7Bookmarks={layout7Bookmarks} layout7Notes={layout7Notes}
+                    layout8Bookmarks={layout8Bookmarks} layout8Notes={layout8Notes}
+                    setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
+                    setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
+                    setShowViewBookmarkPopup={setShowViewBookmarkPopupMemo}
+                    setShowProfilePopup={setShowProfilePopup}
+                    showProfilePopup={showProfilePopup}
+                    setShowGalleryPopupMemo={setShowGalleryPopupMemo}
+                    showGalleryPopup={showGalleryPopup}
+                    showExportPopup={showExportPopup}
+                    showSoundPopup={showSoundPopup}
+                    setShowSoundPopupMemo={setShowSoundPopupMemo}
+                    showSharePopup={showSharePopup}
+                    showBookmarkMenu={showBookmarkMenu}
+                    setShowBookmarkMenuMemo={setShowBookmarkMenuMemo}
+                    showMoreMenu={showMoreMenu}
+                    setShowMoreMenuMemo={setShowMoreMenuMemo}
+                    showNotesMenu={showNotesMenu}
+                    setShowNotesMenuMemo={setShowNotesMenuMemo}
+                />
+
+                <AnimatePresence>
+                    {activePopupInteraction && (
+                        <InteractionPopupModal
+                            activePopupInteraction={activePopupInteraction}
+                            onClose={() => setActivePopupInteraction(null)}
+                        />
+                    )}
+                    {activeSlideshowInteraction && (
+                        <InteractionSlideshowModal
+                            activeSlideshowInteraction={activeSlideshowInteraction}
+                            setActiveSlideshowInteraction={setActiveSlideshowInteraction}
+                        />
+                    )}
+                </AnimatePresence>
+
+                {!isLoading && showLeadForm && (
+                    <LeadFormPopup
+                        leadFormSettings={leadFormSettings}
+                        isTablet={activeDevice === 'Tablet'}
+                        isMobile={activeDevice === 'Mobile'}
+                        vId={resolvedVId}
+                        shareId={resolvedShareId}
+                        flipbookName={resolvedBookName}
+                        userEmail={resolvedUserEmail}
+                        onClose={() => {
+                            setShowLeadForm(false);
+                            setLeadFormSubmitted(true);
+                            if (onUpdateLeadForm) {
+                                onUpdateLeadForm({
+                                    ...leadFormSettings,
+                                    _manualPreview: false
+                                });
+                            } else if (leadFormSettings?._manualPreview === true) {
+                                leadFormSettings._manualPreview = false;
+                            }
+                        }}
                     />
                 )}
-            </AnimatePresence>
 
-            {!isLoading && showLeadForm && (
-                <LeadFormPopup
-                    leadFormSettings={leadFormSettings}
-                    isTablet={activeDevice === 'Tablet'}
-                    isMobile={activeDevice === 'Mobile'}
-                    vId={resolvedVId}
-                    shareId={resolvedShareId}
-                    flipbookName={resolvedBookName}
-                    userEmail={resolvedUserEmail}
-                    onClose={() => {
-                        setShowLeadForm(false);
-                        setLeadFormSubmitted(true);
-                        if (onUpdateLeadForm) {
-                            onUpdateLeadForm({
-                                ...leadFormSettings,
-                                _manualPreview: false
-                            });
-                        } else if (leadFormSettings?._manualPreview === true) {
-                            leadFormSettings._manualPreview = false;
-                        }
-                    }}
-                />
-            )}
+                {/* showGalleryPopup moved to renderSharedOverlays */}
 
-            {/* showGalleryPopup moved to renderSharedOverlays */}
-
-            {interactionZoom?.active && (
-                <div
-                    className="absolute inset-0 z-[9999]"
-                    style={{ cursor: 'zoom-out' }}
-                    onClick={() => setInteractionZoom(null)}
-                />
-            )}
+                {interactionZoom?.active && (
+                    <div
+                        className="absolute inset-0 z-[9999]"
+                        style={{ cursor: 'zoom-out' }}
+                        onClick={() => setInteractionZoom(null)}
+                    />
+                )}
 
 
-        </div>
+            </div>
         </PageNumberingContext.Provider>
     );
 });

@@ -1227,9 +1227,14 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
   const renderedContentMapRef = useRef(new Map());
   const staticBgElementsMapRef = useRef(new Map());
 
+  const sheetLayoutMask = augmentedPages
+    .map((p) => (p?.isTransparentSheet ? "1" : p?.isPad ? "P" : "0"))
+    .join("");
+
   const structureKey = React.useMemo(() => {
     return [
       augmentedPages.length,
+      sheetLayoutMask,
       singlePage ? "1" : "0",
       makeFirstLastPageHard ? "1" : "0",
       selectCustomHardPages ? "1" : "0",
@@ -1244,6 +1249,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
     ].join(":");
   }, [
     augmentedPages.length,
+    sheetLayoutMask,
     singlePage,
     makeFirstLastPageHard,
     selectCustomHardPages,
@@ -1755,7 +1761,11 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
         });
       } catch (_) {}
     }
-    [initPage, initPage + 1, initPage + 2].forEach((p) => preloadPageToDom(p));
+    [initPage, initPage + 1, initPage + 2].forEach((p) => {
+      preloadPageToDom(p);
+      const under = pageUnderSheet(p - 1);
+      if (under >= 0) preloadPageToDom(under + 1);
+    });
     markUnderSheetRef.current();
     try {
       const initView = $book.turn("view") || [];

@@ -347,7 +347,7 @@ const Grid1Layout = React.memo((props) => {
     };
 
     const localOffset = React.useMemo(() => {
-        if (isPortraitLayout || (pages?.length ?? 0) <= 1) return 0;
+        if (isPortraitLayout) return 0;
         // Prioritize reactive offset passed directly from PreviewArea (which triggers on frame 0 of onTurning!)
         if (typeof offset === 'number') {
             if (offset === 0) return 0;

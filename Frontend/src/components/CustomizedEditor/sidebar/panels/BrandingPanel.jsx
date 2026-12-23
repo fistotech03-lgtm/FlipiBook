@@ -26,6 +26,8 @@ const Branding = ({
   onUpdateLogo,
   watermarkSettings,
   onUpdateWatermark,
+  otherSetupSettings,
+  onUpdateOtherSetup,
   preloaderSettings,
   onUpdatePreloader,
   onBack,
@@ -38,6 +40,7 @@ const Branding = ({
   const featureAccess = getFeaturePlanAccess(entitlements);
   const canCustomizeLogo = featureAccess.canCustomizeLogo;
   const canUseCustomWatermarkPages = featureAccess.canUseCustomWatermarkPages;
+  const canRemoveLayoutWatermark = featureAccess.canRemoveLayoutWatermark;
   const promptUpgrade = (featureLabel, requiredPlan) => {
     window.dispatchEvent(
       new CustomEvent("entitlement-upgrade-prompt", {
@@ -70,6 +73,16 @@ const Branding = ({
   const [showLogoAdjustments, setShowLogoAdjustments] = useState(false);
   const [showPreloaderModal, setShowPreloaderModal] = useState(false);
   const [tempPreloaderSettings, setTempPreloaderSettings] = useState({});
+  const updateTempPreloader = (updater) => {
+    setTempPreloaderSettings((prev) => {
+      const patch = typeof updater === "function" ? updater(prev || {}) : updater;
+      return {
+        ...(prev || {}),
+        ...patch,
+        isCustom: true,
+      };
+    });
+  };
   const panelRef = useRef(null);
   const [modalLeft, setModalLeft] = useState("calc(37.5vw + 12px)");
 
@@ -280,49 +293,63 @@ const Branding = ({
   }, [watermarkSettings?.src]);
 
   const platformWatermark = watermarkSettings?.platformWatermark;
+  const isDefaultPlatformWmVisible = !(
+    otherSetupSettings?.hideProductWatermark === true && canRemoveLayoutWatermark
+  );
+  const hasCustomPlatformWm = Boolean(platformWatermark?.src);
+  const effectivePlatformWmSrc = hasCustomPlatformWm
+    ? platformWatermark.src
+    : isDefaultPlatformWmVisible
+    ? "/Logo/Powered_By_Flipibook.svg"
+    : "";
+  const effectivePlatformWmName = hasCustomPlatformWm
+    ? platformWatermark.name || "Image Name.jpg"
+    : "Powered_By_Flipibook.svg";
 
   useEffect(() => {
-    if (!platformWatermark?.src) {
+    if (!effectivePlatformWmSrc) {
       setPlatformWatermarkResolution("");
       setPlatformWatermarkFileSize("");
       return;
     }
     const img = new Image();
-    img.src = platformWatermark.src;
+    img.src = effectivePlatformWmSrc;
     img.onload = () => {
-      setPlatformWatermarkResolution(`${img.naturalWidth} X ${img.naturalHeight}`);
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        setPlatformWatermarkResolution(`${img.naturalWidth} X ${img.naturalHeight}`);
+      }
     };
 
-    if (platformWatermark.src.startsWith("data:")) {
-      const base64str = platformWatermark.src.split(",")[1];
+    if (effectivePlatformWmSrc.startsWith("data:")) {
+      const base64str = effectivePlatformWmSrc.split(",")[1];
       if (base64str) {
         const bytes = Math.round(base64str.length * (3 / 4));
         setPlatformWatermarkFileSize(formatBytes(bytes, 1));
       }
-    } else if (platformWatermark.src.startsWith("blob:")) {
-      fetch(platformWatermark.src)
+    } else if (effectivePlatformWmSrc.startsWith("blob:")) {
+      fetch(effectivePlatformWmSrc)
         .then((res) => res.blob())
         .then((blob) => setPlatformWatermarkFileSize(formatBytes(blob.size, 1)))
         .catch(() => setPlatformWatermarkFileSize("Unknown Size"));
     } else {
-      fetch(platformWatermark.src, { method: "HEAD" })
+      fetch(effectivePlatformWmSrc, { method: "HEAD" })
         .then((res) => {
           if (res.ok) {
             const contentLength = res.headers.get("content-length");
             if (contentLength) {
               setPlatformWatermarkFileSize(formatBytes(parseInt(contentLength, 10), 1));
             } else {
-              setPlatformWatermarkFileSize("Unknown Size");
+              setPlatformWatermarkFileSize("");
             }
           } else {
-            setPlatformWatermarkFileSize("Unknown Size");
+            setPlatformWatermarkFileSize("");
           }
         })
         .catch(() => {
-          setPlatformWatermarkFileSize("Unknown Size");
+          setPlatformWatermarkFileSize("");
         });
     }
-  }, [platformWatermark?.src]);
+  }, [effectivePlatformWmSrc]);
 
   const uploadCustomizedAsset = async (file, assetType) => {
     try {
@@ -413,18 +440,12 @@ const Branding = ({
     if (!file) return;
     const uploadedUrl = await uploadCustomizedAsset(file, "preloaderLogo");
     if (uploadedUrl) {
-      setTempPreloaderSettings((prev) => ({
-        ...prev,
-        logo: uploadedUrl,
-      }));
+      updateTempPreloader({ logo: uploadedUrl });
       return;
     }
     const reader = new FileReader();
     reader.onload = (event) => {
-      setTempPreloaderSettings((prev) => ({
-        ...prev,
-        logo: event.target.result,
-      }));
+      updateTempPreloader({ logo: event.target.result });
     };
     reader.readAsDataURL(file);
   };
@@ -647,7 +668,20 @@ const Branding = ({
   };
 
   const removePlatformWatermark = () => {
-    deleteBrandingAsset("platformWatermark");
+    if (hasCustomPlatformWm) {
+      deleteBrandingAsset("platformWatermark");
+      return;
+    }
+    if (!canRemoveLayoutWatermark) {
+      setDeleteTarget(null);
+      promptUpgrade("Remove Flipbook Watermark from Layout", "Gold");
+      return;
+    }
+    onUpdateOtherSetup?.((prev) => ({
+      ...(prev || {}),
+      hideProductWatermark: true,
+    }));
+    setDeleteTarget(null);
   };
 
   const handleAdjustmentChange = (key, value) => {
@@ -980,13 +1014,13 @@ const Branding = ({
             </div>
           </div>
 
-          {platformWatermark?.src ? (
+          {effectivePlatformWmSrc ? (
             <div className="flex flex-col gap-[0.75vw] mb-[0.8vw]">
               <div className="flex items-center gap-[1vw]">
                 {/* Thumbnail */}
-                <div className="relative w-[8.5vw] h-[6vw] rounded-[0.4vw] overflow-hidden bg-gray-100 flex-shrink-0 flex items-center justify-center border border-gray-200">
+                <div className="relative w-[8.5vw] h-[6vw] rounded-[0.4vw] overflow-hidden bg-gray-100 flex-shrink-0 flex items-center justify-center border border-gray-200 p-[0.4vw]">
                   <img
-                    src={platformWatermark.src}
+                    src={effectivePlatformWmSrc}
                     alt="Platform Watermark Thumbnail"
                     className="w-full h-full object-contain"
                   />
@@ -995,16 +1029,16 @@ const Branding = ({
                 {/* Info & Actions */}
                 <div className="flex flex-col flex-1 gap-[0.4vw] py-[0.2vw]">
                   <div className="flex flex-col gap-[0.1vw]">
-                    <span className="text-[0.9vw] font-medium text-gray-700 truncate w-[10vw]">
-                      {platformWatermark.name || "Image Name .jpg"}
+                    <span className="text-[0.9vw] font-medium text-gray-700 truncate w-[10vw]" title={effectivePlatformWmName}>
+                      {effectivePlatformWmName}
                     </span>
-                    <span className="text-[0.75vw] text-gray-400">
-                      {platformWatermarkResolution && platformWatermarkFileSize
-                        ? `${platformWatermarkResolution} • ${platformWatermarkFileSize}`
-                        : platformWatermarkFileSize ||
-                          platformWatermarkResolution ||
-                          "1920 X 1080 • 24MB"}
-                    </span>
+                    {(platformWatermarkResolution || platformWatermarkFileSize) && (
+                      <span className="text-[0.75vw] text-gray-400">
+                        {platformWatermarkResolution && platformWatermarkFileSize
+                          ? `${platformWatermarkResolution} • ${platformWatermarkFileSize}`
+                          : platformWatermarkFileSize || platformWatermarkResolution}
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-[0.5vw]">
                     <button
@@ -1014,9 +1048,19 @@ const Branding = ({
                       Replace Image
                     </button>
                     <button
-                      onClick={() => setDeleteTarget("platformWatermark")}
+                      onClick={() => {
+                        if (!hasCustomPlatformWm && !canRemoveLayoutWatermark) {
+                          promptUpgrade("Remove Flipbook Watermark from Layout", "Gold");
+                          return;
+                        }
+                        setDeleteTarget("platformWatermark");
+                      }}
                       className="p-[0.45vw] bg-[#f3f4f6] hover:bg-[#fee2e2] text-gray-500 hover:text-red-500 rounded-[0.4vw] border border-gray-200 cursor-pointer transition-colors"
-                      title="Delete Platform Watermark"
+                      title={
+                        hasCustomPlatformWm || canRemoveLayoutWatermark
+                          ? "Delete Platform Watermark"
+                          : "Upgrade to Gold to remove FlipiBook watermark"
+                      }
                     >
                       <Trash2 size="0.95vw" />
                     </button>
@@ -1039,6 +1083,10 @@ const Branding = ({
                   max={100}
                   value={platformWatermark?.opacity ?? 100}
                   onChange={(val) => {
+                    if (!hasCustomPlatformWm && !canRemoveLayoutWatermark) {
+                      promptUpgrade("Customize Layout Watermark Opacity", "Gold");
+                      return;
+                    }
                     const newOpacity = parseInt(val, 10);
                     onUpdateWatermark({
                       ...watermarkSettings,
@@ -1405,38 +1453,43 @@ const Branding = ({
             <div className="h-[0.0925vw] bg-gray-200 flex-1"> </div>
           </div>
 
-          {/* Don't show preparing flipibook preloader Toggle */}
+          {/* Use Custom Preloader Toggle */}
           <div className="flex items-center justify-between mb-[0.8vw] px-[0.2vw]">
             <div className="flex flex-col pr-2">
               <span className="text-[0.82vw] font-medium text-gray-800">
-                Don't show preparing flipibook preloader
+                Use Custom Preloader
               </span>
               <span className="text-[0.68vw] text-gray-500">
-                Disable preloader screen when viewing flipbook
+                Shows default preloader when off, or your custom preloader when on
               </span>
             </div>
             <button
               type="button"
               role="switch"
-              aria-checked={preloaderSettings?.enabled === false}
+              aria-checked={preloaderSettings?.isCustom === true}
               onClick={() => {
-                const newEnabled = preloaderSettings?.enabled === false ? true : false;
+                const newIsCustom = preloaderSettings?.isCustom !== true;
                 const updated = {
                   ...(preloaderSettings || {}),
-                  enabled: newEnabled,
+                  enabled: true,
+                  isCustom: newIsCustom,
                 };
                 onUpdatePreloader(updated);
-                setTempPreloaderSettings((prev) => ({ ...prev, enabled: newEnabled }));
+                setTempPreloaderSettings((prev) => ({
+                  ...prev,
+                  enabled: true,
+                  isCustom: newIsCustom,
+                }));
               }}
               className={`w-[2.2vw] h-[1.2vw] rounded-full p-[0.1vw] transition-colors focus:outline-none cursor-pointer flex-shrink-0 ${
-                preloaderSettings?.enabled === false
+                preloaderSettings?.isCustom === true
                   ? "bg-[#4A3AFF]"
                   : "bg-gray-200 border border-gray-300"
               }`}
             >
               <div
                 className={`w-[1vw] h-[1vw] rounded-full bg-white shadow-sm transition-transform ${
-                  preloaderSettings?.enabled === false
+                  preloaderSettings?.isCustom === true
                     ? "translate-x-[1vw]"
                     : "translate-x-0"
                 }`}
@@ -1704,42 +1757,6 @@ const Branding = ({
                 {/* Scrollable Content Body */}
                 <div className="px-[1.2vw] py-[0.8vw] space-y-[0.8vw] overflow-y-auto flex-1 custom-scrollbar">
 
-                  {/* Toggle: Don't show preparing flipibook preloader */}
-                  <div className="flex items-center justify-between p-[0.6vw] rounded-[0.5vw] bg-gray-50 border border-gray-200">
-                    <div className="flex flex-col pr-2">
-                      <span className="text-[0.82vw] font-medium text-gray-800">
-                        Don't show preparing flipibook preloader
-                      </span>
-                      <span className="text-[0.68vw] text-gray-500">
-                        Disable preloader screen completely
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={tempPreloaderSettings?.enabled === false}
-                      onClick={() => {
-                        setTempPreloaderSettings({
-                          ...tempPreloaderSettings,
-                          enabled: tempPreloaderSettings?.enabled === false ? true : false,
-                        });
-                      }}
-                      className={`w-[2.2vw] h-[1.2vw] rounded-full p-[0.1vw] transition-colors focus:outline-none cursor-pointer flex-shrink-0 ${
-                        tempPreloaderSettings?.enabled === false
-                          ? "bg-[#4A3AFF]"
-                          : "bg-gray-200 border border-gray-300"
-                      }`}
-                    >
-                      <div
-                        className={`w-[1vw] h-[1vw] rounded-full bg-white shadow-sm transition-transform ${
-                          tempPreloaderSettings?.enabled === false
-                            ? "translate-x-[1vw]"
-                            : "translate-x-0"
-                        }`}
-                      />
-                    </button>
-                  </div>
-
                   {/* 3 CUSTOM OPTIONS SEGMENTED SELECTOR */}
                   <div className="flex flex-col gap-[0.4vw]">
                     <span className="text-[0.82vw] font-semibold text-gray-800">
@@ -1834,8 +1851,7 @@ const Branding = ({
                                           : "text-gray-700"
                                       }`}
                                       onClick={() => {
-                                        setTempPreloaderSettings({
-                                          ...tempPreloaderSettings,
+                                        updateTempPreloader({
                                           layout: styleItem.id,
                                         });
                                         setShowStyleDropdown(false);
@@ -1867,8 +1883,7 @@ const Branding = ({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setTempPreloaderSettings({
-                                      ...tempPreloaderSettings,
+                                    updateTempPreloader({
                                       logo: "",
                                     });
                                   }}
@@ -1920,8 +1935,7 @@ const Branding = ({
                               step={1}
                               value={tempPreloaderSettings?.logoSize ?? 100}
                               onChange={(e) =>
-                                setTempPreloaderSettings({
-                                  ...tempPreloaderSettings,
+                                updateTempPreloader({
                                   logoSize: parseInt(e.target.value) || 100,
                                 })
                               }
@@ -1981,8 +1995,7 @@ const Branding = ({
                                           : "text-gray-700"
                                       }`}
                                       onClick={() => {
-                                        setTempPreloaderSettings({
-                                          ...tempPreloaderSettings,
+                                        updateTempPreloader({
                                           logoAnimation: animItem.id,
                                         });
                                         setShowAnimDropdown(false);
@@ -2015,8 +2028,7 @@ const Branding = ({
                       <button
                         type="button"
                         onClick={() =>
-                          setTempPreloaderSettings({
-                            ...tempPreloaderSettings,
+                          updateTempPreloader({
                             showText: tempPreloaderSettings?.showText === false ? true : false,
                           })
                         }
@@ -2049,8 +2061,7 @@ const Branding = ({
                               : tempPreloaderSettings.text
                           }
                           onChange={(e) =>
-                            setTempPreloaderSettings({
-                              ...tempPreloaderSettings,
+                            updateTempPreloader({
                               text: e.target.value,
                             })
                           }
@@ -2061,8 +2072,7 @@ const Branding = ({
                             options={fontFamilies}
                             value={tempPreloaderSettings?.font || "Poppins"}
                             onChange={(val) =>
-                              setTempPreloaderSettings({
-                                ...tempPreloaderSettings,
+                              updateTempPreloader({
                                 font: val,
                               })
                             }
@@ -2073,8 +2083,7 @@ const Branding = ({
                             options={["10", "12", "14", "16", "18", "20", "24"]}
                             value={tempPreloaderSettings?.fontSize || "14"}
                             onChange={(val) =>
-                              setTempPreloaderSettings({
-                                ...tempPreloaderSettings,
+                              updateTempPreloader({
                                 fontSize: val,
                               })
                             }
@@ -2091,8 +2100,7 @@ const Branding = ({
                             <button
                               type="button"
                               onClick={() =>
-                                setTempPreloaderSettings({
-                                  ...tempPreloaderSettings,
+                                updateTempPreloader({
                                   textPosition: "top",
                                 })
                               }
@@ -2108,8 +2116,7 @@ const Branding = ({
                             <button
                               type="button"
                               onClick={() =>
-                                setTempPreloaderSettings({
-                                  ...tempPreloaderSettings,
+                                updateTempPreloader({
                                   textPosition: "bottom",
                                 })
                               }
@@ -2180,10 +2187,9 @@ const Branding = ({
                         const alpha = nextOp < 100
                           ? Math.round((nextOp / 100) * 255).toString(16).padStart(2, "0").toUpperCase()
                           : "";
-                        setTempPreloaderSettings((prev) => ({
-                          ...prev,
+                        updateTempPreloader({
                           [item.key]: clean + alpha,
-                        }));
+                        });
                       };
 
                       return (
@@ -2379,6 +2385,7 @@ const Branding = ({
                         onUpdatePreloader({
                           ...(preloaderSettings || {}),
                           ...(tempPreloaderSettings || {}),
+                          enabled: true,
                           isCustom: !isReset,
                         });
                         setShowPreloaderModal(false);
@@ -2599,10 +2606,9 @@ const Branding = ({
                 const alpha = nextOp < 100
                   ? Math.round((nextOp / 100) * 255).toString(16).padStart(2, "0").toUpperCase()
                   : "";
-                setTempPreloaderSettings((prev) => ({
-                  ...prev,
+                updateTempPreloader({
                   [activeKey]: clean + alpha,
-                }));
+                });
               };
 
               return (

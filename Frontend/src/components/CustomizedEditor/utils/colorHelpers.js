@@ -54,3 +54,77 @@ export const ensureDarkText = (hex) => {
   if (luminance > 0.45) return getShade(hex, 0.5);
   return hex;
 };
+
+const parseRgb = (color) => {
+  if (!color || typeof color !== 'string') return null;
+  const s = color.trim();
+  if (s.startsWith('#')) {
+    let c = s.slice(1);
+    if (c.length === 3) c = c.split('').map((x) => x + x).join('');
+    if (c.length !== 6) return null;
+    const r = parseInt(c.slice(0, 2), 16);
+    const g = parseInt(c.slice(2, 4), 16);
+    const b = parseInt(c.slice(4, 6), 16);
+    if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return null;
+    return [r, g, b];
+  }
+  const m = s.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
+  const parts = s.split(',').map((p) => Number(p.trim()));
+  if (parts.length >= 3 && parts.slice(0, 3).every((n) => !Number.isNaN(n))) {
+    return parts.slice(0, 3);
+  }
+  return null;
+};
+
+const isLightColorAny = (color) => {
+  const rgb = parseRgb(color);
+  if (!rgb) return false;
+  return (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255 > 0.7;
+};
+
+/**
+ * Resolves the radial thumbnail ring color & opacities.
+ * When popup colors are flipped (dropdown-bg is light/white), switches the ring
+ * to the contrasting dark/accent popup color with higher opacity so the ring
+ * stays clearly colored instead of looking transparent on white pages.
+ */
+export const resolveRadialRingTheme = ({ dropdownBg, dropdownText, toolbarBg } = {}) => {
+  if (!isLightColorAny(dropdownBg)) {
+    return {
+      isFlipped: false,
+      colorId: 'dropdown-bg',
+      defaultColor: '#555555',
+      defaultRgb: '85, 85, 85',
+      fillOpacity: 0.2,
+    };
+  }
+
+  if (dropdownText && !isLightColorAny(dropdownText)) {
+    return {
+      isFlipped: true,
+      colorId: 'dropdown-text',
+      defaultColor: '#000000',
+      defaultRgb: '0, 0, 0',
+      fillOpacity: 0.2,
+    };
+  }
+
+  if (toolbarBg && !isLightColorAny(toolbarBg)) {
+    return {
+      isFlipped: true,
+      colorId: 'toolbar-bg',
+      defaultColor: '#555555',
+      defaultRgb: '85, 85, 85',
+      fillOpacity: 0.2,
+    };
+  }
+
+  return {
+    isFlipped: true,
+    colorId: null,
+    defaultColor: '#555555',
+    defaultRgb: '85, 85, 85',
+    fillOpacity: 0.2,
+  };
+};

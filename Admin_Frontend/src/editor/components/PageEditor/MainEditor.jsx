@@ -2098,7 +2098,7 @@ const getDraggableElement = (target, canvasRoot) => {
 
           {/* Designer View Correction Toggle */}
           {isDesignerEditor && designerCorrections.length > 0 && (
-            <div className="absolute top-[6vh] right-[4.5vw] z-40">
+            <div className="absolute bottom-[1vw] right-[1vw] z-40">
               <ViewCorrectionToggle
                 enabled={showCorrectionsOverlay}
                 totalCount={designerCorrections.length}
@@ -2165,6 +2165,7 @@ const getDraggableElement = (target, canvasRoot) => {
             setActivePageIndex={setActivePageIndex}
             handlePrevPage={handlePrevPage}
             handleNextPage={handleNextPage}
+            isRulerEnabled={localRulerEnabled}
           />
         </div>
       </div>

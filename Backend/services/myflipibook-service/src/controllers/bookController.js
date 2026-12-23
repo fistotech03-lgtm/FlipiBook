@@ -290,7 +290,9 @@ const extractAndSavePopupSvgs = ({
   keepBase64,
 }) => {
   if (!svgContent || typeof svgContent !== "string") return svgContent;
-  if (!svgContent.includes("data-interaction-popup-custom-html")) {
+  const hasInlinePopup = svgContent.includes("data-interaction-popup-custom-html");
+  const hasTemplatePopupSrc = /data-interaction-popup-src=(["'])[^"']*\/templates\/(?:bookTemplates|popupTemplates)\/[^"']*\/pages\/pop\/[^"']+\1/i.test(svgContent);
+  if (!hasInlinePopup && !hasTemplatePopupSrc) {
     return svgContent;
   }
 
@@ -304,9 +306,59 @@ const extractAndSavePopupSvgs = ({
     "_",
   );
   let popIdx = 0;
+  let result = svgContent;
 
-  // Match any opening/self-closing tag that contains data-interaction-popup-custom-html="..."
-  return svgContent.replace(
+  // 1. Copy published template popup SVGs referenced via data-interaction-popup-src into client's pages/pop/
+  if (hasTemplatePopupSrc) {
+    const storageRoot = getStorageRoot();
+    result = result.replace(
+      /\bdata-interaction-popup-src=(["'])((?:https?:\/\/[^/"'\s]+)?\/(?:storage|uploads)\/templates\/(bookTemplates|popupTemplates)\/([^/"'\s]+)\/pages\/pop\/([^"'\s>]+))\1/gi,
+      (fullAttr, quote, fullSrc, typeSeg, rawTplFolder, rawPopFile) => {
+        const tplFolder = decodeURIComponent(rawTplFolder);
+        const popFile = decodeURIComponent(rawPopFile);
+        const candidates = [
+          path.join(storageRoot, "templates", typeSeg, tplFolder, "pages", "pop", popFile),
+          path.join(storageRoot, "templates", typeSeg, rawTplFolder, "pages", "pop", rawPopFile),
+        ];
+        const srcPopPath = candidates.find((p) => fs.existsSync(p));
+        if (!srcPopPath) return fullAttr;
+
+        try {
+          const rawPopupSvg = fs.readFileSync(srcPopPath, "utf8");
+          let processedPopupSvg = processAndSaveBase64Assets({
+            htmlContent: rawPopupSvg,
+            pageVId: pageVId || `page_${pageNumber || 1}`,
+            wsBookDir,
+            flipbook_v_id,
+            flipbookName,
+            folderName,
+            userEmail,
+            userFolder,
+            newFlipbookAssets,
+            savedBase64Map,
+            skipBase64Extraction: keepBase64,
+          });
+          processedPopupSvg = normalizeToRelativeAssetPaths(processedPopupSvg);
+          processedPopupSvg = cleanSvgMarkup(processedPopupSvg);
+
+          const safePopName = path.basename(popFile).replace(/[^a-zA-Z0-9_.-]/g, "_");
+          fs.writeFileSync(path.join(popDir, safePopName), processedPopupSvg, "utf8");
+          const popupPublicSrc = `/storage/${CLIENT_ASSETS_DIR}/${userFolder}/books/${folderName}/${flipbookName}/pages/pop/${safePopName}`;
+          return `data-interaction-popup-src=${quote}${popupPublicSrc}${quote}`;
+        } catch (err) {
+          console.warn("[Book Controller] Failed to copy template popup SVG:", err.message);
+          return fullAttr;
+        }
+      },
+    );
+  }
+
+  if (!hasInlinePopup) {
+    return result;
+  }
+
+  // 2. Match any opening/self-closing tag that contains data-interaction-popup-custom-html="..."
+  return result.replace(
     /<([a-zA-Z0-9:_-]+)\b([^>]*\bdata-interaction-popup-custom-html=(["'])([\s\S]*?)\3[^>]*)>/gi,
     (fullTag, tagName, attrs, quote, rawPopupHtml) => {
       const decodedPopupSvg = decodeXmlAttrEntities(rawPopupHtml).trim();

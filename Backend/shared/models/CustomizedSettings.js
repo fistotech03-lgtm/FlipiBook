@@ -1,5 +1,19 @@
 const mongoose = global.mongoose || require('mongoose');
 
+const createAdjustmentSchema = () =>
+  new mongoose.Schema(
+    {
+      exposure: { type: Number, default: 0 },
+      contrast: { type: Number, default: 0 },
+      saturation: { type: Number, default: 0 },
+      temperature: { type: Number, default: 0 },
+      tint: { type: Number, default: 0 },
+      highlights: { type: Number, default: 0 },
+      shadows: { type: Number, default: 0 }
+    },
+    { _id: false }
+  );
+
 const customizedSettingsSchema = new mongoose.Schema(
   {
     // Primary user access identifier (only userID)
@@ -130,15 +144,10 @@ const customizedSettingsSchema = new mongoose.Schema(
       mediaBgColor: { type: String, default: '#FFFFFF' },
       fit: { type: String, default: 'Cover' },
       cropData: { type: mongoose.Schema.Types.Mixed, default: null },
-      adjustments: {
-        exposure: { type: Number, default: 0 },
-        contrast: { type: Number, default: 0 },
-        saturation: { type: Number, default: 0 },
-        temperature: { type: Number, default: 0 },
-        tint: { type: Number, default: 0 },
-        highlights: { type: Number, default: 0 },
-        shadows: { type: Number, default: 0 }
-      },
+      // Legacy fallback field for older books; new saves store imageAdjustments and videoAdjustments separately
+      adjustments: createAdjustmentSchema(),
+      imageAdjustments: createAdjustmentSchema(),
+      videoAdjustments: createAdjustmentSchema(),
       reactBitType: { type: String, default: '' },
       animation: { type: String, default: '' },
       savedSolidColor: { type: String, default: '' },
@@ -389,7 +398,7 @@ customizedSettingsSchema.post('save', function (doc) {
   try {
     const backupService = require('../backupService');
     backupService.syncCustomizedSettings(doc);
-  } catch (_) {}
+  } catch (_) { }
 });
 
 customizedSettingsSchema.post('findOneAndUpdate', function (doc) {
@@ -397,7 +406,7 @@ customizedSettingsSchema.post('findOneAndUpdate', function (doc) {
     try {
       const backupService = require('../backupService');
       backupService.syncCustomizedSettings(doc);
-    } catch (_) {}
+    } catch (_) { }
   }
 });
 

@@ -38,6 +38,7 @@ export default function TemplateDetails() {
     sendToCorrection: sendDesignerToCorrectionCtx,
     approveTemplate: approveDesignerTemplateCtx,
     togglePublishTemplate: togglePublishDesignerTemplateCtx,
+    reopenForCorrection: reopenDesignerTemplateForCorrectionCtx,
     adminApproveTemplate: adminApproveDesignerTemplateCtx,
     rejectTemplate: rejectDesignerTemplateCtx,
   } = useDesignerTemplates();
@@ -393,6 +394,24 @@ export default function TemplateDetails() {
     }
   };
 
+  const handleReopenDesignerTemplateForCorrection = async () => {
+    const targetId = template?._id || template?.id || template?.bookVId || id;
+    if (!targetId) return;
+    try {
+      setSaving(true);
+      const updated = await reopenDesignerTemplateForCorrectionCtx(targetId);
+      if (updated) {
+        syncFormFromTemplate(updated, { preservePageIndex: true });
+      }
+      showToast('Template moved to Correction. Admin can now add corrections.', 'success');
+    } catch (err) {
+      console.error('Reopen designer template for correction error:', err);
+      showToast(err?.response?.data?.message || 'Failed to move template to correction', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleAdminApproveDesignerTemplate = async () => {
     const targetId = template?._id || template?.id || template?.bookVId || id;
     if (!targetId) return;
@@ -654,6 +673,7 @@ export default function TemplateDetails() {
               loading={loading}
               saving={saving}
               isApproved={template?.status === 'Approved'}
+              isPublished={Boolean(template?.isPublished || isPublished)}
               onUpdateAllCorrections={handleUpdateAllDesignerCorrections}
               showToast={showToast}
             />
@@ -1231,18 +1251,28 @@ export default function TemplateDetails() {
                     </svg>
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    disabled={saving || deleting}
-                    onClick={() => handleTogglePublishDesignerTemplate(true)}
-                    className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-[#F05338] hover:bg-[#d94127] text-[0.76vw] font-medium text-white shadow-xs transition active:scale-[0.99] cursor-pointer disabled:opacity-50"
-                  >
-                    <span>{saving ? 'Publishing...' : 'Publish This Template'}</span>
-                    <svg className="w-[0.9vw] h-[0.9vw] text-white shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                      <polyline points="9 3 9 21" />
-                    </svg>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      disabled={saving || deleting}
+                      onClick={handleReopenDesignerTemplateForCorrection}
+                      className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-amber-50 hover:bg-amber-100 border border-amber-300 text-[0.76vw] font-medium text-amber-800 shadow-xs transition active:scale-[0.99] cursor-pointer disabled:opacity-50"
+                    >
+                      <span>{saving ? 'Updating...' : 'Correction'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving || deleting}
+                      onClick={() => handleTogglePublishDesignerTemplate(true)}
+                      className="inline-flex items-center justify-center gap-[0.45vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-[#F05338] hover:bg-[#d94127] text-[0.76vw] font-medium text-white shadow-xs transition active:scale-[0.99] cursor-pointer disabled:opacity-50"
+                    >
+                      <span>{saving ? 'Publishing...' : 'Publish This Template'}</span>
+                      <svg className="w-[0.9vw] h-[0.9vw] text-white shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                        <polyline points="9 3 9 21" />
+                      </svg>
+                    </button>
+                  </>
                 )
               ) : (
                 <span className="inline-flex items-center justify-center gap-[0.4vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-emerald-50 border border-emerald-200 text-[0.76vw] font-semibold text-emerald-700">

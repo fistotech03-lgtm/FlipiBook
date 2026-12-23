@@ -5,7 +5,7 @@ import { Icon } from "@iconify/react";
 import * as THREE from "three";
 import { jsPDF } from "jspdf";
 import RenderModel from "./ModelLoaders";
-import { ColorPallet as ColorPicker } from "@shared/color";
+import ColorPicker from "@shared/color";
 import axios from "axios";
 import { useAuth } from "../../../store/hooks";
 import { HexColorInput } from '@shared/ui';
@@ -765,6 +765,7 @@ export default function CameraModal({
                                 {showColorPicker && (
                                     <div className="absolute top-full right-0 mt-[1vw] z-50">
                                         <ColorPicker 
+                                            hidePalette={true}
                                             color={customColor}
                                             onChange={(color) => {
                                                 setCustomColor(color);

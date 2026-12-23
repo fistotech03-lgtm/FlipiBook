@@ -900,7 +900,9 @@ const InteractionPanel = ({
           actionId: foundEl.getAttribute("data-interaction") || "open-link",
           value: foundEl.getAttribute("data-interaction-value") || "",
           customPopupHtml:
-            foundEl.getAttribute("data-interaction-popup-custom-html") || null,
+            foundEl.getAttribute("data-interaction-popup-custom-html") ||
+            foundEl.getAttribute("data-interaction-popup-src") ||
+            null,
           popupAnimation:
             foundEl.getAttribute("data-interaction-popup-animation") ||
             "Fade in",
@@ -1887,6 +1889,9 @@ const InteractionPanel = ({
                                     "data-interaction-popup-custom-html",
                                   );
                                   frameEl.removeAttribute(
+                                    "data-interaction-popup-src",
+                                  );
+                                  frameEl.removeAttribute(
                                     "data-interaction-popup-animation",
                                   );
                                   frameEl.removeAttribute(
@@ -1906,6 +1911,7 @@ const InteractionPanel = ({
                                     "data-interaction-slideshow-effect": null,
                                     "data-interaction-slideshow-speed": null,
                                     "data-interaction-popup-custom-html": null,
+                                    "data-interaction-popup-src": null,
                                     "data-interaction-popup-animation": null,
                                     "data-interaction-popup-speed": null,
                                     "data-tooltip-settings": null,

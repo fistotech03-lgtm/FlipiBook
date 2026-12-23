@@ -505,6 +505,17 @@ const updateSettings = async (req, res) => {
       otherSetup: { ...(existing.otherSetup || {}), ...(incOtherSetup || {}) },
       coverPicture: incomingCoverPicture !== undefined ? incomingCoverPicture : (existing.coverPicture || existing.FlipbookInfo?.coverPicture || null)
     };
+    if (cleanSettings.Background) {
+      if (existing.Background?.adjustments) {
+        const legacyStyle = existing.Background.style === 'Video' ? 'videoAdjustments' : 'imageAdjustments';
+        if (!cleanSettings.Background[legacyStyle]) {
+          cleanSettings.Background[legacyStyle] = existing.Background.adjustments;
+        }
+      }
+      if ((incBackground?.imageAdjustments || incBackground?.videoAdjustments) && incBackground?.adjustments === undefined) {
+        delete cleanSettings.Background.adjustments;
+      }
+    }
     if (cleanSettings.Branding) {
       delete cleanSettings.Branding.profileSettings;
     }

@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { getVisualBBox, getCanvasBounds } from '../mainEditor/utils/geometryUtils';
 import { Icon } from '@iconify/react';
-import { BookColorsContext, extractColorsFromPages } from '@shared/color/bookColorsContext';
+import { BookColorsContext, extractColorsFromPages } from '@shared/color/context/bookColorsContext';
 import {
   TransformProperties,
   PageProperties,

@@ -115,12 +115,25 @@ const BookmarkStylesPopup = ({ _onClose, settings = {}, onUpdate, pages = [], bo
     const pageOptions = useMemo(() => {
         const visible = (pages || []).filter((p) => !p?.isHidden);
         const count = Math.max(1, visible.length);
+        const sheetMatchesPage = (s, targetLabel) => {
+            if (!s) return false;
+            if (Array.isArray(s.pages)) return s.pages.includes(targetLabel);
+            return s.page === targetLabel;
+        };
         const labels = [];
         const pushSheet = () => { labels.push(null, null); };
         for (let i = 0; i < count; i++) {
-            if (i === 0 && transparentSheets.some((s) => s.page === 'Page 1')) pushSheet();
+            if (i === 0 && transparentSheets.some((s) => sheetMatchesPage(s, 'Page 1'))) pushSheet();
             labels.push('page');
-            if (transparentSheets.some((s) => s.page === `Page ${i + 1}-${i + 2}`)) pushSheet();
+            if (
+                transparentSheets.some(
+                    (s) =>
+                        sheetMatchesPage(s, `Page ${i + 1}-${i + 2}`) ||
+                        (i === count - 1 && i % 2 === 1 && sheetMatchesPage(s, `Page ${i + 1}`))
+                )
+            ) {
+                pushSheet();
+            }
         }
         // Numbered by flip position, so pages after a sheet continue the count (Page-2, sheet, sheet, Page-5)
         return labels.map((label, idx) => (label

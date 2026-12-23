@@ -70,6 +70,8 @@ const DetailPanelContainer = ({
                 ...(newVal || {}),
               }))
             }
+            otherSetupSettings={otherSetupSettings}
+            onUpdateOtherSetup={setOtherSetupSettings}
             preloaderSettings={preloaderSettings}
             onUpdatePreloader={(newVal) =>
               setPreloaderSettings((prev) => {

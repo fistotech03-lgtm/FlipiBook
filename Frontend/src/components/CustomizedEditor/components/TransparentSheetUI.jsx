@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect  } from 'react';
 import ReactDOM from 'react-dom';
 import { Icon } from '@iconify/react';
 import axios from 'axios';
-import { PremiumDropdown } from '@shared/ui';
 import ReplaceMediaModal from '../../PageEditor/modals/ReplaceMediaModal';
 import { useAuth } from '../../../store/hooks';
 import { SHEET_STYLE_DEFAULTS } from '../FlipBookEngine/utils/flipBookHelpers';
@@ -115,14 +114,63 @@ const generatePageOptions = (total) => {
   return options;
 };
 
-const SheetCard = ({ sheet, onUpdate, onDelete, pages = [], folder, flipbookName, v_id }) => {
+const getSheetSelectedPages = (sheet) => {
+  if (!sheet) return [];
+  if (Array.isArray(sheet.pages)) return sheet.pages;
+  return sheet.page ? [sheet.page] : [];
+};
+
+const SheetCard = ({ sheet, onUpdate, onDelete, pageCount = 0, usedPages = [], folder, flipbookName, v_id }) => {
   const { user } = useAuth();
   const [isExpanded, setIsExpanded] = useState(sheet.isExpanded !== false);
+  const [isPageMenuOpen, setIsPageMenuOpen] = useState(false);
+  const pageDropdownRef = useRef(null);
   const [showReplaceModal, setShowReplaceModal] = useState(false);
   const [showTintPicker, setShowTintPicker] = useState(false);
   const [tintPickerPos, setTintPickerPos] = useState({ x: 0, y: 0 });
   
-  const pageOptions = generatePageOptions(pages.length);
+  const selectedPages = getSheetSelectedPages(sheet);
+  const usedSet = new Set(usedPages);
+  const pageOptions = generatePageOptions(pageCount).filter(
+    (opt) => selectedPages.includes(opt) || !usedSet.has(opt)
+  );
+
+  useEffect(() => {
+    if (!isPageMenuOpen) return;
+    const handleOutside = (e) => {
+      if (pageDropdownRef.current && !pageDropdownRef.current.contains(e.target)) {
+        setIsPageMenuOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setIsPageMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isPageMenuOpen]);
+
+  const togglePageOption = (opt) => {
+    const exists = selectedPages.includes(opt);
+    const nextPages = exists
+      ? selectedPages.filter((p) => p !== opt)
+      : [...selectedPages, opt];
+    onUpdate({
+      ...sheet,
+      pages: nextPages,
+      page: nextPages[0] || ''
+    });
+  };
+
+  const selectedLabel =
+    selectedPages.length === 0
+      ? 'Select Page'
+      : selectedPages.length === 1
+      ? selectedPages[0]
+      : `${selectedPages.length} Pages`;
 
   const handleImageSelect = async (file) => {
     if (!file) return;
@@ -205,19 +253,63 @@ const SheetCard = ({ sheet, onUpdate, onDelete, pages = [], folder, flipbookName
   };
 
   return (
-    <div className="border border-gray-200 rounded-[0.5vw] bg-white overflow-hidden mb-[0.8vw]">
+    <div className="border border-gray-200 rounded-[0.5vw] bg-white mb-[0.8vw]">
       {/* Header */}
-      <div className="flex items-center justify-between px-[0.8vw] py-[0.6vw] bg-[#fdfdfd] border-b border-gray-100">
+      <div className={`flex items-center justify-between px-[0.8vw] py-[0.6vw] bg-[#fdfdfd] border-b border-gray-100 ${isExpanded ? 'rounded-t-[0.5vw]' : 'rounded-[0.5vw]'}`}>
         <div className="flex items-center gap-[1vw]">
            <span className="text-[0.75vw] font-semibold text-gray-800">Sheet At</span>
-           <PremiumDropdown 
-             options={pageOptions} 
-             value={sheet.page || ''} 
-             placeholder="Select Page"
-             onChange={(val) => onUpdate({ ...sheet, page: val })}
-             width="7vw" 
-             buttonClassName="!bg-gray-100 !border-transparent !h-[1.8vw] !min-h-[1.8vw]" 
-           />
+           <div ref={pageDropdownRef} className={`relative select-none ${isPageMenuOpen ? 'z-[105]' : ''}`} style={{ width: '7.5vw' }}>
+             <button
+               type="button"
+               onClick={(e) => {
+                 e.stopPropagation();
+                 setIsPageMenuOpen((prev) => !prev);
+               }}
+               className={`w-full flex items-center justify-between !bg-gray-100 !h-[1.8vw] !min-h-[1.8vw] px-[0.65vw] rounded-[0.45vw] text-[0.78vw] font-semibold shadow-2xs transition-all cursor-pointer ${
+                 isPageMenuOpen ? 'border-2 border-[#E05638]' : 'border border-transparent hover:border-gray-300'
+               }`}
+             >
+               <span className="truncate font-semibold text-gray-800 text-left">
+                 {selectedLabel}
+               </span>
+               <Icon
+                 icon="lucide:chevron-down"
+                 className={`w-[0.9vw] h-[0.9vw] text-gray-500 flex-shrink-0 ml-[0.3vw] transition-transform duration-200 ${isPageMenuOpen ? 'rotate-180 text-[#E05638]' : ''}`}
+               />
+             </button>
+
+             {isPageMenuOpen && (
+               <div
+                 className="absolute top-full left-0 right-0 mt-[0.35vw] bg-white border border-gray-100 rounded-[0.55vw] shadow-xl overflow-hidden z-[110] flex flex-col py-[0.3vw] max-h-[14vw] overflow-y-auto custom-scrollbar"
+                 onClick={(e) => e.stopPropagation()}
+               >
+                 {pageOptions.length === 0 ? (
+                   <div className="px-[0.7vw] py-[0.45vw] text-[0.72vw] text-gray-400 text-center">
+                     No pages available
+                   </div>
+                 ) : (
+                   pageOptions.map((opt) => {
+                     const isChecked = selectedPages.includes(opt);
+                     return (
+                       <button
+                         key={opt}
+                         type="button"
+                         onClick={() => togglePageOption(opt)}
+                         className={`w-full text-left flex items-center justify-between px-[0.85vw] py-[0.45vw] text-[0.78vw] font-semibold transition-colors cursor-pointer ${
+                           isChecked ? 'text-[#E05638] bg-[#FFF2EE]' : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                         }`}
+                       >
+                         <span className="truncate">{opt}</span>
+                         {isChecked && (
+                           <Icon icon="lucide:check" className="w-[0.85vw] h-[0.85vw] text-[#E05638] flex-shrink-0 ml-[0.4vw]" />
+                         )}
+                       </button>
+                     );
+                   })
+                 )}
+               </div>
+             )}
+           </div>
         </div>
         <div className="flex items-center gap-[0.8vw]">
            <button 
@@ -451,19 +543,42 @@ export const TransparentSheetSection = ({
   v_id
 }) => {
   const sheets = bookAppearanceSettings?.transparentSheets || [];
+  const visiblePageCount = (pages || []).filter((p) => !p?.isHidden).length;
+  const allPageOptions = generatePageOptions(visiblePageCount);
+  const allUsedPagesSet = new Set(sheets.flatMap((s) => getSheetSelectedPages(s)));
+  const canAddMoreSheets = allUsedPagesSet.size < allPageOptions.length && sheets.length < allPageOptions.length;
 
   const addSheet = () => {
-    const newSheet = { id: Date.now(), isExpanded: true, scale: 100, rotate: 0, opacity: 100 };
+    if (!canAddMoreSheets) return;
+    const nextAvailablePage = allPageOptions.find((opt) => !allUsedPagesSet.has(opt));
+    const newSheet = {
+      id: Date.now(),
+      ...(nextAvailablePage ? { page: nextAvailablePage, pages: [nextAvailablePage] } : { pages: [] }),
+      isExpanded: true,
+      scale: 100,
+      rotate: 0,
+      opacity: 100
+    };
     onUpdateBookAppearance({ ...bookAppearanceSettings, transparentSheets: [...sheets, newSheet] });
   };
 
-  const updateSheet = (updatedSheet) => {
-    const newSheets = sheets.map(s => s.id === updatedSheet.id ? updatedSheet : s);
+  const updateSheet = (updatedSheet, targetIndex) => {
+    const nextSelected = getSheetSelectedPages(updatedSheet);
+    const otherUsed = new Set(
+      sheets.flatMap((s, idx) => (idx === targetIndex ? [] : getSheetSelectedPages(s)))
+    );
+    const dedupedPages = nextSelected.filter((p) => !otherUsed.has(p));
+    const normalizedSheet = {
+      ...updatedSheet,
+      pages: dedupedPages,
+      page: dedupedPages[0] || ''
+    };
+    const newSheets = sheets.map((s, idx) => (idx === targetIndex ? normalizedSheet : s));
     onUpdateBookAppearance({ ...bookAppearanceSettings, transparentSheets: newSheets });
   };
 
-  const deleteSheet = (id) => {
-    const newSheets = sheets.filter(s => s.id !== id);
+  const deleteSheet = (targetIndex) => {
+    const newSheets = sheets.filter((_, idx) => idx !== targetIndex);
     onUpdateBookAppearance({ ...bookAppearanceSettings, transparentSheets: newSheets });
   };
 
@@ -475,23 +590,36 @@ export const TransparentSheetSection = ({
       </div>
 
       <div className="space-y-[0.8vw]">
-        {sheets.map((sheet, index) => (
-          <SheetCard 
-            key={sheet.id || index} 
-            sheet={sheet} 
-            onUpdate={updateSheet} 
-            onDelete={() => deleteSheet(sheet.id)} 
-            pages={pages}
-            folder={folder}
-            flipbookName={flipbookName}
-            v_id={v_id}
-          />
-        ))}
+        {sheets.map((sheet, index) => {
+          const otherUsedPages = sheets.flatMap((s, idx) =>
+            idx === index ? [] : getSheetSelectedPages(s)
+          );
+          return (
+            <SheetCard 
+              key={sheet.id || index} 
+              sheet={sheet} 
+              onUpdate={(updated) => updateSheet(updated, index)} 
+              onDelete={() => deleteSheet(index)} 
+              pageCount={visiblePageCount}
+              usedPages={otherUsedPages}
+              folder={folder}
+              flipbookName={flipbookName}
+              v_id={v_id}
+            />
+          );
+        })}
       </div>
 
       <button 
+        type="button"
+        disabled={!canAddMoreSheets}
         onClick={addSheet}
-        className="w-full mt-[0.5vw] flex items-center justify-center gap-[0.5vw] py-[0.6vw] bg-[#e3e3e3] text-gray-600 rounded-[0.4vw] hover:bg-gray-300 transition-colors text-[0.75vw] font-medium"
+        title={canAddMoreSheets ? "Add Transparent Sheet" : "All page positions already have a transparent sheet"}
+        className={`w-full mt-[0.5vw] flex items-center justify-center gap-[0.5vw] py-[0.6vw] rounded-[0.4vw] transition-colors text-[0.75vw] font-medium ${
+          canAddMoreSheets
+            ? "bg-[#e3e3e3] text-gray-600 hover:bg-gray-300 cursor-pointer"
+            : "bg-gray-100 text-gray-400 cursor-not-allowed"
+        }`}
       >
         <Icon icon="lucide:plus" className="w-[0.9vw] h-[0.9vw]" />
         Add Transparent Sheet

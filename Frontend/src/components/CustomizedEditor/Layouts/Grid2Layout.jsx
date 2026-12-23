@@ -6,6 +6,7 @@ import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from
 import TableOfContentsPopup from '../popups/TableOfContentsPopup';
 import PageThumbnail from '../common/PageThumbnail';
 import BrandLogo from '../common/BrandLogo';
+import useRadialRingTheme from '../common/useRadialRingTheme';
 
 const getLayoutColor = (id, defaultColor) => `var(--${id}, ${defaultColor})`;
 const getLayoutColorRgba = (id, defaultRgb, defaultOpacity) => {
@@ -280,12 +281,12 @@ const Grid2Layout = ({
                 else zoomOut();
             } else if (settings?.navigation?.mouseWheel) {
                 // Allow wheel events in the whole canvas container to make scrolling on single pages work
-if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto') || e.target.closest('.thumbnail-bar-container') || e.target.closest('input')) {
+                if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto') || e.target.closest('.thumbnail-bar-container') || e.target.closest('input')) {
                     return;
                 }
                 const now = Date.now();
                 if (now - lastWheelTime < 400 || bookRef.current?.pageFlip()?.isAnimating?.()) return;
-                
+
                 if (e.deltaY > 0) {
                     bookRef.current?.pageFlip()?.flipNext();
                     lastWheelTime = now;
@@ -349,7 +350,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
     }, [children, dimWidth, dimHeight, localBuildPageDoc]);
 
     const [activePopup, setActivePopup] = useState(null);
-    
+
     // Automatically close popups if their corresponding setting is disabled
     useEffect(() => {
         if (activePopup === 'thumbnails' && !(settings?.navigation?.pageThumbnails ?? true)) {
@@ -369,6 +370,8 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
     const radialWheelLastTimeRef = useRef(0);
     const [recommendations, setRecommendations] = useState([]);
     const containerRef = React.useRef(null);
+    const layoutRootRef = React.useRef(null);
+    const ringTheme = useRadialRingTheme(layoutRootRef);
     const [responsiveScale, setResponsiveScale] = useState(1);
 
     // --- Fullscreen toolbar hide/show (mirrors Grid1Layout) ---
@@ -641,7 +644,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
     }, [activeSpreadIdx]);
 
     return (
-        <div className="flex-1 flex flex-col h-full w-full min-h-0 overflow-hidden relative" style={backgroundStyle} onClick={() => closeAllPopups()}>
+        <div ref={layoutRootRef} className="flex-1 flex flex-col h-full w-full min-h-0 overflow-hidden relative" style={backgroundStyle} onClick={() => closeAllPopups()}>
             {/* Layout 2 Header */}
             <div className={isFullscreen ? 'absolute top-0 left-0 w-full z-[1000] bg-transparent' : 'shrink-0'}>
                 <div
@@ -934,7 +937,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                             opacity: hasPrev ? 1 : 0,
                                             pointerEvents: hasPrev ? 'auto' : 'none',
                                             translate: `calc(${arrowShift}px - var(--fbe-arrow-nudge, 0px)) -50%`,
-                                        transition: 'translate var(--fbe-nudge-dur, 0.85s) cubic-bezier(0.45, 0, 0.2, 1), opacity 0.35s ease, transform 0.2s ease'
+                                            transition: 'translate var(--fbe-nudge-dur, 0.85s) cubic-bezier(0.45, 0, 0.2, 1), opacity 0.35s ease, transform 0.2s ease'
                                         }}
                                         onClick={(e) => {
                                             e.stopPropagation();
@@ -956,7 +959,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                             opacity: hasNext ? 1 : 0,
                                             pointerEvents: hasNext ? 'auto' : 'none',
                                             translate: `calc(var(--fbe-arrow-nudge, 0px) - ${arrowShift}px) -50%`,
-                                        transition: 'translate var(--fbe-nudge-dur, 0.85s) cubic-bezier(0.45, 0, 0.2, 1), opacity 0.35s ease, transform 0.2s ease'
+                                            transition: 'translate var(--fbe-nudge-dur, 0.85s) cubic-bezier(0.45, 0, 0.2, 1), opacity 0.35s ease, transform 0.2s ease'
                                         }}
                                         onClick={(e) => {
                                             e.stopPropagation();
@@ -1027,12 +1030,12 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                     e.target.style.borderColor = getLayoutColorAlpha('toolbar-bg', '87, 92, 156', 0.4);
                                 }}
                                 onMouseOver={(e) => {
-                                    if(document.activeElement !== e.target) {
+                                    if (document.activeElement !== e.target) {
                                         e.target.style.backgroundColor = getLayoutColorAlpha('toolbar-bg', '87, 92, 156', 0.15);
                                     }
                                 }}
                                 onMouseOut={(e) => {
-                                    if(document.activeElement !== e.target) {
+                                    if (document.activeElement !== e.target) {
                                         e.target.style.backgroundColor = getLayoutColorAlpha('toolbar-bg', '87, 92, 156', 0.1);
                                     }
                                 }}
@@ -1125,57 +1128,57 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                             const thumbScale = (boxHeightVw * vw) / pageH;
 
                                             return (
-                                            <motion.div
-                                                initial={{ opacity: 0, scale: 0.9, y: 10, x: '-50%' }}
-                                                animate={{ opacity: 1, scale: 1, y: 0, x: '-50%' }}
-                                                exit={{ opacity: 0, scale: 0.9, y: 10, x: '-50%' }}
-                                                transition={{ duration: 0.2 }}
-                                                className={`absolute ${isMobileLandscape ? 'bottom-[calc(100%+0.5vw)]' : 'bottom-[calc(100%+2.2vw)]'} left-1/2 w-max ${isTablet ? 'rounded-[0.8vw] p-[0.35vw] pb-[0.25vw]' : isMobileLandscape ? 'rounded-[0.6vw] p-[0.2vw] pb-[0.1vw]' : 'rounded-[1vw] p-[0.4vw] pb-[0.3vw]'} z-[100] pointer-events-none border-[1.5px]`}
-                                                style={{
-                                                    backgroundColor: getLayoutColor('dropdown-bg', '#555555'),
-                                                    borderColor: getLayoutColorRgba('dropdown-text', '255, 255, 255', '0.4')
-                                                }}
-                                            >
-                                                <div
-                                                    className={`flex ${isTablet ? 'rounded-[0.5vw] mb-[0.25vw]' : isMobileLandscape ? 'rounded-[0.35vw] mb-[0.15vw]' : 'rounded-[0.65vw] mb-[0.35vw]'} overflow-hidden border border-gray-100 items-center justify-center p-[0.2vw]`}
-                                                    style={{ backgroundColor: 'rgba(255, 255, 255, 0.1)' }}
+                                                <motion.div
+                                                    initial={{ opacity: 0, scale: 0.9, y: 10, x: '-50%' }}
+                                                    animate={{ opacity: 1, scale: 1, y: 0, x: '-50%' }}
+                                                    exit={{ opacity: 0, scale: 0.9, y: 10, x: '-50%' }}
+                                                    transition={{ duration: 0.2 }}
+                                                    className={`absolute ${isMobileLandscape ? 'bottom-[calc(100%+0.5vw)]' : 'bottom-[calc(100%+2.2vw)]'} left-1/2 w-max ${isTablet ? 'rounded-[0.8vw] p-[0.35vw] pb-[0.25vw]' : isMobileLandscape ? 'rounded-[0.6vw] p-[0.2vw] pb-[0.1vw]' : 'rounded-[1vw] p-[0.4vw] pb-[0.3vw]'} z-[100] pointer-events-none border-[1.5px]`}
+                                                    style={{
+                                                        backgroundColor: getLayoutColor('dropdown-bg', '#555555'),
+                                                        borderColor: getLayoutColorRgba('dropdown-text', '255, 255, 255', '0.4')
+                                                    }}
                                                 >
-                                                    <div className="flex overflow-hidden rounded-[0.3vw] bg-white" style={{ width: `${boxWidthVw}vw`, height: `${boxHeightVw}vw` }}>
-                                                        {spread.pages.map((p, pIdx) => (
-                                                            <div key={pIdx} className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%] border-r border-gray-200/80 last:border-r-0' : 'max-w-full'} h-full bg-white overflow-hidden relative`}>
-                                                                <PageThumbnail
-                                                                    html={p?.html || p?.content || ''}
-                                                                    index={spread.indices[pIdx]}
-                                                                    scale={thumbScale}
-                                                                    baseWidth={pageW}
-                                                                    baseHeight={pageH}
-                                                                />
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                                <div
-                                                    className={`text-center ${isTablet ? 'text-[0.55vw]' : isMobileLandscape ? 'text-[0.5vw]' : 'text-[0.9vw]'} font-medium pb-[0.1vw] whitespace-nowrap`}
-                                                    style={{ color: getLayoutColor('dropdown-text', '#555555') }}
-                                                >
-                                                    {spread.label}
-                                                </div>
-                                                {/* Tooltip Arrow */}
-                                                <div className={`absolute top-[calc(100%-2.5px)] left-1/2 -translate-x-1/2 ${isTablet ? 'w-[2vw] h-[1vw]' : isMobileLandscape ? 'w-[1.2vw] h-[0.6vw]' : 'w-[2.5vw] h-[1.3vw]'} flex items-start justify-center`}>
-                                                    <svg
-                                                        viewBox="0 0 60 20"
-                                                        className="w-full h-full"
-                                                        style={{
-                                                            fill: getLayoutColor('dropdown-bg', '#555555'),
-                                                            stroke: getLayoutColorRgba('dropdown-text', '255, 255, 255', '0.4'),
-                                                            strokeWidth: 3
-                                                        }}
-                                                        preserveAspectRatio="none"
+                                                    <div
+                                                        className={`flex ${isTablet ? 'rounded-[0.5vw] mb-[0.25vw]' : isMobileLandscape ? 'rounded-[0.35vw] mb-[0.15vw]' : 'rounded-[0.65vw] mb-[0.35vw]'} overflow-hidden border border-gray-100 items-center justify-center p-[0.2vw]`}
+                                                        style={{ backgroundColor: 'rgba(255, 255, 255, 0.1)' }}
                                                     >
-                                                        <path d="M0,0 C15,0 25,2 30,20 C35,2 45,0 60,0 Z" />
-                                                    </svg>
-                                                </div>
-                                            </motion.div>
+                                                        <div className="flex overflow-hidden rounded-[0.3vw] bg-white" style={{ width: `${boxWidthVw}vw`, height: `${boxHeightVw}vw` }}>
+                                                            {spread.pages.map((p, pIdx) => (
+                                                                <div key={pIdx} className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%] border-r border-gray-200/80 last:border-r-0' : 'max-w-full'} h-full bg-white overflow-hidden relative`}>
+                                                                    <PageThumbnail
+                                                                        html={p?.html || p?.content || ''}
+                                                                        index={spread.indices[pIdx]}
+                                                                        scale={thumbScale}
+                                                                        baseWidth={pageW}
+                                                                        baseHeight={pageH}
+                                                                    />
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                    <div
+                                                        className={`text-center ${isTablet ? 'text-[0.55vw]' : isMobileLandscape ? 'text-[0.5vw]' : 'text-[0.9vw]'} font-medium pb-[0.1vw] whitespace-nowrap`}
+                                                        style={{ color: getLayoutColor('dropdown-text', '#555555') }}
+                                                    >
+                                                        {spread.label}
+                                                    </div>
+                                                    {/* Tooltip Arrow */}
+                                                    <div className={`absolute top-[calc(100%-2.5px)] left-1/2 -translate-x-1/2 ${isTablet ? 'w-[2vw] h-[1vw]' : isMobileLandscape ? 'w-[1.2vw] h-[0.6vw]' : 'w-[2.5vw] h-[1.3vw]'} flex items-start justify-center`}>
+                                                        <svg
+                                                            viewBox="0 0 60 20"
+                                                            className="w-full h-full"
+                                                            style={{
+                                                                fill: getLayoutColor('dropdown-bg', '#555555'),
+                                                                stroke: getLayoutColorRgba('dropdown-text', '255, 255, 255', '0.4'),
+                                                                strokeWidth: 3
+                                                            }}
+                                                            preserveAspectRatio="none"
+                                                        >
+                                                            <path d="M0,0 C15,0 25,2 30,20 C35,2 45,0 60,0 Z" />
+                                                        </svg>
+                                                    </div>
+                                                </motion.div>
                                             );
                                         })()}
                                     </AnimatePresence>
@@ -1260,39 +1263,26 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                             onClick={(e) => e.stopPropagation()}
                         >
                             {/* Clipping/Masking container for the orbital track and pages */}
-                            <div 
+                            <div
                                 className="absolute inset-0 pointer-events-none"
                             >
-                                {/* 1. Transparent Orbit Track (Geometric Reference) */}
+                                {/* 1. Orbit Track (Single Uniform Shade) */}
                                 <div className="absolute inset-0 flex items-center justify-center">
-                                    <div style={{
-                                        position: 'absolute',
-                                        width: '100%',
-                                        height: '100%',
-                                        borderRadius: '50%',
-                                        border: `14.5vh solid ${getLayoutColorRgba('dropdown-bg', '87, 92, 156', '0.05')}`,
-                                        boxSizing: 'border-box',
-                                        filter: 'blur(4px)',
-                                        pointerEvents: 'none',
-                                    }} />
-                                    <svg viewBox="0 0 888 888" className="w-full h-full pointer-events-none" style={{ position: 'absolute' }}>
-                                        <defs>
-                                            <radialGradient id="ringFillGradient" cx="50%" cy="50%" r="50%" gradientUnits="objectBoundingBox">
-                                                <stop offset="0%" stopColor="white" stopOpacity="0" />
-                                                <stop offset="56%" stopColor="white" stopOpacity="0" />
-                                                <stop offset="60%" stopColor={getLayoutColor('dropdown-bg', '#555555')} stopOpacity="0.05" />
-                                                <stop offset="70%" stopColor={getLayoutColor('dropdown-bg', '#555555')} stopOpacity="0.02" />
-                                                <stop offset="94%" stopColor={getLayoutColor('dropdown-bg', '#555555')} stopOpacity="0.02" />
-                                                <stop offset="98%" stopColor={getLayoutColor('dropdown-bg', '#555555')} stopOpacity="0.05" />
-                                                <stop offset="100%" stopColor={getLayoutColor('dropdown-bg', '#555555')} stopOpacity="0.05" />
-                                            </radialGradient>
-                                        </defs>
-                                        <path
-                                            d="M444 0C689.214 0 888 198.786 888 444C888 689.214 689.214 888 444 888C198.786 888 0 689.214 0 444C0 198.786 198.786 0 444 0ZM444 184C300.4 184 184 300.4 184 444C184 587.6 300.4 704 444 704C587.6 704 704 587.6 704 444C704 300.4 587.6 184 444 184Z"
-                                            fill="url(#ringFillGradient)"
-                                            filter="url(#clean-shadow)"
-                                        />
-                                    </svg>
+                                    {(() => {
+                                        const opacity = ringTheme.fillOpacity ?? 0.2;
+                                        const ringFill = ringTheme.colorId
+                                            ? getLayoutColorRgba(ringTheme.colorId, ringTheme.defaultRgb, opacity)
+                                            : `rgba(${ringTheme.defaultRgb}, ${opacity})`;
+                                        return (
+                                            <svg viewBox="0 0 888 888" className="w-full h-full pointer-events-none" style={{ position: 'absolute' }}>
+                                                <path
+                                                    d="M444 0C689.214 0 888 198.786 888 444C888 689.214 689.214 888 444 888C198.786 888 0 689.214 0 444C0 198.786 198.786 0 444 0ZM444 184C300.4 184 184 300.4 184 444C184 587.6 300.4 704 444 704C587.6 704 704 587.6 704 444C704 300.4 587.6 184 444 184Z"
+                                                    fill={ringFill}
+                                                    filter="url(#clean-shadow)"
+                                                />
+                                            </svg>
+                                        );
+                                    })()}
                                 </div>
 
                                 {/* 2. Map All Pages to Circle */}
@@ -1419,7 +1409,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                                 ? ((rawFocusIdx % displaySpreads.length) + displaySpreads.length) % displaySpreads.length
                                                 : Math.max(0, Math.min(displaySpreads.length - 1, rawFocusIdx));
                                             const spread = hoveredIdx !== null ? displaySpreads[hoveredIdx] : displaySpreads[activeIdx];
-                                            
+
                                             // Dynamic size calculation preserving exact page aspect ratio
                                             const pageW = initialWidth || 400;
                                             const pageH = initialHeight || 566;

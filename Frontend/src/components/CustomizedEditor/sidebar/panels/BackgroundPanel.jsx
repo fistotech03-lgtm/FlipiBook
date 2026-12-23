@@ -13,8 +13,7 @@ import backgroundComponents from '../../Backgrounds';
 import animationComponents from '../../Animations';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
-import { PremiumDropdown } from '@shared/ui';
-import { Switch } from '../../components';
+import { PremiumDropdown, ToggleSwitch as Switch } from '@shared/ui';
 import { ElementSlider } from '@shared/ui';
 import { ScrubPercentInput } from '../../../PageEditor/properties/controls/propertiesShared';
 import {
@@ -42,6 +41,16 @@ const formatFileSize = (bytes) => {
 };
 
 const themeStaticCache = {};
+
+const INITIAL_ADJUSTMENTS = {
+  exposure: 0,
+  contrast: 0,
+  saturation: 0,
+  temperature: 0,
+  tint: 0,
+  highlights: 0,
+  shadows: 0
+};
 
 const ThemePreview = React.memo(({ name, isLive }) => {
   const [isCached, setIsCached] = React.useState(isLive);
@@ -507,6 +516,8 @@ const BackgroundSection = ({
     setUploadedImages((prev) => [initialImageData, ...prev]);
     setLocalGallerySelected(initialImageData);
     const nextFit = backgroundSettings.fit && backgroundSettings.fit !== 'Crop' ? backgroundSettings.fit : 'Fill';
+    const resetAdj = { ...INITIAL_ADJUSTMENTS };
+    writeStoredMediaAdjustments('Image', resetAdj);
     onUpdateBackground({
       ...backgroundSettings,
       style: 'Image',
@@ -515,7 +526,9 @@ const BackgroundSection = ({
       imageName: file.name || 'Image',
       fit: nextFit,
       cropData: null,
-      reactBitType: null
+      reactBitType: null,
+      opacity: 100,
+      imageAdjustments: resetAdj
     });
 
     // 2. Compress image client-side using imageOptimizer.js
@@ -638,26 +651,76 @@ const BackgroundSection = ({
     return backgroundSettings?.style === 'Video' ? 'Video' : 'Image';
   });
 
+  const mediaAdjustmentsRef = useRef({ image: null, video: null });
+
+  const readStoredMediaAdjustments = useCallback((type, bgOverride) => {
+    const key = type === 'Video' ? 'video' : 'image';
+    const propKey = type === 'Video' ? 'videoAdjustments' : 'imageAdjustments';
+    const cur = bgOverride || settingsRef.current;
+    if (cur?.[propKey]) return cur[propKey];
+    if (mediaAdjustmentsRef.current[key]) return mediaAdjustmentsRef.current[key];
+    if (v_id) {
+      try {
+        const raw = localStorage.getItem(`flipibook_bg_adj_${v_id}_${key}`);
+        if (raw) return JSON.parse(raw);
+      } catch (_) {}
+    }
+    if (cur?.style === type && cur?.adjustments) return cur.adjustments;
+    return null;
+  }, [v_id]);
+
+  const writeStoredMediaAdjustments = useCallback((type, adj) => {
+    const key = type === 'Video' ? 'video' : 'image';
+    mediaAdjustmentsRef.current[key] = adj;
+    if (v_id) {
+      try {
+        localStorage.setItem(`flipibook_bg_adj_${v_id}_${key}`, JSON.stringify(adj));
+      } catch (_) {}
+    }
+  }, [v_id]);
+
   useEffect(() => {
+    if (backgroundSettings?.imageAdjustments) {
+      writeStoredMediaAdjustments('Image', backgroundSettings.imageAdjustments);
+    } else if (backgroundSettings?.style === 'Image' && backgroundSettings.adjustments) {
+      writeStoredMediaAdjustments('Image', backgroundSettings.adjustments);
+    }
+    if (backgroundSettings?.videoAdjustments) {
+      writeStoredMediaAdjustments('Video', backgroundSettings.videoAdjustments);
+    } else if (backgroundSettings?.style === 'Video' && backgroundSettings.adjustments) {
+      writeStoredMediaAdjustments('Video', backgroundSettings.adjustments);
+    }
     if (backgroundSettings?.style === 'Video') {
       setMediaSubTab('Video');
     } else if (backgroundSettings?.style === 'Image') {
       setMediaSubTab('Image');
     }
-  }, [backgroundSettings?.style]);
+  }, [
+    backgroundSettings?.style,
+    backgroundSettings?.adjustments,
+    backgroundSettings?.imageAdjustments,
+    backgroundSettings?.videoAdjustments,
+    writeStoredMediaAdjustments
+  ]);
 
   const handleVideoReplace = async (file) => {
     if (!file) return;
 
     // 1. Instant local preview using Object URL (zero wait time for video playback)
     const localVideoUrl = URL.createObjectURL(file);
-    onUpdateBackground({
+    const resetAdj = { ...INITIAL_ADJUSTMENTS };
+    writeStoredMediaAdjustments('Video', resetAdj);
+    const nextVideoBg = {
       ...backgroundSettings,
       style: 'Video',
       video: localVideoUrl,
       fit: backgroundSettings.fit || 'Fill',
-      reactBitType: null
-    });
+      reactBitType: null,
+      opacity: 100,
+      videoAdjustments: resetAdj
+    };
+    delete nextVideoBg.adjustments;
+    onUpdateBackground(nextVideoBg);
 
     // 2. Upload video asynchronously in background
     uploadCustomizedAsset(file, 'Video').then((uploadedUrl) => {
@@ -757,10 +820,17 @@ const BackgroundSection = ({
     if (styleLabel === 'Media') {
       targetStyle = mediaSubTab === 'Video' ? 'Video' : 'Image';
     }
+    const isMediaTarget = targetStyle === 'Image' || targetStyle === 'Video';
+    const targetKey = targetStyle === 'Video' ? 'videoAdjustments' : 'imageAdjustments';
+    const restoredAdj = isMediaTarget
+      ? (readStoredMediaAdjustments(targetStyle) || { ...INITIAL_ADJUSTMENTS })
+      : null;
     const newSettings = {
       ...backgroundSettings,
-      style: targetStyle
+      style: targetStyle,
+      ...(isMediaTarget ? { [targetKey]: restoredAdj } : {})
     };
+    delete newSettings.adjustments;
     onUpdateBackground(newSettings);
     saveBackgroundToDB(newSettings);
   };
@@ -769,10 +839,24 @@ const BackgroundSection = ({
     setMediaSubTab(newSubTab);
     const targetStyle = newSubTab === 'Video' ? 'Video' : 'Image';
     if (backgroundSettings.style !== targetStyle) {
+      const leavingType = backgroundSettings.style === 'Video' ? 'Video' : 'Image';
+      const leavingKey = leavingType === 'Video' ? 'videoAdjustments' : 'imageAdjustments';
+      const enteringKey = targetStyle === 'Video' ? 'videoAdjustments' : 'imageAdjustments';
+      const isLeavingMedia = backgroundSettings.style === 'Image' || backgroundSettings.style === 'Video';
+      const leavingAdj = isLeavingMedia
+        ? (readStoredMediaAdjustments(leavingType) || { ...INITIAL_ADJUSTMENTS })
+        : null;
+      if (isLeavingMedia) {
+        writeStoredMediaAdjustments(leavingType, leavingAdj);
+      }
+      const restoredAdj = readStoredMediaAdjustments(targetStyle) || { ...INITIAL_ADJUSTMENTS };
       const newSettings = {
         ...backgroundSettings,
-        style: targetStyle
+        style: targetStyle,
+        [enteringKey]: restoredAdj,
+        ...(isLeavingMedia ? { [leavingKey]: leavingAdj } : {})
       };
+      delete newSettings.adjustments;
       onUpdateBackground(newSettings);
       saveBackgroundToDB(newSettings);
     }
@@ -904,13 +988,20 @@ const BackgroundSection = ({
   };
 
   const handleAdjustmentChange = (key, value) => {
-    onUpdateBackground({
+    const activeType = mediaSubTab === 'Video' ? 'Video' : 'Image';
+    const propKey = activeType === 'Video' ? 'videoAdjustments' : 'imageAdjustments';
+    const currentAdj = readStoredMediaAdjustments(activeType, backgroundSettings) || INITIAL_ADJUSTMENTS;
+    const nextAdj = {
+      ...currentAdj,
+      [key]: value
+    };
+    writeStoredMediaAdjustments(activeType, nextAdj);
+    const nextBg = {
       ...backgroundSettings,
-      adjustments: {
-        ...(backgroundSettings?.adjustments || {}),
-        [key]: value
-      }
-    });
+      [propKey]: nextAdj
+    };
+    delete nextBg.adjustments;
+    onUpdateBackground(nextBg);
   };
 
   const handleAnimatedThemeSelect = React.useCallback((name) => {
@@ -949,13 +1040,18 @@ const BackgroundSection = ({
       console.warn("[BackgroundSection] Failed to copy theme video to Supabase:", err);
     }
 
+    const resetAdj = { ...INITIAL_ADJUSTMENTS };
+    writeStoredMediaAdjustments('Video', resetAdj);
     const newBgSettings = {
       ...settingsRef.current,
       style: 'Video',
       video: finalVideoUrl,
       fit: 'Fill',
-      color: '#000000'
+      color: '#000000',
+      opacity: 100,
+      videoAdjustments: resetAdj
     };
+    delete newBgSettings.adjustments;
     onUpdateBackground(newBgSettings);
     saveBackgroundToDB(newBgSettings);
   }, [onUpdateBackground, saveBackgroundToDB, v_id, folder, flipbookName]);
@@ -989,12 +1085,18 @@ const BackgroundSection = ({
       console.warn("[BackgroundSection] Failed to copy theme image to Supabase:", err);
     }
 
+    const resetAdj = { ...INITIAL_ADJUSTMENTS };
+    writeStoredMediaAdjustments('Image', resetAdj);
     const newBgSettings = {
       ...settingsRef.current,
       style: 'Image',
       image: finalImageUrl,
-      fit: 'Fill'
+      fit: 'Fill',
+      cropData: null,
+      opacity: 100,
+      imageAdjustments: resetAdj
     };
+    delete newBgSettings.adjustments;
 
     onUpdateBackground(newBgSettings);
 
@@ -1043,7 +1145,8 @@ const BackgroundSection = ({
         gradientRadius: current.gradientRadius,
         image: current.image,
         fit: current.fit,
-        adjustments: current.adjustments,
+        imageAdjustments: current.imageAdjustments,
+        videoAdjustments: current.videoAdjustments,
         cropData: current.cropData,
         opacity: current.opacity,
         savedSolidColor: current.savedSolidColor
@@ -1178,7 +1281,7 @@ const BackgroundSection = ({
       {activeTab === 'Background' && (
         <div className="flex flex-col gap-[0.5vw] mt-[0.5vw]">
           {/* Style Tabs (Solid, Gradient, Media) */}
-          <div className="flex items-center justify-between gap-[0.35vw] w-full">
+          <div className="flex bg-gray-100/80 p-[0.25vw] rounded-[0.6vw] gap-[0.25vw] border border-gray-200/50 w-full">
             {['Solid Color', 'Gradient', 'Media'].map((styleLabel) => {
               const mappedStyle = styleLabel === 'Solid Color' ? 'Solid' : styleLabel;
               const isSelected = mappedStyle === 'Media'
@@ -1188,9 +1291,9 @@ const BackgroundSection = ({
                 <button
                   key={styleLabel}
                   onClick={() => handleStyleChange(mappedStyle)}
-                  className={`flex-1 py-[0.28vw] text-[0.72vw] font-medium rounded-[0.4vw] transition-all border cursor-pointer ${isSelected
-                      ? 'bg-white text-[#EC5137] border-gray-200 shadow-sm font-semibold'
-                      : 'bg-white text-gray-500 border-gray-200 hover:text-gray-800 shadow-2xs'
+                  className={`flex-1 py-[0.55vh] rounded-[0.45vw] text-[0.72vw] font-semibold transition-all cursor-pointer ${isSelected
+                      ? 'bg-white text-[#EC5137] shadow-sm border border-gray-200/60'
+                      : 'text-gray-500 hover:text-gray-800'
                     }`}
                 >
                   {styleLabel}
@@ -1437,14 +1540,14 @@ const BackgroundSection = ({
                           }}
                         >
                           <div
-                            className="border-2 border-white shadow-md relative hover:scale-110 transition-transform"
+                            className={`border-2 shadow-md relative hover:scale-110 transition-transform ${editingGradientStopIndex === idx ? 'border-[#3E4491] ring-2 ring-indigo-200 scale-110' : 'border-white'}`}
                             style={{
                               width: '1.5vw', height: '1.5vw',
                               backgroundColor: stop.color,
                               borderRadius: (backgroundSettings.gradientType === 'Diamond') ? '0.15vw' : '0.4vw'
                             }}
                           >
-                            <div className="absolute top-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-l-[0.3vw] border-l-transparent border-r-[0.3vw] border-r-transparent border-t-[0.4vw] border-t-white"></div>
+                            <div className={`absolute top-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-l-[0.3vw] border-l-transparent border-r-[0.3vw] border-r-transparent border-t-[0.4vw] ${editingGradientStopIndex === idx ? 'border-t-[#3E4491]' : 'border-t-white'}`}></div>
                           </div>
                         </div>
                       ))}
@@ -1475,7 +1578,7 @@ const BackgroundSection = ({
                   {(backgroundSettings.gradientStops || []).map((stop, idx) => (
                     <div
                       key={idx}
-                      className="flex items-center gap-[0.45vw] px-[0.45vw] py-[0.3vw] rounded-[0.4vw] border border-gray-200 bg-white color-picker-trigger"
+                      className={`flex items-center gap-[0.45vw] px-[0.45vw] py-[0.3vw] rounded-[0.4vw] border bg-white color-picker-trigger transition-colors ${editingGradientStopIndex === idx ? 'border-[#3E4491] ring-1 ring-indigo-100' : 'border-gray-200'}`}
                     >
                       <button
                         type="button"
@@ -1543,7 +1646,13 @@ const BackgroundSection = ({
                     ['#fa709a', '#D5A7FF'], ['#30cfd0', '#713EAE'], ['#a18cd1', '#fbc2eb'],
                     ['#6FF067', '#8131FF'], ['#FEA8BF', '#76F9FE'], ['#3873A7', '#208D6B'],
                     ['#FEF0A5', '#97006F'], ['#57047D', '#EEBEBE'], ['#7CC38F', '#FF76D9'],
-                  ].map((colors, i) => (
+                  ].map((colors, i) => {
+                    const stops = backgroundSettings.gradientStops || [];
+                    const isSelected =
+                      stops.length === colors.length &&
+                      (stops.every((s, idx) => (s.color || '').toLowerCase() === colors[idx].toLowerCase()) ||
+                        stops.every((s, idx) => (s.color || '').toLowerCase() === colors[colors.length - 1 - idx].toLowerCase()));
+                    return (
                     <button
                       key={i}
                       onClick={() => {
@@ -1560,10 +1669,11 @@ const BackgroundSection = ({
                         );
                         onUpdateBackground({ ...backgroundSettings, gradientStops: newStops, gradient });
                       }}
-                      className="aspect-square rounded-[0.5vw] border border-gray-200 shadow-sm transition-all hover:scale-110"
+                      className={`aspect-square rounded-[0.5vw] border shadow-sm transition-all hover:scale-110 ${isSelected ? 'border-[#3E4491] border-[0.125vw] ring-[0.125vw] ring-indigo-100 scale-105' : 'border-gray-200 hover:border-gray-300'}`}
                       style={{ backgroundImage: `linear-gradient(to bottom right, ${colors.join(', ')})` }}
                     />
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -1706,7 +1816,17 @@ const BackgroundSection = ({
                             <button
                               onClick={async () => {
                                 const currentImage = backgroundSettings.image;
-                                const newBgSettings = { ...backgroundSettings, image: null, imageSize: null, imageName: null };
+                                const resetAdj = { ...INITIAL_ADJUSTMENTS };
+                                writeStoredMediaAdjustments('Image', resetAdj);
+                                const newBgSettings = {
+                                  ...backgroundSettings,
+                                  image: null,
+                                  imageSize: null,
+                                  imageName: null,
+                                  cropData: null,
+                                  imageAdjustments: resetAdj
+                                };
+                                delete newBgSettings.adjustments;
                                 setDetectedImageSize(null);
                                 onUpdateBackground(newBgSettings);
 
@@ -1861,7 +1981,15 @@ const BackgroundSection = ({
                             <button
                               onClick={async () => {
                                 const currentVideo = backgroundSettings.video;
-                                const newBgSettings = { ...backgroundSettings, video: null, style: 'Solid' };
+                                const resetAdj = { ...INITIAL_ADJUSTMENTS };
+                                writeStoredMediaAdjustments('Video', resetAdj);
+                                const newBgSettings = {
+                                  ...backgroundSettings,
+                                  video: null,
+                                  style: 'Solid',
+                                  videoAdjustments: resetAdj
+                                };
+                                delete newBgSettings.adjustments;
                                 onUpdateBackground(newBgSettings);
 
                                 if (currentVideo) {
@@ -2023,52 +2151,33 @@ const BackgroundSection = ({
                   />
                 </div>
 
-                {showAdjustments && (
-                  <div className="space-y-[0.1vw] border border-gray-200 rounded-b-[0.75vw] bg-white p-[0.5vw]">
-                    <AdjustmentSlider
-                      label="Exposure"
-                      value={backgroundSettings?.adjustments?.exposure || 0}
-                      onChange={(val) => handleAdjustmentChange('exposure', val)}
-                      onReset={() => handleAdjustmentChange('exposure', 0)}
-                    />
-                    <AdjustmentSlider
-                      label="Contrast"
-                      value={backgroundSettings?.adjustments?.contrast || 0}
-                      onChange={(val) => handleAdjustmentChange('contrast', val)}
-                      onReset={() => handleAdjustmentChange('contrast', 0)}
-                    />
-                    <AdjustmentSlider
-                      label="Saturation"
-                      value={backgroundSettings?.adjustments?.saturation || 0}
-                      onChange={(val) => handleAdjustmentChange('saturation', val)}
-                      onReset={() => handleAdjustmentChange('saturation', 0)}
-                    />
-                    <AdjustmentSlider
-                      label="Temperature"
-                      value={backgroundSettings?.adjustments?.temperature || 0}
-                      onChange={(val) => handleAdjustmentChange('temperature', val)}
-                      onReset={() => handleAdjustmentChange('temperature', 0)}
-                    />
-                    <AdjustmentSlider
-                      label="Tint"
-                      value={backgroundSettings?.adjustments?.tint || 0}
-                      onChange={(val) => handleAdjustmentChange('tint', val)}
-                      onReset={() => handleAdjustmentChange('tint', 0)}
-                    />
-                    <AdjustmentSlider
-                      label="Highlights"
-                      value={backgroundSettings?.adjustments?.highlights || 0}
-                      onChange={(val) => handleAdjustmentChange('highlights', val)}
-                      onReset={() => handleAdjustmentChange('highlights', 0)}
-                    />
-                    <AdjustmentSlider
-                      label="Shadows"
-                      value={backgroundSettings?.adjustments?.shadows || 0}
-                      onChange={(val) => handleAdjustmentChange('shadows', val)}
-                      onReset={() => handleAdjustmentChange('shadows', 0)}
-                    />
-                  </div>
-                )}
+                {showAdjustments && (() => {
+                  const activeMediaType = mediaSubTab === 'Video' ? 'Video' : 'Image';
+                  const activeAdjustments =
+                    readStoredMediaAdjustments(activeMediaType, backgroundSettings) || INITIAL_ADJUSTMENTS;
+                  const adjustmentFields = [
+                    ['exposure', 'Exposure'],
+                    ['contrast', 'Contrast'],
+                    ['saturation', 'Saturation'],
+                    ['temperature', 'Temperature'],
+                    ['tint', 'Tint'],
+                    ['highlights', 'Highlights'],
+                    ['shadows', 'Shadows']
+                  ];
+                  return (
+                    <div className="space-y-[0.1vw] border border-gray-200 rounded-b-[0.75vw] bg-white p-[0.5vw]">
+                      {adjustmentFields.map(([key, label]) => (
+                        <AdjustmentSlider
+                          key={key}
+                          label={label}
+                          value={activeAdjustments[key] || 0}
+                          onChange={(val) => handleAdjustmentChange(key, val)}
+                          onReset={() => handleAdjustmentChange(key, 0)}
+                        />
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
             </>
           ) : null}
@@ -2369,12 +2478,17 @@ const BackgroundSection = ({
             <button
               onClick={() => {
                 if (localGallerySelected) {
+                  const resetAdj = { ...INITIAL_ADJUSTMENTS };
+                  writeStoredMediaAdjustments('Image', resetAdj);
                   onUpdateBackground({
                     ...backgroundSettings,
                     style: 'Image',
                     image: localGallerySelected.url,
                     fit: backgroundSettings.fit || 'Cover',
-                    reactBitType: null
+                    cropData: null,
+                    reactBitType: null,
+                    opacity: 100,
+                    imageAdjustments: resetAdj
                   });
                   setShowGallery(false);
                 }

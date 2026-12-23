@@ -6,7 +6,10 @@ const {
   requireReviewerAccess,
   requireSuperAdminAccess
 } = require('../middlewares/designerPermissionMiddleware');
-const { uploadDesignerAsset } = require('../middlewares/designerUploadMiddleware');
+const {
+  uploadDesignerAsset,
+  uploadCorrectionReference
+} = require('../middlewares/designerUploadMiddleware');
 
 // Folder Management
 router.get('/folders', requireDesignerAccess, adminDesignerController.listFolders);
@@ -35,10 +38,29 @@ router.post(
 );
 router.delete('/templates/:bookVId/assets/:fileName', requireDesignerAccess, adminDesignerController.deleteTemplateAsset);
 
+// Correction Reference Assets
+router.get(
+  '/templates/:bookVId/correction-references',
+  requireDesignerAccess,
+  adminDesignerController.listCorrectionReferenceAssets
+);
+router.post(
+  '/templates/:bookVId/correction-references',
+  requireReviewerAccess,
+  uploadCorrectionReference.any(),
+  adminDesignerController.uploadCorrectionReferenceAssets
+);
+router.delete(
+  '/templates/:bookVId/correction-references/:fileName',
+  requireReviewerAccess,
+  adminDesignerController.deleteCorrectionReferenceAsset
+);
+
 // Review Workflow
 router.post('/templates/:idOrVId/submit', requireDesignerAccess, adminDesignerController.submitTemplateForReview);
 router.post('/templates/:idOrVId/revoke-submit', requireDesignerAccess, adminDesignerController.revokeSubmission);
 router.post('/templates/:idOrVId/correction', requireReviewerAccess, adminDesignerController.sendTemplateToCorrection);
+router.post('/templates/:idOrVId/reopen-correction', requireSuperAdminAccess, adminDesignerController.reopenTemplateForCorrection);
 router.post('/templates/:idOrVId/approve', requireSuperAdminAccess, adminDesignerController.approveTemplate);
 router.patch('/templates/:idOrVId/publish', requireSuperAdminAccess, adminDesignerController.togglePublishTemplate);
 router.post('/templates/:idOrVId/admin-approve', requireReviewerAccess, adminDesignerController.adminApproveTemplate);

@@ -351,7 +351,9 @@
             };
           }
         } else if (action === 'popup') {
-          const hasCustomHtml = targetEl.getAttribute('data-interaction-popup-custom-html');
+          const hasCustomHtml =
+            targetEl.getAttribute('data-interaction-popup-custom-html') ||
+            targetEl.getAttribute('data-interaction-popup-src');
           if (isBlank(val) && isBlank(hasCustomHtml)) {
             return {
               isValid: false,

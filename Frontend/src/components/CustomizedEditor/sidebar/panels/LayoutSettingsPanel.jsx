@@ -1,11 +1,10 @@
 import React, { useState  } from 'react';
 import { Icon } from '@iconify/react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { PremiumDropdown } from '@shared/ui';
+import { PremiumDropdown, ToggleSwitch as Switch } from '@shared/ui';
 import { Trash2, Edit2, ChevronsLeft } from 'lucide-react';
 import OtherSetup from '../../components/OtherSetup';
 import BookmarkStylesPopup from '../../components/BookmarkStylesPopup';
-import Switch from '../../components/Switch';
 import { fontFamilies } from '../../utils/fontConstants';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
@@ -466,7 +465,7 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
         <div className="space-y-[0.325vw]">
           <MenuItem
             label="Show Icon Labels"
-            enabled={otherSettings?.toolbar?.addTextBelowIconsByLayout?.[layoutKey] ?? otherSettings?.toolbar?.addTextBelowIcons ?? false}
+            enabled={otherSettings?.toolbar?.addTextBelowIcons ?? otherSettings?.toolbar?.addTextBelowIconsByLayout?.[layoutKey] ?? settings?.navigation?.addTextToIcons ?? false}
             hasSettings={true}
             isExpanded={expandedSection === 'addTextToIcons'}
             onToggleSettings={() => toggleSection('addTextToIcons')}
@@ -477,9 +476,16 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
                   ...prev,
                   toolbar: {
                     ...(prev?.toolbar || {}),
+                    addTextBelowIcons: val,
                     addTextBelowIconsByLayout: {
-                      ...(prev?.toolbar?.addTextBelowIconsByLayout || {}),
-                      [layoutKey]: val
+                      1: val,
+                      2: val,
+                      3: val,
+                      4: val,
+                      5: val,
+                      6: val,
+                      7: val,
+                      8: val
                     }
                   }
                 }));
@@ -520,7 +526,6 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
                         width="10vw"
                         className="shrink-0"
                         isFont={true}
-                        buttonClassName="!border-gray-600 !rounded-[0.5vw]"
                         align="right"
                       />
                     </div>

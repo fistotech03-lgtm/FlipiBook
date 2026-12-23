@@ -923,7 +923,7 @@ const CustomizedEditor = () => {
 
       <div className="flex flex-1 overflow-hidden">
         {/* Main Sidebar - Always Visible */}
-        <div className="w-[16.25vw] h-full flex-shrink-0 bg-[#ffffff] shadow-sm z-20 relative border-r border-gray-200 overflow-visible">
+        <div className="w-[16.25vw] h-full flex-shrink-0 bg-[#ffffff] z-20 relative border-r border-gray-200 overflow-visible">
           <Sidebar
             bookName={bookName}
             setBookName={setBookName}
@@ -941,7 +941,7 @@ const CustomizedEditor = () => {
 
         {/* Sub-side Panel (Detail View) - Opens next to Main Sidebar */}
         <div
-          className={`h-full bg-[#fafafa] text-gray-800 shadow-sm z-10 border-r border-gray-200 transition-all duration-300 ease-in-out flex-shrink-0 ${
+          className={`h-full bg-[#fafafa] text-gray-800 z-10 border-r border-gray-200 transition-all duration-300 ease-in-out flex-shrink-0 ${
             activeSubView && !isPanelCollapsed
               ? 'w-[21.25vw] opacity-100 translate-x-0 overflow-visible'
               : 'w-0 opacity-0 -translate-x-full pointer-events-none overflow-hidden'
@@ -1006,7 +1006,7 @@ const CustomizedEditor = () => {
         <div className="flex-1 min-w-0 flex flex-col relative z-0 overflow-hidden">
           <PreloaderOverlay
             isLoading={isLoading && pages.length === 0}
-            preloaderSettings={{ isCustom: false }}
+            preloaderSettings={{ ...(preloaderSettings || {}), isCustom: false }}
             loadingProgress={loadingProgress}
             contained
           />
@@ -1017,6 +1017,7 @@ const CustomizedEditor = () => {
             onFlip={setTargetPage}
             logoSettings={logoSettings}
             watermarkSettings={watermarkSettings}
+            preloaderSettings={preloaderSettings}
             backgroundSettings={backgroundSettings}
             bookAppearanceSettings={bookAppearanceSettings}
             menuBarSettings={menuBarSettings}

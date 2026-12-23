@@ -16,7 +16,8 @@ import CustomColorPicker from '../../components/CustomColorPicker';
 import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnail';
 import FlipbookPreviewBar from '../../components/FlipbookPreviewBar';
 import TurnBook from '../../components/TurnBook';
-import { uploadDesignerTemplateAsset } from '../../services/api/designerApi';
+import { uploadCorrectionReferenceAsset } from '../../services/api/designerApi';
+import ReferencePreviewModal from '../../components/common/ReferencePreviewModal';
 
 const DEFAULT_COLOR = '#EF4444';
 
@@ -303,6 +304,7 @@ export default function TemplateCorrectionWorkspace({
   loading,
   saving,
   isApproved,
+  isPublished = false,
   onUpdateAllCorrections,
   showToast,
 }) {
@@ -324,6 +326,7 @@ export default function TemplateCorrectionWorkspace({
   const [drawing, setDrawing] = useState(null);
   const [showNewForm, setShowNewForm] = useState(true);
   const [hasUnsavedCorrectionChanges, setHasUnsavedCorrectionChanges] = useState(false);
+  const [previewReference, setPreviewReference] = useState(null);
 
   const overlayRef = useRef(null);
   const refInputRef = useRef(null);
@@ -500,23 +503,8 @@ export default function TemplateCorrectionWorkspace({
 
     setUploadingRef(true);
     try {
-      const uploadedItems = [];
+      const stagedItems = [];
       for (const file of allowed) {
-        if (template?.bookVId) {
-          try {
-            const res = await uploadDesignerTemplateAsset(template.bookVId, file, 'Image');
-            if (res?.url) {
-              uploadedItems.push({
-                name: file.name,
-                url: res.url,
-                type: file.type || 'image/png',
-              });
-              continue;
-            }
-          } catch {
-            // Fallback to local data URL if asset endpoint fails
-          }
-        }
         const dataUrl = await new Promise((resolve) => {
           const reader = new FileReader();
           reader.onload = () => resolve(String(reader.result || ''));
@@ -524,11 +512,16 @@ export default function TemplateCorrectionWorkspace({
           reader.readAsDataURL(file);
         });
         if (dataUrl) {
-          uploadedItems.push({ name: file.name, url: dataUrl, type: file.type || '' });
+          stagedItems.push({
+            name: file.name,
+            url: dataUrl,
+            type: file.type || '',
+            file,
+          });
         }
       }
-      if (uploadedItems.length > 0) {
-        setDraftReferences((prev) => [...prev, ...uploadedItems]);
+      if (stagedItems.length > 0) {
+        setDraftReferences((prev) => [...prev, ...stagedItems]);
       }
     } finally {
       setUploadingRef(false);
@@ -626,6 +619,47 @@ export default function TemplateCorrectionWorkspace({
       return;
     }
 
+    // Upload any staged local reference files only when Send Corrections is clicked
+    if (template?.bookVId) {
+      setUploadingRef(true);
+      try {
+        finalList = await Promise.all(
+          finalList.map(async (corr) => {
+            if (!Array.isArray(corr.references) || corr.references.length === 0) {
+              return corr;
+            }
+            const resolvedRefs = await Promise.all(
+              corr.references.map(async (ref) => {
+                if (ref?.file) {
+                  try {
+                    const res = await uploadCorrectionReferenceAsset(template.bookVId, ref.file);
+                    if (res?.url) {
+                      return {
+                        name: ref.name || ref.file.name,
+                        url: res.url,
+                        type: ref.type || ref.file.type || 'image/png',
+                      };
+                    }
+                  } catch {
+                    // Keep dataUrl fallback if upload fails
+                  }
+                }
+                return {
+                  name: ref?.name || '',
+                  url: ref?.url || '',
+                  type: ref?.type || '',
+                };
+              })
+            );
+            return { ...corr, references: resolvedRefs };
+          })
+        );
+        setCorrections(finalList);
+      } finally {
+        setUploadingRef(false);
+      }
+    }
+
     const ok = await onUpdateAllCorrections(finalList);
     if (ok !== false) {
       setHasUnsavedCorrectionChanges(false);
@@ -651,7 +685,9 @@ export default function TemplateCorrectionWorkspace({
     corrections.length > 0 &&
     !showNewForm &&
     !hasUnsavedCorrectionChanges;
+  const templateIsPublished = Boolean(isPublished || template?.isPublished);
   const canUpdateAllCorrections =
+    !templateIsPublished &&
     !isApproved &&
     (hasUnsavedCorrectionChanges ||
       hasDraftContent ||
@@ -1025,16 +1061,17 @@ export default function TemplateCorrectionWorkspace({
                         {item.references
                           .filter((r) => r && r.url)
                           .map((r, rIdx) => (
-                            <a
+                            <button
                               key={`${r.name || 'ref'}-${rIdx}`}
-                              href={r.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              className="aspect-square rounded-[0.35vw] overflow-hidden border border-slate-200 bg-slate-50 block hover:border-[#F05338]"
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPreviewReference(r);
+                              }}
+                              className="aspect-square rounded-[0.35vw] overflow-hidden border border-slate-200 bg-slate-50 block hover:border-[#F05338] cursor-pointer"
                             >
                               <img src={r.url} alt={r.name || 'Reference'} className="w-full h-full object-cover" />
-                            </a>
+                            </button>
                           ))}
                       </div>
                     </div>
@@ -1043,13 +1080,24 @@ export default function TemplateCorrectionWorkspace({
               ))}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowNewForm(true)}
-              className="w-full py-[0.42vw] rounded-[0.5vw] border border-dashed border-slate-300 hover:border-[#F05338] text-[0.72vw] font-medium text-slate-600 hover:text-[#F05338] transition cursor-pointer"
-            >
-              + Add Another Correction
-            </button>
+            {!templateIsPublished && (
+              <button
+                type="button"
+                onClick={() => setShowNewForm(true)}
+                className="w-full py-[0.42vw] rounded-[0.5vw] border border-dashed border-slate-300 hover:border-[#F05338] text-[0.72vw] font-medium text-slate-600 hover:text-[#F05338] transition cursor-pointer"
+              >
+                + Add Another Correction
+              </button>
+            )}
+          </div>
+        ) : templateIsPublished ? (
+          <div className="bg-amber-50/80 rounded-[0.75vw] border border-amber-200 p-[1vw] space-y-[0.35vw]">
+            <div className="text-[0.82vw] font-semibold text-amber-900">
+              Template Published
+            </div>
+            <p className="text-[0.74vw] text-amber-800 leading-relaxed">
+              This template was published by Super Admin. Corrections cannot be added while it is published. Please contact Super Admin to unpublish it first.
+            </p>
           </div>
         ) : (
         <>
@@ -1319,7 +1367,9 @@ export default function TemplateCorrectionWorkspace({
           </button>
 
           <p className="text-[0.68vw] text-slate-400 text-center">
-            {isApproved
+            {templateIsPublished
+              ? 'This template is published. Contact Super Admin to unpublish it.'
+              : isApproved
               ? 'This template is already approved.'
               : isSentCorrectionsSummaryView
               ? 'Use Edit or + Add Another Correction above to update and resend.'
@@ -1329,6 +1379,10 @@ export default function TemplateCorrectionWorkspace({
           </p>
         </div>
       </div>
+      <ReferencePreviewModal
+        reference={previewReference}
+        onClose={() => setPreviewReference(null)}
+      />
     </div>
   );
 }

@@ -826,10 +826,24 @@ const ShareViewBook = () => {
     const isMobileDevice = typeof navigator !== 'undefined' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
 
     if (loading) {
-        const activePreloader = tempSettings?.preloader;
+        let cachedPreloader = null;
+        if (!tempSettings?.preloader && shareId) {
+            try {
+                const raw = sessionStorage.getItem(`flipibook_preloader_${shareId}`) || localStorage.getItem(`flipibook_preloader_${shareId}`);
+                if (raw) cachedPreloader = JSON.parse(raw);
+            } catch {}
+        }
+        const activePreloader = tempSettings?.preloader || cachedPreloader;
         if (activePreloader) {
+            const isPreloaderDisabled = activePreloader?.enabled === false;
+            const isCustomPreloader = activePreloader?.isCustom === true;
+            const wrapperBg = isPreloaderDisabled
+                ? '#ffffff'
+                : (isCustomPreloader && activePreloader?.bgColor && activePreloader.bgColor !== '#D6E0F4'
+                    ? activePreloader.bgColor
+                    : '#22252A');
             return (
-                <div style={{ width: '100vw', height: '100vh', margin: 0, padding: 0, backgroundColor: activePreloader?.bgColor || '#22252A' }}>
+                <div style={{ width: '100vw', height: '100vh', margin: 0, padding: 0, backgroundColor: wrapperBg }}>
                     <PreloaderOverlay
                         isLoading={true}
                         preloaderSettings={activePreloader}

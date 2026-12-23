@@ -2,6 +2,16 @@
  * Default configurations for customized editor components
  */
 
+const createDefaultMediaAdjustments = () => ({
+  exposure: 0,
+  contrast: 0,
+  saturation: 0,
+  temperature: 0,
+  tint: 0,
+  highlights: 0,
+  shadows: 0
+});
+
 const DEFAULT_BRANDING = {
   logoSettings: {
     src: '',
@@ -70,15 +80,8 @@ const DEFAULT_BACKGROUND = {
   mediaBgColor: '#FFFFFF',
   fit: 'Cover',
   cropData: null,
-  adjustments: {
-    exposure: 0,
-    contrast: 0,
-    saturation: 0,
-    temperature: 0,
-    tint: 0,
-    highlights: 0,
-    shadows: 0
-  },
+  imageAdjustments: createDefaultMediaAdjustments(),
+  videoAdjustments: createDefaultMediaAdjustments(),
   reactBitType: '',
   animation: '',
   savedSolidColor: '',

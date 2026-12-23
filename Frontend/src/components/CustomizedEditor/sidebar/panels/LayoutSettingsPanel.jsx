@@ -465,7 +465,7 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
         <div className="space-y-[0.325vw]">
           <MenuItem
             label="Show Icon Labels"
-            enabled={otherSettings?.toolbar?.addTextBelowIconsByLayout?.[layoutKey] ?? otherSettings?.toolbar?.addTextBelowIcons ?? false}
+            enabled={otherSettings?.toolbar?.addTextBelowIcons ?? otherSettings?.toolbar?.addTextBelowIconsByLayout?.[layoutKey] ?? settings?.navigation?.addTextToIcons ?? false}
             hasSettings={true}
             isExpanded={expandedSection === 'addTextToIcons'}
             onToggleSettings={() => toggleSection('addTextToIcons')}
@@ -476,9 +476,16 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
                   ...prev,
                   toolbar: {
                     ...(prev?.toolbar || {}),
+                    addTextBelowIcons: val,
                     addTextBelowIconsByLayout: {
-                      ...(prev?.toolbar?.addTextBelowIconsByLayout || {}),
-                      [layoutKey]: val
+                      1: val,
+                      2: val,
+                      3: val,
+                      4: val,
+                      5: val,
+                      6: val,
+                      7: val,
+                      8: val
                     }
                   }
                 }));

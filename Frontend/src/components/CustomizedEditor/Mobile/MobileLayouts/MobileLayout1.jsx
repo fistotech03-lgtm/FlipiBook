@@ -790,10 +790,18 @@ const MobileLayout1 = (props) => {
                     )}
                     <button
                         onClick={(e) => { e.stopPropagation(); const wasOpen = showMoreMenu; closeAllPopups(); if (!wasOpen) setShowMoreMenu(true); }}
-                        className="active:scale-90 transition-transform"
+                        className="flex flex-col items-center justify-center active:scale-90 transition-transform"
                         style={{ color: resolveColor('toolbar-icon', '#FFFFFF') }}
                     >
                         <Icon icon="ph:list" className="w-7 h-7" />
+                        {(settings?.toolbar?.addTextBelowIcons ?? false) && (
+                            <span
+                                className="text-[8px] font-medium leading-tight whitespace-nowrap"
+                                style={{ fontFamily: settings?.toolbar?.textProperties?.font || settings?.navigation?.addTextToIconsSettings?.font || 'inherit' }}
+                            >
+                                Menu
+                            </span>
+                        )}
                     </button>
                 </div>
             </div>
@@ -845,49 +853,49 @@ const MobileLayout1 = (props) => {
             </div>
 
             {/* Footer Navigation */}
-            <footer className="z-[60] flex flex-col pt-8 pb-10 relative mb-[-20px]" style={{ backgroundColor: resolveColorRgba('toolbar-bg', '87, 92, 156', 1) }}>
-                <div className="flex items-center justify-center gap-6 mb-3" style={{ color: resolveColor('toolbar-icon', '#FFFFFF') }}>
-                    {showFirstLast && (
-                        <button onClick={() => { closeAllPopups(); onPageClick(0); }} className="active:scale-90 transition-transform">
-                            <Icon icon="ph:skip-back-bold" className="w-4 h-4" />
-                        </button>
-                    )}
-                    {showNextPrev && (
-                        <button onClick={() => { closeAllPopups(); onPageClick(Math.max(0, currentPage - 1)); }} className="active:scale-90 transition-transform">
-                            <Icon icon="ph:caret-left-bold" className="w-4 h-4" />
-                        </button>
-                    )}
-                    {showAutoFlip && (
-                        <button
-                            onClick={() => { closeAllPopups(); setIsPlaying(!isAutoFlipping); }}
-                            className="active:scale-90 transition-all"
-                        >
-                            <Icon icon={isAutoFlipping ? "ph:pause-fill" : "ph:play-fill"} className="w-6 h-6" />
-                        </button>
-                    )}
-                    {showNextPrev && (
-                        <button onClick={() => { closeAllPopups(); onPageClick(Math.min(pages.length - 1, currentPage + 1)); }} className="active:scale-90 transition-transform">
-                            <Icon icon="ph:caret-right-bold" className="w-4 h-4" />
-                        </button>
-                    )}
-                    {showFirstLast && (
-                        <button onClick={() => { closeAllPopups(); onPageClick(pages.length - 1); }} className="active:scale-90 transition-transform">
-                            <Icon icon="ph:skip-forward-bold" className="w-4 h-4" />
-                        </button>
-                    )}
-                </div>
+            {(() => {
+                const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
+                const textFont = settings?.toolbar?.textProperties?.font || settings?.navigation?.addTextToIconsSettings?.font || 'inherit';
+                const footerButtons = [
+                    showFirstLast && { key: 'first', label: 'First', icon: 'ph:skip-back-bold', iconClass: 'w-4 h-4', onClick: () => { closeAllPopups(); onPageClick(0); } },
+                    showNextPrev && { key: 'prev', label: 'Prev', icon: 'ph:caret-left-bold', iconClass: 'w-4 h-4', onClick: () => { closeAllPopups(); onPageClick(Math.max(0, currentPage - 1)); } },
+                    showAutoFlip && { key: 'play', label: isAutoFlipping ? 'Pause' : 'Play', icon: isAutoFlipping ? 'ph:pause-fill' : 'ph:play-fill', iconClass: 'w-6 h-6', onClick: () => { closeAllPopups(); setIsPlaying(!isAutoFlipping); } },
+                    showNextPrev && { key: 'next', label: 'Next', icon: 'ph:caret-right-bold', iconClass: 'w-4 h-4', onClick: () => { closeAllPopups(); onPageClick(Math.min(pages.length - 1, currentPage + 1)); } },
+                    showFirstLast && { key: 'last', label: 'Last', icon: 'ph:skip-forward-bold', iconClass: 'w-4 h-4', onClick: () => { closeAllPopups(); onPageClick(pages.length - 1); } }
+                ].filter(Boolean);
 
-                {showPageQuickAccess && (
-                    <div className="px-6">
-                        <div ref={progressRef} className="h-[3px] w-full bg-white/20 rounded-full cursor-pointer relative overflow-hidden" onClick={handleProgressClick}>
-                            <div
-                                className="absolute left-0 top-0 h-full rounded-full transition-all duration-300"
-                                style={{ width: `${Math.max(1, progressPercentage)}%`, backgroundColor: resolveColor('toolbar-icon', '#FFFFFF') }}
-                            />
+                return (
+                    <footer className={`z-[60] flex flex-col ${addTextBelowIcons ? 'pt-5 pb-9' : 'pt-8 pb-10'} relative mb-[-20px]`} style={{ backgroundColor: resolveColorRgba('toolbar-bg', '87, 92, 156', 1) }}>
+                        <div className="flex items-center justify-center gap-6 mb-3" style={{ color: resolveColor('toolbar-icon', '#FFFFFF') }}>
+                            {footerButtons.map((btn) => (
+                                <button
+                                    key={btn.key}
+                                    onClick={btn.onClick}
+                                    className="flex flex-col items-center justify-center active:scale-90 transition-transform"
+                                >
+                                    <Icon icon={btn.icon} className={btn.iconClass} />
+                                    {addTextBelowIcons && (
+                                        <span className="text-[8.5px] font-medium leading-tight mt-0.5 whitespace-nowrap" style={{ fontFamily: textFont }}>
+                                            {btn.label}
+                                        </span>
+                                    )}
+                                </button>
+                            ))}
                         </div>
-                    </div>
-                )}
-            </footer>
+
+                        {showPageQuickAccess && (
+                            <div className="px-6">
+                                <div ref={progressRef} className="h-[3px] w-full bg-white/20 rounded-full cursor-pointer relative overflow-hidden" onClick={handleProgressClick}>
+                                    <div
+                                        className="absolute left-0 top-0 h-full rounded-full transition-all duration-300"
+                                        style={{ width: `${Math.max(1, progressPercentage)}%`, backgroundColor: resolveColor('toolbar-icon', '#FFFFFF') }}
+                                    />
+                                </div>
+                            </div>
+                        )}
+                    </footer>
+                );
+            })()}
 
             {renderPopups()}
                 </div>

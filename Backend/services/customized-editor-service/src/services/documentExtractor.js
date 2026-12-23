@@ -92,6 +92,7 @@ async function bufferToWebP(pngBuffer, outPath, quality = 85, resizeWidth = 0) {
   const cwebp = getCwebp();
   const randId = Math.random().toString(36).substring(2, 9) + Date.now().toString(36);
   const tempPng = path.join(RAM_DISK_DIR, `flip_tmp_${randId}.png`);
+  const tmpOut = `${outPath}.tmp.${randId}`;
 
   await fs.promises.writeFile(tempPng, pngBuffer);
 
@@ -99,10 +100,14 @@ async function bufferToWebP(pngBuffer, outPath, quality = 85, resizeWidth = 0) {
   if (resizeWidth > 0) {
     args.push('-resize', String(resizeWidth), '0');
   }
-  args.push(tempPng, '-o', outPath);
+  args.push(tempPng, '-o', tmpOut);
 
   try {
     await execFileAsync(cwebp, args, { timeout: 30000 });
+    await fs.promises.rename(tmpOut, outPath);
+  } catch (err) {
+    await fs.promises.unlink(tmpOut).catch(() => {});
+    throw err;
   } finally {
     await fs.promises.unlink(tempPng).catch(() => {});
   }
@@ -305,12 +310,61 @@ async function extractSinglePage(doc, pageIndex, outDir, mupdf) {
 }
 
 /**
- * Main Extraction Worker with Multi-Core Parallel Page Sliding Window
+ * Verify whether an already-extracted page on disk is valid and matches checkpoint records.
+ */
+async function verifySavedPageOutput(pageNumber, webpPagesDir, completedPages = {}) {
+  const webpPath = path.join(webpPagesDir, `${pageNumber}.webp`);
+  const thumbPath = path.join(webpPagesDir, `${pageNumber}_thumb.webp`);
+  const textPath = path.join(webpPagesDir, `${pageNumber}_text.json`);
+  try {
+    const [webpStat, thumbStat] = await Promise.all([
+      fs.promises.stat(webpPath),
+      fs.promises.stat(thumbPath).catch(() => null)
+    ]);
+    if (!webpStat || !webpStat.isFile() || webpStat.size <= 0) {
+      return null;
+    }
+    const ck = completedPages?.[String(pageNumber)];
+    if (ck && ck.size && Number(ck.size) !== webpStat.size) {
+      return null;
+    }
+    return {
+      pageNumber,
+      image: `${pageNumber}.webp`,
+      thumb: thumbStat && thumbStat.size > 0 ? `${pageNumber}_thumb.webp` : `${pageNumber}.webp`,
+      text: fs.existsSync(textPath) ? `${pageNumber}_text.json` : null,
+      width: ck?.width || null,
+      height: ck?.height || null,
+      links: Array.isArray(ck?.links) ? ck.links : [],
+      hasInteractive: Boolean(Array.isArray(ck?.links) && ck.links.length > 0),
+      size: webpStat.size
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
+ * Main Extraction Worker with Per-Page Recovery Verification, Lease Renewal & Fenced Checkpoints
  */
 async function processExtractionJob(job) {
-  const { jobId, userId, bookId, filePath, folderName, bookName } = job;
+  const { jobId, userId, bookId, filePath, folderName, bookName, workerId, attemptVersion } = job;
+  const completedPages = job.completedPages || {};
+
+  const leaseTimer = workerId && attemptVersion
+    ? setInterval(() => {
+        queueManager.renewLease(jobId, workerId, attemptVersion).catch(() => {});
+      }, 25000)
+    : null;
+  if (leaseTimer && leaseTimer.unref) leaseTimer.unref();
 
   try {
+    if (!filePath || !fs.existsSync(filePath)) {
+      const missingErr = new Error('Source uploaded PDF file is missing on storage; please re-upload.');
+      missingErr.retryable = false;
+      throw missingErr;
+    }
+
     let fName = folderName;
     let bName = bookName;
     if (!fName || !bName) {
@@ -343,7 +397,9 @@ async function processExtractionJob(job) {
     const totalPages = doc.countPages();
 
     if (totalPages === 0) {
-      throw new Error('PDF document contains zero pages');
+      const emptyErr = new Error('PDF document contains zero pages');
+      emptyErr.retryable = false;
+      throw emptyErr;
     }
 
     const firstPage = doc.loadPage(0);
@@ -353,7 +409,14 @@ async function processExtractionJob(job) {
     const heightMm = Math.round((firstBounds[3] - firstBounds[1]) * ptToMm * 10) / 10;
     const aspectRatio = parseFloat((widthMm / heightMm).toFixed(4));
 
-    await queueManager.updateJob(jobId, {
+    const saveStage = async (setFields, pageCp = null) => {
+      if (workerId && attemptVersion) {
+        return queueManager.checkpointJob(jobId, workerId, attemptVersion, setFields, pageCp);
+      }
+      return queueManager.updateJob(jobId, setFields);
+    };
+
+    await saveStage({
       totalPages,
       width: widthMm || 210,
       height: heightMm || 297,
@@ -363,73 +426,110 @@ async function processExtractionJob(job) {
     });
 
     const allPages = new Array(totalPages);
+    const pendingIndices = [];
     let extractedCount = 0;
 
-    // ==========================================
-    // Phase 1: Fast-Launch (Pages 1 to 4 in <500ms)
-    // ==========================================
-    const initialBatchSize = Math.min(4, totalPages);
-    for (let p = 0; p < initialBatchSize; p++) {
-      const pageInfo = await extractSinglePage(doc, p, webpPagesDir, mupdf);
-      allPages[p] = pageInfo;
-      extractedCount++;
+    // 1. Recovery verification: inspect each page [1..totalPages] on disk, skip valid outputs & queue missing/damaged
+    for (let p = 0; p < totalPages; p++) {
+      const pageNum = p + 1;
+      const verified = await verifySavedPageOutput(pageNum, webpPagesDir, completedPages);
+      if (verified) {
+        allPages[p] = {
+          ...verified,
+          width: verified.width || widthMm || 210,
+          height: verified.height || heightMm || 297
+        };
+        extractedCount++;
+      } else {
+        pendingIndices.push(p);
+      }
+    }
 
-      const progress = Math.round((extractedCount / totalPages) * 100);
-      await queueManager.updateJob(jobId, {
+    if (extractedCount > 0) {
+      await saveStage({
         availablePages: extractedCount,
         totalPages,
-        progress,
-        stage: 'extracting',
+        progress: Math.round((extractedCount / totalPages) * 100),
         pages: allPages.filter(Boolean)
       });
     }
 
-    await queueManager.updateJob(jobId, {
+    // 2. Phase 1: Ensure pages 1..4 extract first when missing so initial viewer loads rapidly
+    const initialPending = pendingIndices.filter((idx) => idx < 4);
+    const remainingPending = pendingIndices.filter((idx) => idx >= 4);
+
+    for (const p of initialPending) {
+      const pageInfo = await extractSinglePage(doc, p, webpPagesDir, mupdf);
+      const stat = await fs.promises.stat(path.join(webpPagesDir, `${pageInfo.pageNumber}.webp`));
+      allPages[p] = pageInfo;
+      extractedCount++;
+
+      const progress = Math.round((extractedCount / totalPages) * 100);
+      await saveStage(
+        {
+          availablePages: extractedCount,
+          totalPages,
+          progress,
+          stage: 'extracting',
+          pages: allPages.filter(Boolean)
+        },
+        {
+          pageNumber: pageInfo.pageNumber,
+          outputFile: pageInfo.image,
+          size: stat.size,
+          width: pageInfo.width,
+          height: pageInfo.height,
+          links: pageInfo.links,
+          version: attemptVersion || 1
+        }
+      );
+    }
+
+    await saveStage({
       availablePages: extractedCount,
       totalPages,
       initialPagesReady: true,
-      stage: totalPages > 4 ? 'streaming_remaining' : 'finalizing',
+      stage: remainingPending.length > 0 ? 'streaming_remaining' : 'finalizing',
       progress: Math.round((extractedCount / totalPages) * 100),
       pages: allPages.filter(Boolean)
     });
 
-    // ==========================================
-    // Phase 2: Multi-Core Parallel Sliding Pool
-    // Process remaining pages concurrently across all CPU cores
-    // ==========================================
-    if (totalPages > initialBatchSize) {
+    // 3. Phase 2: Multi-Core Parallel Pool ONLY for missing/damaged remaining pages
+    if (remainingPending.length > 0) {
       const cpuCount = os.cpus().length || 4;
-      // Concurrency: 4 to 8 parallel page workers per job
       const PAGE_CONCURRENCY = Math.max(2, Math.min(8, Math.floor(cpuCount * 0.8) || 4));
-
-      const remainingPageIndices = [];
-      for (let p = initialBatchSize; p < totalPages; p++) {
-        remainingPageIndices.push(p);
-      }
-
       let nextQueueIndex = 0;
       let lastDbSyncTime = Date.now();
 
       const runPageWorker = async () => {
-        while (nextQueueIndex < remainingPageIndices.length) {
+        while (nextQueueIndex < remainingPending.length) {
           const currentIndex = nextQueueIndex++;
-          const pageIdx = remainingPageIndices[currentIndex];
+          const pageIdx = remainingPending[currentIndex];
 
           const pageInfo = await extractSinglePage(doc, pageIdx, webpPagesDir, mupdf);
+          const stat = await fs.promises.stat(path.join(webpPagesDir, `${pageInfo.pageNumber}.webp`));
           allPages[pageIdx] = pageInfo;
           extractedCount++;
 
           const progress = Math.round((extractedCount / totalPages) * 100);
+          await saveStage(
+            {
+              availablePages: extractedCount,
+              totalPages,
+              progress,
+              stage: 'streaming_remaining'
+            },
+            {
+              pageNumber: pageInfo.pageNumber,
+              outputFile: pageInfo.image,
+              size: stat.size,
+              width: pageInfo.width,
+              height: pageInfo.height,
+              links: pageInfo.links,
+              version: attemptVersion || 1
+            }
+          );
 
-          // Real-time SSE update on every extracted page
-          await queueManager.updateJob(jobId, {
-            availablePages: extractedCount,
-            totalPages,
-            progress,
-            stage: 'streaming_remaining'
-          });
-
-          // Sync batch to MongoDB every 5 pages or at least every 2 seconds
           const now = Date.now();
           if (extractedCount % 5 === 0 || extractedCount === totalPages || (now - lastDbSyncTime > 2000)) {
             lastDbSyncTime = now;
@@ -438,8 +538,8 @@ async function processExtractionJob(job) {
               if (mongoose.connection && mongoose.connection.db) {
                 const currentPagesFormatted = allPages.filter(Boolean).map(ap => {
                   const webpUrl = `${baseUrl}${ap.pageNumber}.webp`;
-                  const pw = widthMm || 210;
-                  const ph = heightMm || 297;
+                  const pw = ap.width || widthMm || 210;
+                  const ph = ap.height || heightMm || 297;
                   const linkNodes = Array.isArray(ap.links) && ap.links.length > 0
                     ? `<g data-name="PDF Links" data-type="pdf-link-layer" data-locked="true">${ap.links
                         .map((l) => {
@@ -470,15 +570,17 @@ async function processExtractionJob(job) {
         }
       };
 
-      // Launch worker pool
-      const workerCount = Math.min(PAGE_CONCURRENCY, remainingPageIndices.length);
+      const workerCount = Math.min(PAGE_CONCURRENCY, remainingPending.length);
       const workers = Array.from({ length: workerCount }, () => runPageWorker());
       await Promise.all(workers);
     }
 
     const finalPages = allPages.filter(Boolean);
+    if (finalPages.length !== totalPages) {
+      throw new Error(`Incomplete extraction: expected ${totalPages} pages, got ${finalPages.length}`);
+    }
 
-    // Save lightweight manifest.json (< 25 KB)
+    // 4. Write manifest atomically (.tmp -> rename)
     const manifest = {
       bookId,
       userId,
@@ -492,78 +594,98 @@ async function processExtractionJob(job) {
       pages: finalPages
     };
 
-    await fs.promises.writeFile(
-      path.join(bookDir, 'manifest.json'),
-      JSON.stringify(manifest, null, 2)
-    );
+    const manifestPath = path.join(bookDir, 'manifest.json');
+    const manifestTmp = `${manifestPath}.tmp.${attemptVersion || 1}`;
+    await fs.promises.writeFile(manifestTmp, JSON.stringify(manifest, null, 2));
+    await fs.promises.rename(manifestTmp, manifestPath);
 
-    // Sync total pages count and page structures with MongoDB collection 'flipbooks'
-    try {
-      const mongoose = require('mongoose');
-      if (mongoose.connection && mongoose.connection.db) {
-        const formattedDbPages = finalPages.map(p => {
-          const pw = p.width || widthMm || 210;
-          const ph = p.height || heightMm || 297;
-          const linkAnchors = Array.isArray(p.links) && p.links.length > 0
-            ? p.links
-                .map((l) => {
-                  const safeUrl = escapeXmlAttr(l.url);
-                  const leftPct = ((l.x / pw) * 100).toFixed(2);
-                  const topPct = ((l.y / ph) * 100).toFixed(2);
-                  const wPct = ((l.width / pw) * 100).toFixed(2);
-                  const hPct = ((l.height / ph) * 100).toFixed(2);
-                  return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" title="${safeUrl}" data-pdf-link="true" data-interaction="open-link" data-interaction-value="${safeUrl}" data-interaction-link-behavior="new" style="position:absolute;left:${leftPct}%;top:${topPct}%;width:${wPct}%;height:${hPct}%;cursor:pointer;z-index:2;display:block;"></a>`;
-                })
-                .join('')
-            : '';
-          const html = `<div style="position:relative;width:100%;height:100%;"><img src="${manifest.baseUrl}${p.pageNumber}.webp" style="width:100%;height:100%;object-fit:contain;display:block;" alt="Page ${p.pageNumber}" />${linkAnchors}</div>`;
-          return {
-            id: p.pageNumber,
-            pageNumber: p.pageNumber,
-            name: `Page ${p.pageNumber}`,
-            fileName: `${p.pageNumber}.webp`,
-            imageUrl: `${manifest.baseUrl}${p.pageNumber}.webp`,
-            content: html,
-            html,
-            isPlaceholder: false
-          };
-        });
+    // 5. Commit final book metadata to MongoDB BEFORE marking completed or deleting input PDF!
+    const mongoose = require('mongoose');
+    if (mongoose.connection && mongoose.connection.readyState === 1 && mongoose.connection.db) {
+      const formattedDbPages = finalPages.map(p => {
+        const pw = p.width || widthMm || 210;
+        const ph = p.height || heightMm || 297;
+        const linkAnchors = Array.isArray(p.links) && p.links.length > 0
+          ? p.links
+              .map((l) => {
+                const safeUrl = escapeXmlAttr(l.url);
+                const leftPct = ((l.x / pw) * 100).toFixed(2);
+                const topPct = ((l.y / ph) * 100).toFixed(2);
+                const wPct = ((l.width / pw) * 100).toFixed(2);
+                const hPct = ((l.height / ph) * 100).toFixed(2);
+                return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" title="${safeUrl}" data-pdf-link="true" data-interaction="open-link" data-interaction-value="${safeUrl}" data-interaction-link-behavior="new" style="position:absolute;left:${leftPct}%;top:${topPct}%;width:${wPct}%;height:${hPct}%;cursor:pointer;z-index:2;display:block;"></a>`;
+              })
+              .join('')
+          : '';
+        const html = `<div style="position:relative;width:100%;height:100%;"><img src="${manifest.baseUrl}${p.pageNumber}.webp" style="width:100%;height:100%;object-fit:contain;display:block;" alt="Page ${p.pageNumber}" />${linkAnchors}</div>`;
+        return {
+          id: p.pageNumber,
+          pageNumber: p.pageNumber,
+          name: `Page ${p.pageNumber}`,
+          fileName: `${p.pageNumber}.webp`,
+          imageUrl: `${manifest.baseUrl}${p.pageNumber}.webp`,
+          content: html,
+          html,
+          isPlaceholder: false
+        };
+      });
 
-        await mongoose.connection.db.collection('flipbooks').updateOne(
-          { v_id: bookId },
-          { 
-            $set: { 
-              pages: formattedDbPages,
-              pagesCount: totalPages,
-              'meta.pages': totalPages,
-              'meta.pageCount': totalPages,
-              'meta.pagesCount': totalPages
-            } 
+      const dbRes = await mongoose.connection.db.collection('flipbooks').updateOne(
+        { v_id: bookId },
+        {
+          $set: {
+            pages: formattedDbPages,
+            pagesCount: totalPages,
+            'meta.pages': totalPages,
+            'meta.pageCount': totalPages,
+            'meta.pagesCount': totalPages
           }
-        );
+        }
+      );
+      if (!dbRes) {
+        throw new Error('Failed updating flipbooks metadata in MongoDB');
       }
-    } catch (dbErr) {
-      console.warn('[documentExtractor] DB update warning:', dbErr);
     }
 
-    await queueManager.updateJob(jobId, {
-      status: 'completed',
-      stage: 'completed',
-      progress: 100,
-      pages: finalPages,
-      manifest
-    });
+    // 6. Final fenced completion BEFORE cleaning up temporary input PDF
+    if (workerId && attemptVersion) {
+      await queueManager.completeJob(jobId, workerId, attemptVersion, {
+        progress: 100,
+        availablePages: totalPages,
+        stage: 'completed',
+        pages: finalPages,
+        manifest
+      });
+    } else {
+      await queueManager.updateJob(jobId, {
+        status: 'completed',
+        stage: 'completed',
+        progress: 100,
+        pages: finalPages,
+        manifest
+      });
+    }
 
-    // Remove uploaded temporary PDF
+    // Safe cleanup ONLY after confirmed DB & manifest completion
     await fs.promises.unlink(filePath).catch(() => {});
   } catch (err) {
+    if (err && err.code === 'WORKER_FENCED') {
+      console.warn(`[Extraction Job ${jobId}] Fenced stale worker (${workerId}):`, err.message);
+      return;
+    }
     console.error(`[Extraction Job ${jobId} Error]:`, err);
-    await queueManager.updateJob(jobId, {
-      status: 'failed',
-      stage: 'error',
-      error: err.message || 'Extraction failed'
-    });
+    const retryable = err?.retryable !== false;
+    if (workerId && attemptVersion) {
+      await queueManager.failJob(jobId, workerId, attemptVersion, err.message || 'Extraction failed', retryable).catch(() => {});
+    } else {
+      await queueManager.updateJob(jobId, {
+        status: 'failed',
+        stage: 'error',
+        error: err.message || 'Extraction failed'
+      }).catch(() => {});
+    }
   } finally {
+    if (leaseTimer) clearInterval(leaseTimer);
     queueManager.releaseWorker();
   }
 }
@@ -574,5 +696,7 @@ queueManager.on('worker:start', (job) => {
 
 module.exports = {
   processExtractionJob,
-  extractSinglePage
+  verifySavedPageOutput,
+  extractSinglePage,
+  RAM_DISK_DIR
 };

@@ -61,7 +61,7 @@ const AccountOverview = ({
         // If 401, attempt silent cookie session refresh via /api/auth/verify and retry once
         if (reqErr.response?.status === 401) {
           try {
-            await axios.get(`${backendUrl}/api/auth/verify`, { withCredentials: true });
+            await axios.post(`${backendUrl}/api/auth/refresh`, {}, { withCredentials: true });
             res = await axios.get(`${backendUrl}/api/auth/sessions`, {
               headers,
               withCredentials: true,
@@ -125,7 +125,7 @@ const AccountOverview = ({
       } catch (reqErr) {
         if (reqErr.response?.status === 401) {
           try {
-            await axios.get(`${backendUrl}/api/auth/verify`, { withCredentials: true });
+            await axios.post(`${backendUrl}/api/auth/refresh`, {}, { withCredentials: true });
             res = await axios.get(`${backendUrl}/api/auth/recent-activity`, {
               headers,
               withCredentials: true,

@@ -1,84 +1,35 @@
-const crypto = require('crypto');
-const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const User = require('../../../../shared/models/User');
-const RefreshToken = require('../../../../shared/models/RefreshToken');
 const AdminUser = require('../../../../shared/models/AdminUser');
-const { getRedis, isAvailable } = require('../../../../shared/redisClient');
 const { verifyToken } = require('../utils/jwtHelper');
-
-const ADMIN_JWT_SECRET =
-  process.env.ADMIN_JWT_SECRET ||
-  process.env.JWT_SECRET ||
-  'flipibook_admin_hs256_secure_key_2026';
-
-const verifyAdminSessionToken = (token) => {
-  if (!token) return null;
-  try {
-    return jwt.verify(token, ADMIN_JWT_SECRET, { algorithms: ['HS256'] });
-  } catch {
-    return null;
-  }
-};
-
-const isSessionRevokedInRedis = async (sessionId) => {
-  const redis = getRedis();
-  if (!isAvailable() || !redis || !sessionId) return false;
-  try {
-    const val = await redis.get(`revoked:session:${sessionId}`);
-    return val === '1';
-  } catch {
-    return false;
-  }
-};
+const { verifyAdminToken, attachTrustedGatewayIdentity } = require('../../../../shared/utils/jwtContract');
+const { verifyGatewayIdentityHeaders } = require('../../../../shared/utils/securityConfig');
+const { isSessionRevokedInRedis } = require('../../../../shared/middlewares/createServiceAuthMiddleware');
 
 /**
- * Defense-in-depth user authentication middleware matching auth-service parity:
- * - Verifies RS256 token or DB-backed RefreshToken
+ * Defense-in-depth user authentication middleware for payment-services:
+ * - Trusts API Gateway headers only with valid HMAC signature
+ * - Verifies RS256 access tokens (rejects refresh tokens & unsigned/invalid JWTs)
  * - Checks Redis session blacklist
- * - Supports trusted API Gateway pre-authenticated identity headers
  * - Hydrates canonical userObjectID, userID, emailId from MongoDB Users collection
  */
 const authenticateUser = async (req, res, next) => {
   try {
-    const token =
-      req.cookies?.token ||
-      req.cookies?.accessToken ||
-      req.cookies?.access_token ||
-      (req.headers.authorization?.startsWith('Bearer ')
-        ? req.headers.authorization.split(' ')[1]
-        : null);
-    const refreshToken = req.cookies?.refreshToken;
-
-    let decoded = verifyToken(token);
-
-    if ((!decoded || (!decoded.userId && !decoded.id && !decoded.emailId)) && refreshToken) {
-      const decodedRefresh = verifyToken(refreshToken);
-      if (decodedRefresh) {
-        const tokenHash = crypto.createHash('sha256').update(String(refreshToken)).digest('hex');
-        const dbToken = await RefreshToken.findOne({ tokenHash, isRevoked: false }).lean();
-        if (dbToken) {
-          decoded = decodedRefresh;
-        }
-      }
+    let decoded = null;
+    if (attachTrustedGatewayIdentity(req)) {
+      decoded = req.user;
+    } else {
+      const token =
+        req.cookies?.token ||
+        req.cookies?.accessToken ||
+        req.cookies?.access_token ||
+        (req.headers.authorization?.startsWith('Bearer ')
+          ? req.headers.authorization.split(' ')[1]
+          : null);
+      decoded = verifyToken(token);
     }
 
-    // Trusted internal API Gateway fallback (gateway stripped client spoofs before injecting)
-    if (!decoded && req.headers['x-gateway-authenticated'] === '1') {
-      const gwEmail = req.headers['x-user-email'];
-      const gwId = req.headers['x-user-object-id'] || req.headers['x-user-id'];
-      if (gwEmail || gwId) {
-        decoded = {
-          id: req.headers['x-user-object-id'] || undefined,
-          userId: req.headers['x-user-id'] || undefined,
-          emailId: gwEmail ? String(gwEmail).trim().toLowerCase() : undefined,
-          role: req.headers['x-user-role'] || 'user',
-          sessionId: req.headers['x-session-id'] || undefined
-        };
-      }
-    }
-
-    if (!decoded || (!decoded.userId && !decoded.id && !decoded._id && !decoded.emailId && !decoded.email)) {
+    if (!decoded || (!decoded.userId && !decoded.id && !decoded._id && !decoded.emailId && !decoded.email && !decoded.sub)) {
       return res.status(401).json({
         success: false,
         message: 'Authentication required. Please sign in to access payment services.'
@@ -92,7 +43,6 @@ const authenticateUser = async (req, res, next) => {
       });
     }
 
-    // Normalize canonical emailId / userID / MongoDB _id
     decoded.emailId = (decoded.emailId || decoded.email || '').toString().trim().toLowerCase() || undefined;
     const rawId = decoded.id || decoded._id || null;
 
@@ -140,21 +90,17 @@ const requireAdmin = async (req, res, next) => {
         ? req.headers.authorization.split(' ')[1]
         : null);
 
-    const adminDecoded = verifyAdminSessionToken(req.cookies?.adminSessionToken);
-    const decoded = verifyToken(token) || adminDecoded;
-    const cleanEmail = (
-      decoded?.emailId ||
-      decoded?.email ||
-      req.headers['x-user-email'] ||
-      req.headers['x-admin-email'] ||
-      ''
-    )
-      .toString()
-      .trim()
-      .toLowerCase();
-    const resolvedUserId = decoded?.userId || decoded?.adminId || decoded?.id || req.headers['x-user-id'] || null;
+    const gwIdentity = verifyGatewayIdentityHeaders(req.headers);
+    const adminDecoded = verifyAdminToken(req.cookies?.adminSessionToken);
+    const decoded =
+      adminDecoded ||
+      (gwIdentity?.isAdminSession ? gwIdentity : null) ||
+      verifyToken(token);
 
-    if (!decoded && !cleanEmail && !resolvedUserId) {
+    const cleanEmail = (decoded?.emailId || decoded?.email || '').toString().trim().toLowerCase();
+    const resolvedUserId = decoded?.userId || decoded?.adminId || decoded?.id || null;
+
+    if (!decoded || (!cleanEmail && !resolvedUserId)) {
       return res.status(401).json({
         success: false,
         message: 'Administrator authentication required.'
@@ -186,7 +132,7 @@ const requireAdmin = async (req, res, next) => {
     const hasAdminRole =
       Boolean(adminStaff) ||
       Boolean(adminDecoded) ||
-      req.headers['x-gateway-admin'] === '1' ||
+      Boolean(gwIdentity?.isAdminSession) ||
       decoded?.isSuperAdmin === true ||
       decoded?.isAdmin === true ||
       user?.isAdmin === true ||

@@ -1,83 +1,34 @@
-const jwt = require('jsonwebtoken');
-const { verifyToken } = require('../utils/jwtHelper');
+const { createServiceAuthMiddleware } = require('../../../../shared/middlewares/createServiceAuthMiddleware');
+const { verifyAccessToken, verifyAdminToken, attachTrustedGatewayIdentity } = require('../../../../shared/utils/jwtContract');
 const User = require('../../../../shared/models/User');
 const AdminUser = require('../../../../shared/models/AdminUser');
 
-const ADMIN_JWT_SECRET =
-  process.env.ADMIN_JWT_SECRET ||
-  process.env.JWT_SECRET ||
-  'flipibook_admin_hs256_secure_key_2026';
-
-/**
- * Middleware to authenticate requests via HttpOnly cookie or Bearer token
- */
-const authenticateUser = (req, res, next) => {
-  const token =
-    req.cookies?.token ||
-    (req.headers.authorization?.startsWith('Bearer ')
-      ? req.headers.authorization.split(' ')[1]
-      : null);
-  const refreshToken = req.cookies?.refreshToken;
-
-  let decoded = verifyToken(token);
-
-  // If access token is expired or missing, check refresh token
-  if ((!decoded || (!decoded.userId && !decoded.id && !decoded.emailId)) && refreshToken) {
-    decoded = verifyToken(refreshToken);
-  }
-
-  if (decoded && (decoded.userId || decoded.id || decoded.emailId)) {
-    req.user = decoded;
-    return next();
-  }
-
-  return res.status(401).json({
-    success: false,
-    message: 'Authentication required. Please sign in to access 3D Editor.'
-  });
-};
-
-/**
- * Optional authentication: attaches req.user if valid token present, otherwise proceeds
- */
-const optionalAuth = (req, res, next) => {
-  const token =
-    req.cookies?.token ||
-    (req.headers.authorization?.startsWith('Bearer ')
-      ? req.headers.authorization.split(' ')[1]
-      : null);
-  const refreshToken = req.cookies?.refreshToken;
-
-  let decoded = verifyToken(token);
-  if ((!decoded || (!decoded.userId && !decoded.id && !decoded.emailId)) && refreshToken) {
-    decoded = verifyToken(refreshToken);
-  }
-
-  if (decoded && (decoded.userId || decoded.id || decoded.emailId)) {
-    req.user = decoded;
-  }
-  next();
-};
+const { authenticateUser, optionalAuth } = createServiceAuthMiddleware({
+  serviceName: '3D Editor',
+  unauthMessage: 'Authentication required. Please sign in to access 3D Editor.'
+});
 
 const authenticateAdmin = async (req, res, next) => {
   try {
-    const adminSessionToken = req.cookies?.adminSessionToken;
-    let adminDecoded = null;
-    if (adminSessionToken) {
-      try {
-        adminDecoded = jwt.verify(adminSessionToken, ADMIN_JWT_SECRET, { algorithms: ['HS256'] });
-      } catch (_) {
-        adminDecoded = null;
-      }
+    let decoded = null;
+    if (attachTrustedGatewayIdentity(req) && req.user?.isAdminSession) {
+      decoded = req.user;
     }
 
-    const token =
-      req.cookies?.token ||
-      req.cookies?.accessToken ||
-      (req.headers.authorization?.startsWith('Bearer ')
-        ? req.headers.authorization.split(' ')[1]
-        : null);
-    const decoded = verifyToken(token) || adminDecoded;
+    const adminDecoded = verifyAdminToken(req.cookies?.adminSessionToken);
+    if (!decoded && adminDecoded) {
+      decoded = adminDecoded;
+    }
+
+    if (!decoded) {
+      const token =
+        req.cookies?.token ||
+        req.cookies?.accessToken ||
+        (req.headers.authorization?.startsWith('Bearer ')
+          ? req.headers.authorization.split(' ')[1]
+          : null);
+      decoded = verifyAccessToken(token);
+    }
 
     if (!decoded) {
       return res.status(401).json({

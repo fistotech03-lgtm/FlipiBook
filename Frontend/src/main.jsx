@@ -9,12 +9,14 @@ import 'swiper/css/bundle';
 import './index.css';
 import App from './App.jsx';
 import { injectFonts } from './config/fonts';
+import { attachAuthInterceptors } from './utils/auth/tokenRefreshCoordinator';
 
 // Local display fonts (/public/lib/Fonts)
 injectFonts();
 
-// Guarantee all axios calls across all components send HttpOnly auth cookies
+// Guarantee all axios calls across all components send HttpOnly auth cookies, CSRF header, and coordinate token refresh
 axios.defaults.withCredentials = true;
+attachAuthInterceptors(axios);
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

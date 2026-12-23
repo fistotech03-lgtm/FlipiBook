@@ -2,7 +2,17 @@ const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
 const { nanoid } = require('nanoid');
-const { handleChunkUpload, TEMP_UPLOADS_DIR, TEMP_CHUNKS_DIR, activeAssemblies } = require('../services/resumableUploadService');
+const {
+  handleChunkUpload,
+  recordValidatedChunk,
+  ensureUploadSession,
+  getUploadSessionStatus,
+  cancelUploadSession,
+  sanitizeUploadId,
+  partFileName,
+  TEMP_UPLOADS_DIR,
+  TEMP_CHUNKS_DIR
+} = require('../services/resumableUploadService');
 const queueManager = require('../services/queueService');
 const { getAuthUser } = require('../utils/userHelper');
 require('../services/documentExtractor'); // Register worker:start listener
@@ -68,7 +78,8 @@ exports.uploadDocument = async (req, res) => {
       title,
       folderName,
       bookName,
-      jobId: clientJobId
+      jobId: clientJobId,
+      operationId
     } = req.body;
     const userId = await resolveAuthoritativeUserId(req, bodyUserId, bookId);
 
@@ -81,32 +92,39 @@ exports.uploadDocument = async (req, res) => {
       await fs.promises.writeFile(finalFilePath, file.buffer);
     }
 
+    const fileSize = file.size || (fs.existsSync(finalFilePath) ? fs.statSync(finalFilePath).size : 0);
     const jobId = clientJobId || `job_${nanoid(12)}`;
-    try {
-      await queueManager.createJob({
-        jobId,
-        userId,
-        bookId,
-        folderName: folderName || 'default',
-        bookName: bookName || title || originalName || 'My Flipbook',
-        title: title || originalName || 'My Flipbook',
-        filePath: finalFilePath,
-        fileName: originalName
-      });
-    } catch (qErr) {
-      console.error('[Upload Document] Queue warning:', qErr.message);
-    }
+    const createdJob = await queueManager.createJob({
+      jobId,
+      operationId: operationId || `direct:${userId}:${bookId}:${originalName}:${fileSize}`,
+      userId,
+      bookId,
+      folderName: folderName || 'default',
+      bookName: bookName || title || originalName || 'My Flipbook',
+      title: title || originalName || 'My Flipbook',
+      filePath: finalFilePath,
+      fileName: originalName,
+      fileSize
+    });
 
-    return res.json({
+    return res.status(202).json({
       success: true,
       isComplete: true,
-      jobId,
-      bookId,
-      progress: 100
+      uploadComplete: true,
+      jobAccepted: true,
+      status: createdJob.status || 'queued',
+      deduplicated: Boolean(createdJob.deduplicated),
+      jobId: createdJob.jobId,
+      bookId: createdJob.bookId || bookId,
+      progress: createdJob.progress || 0
     });
   } catch (err) {
     console.error('[Upload Document Error]:', err);
-    return res.status(500).json({ success: false, message: err.message });
+    return res.status(err?.statusCode || 500).json({
+      success: false,
+      code: err?.code || 'UPLOAD_JOB_ERROR',
+      message: err.message
+    });
   }
 };
 
@@ -126,6 +144,7 @@ exports.uploadChunk = async (req, res) => {
       chunkIndex,
       totalChunks,
       chunkSize,
+      totalSize,
       fileName,
       userId: bodyUserId,
       bookId = nanoid(16),
@@ -139,40 +158,34 @@ exports.uploadChunk = async (req, res) => {
     const parsedIndex = parseInt(chunkIndex, 10) || 0;
     const parsedTotal = parseInt(totalChunks, 10) || 1;
     const parsedChunkSize = parseInt(chunkSize, 10) || (2 * 1024 * 1024);
+    const parsedTotalSize = parseInt(totalSize, 10) || 0;
 
     const result = await handleChunkUpload({
       uploadId: uploadId || `up_${nanoid(10)}`,
+      ownerId: userId,
       chunkIndex: parsedIndex,
       totalChunks: parsedTotal,
       chunkSize: parsedChunkSize,
+      totalSize: parsedTotalSize,
       fileName: fileName || chunkFile.originalname || 'document.pdf',
-      chunkBuffer: chunkFile.buffer
+      chunkBuffer: chunkFile.buffer,
+      bookId,
+      folderName: folderName || 'default',
+      bookName: bookName || title || fileName || 'My Flipbook',
+      title: title || fileName || 'My Flipbook',
+      jobId: clientJobId
     });
 
-    // If upload is finished, trigger the Redis extraction worker
     if (result.isComplete) {
-      const jobId = clientJobId || `job_${nanoid(12)}`;
-      try {
-        await queueManager.createJob({
-          jobId,
-          userId,
-          bookId,
-          folderName: folderName || 'default',
-          bookName: bookName || title || fileName || 'My Flipbook',
-          title: title || fileName || 'My Flipbook',
-          filePath: result.filePath,
-          fileName: result.fileName
-        });
-      } catch (qErr) {
-        console.error('[Upload Chunk] Queue warning:', qErr.message);
-      }
-
-      return res.json({
+      return res.status(202).json({
         success: true,
         isComplete: true,
+        uploadComplete: true,
+        jobAccepted: true,
         uploadId: result.uploadId,
-        jobId,
-        bookId,
+        jobId: result.jobId,
+        bookId: result.bookId || bookId,
+        completedChunks: result.completedChunks || [],
         progress: 100
       });
     }
@@ -181,30 +194,37 @@ exports.uploadChunk = async (req, res) => {
       success: true,
       isComplete: false,
       uploadId: result.uploadId,
-      bookId,
+      bookId: result.bookId || bookId,
+      completedChunks: result.completedChunks || [],
       progress: result.progress
     });
   } catch (err) {
     console.error('[Upload Chunk Error]:', err);
-    return res.status(500).json({ success: false, message: err.message });
+    return res.status(err?.statusCode || 500).json({
+      success: false,
+      code: err?.code || 'UPLOAD_CHUNK_ERROR',
+      message: err.message
+    });
   }
 };
 
 /**
- * Pure Binary Zero-Copy Chunk Streaming (FlipHTML5 / FlippingBook Architecture)
- * - Raw binary body (application/octet-stream) piped directly to disk
- * - Zero Multer, zero Busboy, zero multipart boundary parsing
- * - FlippingBook state protocol: returns completedChunks array and state: 'WaitingMoreData'
+ * Pure Binary Zero-Copy Chunk Streaming (Multi-Replica Safe)
+ * Validates owner + chunk index, streams to .part.tmp -> atomic rename, coordinates assembly in MongoDB.
  * POST /api/customized-editor/upload-chunk-binary
  */
 exports.uploadChunkBinary = async (req, res) => {
   let fileStream = null;
-  let partPath = null;
+  let tmpPartPath = null;
+  let requestAborted = false;
+  let writtenBytes = 0;
+
   try {
-    const uploadId = req.headers['x-upload-id'] || `up_${nanoid(12)}`;
-    const chunkIndex = parseInt(req.headers['x-chunk-index'], 10) || 0;
+    const uploadId = sanitizeUploadId(req.headers['x-upload-id'] || `up_${nanoid(12)}`);
+    const chunkIndex = parseInt(req.headers['x-chunk-index'], 10);
     const totalChunks = parseInt(req.headers['x-total-chunks'], 10) || 1;
     const chunkSize = parseInt(req.headers['x-chunk-size'], 10) || (2 * 1024 * 1024);
+    const totalSize = parseInt(req.headers['x-total-size'], 10) || 0;
     const fileName = decodeURIComponent(req.headers['x-file-name'] || 'document.pdf');
     const bookId = req.headers['x-book-id'] || nanoid(16);
     const userId = await resolveAuthoritativeUserId(req, req.headers['x-user-id'], bookId);
@@ -213,110 +233,188 @@ exports.uploadChunkBinary = async (req, res) => {
     const bookName = req.headers['x-book-name'] ? decodeURIComponent(req.headers['x-book-name']) : (title || fileName);
     const clientJobId = req.headers['x-job-id'];
 
+    if (!Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex >= totalChunks) {
+      return res.status(400).json({ success: false, message: 'Invalid chunk index' });
+    }
+
+    await ensureUploadSession({
+      uploadId,
+      ownerId: userId,
+      fileName,
+      totalChunks,
+      chunkSize,
+      totalSize,
+      bookId,
+      folderName,
+      bookName,
+      title,
+      jobId: clientJobId
+    });
+
     const uploadDir = path.join(TEMP_CHUNKS_DIR, uploadId);
     await fs.promises.mkdir(uploadDir, { recursive: true });
 
-    partPath = path.join(uploadDir, `${String(chunkIndex).padStart(6, '0')}.part`);
-    fileStream = fs.createWriteStream(partPath);
+    tmpPartPath = path.join(uploadDir, `${partFileName(chunkIndex)}.tmp.${nanoid(6)}`);
+    fileStream = fs.createWriteStream(tmpPartPath);
+
+    req.on('data', (chunk) => {
+      writtenBytes += chunk.length;
+    });
+
+    req.on('aborted', () => {
+      requestAborted = true;
+      try { fileStream?.destroy(); } catch (_) {}
+      if (tmpPartPath) fs.promises.unlink(tmpPartPath).catch(() => {});
+    });
 
     req.on('error', (err) => {
+      requestAborted = true;
       console.error('[Binary Upload] Request stream error on chunk', chunkIndex, err.message);
       try { fileStream?.destroy(); } catch (_) {}
+      if (tmpPartPath) fs.promises.unlink(tmpPartPath).catch(() => {});
       if (!res.headersSent) res.status(500).json({ success: false, message: 'Request stream aborted' });
     });
 
     fileStream.on('error', (err) => {
       console.error('[Binary Upload] File stream error on chunk', chunkIndex, err.message);
+      if (tmpPartPath) fs.promises.unlink(tmpPartPath).catch(() => {});
       if (!res.headersSent) res.status(500).json({ success: false, message: err.message });
     });
 
     fileStream.on('finish', async () => {
+      if (requestAborted || req.aborted) {
+        if (tmpPartPath) await fs.promises.unlink(tmpPartPath).catch(() => {});
+        return;
+      }
+
       try {
-        const files = await fs.promises.readdir(uploadDir);
-        const partFiles = files.filter(f => f.endsWith('.part')).sort();
-        const progress = Math.min(100, Math.round((partFiles.length / totalChunks) * 100));
-        const completedChunks = partFiles.map(f => parseInt(f.replace('.part', ''), 10));
-
-        if (partFiles.length >= totalChunks && !activeAssemblies.has(uploadId)) {
-          activeAssemblies.add(uploadId);
-          try {
-            const ext = path.extname(fileName) || '.pdf';
-            const finalFilePath = path.join(TEMP_UPLOADS_DIR, `${uploadId}${ext}`);
-            const finalStream = fs.createWriteStream(finalFilePath);
-            // Zero-RAM stream concatenation: pipes part files sequentially without loading into memory buffers
-            for (const part of partFiles) {
-              const partPath = path.join(uploadDir, part);
-              await new Promise((resolvePart, rejectPart) => {
-                const readStream = fs.createReadStream(partPath);
-                readStream.on('error', rejectPart);
-                readStream.on('end', resolvePart);
-                readStream.pipe(finalStream, { end: false });
-              });
-            }
-            await new Promise((resolve, reject) => {
-              finalStream.end(resolve);
-              finalStream.on('error', reject);
-            });
-
-            fs.promises.rm(uploadDir, { recursive: true, force: true }).catch(() => {});
-
-            const jobId = clientJobId || `job_${nanoid(12)}`;
-            try {
-              await queueManager.createJob({
-                jobId,
-                userId,
-                bookId,
-                folderName,
-                bookName,
-                title,
-                filePath: finalFilePath,
-                fileName
-              });
-            } catch (qErr) {
-              console.error('[Binary Upload] Queue warning:', qErr.message);
-            }
-
-            if (!res.headersSent) {
-              return res.json({
-                success: true,
-                isComplete: true,
-                state: 'Complete',
-                uploadId,
-                bookId,
-                jobId,
-                completedChunks,
-                progress: 100
-              });
-            }
-          } finally {
-            activeAssemblies.delete(uploadId);
-          }
-        }
+        const result = await recordValidatedChunk({
+          uploadId,
+          ownerId: userId,
+          chunkIndex,
+          totalChunks,
+          chunkSize,
+          totalSize,
+          fileName,
+          bookId,
+          folderName,
+          bookName,
+          title,
+          jobId: clientJobId,
+          tmpPartPath,
+          writtenBytes
+        });
 
         if (!res.headersSent) {
+          if (result.isComplete) {
+            return res.status(202).json({
+              success: true,
+              isComplete: true,
+              uploadComplete: true,
+              jobAccepted: true,
+              state: 'Complete',
+              uploadId: result.uploadId,
+              bookId: result.bookId || bookId,
+              jobId: result.jobId,
+              completedChunks: result.completedChunks || [],
+              progress: 100
+            });
+          }
           return res.json({
             success: true,
             isComplete: false,
-            state: 'WaitingMoreData',
-            uploadId,
-            bookId,
+            state: result.state || 'WaitingMoreData',
+            uploadId: result.uploadId,
+            bookId: result.bookId || bookId,
             chunkIndex,
-            completedChunks,
-            progress
+            completedChunks: result.completedChunks || [],
+            progress: result.progress
           });
         }
       } catch (finishErr) {
-        console.error('[Binary Upload] Finish processing error on chunk', chunkIndex, finishErr);
+        if (tmpPartPath) await fs.promises.unlink(tmpPartPath).catch(() => {});
+        console.error('[Binary Upload] Finish processing error on chunk', chunkIndex, finishErr.message);
         if (!res.headersSent) {
-          return res.status(500).json({ success: false, message: finishErr.message });
+          return res.status(finishErr?.statusCode || 500).json({
+            success: false,
+            code: finishErr?.code || 'BINARY_UPLOAD_ERROR',
+            message: finishErr.message
+          });
         }
       }
     });
 
     req.pipe(fileStream);
   } catch (err) {
-    console.error('[Binary Upload Setup Error]:', err);
-    if (!res.headersSent) res.status(500).json({ success: false, message: err.message });
+    if (tmpPartPath) await fs.promises.unlink(tmpPartPath).catch(() => {});
+    console.error('[Binary Upload Setup Error]:', err.message);
+    if (!res.headersSent) {
+      res.status(err?.statusCode || 500).json({
+        success: false,
+        code: err?.code || 'BINARY_UPLOAD_SETUP_ERROR',
+        message: err.message
+      });
+    }
+  }
+};
+
+exports.getUploadStatus = async (req, res) => {
+  try {
+    const userId = await resolveAuthoritativeUserId(req, null, req.query?.bookId || null);
+    const status = await getUploadSessionStatus(req.params.uploadId, userId);
+    if (!status) {
+      return res.status(404).json({ success: false, message: 'Upload session not found or expired' });
+    }
+    return res.json({ success: true, ...status });
+  } catch (err) {
+    return res.status(err?.statusCode || 500).json({
+      success: false,
+      code: err?.code || 'UPLOAD_STATUS_ERROR',
+      message: err.message
+    });
+  }
+};
+
+exports.cancelUpload = async (req, res) => {
+  try {
+    const userId = await resolveAuthoritativeUserId(req, null, null);
+    const result = await cancelUploadSession(req.params.uploadId, userId);
+    if (!result) {
+      return res.status(404).json({ success: false, message: 'Upload session not found' });
+    }
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    return res.status(err?.statusCode || 500).json({
+      success: false,
+      code: err?.code || 'UPLOAD_CANCEL_ERROR',
+      message: err.message
+    });
+  }
+};
+
+exports.cancelExtractionJob = async (req, res) => {
+  try {
+    const userId = await resolveAuthoritativeUserId(req, null, null);
+    const cancelled = await queueManager.cancelJob(req.params.jobId, userId);
+    if (!cancelled) {
+      return res.status(404).json({ success: false, message: 'Job not found or already finished' });
+    }
+    return res.json({ success: true, job: cancelled });
+  } catch (err) {
+    return res.status(err?.statusCode || 500).json({ success: false, message: err.message });
+  }
+};
+
+exports.retryExtractionJob = async (req, res) => {
+  try {
+    const userId = await resolveAuthoritativeUserId(req, null, null);
+    const retried = await queueManager.retryJob(req.params.jobId, userId);
+    if (!retried) {
+      return res.status(404).json({ success: false, message: 'Failed job not found for manual retry' });
+    }
+    return res.json({ success: true, job: retried });
+  } catch (err) {
+    return res.status(err?.statusCode || 500).json({ success: false, message: err.message });
   }
 };
 
@@ -330,6 +428,10 @@ exports.extractStream = async (req, res) => {
 
   if (!job) {
     return res.status(404).json({ success: false, message: 'Job not found' });
+  }
+  const requesterId = await resolveAuthoritativeUserId(req, null, null).catch(() => null);
+  if (req.user && job.ownerId && requesterId && String(job.ownerId) !== String(requesterId)) {
+    return res.status(403).json({ success: false, message: 'Forbidden' });
   }
 
   res.setHeader('Content-Type', 'text/event-stream');
@@ -388,6 +490,10 @@ exports.getJobStatus = async (req, res) => {
   const job = await queueManager.getJob(jobId);
   if (!job) {
     return res.status(404).json({ success: false, message: 'Job not found' });
+  }
+  const requesterId = await resolveAuthoritativeUserId(req, null, null).catch(() => null);
+  if (req.user && job.ownerId && requesterId && String(job.ownerId) !== String(requesterId)) {
+    return res.status(403).json({ success: false, message: 'Forbidden' });
   }
   return res.json({ success: true, job });
 };

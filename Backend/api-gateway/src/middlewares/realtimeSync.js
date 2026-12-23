@@ -1,16 +1,18 @@
 const express = require('express');
 const { resolveGatewayIdentity, parseCookies, verifyAdminToken } = require('./gatewayAuthMiddleware');
-const { getRedis, isAvailable } = require('../../../shared/redisClient');
+const { getRedis, isAvailable, createSubscriber } = require('../../../shared/redisClient');
+const { realtimeChannel } = require('../../../shared/redisKeys');
+const metrics = require('../../../shared/metrics');
 
-const REALTIME_CHANNEL = 'flipibook:realtime:events';
 const USER_SCOPED_RESOURCES = new Set(['storage', 'user']);
 
-// SSE client response -> identity ({ isAdmin, userId, email } or null for anonymous)
+// SSE client response -> identity ({ isAdmin, userId, email, sessionId })
 const realtimeClients = new Map();
 let sharedHeartbeatTimer = null;
 let redisSubscriber = null;
+let pubSubInitialized = false;
 
-// Single shared 25s keep-alive ping across all connected SSE clients (avoids 10k separate timers)
+// Single shared 25s keep-alive ping across all connected SSE clients
 const ensureSharedHeartbeat = () => {
   if (sharedHeartbeatTimer || realtimeClients.size === 0) return;
   sharedHeartbeatTimer = setInterval(() => {
@@ -23,23 +25,39 @@ const ensureSharedHeartbeat = () => {
       try {
         clientRes.write(': ping\n\n');
       } catch (_) {
-        realtimeClients.delete(clientRes);
+        removeClient(clientRes);
       }
     }
   }, 25000);
+  if (sharedHeartbeatTimer.unref) sharedHeartbeatTimer.unref();
 };
 
 const removeClient = (res) => {
   realtimeClients.delete(res);
+  metrics.setGauge('sse_connected_clients', realtimeClients.size);
   if (realtimeClients.size === 0 && sharedHeartbeatTimer) {
     clearInterval(sharedHeartbeatTimer);
     sharedHeartbeatTimer = null;
   }
 };
 
-// Deliver a sync or typing event to matching SSE clients connected to THIS gateway instance
+// Deliver sync, typing, or session revocation events to matching SSE clients on THIS gateway instance
 const dispatchLocalEvent = (event) => {
   if (!event || realtimeClients.size === 0) return;
+
+  if (event.type === 'session_revoked' && event.sessionId) {
+    const targetSid = String(event.sessionId);
+    for (const [clientRes, ident] of realtimeClients.entries()) {
+      if (ident?.sessionId && String(ident.sessionId) === targetSid) {
+        try {
+          clientRes.write(`data: ${JSON.stringify({ resource: 'session_revoked', ts: Date.now() })}\n\n`);
+          clientRes.end();
+        } catch (_) {}
+        removeClient(clientRes);
+      }
+    }
+    return;
+  }
 
   if (event.type === 'typing') {
     const payload = `data: ${JSON.stringify({
@@ -89,11 +107,13 @@ const dispatchLocalEvent = (event) => {
   }
 };
 
-// Publish across all gateway instances via Redis Pub/Sub when available, otherwise dispatch locally
+// Publish across all gateway instances via environment-scoped Redis Pub/Sub
 const publishRealtimeEvent = (event) => {
   const redis = getRedis();
+  const channel = realtimeChannel();
   if (isAvailable() && redis) {
-    redis.publish(REALTIME_CHANNEL, JSON.stringify(event)).catch(() => {
+    redis.publish(channel, JSON.stringify(event)).catch(() => {
+      metrics.incCounter('redis_pubsub_publish_failures');
       dispatchLocalEvent(event);
     });
     return;
@@ -101,30 +121,40 @@ const publishRealtimeEvent = (event) => {
   dispatchLocalEvent(event);
 };
 
-// Subscribe once to Redis Pub/Sub so multi-instance VPS gateways share SSE & typing events
+// Subscribe once to environment-scoped Redis Pub/Sub channel (avoids duplicate listeners on reconnect)
 const initRedisPubSub = () => {
-  if (redisSubscriber) return;
-  const baseRedis = getRedis();
-  if (!baseRedis || typeof baseRedis.duplicate !== 'function') return;
+  if (pubSubInitialized) return;
+  const channel = realtimeChannel();
+  const sub = createSubscriber();
+  if (!sub) return;
 
-  try {
-    redisSubscriber = baseRedis.duplicate();
-    redisSubscriber.on('error', (err) => {
-      console.warn('[RealtimeSync] Redis subscriber warning:', err.message);
+  pubSubInitialized = true;
+  redisSubscriber = sub;
+
+  const subscribeChannel = () => {
+    sub.subscribe(channel).catch((err) => {
+      console.warn('[RealtimeSync] Redis subscribe failed:', err.message);
     });
-    redisSubscriber.subscribe(REALTIME_CHANNEL).catch((err) => {
-      console.warn('[RealtimeSync] Redis subscribe failed, using local delivery:', err.message);
-    });
-    redisSubscriber.on('message', (channel, message) => {
-      if (channel !== REALTIME_CHANNEL) return;
-      try {
-        const parsed = JSON.parse(message);
-        dispatchLocalEvent(parsed);
-      } catch (_) {}
-    });
-  } catch (err) {
-    console.warn('[RealtimeSync] Failed to start Redis Pub/Sub:', err.message);
+  };
+
+  sub.on('error', (err) => {
+    metrics.incCounter('redis_subscriber_errors');
+    console.warn('[RealtimeSync] Redis subscriber warning:', err.message);
+  });
+
+  // Subscribe cleanly when ready / reconnected
+  sub.on('ready', subscribeChannel);
+  if (sub.status === 'ready') {
+    subscribeChannel();
   }
+
+  sub.on('message', (incomingChannel, message) => {
+    if (incomingChannel !== channel) return;
+    try {
+      const parsed = JSON.parse(message);
+      dispatchLocalEvent(parsed);
+    } catch (_) {}
+  });
 };
 
 const broadcastRealtimeSync = (resource, target = {}) => {
@@ -134,6 +164,15 @@ const broadcastRealtimeSync = (resource, target = {}) => {
     resource,
     targetUserId: target.userId ? String(target.userId).trim() : null,
     targetEmail: target.email ? String(target.email).trim().toLowerCase() : null,
+    ts: Date.now()
+  });
+};
+
+const publishSessionRevokedEvent = (sessionId) => {
+  if (!sessionId) return;
+  publishRealtimeEvent({
+    type: 'session_revoked',
+    sessionId: String(sessionId),
     ts: Date.now()
   });
 };
@@ -163,31 +202,65 @@ async function resolveRealtimeIdentity(req) {
   if (wantsAdmin) {
     const cookies = parseCookies(req.headers.cookie);
     const admin = verifyAdminToken(cookies.adminSessionToken);
-    if (admin) return { isAdmin: true, userId: String(admin.userId || ''), email: String(admin.email || '').toLowerCase() };
+    if (admin) {
+      return {
+        isAdmin: true,
+        userId: String(admin.userId || ''),
+        email: String(admin.email || '').toLowerCase(),
+        sessionId: admin.sessionId ? String(admin.sessionId) : null
+      };
+    }
     return null;
   }
   const identity = await resolveGatewayIdentity(req).catch(() => null);
-  if (!identity || identity.revoked || identity.isAdminSession) return null;
-  return { isAdmin: false, userId: String(identity.userId || ''), email: String(identity.email || '').toLowerCase() };
+  if (!identity || !identity.authenticated || identity.revoked || identity.unavailable || identity.isAdminSession) {
+    return {
+      revoked: Boolean(identity?.revoked),
+      unavailable: Boolean(identity?.unavailable)
+    };
+  }
+  return {
+    isAdmin: false,
+    userId: String(identity.userId || ''),
+    email: String(identity.email || '').toLowerCase(),
+    sessionId: identity.sessionId ? String(identity.sessionId) : null
+  };
 }
+
+const closeAllRealtimeClients = () => {
+  for (const clientRes of realtimeClients.keys()) {
+    try {
+      clientRes.end();
+    } catch (_) {}
+  }
+  realtimeClients.clear();
+  metrics.setGauge('sse_connected_clients', 0);
+  if (sharedHeartbeatTimer) {
+    clearInterval(sharedHeartbeatTimer);
+    sharedHeartbeatTimer = null;
+  }
+};
 
 const mountRealtimeSync = (app) => {
   initRedisPubSub();
 
-  app.get('/api/realtime/events', (req, res) => {
+  app.get('/api/realtime/events', async (req, res) => {
+    const identity = await resolveRealtimeIdentity(req);
+    if (identity?.revoked) {
+      return res.status(401).json({ success: false, code: 'SESSION_REVOKED', message: 'Session revoked' });
+    }
+
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
     if (typeof res.flushHeaders === 'function') res.flushHeaders();
 
+    const normalizedIdent = identity && identity.userId !== undefined ? identity : null;
     res.write(`data: ${JSON.stringify({ resource: 'connected', ts: Date.now() })}\n\n`);
-    realtimeClients.set(res, null);
+    realtimeClients.set(res, normalizedIdent);
+    metrics.setGauge('sse_connected_clients', realtimeClients.size);
     ensureSharedHeartbeat();
-
-    resolveRealtimeIdentity(req)
-      .then((identity) => { if (realtimeClients.has(res)) realtimeClients.set(res, identity); })
-      .catch(() => {});
 
     req.on('close', () => {
       removeClient(res);
@@ -196,7 +269,9 @@ const mountRealtimeSync = (app) => {
 
   app.post('/api/realtime/typing', express.json({ limit: '2kb' }), async (req, res) => {
     const sender = await resolveRealtimeIdentity(req);
-    if (!sender) return res.status(401).json({ success: false });
+    if (!sender || sender.revoked || sender.userId === undefined) {
+      return res.status(401).json({ success: false });
+    }
 
     const { kind, id, typing, toUserID, toEmail } = req.body || {};
     if (!['ticket', 'forum'].includes(kind) || !id) return res.status(400).json({ success: false });
@@ -233,4 +308,9 @@ const mountRealtimeSync = (app) => {
   });
 };
 
-module.exports = { mountRealtimeSync };
+module.exports = {
+  mountRealtimeSync,
+  closeAllRealtimeClients,
+  publishSessionRevokedEvent,
+  broadcastRealtimeSync
+};

@@ -1,11 +1,15 @@
 import axios from 'axios';
+import { attachAuthInterceptors } from '../utils/auth/tokenRefreshCoordinator';
 
 const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
 
-const api = axios.create({
-  baseURL: backendUrl,
-  withCredentials: true
-});
+const api = attachAuthInterceptors(
+  axios.create({
+    baseURL: backendUrl,
+    withCredentials: true
+  }),
+  backendUrl
+);
 
 export const customizedEditorApi = {
   // Service Status & Auth

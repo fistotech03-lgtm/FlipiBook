@@ -20,7 +20,22 @@ const loginLogSchema = new mongoose.Schema(
     sessionId: {
       type: String,
       required: true,
+      unique: true,
       index: true
+    },
+    absoluteExpiresAt: {
+      type: Date,
+      default: null,
+      index: true
+    },
+    currentRefreshJti: {
+      type: String,
+      default: null,
+      index: true
+    },
+    currentTokenHash: {
+      type: String,
+      default: null
     },
     deviceId: {
       type: String,
@@ -76,9 +91,17 @@ const loginLogSchema = new mongoose.Schema(
       default: false,
       index: true
     },
+    revokedAt: {
+      type: Date,
+      default: null
+    },
+    revokedReason: {
+      type: String,
+      default: ''
+    },
     eventType: {
       type: String,
-      enum: ['SUCCESSFUL_LOGIN', 'FAILED_LOGIN', 'LOGOUT', 'NEW_DEVICE_LOGIN'],
+      enum: ['SUCCESSFUL_LOGIN', 'FAILED_LOGIN', 'LOGOUT', 'NEW_DEVICE_LOGIN', 'SESSION_REVOKED', 'SESSION_REPLAY_REVOKED'],
       default: 'SUCCESSFUL_LOGIN',
       index: true
     },
@@ -98,5 +121,8 @@ loginLogSchema.post('save', function (doc) {
     backupService.syncLoginLog(doc);
   } catch (_) {}
 });
+
+loginLogSchema.index({ userObjectId: 1, status: 1, absoluteExpiresAt: 1 });
+loginLogSchema.index({ sessionId: 1, status: 1, isRevoked: 1 });
 
 module.exports = mongoose.model('loginLog', loginLogSchema);

@@ -3,36 +3,13 @@ import { createPortal } from 'react-dom';
 import axios from 'axios';
 import { Icon } from '@iconify/react';
 import { Plus, Trash2, Mail, Sliders, ChevronsLeft } from 'lucide-react';
-import { PremiumDropdown } from '@shared/ui';
+import { PremiumDropdown, ToggleSwitch as Switch } from '@shared/ui';
 import { ColorPallet } from '@shared/color';
 import { FONT_FAMILIES } from '../../../../config/fonts';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 
 const fontFamilies = [...FONT_FAMILIES];
-
-const Switch = ({ enabled, onChange }) => (
-  <button
-    type="button"
-    onClick={(e) => {
-      e.stopPropagation();
-      onChange(!enabled);
-    }}
-    className={`relative inline-flex items-center w-[1.9vw] min-w-[34px] h-[0.9vw] min-h-[15px] rounded-full transition-colors duration-200 ease-in-out outline-none shrink-0 cursor-pointer ${enabled ? 'bg-[#E54826]' : 'bg-[#D1D5DB]'
-      }`}
-  >
-    <div
-      className={`absolute w-[1.15vw] min-w-[18px] h-[1.15vw] min-h-[18px] rounded-full transition-transform duration-200 ease-in-out flex items-center justify-center shadow-[0_2px_4px_rgba(0,0,0,0.22)] -top-[0.12vw] ${enabled
-        ? 'right-0 bg-[#E54826]'
-        : 'left-0 bg-white'
-        }`}
-    >
-      {enabled && (
-        <Icon icon="lucide:check" className="w-[0.65vw] min-w-[10px] h-[0.65vw] min-h-[10px] text-white stroke-[3.2]" />
-      )}
-    </div>
-  </button>
-);
 
 const CategoryGroupItem = ({
   catName,

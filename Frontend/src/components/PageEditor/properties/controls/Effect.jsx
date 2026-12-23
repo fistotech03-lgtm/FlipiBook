@@ -4,7 +4,7 @@ import { ChevronUp, Trash2, Plus, X, Pipette, ChevronLeft, ChevronRight } from '
 import { Icon } from '@iconify/react';
 import { handleScrubHelper } from '../FillStrokeProperties';
 import ColorPicker from '@shared/color';
-import { ElementToggle } from '@shared/ui';
+import { ElementToggle, Slider } from '@shared/ui';
 
 import { createScreenEyeDropper, canPickScreenColor } from '../../../../utils/screenColorPicker';
 export const EffectDecimalInput = ({ value, onChange, min, max, className = '' }) => {
@@ -512,16 +512,11 @@ const Effect = ({
                   </span>
                   <div className="flex-1 flex items-center gap-[0.5vw]">
                     <div className="flex-1 flex items-center h-[1.5vw] rounded-full outline-none">
-                      <input
-                        type="range"
-                        min="0"
-                        max="100"
+                      <Slider
+                        min={0}
+                        max={100}
                         value={pseudoProps[`data-effect-${activeEffectPopupId}-opacity`] ?? 35}
-                        onChange={(e) => updateAttr(`data-effect-${activeEffectPopupId}-opacity`, e.target.value)}
-                        className="w-full cursor-pointer custom-range-slider"
-                        style={{
-                          backgroundImage: `linear-gradient(to right, #E05638 0%, #E05638 ${pseudoProps[`data-effect-${activeEffectPopupId}-opacity`] ?? 35}%, #E2E8F0 ${pseudoProps[`data-effect-${activeEffectPopupId}-opacity`] ?? 35}%, #E2E8F0 100%)`
-                        }}
+                        onChange={(val) => updateAttr(`data-effect-${activeEffectPopupId}-opacity`, String(val))}
                       />
                     </div>
                     <span className="text-[0.78vw] font-medium text-gray-700 min-w-[2.2vw] text-right select-none">

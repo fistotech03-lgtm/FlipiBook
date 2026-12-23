@@ -3,8 +3,7 @@ import { createPortal } from 'react-dom';
 import { Icon } from '@iconify/react';
 import { ChevronsLeft } from 'lucide-react';
 import axios from 'axios';
-import { Switch } from '../../components';
-import { useToast } from '@shared/ui';
+import { useToast, Slider, ToggleSwitch as Switch } from '@shared/ui';
 import { useAuth } from '../../../../store/hooks';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
@@ -123,13 +122,13 @@ const TimePickerPopover = ({ value, onChange }) => {
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-center justify-between gap-[0.35vw] bg-white border border-gray-200 rounded-[0.55vw] px-[0.6vw] py-[0.4vw] text-[0.78vw] font-semibold text-gray-800 hover:border-[#5551ff] focus:outline-none shadow-sm cursor-pointer whitespace-nowrap"
+        className="w-full flex items-center justify-between gap-[0.35vw] bg-white border border-gray-200 rounded-[0.55vw] px-[0.6vw] py-[0.4vw] text-[0.78vw] font-semibold text-gray-800 hover:border-[#E05638] focus:outline-none shadow-sm cursor-pointer whitespace-nowrap"
       >
         <div className="flex items-center gap-[0.3vw] whitespace-nowrap">
-          <Icon icon="lucide:clock" className="w-[0.85vw] h-[0.85vw] text-[#5551ff] shrink-0" />
+          <Icon icon="lucide:clock" className="w-[0.85vw] h-[0.85vw] text-[#E05638] shrink-0" />
           <span className="whitespace-nowrap font-semibold text-gray-800 text-[0.75vw]">{displayTime}</span>
         </div>
-        <Icon icon="ph:caret-down-bold" className={`w-[0.7vw] h-[0.7vw] text-gray-400 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180 text-[#5551ff]' : ''}`} />
+        <Icon icon="ph:caret-down-bold" className={`w-[0.7vw] h-[0.7vw] text-gray-400 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180 text-[#E05638]' : ''}`} />
       </button>
 
       {isOpen && (
@@ -159,7 +158,7 @@ const TimePickerPopover = ({ value, onChange }) => {
               width: 15px;
               height: 15px;
               border-radius: 50%;
-              background: #5551ff;
+              background: #E05638;
               border: none !important;
               outline: none !important;
               box-shadow: 0 2px 5px rgba(85, 81, 255, 0.35);
@@ -182,7 +181,7 @@ const TimePickerPopover = ({ value, onChange }) => {
               width: 15px;
               height: 15px;
               border-radius: 50%;
-              background: #5551ff;
+              background: #E05638;
               border: none !important;
               outline: none !important;
               box-shadow: 0 2px 5px rgba(85, 81, 255, 0.35);
@@ -195,7 +194,7 @@ const TimePickerPopover = ({ value, onChange }) => {
             <span className="text-[1.2vw] font-bold text-[#1e293b] tracking-tight">
               {displayTime}
             </span>
-            <span className="text-[0.7vw] font-bold text-[#5551ff] bg-[#eaebf7] px-[0.5vw] py-[0.18vw] rounded-[0.4vw]">
+            <span className="text-[0.7vw] font-bold text-[#E05638] bg-[#FFF2EE] px-[0.5vw] py-[0.18vw] rounded-[0.4vw]">
               Time
             </span>
           </div>
@@ -206,17 +205,15 @@ const TimePickerPopover = ({ value, onChange }) => {
           <div className="space-y-[0.3vw]">
             <div className="flex items-center justify-between">
               <span className="text-[0.78vw] font-semibold text-[#334155]">Hour</span>
-              <span className="bg-[#eaebf7] text-[#5551ff] text-[0.72vw] font-bold px-[0.5vw] py-[0.12vw] rounded-[0.4vw]">
+              <span className="bg-[#FFF2EE] text-[#E05638] text-[0.72vw] font-bold px-[0.5vw] py-[0.12vw] rounded-[0.4vw]">
                 {formattedHour} Hr
               </span>
             </div>
-            <input
-              type="range"
-              min="0"
-              max="23"
+            <Slider
+              min={0}
+              max={23}
               value={hour}
-              onChange={(e) => setHour(parseInt(e.target.value, 10))}
-              className="custom-range-slider"
+              onChange={(val) => setHour(parseInt(val, 10))}
             />
             <div className="flex justify-between text-[0.62vw] text-[#94a3b8] font-medium px-[0.1vw]">
               <span>00</span>
@@ -229,17 +226,15 @@ const TimePickerPopover = ({ value, onChange }) => {
           <div className="space-y-[0.3vw]">
             <div className="flex items-center justify-between">
               <span className="text-[0.78vw] font-semibold text-[#334155]">Minutes</span>
-              <span className="bg-[#eaebf7] text-[#5551ff] text-[0.72vw] font-bold px-[0.5vw] py-[0.12vw] rounded-[0.4vw]">
+              <span className="bg-[#FFF2EE] text-[#E05638] text-[0.72vw] font-bold px-[0.5vw] py-[0.12vw] rounded-[0.4vw]">
                 {formattedMinute} Min
               </span>
             </div>
-            <input
-              type="range"
-              min="0"
-              max="59"
+            <Slider
+              min={0}
+              max={59}
               value={minute}
-              onChange={(e) => setMinute(parseInt(e.target.value, 10))}
-              className="custom-range-slider"
+              onChange={(val) => setMinute(parseInt(val, 10))}
             />
             <div className="flex justify-between text-[0.62vw] text-[#94a3b8] font-medium px-[0.1vw]">
               <span>00</span>
@@ -267,7 +262,7 @@ const TimePickerPopover = ({ value, onChange }) => {
                   }}
                   className={`py-[0.25vw] rounded-[0.35vw] text-[0.68vw] font-bold border cursor-pointer transition-all ${
                     (mVal === 60 ? (hour === 1 && minute === 0) : (hour === 0 && minute === mVal))
-                      ? 'bg-[#5551ff] text-white border-[#5551ff]'
+                      ? 'bg-[#E05638] text-white border-[#E05638]'
                       : 'bg-white text-[#334155] border-[#e2e8f0] hover:bg-slate-50'
                   }`}
                 >
@@ -284,14 +279,14 @@ const TimePickerPopover = ({ value, onChange }) => {
             <button
               type="button"
               onClick={handleCancel}
-              className="text-[#5551ff] hover:opacity-80 text-[0.75vw] font-semibold transition-colors cursor-pointer px-[0.3vw] py-[0.15vw]"
+              className="text-[#E05638] hover:opacity-80 text-[0.75vw] font-semibold transition-colors cursor-pointer px-[0.3vw] py-[0.15vw]"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={handleApply}
-              className="bg-[#5551ff] hover:bg-[#4338ca] text-white px-[1.1vw] py-[0.38vw] rounded-full text-[0.75vw] font-semibold transition-all shadow-md cursor-pointer"
+              className="bg-[#E05638] hover:bg-[#d9482f] text-white px-[1.1vw] py-[0.38vw] rounded-full text-[0.75vw] font-semibold transition-all shadow-md cursor-pointer"
             >
               Apply
             </button>
@@ -346,13 +341,13 @@ const DayPickerPopover = ({ value, onChange }) => {
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-center justify-between gap-[0.35vw] bg-white border border-gray-200 rounded-[0.55vw] px-[0.6vw] py-[0.4vw] text-[0.78vw] font-semibold text-gray-800 hover:border-[#5551ff] focus:outline-none shadow-sm cursor-pointer whitespace-nowrap"
+        className="w-full flex items-center justify-between gap-[0.35vw] bg-white border border-gray-200 rounded-[0.55vw] px-[0.6vw] py-[0.4vw] text-[0.78vw] font-semibold text-gray-800 hover:border-[#E05638] focus:outline-none shadow-sm cursor-pointer whitespace-nowrap"
       >
         <div className="flex items-center gap-[0.3vw] whitespace-nowrap">
-          <Icon icon="lucide:calendar" className="w-[0.85vw] h-[0.85vw] text-[#5551ff] shrink-0" />
+          <Icon icon="lucide:calendar" className="w-[0.85vw] h-[0.85vw] text-[#E05638] shrink-0" />
           <span className="whitespace-nowrap font-semibold text-gray-800 text-[0.75vw]">{displayDays}</span>
         </div>
-        <Icon icon="ph:caret-down-bold" className={`w-[0.7vw] h-[0.7vw] text-gray-400 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180 text-[#5551ff]' : ''}`} />
+        <Icon icon="ph:caret-down-bold" className={`w-[0.7vw] h-[0.7vw] text-gray-400 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180 text-[#E05638]' : ''}`} />
       </button>
 
       {isOpen && (
@@ -384,7 +379,7 @@ const DayPickerPopover = ({ value, onChange }) => {
               width: 15px;
               height: 15px;
               border-radius: 50%;
-              background: #5551ff;
+              background: #E05638;
               border: none !important;
               outline: none !important;
               box-shadow: 0 2px 5px rgba(85, 81, 255, 0.35);
@@ -407,7 +402,7 @@ const DayPickerPopover = ({ value, onChange }) => {
               width: 15px;
               height: 15px;
               border-radius: 50%;
-              background: #5551ff;
+              background: #E05638;
               border: none !important;
               outline: none !important;
               box-shadow: 0 2px 5px rgba(85, 81, 255, 0.35);
@@ -420,7 +415,7 @@ const DayPickerPopover = ({ value, onChange }) => {
             <span className="text-[1.2vw] font-bold text-[#1e293b] tracking-tight">
               {displayDays}
             </span>
-            <span className="text-[0.7vw] font-bold text-[#5551ff] bg-[#eaebf7] px-[0.5vw] py-[0.18vw] rounded-[0.4vw]">
+            <span className="text-[0.7vw] font-bold text-[#E05638] bg-[#FFF2EE] px-[0.5vw] py-[0.18vw] rounded-[0.4vw]">
               Days
             </span>
           </div>
@@ -431,18 +426,16 @@ const DayPickerPopover = ({ value, onChange }) => {
           <div className="space-y-[0.3vw]">
             <div className="flex items-center justify-between">
               <span className="text-[0.78vw] font-semibold text-[#334155]">Days Count</span>
-              <span className="bg-[#eaebf7] text-[#5551ff] text-[0.72vw] font-bold px-[0.5vw] py-[0.12vw] rounded-[0.4vw]">
+              <span className="bg-[#FFF2EE] text-[#E05638] text-[0.72vw] font-bold px-[0.5vw] py-[0.12vw] rounded-[0.4vw]">
                 {days} {days === 1 ? 'Day' : 'Days'}
               </span>
             </div>
             <div className="w-full py-1">
-              <input
-                type="range"
-                min="0"
-                max="30"
+              <Slider
+                min={0}
+                max={30}
                 value={days}
-                onChange={(e) => setDays(parseInt(e.target.value, 10))}
-                className="custom-range-slider"
+                onChange={(val) => setDays(parseInt(val, 10))}
               />
             </div>
             <div className="flex justify-between text-[0.62vw] text-[#94a3b8] font-medium px-[0.1vw]">
@@ -463,7 +456,7 @@ const DayPickerPopover = ({ value, onChange }) => {
                   onClick={() => setDays(pVal)}
                   className={`py-[0.25vw] rounded-[0.35vw] text-[0.68vw] font-bold border cursor-pointer transition-all ${
                     days === pVal
-                      ? 'bg-[#5551ff] text-white border-[#5551ff]'
+                      ? 'bg-[#E05638] text-white border-[#E05638]'
                       : 'bg-white text-[#334155] border-[#e2e8f0] hover:bg-slate-50'
                   }`}
                 >
@@ -480,14 +473,14 @@ const DayPickerPopover = ({ value, onChange }) => {
             <button
               type="button"
               onClick={handleCancel}
-              className="text-[#5551ff] hover:opacity-80 text-[0.75vw] font-semibold transition-colors cursor-pointer px-[0.3vw] py-[0.15vw]"
+              className="text-[#E05638] hover:opacity-80 text-[0.75vw] font-semibold transition-colors cursor-pointer px-[0.3vw] py-[0.15vw]"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={handleApply}
-              className="bg-[#5551ff] hover:bg-[#4338ca] text-white px-[1.1vw] py-[0.38vw] rounded-full text-[0.75vw] font-semibold transition-all shadow-md cursor-pointer"
+              className="bg-[#E05638] hover:bg-[#d9482f] text-white px-[1.1vw] py-[0.38vw] rounded-full text-[0.75vw] font-semibold transition-all shadow-md cursor-pointer"
             >
               Apply
             </button>
@@ -1030,9 +1023,9 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                 className={`flex items-center gap-[0.75vw] cursor-pointer group select-none ${isOptionLocked ? 'opacity-70' : ''}`}
               >
                 <div className={`w-[1.15vw] h-[1.15vw] rounded-full border-2 flex items-center justify-center transition-all ${
-                  selected ? 'border-[#5551FF] bg-white' : 'border-gray-400 group-hover:border-gray-500 bg-white'
+                  selected ? 'border-[#E05638] bg-white' : 'border-gray-400 group-hover:border-gray-500 bg-white'
                 }`}>
-                  {selected && <div className="w-[0.55vw] h-[0.55vw] rounded-full bg-[#5551FF]" />}
+                  {selected && <div className="w-[0.55vw] h-[0.55vw] rounded-full bg-[#E05638]" />}
                 </div>
                 <span className={`text-[0.85vw] transition-colors inline-flex items-center gap-[0.4vw] ${
                   selected ? 'text-gray-900 font-medium' : 'text-gray-600 hover:text-gray-900'
@@ -1051,7 +1044,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
         {(() => {
           const selectedOpt = VISIBILITY_OPTIONS.find(opt => isTypeSelected(opt.id)) || VISIBILITY_OPTIONS[0];
           return (
-            <div className="p-[1.2vw] bg-[#eaebf7] rounded-[0.75vw] border border-[#e0e3f5] mt-[0.5vw]">
+            <div className="p-[1.2vw] bg-[#FFF2EE] rounded-[0.75vw] border border-[#FDE2DA] mt-[0.5vw]">
               <p className="text-[0.78vw] text-gray-500 leading-snug font-normal text-justify">
                 {selectedOpt.renderDescription()}
               </p>
@@ -1130,7 +1123,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                       setIsDirty(true);
                     }}
                     placeholder="••••••••"
-                    className="w-full bg-white border border-gray-300 rounded-[0.6vw] px-[1vw] py-[0.65vw] text-[0.8vw] focus:outline-none focus:border-[#5551FF] shadow-sm pr-[2.5vw]"
+                    className="w-full bg-white border border-gray-300 rounded-[0.6vw] px-[1vw] py-[0.65vw] text-[0.8vw] focus:outline-none focus:border-[#E05638] shadow-sm pr-[2.5vw]"
                   />
                   <button
                     type="button"
@@ -1158,7 +1151,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                       setIsDirty(true);
                     }}
                     placeholder="••••••••"
-                    className="w-full bg-white border border-gray-300 rounded-[0.6vw] px-[1vw] py-[0.65vw] text-[0.8vw] focus:outline-none focus:border-[#5551FF] shadow-sm pr-[2.5vw]"
+                    className="w-full bg-white border border-gray-300 rounded-[0.6vw] px-[1vw] py-[0.65vw] text-[0.8vw] focus:outline-none focus:border-[#E05638] shadow-sm pr-[2.5vw]"
                   />
                   <button
                     type="button"
@@ -1209,7 +1202,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                     setIsDirty(true);
                   }}
                   placeholder="Book123"
-                  className="w-full bg-white border border-gray-300 rounded-[0.6vw] px-[1vw] py-[0.65vw] text-[0.8vw] focus:outline-none focus:border-[#5551FF] shadow-sm"
+                  className="w-full bg-white border border-gray-300 rounded-[0.6vw] px-[1vw] py-[0.65vw] text-[0.8vw] focus:outline-none focus:border-[#E05638] shadow-sm"
                 />
                 <p className="text-gray-500 text-[0.72vw]">User will Enter this key to open this book</p>
               </div>
@@ -1288,7 +1281,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                               }}
                               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addEmail(); } }}
                               placeholder="naveen1234@gmail.com"
-                              className="w-full bg-white border border-gray-300 rounded-[0.6vw] pl-[0.9vw] pr-[3.2vw] py-[0.6vw] text-[0.78vw] font-medium text-gray-800 focus:outline-none focus:border-[#5551FF] focus:ring-2 focus:ring-[#5551FF]/10 transition-all shadow-xs"
+                              className="w-full bg-white border border-gray-300 rounded-[0.6vw] pl-[0.9vw] pr-[3.2vw] py-[0.6vw] text-[0.78vw] font-medium text-gray-800 focus:outline-none focus:border-[#E05638] focus:ring-2 focus:ring-[#E05638]/10 transition-all shadow-xs"
                             />
                             <button
                               type="button"
@@ -1296,7 +1289,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                               disabled={!isValidEmail}
                               className={`absolute right-[0.35vw] w-[2.1vw] h-[2.1vw] min-w-[26px] min-h-[26px] rounded-[0.45vw] font-semibold transition-all flex items-center justify-center shrink-0 ${
                                 isValidEmail
-                                  ? 'bg-[#5551FF] hover:bg-[#4338ca] text-white cursor-pointer active:scale-95 shadow-sm'
+                                  ? 'bg-[#E05638] hover:bg-[#d9482f] text-white cursor-pointer active:scale-95 shadow-sm'
                                   : 'bg-gray-200 text-gray-400 cursor-not-allowed opacity-70'
                               }`}
                               title={isValidEmail ? "Add Email" : "Enter a valid email address"}
@@ -1337,13 +1330,13 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                         handleCsvFile(e.dataTransfer.files[0]);
                       }
                     }}
-                    className="border border-dashed border-gray-300/90 rounded-[0.7vw] py-[0.9vw] px-[1vw] flex flex-col items-center justify-center gap-[0.3vw] bg-gradient-to-b from-gray-50/40 to-white cursor-pointer hover:border-[#5551FF]/60 hover:bg-[#5551FF]/5 transition-all group shadow-2xs"
+                    className="border border-dashed border-gray-300/90 rounded-[0.7vw] py-[0.9vw] px-[1vw] flex flex-col items-center justify-center gap-[0.3vw] bg-gradient-to-b from-gray-50/40 to-white cursor-pointer hover:border-[#E05638]/60 hover:bg-[#E05638]/5 transition-all group shadow-2xs"
                   >
-                    <div className="w-[2vw] h-[2vw] rounded-full bg-indigo-50/80 group-hover:bg-indigo-100 flex items-center justify-center text-[#5551FF] transition-colors">
+                    <div className="w-[2vw] h-[2vw] rounded-full bg-[#FFF2EE] group-hover:bg-[#FDE2DA] flex items-center justify-center text-[#E05638] transition-colors">
                       <Icon icon="lucide:upload" className="w-[1vw] h-[1vw]" />
                     </div>
                     <p className="text-[0.75vw] text-gray-500 font-normal">
-                      Drag & Drop or <span className="text-[#5551FF] font-semibold underline decoration-[#5551FF]/40 underline-offset-2">Upload</span> CSV file
+                      Drag & Drop or <span className="text-[#E05638] font-semibold underline decoration-[#E05638]/40 underline-offset-2">Upload</span> CSV file
                     </p>
                   </div>
 
@@ -1365,7 +1358,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                             value={emailSearch}
                             onChange={(e) => setEmailSearch(e.target.value)}
                             placeholder="Search email..."
-                            className="w-full bg-white border border-gray-300 rounded-full pl-[2.2vw] pr-[0.8vw] py-[0.38vw] text-[0.75vw] text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#5551FF] focus:ring-2 focus:ring-[#5551FF]/10 transition-all shadow-2xs"
+                            className="w-full bg-white border border-gray-300 rounded-full pl-[2.2vw] pr-[0.8vw] py-[0.38vw] text-[0.75vw] text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#E05638] focus:ring-2 focus:ring-[#E05638]/10 transition-all shadow-2xs"
                           />
                         </div>
                         <button
@@ -1405,7 +1398,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                             return filteredEmails.map((item, idx) => {
                               const emailStr = typeof item === 'string' ? item : item.email;
                               return (
-                                <div key={idx} className="flex items-center justify-between px-[0.8vw] py-[0.45vw] hover:bg-indigo-50/30 transition-colors">
+                                <div key={idx} className="flex items-center justify-between px-[0.8vw] py-[0.45vw] hover:bg-[#FFF2EE]/40 transition-colors">
                                   <span title={emailStr} className="text-[0.75vw] text-gray-700 font-medium truncate max-w-[14vw]">
                                     {emailStr}
                                   </span>
@@ -1515,8 +1508,8 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                         onPaste={handleOtpPaste}
                         className={`w-[2.8vw] h-[2.8vw] min-w-[38px] min-h-[38px] text-center text-[1vw] font-bold rounded-[0.6vw] border transition-all focus:outline-none shadow-xs ${
                           digit
-                            ? 'border-[#5551FF] bg-white text-gray-900 shadow-sm'
-                            : 'border-gray-300 bg-white text-gray-800 focus:border-[#5551FF]'
+                            ? 'border-[#E05638] bg-white text-gray-900 shadow-sm'
+                            : 'border-gray-300 bg-white text-gray-800 focus:border-[#E05638]'
                         }`}
                       />
                     ))}
@@ -1531,7 +1524,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                       <button
                         type="button"
                         onClick={handleSendOtp}
-                        className="text-[#5551FF] underline font-semibold hover:text-[#4338ca] cursor-pointer"
+                        className="text-[#E05638] underline font-semibold hover:text-[#d9482f] cursor-pointer"
                       >
                         Resend Code
                       </button>
@@ -1565,7 +1558,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                         if (verificationError) setVerificationError('');
                       }}
                       placeholder={verificationModal.mode === 'password' ? "@My current pass123" : "Key123"}
-                      className="w-full bg-white border border-gray-300 rounded-[0.5vw] px-[0.8vw] py-[0.5vw] text-[0.78vw] font-medium text-gray-800 focus:outline-none focus:border-[#5551FF] focus:ring-2 focus:ring-[#5551FF]/10 transition-all pr-[2.2vw] shadow-xs"
+                      className="w-full bg-white border border-gray-300 rounded-[0.5vw] px-[0.8vw] py-[0.5vw] text-[0.78vw] font-medium text-gray-800 focus:outline-none focus:border-[#E05638] focus:ring-2 focus:ring-[#E05638]/10 transition-all pr-[2.2vw] shadow-xs"
                     />
                     <button
                       type="button"
@@ -1587,7 +1580,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                     <button
                       type="button"
                       onClick={handleSendOtp}
-                      className="text-[0.7vw] font-medium text-[#4f46e5] underline hover:text-[#4338ca] cursor-pointer"
+                      className="text-[0.7vw] font-medium text-[#4f46e5] underline hover:text-[#d9482f] cursor-pointer"
                     >
                       {verificationModal.mode === 'password' ? 'Forgot Password ?' : 'Forgot Access Key ?'}
                     </button>
@@ -1617,7 +1610,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                           if (newFormError) setNewFormError('');
                         }}
                         placeholder="@My New pass123"
-                        className="w-full bg-white border border-gray-300 rounded-[0.5vw] px-[0.8vw] py-[0.5vw] text-[0.78vw] font-medium text-gray-800 focus:outline-none focus:border-[#5551FF] focus:ring-2 focus:ring-[#5551FF]/10 transition-all pr-[2.2vw] shadow-xs"
+                        className="w-full bg-white border border-gray-300 rounded-[0.5vw] px-[0.8vw] py-[0.5vw] text-[0.78vw] font-medium text-gray-800 focus:outline-none focus:border-[#E05638] focus:ring-2 focus:ring-[#E05638]/10 transition-all pr-[2.2vw] shadow-xs"
                       />
                       <button
                         type="button"
@@ -1646,7 +1639,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                           if (newFormError) setNewFormError('');
                         }}
                         placeholder="@My New pass123"
-                        className="w-full bg-white border border-gray-300 rounded-[0.5vw] px-[0.8vw] py-[0.5vw] text-[0.78vw] font-medium text-gray-800 focus:outline-none focus:border-[#5551FF] focus:ring-2 focus:ring-[#5551FF]/10 transition-all pr-[2.2vw] shadow-xs"
+                        className="w-full bg-white border border-gray-300 rounded-[0.5vw] px-[0.8vw] py-[0.5vw] text-[0.78vw] font-medium text-gray-800 focus:outline-none focus:border-[#E05638] focus:ring-2 focus:ring-[#E05638]/10 transition-all pr-[2.2vw] shadow-xs"
                       />
                       <button
                         type="button"
@@ -1699,7 +1692,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                           if (newFormError) setNewFormError('');
                         }}
                         placeholder="New.Bookkey"
-                        className="w-full bg-white border border-gray-300 rounded-[0.5vw] px-[0.8vw] py-[0.5vw] text-[0.78vw] font-medium text-gray-800 focus:outline-none focus:border-[#5551FF] focus:ring-2 focus:ring-[#5551FF]/10 transition-all pr-[2.2vw] shadow-xs"
+                        className="w-full bg-white border border-gray-300 rounded-[0.5vw] px-[0.8vw] py-[0.5vw] text-[0.78vw] font-medium text-gray-800 focus:outline-none focus:border-[#E05638] focus:ring-2 focus:ring-[#E05638]/10 transition-all pr-[2.2vw] shadow-xs"
                       />
                       <button
                         type="button"

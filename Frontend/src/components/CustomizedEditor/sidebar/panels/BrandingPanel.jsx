@@ -19,7 +19,7 @@ import { getLogoAnimationStyle } from "../../components/PreloaderOverlay";
 import { HexColorInput } from '@shared/ui';
 import ColorPicker from '@shared/color/ColorPicker';
 import { ScrubPercentInput } from '../../../PageEditor/properties/controls/propertiesShared';
-import { ElementSlider } from '@shared/ui';
+import { ElementSlider, Slider, ToggleSwitch } from '@shared/ui';
 
 const Branding = ({
   logoSettings,
@@ -1132,20 +1132,17 @@ const Branding = ({
             <span className="text-[0.8vw] font-medium text-gray-700">
               Select the Image type :
             </span>
-            <select
+            <PremiumDropdown
+              options={["Fit", "Fill", "Stretch"]}
               value={watermarkSettings?.type || "Fit"}
-              onChange={(e) =>
+              onChange={(val) =>
                 onUpdateWatermark({
                   ...watermarkSettings,
-                  type: e.target.value,
+                  type: val,
                 })
               }
-              className="px-[0.8vw] py-[0.35vw] bg-white border border-gray-300 rounded-[0.4vw] text-[0.78vw] text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-sm cursor-pointer"
-            >
-              <option value="Fit">Fit</option>
-              <option value="Fill">Fill</option>
-              <option value="Stretch">Stretch</option>
-            </select>
+              width="7vw"
+            />
           </div>
 
           {watermarkSettings?.src ? (
@@ -1415,11 +1412,9 @@ const Branding = ({
                 Disable preloader screen when viewing flipbook
               </span>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={preloaderSettings?.enabled === false}
-              onClick={() => {
+            <ToggleSwitch
+              checked={preloaderSettings?.enabled === false}
+              onChange={() => {
                 const newEnabled = preloaderSettings?.enabled === false ? true : false;
                 const updated = {
                   ...(preloaderSettings || {}),
@@ -1428,20 +1423,7 @@ const Branding = ({
                 onUpdatePreloader(updated);
                 setTempPreloaderSettings((prev) => ({ ...prev, enabled: newEnabled }));
               }}
-              className={`w-[2.2vw] h-[1.2vw] rounded-full p-[0.1vw] transition-colors focus:outline-none cursor-pointer flex-shrink-0 ${
-                preloaderSettings?.enabled === false
-                  ? "bg-[#4A3AFF]"
-                  : "bg-gray-200 border border-gray-300"
-              }`}
-            >
-              <div
-                className={`w-[1vw] h-[1vw] rounded-full bg-white shadow-sm transition-transform ${
-                  preloaderSettings?.enabled === false
-                    ? "translate-x-[1vw]"
-                    : "translate-x-0"
-                }`}
-              />
-            </button>
+            />
           </div>
 
           {/* Interactive Preloader Preview Box */}
@@ -1714,30 +1696,15 @@ const Branding = ({
                         Disable preloader screen completely
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={tempPreloaderSettings?.enabled === false}
-                      onClick={() => {
+                    <ToggleSwitch
+                      checked={tempPreloaderSettings?.enabled === false}
+                      onChange={() => {
                         setTempPreloaderSettings({
                           ...tempPreloaderSettings,
                           enabled: tempPreloaderSettings?.enabled === false ? true : false,
                         });
                       }}
-                      className={`w-[2.2vw] h-[1.2vw] rounded-full p-[0.1vw] transition-colors focus:outline-none cursor-pointer flex-shrink-0 ${
-                        tempPreloaderSettings?.enabled === false
-                          ? "bg-[#4A3AFF]"
-                          : "bg-gray-200 border border-gray-300"
-                      }`}
-                    >
-                      <div
-                        className={`w-[1vw] h-[1vw] rounded-full bg-white shadow-sm transition-transform ${
-                          tempPreloaderSettings?.enabled === false
-                            ? "translate-x-[1vw]"
-                            : "translate-x-0"
-                        }`}
-                      />
-                    </button>
+                    />
                   </div>
 
                   {/* 3 CUSTOM OPTIONS SEGMENTED SELECTOR */}
@@ -1771,7 +1738,7 @@ const Branding = ({
                             }}
                             className={`py-[0.55vw] px-[0.4vw] rounded-[0.4vw] transition-all cursor-pointer text-center ${
                               isSelected
-                                ? "bg-white text-indigo-600 font-semibold shadow-xs"
+                                ? "bg-white text-[#E05638] font-semibold shadow-xs"
                                 : "text-gray-600 hover:text-gray-900"
                             }`}
                           >
@@ -1830,7 +1797,7 @@ const Branding = ({
                                       key={styleItem.id}
                                       className={`px-[0.8vw] py-[0.5vw] flex items-center justify-between cursor-pointer hover:bg-gray-50 transition-colors ${
                                         (tempPreloaderSettings?.layout || "spinner") === styleItem.id
-                                          ? "bg-indigo-50 text-indigo-600 font-semibold"
+                                          ? "bg-[#FFF2EE] text-[#E05638] font-semibold"
                                           : "text-gray-700"
                                       }`}
                                       onClick={() => {
@@ -1913,22 +1880,18 @@ const Branding = ({
                                 {tempPreloaderSettings?.logoSize ?? 100}%
                               </span>
                             </div>
-                            <input
-                              type="range"
+                            <Slider
                               min={40}
                               max={200}
                               step={1}
                               value={tempPreloaderSettings?.logoSize ?? 100}
-                              onChange={(e) =>
+                              onChange={(val) =>
                                 setTempPreloaderSettings({
                                   ...tempPreloaderSettings,
-                                  logoSize: parseInt(e.target.value) || 100,
+                                  logoSize: parseInt(val, 10) || 100,
                                 })
                               }
-                              className="w-full cursor-pointer custom-range-slider mt-[0.1vw]"
-                              style={{
-                                backgroundImage: `linear-gradient(to right, #4D47FF 0%, #4D47FF ${(((tempPreloaderSettings?.logoSize ?? 100) - 40) / 160) * 100}%, #E2E8F0 ${(((tempPreloaderSettings?.logoSize ?? 100) - 40) / 160) * 100}%, #E2E8F0 100%)`,
-                              }}
+                              className="mt-[0.1vw]"
                             />
                           </div>
                         )}
@@ -1948,7 +1911,7 @@ const Branding = ({
                                 className="w-full h-[2.8vw] rounded-[0.5vw] border border-gray-200 bg-white flex items-center justify-between px-[0.8vw] hover:bg-gray-50 transition-colors focus:outline-none cursor-pointer"
                               >
                                 <div className="flex items-center gap-[0.5vw]">
-                                  <Icon icon="lucide:activity" className="w-[1vw] h-[1vw] text-indigo-600" />
+                                  <Icon icon="lucide:activity" className="w-[1vw] h-[1vw] text-[#E05638]" />
                                   <span className="text-[0.78vw] font-medium text-gray-800 capitalize">
                                     {(tempPreloaderSettings?.logoAnimation || "fade") === "slide"
                                       ? "Left to Right"
@@ -1977,7 +1940,7 @@ const Branding = ({
                                       key={animItem.id}
                                       className={`px-[0.8vw] py-[0.5vw] flex items-center justify-between cursor-pointer hover:bg-gray-50 transition-colors ${
                                         (tempPreloaderSettings?.logoAnimation || "fade") === animItem.id
-                                          ? "bg-indigo-50 text-indigo-600 font-semibold"
+                                          ? "bg-[#FFF2EE] text-[#E05638] font-semibold"
                                           : "text-gray-700"
                                       }`}
                                       onClick={() => {
@@ -1993,7 +1956,7 @@ const Branding = ({
                                         <span className="text-[0.62vw] text-gray-400">{animItem.desc}</span>
                                       </div>
                                       {(tempPreloaderSettings?.logoAnimation || "fade") === animItem.id && (
-                                        <Icon icon="lucide:check" className="w-[0.9vw] h-[0.9vw] text-indigo-600" />
+                                        <Icon icon="lucide:check" className="w-[0.9vw] h-[0.9vw] text-[#E05638]" />
                                       )}
                                     </div>
                                   ))}
@@ -2012,28 +1975,15 @@ const Branding = ({
                       <span className="text-[0.85vw] font-medium text-gray-800">
                         Preloader text
                       </span>
-                      <button
-                        type="button"
-                        onClick={() =>
+                      <ToggleSwitch
+                        checked={tempPreloaderSettings?.showText !== false}
+                        onChange={() =>
                           setTempPreloaderSettings({
                             ...tempPreloaderSettings,
                             showText: tempPreloaderSettings?.showText === false ? true : false,
                           })
                         }
-                        className={`w-[2.2vw] h-[1.2vw] rounded-full p-[0.1vw] transition-colors focus:outline-none cursor-pointer ${
-                          tempPreloaderSettings?.showText !== false
-                            ? "bg-[#EC5137]"
-                            : "bg-gray-200 border border-gray-300"
-                        }`}
-                      >
-                        <div
-                          className={`w-[1vw] h-[1vw] rounded-full bg-white shadow-sm transition-transform ${
-                            tempPreloaderSettings?.showText !== false
-                              ? "translate-x-[1vw]"
-                              : "translate-x-0"
-                          }`}
-                        />
-                      </button>
+                      />
                     </div>
                     {tempPreloaderSettings?.showText !== false && (
                       <>

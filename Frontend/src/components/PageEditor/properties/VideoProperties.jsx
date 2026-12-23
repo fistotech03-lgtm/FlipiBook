@@ -18,6 +18,7 @@ import Color from './FillStrokeProperties';
 import CornerRadius from './controls/CornerRadius';
 import Effect from './controls/Effect';
 import { parseGradient } from "@shared/color";
+import { Slider } from "@shared/ui";
 import { syncGradient, getEmbedVideoUrl } from '../utils/editorUtils';
 import { formatBytes } from './controls/propertiesShared';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../utils/imageOptimizer';
@@ -2274,25 +2275,22 @@ const VideoProperties = ({
         <div className="flex items-center justify-between gap-[0.9vw] py-[0.15vw]">
           <span className="text-[0.82vw] font-medium text-gray-800 whitespace-nowrap">Opacity</span>
           <div className="flex-1 flex items-center h-[1.6vw] px-[0.2vw]">
-            <input
-              type="range"
-              min="0"
-              max="100"
+            <Slider
+              min={0}
+              max={100}
               value={opacity}
-              onChange={(e) => {
-                const val = parseInt(e.target.value);
-                setOpacity(val);
+              onChange={(val) => {
+                const numVal = parseInt(val, 10);
+                setOpacity(numVal);
                 const container = selectedElement.tagName === "FOREIGNOBJECT" ? selectedElement : (selectedElement.querySelector("foreignObject") || selectedElement.closest("foreignObject"));
                 const target = container ? container.querySelector("video, iframe") : (selectedElement.tagName === "VIDEO" || selectedElement.tagName === "IFRAME" ? selectedElement : selectedElement.querySelector("video, iframe"));
                 const visualTarget = container || target;
                 if (visualTarget) {
-                  visualTarget.style.opacity = val / 100;
-                  visualTarget.setAttribute('opacity', val / 100);
+                  visualTarget.style.opacity = numVal / 100;
+                  visualTarget.setAttribute('opacity', numVal / 100);
                 }
               }}
-              onMouseUp={() => debouncedUpdate()}
-              className="w-full cursor-pointer custom-range-slider"
-              style={{ backgroundImage: `linear-gradient(to right, #EC5137 0%, #EC5137 ${opacity}%, #E2E8F0 ${opacity}%, #E2E8F0 100%)` }}
+              onPointerUp={() => debouncedUpdate()}
             />
           </div>
           <div className="w-[3.3vw] h-[2vw] rounded-[0.4vw] border border-gray-300 bg-white flex items-center justify-center text-[0.8vw] font-medium text-gray-700 shadow-2xs">
@@ -2434,18 +2432,13 @@ const VideoProperties = ({
                       <Icon icon={muted || defaultVolume === 0 ? "lucide:volume-x" : "lucide:volume-2"} className="w-[1.05vw] h-[1.05vw]" />
                     </button>
                     <div className="flex-1 flex items-center h-[1.6vw] px-[0.2vw]">
-                      <input
-                        type="range"
-                        min="0"
-                        max="100"
+                      <Slider
+                        min={0}
+                        max={100}
                         value={muted ? 0 : defaultVolume}
-                        onChange={(e) => {
+                        onChange={(val) => {
                           if (muted) setMuted(false);
-                          setDefaultVolume(parseInt(e.target.value));
-                        }}
-                        className="w-full cursor-pointer custom-range-slider"
-                        style={{
-                          backgroundImage: `linear-gradient(to right, #EC5137 0%, #EC5137 ${muted ? 0 : defaultVolume}%, #E2E8F0 ${muted ? 0 : defaultVolume}%, #E2E8F0 100%)`
+                          setDefaultVolume(parseInt(val, 10));
                         }}
                       />
                     </div>

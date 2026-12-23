@@ -3,7 +3,7 @@ import { ChevronDown, Check } from 'lucide-react';
 
 /**
  * Unified Dropdown component for Frontend.
- * Supports `variant`: 'default' (forms/filters), 'compact' (editor #E05638 + auto-flip), or 'premium' (CustomizedEditor).
+ * Supports `variant`: 'default' (forms/filters) or 'compact' (editor #E05638 + auto-flip).
  */
 export default function Dropdown({
   options = [],

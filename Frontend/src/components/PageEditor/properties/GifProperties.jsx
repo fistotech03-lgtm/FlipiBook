@@ -15,6 +15,7 @@ import ReplaceMediaModal from '../modals/ReplaceMediaModal';
 import ImageAdjustmentModal, { AdjustmentIcon } from '../modals/ImageAdjustmentModal';
 import Color from './FillStrokeProperties';
 import { parseGradient } from '@shared/color';
+import { Slider } from '@shared/ui';
 import { formatBytes } from './controls/propertiesShared';
 
 const GifProperties = ({
@@ -2110,14 +2111,11 @@ const GifProperties = ({
       <div className="flex items-center justify-between gap-[0.9vw] py-[0.15vw]">
         <span className="text-[0.82vw] font-medium text-gray-800 whitespace-nowrap">Opacity</span>
         <div className="flex-1 flex items-center h-[1.6vw] px-[0.2vw]">
-          <input
-            type="range"
-            min="0"
-            max="100"
+          <Slider
+            min={0}
+            max={100}
             value={opacity}
-            onChange={(e) => setOpacity(Number(e.target.value))}
-            className="w-full cursor-pointer custom-range-slider"
-            style={{ backgroundImage: `linear-gradient(to right, #4D47FF 0%, #4D47FF ${opacity}%, #E2E8F0 ${opacity}%, #E2E8F0 100%)` }}
+            onChange={(val) => setOpacity(Number(val))}
           />
         </div>
         <div className="w-[3.3vw] h-[2vw] rounded-[0.4vw] border border-gray-300 bg-white flex items-center justify-center text-[0.8vw] font-medium text-gray-700 shadow-2xs">

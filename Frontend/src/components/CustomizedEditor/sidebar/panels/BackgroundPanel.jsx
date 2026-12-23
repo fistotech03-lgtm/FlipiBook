@@ -13,8 +13,7 @@ import backgroundComponents from '../../Backgrounds';
 import animationComponents from '../../Animations';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
-import { PremiumDropdown } from '@shared/ui';
-import { Switch } from '../../components';
+import { PremiumDropdown, ToggleSwitch as Switch } from '@shared/ui';
 import { ElementSlider } from '@shared/ui';
 import { ScrubPercentInput } from '../../../PageEditor/properties/controls/propertiesShared';
 import {
@@ -1178,7 +1177,7 @@ const BackgroundSection = ({
       {activeTab === 'Background' && (
         <div className="flex flex-col gap-[0.5vw] mt-[0.5vw]">
           {/* Style Tabs (Solid, Gradient, Media) */}
-          <div className="flex items-center justify-between gap-[0.35vw] w-full">
+          <div className="flex bg-gray-100/80 p-[0.25vw] rounded-[0.6vw] gap-[0.25vw] border border-gray-200/50 w-full">
             {['Solid Color', 'Gradient', 'Media'].map((styleLabel) => {
               const mappedStyle = styleLabel === 'Solid Color' ? 'Solid' : styleLabel;
               const isSelected = mappedStyle === 'Media'
@@ -1188,9 +1187,9 @@ const BackgroundSection = ({
                 <button
                   key={styleLabel}
                   onClick={() => handleStyleChange(mappedStyle)}
-                  className={`flex-1 py-[0.28vw] text-[0.72vw] font-medium rounded-[0.4vw] transition-all border cursor-pointer ${isSelected
-                      ? 'bg-white text-[#EC5137] border-gray-200 shadow-sm font-semibold'
-                      : 'bg-white text-gray-500 border-gray-200 hover:text-gray-800 shadow-2xs'
+                  className={`flex-1 py-[0.55vh] rounded-[0.45vw] text-[0.72vw] font-semibold transition-all cursor-pointer ${isSelected
+                      ? 'bg-white text-[#EC5137] shadow-sm border border-gray-200/60'
+                      : 'text-gray-500 hover:text-gray-800'
                     }`}
                 >
                   {styleLabel}

@@ -5,13 +5,12 @@ import { X, ChevronDown, ChevronUp, Info, Check, Plus, Upload, Edit2, Sliders, M
 import axios from 'axios';
 import { saveAs } from 'file-saver';
 import html2canvas from 'html2canvas';
-import { useToast } from '@shared/ui';
+import { useToast, PremiumDropdown, Slider, Dropdown, CustomScrollbar, HexColorInput } from '@shared/ui';
+import { handleScrubHelper } from '@shared/utils/scrubValue';
 import { useAuth } from '../store/hooks';
 import { Icon } from '@iconify/react';
-import { PremiumDropdown } from '@shared/ui';
 import { ImageCropOverlay } from './CustomizedEditor/AppearanceShared';
 import ColorPicker from '@shared/color';
-import Switch from './CustomizedEditor/components/Switch';
 
 export const scrollbarStyles = `
   .custom-popup-scrollbar::-webkit-scrollbar {
@@ -2631,7 +2630,7 @@ export const CoverPicturePopup = ({ onClose, onSave, onPreview, settings, pages 
             {!uploadedImage ? (
               <div className="w-full aspect-[4/3] max-w-[24vw] border-[0.15vw] border-dashed border-gray-300 rounded-[0.9vw] flex flex-col items-center justify-center cursor-pointer hover:bg-gray-50 transition-colors relative">
                 <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" accept="image/*" onChange={handleCoverUpload} />
-                <span className="text-[0.75vw] text-gray-400 font-semibold mb-[1vw]">Drag & Drop or <span className="text-[#4A3AFF] font-bold">Upload</span></span>
+                <span className="text-[0.75vw] text-gray-400 font-semibold mb-[1vw]">Drag & Drop or <span className="text-[#E05638] font-bold">Upload</span></span>
                 <Upload size="1.8vw" className="text-gray-400 mb-[1vw]" strokeWidth={1.5} />
                 <span className="text-[0.6vw] text-gray-400 mb-[0.3vw]">Dimensions 1200 X 900 px (4:3)</span>
                 <span className="text-[0.6vw] text-gray-400">Supported File Format : JPG, PNG</span>
@@ -2740,26 +2739,24 @@ export const CoverPicturePopup = ({ onClose, onSave, onPreview, settings, pages 
             {/* Right Controls */}
             <div className="w-[55%] flex flex-col bg-gray-200/60 rounded-[1.2vw] border-[0.12vw] border-gray-300 overflow-hidden relative">
               {/* Tabs Header */}
-              <div className="flex bg-gray-200/90 border-b border-gray-300 shrink-0">
+              <div className="flex bg-gray-100/80 border-b border-gray-200 p-[0.25vw] gap-[0.25vw] shrink-0">
                 <button
                   onClick={() => setActiveTab('cover')}
-                  className={`flex-1 py-[0.5vw] text-[0.75vw] font-semibold transition-all relative ${activeTab === 'cover' ? 'text-gray-900 bg-white/20' : 'text-gray-500 hover:text-gray-700'}`}
+                  className={`flex-1 py-[0.42vw] text-[0.72vw] font-semibold transition-all rounded-[0.4vw] cursor-pointer ${activeTab === 'cover' ? 'bg-white text-[#EC5137] shadow-sm border border-gray-200/60' : 'text-gray-500 hover:text-gray-700'}`}
                 >
                   Cover Template
-                  {activeTab === 'cover' && <div className="absolute bottom-0 left-0 right-0 h-[0.1vw] bg-black rounded-full" />}
                 </button>
                 <button
                   onClick={() => setActiveTab('edit')}
-                  className={`flex-1 py-[0.5vw] text-[0.75vw] font-semibold transition-all relative ${activeTab === 'edit' ? 'text-gray-900 bg-white/20' : 'text-gray-500 hover:text-gray-700'}`}
+                  className={`flex-1 py-[0.42vw] text-[0.72vw] font-semibold transition-all rounded-[0.4vw] cursor-pointer ${activeTab === 'edit' ? 'bg-white text-[#EC5137] shadow-sm border border-gray-200/60' : 'text-gray-500 hover:text-gray-700'}`}
                 >
                   Edit Template
-                  {activeTab === 'edit' && <div className="absolute bottom-0 left-0 right-0 h-[0.1vw] bg-black rounded-full" />}
                 </button>
               </div>
 
               {/* White Content Container */}
               <div className="flex-1 bg-white overflow-hidden m-[0.1vw] rounded-b-[1.1vw] relative shadow-inner flex flex-col">
-                <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-[1vw] py-[1.2vw] pr-[1.2vw] custom-popup-scrollbar">
+                <CustomScrollbar ref={scrollContainerRef} color="#d1d5db" hoverColor="#9ca3af" width="0.32vw" className="flex-1 px-[1vw] py-[1.2vw] pr-[1.2vw]">
                   {activeTab === 'cover' ? (
                     <div className="flex flex-col gap-[0.8vw]">
                       {/* Sub-tabs / Filter pills: Hide categories that don't match the flipbook's page orientation */}
@@ -2801,7 +2798,7 @@ export const CoverPicturePopup = ({ onClose, onSave, onPreview, settings, pages 
                               if (tpl.defaultBgColor) setBgColor(tpl.defaultBgColor);
                             }}
                             className={`aspect-[4/3] rounded-[0.4vw] cursor-pointer overflow-hidden border-[0.15vw] transition-all hover:scale-[1.03] hover:shadow-md relative group ${selectedTemplate?.id === tpl.id
-                              ? 'border-[#4A3AFF] shadow-[0_0_0_0.15vw_rgba(74,58,255,0.3)]'
+                              ? 'border-[#E05638] shadow-[0_0_0_0.15vw_rgba(224,86,56,0.3)]'
                               : 'border-transparent hover:border-gray-400'
                               }`}
                             title={tpl.label}
@@ -2830,8 +2827,8 @@ export const CoverPicturePopup = ({ onClose, onSave, onPreview, settings, pages 
                               <img src={tpl.src} alt={tpl.label} className="w-full h-full object-cover" />
                             )}
                             {selectedTemplate?.id === tpl.id && (
-                              <div className="absolute inset-0 bg-[#4A3AFF]/15 flex items-start justify-end p-[0.3vw]">
-                                <div className="w-[1vw] h-[1vw] bg-[#4A3AFF] rounded-full flex items-center justify-center shadow-md">
+                              <div className="absolute inset-0 bg-[#E05638]/15 flex items-start justify-end p-[0.3vw]">
+                                <div className="w-[1vw] h-[1vw] bg-[#E05638] rounded-full flex items-center justify-center shadow-md">
                                   <svg viewBox="0 0 10 10" className="w-[0.6vw] h-[0.6vw]" fill="none">
                                     <polyline points="2,5 4.5,7.5 8,3" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                                   </svg>
@@ -2851,13 +2848,13 @@ export const CoverPicturePopup = ({ onClose, onSave, onPreview, settings, pages 
                       <div className="flex items-center gap-[0.5vw] min-w-0">
                         <span className="text-[0.7vw] font-semibold text-gray-700 w-[6vw] shrink-0">Enter Text 1 :</span>
                         <div className="flex-1 flex gap-[0.5vw] items-center relative">
-                          <div className="flex-1 bg-white border border-gray-400 rounded-[0.6vw] flex items-center px-[0.8vw] h-[2.2vw] relative">
-                            <input type="text" value={text1} onChange={e => setText1(e.target.value)} className="flex-1 bg-transparent text-[0.8vw] outline-none text-gray-700 font-medium focus:border-black transition-colors pr-[1.8vw]" placeholder="Title" />
-                            <Edit2 size="0.8vw" className="text-gray-400 absolute right-[0.6vw]" />
+                          <div className="flex-1 bg-white border border-gray-200 hover:border-gray-300 focus-within:border-[#E05638] rounded-[0.45vw] flex items-center px-[0.7vw] h-[2.2vw] relative shadow-2xs transition-colors">
+                            <input type="text" value={text1} onChange={e => setText1(e.target.value)} className="flex-1 bg-transparent text-[0.78vw] outline-none text-gray-800 font-medium pr-[1.5vw]" placeholder="Title" />
+                            <Edit2 size="0.8vw" className="text-gray-400 absolute right-[0.6vw] pointer-events-none" />
                           </div>
                           <button
                             onClick={() => setActiveTextEditor(activeTextEditor === 'text1' ? null : 'text1')}
-                            className={`p-[0.4vw] rounded-[0.4vw] transition-colors cursor-pointer ${activeTextEditor === 'text1' ? 'bg-[#4A3AFF] text-white hover:bg-blue-700 shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
+                            className={`p-[0.4vw] rounded-[0.4vw] transition-colors cursor-pointer ${activeTextEditor === 'text1' ? 'bg-[#E05638] text-white hover:bg-[#c9482c] shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
                           >
                             <Sliders size="1vw" />
                           </button>
@@ -2885,13 +2882,13 @@ export const CoverPicturePopup = ({ onClose, onSave, onPreview, settings, pages 
                       <div className="flex items-start gap-[0.5vw] min-w-0">
                         <span className="text-[0.7vw] font-semibold text-gray-700 w-[6vw] shrink-0 mt-[0.5vw]">Enter Text 2 :</span>
                         <div className="flex-1 flex gap-[0.5vw] items-start relative">
-                          <div className="flex-1 bg-white border border-gray-400 rounded-[0.6vw] flex flex-col p-[0.7vw] min-h-[5.5vw] relative">
-                            <textarea value={text2} onChange={e => setText2(e.target.value)} className="flex-1 bg-transparent text-[0.8vw] outline-none text-gray-700 resize-none h-full font-medium pr-[1.8vw]" placeholder="Supporting Text" />
-                            <Edit2 size="0.8vw" className="text-gray-400 absolute bottom-[0.7vw] right-[0.7vw]" />
+                          <div className="flex-1 bg-white border border-gray-200 hover:border-gray-300 focus-within:border-[#E05638] rounded-[0.45vw] flex flex-col p-[0.65vw] min-h-[5.5vw] relative shadow-2xs transition-colors">
+                            <textarea value={text2} onChange={e => setText2(e.target.value)} className="flex-1 bg-transparent text-[0.78vw] outline-none text-gray-800 resize-none h-full font-medium pr-[1.5vw]" placeholder="Supporting Text" />
+                            <Edit2 size="0.8vw" className="text-gray-400 absolute bottom-[0.65vw] right-[0.65vw] pointer-events-none" />
                           </div>
                           <button
                             onClick={() => setActiveTextEditor(activeTextEditor === 'text2' ? null : 'text2')}
-                            className={`p-[0.4vw] rounded-[0.4vw] transition-colors cursor-pointer ${activeTextEditor === 'text2' ? 'bg-[#4A3AFF] text-white hover:bg-blue-700 shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
+                            className={`p-[0.4vw] rounded-[0.4vw] transition-colors cursor-pointer ${activeTextEditor === 'text2' ? 'bg-[#E05638] text-white hover:bg-[#c9482c] shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
                           >
                             <Sliders size="1vw" />
                           </button>
@@ -2918,11 +2915,11 @@ export const CoverPicturePopup = ({ onClose, onSave, onPreview, settings, pages 
                       {/* Background Color Row */}
                       <div className="flex items-center gap-[0.5vw] min-w-0">
                         <span className="text-[0.7vw] font-semibold text-gray-700 w-[6vw] shrink-0">Background :</span>
-                        <div className="flex gap-[0.5vw] items-center flex-1">
-                          <div className="relative">
+                        <div className="flex gap-[0.45vw] items-center flex-1 min-w-0">
+                          <div className="relative shrink-0">
                             <div
                               onClick={() => setShowBgColorPicker(!showBgColorPicker)}
-                              className="w-[2vw] h-[2vw] border border-gray-200 rounded-[0.5vw] shadow-[0_2px_4px_rgba(0,0,0,0.06)] cursor-pointer hover:border-indigo-400 transition-colors shrink-0 overflow-hidden"
+                              className="w-[2vw] h-[2vw] border border-gray-200 rounded-[0.4vw] shadow-2xs cursor-pointer hover:border-[#E05638]/60 transition-colors shrink-0 overflow-hidden"
                               style={bgColor && (bgColor.includes('gradient') || bgColor.startsWith('linear-')) ? { backgroundImage: bgColor } : { backgroundColor: bgColor || '#F8FAFC' }}
                             ></div>
                             {showBgColorPicker && createPortal(
@@ -2941,11 +2938,53 @@ export const CoverPicturePopup = ({ onClose, onSave, onPreview, settings, pages 
                               </>, document.body
                             )}
                           </div>
-                          <div className="flex-1 h-[2vw] border border-gray-200 rounded-[0.5vw] flex items-center px-[0.75vw] justify-between bg-white hover:border-indigo-400 transition-colors shadow-[0_2px_4px_rgba(0,0,0,0.04)] overflow-hidden">
-                            <span className="text-[0.75vw] font-medium text-[#2563EB] font-mono truncate mr-[0.5vw]" title={bgColor}>
-                              {bgColor?.includes('gradient') ? 'Gradient' : bgColor}
-                            </span>
-                            <span className="text-[0.85vw] font-medium text-gray-400 font-mono shrink-0">{bgOpacity}%</span>
+                          <div className="flex-1 min-w-0 h-[2vw] border border-gray-200 rounded-[0.5vw] flex items-center px-[0.5vw] justify-between bg-white hover:border-gray-300 focus-within:border-[#E05638] transition-colors shadow-2xs overflow-hidden">
+                            {bgColor?.includes('gradient') ? (
+                              <span
+                                onClick={() => setShowBgColorPicker(true)}
+                                className="text-[0.75vw] font-medium text-gray-700 truncate mr-[0.3vw] cursor-pointer tracking-tight"
+                                title={bgColor}
+                              >
+                                Gradient
+                              </span>
+                            ) : (
+                              <HexColorInput
+                                type="text"
+                                size={7}
+                                value={bgColor || '#F8FAFC'}
+                                onChange={(e) => setBgColor(e.target.value || '#F8FAFC')}
+                                className="flex-1 min-w-0 w-full text-[0.75vw] font-medium text-gray-700 uppercase tracking-tight outline-none bg-transparent"
+                              />
+                            )}
+                            <div
+                              onPointerDown={(e) => {
+                                if (e.target.tagName === 'INPUT' && document.activeElement === e.target) return;
+                                handleScrubHelper(e, bgOpacity, (val) => setBgOpacity(Math.min(100, Math.max(0, Math.round(val)))), 3, { min: 0, max: 100 });
+                              }}
+                              className="flex items-center gap-[0.1vw] ml-[0.3vw] shrink-0 cursor-ew-resize select-none"
+                              title="Drag to adjust opacity"
+                            >
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                size={3}
+                                value={bgOpacity}
+                                onFocus={(e) => e.target.select()}
+                                onBlur={(e) => {
+                                  let val = parseInt(e.target.value.replace(/[^0-9]/g, ''), 10);
+                                  if (isNaN(val)) val = 100;
+                                  setBgOpacity(Math.min(Math.max(val, 0), 100));
+                                }}
+                                onChange={(e) => {
+                                  const raw = e.target.value.replace(/[^0-9]/g, '');
+                                  if (raw !== '') {
+                                    setBgOpacity(Math.min(Math.max(parseInt(raw, 10), 0), 100));
+                                  }
+                                }}
+                                className="w-[1.8vw] text-right text-[0.75vw] font-semibold text-gray-700 bg-transparent outline-none cursor-text"
+                              />
+                              <span className="text-[0.75vw] font-medium text-gray-500 select-none">%</span>
+                            </div>
                           </div>
                           {window.EyeDropper && (
                             <button
@@ -2958,10 +2997,10 @@ export const CoverPicturePopup = ({ onClose, onSave, onPreview, settings, pages 
                                   console.log(e);
                                 }
                               }}
-                              className="w-[2vw] h-[2vw] border border-gray-200 rounded-[0.5vw] flex items-center justify-center bg-white shadow-sm hover:border-indigo-400 hover:bg-gray-50 transition-all cursor-pointer shrink-0"
+                              className="w-[2vw] h-[2vw] border border-gray-200 rounded-[0.5vw] flex items-center justify-center bg-white shadow-2xs hover:border-[#E05638]/60 hover:bg-gray-50 transition-all cursor-pointer shrink-0"
                               title="Eye Dropper"
                             >
-                              <Icon icon="lucide:pipette" className="w-[1vw] h-[1vw] text-gray-500 hover:text-gray-800" />
+                              <Icon icon="lucide:pipette" className="w-[0.95vw] h-[0.95vw] text-gray-500 hover:text-gray-800" />
                             </button>
                           )}
                         </div>
@@ -2971,11 +3010,11 @@ export const CoverPicturePopup = ({ onClose, onSave, onPreview, settings, pages 
                       <div className="space-y-[1.2vw]">
                         <div className="flex items-center gap-[0.5vw] min-w-0">
                           <span className="text-[0.7vw] font-semibold text-gray-700 w-[6vw] shrink-0">Shadow :</span>
-                          <div className="flex gap-[0.5vw] items-center flex-1">
-                            <div className="relative">
+                          <div className="flex gap-[0.45vw] items-center flex-1 min-w-0">
+                            <div className="relative shrink-0">
                               <div
                                 onClick={() => setShowShadowColorPicker(!showShadowColorPicker)}
-                                className="w-[2vw] h-[2vw] border border-gray-200 rounded-[0.5vw] shadow-[0_2px_4px_rgba(0,0,0,0.06)] cursor-pointer hover:border-indigo-400 transition-colors shrink-0"
+                                className="w-[2vw] h-[2vw] border border-gray-200 rounded-[0.4vw] shadow-2xs cursor-pointer hover:border-[#E05638]/60 transition-colors shrink-0"
                                 style={{ backgroundColor: shadowColor }}
                               ></div>
                               {showShadowColorPicker && createPortal(
@@ -2994,22 +3033,28 @@ export const CoverPicturePopup = ({ onClose, onSave, onPreview, settings, pages 
                                 </>, document.body
                               )}
                             </div>
-                            <div className="flex-1 h-[2vw] border border-gray-200 rounded-[0.5vw] flex items-center px-[0.75vw] justify-between bg-white hover:border-indigo-400 focus-within:border-indigo-500 transition-colors shadow-[0_2px_4px_rgba(0,0,0,0.04)]">
-                              <span
-                                onClick={() => setShowShadowColorPicker(true)}
-                                className="text-[0.85vw] font-medium text-[#2563EB] font-mono uppercase cursor-pointer"
+                            <div className="flex-1 min-w-0 h-[2vw] border border-gray-200 rounded-[0.5vw] flex items-center px-[0.5vw] justify-between bg-white hover:border-gray-300 focus-within:border-[#E05638] transition-colors shadow-2xs overflow-hidden">
+                              <HexColorInput
+                                type="text"
+                                size={7}
+                                value={shadowColor || '#A3A3A3'}
+                                onChange={(e) => setShadowColor(e.target.value || '#A3A3A3')}
+                                className="flex-1 min-w-0 w-full text-[0.75vw] font-medium text-gray-700 uppercase tracking-tight outline-none bg-transparent"
+                              />
+                              <div
+                                onPointerDown={(e) => {
+                                  if (e.target.tagName === 'INPUT' && document.activeElement === e.target) return;
+                                  handleScrubHelper(e, shadowOpacity, (val) => setShadowOpacity(Math.min(100, Math.max(0, Math.round(val)))), 3, { min: 0, max: 100 });
+                                }}
+                                className="flex items-center gap-[0.1vw] ml-[0.3vw] shrink-0 cursor-ew-resize select-none"
+                                title="Drag to adjust opacity"
                               >
-                                {shadowColor}
-                              </span>
-                              <div className="flex items-center">
                                 <input
                                   type="text"
                                   inputMode="numeric"
-                                  value={`${shadowOpacity}%`}
-                                  onFocus={(e) => {
-                                    e.target.value = shadowOpacity.toString();
-                                    e.target.select();
-                                  }}
+                                  size={3}
+                                  value={shadowOpacity}
+                                  onFocus={(e) => e.target.select()}
                                   onBlur={(e) => {
                                     let val = parseInt(e.target.value.replace(/[^0-9]/g, ''), 10);
                                     if (isNaN(val)) val = 60;
@@ -3023,8 +3068,9 @@ export const CoverPicturePopup = ({ onClose, onSave, onPreview, settings, pages 
                                       setShadowOpacity(val);
                                     }
                                   }}
-                                  className="w-[3vw] text-right text-[0.85vw] font-medium text-gray-500 font-mono bg-transparent outline-none cursor-text"
+                                  className="w-[1.8vw] text-right text-[0.75vw] font-semibold text-gray-700 bg-transparent outline-none cursor-text"
                                 />
+                                <span className="text-[0.75vw] font-medium text-gray-500 select-none">%</span>
                               </div>
                             </div>
                             {window.EyeDropper && (
@@ -3038,75 +3084,56 @@ export const CoverPicturePopup = ({ onClose, onSave, onPreview, settings, pages 
                                     console.log(e);
                                   }
                                 }}
-                                className="w-[2vw] h-[2vw] border border-gray-200 rounded-[0.5vw] flex items-center justify-center bg-white shadow-sm hover:border-indigo-400 hover:bg-gray-50 transition-all cursor-pointer shrink-0"
+                                className="w-[2vw] h-[2vw] border border-gray-200 rounded-[0.5vw] flex items-center justify-center bg-white shadow-2xs hover:border-[#E05638]/60 hover:bg-gray-50 transition-all cursor-pointer shrink-0"
                                 title="Eye Dropper"
                               >
-                                <Icon icon="lucide:pipette" className="w-[1vw] h-[1vw] text-gray-500 hover:text-gray-800" />
+                                <Icon icon="lucide:pipette" className="w-[0.95vw] h-[0.95vw] text-gray-500 hover:text-gray-800" />
                               </button>
                             )}
                           </div>
                         </div>
 
-                        <style>{`
-                           .custom-range-slider { -webkit-appearance: none; width: 100%; background: transparent; position: relative; }
-                           .custom-range-slider::before { content: ""; position: absolute; top: -0.75vw; bottom: -0.75vw; left: 0; right: 0; cursor: pointer; z-index: 1; }
-                           .custom-range-slider::-webkit-slider-runnable-track { height: 0.2vw; border-radius: 0.1vw; background: inherit; }
-                           .custom-range-slider::-webkit-slider-thumb { -webkit-appearance: none; height: 1vw; width: 1vw; border-radius: 50%; background: #4D47FF; border: 0.02vw solid #ffffff; box-shadow: 0 0.15vw 0.5vw rgba(77,71,255,0.4); margin-top: -0.4vw; cursor: pointer; transition: box-shadow 0.15s ease; position: relative; z-index: 2; }
-                           .custom-range-slider::-webkit-slider-thumb:hover { box-shadow: 0 0.15vw 0.75vw rgba(77,71,255,0.6); }
-                           .custom-range-slider::-moz-range-track { height: 0.2vw; border-radius: 0.1vw; background: inherit; }
-                           .custom-range-slider::-moz-range-thumb { height: 1vw; width: 1vw; border-radius: 50%; background: #4D47FF; border: 0.02vw solid #ffffff; box-shadow: 0 0.15vw 0.5vw rgba(77,71,255,0.4); cursor: pointer; }
-                           .custom-range-slider::-moz-range-thumb:hover { box-shadow: 0 0.15vw 0.75vw rgba(77,71,255,0.6); }
-                        `}</style>
                         <div className="space-y-[0.8vw] pl-[6.5vw] pr-[0.5vw]">
                           <div className="flex items-center gap-[0.8vw]">
-                            <span className="text-[0.7vw] font-semibold text-gray-700 w-[2vw] shrink-0 text-left">X Axis </span>
-                            <div className="flex-1 flex items-center h-[1.5vw] gap-[0.8vw]">
-                              <input
-                                type="range"
-                                min="-50"
-                                max="50"
+                            <span className="text-[0.7vw] font-semibold text-gray-700 w-[3.2vw] whitespace-nowrap shrink-0 text-left">X Axis</span>
+                            <div className="flex-1 flex items-center h-[1.5vw] gap-[0.6vw]">
+                              <Slider
+                                min={-50}
+                                max={50}
+                                step={1}
                                 value={shadowX}
-                                onChange={(e) => setShadowX(parseInt(e.target.value))}
-                                className="flex-1 cursor-pointer custom-range-slider"
-                                style={{
-                                  backgroundImage: `linear-gradient(to right, #4D47FF 0%, #4D47FF ${shadowX + 50}%, #E2E8F0 ${shadowX + 50}%, #E2E8F0 100%)`
-                                }}
+                                onChange={(val) => setShadowX(parseInt(val, 10))}
+                                className="flex-1"
                               />
-                              <span className="text-[0.7vw] font-bold text-gray-500 w-[1vw] text-right">{shadowX}</span>
+                              <span className="text-[0.7vw] font-bold text-gray-500 w-[2.2vw] text-right shrink-0">{shadowX}</span>
                             </div>
                           </div>
                           <div className="flex items-center gap-[0.8vw]">
-                            <span className="text-[0.7vw] font-semibold text-gray-700 w-[2vw] shrink-0 text-left">Y Axis </span>
-                            <div className="flex-1 flex items-center h-[1.5vw] gap-[0.8vw]">
-                              <input
-                                type="range"
-                                min="-50"
-                                max="50"
+                            <span className="text-[0.7vw] font-semibold text-gray-700 w-[3.2vw] whitespace-nowrap shrink-0 text-left">Y Axis</span>
+                            <div className="flex-1 flex items-center h-[1.5vw] gap-[0.6vw]">
+                              <Slider
+                                min={-50}
+                                max={50}
+                                step={1}
                                 value={shadowY}
-                                onChange={(e) => setShadowY(parseInt(e.target.value))}
-                                className="flex-1 cursor-pointer custom-range-slider"
-                                style={{
-                                  backgroundImage: `linear-gradient(to right, #4D47FF 0%, #4D47FF ${shadowY + 50}%, #E2E8F0 ${shadowY + 50}%, #E2E8F0 100%)`
-                                }}
+                                onChange={(val) => setShadowY(parseInt(val, 10))}
+                                className="flex-1"
                               />
-                              <span className="text-[0.7vw] font-bold text-gray-500 w-[1vw] text-right">{shadowY}</span>
+                              <span className="text-[0.7vw] font-bold text-gray-500 w-[2.2vw] text-right shrink-0">{shadowY}</span>
                             </div>
                           </div>
                           <div className="flex items-center gap-[0.8vw]">
-                            <span className="text-[0.7vw] font-semibold text-gray-700 w-[2vw] shrink-0 text-left">Blur </span>
-                            <div className="flex-1 flex items-center h-[1.5vw] gap-[0.8vw]">
-                              <input
-                                type="range"
-                                min="0"
-                                max="100"
+                            <span className="text-[0.7vw] font-semibold text-gray-700 w-[3.2vw] whitespace-nowrap shrink-0 text-left">Blur</span>
+                            <div className="flex-1 flex items-center h-[1.5vw] gap-[0.6vw]">
+                              <Slider
+                                min={0}
+                                max={100}
+                                step={1}
                                 value={shadowBlur}
-                                onChange={(e) => setShadowBlur(parseInt(e.target.value))}
-                                className="flex-1 cursor-pointer custom-range-slider"
-                                style={{
-                                  backgroundImage: `linear-gradient(to right, #4D47FF 0%, #4D47FF ${shadowBlur}%, #E2E8F0 ${shadowBlur}%, #E2E8F0 100%)`
-                                }}
+                                onChange={(val) => setShadowBlur(parseInt(val, 10))}
+                                className="flex-1"
                               />
-                              <span className="text-[0.7vw] font-bold text-gray-500 w-[1vw] text-right">{shadowBlur}%</span>
+                              <span className="text-[0.7vw] font-bold text-gray-500 w-[2.2vw] text-right shrink-0">{shadowBlur}%</span>
                             </div>
                           </div>
                         </div>
@@ -3188,7 +3215,7 @@ export const CoverPicturePopup = ({ onClose, onSave, onPreview, settings, pages 
                                         </div>
                                       )}
                                     </div>
-                                    <span className={`text-[0.62vw] font-semibold text-center mt-[0.1vw] ${activeNum ? 'text-[#5551FF]' : 'text-gray-400'}`}>
+                                    <span className={`text-[0.62vw] font-semibold text-center mt-[0.1vw] ${activeNum ? 'text-[#E05638]' : 'text-gray-400'}`}>
                                       {activeNum ? `Page ${activeNum}` : 'None'}
                                     </span>
                                   </>
@@ -3219,75 +3246,46 @@ export const CoverPicturePopup = ({ onClose, onSave, onPreview, settings, pages 
                                       {slotLabel}
                                     </span>
                                     {currentVal && (
-                                      <span className="text-[0.55vw] text-indigo-600 font-semibold bg-indigo-50 px-[0.4vw] py-[0.1vw] rounded-[0.25vw]">
+                                      <span className="text-[0.55vw] text-[#E05638] font-semibold bg-[#FFF2EE] px-[0.4vw] py-[0.1vw] rounded-[0.25vw]">
                                         Page {currentVal}
                                       </span>
                                     )}
                                   </div>
 
-                                  <div className="relative">
-                                    <button
-                                      type="button"
-                                      onClick={() => setOpenSlotDropdown(isDropdownOpen ? null : slotIdx)}
-                                      className={`w-full h-[2.2vw] px-[0.85vw] border rounded-[0.5vw] flex items-center justify-between bg-white text-[0.78vw] font-medium transition-all cursor-pointer shadow-2xs ${isDropdownOpen ? 'border-indigo-500 ring-2 ring-indigo-100' : 'border-gray-300 hover:border-gray-400'
-                                        }`}
-                                    >
-                                      <span className={currentVal ? 'text-gray-900 font-semibold' : 'text-gray-400 font-normal'}>
-                                        {currentVal ? `Page ${currentVal}` : 'None'}
-                                      </span>
-                                      <ChevronDown
-                                        size="0.75vw"
-                                        className={`text-gray-400 transition-transform duration-200 ${isDropdownOpen ? 'rotate-180 text-indigo-500' : ''}`}
-                                      />
-                                    </button>
-
-                                    {isDropdownOpen && (
-                                      <div className="mt-[0.25vw] bg-white border border-gray-200 rounded-[0.45vw] shadow-sm py-1 max-h-[8.5vw] overflow-y-auto custom-popup-scrollbar">
-                                        <div
-                                          onClick={() => {
-                                            setSelectedPages(prev => {
-                                              const updated = [...prev];
-                                              updated[slotIdx] = null;
-                                              return updated;
-                                            });
-                                            setOpenSlotDropdown(null);
-                                          }}
-                                          className={`px-[0.85vw] py-[0.4vw] text-[0.75vw] font-medium cursor-pointer transition-colors ${!currentVal ? 'bg-blue-50 text-blue-600 font-semibold' : 'text-gray-700 hover:bg-blue-50 hover:text-blue-600'
-                                            }`}
-                                        >
-                                          None
-                                        </div>
-
-                                        {pages.map((_, pIdx) => {
-                                          const pageNumber = pIdx + 1;
-                                          const isSelected = currentVal === pageNumber;
-                                          return (
-                                            <div
-                                              key={pageNumber}
-                                              onClick={() => {
-                                                setSelectedPages(prev => {
-                                                  const updated = [...prev];
-                                                  while (updated.length <= slotIdx) updated.push(null);
-                                                  updated[slotIdx] = pageNumber;
-                                                  return updated;
-                                                });
-                                                setLastInteractedPage(pageNumber);
-                                                setOpenSlotDropdown(null);
-                                              }}
-                                              className={`px-[0.85vw] py-[0.4vw] text-[0.75vw] font-medium cursor-pointer transition-colors flex items-center justify-between ${isSelected ? 'bg-blue-50 text-blue-600 font-semibold' : 'text-gray-700 hover:bg-blue-50 hover:text-blue-600'
-                                                }`}
-                                            >
-                                              <span>Page {pageNumber}</span>
-                                              {pageNumber === 1 && <span className="text-[0.55vw] text-gray-400 font-normal">Cover</span>}
-                                              {pageNumber === pages.length && pages.length > 1 && (
-                                                <span className="text-[0.55vw] text-gray-400 font-normal">Last</span>
-                                              )}
-                                            </div>
-                                          );
-                                        })}
-                                      </div>
-                                    )}
-                                  </div>
+                                  <Dropdown
+                                    variant="compact"
+                                    width="w-full"
+                                    value={currentVal ? String(currentVal) : ''}
+                                    onChange={(val) => {
+                                      if (!val) {
+                                        setSelectedPages(prev => {
+                                          const updated = [...prev];
+                                          updated[slotIdx] = null;
+                                          return updated;
+                                        });
+                                      } else {
+                                        const pageNumber = parseInt(val, 10);
+                                        setSelectedPages(prev => {
+                                          const updated = [...prev];
+                                          while (updated.length <= slotIdx) updated.push(null);
+                                          updated[slotIdx] = pageNumber;
+                                          return updated;
+                                        });
+                                        setLastInteractedPage(pageNumber);
+                                      }
+                                    }}
+                                    options={[
+                                      { value: '', label: 'None' },
+                                      ...pages.map((_, pIdx) => {
+                                        const pageNumber = pIdx + 1;
+                                        const suffix = pageNumber === 1 ? ' (Cover)' : (pageNumber === pages.length && pages.length > 1 ? ' (Last)' : '');
+                                        return {
+                                          value: String(pageNumber),
+                                          label: `Page ${pageNumber}${suffix}`,
+                                        };
+                                      }),
+                                    ]}
+                                  />
                                 </div>
                               );
                             })}
@@ -3296,7 +3294,7 @@ export const CoverPicturePopup = ({ onClose, onSave, onPreview, settings, pages 
                       </div>
                     </div>
                   )}
-                </div>
+                </CustomScrollbar>
               </div>
             </div>
           </div>

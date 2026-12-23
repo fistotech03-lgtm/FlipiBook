@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useParams } from 'react-router-dom';
 import { Icon } from '@iconify/react';
 import { PremiumDropdown } from '@shared/ui';
-import { ColorPallet as ColorPicker } from '@shared/color';
+import ColorPicker from '@shared/color';
 import axios from 'axios';
 import { useAuth } from '../../../store/hooks';
 import {
@@ -955,6 +955,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
 
         {activePopupPicker && createPortal(
           <ColorPicker
+            hidePalette={true}
             color={
               activePopupPicker === 'primary' ? (gallery.primaryColor || '#555555') :
                 activePopupPicker === 'secondary' ? (gallery.secondaryColor || '#9B9B9B') :
@@ -1727,6 +1728,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
 
         {activePopupPicker && createPortal(
           <ColorPicker
+            hidePalette={true}
             color={
               activePopupPicker === 'primary' ? (gallery.primaryColor || '#555555') :
                 activePopupPicker === 'secondary' ? (gallery.secondaryColor || '#9B9B9B') :

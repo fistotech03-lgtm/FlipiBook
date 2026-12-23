@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Icon } from '@iconify/react';
-import { ColorPallet, ColorPicker } from '@shared/color';
+import { ColorPicker } from '@shared/color';
 import { resolveUploadsPath } from '../../utils/assets/assetUtils';
 
 const ThumbnailPopup = ({ isOpen, onClose, bannerBg, setBannerBg, onStartCrop }) => {
@@ -91,10 +91,9 @@ const ThumbnailPopup = ({ isOpen, onClose, bannerBg, setBannerBg, onStartCrop })
              </button>
              
              {isColorPalletOpen && (
-                <div className="absolute top-[-2vw] right-[15vw] w-[16vw] z-[100]">
-                   <ColorPallet 
-                      inline={true}
-                      smallMode={false}
+                <div className="absolute top-[-2vw] right-[15vw] z-[100]">
+                   <ColorPicker 
+                      hidePalette={true}
                       color={bannerBg?.type === 'solid' ? bannerBg.value : customColor}
                       opacity={100}
                       onChange={(c) => {

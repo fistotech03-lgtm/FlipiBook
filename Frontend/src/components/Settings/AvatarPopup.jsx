@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Icon } from '@iconify/react';
-import { ColorPallet } from '@shared/color';
+import { ColorPicker } from '@shared/color';
 import p1 from '../../assets/settings/p1.png';
 import p2 from '../../assets/settings/p2.png';
 import p3 from '../../assets/settings/p3.png';
@@ -100,10 +100,9 @@ const AvatarPopup = ({ isOpen, onClose, onSelectAvatar, onSelectColor, currentAv
              </button>
              
              {isColorPalletOpen && (
-                <div className="absolute top-[-5vw] right-[-17vw] w-[16vw] z-[100]">
-                   <ColorPallet 
-                      inline={true}
-                      smallMode={false}
+                <div className="absolute top-[-5vw] right-[-17vw] z-[100]">
+                   <ColorPicker 
+                      hidePalette={true}
                       color={customColor}
                       opacity={100}
                       onChange={(c) => {

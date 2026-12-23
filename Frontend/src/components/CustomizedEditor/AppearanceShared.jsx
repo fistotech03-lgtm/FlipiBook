@@ -155,12 +155,13 @@ export const generateGradientString = (type, stops, angle = 0, radius = 100) => 
     }
 };
 
-import { ColorPallet as ColorPicker } from '@shared/color';
+import ColorPicker from '@shared/color';
 
 export const CustomColorPicker = React.memo(({ color, onChange, onClose, position, opacity, onOpacityChange }) => {
   if (typeof document === 'undefined') return null;
   return ReactDOM.createPortal(
     <ColorPicker
+      hidePalette={true}
       color={color}
       onChange={onChange}
       onClose={onClose}

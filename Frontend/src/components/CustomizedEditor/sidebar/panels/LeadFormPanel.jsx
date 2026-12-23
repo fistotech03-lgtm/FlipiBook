@@ -4,7 +4,7 @@ import axios from 'axios';
 import { Icon } from '@iconify/react';
 import { Plus, Trash2, Mail, Sliders, ChevronsLeft } from 'lucide-react';
 import { PremiumDropdown, ToggleSwitch as Switch } from '@shared/ui';
-import { ColorPallet } from '@shared/color';
+import ColorPicker from '@shared/color';
 import { FONT_FAMILIES } from '../../../../config/fonts';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
@@ -2763,7 +2763,8 @@ const ColorPickerItem = ({ label, color, opacity = 100, onChange, onOpacityChang
       </div>
       {isOpen && createPortal(
         <div ref={pickerRef}>
-          <ColorPallet
+          <ColorPicker
+            hidePalette={true}
             color={color && color.startsWith('#') && color.length >= 7 ? color.substring(0, 7) : '#ffffff'}
             onChange={onChange}
             onClear={() => onChange('')}

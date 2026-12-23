@@ -33,7 +33,6 @@ services:
     build: ./Backend
     expose:
       - "8000"
-      - "5001"
     volumes:
       - /home/flipibook/storage/testing:/app/storage
     environment:
@@ -74,7 +73,12 @@ services:
       - RSA_PRIVATE_KEY=${RSA_PRIVATE_KEY}
       - RSA_PUBLIC_KEY=${RSA_PUBLIC_KEY}
       - STORAGE_PATH=/app/storage
-      - REDIS_URL=${REDIS_URL:-redis://default:Flipibook123@flipibook-redis-vatxsj:6379}
+      - NODE_ENV=${NODE_ENV:-production}
+      - REDIS_NAMESPACE=${REDIS_NAMESPACE:-test}
+      - REDIS_URL=${REDIS_URL:?REDIS_URL is required}
+      - ADMIN_JWT_SECRET=${ADMIN_JWT_SECRET:?ADMIN_JWT_SECRET is required}
+      - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET is required}
+      - COOKIE_SECURE=${COOKIE_SECURE:-true}
       - TRANSLATION_SERVICE_URL=${TRANSLATION_SERVICE_URL:-http://flipibook-translate:8010/translate/page}
       - IMAGE_GEN_SERVICE_URL=${IMAGE_GEN_SERVICE_URL:-http://flipibook-image:8020}
       - IMAGE_GEN_PROVIDER=${IMAGE_GEN_PROVIDER:-auto}
@@ -86,6 +90,28 @@ services:
         required: false
       - path: ./.env
         required: false
+    stop_grace_period: 35s
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    deploy:
+      update_config:
+        parallelism: 1
+        delay: 10s
+        failure_action: rollback
+        monitor: 30s
+        order: start-first
+      rollback_config:
+        parallelism: 1
+        delay: 5s
+        order: start-first
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 5
     networks:
       testing-internal:
         aliases:

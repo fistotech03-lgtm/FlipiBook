@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { attachAuthInterceptors } from '../utils/auth/tokenRefreshCoordinator';
 
 let backendUrl = (import.meta.env.VITE_BACKEND_URL || '').trim().replace(/\/+$/, '');
 if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
@@ -7,10 +8,13 @@ if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' &&
     }
 }
 
-const api = axios.create({
-    baseURL: backendUrl,
-    withCredentials: true,
-});
+const api = attachAuthInterceptors(
+    axios.create({
+        baseURL: backendUrl,
+        withCredentials: true,
+    }),
+    backendUrl
+);
 
 export const analyticsApi = {
     // Get user-level aggregated analytics across all flipbooks

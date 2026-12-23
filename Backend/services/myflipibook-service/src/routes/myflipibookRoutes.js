@@ -62,6 +62,8 @@ router.post(
   bookController.translateCloneBook
 );
 router.get('/translation-status/:jobId', bookController.getTranslationStatus);
+router.post('/translation-cancel/:jobId', bookController.cancelTranslation);
+router.post('/translation-retry/:jobId', bookController.retryTranslation);
 router.post(
   '/translate-text',
   requireComparisonFeature('selectedTextTranslation', {

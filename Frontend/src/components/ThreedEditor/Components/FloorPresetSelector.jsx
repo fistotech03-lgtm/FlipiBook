@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@iconify/react";
 import { FLOOR_PRESETS, FLOOR_CATEGORIES } from "../data/floorPresets";
-import { ColorPallet as ColorPicker } from "@shared/color";
+import ColorPicker from "@shared/color";
 import { SliderRow } from "../panels/common/PanelInputs";
 
 export default function FloorPresetSelector({
@@ -152,6 +152,7 @@ export default function FloorPresetSelector({
               {isColorPickerOpen && (
                 <div className="absolute right-0 bottom-full mb-[0.4vw] z-[130] shadow-2xl rounded-xl">
                   <ColorPicker
+                    hidePalette={true}
                     color={materialSettings?.floorColor || currentPreset.floorColor || "#1a1a20"}
                     onChange={(c) => onUpdateMaterialSetting && onUpdateMaterialSetting("floorColor", c)}
                     onClose={() => setIsColorPickerOpen(false)}
@@ -187,6 +188,7 @@ export default function FloorPresetSelector({
               {isColorPickerOpen && (
                 <div className="absolute right-0 bottom-full mb-[0.4vw] z-[130] shadow-2xl rounded-xl">
                   <ColorPicker
+                    hidePalette={true}
                     color={materialSettings?.floorColor || currentPreset.floorColor || "#1a1a20"}
                     onChange={(c) => onUpdateMaterialSetting && onUpdateMaterialSetting("floorColor", c)}
                     onClose={() => setIsColorPickerOpen(false)}

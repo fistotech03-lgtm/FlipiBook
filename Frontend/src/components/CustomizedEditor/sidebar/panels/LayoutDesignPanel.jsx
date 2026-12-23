@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Icon } from '@iconify/react';
 import { ChevronsLeft } from 'lucide-react';
 import LayoutColorCustomizer from '../../LayoutColorCustomizer';
-import { ColorPallet as ColorPicker } from '@shared/color';
+import ColorPicker from '@shared/color';
 import { LAYOUT_DEFAULT_COLORS } from '../../utils/layoutColors';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
@@ -568,7 +568,7 @@ const Layout = ({ onBack, activeLayout, onUpdateLayout, layoutColors, onUpdateLa
                                         onClick={(e) => e.stopPropagation()}
                                     >
                                         <ColorPicker
-                                            inline
+                                            hidePalette={true}
                                             color={colorObj.hex}
                                             opacity={colorObj.opacity}
                                             referenceMin={0}

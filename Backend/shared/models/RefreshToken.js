@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+const mongoose = global.mongoose || require('mongoose');
 
 const refreshTokenSchema = new mongoose.Schema({
   userId: {
@@ -20,11 +20,33 @@ const refreshTokenSchema = new mongoose.Schema({
     type: String,
     index: true,
   },
+  familyId: {
+    type: String,
+    index: true,
+  },
+  jti: {
+    type: String,
+    index: true,
+  },
   tokenHash: {
     type: String,
     required: true,
     unique: true,
     index: true,
+  },
+  status: {
+    type: String,
+    enum: ['ACTIVE', 'USED', 'REVOKED'],
+    default: 'ACTIVE',
+    index: true,
+  },
+  usedAt: {
+    type: Date,
+    default: null,
+  },
+  replacedByJti: {
+    type: String,
+    default: null,
   },
   deviceId: {
     type: String,
@@ -44,11 +66,21 @@ const refreshTokenSchema = new mongoose.Schema({
   revokedAt: {
     type: Date,
   },
+  revokedReason: {
+    type: String,
+    default: '',
+  },
   expiresAt: {
     type: Date,
     required: true,
     index: { expires: 0 }, // Native MongoDB TTL index: automatically purges expired records
   },
 }, { timestamps: true });
+
+refreshTokenSchema.index(
+  { jti: 1 },
+  { unique: true, partialFilterExpression: { jti: { $type: 'string', $gt: '' } } }
+);
+refreshTokenSchema.index({ sessionId: 1, status: 1 });
 
 module.exports = mongoose.model('RefreshToken', refreshTokenSchema);

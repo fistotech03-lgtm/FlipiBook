@@ -2565,9 +2565,9 @@ const getPublicBook = async (req, res) => {
       book = await findBookByShareId(shareId);
     }
 
-    const reqEmail = (req.query.emailId || req.user?.email || req.user?.emailId || '').trim().toLowerCase();
-    const reqUserID = (req.query.userID || req.user?.userID || '').trim();
-    const reqUserId = (req.query.userId || req.user?.userId || req.user?.id || req.user?._id || '').toString().trim();
+    const reqEmail = (req.user?.email || req.user?.emailId || '').trim().toLowerCase();
+    const reqUserID = (req.user?.userID || '').trim();
+    const reqUserId = (req.user?.userId || req.user?.id || req.user?._id || '').toString().trim();
 
     // 2. Fallback: if caller is authenticated/provided user params and user has exactly one flipbook
     if (!book && (reqEmail || reqUserID || reqUserId)) {

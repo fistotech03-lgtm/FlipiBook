@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Icon } from '@iconify/react';
 import { ChevronsLeft } from 'lucide-react';
 import axios from 'axios';
-import { useToast, Slider, ToggleSwitch as Switch } from '@shared/ui';
+import { useToast, Slider, ToggleSwitch as Switch, CustomScrollbar } from '@shared/ui';
 import { useAuth } from '../../../../store/hooks';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
@@ -64,8 +64,30 @@ const VISIBILITY_OPTIONS = [
   }
 ];
 
+const computePopoverOpenUp = (el, estimatedHeight = 260) => {
+  if (!el) return false;
+  const rect = el.getBoundingClientRect();
+  let boundTop = 0;
+  let boundBottom = window.innerHeight;
+  let node = el.parentElement;
+  while (node && node !== document.body) {
+    const oy = getComputedStyle(node).overflowY;
+    if (oy === 'auto' || oy === 'scroll' || oy === 'hidden') {
+      const r = node.getBoundingClientRect();
+      boundTop = Math.max(boundTop, r.top);
+      boundBottom = Math.min(boundBottom, r.bottom);
+      break;
+    }
+    node = node.parentElement;
+  }
+  const spaceBelow = boundBottom - rect.bottom;
+  const spaceAbove = rect.top - boundTop;
+  return spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
+};
+
 const TimePickerPopover = ({ value, onChange }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [openUp, setOpenUp] = useState(false);
   const dropdownRef = useRef(null);
 
   const parseTime = (timeStr) => {
@@ -121,10 +143,13 @@ const TimePickerPopover = ({ value, onChange }) => {
     <div className="relative w-full" ref={dropdownRef}>
       <button
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-center justify-between gap-[0.35vw] bg-white border border-gray-200 rounded-[0.55vw] px-[0.6vw] py-[0.4vw] text-[0.78vw] font-semibold text-gray-800 hover:border-[#E05638] focus:outline-none shadow-sm cursor-pointer whitespace-nowrap"
+        onClick={() => {
+          if (!isOpen) setOpenUp(computePopoverOpenUp(dropdownRef.current, 290));
+          setIsOpen(!isOpen);
+        }}
+        className="w-full flex items-center justify-between gap-[0.35vw] bg-white border border-gray-200 rounded-[0.45vw] px-[0.65vw] h-[2.4vw] min-h-[32px] text-[0.78vw] font-semibold text-gray-800 hover:border-[#E05638] focus:outline-none shadow-2xs cursor-pointer whitespace-nowrap"
       >
-        <div className="flex items-center gap-[0.3vw] whitespace-nowrap">
+        <div className="flex items-center gap-[0.35vw] whitespace-nowrap">
           <Icon icon="lucide:clock" className="w-[0.85vw] h-[0.85vw] text-[#E05638] shrink-0" />
           <span className="whitespace-nowrap font-semibold text-gray-800 text-[0.75vw]">{displayTime}</span>
         </div>
@@ -132,69 +157,13 @@ const TimePickerPopover = ({ value, onChange }) => {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 bottom-[115%] z-[9999] w-[15.5vw] min-w-[220px] bg-white rounded-[0.75rem] border-[1.5px] border-slate-200 shadow-[0_10px_30px_rgba(0,0,0,0.12)] p-[0.9vw] space-y-[0.65vw] animate-in fade-in zoom-in-95">
-          <style>{`
-            .custom-range-slider {
-              -webkit-appearance: none;
-              appearance: none;
-              width: 100%;
-              height: 5px;
-              background: #e2e8f0;
-              border-radius: 9999px;
-              outline: none;
-              border: none !important;
-            }
-            .custom-range-slider::-webkit-slider-runnable-track {
-              width: 100%;
-              height: 5px;
-              background: #e2e8f0;
-              border-radius: 9999px;
-              border: none !important;
-              outline: none !important;
-            }
-            .custom-range-slider::-webkit-slider-thumb {
-              -webkit-appearance: none;
-              appearance: none;
-              width: 15px;
-              height: 15px;
-              border-radius: 50%;
-              background: #E05638;
-              border: none !important;
-              outline: none !important;
-              box-shadow: 0 2px 5px rgba(85, 81, 255, 0.35);
-              margin-top: -5px;
-              cursor: pointer;
-              transition: transform 0.15s ease;
-            }
-            .custom-range-slider::-webkit-slider-thumb:hover {
-              transform: scale(1.15);
-            }
-            .custom-range-slider::-moz-range-track {
-              width: 100%;
-              height: 5px;
-              background: #e2e8f0;
-              border-radius: 9999px;
-              border: none !important;
-              outline: none !important;
-            }
-            .custom-range-slider::-moz-range-thumb {
-              width: 15px;
-              height: 15px;
-              border-radius: 50%;
-              background: #E05638;
-              border: none !important;
-              outline: none !important;
-              box-shadow: 0 2px 5px rgba(85, 81, 255, 0.35);
-              cursor: pointer;
-            }
-          `}</style>
-
+        <div className={`absolute right-0 ${openUp ? 'bottom-[115%]' : 'top-[115%]'} z-[9999] w-[15.5vw] min-w-[230px] bg-white rounded-[0.65vw] border border-gray-200 shadow-xl p-[0.9vw] space-y-[0.65vw] animate-in fade-in zoom-in-95`}>
           {/* Header Row */}
           <div className="flex items-center justify-between">
-            <span className="text-[1.2vw] font-bold text-[#1e293b] tracking-tight">
+            <span className="text-[0.95vw] font-bold text-[#1e293b] tracking-tight">
               {displayTime}
             </span>
-            <span className="text-[0.7vw] font-bold text-[#E05638] bg-[#FFF2EE] px-[0.5vw] py-[0.18vw] rounded-[0.4vw]">
+            <span className="text-[0.68vw] font-bold text-[#E05638] bg-[#FFF2EE] px-[0.5vw] py-[0.15vw] rounded-[0.35vw]">
               Time
             </span>
           </div>
@@ -299,6 +268,7 @@ const TimePickerPopover = ({ value, onChange }) => {
 
 const DayPickerPopover = ({ value, onChange }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [openUp, setOpenUp] = useState(false);
   const dropdownRef = useRef(null);
 
   const parseDay = (dayStr) => {
@@ -340,10 +310,13 @@ const DayPickerPopover = ({ value, onChange }) => {
     <div className="relative w-full" ref={dropdownRef}>
       <button
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-center justify-between gap-[0.35vw] bg-white border border-gray-200 rounded-[0.55vw] px-[0.6vw] py-[0.4vw] text-[0.78vw] font-semibold text-gray-800 hover:border-[#E05638] focus:outline-none shadow-sm cursor-pointer whitespace-nowrap"
+        onClick={() => {
+          if (!isOpen) setOpenUp(computePopoverOpenUp(dropdownRef.current, 240));
+          setIsOpen(!isOpen);
+        }}
+        className="w-full flex items-center justify-between gap-[0.35vw] bg-white border border-gray-200 rounded-[0.45vw] px-[0.65vw] h-[2.4vw] min-h-[32px] text-[0.78vw] font-semibold text-gray-800 hover:border-[#E05638] focus:outline-none shadow-2xs cursor-pointer whitespace-nowrap"
       >
-        <div className="flex items-center gap-[0.3vw] whitespace-nowrap">
+        <div className="flex items-center gap-[0.35vw] whitespace-nowrap">
           <Icon icon="lucide:calendar" className="w-[0.85vw] h-[0.85vw] text-[#E05638] shrink-0" />
           <span className="whitespace-nowrap font-semibold text-gray-800 text-[0.75vw]">{displayDays}</span>
         </div>
@@ -351,71 +324,13 @@ const DayPickerPopover = ({ value, onChange }) => {
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 bottom-[115%] z-[9999] w-[15.5vw] min-w-[220px] bg-white rounded-[0.75rem] border-[1.5px] border-slate-200 shadow-[0_10px_30px_rgba(0,0,0,0.12)] p-[0.9vw] space-y-[0.65vw] animate-in fade-in zoom-in-95">
-          <style>{`
-            .custom-range-slider {
-              -webkit-appearance: none;
-              appearance: none;
-              width: 100%;
-              height: 5px;
-              background: #e2e8f0;
-              border-radius: 9999px;
-              outline: none;
-              border: none !important;
-              margin: 0;
-              padding: 0;
-            }
-            .custom-range-slider::-webkit-slider-runnable-track {
-              width: 100%;
-              height: 5px;
-              background: #e2e8f0;
-              border-radius: 9999px;
-              border: none !important;
-              outline: none !important;
-            }
-            .custom-range-slider::-webkit-slider-thumb {
-              -webkit-appearance: none;
-              appearance: none;
-              width: 15px;
-              height: 15px;
-              border-radius: 50%;
-              background: #E05638;
-              border: none !important;
-              outline: none !important;
-              box-shadow: 0 2px 5px rgba(85, 81, 255, 0.35);
-              margin-top: -5px;
-              cursor: pointer;
-              transition: transform 0.15s ease;
-            }
-            .custom-range-slider::-webkit-slider-thumb:hover {
-              transform: scale(1.15);
-            }
-            .custom-range-slider::-moz-range-track {
-              width: 100%;
-              height: 5px;
-              background: #e2e8f0;
-              border-radius: 9999px;
-              border: none !important;
-              outline: none !important;
-            }
-            .custom-range-slider::-moz-range-thumb {
-              width: 15px;
-              height: 15px;
-              border-radius: 50%;
-              background: #E05638;
-              border: none !important;
-              outline: none !important;
-              box-shadow: 0 2px 5px rgba(85, 81, 255, 0.35);
-              cursor: pointer;
-            }
-          `}</style>
-
+        <div className={`absolute left-0 ${openUp ? 'bottom-[115%]' : 'top-[115%]'} z-[9999] w-[15.5vw] min-w-[230px] bg-white rounded-[0.65vw] border border-gray-200 shadow-xl p-[0.9vw] space-y-[0.65vw] animate-in fade-in zoom-in-95`}>
           {/* Header Row */}
           <div className="flex items-center justify-between">
-            <span className="text-[1.2vw] font-bold text-[#1e293b] tracking-tight">
+            <span className="text-[0.95vw] font-bold text-[#1e293b] tracking-tight">
               {displayDays}
             </span>
-            <span className="text-[0.7vw] font-bold text-[#E05638] bg-[#FFF2EE] px-[0.5vw] py-[0.18vw] rounded-[0.4vw]">
+            <span className="text-[0.68vw] font-bold text-[#E05638] bg-[#FFF2EE] px-[0.5vw] py-[0.15vw] rounded-[0.35vw]">
               Days
             </span>
           </div>
@@ -812,6 +727,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
 
   const [emailInput, setEmailInput] = useState('');
   const [emailSearch, setEmailSearch] = useState('');
+  const [emailSortAsc, setEmailSortAsc] = useState(true);
 
   const csvInputRef = useRef(null);
 
@@ -986,7 +902,7 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-[1.25vw] space-y-[1.5vw]">
+      <CustomScrollbar color="#d1d5db" hoverColor="#9ca3af" width="0.32vw" className="flex-1 p-[1.15vw] space-y-[1.25vw]">
         {/* Section Header */}
         <div className="flex items-center gap-[1vw]">
           <h3 className="text-[0.9vw] font-semibold text-gray-800 whitespace-nowrap">Select the Visibility Type</h3>
@@ -1258,15 +1174,15 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
               </button>
 
               {activeAccordion === 'email' && (
-                <div className="p-[0.9vw] pt-0 space-y-[0.85vw]">
+                <div className="px-[0.9vw] pb-[0.9vw] pt-[0.2vw] space-y-[0.85vw] border-t border-gray-100">
                   {/* Add Emails Section */}
-                  <div className="space-y-[0.5vw]">
+                  <div className="space-y-[0.45vw]">
                     <div className="flex items-center gap-[0.8vw]">
-                      <h4 className="text-[0.8vw] font-semibold text-gray-800 whitespace-nowrap">Add Emails</h4>
+                      <h4 className="text-[0.78vw] font-semibold text-gray-800 whitespace-nowrap">Add Emails</h4>
                       <div className="h-[1px] bg-gray-200/80 w-full mt-[0.1vw]"></div>
                     </div>
 
-                    {/* Inline Email Input + Icon-only Plus Button */}
+                    {/* Inline Email Input + Plus Button */}
                     {(() => {
                       const isValidEmail = EMAIL_REGEX.test(emailInput.trim());
                       return (
@@ -1280,21 +1196,21 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                                 if (inviteError) setInviteError('');
                               }}
                               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addEmail(); } }}
-                              placeholder="naveen1234@gmail.com"
-                              className="w-full bg-white border border-gray-300 rounded-[0.6vw] pl-[0.9vw] pr-[3.2vw] py-[0.6vw] text-[0.78vw] font-medium text-gray-800 focus:outline-none focus:border-[#E05638] focus:ring-2 focus:ring-[#E05638]/10 transition-all shadow-xs"
+                              placeholder="name@example.com"
+                              className="w-full bg-white border border-gray-200 rounded-[0.5vw] pl-[0.8vw] pr-[2.8vw] py-[0.55vw] text-[0.76vw] font-medium text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#E05638] focus:ring-2 focus:ring-[#E05638]/10 transition-all shadow-2xs"
                             />
                             <button
                               type="button"
                               onClick={addEmail}
                               disabled={!isValidEmail}
-                              className={`absolute right-[0.35vw] w-[2.1vw] h-[2.1vw] min-w-[26px] min-h-[26px] rounded-[0.45vw] font-semibold transition-all flex items-center justify-center shrink-0 ${
+                              className={`absolute right-[0.3vw] w-[1.9vw] h-[1.9vw] min-w-[26px] min-h-[26px] rounded-[0.4vw] font-semibold transition-all flex items-center justify-center shrink-0 ${
                                 isValidEmail
-                                  ? 'bg-[#E05638] hover:bg-[#d9482f] text-white cursor-pointer active:scale-95 shadow-sm'
-                                  : 'bg-gray-200 text-gray-400 cursor-not-allowed opacity-70'
+                                  ? 'bg-[#E05638] hover:bg-[#d9482f] text-white cursor-pointer active:scale-95 shadow-xs'
+                                  : 'bg-gray-100 text-gray-400 cursor-not-allowed'
                               }`}
                               title={isValidEmail ? "Add Email" : "Enter a valid email address"}
                             >
-                              <Icon icon="lucide:plus" className="w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px]" />
+                              <Icon icon="lucide:plus" className="w-[1vw] h-[1vw] min-w-[15px] min-h-[15px]" />
                             </button>
                           </div>
                           {inviteError && (
@@ -1306,11 +1222,11 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                   </div>
 
                   {/* "or" text divider */}
-                  <div className="relative flex items-center justify-center my-[0.2vw]">
+                  <div className="relative flex items-center justify-center my-[0.15vw]">
                     <div className="absolute inset-0 flex items-center">
                       <div className="w-full border-t border-gray-200/60"></div>
                     </div>
-                    <span className="relative bg-white px-[0.6vw] text-[0.68vw] text-gray-400 font-medium uppercase tracking-wider">or</span>
+                    <span className="relative bg-white px-[0.6vw] text-[0.66vw] text-gray-400 font-medium uppercase tracking-wider">or</span>
                   </div>
 
                   {/* Drag & Drop Upload CSV Box */}
@@ -1330,100 +1246,110 @@ const Visibility = ({ onBack, settings, onUpdate, onDraftStateChange, bookName, 
                         handleCsvFile(e.dataTransfer.files[0]);
                       }
                     }}
-                    className="border border-dashed border-gray-300/90 rounded-[0.7vw] py-[0.9vw] px-[1vw] flex flex-col items-center justify-center gap-[0.3vw] bg-gradient-to-b from-gray-50/40 to-white cursor-pointer hover:border-[#E05638]/60 hover:bg-[#E05638]/5 transition-all group shadow-2xs"
+                    className="border border-dashed border-gray-300 rounded-[0.6vw] py-[0.85vw] px-[1vw] flex flex-col items-center justify-center gap-[0.3vw] bg-gray-50/40 cursor-pointer hover:border-[#E05638]/60 hover:bg-[#FFF2EE]/40 transition-all group"
                   >
-                    <div className="w-[2vw] h-[2vw] rounded-full bg-[#FFF2EE] group-hover:bg-[#FDE2DA] flex items-center justify-center text-[#E05638] transition-colors">
-                      <Icon icon="lucide:upload" className="w-[1vw] h-[1vw]" />
+                    <div className="w-[1.9vw] h-[1.9vw] rounded-full bg-[#FFF2EE] group-hover:bg-[#FDE2DA] flex items-center justify-center text-[#E05638] transition-colors">
+                      <Icon icon="lucide:upload" className="w-[0.95vw] h-[0.95vw]" />
                     </div>
-                    <p className="text-[0.75vw] text-gray-500 font-normal">
+                    <p className="text-[0.74vw] text-gray-500 font-normal">
                       Drag & Drop or <span className="text-[#E05638] font-semibold underline decoration-[#E05638]/40 underline-offset-2">Upload</span> CSV file
                     </p>
                   </div>
 
                   {/* Added Email List Section */}
-                  <div className="space-y-[0.6vw] pt-[0.2vw]">
-                    <div className="flex items-center gap-[0.8vw]">
-                      <h4 className="text-[0.8vw] font-semibold text-gray-800 whitespace-nowrap">Added Email List</h4>
-                      <div className="h-[1px] bg-gray-200/80 w-full mt-[0.1vw]"></div>
-                    </div>
+                  {(() => {
+                    const activeEmailList = localSettings?.inviteOnly?.emails ?? settings?.inviteOnly?.emails ?? [];
+                    const filteredEmails = activeEmailList
+                      .filter((item) => {
+                        const emailStr = typeof item === 'string' ? item : item.email;
+                        return emailStr.toLowerCase().includes(emailSearch.toLowerCase());
+                      })
+                      .sort((a, b) => {
+                        const ea = (typeof a === 'string' ? a : a.email).toLowerCase();
+                        const eb = (typeof b === 'string' ? b : b.email).toLowerCase();
+                        return emailSortAsc ? ea.localeCompare(eb) : eb.localeCompare(ea);
+                      });
 
-                    {/* Table Container Card */}
-                    <div className="bg-white border border-gray-200/80 rounded-[0.75vw] shadow-xs overflow-hidden p-[0.7vw] space-y-[0.6vw]">
-                      {/* Search & Sort Header */}
-                      <div className="flex items-center gap-[0.5vw]">
-                        <div className="flex-1 relative">
-                          <Icon icon="lucide:search" className="absolute left-[0.75vw] top-1/2 -translate-y-1/2 text-gray-400 w-[0.85vw] h-[0.85vw]" />
-                          <input
-                            type="text"
-                            value={emailSearch}
-                            onChange={(e) => setEmailSearch(e.target.value)}
-                            placeholder="Search email..."
-                            className="w-full bg-white border border-gray-300 rounded-full pl-[2.2vw] pr-[0.8vw] py-[0.38vw] text-[0.75vw] text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#E05638] focus:ring-2 focus:ring-[#E05638]/10 transition-all shadow-2xs"
-                          />
+                    return (
+                      <div className="space-y-[0.55vw] pt-[0.15vw]">
+                        <div className="flex items-center gap-[0.8vw]">
+                          <h4 className="text-[0.78vw] font-semibold text-gray-800 whitespace-nowrap">
+                            Added Email List ({activeEmailList.length})
+                          </h4>
+                          <div className="h-[1px] bg-gray-200/80 w-full mt-[0.1vw]"></div>
                         </div>
-                        <button
-                          type="button"
-                          className="flex items-center gap-[0.4vw] bg-gray-900 hover:bg-black text-white px-[1vw] py-[0.38vw] rounded-full text-[0.72vw] font-semibold cursor-pointer shrink-0 transition-all shadow-xs"
-                        >
-                          <Icon icon="lucide:arrow-up-down" className="w-[0.75vw] h-[0.75vw]" />
-                          <span>Sort</span>
-                        </button>
+
+                        {/* Search & Sort Row */}
+                        <div className="flex items-center gap-[0.45vw]">
+                          <div className="flex-1 relative">
+                            <Icon icon="lucide:search" className="absolute left-[0.7vw] top-1/2 -translate-y-1/2 text-gray-400 w-[0.82vw] h-[0.82vw]" />
+                            <input
+                              type="text"
+                              value={emailSearch}
+                              onChange={(e) => setEmailSearch(e.target.value)}
+                              placeholder="Search email..."
+                              className="w-full bg-white border border-gray-200 rounded-[0.5vw] pl-[2.1vw] pr-[0.7vw] py-[0.42vw] text-[0.74vw] text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#E05638] focus:ring-2 focus:ring-[#E05638]/10 transition-all shadow-2xs"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setEmailSortAsc((prev) => !prev)}
+                            title={emailSortAsc ? 'Sorted A–Z (click for Z–A)' : 'Sorted Z–A (click for A–Z)'}
+                            className="flex items-center gap-[0.3vw] bg-white border border-gray-200 hover:border-[#E05638] text-gray-700 hover:text-[#E05638] px-[0.75vw] py-[0.42vw] rounded-[0.5vw] text-[0.72vw] font-semibold cursor-pointer shrink-0 transition-all shadow-2xs"
+                          >
+                            <Icon icon="lucide:arrow-up-down" className="w-[0.75vw] h-[0.75vw]" />
+                            <span>{emailSortAsc ? 'A–Z' : 'Z–A'}</span>
+                          </button>
+                        </div>
+
+                        {/* Added Email List Container */}
+                        <div className="border border-gray-200 rounded-[0.55vw] overflow-hidden bg-white">
+                          <div className="bg-gray-50/90 border-b border-gray-200 px-[0.8vw] py-[0.45vw] flex items-center justify-between text-[0.68vw] font-semibold text-gray-500 uppercase tracking-wider select-none">
+                            <span>Email</span>
+                            <span>Action</span>
+                          </div>
+
+                          <CustomScrollbar
+                            color="#d1d5db"
+                            hoverColor="#9ca3af"
+                            width="0.28vw"
+                            className="max-h-[12vw] divide-y divide-gray-100"
+                          >
+                            {filteredEmails.length === 0 ? (
+                              <div className="py-[1.4vw] px-[1vw] text-center text-gray-400 font-normal text-[0.74vw]">
+                                {activeEmailList.length === 0 ? 'No emails added yet.' : 'No matching emails found.'}
+                              </div>
+                            ) : (
+                              filteredEmails.map((item, idx) => {
+                                const emailStr = typeof item === 'string' ? item : item.email;
+                                return (
+                                  <div key={emailStr || idx} className="flex items-center justify-between px-[0.8vw] py-[0.48vw] hover:bg-[#FFF2EE]/50 transition-colors">
+                                    <span title={emailStr} className="text-[0.74vw] text-gray-700 font-medium truncate max-w-[14vw]">
+                                      {emailStr}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => removeEmail(emailStr)}
+                                      className="w-[1.6vw] h-[1.6vw] min-w-[22px] min-h-[22px] rounded-[0.4vw] text-gray-400 hover:text-red-600 hover:bg-red-50 transition-all cursor-pointer flex items-center justify-center shrink-0"
+                                      title="Remove email"
+                                    >
+                                      <Icon icon="lucide:trash-2" className="w-[0.85vw] h-[0.85vw] min-w-[14px] min-h-[14px]" />
+                                    </button>
+                                  </div>
+                                );
+                              })
+                            )}
+                          </CustomScrollbar>
+                        </div>
                       </div>
-
-                      {/* Added Email List Container */}
-                      <div className="border border-gray-200/80 rounded-[0.6vw] overflow-hidden bg-white">
-                        {/* Header Bar */}
-                        <div className="bg-slate-50 border-b border-gray-200 px-[0.8vw] py-[0.5vw] flex items-center justify-between text-[0.72vw] font-semibold text-gray-700 uppercase tracking-wider select-none pr-[1.4vw]">
-                          <span>Emails</span>
-                          <span>Action</span>
-                        </div>
-
-                        {/* Scrollable Email List Rows */}
-                        <div className="max-h-[12vw] overflow-y-auto divide-y divide-gray-100 pr-[0.2vw] [scrollbar-width:thin]">
-                          {(() => {
-                            const activeEmailList = localSettings?.inviteOnly?.emails ?? settings?.inviteOnly?.emails ?? [];
-                            const filteredEmails = activeEmailList.filter(item => {
-                              const emailStr = typeof item === 'string' ? item : item.email;
-                              return emailStr.toLowerCase().includes(emailSearch.toLowerCase());
-                            });
-
-                            if (filteredEmails.length === 0) {
-                              return (
-                                <div className="p-[1.2vw] text-center text-gray-400 font-normal text-[0.75vw]">
-                                  No emails added yet.
-                                </div>
-                              );
-                            }
-
-                            return filteredEmails.map((item, idx) => {
-                              const emailStr = typeof item === 'string' ? item : item.email;
-                              return (
-                                <div key={idx} className="flex items-center justify-between px-[0.8vw] py-[0.45vw] hover:bg-[#FFF2EE]/40 transition-colors">
-                                  <span title={emailStr} className="text-[0.75vw] text-gray-700 font-medium truncate max-w-[14vw]">
-                                    {emailStr}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => removeEmail(emailStr)}
-                                    className="w-[1.6vw] h-[1.6vw] min-w-[22px] min-h-[22px] rounded-[0.4vw] text-gray-400 hover:text-red-600 hover:bg-red-50 transition-all cursor-pointer flex items-center justify-center shrink-0 border border-transparent hover:border-red-200/60"
-                                    title="Remove email"
-                                  >
-                                    <Icon icon="lucide:trash-2" className="w-[0.85vw] h-[0.85vw] min-w-[14px] min-h-[14px]" />
-                                  </button>
-                                </div>
-                              );
-                            });
-                          })()}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                    );
+                  })()}
                 </div>
               )}
             </div>
           </div>
         )}
-      </div>
+      </CustomScrollbar>
 
       {/* Save Settings Footer Bar */}
       <div className="p-[1vw] bg-white border-t border-gray-200 flex flex-col gap-[0.5vw] shrink-0 sticky bottom-0 z-10 shadow-md mt-auto">

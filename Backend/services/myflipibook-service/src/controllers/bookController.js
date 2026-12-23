@@ -24,12 +24,20 @@ const {
 const backupService = require("../../../../shared/backupService");
 const { getRedis, isAvailable: isRedisAvailable } = require("../../../../shared/redisClient");
 const {
+  createDurableTranslationJob,
+  getDurableTranslationJob,
+  checkpointTranslationJob,
+  completeTranslationJob,
+  failTranslationJob,
+  cancelTranslationJob,
+  retryTranslationJob,
+  registerTranslationWorker,
   canAcceptTranslationJob,
   shouldStartQueued,
-  enqueueTranslationJob,
   acquireUserQuota,
   releaseUserQuota,
 } = require("../utils/translationQueue");
+const { buildInputSignature } = require("../../../../shared/utils/durableJobStore");
 
 // In-memory cache for chunked uploads with 30-minute TTL eviction to prevent memory leaks
 const CHUNK_TTL_MS = 30 * 60 * 1000;
@@ -5092,7 +5100,7 @@ exports.deletePage = async (req, res) => {
 // -------------------------------------------------------------
 const activeTranslationJobs = new Map();
 const TRANSLATION_JOB_TTL_SEC = 60 * 60;
-const TRANSLATION_JOB_PREFIX = "flipibook:trans_job:";
+const { translationJobKey } = require("../../../../shared/redisKeys");
 const MAX_LOCAL_TRANSLATION_CACHE = 500;
 
 async function saveTranslationJob(job) {
@@ -5102,10 +5110,31 @@ async function saveTranslationJob(job) {
     if (oldestKey) activeTranslationJobs.delete(oldestKey);
   }
   activeTranslationJobs.set(job.jobId, job);
+
+  // Persist durably to MongoDB so restarts or Redis loss never drop accepted jobs
+  try {
+    const db = mongoose.connection?.db;
+    if (db) {
+      await db.collection("translationjobs").updateOne(
+        { jobId: job.jobId },
+        {
+          $set: {
+            ...job,
+            updatedAt: new Date(),
+            expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+          }
+        },
+        { upsert: true }
+      );
+    }
+  } catch (dbErr) {
+    console.warn("[Translation] MongoDB durable job write warning:", dbErr.message);
+  }
+
   if (isRedisAvailable()) {
     try {
       await getRedis().set(
-        `${TRANSLATION_JOB_PREFIX}${job.jobId}`,
+        translationJobKey(job.jobId),
         JSON.stringify(job),
         "EX",
         TRANSLATION_JOB_TTL_SEC
@@ -5120,7 +5149,7 @@ async function loadTranslationJob(jobId) {
   if (!jobId) return null;
   if (isRedisAvailable()) {
     try {
-      const raw = await getRedis().get(`${TRANSLATION_JOB_PREFIX}${jobId}`);
+      const raw = await getRedis().get(translationJobKey(jobId));
       if (raw) {
         const parsed = JSON.parse(raw);
         activeTranslationJobs.set(jobId, parsed);
@@ -5130,7 +5159,22 @@ async function loadTranslationJob(jobId) {
       console.warn("[Translation] Redis job read warning:", e.message);
     }
   }
-  return activeTranslationJobs.get(jobId) || null;
+  const local = activeTranslationJobs.get(jobId);
+  if (local) return local;
+
+  // Recover durably from MongoDB if Redis missed or process restarted
+  try {
+    const db = mongoose.connection?.db;
+    if (db) {
+      const doc = await db.collection("translationjobs").findOne({ jobId });
+      if (doc) {
+        activeTranslationJobs.set(jobId, doc);
+        return doc;
+      }
+    }
+  } catch (_) {}
+
+  return null;
 }
 
 // Helper to copy directory contents
@@ -5193,6 +5237,24 @@ exports.translateCloneBook = async (req, res) => {
       return res.status(404).json({ success: false, message: "Original flipbook not found" });
     }
 
+    const existingBookCheck = req.headers["idempotency-key"] || req.body?.operationId
+      ? await getDurableTranslationJob(
+          `trans_op_${buildInputSignature({ owner: customUserId || emailId || "anon", op: String(req.headers["idempotency-key"] || req.body.operationId) }).slice(0, 20)}`
+        ).catch(() => null)
+      : null;
+
+    if (existingBookCheck) {
+      return res.status(200).json({
+        success: true,
+        deduplicated: true,
+        message: "Translation job already accepted",
+        jobId: existingBookCheck.jobId,
+        newBookId: existingBookCheck.newBookId,
+        newBookName: existingBookCheck.newBookName,
+        status: existingBookCheck.status,
+      });
+    }
+
     const baseNewBookName = (customName || `[${tgt_name || tgt_lang}] ${existing.flipbookName}`).trim();
     let newBookName = baseNewBookName;
     try {
@@ -5211,7 +5273,10 @@ exports.translateCloneBook = async (req, res) => {
       console.warn("[Translation] Error checking existing book names:", nameErr.message);
     }
     const newVId = crypto.randomBytes(8).toString("hex");
-    const jobId = `trans_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+    const rawOpId = req.headers["idempotency-key"] || req.body?.operationId || null;
+    const jobId = rawOpId
+      ? `trans_op_${buildInputSignature({ owner: customUserId || emailId || "anon", op: String(rawOpId) }).slice(0, 20)}`
+      : `trans_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
     const totalPages = existing.pages ? existing.pages.length : 0;
 
     // Locate source directory on disk
@@ -5393,7 +5458,7 @@ exports.translateCloneBook = async (req, res) => {
     }
 
     const userQuotaKey = customUserId || (objectId ? String(objectId) : null) || emailId || "anon";
-    const hasUserSlot = await acquireUserQuota(userQuotaKey);
+    const hasUserSlot = await acquireUserQuota(userQuotaKey, jobId);
     if (!hasUserSlot) {
       res.setHeader("Retry-After", "15");
       return res.status(429).json({
@@ -5402,371 +5467,523 @@ exports.translateCloneBook = async (req, res) => {
       });
     }
 
-    const initialStatus = shouldStartQueued() ? "queued" : "in_progress";
-    const initialJob = {
-      jobId,
-      status: initialStatus,
-      current: 0,
-      total: totalPages,
-      percent: 0,
-      sourceBookName: existing.flipbookName,
-      newBookName,
-      tgtLang: tgt_lang,
-      tgtName: tgt_name,
-      createdAt: Date.now(),
-      newBookId: newVId,
-      error: null
-    };
-    await saveTranslationJob(initialJob);
+    const targetOwnerFolder = customUserId || existing.userID || userFolders[0] || "default";
+    const requestedTargetFolder = reqFolderName || reqFolderId
+      ? await resolvePhysicalFolderForBook({
+          folderName: reqFolderName,
+          folder_id: reqFolderId,
+          userQuery
+        })
+      : null;
+    const targetFolderName = requestedTargetFolder || folder || DEFAULT_BOOKS_FOLDER;
+    const userBaseDir = path.join(storageRoot, CLIENT_ASSETS_DIR, targetOwnerFolder, "books", targetFolderName);
+    const targetBookDir = path.join(userBaseDir, newBookName);
 
-    // Return immediate response with jobId for non-blocking UI
-    res.status(202).json({
-      success: true,
-      message: "Translation started in background",
-      jobId,
-      newBookId: newVId,
+    const cloneDataTemplate = existing.toObject();
+    delete cloneDataTemplate._id;
+    delete cloneDataTemplate.createdAt;
+    delete cloneDataTemplate.updatedAt;
+    delete cloneDataTemplate.language;
+    cloneDataTemplate.v_id = newVId;
+    cloneDataTemplate.book_v_id = newVId;
+    cloneDataTemplate.flipbookName = newBookName;
+    cloneDataTemplate.userID = targetOwnerFolder;
+    cloneDataTemplate.bookLanguage = tgt_name || tgt_lang || "Translated";
+    cloneDataTemplate.languageCode = tgt_lang || "";
+    if (reqFolderId) cloneDataTemplate.folder_id = reqFolderId;
+    if (reqFolderName) cloneDataTemplate.folderName = reqFolderName;
+    cloneDataTemplate.trash = false;
+    cloneDataTemplate.trashedAt = null;
+    cloneDataTemplate.isPublished = false;
+
+    const ownerId = customUserId || (objectId ? String(objectId) : null) || emailId || targetOwnerFolder;
+    const effectiveOpId = rawOpId
+      ? `trans:${ownerId}:${String(rawOpId)}`
+      : `trans:${jobId}`;
+    const inputSignature = buildInputSignature({
+      ownerId: String(ownerId),
+      sourceVId: String(existing.v_id || v_id),
+      src_lang,
+      tgt_lang,
       newBookName
     });
 
-    // Run translation worker via bounded queue to protect Node & Python under high concurrency
-    enqueueTranslationJob(async () => {
-      try {
-        const queuedJob = activeTranslationJobs.get(jobId);
-        if (queuedJob && queuedJob.status === "queued") {
-          queuedJob.status = "in_progress";
-          await saveTranslationJob(queuedJob);
+    let durableResult;
+    try {
+      durableResult = await createDurableTranslationJob({
+        jobId,
+        ownerId,
+        operationId: effectiveOpId,
+        inputSignature,
+        jobFields: {
+          jobId,
+          ownerId: String(ownerId),
+          userQuotaKey,
+          sourceVId: existing.v_id || v_id,
+          newBookId: newVId,
+          newVId,
+          sourceBookName: existing.flipbookName,
+          newBookName,
+          src_lang,
+          tgtLang: tgt_lang,
+          tgt_lang,
+          tgtName: tgt_name,
+          tgt_name,
+          folder,
+          reqFolderName: reqFolderName || null,
+          reqFolderId: reqFolderId || null,
+          targetFolderName,
+          targetOwnerFolder,
+          wsBookDir,
+          userBaseDir,
+          targetBookDir,
+          current: 0,
+          total: totalPages,
+          percent: 0,
+          completedPages: {},
+          externalProviderJobId: null,
+          cloneDataTemplate,
+          error: null,
         }
-        const targetOwnerFolder = customUserId || existing.userID || userFolders[0] || "default";
-        const requestedTargetFolder = reqFolderName || reqFolderId
-          ? await resolvePhysicalFolderForBook({
-              folderName: reqFolderName,
-              folder_id: reqFolderId,
-              userQuery
-            })
-          : null;
-        const targetFolderName = requestedTargetFolder || folder || DEFAULT_BOOKS_FOLDER;
-        const userBaseDir = path.join(storageRoot, CLIENT_ASSETS_DIR, targetOwnerFolder, "books", targetFolderName);
-        const targetBookDir = path.join(userBaseDir, newBookName);
-        if (!fs.existsSync(targetBookDir)) {
-          fs.mkdirSync(targetBookDir, { recursive: true });
-        }
+      });
+    } catch (persistErr) {
+      await releaseUserQuota(userQuotaKey, jobId).catch(() => {});
+      return res.status(persistErr?.statusCode || 503).json({
+        success: false,
+        code: persistErr?.code || "JOB_STORE_UNAVAILABLE",
+        message: persistErr?.message || "Unable to persist translation job. Please retry."
+      });
+    }
 
-        // Copy non-page assets (images, audio, thumbs, styles)
-        copyDirSyncRecursive(wsBookDir, targetBookDir, ["pages"]);
-        const targetPagesDir = path.join(targetBookDir, "pages");
-        if (!fs.existsSync(targetPagesDir)) {
-          fs.mkdirSync(targetPagesDir, { recursive: true });
-        }
-
-        // Copy webp_page and thumbnail folders if they exist
-        const sourcePagesDir = path.join(wsBookDir, "pages");
-        const sourceWebpDir = path.join(sourcePagesDir, "webp_page");
-        if (fs.existsSync(sourceWebpDir)) {
-          const targetWebpDir = path.join(targetPagesDir, "webp_page");
-          if (!fs.existsSync(targetWebpDir)) {
-            fs.mkdirSync(targetWebpDir, { recursive: true });
-          }
-          copyDirSyncRecursive(sourceWebpDir, targetWebpDir);
-        }
-        const sourceThumbsDir = path.join(sourcePagesDir, "thumbnails");
-        if (fs.existsSync(sourceThumbsDir)) {
-          const targetThumbsDir = path.join(targetPagesDir, "thumbnails");
-          if (!fs.existsSync(targetThumbsDir)) {
-            fs.mkdirSync(targetThumbsDir, { recursive: true });
-          }
-          copyDirSyncRecursive(sourceThumbsDir, targetThumbsDir);
-        }
-        const translationUrl = process.env.TRANSLATION_SERVICE_URL || "http://127.0.0.1:8010/translate/page";
-        const cloneData = existing.toObject();
-        delete cloneData._id;
-        delete cloneData.createdAt;
-        delete cloneData.updatedAt;
-        cloneData.v_id = newVId;
-        cloneData.book_v_id = newVId;
-        cloneData.flipbookName = newBookName;
-        cloneData.userID = targetOwnerFolder;
-        delete cloneData.language;
-        cloneData.bookLanguage = tgt_name || tgt_lang || 'Translated';
-        cloneData.languageCode = tgt_lang || '';
-        if (reqFolderId) {
-          cloneData.folder_id = reqFolderId;
-        }
-        if (reqFolderName) {
-          cloneData.folderName = reqFolderName;
-        }
-        cloneData.trash = false;
-        cloneData.trashedAt = null;
-        cloneData.isPublished = false;
-
-        // Translate all pages using Submit-and-Report book-level pipeline (with /translate/page fallback)
-        let translatedPageCount = 0;
-        let svgPageCount = 0;
-        let serviceUnavailableReason = null;
-
-        if (Array.isArray(cloneData.pages) && cloneData.pages.length > 0) {
-          const collectedPages = [];
-          for (let i = 0; i < cloneData.pages.length; i++) {
-            const page = cloneData.pages[i];
-            const pageNum = page.pageNumber || (i + 1);
-            const cleanPageName = String(page.name || "").replace(/[\\/:*?"<>|]/g, "").trim();
-
-            const candidateNames = [
-              page.fileName,
-              cleanPageName ? (cleanPageName.endsWith(".svg") ? cleanPageName : `${cleanPageName}.svg`) : null,
-              `Page ${pageNum}.svg`,
-              `${pageNum}.svg`,
-              `page_${pageNum}.svg`,
-              `page${pageNum}.svg`,
-              `Page ${pageNum}.html`
-            ].filter(Boolean);
-
-            let pageSvgPath = null;
-            for (const cand of candidateNames) {
-              const p = path.join(sourcePagesDir, cand);
-              if (fs.existsSync(p)) {
-                pageSvgPath = p;
-                break;
-              }
-            }
-
-            let rawSvg = null;
-            if (pageSvgPath && fs.existsSync(pageSvgPath)) {
-              rawSvg = fs.readFileSync(pageSvgPath, "utf-8");
-            } else if (typeof page.html === "string" && page.html.includes("<svg")) {
-              rawSvg = page.html;
-            } else if (typeof page.content === "string" && page.content.includes("<svg")) {
-              rawSvg = page.content;
-            }
-
-            if (rawSvg) {
-              svgPageCount++;
-              collectedPages.push({ index: i, page, pageNum, pageSvgPath, rawSvg });
-            }
-          }
-
-          if (collectedPages.length > 0) {
-            const bookStartUrl = `${microserviceBase}/translate/book/start`;
-            let usedBookPipeline = false;
-
-            try {
-              const startRes = await fetch(bookStartUrl, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  pages: collectedPages.map((cp) => ({
-                    pageNumber: cp.pageNum,
-                    svg_content: cp.rawSvg,
-                  })),
-                  src_lang,
-                  tgt_lang,
-                }),
-                signal: AbortSignal.timeout(30000),
-              });
-
-              if (startRes.status === 202 || startRes.ok) {
-                const startJson = await startRes.json();
-                const pyJobId = startJson?.job_id;
-                if (pyJobId) {
-                  usedBookPipeline = true;
-                  const statusUrl = `${microserviceBase}/translate/book/status/${encodeURIComponent(pyJobId)}`;
-                  const pollStartMs = Date.now();
-                  let pyDone = false;
-
-                  while (!pyDone && Date.now() - pollStartMs < 600000) {
-                    await new Promise((r) => setTimeout(r, 500));
-                    const stRes = await fetch(statusUrl, { signal: AbortSignal.timeout(15000) });
-                    if (!stRes.ok) {
-                      if (stRes.status === 404) {
-                        serviceUnavailableReason = "AI Translator lost track of the job. Please try again.";
-                        break;
-                      }
-                      continue;
-                    }
-                    const stJson = await stRes.json();
-                    const job = (await loadTranslationJob(jobId)) || activeTranslationJobs.get(jobId);
-                    if (job && stJson.status === "in_progress") {
-                      job.current = Math.max(job.current || 0, Number(stJson.pages_done) || 0);
-                      job.percent = Math.max(job.percent || 1, Math.min(95, Number(stJson.percent) || 1));
-                      await saveTranslationJob(job);
-                    }
-
-                    if (stJson.status === "completed" && Array.isArray(stJson.pages)) {
-                      pyDone = true;
-                      const byPageNum = new Map(stJson.pages.map((rp) => [rp.pageNumber, rp]));
-                      await Promise.all(
-                        collectedPages.map(async (cp) => {
-                          const resPage = byPageNum.get(cp.pageNum);
-                          const translatedSvg = resPage?.translated_svg || cp.rawSvg;
-                          if (resPage?.translated_svg) translatedPageCount++;
-
-                          const targetFileName = cp.page.fileName || (cp.pageSvgPath ? path.basename(cp.pageSvgPath) : `Page ${cp.pageNum}.svg`);
-                          await fs.promises.writeFile(path.join(targetPagesDir, targetFileName), translatedSvg, "utf-8");
-                          if (targetFileName !== `Page ${cp.pageNum}.svg`) {
-                            await fs.promises.writeFile(path.join(targetPagesDir, `Page ${cp.pageNum}.svg`), translatedSvg, "utf-8");
-                          }
-                          if (typeof cp.page.html === "string" && cp.page.html.trim()) cp.page.html = translatedSvg;
-                          if (typeof cp.page.content === "string" && cp.page.content.trim()) cp.page.content = translatedSvg;
-                        })
-                      );
-                      console.log(`[Translation] Book-level pipeline completed:`, stJson.timings || {});
-                    } else if (stJson.status === "failed") {
-                      serviceUnavailableReason = stJson.error || "Unable to translate right now. Please try again.";
-                      break;
-                    }
-                  }
-                  if (!pyDone && !serviceUnavailableReason) {
-                    serviceUnavailableReason = "AI Translator timed out. Please try again.";
-                  }
-                }
-              } else if (startRes.status !== 404) {
-                const errText = await startRes.text();
-                console.error(`[Translation] Book pipeline HTTP ${startRes.status}:`, errText.slice(0, 300));
-              }
-            } catch (bookPipeErr) {
-              console.warn(`[Translation] Book pipeline warning, checking fallback:`, bookPipeErr.message);
-            }
-
-            // Fallback to /translate/page only if /translate/book/start endpoint is not available
-            if (!usedBookPipeline && !serviceUnavailableReason) {
-              for (const cp of collectedPages) {
-                let translatedSvg = cp.rawSvg;
-                let pageTranslated = false;
-
-                try {
-                  const response = await fetch(translationUrl, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      svg_content: cp.rawSvg,
-                      src_lang,
-                      tgt_lang
-                    }),
-                    signal: AbortSignal.timeout(240000)
-                  });
-
-                  if (response.ok) {
-                    const data = await response.json();
-                    if (data && data.translated_svg) {
-                      translatedSvg = data.translated_svg;
-                      pageTranslated = true;
-                      translatedPageCount++;
-                    }
-                  } else if (response.status >= 500) {
-                    serviceUnavailableReason = "Unable to translate right now. Please try again.";
-                  }
-                } catch (transErr) {
-                  const causeCode = transErr?.cause?.code || transErr?.code || "";
-                  if (
-                    transErr?.message === "fetch failed" ||
-                    causeCode === "ECONNREFUSED" ||
-                    causeCode === "ECONNRESET" ||
-                    transErr?.name === "TimeoutError" ||
-                    transErr?.name === "AbortError"
-                  ) {
-                    serviceUnavailableReason = "AI Translator is temporarily unavailable. Please try again.";
-                    break;
-                  }
-                }
-
-                const targetFileName = cp.page.fileName || (cp.pageSvgPath ? path.basename(cp.pageSvgPath) : `Page ${cp.pageNum}.svg`);
-                fs.writeFileSync(path.join(targetPagesDir, targetFileName), translatedSvg, "utf-8");
-                if (targetFileName !== `Page ${cp.pageNum}.svg`) {
-                  fs.writeFileSync(path.join(targetPagesDir, `Page ${cp.pageNum}.svg`), translatedSvg, "utf-8");
-                }
-                if (typeof cp.page.html === "string" && cp.page.html.trim()) cp.page.html = translatedSvg;
-                if (typeof cp.page.content === "string" && cp.page.content.trim()) cp.page.content = translatedSvg;
-
-                if (!pageTranslated && serviceUnavailableReason) break;
-
-                const job = (await loadTranslationJob(jobId)) || activeTranslationJobs.get(jobId);
-                if (job) {
-                  job.current = cp.index + 1;
-                  job.percent = Math.round(((cp.index + 1) / totalPages) * 100);
-                  await saveTranslationJob(job);
-                }
-              }
-            }
-          }
-        }
-
-        // If the translation service became unavailable or translated zero pages, roll back the clone
-        if (serviceUnavailableReason || translatedPageCount === 0) {
-          try {
-            if (fs.existsSync(targetBookDir)) {
-              fs.rmSync(targetBookDir, { recursive: true, force: true });
-            }
-          } catch (cleanupErr) {
-            console.warn("[Translation] Cleanup warning:", cleanupErr.message);
-          }
-          const job = (await loadTranslationJob(jobId)) || activeTranslationJobs.get(jobId);
-          if (job) {
-            job.status = "failed";
-            job.error = serviceUnavailableReason || "AI Translator is temporarily unavailable. Please try again.";
-            await saveTranslationJob(job);
-          }
-          console.error(`[Translation] Aborted clone ${newBookName}: ${serviceUnavailableReason || "No pages were translated"}`);
-          return;
-        }
-
-        // Mirror target book directory across alternate roots (e.g. default <-> My_Flipbooks)
-        try {
-          const parentFolder = path.basename(userBaseDir);
-          const booksRoot = path.dirname(userBaseDir);
-          const altFolder = parentFolder === "default" ? "My_Flipbooks" : "default";
-          const altTargetBookDir = path.join(booksRoot, altFolder, newBookName);
-          if (fs.existsSync(path.join(booksRoot, altFolder))) {
-            copyDirSyncRecursive(targetBookDir, altTargetBookDir);
-          }
-        } catch (mirrorErr) {
-          console.warn("[Translation] Mirror directory error:", mirrorErr.message);
-        }
-
-        const createdDoc = await Flipbook.create(cloneData);
-
-        const job = (await loadTranslationJob(jobId)) || activeTranslationJobs.get(jobId);
-        if (job) {
-          job.status = "completed";
-          job.percent = 100;
-          job.newBook = formatBook(createdDoc);
-          await saveTranslationJob(job);
-        }
-        console.log(`[Translation] Successfully cloned and translated book ${newVId} (${newBookName}) to ${tgt_name}`);
-      } catch (workerErr) {
-        console.error(`[Translation] Worker error for job ${jobId}:`, workerErr);
-        const job = (await loadTranslationJob(jobId)) || activeTranslationJobs.get(jobId);
-        if (job) {
-          job.status = "failed";
-          job.error = workerErr.message || "Failed to translate book";
-          await saveTranslationJob(job);
-        }
-      } finally {
-        await releaseUserQuota(userQuotaKey);
-      }
+    const acceptedJob = durableResult.job;
+    return res.status(durableResult.deduplicated ? 200 : 202).json({
+      success: true,
+      deduplicated: Boolean(durableResult.deduplicated),
+      jobAccepted: true,
+      status: acceptedJob.status,
+      message: durableResult.deduplicated ? "Translation job already queued" : "Translation started in background",
+      jobId: acceptedJob.jobId,
+      newBookId: acceptedJob.newBookId,
+      newBookName: acceptedJob.newBookName
     });
   } catch (err) {
     console.error("[Book Controller] Error starting translation:", err);
-    res.status(500).json({ success: false, message: "Server error initiating translation", error: err.message });
+    return res.status(500).json({ success: false, message: "Server error initiating translation" });
   }
 };
 
 /**
+ * Standalone Recoverable Translation Worker.
+ * Runs exclusively from the durable MongoDB `translationjobs` document so any replica or
+ * restarted worker can resume cleanly with per-page & external-provider checkpoints.
+ */
+async function executeTranslationJob(claimedJob, workerCtx = {}) {
+  const {
+    jobId,
+    wsBookDir,
+    targetBookDir,
+    userBaseDir,
+    src_lang = "eng_Latn",
+    tgt_lang = "tam_Taml",
+    tgt_name = "Tamil",
+    newVId,
+    newBookName,
+    cloneDataTemplate,
+    externalProviderJobId = null
+  } = claimedJob;
+  const workerId = workerCtx.workerId || claimedJob.workerId;
+  const attemptVersion = workerCtx.attemptVersion || claimedJob.attemptVersion;
+  const completedPages = { ...(claimedJob.completedPages || {}) };
+
+  try {
+    if (!cloneDataTemplate || !wsBookDir || !targetBookDir || !newVId) {
+      const invalidErr = new Error("Translation job record is incomplete; please restart translation.");
+      invalidErr.retryable = false;
+      throw invalidErr;
+    }
+
+    const cloneData = JSON.parse(JSON.stringify(cloneDataTemplate));
+    if (!fs.existsSync(targetBookDir)) {
+      fs.mkdirSync(targetBookDir, { recursive: true });
+    }
+
+    copyDirSyncRecursive(wsBookDir, targetBookDir, ["pages"]);
+    const targetPagesDir = path.join(targetBookDir, "pages");
+    if (!fs.existsSync(targetPagesDir)) {
+      fs.mkdirSync(targetPagesDir, { recursive: true });
+    }
+
+    const sourcePagesDir = path.join(wsBookDir, "pages");
+    const sourceWebpDir = path.join(sourcePagesDir, "webp_page");
+    if (fs.existsSync(sourceWebpDir)) {
+      const targetWebpDir = path.join(targetPagesDir, "webp_page");
+      if (!fs.existsSync(targetWebpDir)) fs.mkdirSync(targetWebpDir, { recursive: true });
+      copyDirSyncRecursive(sourceWebpDir, targetWebpDir);
+    }
+    const sourceThumbsDir = path.join(sourcePagesDir, "thumbnails");
+    if (fs.existsSync(sourceThumbsDir)) {
+      const targetThumbsDir = path.join(targetPagesDir, "thumbnails");
+      if (!fs.existsSync(targetThumbsDir)) fs.mkdirSync(targetThumbsDir, { recursive: true });
+      copyDirSyncRecursive(sourceThumbsDir, targetThumbsDir);
+    }
+
+    const translationUrl = process.env.TRANSLATION_SERVICE_URL || "http://127.0.0.1:8010/translate/page";
+    const microserviceBase = translationUrl.replace(/\/translate\/page\/?$/, "");
+    const totalPages = Array.isArray(cloneData.pages) ? cloneData.pages.length : (claimedJob.total || 0);
+
+    let translatedPageCount = 0;
+    const pendingPages = [];
+    let serviceUnavailableReason = null;
+
+    // 1. Inspect saved page checkpoints + disk files BEFORE submitting any translation calls
+    if (Array.isArray(cloneData.pages) && cloneData.pages.length > 0) {
+      for (let i = 0; i < cloneData.pages.length; i++) {
+        const page = cloneData.pages[i];
+        const pageNum = page.pageNumber || (i + 1);
+        const cleanPageName = String(page.name || "").replace(/[\\/:*?"<>|]/g, "").trim();
+
+        const candidateNames = [
+          page.fileName,
+          cleanPageName ? (cleanPageName.endsWith(".svg") ? cleanPageName : `${cleanPageName}.svg`) : null,
+          `Page ${pageNum}.svg`,
+          `${pageNum}.svg`,
+          `page_${pageNum}.svg`,
+          `page${pageNum}.svg`,
+          `Page ${pageNum}.html`
+        ].filter(Boolean);
+
+        let pageSvgPath = null;
+        for (const cand of candidateNames) {
+          const p = path.join(sourcePagesDir, cand);
+          if (fs.existsSync(p)) {
+            pageSvgPath = p;
+            break;
+          }
+        }
+
+        const targetFileName = page.fileName || (pageSvgPath ? path.basename(pageSvgPath) : `Page ${pageNum}.svg`);
+        const targetPagePath = path.join(targetPagesDir, targetFileName);
+        const ck = completedPages[String(pageNum)];
+
+        if (ck && fs.existsSync(targetPagePath)) {
+          try {
+            const st = fs.statSync(targetPagePath);
+            if (st.size > 0 && (!ck.size || st.size === ck.size)) {
+              const savedSvg = fs.readFileSync(targetPagePath, "utf-8");
+              if (typeof page.html === "string" && page.html.trim()) page.html = savedSvg;
+              if (typeof page.content === "string" && page.content.trim()) page.content = savedSvg;
+              translatedPageCount++;
+              continue;
+            }
+          } catch (_) {}
+        }
+
+        let rawSvg = null;
+        if (pageSvgPath && fs.existsSync(pageSvgPath)) {
+          rawSvg = fs.readFileSync(pageSvgPath, "utf-8");
+        } else if (typeof page.html === "string" && page.html.includes("<svg")) {
+          rawSvg = page.html;
+        } else if (typeof page.content === "string" && page.content.includes("<svg")) {
+          rawSvg = page.content;
+        }
+
+        if (rawSvg) {
+          pendingPages.push({ index: i, page, pageNum, pageSvgPath, targetFileName, rawSvg });
+        }
+      }
+
+      if (pendingPages.length > 0) {
+        let usedBookPipeline = false;
+        let pyJobId = externalProviderJobId || null;
+
+        // 2. External provider reconciliation: reuse saved externalProviderJobId before starting a duplicate job
+        if (!pyJobId) {
+          try {
+            const startRes = await fetch(`${microserviceBase}/translate/book/start`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                pages: pendingPages.map((cp) => ({
+                  pageNumber: cp.pageNum,
+                  svg_content: cp.rawSvg,
+                })),
+                src_lang,
+                tgt_lang,
+              }),
+              signal: AbortSignal.timeout(30000),
+            });
+
+            if (startRes.status === 202 || startRes.ok) {
+              const startJson = await startRes.json();
+              if (startJson?.job_id) {
+                pyJobId = startJson.job_id;
+                await checkpointTranslationJob(jobId, workerId, attemptVersion, {
+                  externalProviderJobId: pyJobId
+                });
+              }
+            }
+          } catch (bookPipeErr) {
+            console.warn("[Translation] Book pipeline start warning:", bookPipeErr.message);
+          }
+        }
+
+        if (pyJobId) {
+          usedBookPipeline = true;
+          const statusUrl = `${microserviceBase}/translate/book/status/${encodeURIComponent(pyJobId)}`;
+          const pollStartMs = Date.now();
+          let pyDone = false;
+
+          while (!pyDone && Date.now() - pollStartMs < 600000) {
+            await new Promise((r) => setTimeout(r, 500));
+            const stRes = await fetch(statusUrl, { signal: AbortSignal.timeout(15000) });
+            if (!stRes.ok) {
+              if (stRes.status === 404) {
+                // External provider restarted and lost job state; allow per-page fallback below
+                usedBookPipeline = false;
+                await checkpointTranslationJob(jobId, workerId, attemptVersion, {
+                  externalProviderJobId: null
+                });
+                break;
+              }
+              continue;
+            }
+            const stJson = await stRes.json();
+            if (stJson.status === "in_progress") {
+              const doneSoFar = translatedPageCount + (Number(stJson.pages_done) || 0);
+              const pct = totalPages > 0 ? Math.min(95, Math.round((doneSoFar / totalPages) * 100)) : 5;
+              await checkpointTranslationJob(jobId, workerId, attemptVersion, {
+                current: doneSoFar,
+                percent: Math.max(1, pct)
+              });
+            }
+
+            if (stJson.status === "completed" && Array.isArray(stJson.pages)) {
+              pyDone = true;
+              const byPageNum = new Map(stJson.pages.map((rp) => [rp.pageNumber, rp]));
+              for (const cp of pendingPages) {
+                const resPage = byPageNum.get(cp.pageNum);
+                const translatedSvg = resPage?.translated_svg || cp.rawSvg;
+                if (resPage?.translated_svg) translatedPageCount++;
+
+                const outPath = path.join(targetPagesDir, cp.targetFileName);
+                const tmpOut = `${outPath}.tmp.${attemptVersion}`;
+                await fs.promises.writeFile(tmpOut, translatedSvg, "utf-8");
+                await fs.promises.rename(tmpOut, outPath);
+                if (cp.targetFileName !== `Page ${cp.pageNum}.svg`) {
+                  await fs.promises.writeFile(path.join(targetPagesDir, `Page ${cp.pageNum}.svg`), translatedSvg, "utf-8");
+                }
+                if (typeof cp.page.html === "string" && cp.page.html.trim()) cp.page.html = translatedSvg;
+                if (typeof cp.page.content === "string" && cp.page.content.trim()) cp.page.content = translatedSvg;
+
+                const st = await fs.promises.stat(outPath);
+                await checkpointTranslationJob(
+                  jobId,
+                  workerId,
+                  attemptVersion,
+                  {
+                    current: translatedPageCount,
+                    percent: totalPages > 0 ? Math.min(98, Math.round((translatedPageCount / totalPages) * 100)) : 98
+                  },
+                  {
+                    pageNumber: cp.pageNum,
+                    fileName: cp.targetFileName,
+                    size: st.size,
+                    version: attemptVersion
+                  }
+                );
+              }
+            } else if (stJson.status === "failed") {
+              serviceUnavailableReason = stJson.error || "Unable to translate right now. Please try again.";
+              break;
+            }
+          }
+          if (usedBookPipeline && !pyDone && !serviceUnavailableReason) {
+            serviceUnavailableReason = "AI Translator timed out. Please try again.";
+          }
+        }
+
+        // 3. Per-page resumable fallback when /translate/book/start isn't active
+        if (!usedBookPipeline && !serviceUnavailableReason) {
+          for (const cp of pendingPages) {
+            let translatedSvg = cp.rawSvg;
+            let pageTranslated = false;
+
+            try {
+              const response = await fetch(translationUrl, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  svg_content: cp.rawSvg,
+                  src_lang,
+                  tgt_lang
+                }),
+                signal: AbortSignal.timeout(240000)
+              });
+
+              if (response.ok) {
+                const data = await response.json();
+                if (data && data.translated_svg) {
+                  translatedSvg = data.translated_svg;
+                  pageTranslated = true;
+                  translatedPageCount++;
+                }
+              } else if (response.status >= 500) {
+                serviceUnavailableReason = "Unable to translate right now. Please try again.";
+              }
+            } catch (transErr) {
+              const causeCode = transErr?.cause?.code || transErr?.code || "";
+              if (
+                transErr?.message === "fetch failed" ||
+                causeCode === "ECONNREFUSED" ||
+                causeCode === "ECONNRESET" ||
+                transErr?.name === "TimeoutError" ||
+                transErr?.name === "AbortError"
+              ) {
+                serviceUnavailableReason = "AI Translator is temporarily unavailable. Please try again.";
+                break;
+              }
+            }
+
+            if (!pageTranslated && serviceUnavailableReason) break;
+
+            const outPath = path.join(targetPagesDir, cp.targetFileName);
+            const tmpOut = `${outPath}.tmp.${attemptVersion}`;
+            await fs.promises.writeFile(tmpOut, translatedSvg, "utf-8");
+            await fs.promises.rename(tmpOut, outPath);
+            if (cp.targetFileName !== `Page ${cp.pageNum}.svg`) {
+              await fs.promises.writeFile(path.join(targetPagesDir, `Page ${cp.pageNum}.svg`), translatedSvg, "utf-8");
+            }
+            if (typeof cp.page.html === "string" && cp.page.html.trim()) cp.page.html = translatedSvg;
+            if (typeof cp.page.content === "string" && cp.page.content.trim()) cp.page.content = translatedSvg;
+
+            const st = await fs.promises.stat(outPath);
+            await checkpointTranslationJob(
+              jobId,
+              workerId,
+              attemptVersion,
+              {
+                current: translatedPageCount,
+                percent: totalPages > 0 ? Math.min(98, Math.round((translatedPageCount / totalPages) * 100)) : 98
+              },
+              {
+                pageNumber: cp.pageNum,
+                fileName: cp.targetFileName,
+                size: st.size,
+                version: attemptVersion
+              }
+            );
+          }
+        }
+      }
+    }
+
+    if (serviceUnavailableReason || translatedPageCount === 0) {
+      const errMsg = serviceUnavailableReason || "AI Translator is temporarily unavailable. Please try again.";
+      const failed = await failTranslationJob(jobId, workerId, attemptVersion, errMsg, true);
+      // Roll back clone directory ONLY when terminal failure occurred
+      if (failed && failed.status === "failed" && targetBookDir && fs.existsSync(targetBookDir)) {
+        fs.rmSync(targetBookDir, { recursive: true, force: true });
+      }
+      console.error(`[Translation] Deferred/failed clone ${newBookName}: ${errMsg}`);
+      return;
+    }
+
+    // Mirror target book directory across alternate roots if applicable
+    try {
+      if (userBaseDir) {
+        const parentFolder = path.basename(userBaseDir);
+        const booksRoot = path.dirname(userBaseDir);
+        const altFolder = parentFolder === "default" ? "My_Flipbooks" : "default";
+        const altTargetBookDir = path.join(booksRoot, altFolder, newBookName);
+        if (fs.existsSync(path.join(booksRoot, altFolder))) {
+          copyDirSyncRecursive(targetBookDir, altTargetBookDir);
+        }
+      }
+    } catch (mirrorErr) {
+      console.warn("[Translation] Mirror directory error:", mirrorErr.message);
+    }
+
+    // Idempotent book creation (prevents duplicate Flipbook docs across retries/recovery)
+    let createdDoc = await Flipbook.findOne({ v_id: newVId });
+    if (!createdDoc) {
+      createdDoc = await Flipbook.create(cloneData);
+    }
+
+    await completeTranslationJob(jobId, workerId, attemptVersion, {
+      current: totalPages,
+      percent: 100,
+      newBook: formatBook(createdDoc)
+    });
+    console.log(`[Translation] Successfully cloned and translated book ${newVId} (${newBookName}) to ${tgt_name}`);
+  } catch (workerErr) {
+    if (workerErr && workerErr.code === "WORKER_FENCED") {
+      console.warn(`[Translation] Fenced stale worker for job ${jobId}:`, workerErr.message);
+      return;
+    }
+    console.error(`[Translation] Worker error for job ${jobId}:`, workerErr);
+    const failed = await failTranslationJob(
+      jobId,
+      workerId,
+      attemptVersion,
+      workerErr.message || "Failed to translate book",
+      workerErr?.retryable !== false
+    ).catch(() => null);
+    if (failed && failed.status === "failed" && targetBookDir && fs.existsSync(targetBookDir)) {
+      fs.rmSync(targetBookDir, { recursive: true, force: true });
+    }
+  }
+}
+
+registerTranslationWorker(executeTranslationJob);
+
+/**
  * GET /api/myflipibook/translation-status/:jobId
- * Returns the current progress of an active background translation job
  */
 exports.getTranslationStatus = async (req, res) => {
   try {
     const { jobId } = req.params;
-    const job = await loadTranslationJob(jobId);
+    const job = await getDurableTranslationJob(jobId);
     if (!jobId || !job) {
       return res.status(404).json({ success: false, message: "Translation job not found" });
     }
 
-    return res.status(200).json({
-      success: true,
-      job
-    });
+    const { customUserId, emailId, objectId } = await resolveAuthUser(req).catch(() => ({}));
+    const reqOwner = customUserId || (objectId ? String(objectId) : null) || emailId;
+    if (req.user && job.ownerId && reqOwner && String(job.ownerId) !== String(reqOwner)) {
+      return res.status(403).json({ success: false, message: "Forbidden" });
+    }
+
+    return res.status(200).json({ success: true, job });
   } catch (err) {
     return res.status(500).json({ success: false, message: "Error checking translation status" });
+  }
+};
+
+exports.cancelTranslation = async (req, res) => {
+  try {
+    const { customUserId, emailId, objectId } = await resolveAuthUser(req).catch(() => ({}));
+    const reqOwner = customUserId || (objectId ? String(objectId) : null) || emailId;
+    const cancelled = await cancelTranslationJob(req.params.jobId, reqOwner || null);
+    if (!cancelled) {
+      return res.status(404).json({ success: false, message: "Translation job not found or already completed" });
+    }
+    return res.json({ success: true, job: cancelled });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.retryTranslation = async (req, res) => {
+  try {
+    const { customUserId, emailId, objectId } = await resolveAuthUser(req).catch(() => ({}));
+    const reqOwner = customUserId || (objectId ? String(objectId) : null) || emailId;
+    const retried = await retryTranslationJob(req.params.jobId, reqOwner || null);
+    if (!retried) {
+      return res.status(404).json({ success: false, message: "Failed translation job not found" });
+    }
+    return res.json({ success: true, job: retried });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
   }
 };
 

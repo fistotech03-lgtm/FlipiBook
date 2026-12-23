@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
 import { saveCustomizedEditorState } from '../../../utils/storage/dbUtils';
+import { apiFetch, ensureCsrfToken } from '../../../utils/auth/tokenRefreshCoordinator';
 
 export const useCustomizedAutoSave = ({
   v_id,
@@ -246,10 +247,16 @@ export const useCustomizedAutoSave = ({
     }
     const idbState = latestIndexedDBStateRef.current || buildIndexedDBState();
     const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+    const saveRev = (revisionRef.current += 1);
 
-    // 1. Synchronously persist to IndexedDB with zero delay
+    // 1. Synchronously persist to IndexedDB with pendingSync marker & revision until server confirms
     try {
-      saveCustomizedEditorState(idbState);
+      saveCustomizedEditorState({
+        ...idbState,
+        pendingSync: true,
+        pendingRevision: saveRev,
+        pendingUpdatedAt: Date.now()
+      });
     } catch (e) {
       console.warn('[AutoSave] IndexedDB flush error:', e);
     }
@@ -264,11 +271,11 @@ export const useCustomizedAutoSave = ({
       idbTimerRef.current = null;
     }
 
-    // 3. Immediate Exit Network Flush (Keepalive ensures the browser sends the POST even if window/tab terminates)
+    // 3. Immediate Exit Network Flush (keepalive POST with synchronous CSRF header; keep pendingSync if response not confirmed)
     if (isExit) {
-      if (navigator.onLine && payload) {
+      if (payload) {
         try {
-          fetch(`${backendUrl}/api/flipbook/update-settings`, {
+          apiFetch(`${backendUrl}/api/flipbook/update-settings`, {
             method: 'POST',
             body: JSON.stringify(payload),
             headers: {
@@ -276,19 +283,19 @@ export const useCustomizedAutoSave = ({
             },
             keepalive: true,
             credentials: 'include'
-          }).catch(() => {});
+          }, { backendUrl, retryOnAuth: false })
+            .then((r) => {
+              if (r && r.ok && revisionRef.current === saveRev) {
+                saveCustomizedEditorState({ ...idbState, pendingSync: false, lastSyncedAt: Date.now() });
+                isDirtyRef.current = false;
+                if (setHasUnsavedChanges) setHasUnsavedChanges(false);
+              }
+            })
+            .catch(() => {});
         } catch (err) {
           console.warn('[AutoSave] Keepalive exit flush error:', err);
         }
       }
-      isDirtyRef.current = false;
-      if (setHasUnsavedChanges) setHasUnsavedChanges(false);
-      return;
-    }
-
-    // 4. In-App Normal Save (Back button, router transition, or debounce expiration)
-    if (!navigator.onLine) {
-      // Offline: Changes are safely retained in IndexedDB and will sync on reconnection
       return;
     }
 
@@ -305,7 +312,15 @@ export const useCustomizedAutoSave = ({
         withCredentials: true,
         signal: abortControllerRef.current.signal
       });
+
+      // Ignore stale ack if user edited again while this save was in flight
+      if (revisionRef.current !== saveRev) {
+        return;
+      }
+
       lastSavedHashRef.current = payloadHash;
+      retryAttemptRef.current = 0;
+      saveCustomizedEditorState({ ...idbState, pendingSync: false, lastSyncedAt: Date.now() });
 
       if (res.data?.share || res.data?.settings?.Visibility) {
         const vis = res.data.share || res.data.settings.Visibility;
@@ -320,12 +335,28 @@ export const useCustomizedAutoSave = ({
       isDirtyRef.current = false;
       if (setHasUnsavedChanges) setHasUnsavedChanges(false);
       if (notifiedUnsavedRef) notifiedUnsavedRef.current = false;
+      window.dispatchEvent(new CustomEvent('flipibook-save-status', { detail: { status: 'saved', message: 'Saved' } }));
       if (triggerSaveSuccess) {
         triggerSaveSuccess({ name: payload.bookName || 'Flipbook', folder: 'Customized' });
       }
     } catch (err) {
       if (!axios.isCancel(err)) {
+        const status = err?.response?.status;
+        const isTransient = !status || status === 502 || status === 503 || status === 504;
         console.warn('[AutoSave] Unified settings auto-save warning:', err?.message || err);
+        if (isTransient) {
+          window.dispatchEvent(
+            new CustomEvent('flipibook-save-status', {
+              detail: { status: 'pending_device', message: 'Saved on this device. Waiting to sync.' }
+            })
+          );
+          const attempt = Math.min(5, (retryAttemptRef.current += 1));
+          const retryMs = Math.round(Math.min(15000, 1500 * Math.pow(1.6, attempt - 1)) * (0.8 + Math.random() * 0.4));
+          if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+          retryTimerRef.current = setTimeout(() => {
+            flushSettingsRef.current?.(false);
+          }, retryMs);
+        }
       }
     } finally {
       isFlushingRef.current = false;
@@ -336,10 +367,23 @@ export const useCustomizedAutoSave = ({
     buildIndexedDBState, setIsSaving, setShareSettings, setHasUnsavedChanges, triggerSaveSuccess
   ]);
 
+  const retryTimerRef = useRef(null);
+  const revisionRef = useRef(0);
+  const retryAttemptRef = useRef(0);
+
+  // Warm CSRF token cookie early so synchronous keepalive exit saves always carry X-CSRF-Token
+  useEffect(() => {
+    ensureCsrfToken(import.meta.env.VITE_BACKEND_URL || '').catch(() => {});
+    return () => {
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    };
+  }, []);
+
   // Track user edits & mark dirty
   useEffect(() => {
     if (initialLoadRef?.current || !isDataLoaded) return;
 
+    revisionRef.current += 1;
     isDirtyRef.current = true;
     if (setHasUnsavedChanges && !notifiedUnsavedRef.current) {
       setHasUnsavedChanges(true);

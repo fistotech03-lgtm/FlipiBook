@@ -12,14 +12,14 @@ const {
  * Helper to resolve target email from query, body, headers, or decoded JWT token
  */
 const resolveReqEmail = async (req) => {
+  // Always prioritize verified authenticated user identity over client-supplied body/query params
   let emailId = (
+    req.user?.emailId ||
+    req.user?.email ||
     req.body?.emailId ||
     req.body?.email ||
     req.query?.emailId ||
     req.query?.email ||
-    req.headers['x-user-email'] ||
-    req.user?.emailId ||
-    req.user?.email ||
     ''
   ).trim().toLowerCase();
 

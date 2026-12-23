@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
-import { ChevronDown, Check } from 'lucide-react';
+import { ChevronDown, Check, Search, X } from 'lucide-react';
 
 /**
  * Unified Dropdown component for Frontend.
@@ -22,14 +22,21 @@ export default function Dropdown({
   disabled = false,
   isFont = false,
   hideCheck = false,
+  searchable = false,
+  searchPlaceholder = 'Search...',
   variant = 'default',
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [openUp, setOpenUp] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const dropdownRef = useRef(null);
   const listRef = useRef(null);
 
   const isCompact = variant === 'compact' || variant === 'premium';
+
+  useEffect(() => {
+    if (!isOpen) setSearchQuery('');
+  }, [isOpen]);
 
   useLayoutEffect(() => {
     if (!isOpen || !isCompact) return;
@@ -197,10 +204,44 @@ export default function Dropdown({
           role="listbox"
         >
           <div ref={listRef} className={isCompact ? 'max-h-[14vw] overflow-y-auto custom-scrollbar relative' : 'max-h-[clamp(180px,18vw,280px)] overflow-y-auto px-1 space-y-0.5 custom-scrollbar'}>
-            {normalizedOptions.length === 0 ? (
-              <div className="px-3 py-2 text-xs text-stone-400 text-center">No options available</div>
-            ) : (
-              normalizedOptions.map((opt) => {
+            {searchable && (
+              <div className="sticky top-0 z-10 bg-white px-[0.45vw] py-[0.35vw] border-b border-gray-100">
+                <div className="flex items-center gap-[0.35vw] h-[1.9vw] px-[0.5vw] rounded-[0.35vw] bg-gray-50 border border-gray-200 focus-within:border-[#E05638] focus-within:bg-white transition-colors">
+                  <Search className="w-[0.8vw] h-[0.8vw] min-w-[12px] min-h-[12px] text-gray-400 shrink-0" />
+                  <input
+                    type="text"
+                    autoFocus
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    placeholder={searchPlaceholder}
+                    spellCheck={false}
+                    autoComplete="off"
+                    className="flex-1 min-w-0 text-[0.74vw] text-gray-800 bg-transparent outline-none placeholder:text-gray-400"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setSearchQuery('')}
+                      className="text-gray-400 hover:text-gray-700 cursor-pointer shrink-0"
+                    >
+                      <X className="w-[0.75vw] h-[0.75vw]" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            {(() => {
+              const filtered = searchable && searchQuery.trim()
+                ? normalizedOptions.filter((opt) =>
+                    String(opt.label).toLowerCase().includes(searchQuery.trim().toLowerCase())
+                  )
+                : normalizedOptions;
+              if (filtered.length === 0) {
+                return <div className="px-3 py-2 text-xs text-stone-400 text-center">No options available</div>;
+              }
+              return filtered.map((opt) => {
                 const isSelected = isCompact
                   ? (String(opt.value).toLowerCase() === String(value).toLowerCase() || String(opt.value) === String(value))
                   : opt.value === value;
@@ -251,8 +292,8 @@ export default function Dropdown({
                     )}
                   </button>
                 );
-              })
-            )}
+              });
+            })()}
           </div>
         </div>
       )}

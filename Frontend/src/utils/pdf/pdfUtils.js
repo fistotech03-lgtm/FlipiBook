@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import * as pdfjsLib from 'pdfjs-dist';
+import { apiFetch } from '../../utils/auth/tokenRefreshCoordinator';
 import {
   uint8ArrayToBase64,
   svgToDataUrl,
@@ -361,12 +362,12 @@ export const inspectDocumentViaBackend = async (file, backendUrl = null) => {
   formData.append('document', file);
 
   try {
-    const response = await fetch(`${resolvedBackendUrl}/api/flipbook/inspect-document`, {
+    const response = await apiFetch(`${resolvedBackendUrl}/api/flipbook/inspect-document`, {
       method: 'POST',
       body: formData,
       credentials: 'include',
       signal: AbortSignal.timeout(60000)
-    });
+    }, { backendUrl: resolvedBackendUrl });
 
     if (!response.ok) {
       let errData = null;

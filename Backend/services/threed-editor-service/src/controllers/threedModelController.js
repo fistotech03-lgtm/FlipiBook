@@ -19,14 +19,10 @@ const { isGlbFormat, convertWithAssimp } = require('../utils/assimpConverter');
  */
 const getModels = async (req, res) => {
   try {
-    const emailId =
-      req.query.emailId ||
-      req.query.userEmail ||
-      (req.user && (req.user.emailId || req.user.email)) ||
-      '';
+    const emailId = (req.user && (req.user.emailId || req.user.email)) || '';
 
     if (!emailId) {
-      return res.status(400).json({ success: false, message: 'Email ID is required' });
+      return res.status(401).json({ success: false, message: 'Authenticated user identity required' });
     }
 
     const cleanEmail = emailId.trim().toLowerCase();
@@ -646,12 +642,13 @@ const saveHotspots = async (req, res) => {
  */
 const saveSession = async (req, res) => {
   try {
-    const { emailId, state } = req.body;
-    if (!emailId || !state) {
-      return res.status(400).json({ message: 'Email and state are required' });
+    const { state } = req.body;
+    const authEmail = (req.user?.emailId || req.user?.email || '').trim().toLowerCase();
+    const userIdentifier = req.user?.userID || req.user?.userId || authEmail;
+    if (!userIdentifier || !state) {
+      return res.status(400).json({ message: 'Authenticated user and state are required' });
     }
 
-    const userIdentifier = req.body?.userID || req.user?.userId || req.user?.userID || emailId;
     const userDir = await getUser3DDir(userIdentifier, req);
     const sessionFile = path.join(userDir, 'session.json');
     await fs.promises.writeFile(sessionFile, JSON.stringify(state, null, 2), 'utf-8');
@@ -665,12 +662,12 @@ const saveSession = async (req, res) => {
 
 const getSession = async (req, res) => {
   try {
-    const emailId = req.query.emailId || req.query.userEmail;
-    if (!emailId) {
-      return res.status(400).json({ message: 'Email is required' });
+    const authEmail = (req.user?.emailId || req.user?.email || '').trim().toLowerCase();
+    const userIdentifier = req.user?.userID || req.user?.userId || authEmail;
+    if (!userIdentifier) {
+      return res.status(401).json({ message: 'Authenticated user identity is required' });
     }
 
-    const userIdentifier = req.query?.userID || req.user?.userId || req.user?.userID || emailId;
     const userDir = await getUser3DDir(userIdentifier, req);
     const sessionFile = path.join(userDir, 'session.json');
     if (fs.existsSync(sessionFile)) {
@@ -786,33 +783,52 @@ const deleteModel = async (req, res) => {
   try {
     const { emailId, modelId } = req.params;
     const targetModelId = modelId || emailId; // handles both URL shapes
+    const authEmail = (req.user?.emailId || req.user?.email || '').trim().toLowerCase();
+    const authUserId = String(req.user?.userID || req.user?.userId || '').trim();
 
-    let model = await ThreedModel.findOne({
-      $or: [{ modelId: targetModelId }, { _id: targetModelId.match(/^[0-9a-fA-F]{24}$/) ? targetModelId : null }]
+    if (!authEmail && !authUserId) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
+    }
+
+    const ownerOr = [];
+    if (authEmail) {
+      ownerOr.push({ userEmail: authEmail }, { emailId: authEmail });
+    }
+    if (authUserId) {
+      ownerOr.push({ userID: authUserId }, { userId: authUserId });
+    }
+
+    const model = await ThreedModel.findOne({
+      $and: [
+        { $or: [{ modelId: targetModelId }, { _id: targetModelId.match(/^[0-9a-fA-F]{24}$/) ? targetModelId : null }] },
+        { $or: ownerOr }
+      ]
     });
 
     if (model) {
       // Delete file on disk if exists
-      const userIdentifier = req.params?.userID || req.user?.userId || req.user?.userID || model.userEmail || emailId;
+      const userIdentifier = authUserId || authEmail;
       const userDir = await getUser3DDir(userIdentifier, req);
       const filePath = path.join(userDir, model.name);
       if (fs.existsSync(filePath)) {
         try { fs.unlinkSync(filePath); } catch (_) {}
       }
-      await ThreedModel.deleteOne({ modelId: model.modelId });
+      await ThreedModel.deleteOne({ _id: model._id });
       return res.status(200).json({ success: true, message: 'Model deleted successfully' });
     }
 
-    const interactionModel = await InteractionThreedModel.findOne({ v_id: targetModelId });
+    const interactionModel = await InteractionThreedModel.findOne({
+      $and: [{ v_id: targetModelId }, { $or: ownerOr }]
+    });
     if (interactionModel) {
-      await InteractionThreedModel.deleteOne({ v_id: targetModelId });
+      await InteractionThreedModel.deleteOne({ _id: interactionModel._id });
       return res.status(200).json({ success: true, message: 'Interaction model deleted successfully' });
     }
 
-    res.status(404).json({ success: false, message: 'Model record not found' });
+    res.status(404).json({ success: false, message: 'Model record not found or not owned by user' });
   } catch (error) {
     console.error('[3D Models] Delete error:', error);
-    res.status(500).json({ success: false, message: error.message || 'Delete failed' });
+    res.status(500).json({ success: false, message: 'Delete failed' });
   }
 };
 
@@ -821,14 +837,26 @@ const deleteModel = async (req, res) => {
  */
 const deleteMultipleModels = async (req, res) => {
   try {
-    const { emailId, modelIds, userID } = req.body;
+    const { modelIds } = req.body;
     if (!Array.isArray(modelIds) || modelIds.length === 0) {
       return res.status(400).json({ message: 'modelIds array is required' });
     }
 
-    const userIdentifier = userID || req.user?.userId || req.user?.userID || emailId;
+    const authEmail = (req.user?.emailId || req.user?.email || '').trim().toLowerCase();
+    const authUserId = String(req.user?.userID || req.user?.userId || '').trim();
+    if (!authEmail && !authUserId) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
+    }
+
+    const ownerOr = [];
+    if (authEmail) ownerOr.push({ userEmail: authEmail }, { emailId: authEmail });
+    if (authUserId) ownerOr.push({ userID: authUserId }, { userId: authUserId });
+
+    const userIdentifier = authUserId || authEmail;
     const userDir = await getUser3DDir(userIdentifier, req);
-    const models = await ThreedModel.find({ modelId: { $in: modelIds } });
+    const models = await ThreedModel.find({
+      $and: [{ modelId: { $in: modelIds } }, { $or: ownerOr }]
+    });
     for (const m of models) {
       const filePath = path.join(userDir, m.name);
       if (fs.existsSync(filePath)) {
@@ -836,13 +864,17 @@ const deleteMultipleModels = async (req, res) => {
       }
     }
 
-    await ThreedModel.deleteMany({ modelId: { $in: modelIds } });
-    await InteractionThreedModel.deleteMany({ v_id: { $in: modelIds } });
+    const delRes = await ThreedModel.deleteMany({
+      $and: [{ modelId: { $in: modelIds } }, { $or: ownerOr }]
+    });
+    await InteractionThreedModel.deleteMany({
+      $and: [{ v_id: { $in: modelIds } }, { $or: ownerOr }]
+    });
 
-    res.status(200).json({ success: true, message: `${modelIds.length} models deleted` });
+    res.status(200).json({ success: true, message: `${delRes.deletedCount || 0} models deleted` });
   } catch (error) {
     console.error('[3D Models] Multiple delete error:', error);
-    res.status(500).json({ success: false, message: error.message || 'Failed to delete models' });
+    res.status(500).json({ success: false, message: 'Failed to delete models' });
   }
 };
 

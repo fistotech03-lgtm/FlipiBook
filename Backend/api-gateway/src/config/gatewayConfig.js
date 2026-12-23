@@ -25,7 +25,10 @@ const allowedOrigins = [
   'http://localhost:8000',
   'https://testing.flipibook.com',
   'https://flipibook.com',
-  process.env.CLIENT_URL
+  process.env.CLIENT_URL,
+  process.env.ADMIN_URL,
+  process.env.APP_URL,
+  ...(String(process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()))
 ].filter(Boolean);
 
 // Allow listed origins, local loopback ports, and *.flipibook.com / *.sslip.io subdomains
@@ -63,6 +66,7 @@ const corsMiddleware = cors({
 module.exports = {
   PORT,
   SERVICES,
+  isAllowedOrigin,
   securityHeadersMiddleware,
   corsMiddleware
 };

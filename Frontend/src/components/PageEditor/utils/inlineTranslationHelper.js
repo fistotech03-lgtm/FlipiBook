@@ -1,6 +1,7 @@
 import { loadGoogleFont } from '../properties/TextProperties';
 import editCacheManager from './EditCacheManager';
 import { SUPPORTED_LANGUAGES } from '../../../constants/languages';
+import { apiFetch } from '../../../utils/auth/tokenRefreshCoordinator';
 
 export const TRANSLATE_LANGUAGES = SUPPORTED_LANGUAGES;
 
@@ -272,7 +273,7 @@ export async function executeInlineTranslation({
         langName
       );
 
-      const res = await fetch('/api/myflipibook/translate-text', {
+      const res = await apiFetch('/api/myflipibook/translate-text', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -534,7 +535,7 @@ export async function executeInlineTranslation({
       ? { texts: multiClusters.map((c) => c.query), src_lang: 'eng_Latn', tgt_lang: targetLang }
       : { text: textToTranslate, src_lang: 'eng_Latn', tgt_lang: targetLang };
 
-    const res = await fetch('/api/myflipibook/translate-text', {
+    const res = await apiFetch('/api/myflipibook/translate-text', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestPayload)

@@ -1,4 +1,5 @@
 // Frontend/src/api/ticketApi.js
+import { apiFetch } from '../utils/auth/tokenRefreshCoordinator';
 
 export const getBackendUrl = () => {
   const envUrl = (import.meta.env.VITE_BACKEND_URL || '').trim().replace(/\/+$/, '');
@@ -66,12 +67,12 @@ export const fetchTicketById = async (id, currentUser = null) => {
  * Create/Raise a new ticket
  */
 export const createTicketApi = async (ticketData, currentUser = null) => {
-  const res = await fetch(`${getBackendUrl()}/api/tickets`, {
+  const res = await apiFetch(`${getBackendUrl()}/api/tickets`, {
     method: 'POST',
     headers: getAuthHeaders(currentUser),
     credentials: 'include',
     body: JSON.stringify(ticketData)
-  });
+  }, { backendUrl: getBackendUrl() });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Failed to raise ticket');
   return data.data;
@@ -81,12 +82,12 @@ export const createTicketApi = async (ticketData, currentUser = null) => {
  * Update ticket status ('open' or 'closed')
  */
 export const updateTicketStatusApi = async (ticketId, status, currentUser = null) => {
-  const res = await fetch(`${getBackendUrl()}/api/tickets/${ticketId}/status`, {
+  const res = await apiFetch(`${getBackendUrl()}/api/tickets/${ticketId}/status`, {
     method: 'PATCH',
     headers: getAuthHeaders(currentUser),
     credentials: 'include',
     body: JSON.stringify({ status })
-  });
+  }, { backendUrl: getBackendUrl() });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Failed to update ticket status');
   return data.data;
@@ -96,12 +97,12 @@ export const updateTicketStatusApi = async (ticketId, status, currentUser = null
  * Post a reply message to ticket thread
  */
 export const addTicketMessageApi = async (ticketId, messageData, currentUser = null) => {
-  const res = await fetch(`${getBackendUrl()}/api/tickets/${ticketId}/messages`, {
+  const res = await apiFetch(`${getBackendUrl()}/api/tickets/${ticketId}/messages`, {
     method: 'POST',
     headers: getAuthHeaders(currentUser),
     credentials: 'include',
     body: JSON.stringify(messageData)
-  });
+  }, { backendUrl: getBackendUrl() });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Failed to post reply');
   return data.data;
@@ -111,11 +112,11 @@ export const addTicketMessageApi = async (ticketId, messageData, currentUser = n
  * Cancel/Withdraw a ticket
  */
 export const cancelTicketApi = async (ticketId, currentUser = null) => {
-  const res = await fetch(`${getBackendUrl()}/api/tickets/${ticketId}`, {
+  const res = await apiFetch(`${getBackendUrl()}/api/tickets/${ticketId}`, {
     method: 'DELETE',
     headers: getAuthHeaders(currentUser),
     credentials: 'include'
-  });
+  }, { backendUrl: getBackendUrl() });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Failed to cancel ticket');
   return data;

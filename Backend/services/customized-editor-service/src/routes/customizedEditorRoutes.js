@@ -105,8 +105,12 @@ const handleChunkUploadMiddleware = (req, res, next) => {
 router.post('/upload-document', optionalAuth, handleDirectDocUpload, resumableController.uploadDocument);
 router.post('/upload-chunk', optionalAuth, handleChunkUploadMiddleware, resumableController.uploadChunk);
 router.post('/upload-chunk-binary', optionalAuth, resumableController.uploadChunkBinary);
+router.get('/upload-status/:uploadId', optionalAuth, resumableController.getUploadStatus);
+router.delete('/upload-cancel/:uploadId', optionalAuth, resumableController.cancelUpload);
 router.get('/extract-stream/:jobId', optionalAuth, resumableController.extractStream);
 router.get('/job-status/:jobId', optionalAuth, resumableController.getJobStatus);
+router.post('/job-cancel/:jobId', optionalAuth, resumableController.cancelExtractionJob);
+router.post('/job-retry/:jobId', optionalAuth, resumableController.retryExtractionJob);
 router.get('/manifest/:userId/:bookId', optionalAuth, resumableController.getBookManifest);
 router.post('/upload-page-image', optionalAuth, upload.single('file'), resumableController.uploadPageImage);
 router.post('/finalize-edge-book', optionalAuth, resumableController.finalizeEdgeBook);

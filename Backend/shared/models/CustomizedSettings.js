@@ -280,6 +280,20 @@ const customizedSettingsSchema = new mongoose.Schema(
     // 7. Lead Capture Form
     leadForm: {
       enabled: { type: Boolean, default: false },
+      leadNotification: {
+        type: new mongoose.Schema({
+          enabled: Boolean,
+          primaryRecipient: String,
+          additionalRecipients: [String],
+          senderName: String,
+          subject: String,
+          message: String,
+          sendToViewer: Boolean,
+          viewerSubject: String,
+          viewerMessage: String
+        }, { _id: false }),
+        select: false
+      },
       formTitle: { type: String, default: 'Request More Information' },
       leadText: {
         type: String,

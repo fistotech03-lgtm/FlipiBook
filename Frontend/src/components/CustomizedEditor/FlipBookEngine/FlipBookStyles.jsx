@@ -35,15 +35,20 @@ export default function FlipBookStyles({ cornerRadius = '0px' }) {
             }
             /* Book shadow follows the moving paper: at rest a static box-shadow layer (.fbe-book-shadow) is
                used (free); while a peel/turn runs it is swapped — in the same frame — for an identical
-               drop-shadow() of the real pages, so curled corners and turning pages cast the shadow. */
-            .fbe-book.fbe-is-turning,
-            .fbe-book.fbe-is-dragging,
-            .fbe-book.fbe-is-flipping {
+               drop-shadow() of the real pages, so curled corners and turning pages cast the shadow.
+               When a transparent sheet is visible on the spread (data-has-sheet="true"), keep the
+               static box-shadow instead so filter: drop-shadow() does not darken behind the sheet or
+               break its backdrop-filter blur. */
+            .fbe-book:not([data-has-sheet="true"]).fbe-is-turning,
+            .fbe-book:not([data-has-sheet="true"]).fbe-is-dragging,
+            .fbe-book:not([data-has-sheet="true"]).fbe-is-flipping {
                 filter: var(--fbe-book-shadow-filter, none);
             }
-            .fbe-wrapper.fbe-is-turning .fbe-book-shadow,
-            .fbe-wrapper.fbe-is-dragging .fbe-book-shadow,
-            .fbe-wrapper.fbe-is-flipping .fbe-book-shadow {
+            .fbe-wrapper:not([data-has-sheet="true"]).fbe-is-turning .fbe-book-shadow,
+            .fbe-wrapper:not([data-has-sheet="true"]).fbe-is-dragging .fbe-book-shadow,
+            .fbe-wrapper:not([data-has-sheet="true"]).fbe-is-flipping .fbe-book-shadow,
+            .fbe-wrapper[data-hide-shadow-left="true"] .fbe-book-shadow[data-shadow-side="left"],
+            .fbe-wrapper[data-hide-shadow-right="true"] .fbe-book-shadow[data-shadow-side="right"] {
                 opacity: 0 !important;
                 transition: none !important;
             }
@@ -139,7 +144,9 @@ export default function FlipBookStyles({ cornerRadius = '0px' }) {
             /* At rest, paint both pages in ONE layer: separate GPU layers (will-change) blend their edges
                on their own while the book slides to centre (cover → first spread), opening a hairline at the spine. */
             .fbe-book:not(.fbe-is-turning):not(.fbe-is-dragging):not(.fbe-is-flipping) .page-wrapper,
-            .fbe-book:not(.fbe-is-turning):not(.fbe-is-dragging):not(.fbe-is-flipping) .page-wrapper > * {
+            .fbe-book:not(.fbe-is-turning):not(.fbe-is-dragging):not(.fbe-is-flipping) .page-wrapper > *,
+            .fbe-book[data-has-sheet="true"] .page-wrapper:has(.fbe-sheet-fiber),
+            .fbe-book[data-has-sheet="true"] .page-wrapper:has(.fbe-sheet-fiber) > * {
                 will-change: auto !important;
             }
             .fbe-book[data-spread]::before {

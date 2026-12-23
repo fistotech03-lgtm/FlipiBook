@@ -294,12 +294,15 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
   useLayoutEffect(() => {
     isFlippingRef.current = false;
     setIsTurning(false);
-    if (containerRef.current)
+    if (containerRef.current) {
+      containerRef.current.removeAttribute("data-hide-shadow-left");
+      containerRef.current.removeAttribute("data-hide-shadow-right");
       containerRef.current.classList.remove(
         "fbe-is-dragging",
         "fbe-is-turning",
         "fbe-is-flipping",
       );
+    }
     if (bookEl.current)
       bookEl.current.classList.remove(
         "fbe-is-dragging",
@@ -329,6 +332,68 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
     : spreadView[1] > 0
       ? spreadView[1] - 1
       : null;
+
+  const hasSheetOnSpread = Boolean(
+    (leftIdx !== null && leftIdx >= 0 && pages[leftIdx]?.isTransparentSheet) ||
+    (rightIdx !== null && rightIdx >= 0 && pages[rightIdx]?.isTransparentSheet),
+  );
+  const syncHasSheetAttrRef = useRef(() => {});
+  syncHasSheetAttrRef.current = (targetPages = null) => {
+    const list = pagesRef.current || [];
+    let hasSheet = hasSheetOnSpread;
+    if (!hasSheet && Array.isArray(targetPages)) {
+      hasSheet = targetPages.some(
+        (pNum) => pNum > 0 && Boolean(list[pNum - 1]?.isTransparentSheet),
+      );
+    }
+    if (containerRef.current) {
+      if (hasSheet) containerRef.current.setAttribute("data-has-sheet", "true");
+      else containerRef.current.removeAttribute("data-has-sheet");
+    }
+    if (bookEl.current) {
+      if (hasSheet) bookEl.current.setAttribute("data-has-sheet", "true");
+      else bookEl.current.removeAttribute("data-has-sheet");
+    }
+  };
+  useLayoutEffect(() => {
+    syncHasSheetAttrRef.current();
+  }, [hasSheetOnSpread, spreadView, ready]);
+
+  const syncEmptyPeelShadowRef = useRef(() => {});
+  syncEmptyPeelShadowRef.current = ({ peelPageNum = null, targetView = null, clear = false } = {}) => {
+    const wrapper = containerRef.current;
+    if (!wrapper) return;
+    if (clear || singlePage) {
+      wrapper.removeAttribute("data-hide-shadow-left");
+      wrapper.removeAttribute("data-hide-shadow-right");
+      return;
+    }
+    const list = pagesRef.current || [];
+    let hideLeft = false;
+    let hideRight = false;
+
+    if (typeof peelPageNum === "number" && peelPageNum > 0) {
+      const idx = peelPageNum - 1;
+      if (idx % 2 === 1) {
+        // Left page lifting off: empty behind it when there is no preceding spread page
+        hideLeft = idx - 2 < 0;
+      } else {
+        // Right page lifting off: empty behind it when there is no next spread page
+        hideRight = idx + 2 >= list.length || Boolean(list[idx + 2]?.isPad);
+      }
+    }
+
+    if (Array.isArray(targetView) && targetView.length >= 2) {
+      if (targetView[0] === 0) hideLeft = true;
+      if (targetView[1] === 0) hideRight = true;
+    }
+
+    if (hideLeft) wrapper.setAttribute("data-hide-shadow-left", "true");
+    else wrapper.removeAttribute("data-hide-shadow-left");
+
+    if (hideRight) wrapper.setAttribute("data-hide-shadow-right", "true");
+    else wrapper.removeAttribute("data-hide-shadow-right");
+  };
 
   const isInteractiveHtml = useCallback((rawHtml) => {
     if (!rawHtml || typeof rawHtml !== "string") return false;
@@ -1559,6 +1624,17 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
             populateSingleBackside(targetPageNum);
           }
           if (corner) {
+            // Keep static box-shadow during peel when a transparent sheet is on the current or target spread
+            syncHasSheetAttrRef.current(
+              pageObject?.next
+                ? singlePage
+                  ? [pageObject.next]
+                  : spreadOf(pageObject.next)
+                : null,
+            );
+            syncEmptyPeelShadowRef.current({
+              peelPageNum: pageObject?.page || null,
+            });
             // Warm the pages about to be revealed as soon as a corner drag begins
             if (pageObject?.next) ensureRevealedLoaded(pageObject.next);
             // Freeze live pages (slide/audio/video) and put them on the paper BEFORE the overlay hides
@@ -1600,6 +1676,8 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
           isFlippingRef.current = false;
           if (!turned) {
             setIsTurning(false);
+            syncHasSheetAttrRef.current();
+            syncEmptyPeelShadowRef.current({ clear: true });
             if (containerRef.current)
               containerRef.current.classList.remove(
                 "fbe-is-dragging",
@@ -1641,7 +1719,11 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
             bookEl.current.classList.add("fbe-is-turning", "fbe-is-flipping");
 
           ensureRevealedLoaded(turnPage);
-          if (Array.isArray(view)) markUnderSheetRef.current(view);
+          if (Array.isArray(view)) {
+            markUnderSheetRef.current(view);
+            syncHasSheetAttrRef.current(view);
+            syncEmptyPeelShadowRef.current({ targetView: view });
+          }
           // Dark backing under the spine (CSS) — only while a two-page spread is (or is becoming) visible
           // Off as soon as a turn heads to a lone cover, or it shows beside the cover while the page lifts away
           if (bookEl.current && Array.isArray(view))
@@ -1675,6 +1757,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
                 ? [turnPage, turnPage + 1]
                 : [turnPage - 1, turnPage]);
           if (bookEl.current) {
+            syncHasSheetAttrRef.current(activeView);
             bookEl.current.toggleAttribute(
               "data-spread",
               !singlePage && activeView[0] > 0 && activeView[1] > 0,
@@ -1714,6 +1797,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
               prev[1] === activeView[1]
             ) {
               setIsTurning(false);
+              syncEmptyPeelShadowRef.current({ clear: true });
               if (containerRef.current)
                 containerRef.current.classList.remove(
                   "fbe-is-dragging",
@@ -2008,6 +2092,8 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
     liveControlRef.current?.release();
     isFlippingRef.current = false;
     setIsTurning(false);
+    syncHasSheetAttrRef.current();
+    syncEmptyPeelShadowRef.current({ clear: true });
     if (containerRef.current)
       containerRef.current.classList.remove(
         "fbe-is-dragging",
@@ -2363,6 +2449,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
                 <div
                   key={`fbe-book-shadow-${side}`}
                   aria-hidden="true"
+                  data-shadow-side={side}
                   className="fbe-book-shadow"
                   style={{
                     position: "absolute",
@@ -2393,8 +2480,12 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
               margin: 0,
               // While peeling/turning, the shadow becomes a drop-shadow of the real (curling) pages — see
               // FlipBookStyles. Layer is prepared up-front so the first turn doesn't pay for creating it.
+              // When a transparent sheet is on the spread, keep filter off so backdrop-filter stays bright.
               "--fbe-book-shadow-filter": turnShadowFilter,
-              willChange: turnShadowFilter !== "none" ? "filter" : undefined,
+              willChange:
+                turnShadowFilter !== "none" && !hasSheetOnSpread
+                  ? "filter"
+                  : undefined,
             }}
           />
         </div>

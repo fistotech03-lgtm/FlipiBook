@@ -48,7 +48,7 @@ const InteractionPopupModal = ({ activePopupInteraction, onClose }) => {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: Math.min(duration, 0.35) }}
-      className="fixed inset-0 z-[100000] flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-6"
+      className="absolute inset-0 z-[100000] flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-[4%]"
       onClick={onClose}
     >
       <motion.div
@@ -61,9 +61,9 @@ const InteractionPopupModal = ({ activePopupInteraction, onClose }) => {
         }}
         className="relative pointer-events-auto flex items-center justify-center"
         style={{
-          width: parsedDimensions.isPortrait ? 'min(85vw, 520px)' : 'min(85vw, 760px)',
-          maxWidth: '90vw',
-          maxHeight: '85vh',
+          width: parsedDimensions.isPortrait ? 'min(76%, 440px)' : 'min(82%, 680px)',
+          maxWidth: '88%',
+          maxHeight: '82%',
           aspectRatio: parsedDimensions.ratio,
         }}
         onClick={e => e.stopPropagation()}

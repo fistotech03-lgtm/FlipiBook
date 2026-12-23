@@ -736,7 +736,7 @@ const Branding = ({
       {/* Sub-header */}
       <div className="flex items-center justify-between px-[1.2vw] pt-[1.1vw] pb-[0.5vw] flex-shrink-0">
         <div className="flex items-center gap-[0.75vw] text-gray-800">
-          <Icon icon="lucide:gem" className="w-[1.2vw] h-[1.2vw] text-black" />
+          <Icon icon="fluent-mdl2:verified-brand" className="w-[1.2vw] h-[1.2vw] text-black" />
           <h2 className="text-[1vw] font-semibold text-gray-900">Branding</h2>
         </div>
         <button
@@ -1460,12 +1460,9 @@ const Branding = ({
                 Shows default preloader when off, or your custom preloader when on
               </span>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={preloaderSettings?.isCustom === true}
-              onClick={() => {
-                const newIsCustom = preloaderSettings?.isCustom !== true;
+            <ToggleSwitch
+              checked={preloaderSettings?.isCustom === true}
+              onChange={(newIsCustom) => {
                 const updated = {
                   ...(preloaderSettings || {}),
                   enabled: true,
@@ -1478,20 +1475,7 @@ const Branding = ({
                   isCustom: newIsCustom,
                 }));
               }}
-              className={`w-[2.2vw] h-[1.2vw] rounded-full p-[0.1vw] transition-colors focus:outline-none cursor-pointer flex-shrink-0 ${
-                preloaderSettings?.isCustom === true
-                  ? "bg-[#4A3AFF]"
-                  : "bg-gray-200 border border-gray-300"
-              }`}
-            >
-              <div
-                className={`w-[1vw] h-[1vw] rounded-full bg-white shadow-sm transition-transform ${
-                  preloaderSettings?.isCustom === true
-                    ? "translate-x-[1vw]"
-                    : "translate-x-0"
-                }`}
-              />
-            </button>
+            />
           </div>
 
           {/* Interactive Preloader Preview Box */}

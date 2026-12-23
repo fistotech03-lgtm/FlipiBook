@@ -705,7 +705,7 @@ const LeadForm = ({ onBack, settings, onUpdate, pages = [], folderName, bookName
       {/* Sub-header */}
       <div className="h-[8vh] flex items-center justify-between px-[1vw] border-b border-gray-100">
         <div className="flex items-center gap-[0.5vw]">
-          <Icon icon="fluent:form-48-regular" className="w-[1.2vw] h-[1.2vw] text-gray-900" />
+          <Icon icon="fluent:form-multiple-24-regular" className="w-[1.2vw] h-[1.2vw] text-gray-900" />
           <span className="text-[1.05vw] font-bold text-gray-900">Lead & Enquiry Form</span>
         </div>
         <button onClick={onBack} className="w-[2vw] h-[2vw] rounded-full flex items-center justify-center text-gray-700 hover:text-gray-900 hover:bg-gray-100 transition-all active:scale-90">

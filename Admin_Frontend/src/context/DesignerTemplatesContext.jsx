@@ -16,6 +16,7 @@ import {
   sendDesignerTemplateToCorrection,
   approveDesignerTemplate,
   publishDesignerTemplate,
+  reopenDesignerTemplateForCorrection,
   adminApproveDesignerTemplate,
   rejectDesignerTemplate,
 } from '../services/api/designerApi';
@@ -239,6 +240,15 @@ export function DesignerTemplatesProvider({ children }) {
     return updated;
   };
 
+  const reopenForCorrection = async (idOrVId) => {
+    const res = await reopenDesignerTemplateForCorrection(idOrVId);
+    const updated = res?.template;
+    if (updated) {
+      setTemplates((prev) => mergeUpdatedTemplate(prev, updated));
+    }
+    return updated;
+  };
+
   const createFolder = async (name, templateType = activeTemplateType) => {
     const res = await createDesignerFolder(name, templateType);
     if (res?.folder) {
@@ -297,6 +307,7 @@ export function DesignerTemplatesProvider({ children }) {
         submitTemplate,
         revokeSubmitTemplate,
         sendToCorrection,
+        reopenForCorrection,
         approveTemplate,
         togglePublishTemplate,
         adminApproveTemplate,

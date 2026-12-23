@@ -34,6 +34,7 @@ export default function DesignerMyTemplatesPage() {
   const {
     templates,
     folders,
+    activeTemplateType,
     activeFolderId,
     nextTemplateCode,
     isLoading,
@@ -81,7 +82,10 @@ export default function DesignerMyTemplatesPage() {
   // My Templates lists active workspace items (Draft, Under Review, Corrections)
   const myTemplates = useMemo(() => {
     const base = (Array.isArray(templates) ? templates : []).filter(
-      (item) => item && item.status !== 'Approved'
+      (item) =>
+        item &&
+        item.status !== 'Approved' &&
+        (item.templateType || 'book') === activeTemplateType
     );
 
     const filtered = base.filter((item) => {
@@ -123,11 +127,11 @@ export default function DesignerMyTemplatesPage() {
       }
       return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
     });
-  }, [templates, activeFolderId, filterBy, sortBy, search]);
+  }, [templates, activeTemplateType, activeFolderId, filterBy, sortBy, search]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeFolderId, search, filterBy, sortBy]);
+  }, [activeTemplateType, activeFolderId, search, filterBy, sortBy]);
 
   const totalPages = Math.ceil(myTemplates.length / pageSize) || 1;
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
@@ -232,10 +236,12 @@ export default function DesignerMyTemplatesPage() {
       <div className="flex items-start justify-between shrink-0">
         <div>
           <h1 className="text-[1.45vw] font-semibold text-slate-900 tracking-tight leading-tight">
-            My Templates
+            {activeTemplateType === 'popup' ? 'Pop-up Templates' : 'Book Templates'}
           </h1>
           <p className="text-[0.76vw] text-slate-600 font-normal mt-[0.1vw]">
-            Manage and edit your Flipbook templates.
+            {activeTemplateType === 'popup'
+              ? 'Manage and edit your Pop-up templates.'
+              : 'Manage and edit your Book templates.'}
           </p>
         </div>
 
@@ -431,13 +437,14 @@ export default function DesignerMyTemplatesPage() {
         <div className="flex-1 min-h-0 border border-slate-200 rounded-[0.65vw] overflow-hidden flex flex-col">
           <table className="w-full table-fixed text-left border-collapse text-[0.76vw] shrink-0">
             <colgroup>
-              <col className="w-[8%]" />
-              <col className="w-[18%]" />
+              <col className="w-[7%]" />
+              <col className="w-[15%]" />
+              <col className="w-[10%]" />
               <col className="w-[11%]" />
-              <col className="w-[13%]" />
-              <col className="w-[9%]" />
-              <col className="w-[14%]" />
-              <col className="w-[18%]" />
+              <col className="w-[11%]" />
+              <col className="w-[8%]" />
+              <col className="w-[12%]" />
+              <col className="w-[17%]" />
               <col className="w-[9%]" />
             </colgroup>
             <thead className="bg-slate-50">
@@ -445,6 +452,7 @@ export default function DesignerMyTemplatesPage() {
                 <th className="py-[0.7vw] px-[1.5vw]">Template</th>
                 <th className="py-[0.7vw] px-[1.2vw]">Template Name</th>
                 <th className="py-[0.7vw] px-[1.2vw]">Template ID</th>
+                <th className="py-[0.7vw] px-[1.2vw]">Type</th>
                 <th className="py-[0.7vw] px-[1.2vw]">Category</th>
                 <th className="py-[0.7vw] px-[1.2vw]">Pages</th>
                 <th className="py-[0.7vw] px-[1.2vw] text-center">Status</th>
@@ -456,31 +464,32 @@ export default function DesignerMyTemplatesPage() {
           <CustomScrollbar direction="vertical" className="flex-1 min-h-0">
             <table className="w-full table-fixed text-left border-collapse text-[0.76vw]">
               <colgroup>
-                <col className="w-[8%]" />
-                <col className="w-[18%]" />
+                <col className="w-[7%]" />
+                <col className="w-[15%]" />
+                <col className="w-[10%]" />
                 <col className="w-[11%]" />
-                <col className="w-[13%]" />
-                <col className="w-[9%]" />
-                <col className="w-[14%]" />
-                <col className="w-[18%]" />
+                <col className="w-[11%]" />
+                <col className="w-[8%]" />
+                <col className="w-[12%]" />
+                <col className="w-[17%]" />
                 <col className="w-[9%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={8} className="py-[3vw] text-center text-slate-500">
+                    <td colSpan={9} className="py-[3vw] text-center text-slate-500">
                       Loading templates...
                     </td>
                   </tr>
                 ) : error ? (
                   <tr>
-                    <td colSpan={8} className="py-[3vw] text-center text-red-500">
+                    <td colSpan={9} className="py-[3vw] text-center text-red-500">
                       {error}
                     </td>
                   </tr>
                 ) : paginatedTemplates.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-[3vw] text-center text-slate-500">
+                    <td colSpan={9} className="py-[3vw] text-center text-slate-500">
                       No templates found. Try adjusting your search or create a new template.
                     </td>
                   </tr>
@@ -496,6 +505,7 @@ export default function DesignerMyTemplatesPage() {
                           title={item.title}
                           accentColor={item.accentColor}
                           thumbnailUrl={item.thumbnailUrl}
+                          updatedAt={item.updatedAt}
                           className="w-[3.2vw] h-[2.3vw]"
                         />
                       </td>
@@ -504,6 +514,9 @@ export default function DesignerMyTemplatesPage() {
                       </td>
                       <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
                         {item.templateCode}
+                      </td>
+                      <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
+                        {item.templateType === 'popup' ? 'Pop-up Template' : 'Book Template'}
                       </td>
                       <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
                         {item.category}
@@ -749,7 +762,8 @@ export default function DesignerMyTemplatesPage() {
         onSave={handleSaveTemplate}
         initialTemplate={editingTemplate}
         defaultTemplateCode={nextTemplateCode}
-        folders={folders}
+        defaultTemplateType={activeTemplateType}
+        folders={folders.filter((f) => (f.templateType || 'book') === activeTemplateType)}
         defaultFolderId={activeFolderId && activeFolderId !== 'recent' ? activeFolderId : null}
       />
 

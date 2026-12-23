@@ -353,7 +353,8 @@ exports.renameFolder = async (req, res) => {
     }
 
     const isDefault = Boolean(targetFolder.isDefault);
-    const oldDiskName = (isDefault && targetFolder.name === 'default') ? 'default' : targetFolder.name;
+    const previousStoredName = targetFolder.name;
+    const oldDiskName = (isDefault && previousStoredName === 'default') ? DEFAULT_BOOKS_FOLDER : previousStoredName;
 
     // 1. Update in UserFolder
     targetFolder.name = safeNewName;
@@ -376,9 +377,9 @@ exports.renameFolder = async (req, res) => {
 
     // 2. Cascade rename across user's flipbooks
     if (flipQuery) {
-      const candidateOldNames = [oldName, targetFolder.name, oldDiskName];
+      const candidateOldNames = [oldName, previousStoredName, oldDiskName];
       if (isDefault) {
-        candidateOldNames.push('default', 'My Flipbooks', 'My_Flipbooks');
+        candidateOldNames.push('default', 'My Flipbooks', 'My_Flipbooks', DEFAULT_BOOKS_FOLDER);
       }
       const uniqueOlds = Array.from(new Set(candidateOldNames.filter(Boolean)));
 
@@ -393,12 +394,20 @@ exports.renameFolder = async (req, res) => {
       const storageRoot = getStorageRoot();
       const userFolder = customUserId || (objectId ? String(objectId) : (emailId ? emailId.replace(/[@.]/g, '_') : DEFAULT_BOOKS_FOLDER));
       const booksRoot = getUserBooksRoot(userFolder);
-      const oldDir = fs.existsSync(path.join(booksRoot, oldDiskName))
-        ? path.join(booksRoot, oldDiskName)
-        : path.join(storageRoot, userFolder, 'books', oldDiskName);
+      const diskCandidates = isDefault && previousStoredName === 'default'
+        ? [DEFAULT_BOOKS_FOLDER, 'default', 'My Flipbooks', 'My_Flipbooks']
+        : [previousStoredName, oldName];
+
+      let oldDir = null;
+      for (const cand of Array.from(new Set(diskCandidates.filter(Boolean)))) {
+        const p1 = path.join(booksRoot, cand);
+        const p2 = path.join(storageRoot, userFolder, 'books', cand);
+        if (fs.existsSync(p1)) { oldDir = p1; break; }
+        if (fs.existsSync(p2)) { oldDir = p2; break; }
+      }
       const newDir = path.join(booksRoot, safeNewName);
 
-      if (fs.existsSync(oldDir)) {
+      if (oldDir && fs.existsSync(oldDir)) {
         if (!fs.existsSync(newDir)) {
           fs.renameSync(oldDir, newDir);
           console.log(`[Folder Controller] Renamed physical folder: ${oldDir} -> ${newDir}`);

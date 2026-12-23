@@ -20,9 +20,8 @@ import NavIconStylesPopup, { NavIconRenderer } from '../popups/NavIconStylesPopu
 import { ImageCropOverlay } from '../AppearanceShared';
 import { CoverPicturePopup, TemplatePreview } from '../../FlipbookInfoModal';
 import BookmarkStylesPopup from './BookmarkStylesPopup';
-import { AlertModal } from '@shared/ui';
+import { AlertModal, ToggleSwitch as Switch } from '@shared/ui';
 import ReplaceMediaModal from '../../PageEditor/modals/ReplaceMediaModal';
-import Switch from './Switch';
 import { fontFamilies } from '../utils/fontConstants';
 
 const SectionHeader = ({ title, toggle, onToggle }) => (
@@ -653,34 +652,12 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
           <div className="flex-1 border-b border-dashed border-gray-200 mx-[0.75vw]" />
           {/* Fit Dropdown */}
 
-          <div className="relative z-20">
-            <button
-              onClick={() => setShowFitDropdown(!showFitDropdown)}
-              className="flex items-center justify-between gap-[0.5vw] px-[0.75vw] py-[0.4vw] bg-white border border-gray-100 rounded-[0.4vw] shadow-lg hover:border-gray-800 transition-all text-[0.75vw] font-medium text-gray-700 min-w-[5vw]"
-            >
-              <span>{gallery.imageFitType || 'Fill All'}</span>
-              <ChevronDown size="0.8vw" className={`text-gray-500 transition-transform ${showFitDropdown ? 'rotate-180' : ''}`} />
-            </button>
-            {showFitDropdown && (
-              <>
-                <div className="fixed inset-0 z-[90]" onClick={() => setShowFitDropdown(false)} />
-                <div className="absolute right-0 top-full mt-[0.25vw] w-full min-w-[5vw] bg-white border border-gray-200 rounded-[0.4vw] shadow-xl z-[100] py-[0.25vw] overflow-hidden animate-in fade-in zoom-in-95 duration-100">
-                  {['Fit All', 'Fill All'].map(type => (
-                    <button
-                      key={type}
-                      onClick={() => {
-                        updateGallery('imageFitType', type);
-                        setShowFitDropdown(false);
-                      }}
-                      className="w-full text-left px-[0.75vw] py-[0.5vw] text-[0.7vw] font-medium text-gray-600 hover:bg-gray-50 hover:text-indigo-600"
-                    >
-                      {type}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
+          <PremiumDropdown
+            options={['Fit All', 'Fill All']}
+            value={gallery.imageFitType || 'Fill All'}
+            onChange={(val) => updateGallery('imageFitType', val)}
+            width="6.5vw"
+          />
         </div>
 
         {/* Info Row */}
@@ -807,7 +784,6 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
                 onChange={(val) => updateGallery('transitionEffect', val)}
                 width="7vw"
                 align="right"
-                buttonClassName="!border-gray-500 !rounded-[0.5vw]"
               />
             </div>
           </div>
@@ -1131,7 +1107,6 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
                   width="10vw"
                   className="shrink-0"
                   isFont={true}
-                  buttonClassName="!border-gray-600 !rounded-[0.5vw]"
                   align="right"
                 />
               </SettingRow>
@@ -1335,34 +1310,12 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
               <div className="flex-1 border-b border-dashed border-gray-200 mx-[0.75vw]" />
               {/* Fit Dropdown */}
 
-              <div className="relative z-20">
-                <button
-                  onClick={() => setShowFitDropdown(!showFitDropdown)}
-                  className="flex items-center justify-between gap-[0.5vw] px-[0.75vw] py-[0.4vw] bg-white border border-gray-100 rounded-[0.4vw] shadow-lg hover:border-gray-800 transition-all text-[0.75vw] font-medium text-gray-700 min-w-[5vw]"
-                >
-                  <span>{gallery.imageFitType || 'Fill All'}</span>
-                  <ChevronDown size="0.8vw" className={`text-gray-500 transition-transform ${showFitDropdown ? 'rotate-180' : ''}`} />
-                </button>
-                {showFitDropdown && (
-                  <>
-                    <div className="fixed inset-0 z-[90]" onClick={() => setShowFitDropdown(false)} />
-                    <div className="absolute right-0 top-full mt-[0.25vw] w-full min-w-[5vw] bg-white border border-gray-200 rounded-[0.4vw] shadow-xl z-[100] py-[0.25vw] overflow-hidden animate-in fade-in zoom-in-95 duration-100">
-                      {['Fit All', 'Fill All'].map(type => (
-                        <button
-                          key={type}
-                          onClick={() => {
-                            updateGallery('imageFitType', type);
-                            setShowFitDropdown(false);
-                          }}
-                          className="w-full text-left px-[0.75vw] py-[0.5vw] text-[0.7vw] font-medium text-gray-600 hover:bg-gray-50 hover:text-indigo-600"
-                        >
-                          {type}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
+              <PremiumDropdown
+                options={['Fit All', 'Fill All']}
+                value={gallery.imageFitType || 'Fill All'}
+                onChange={(val) => updateGallery('imageFitType', val)}
+                width="6.5vw"
+              />
             </div>
 
             {/* Info Row */}
@@ -1535,7 +1488,6 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
                     onChange={(val) => updateGallery('transitionEffect', val)}
                     width="7vw"
                     align="right"
-                    buttonClassName="!border-gray-500 !rounded-[0.5vw]"
                   />
                 </div>
               </div>
@@ -1725,14 +1677,18 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
               </div>
               <div className="flex items-center justify-between gap-[0.5vw]">
                 <div className="flex items-center gap-[0.5vw]">
-                  <select className="border border-gray-300 rounded-[0.5vw] px-[0.5vw] py-[0.5vw] text-[0.8vw] font-medium text-gray-800 outline-none hover:border-gray-400 focus:border-[#4A3AFF] transition-colors appearance-none bg-white">
-                    <option>1080 px</option>
-                    <option>720 px</option>
-                  </select>
-                  <select className="border border-gray-300 rounded-[0.5vw] px-[0.5vw] py-[0.5vw] text-[0.8vw] font-medium text-gray-800 outline-none hover:border-gray-400 focus:border-[#4A3AFF] transition-colors appearance-none bg-white">
-                    <option>JPG</option>
-                    <option>PNG</option>
-                  </select>
+                  <PremiumDropdown
+                    options={['1080 px', '720 px']}
+                    value="1080 px"
+                    onChange={() => {}}
+                    width="6.5vw"
+                  />
+                  <PremiumDropdown
+                    options={['JPG', 'PNG']}
+                    value="JPG"
+                    onChange={() => {}}
+                    width="5.2vw"
+                  />
                 </div>
                 <span className="text-gray-500 font-semibold">:</span>
                 <button className="flex items-center gap-[0.5vw] bg-black text-white px-[1vw] py-[0.5vw] rounded-[0.5vw] hover:bg-zinc-800 transition-colors shadow-md active:scale-95">

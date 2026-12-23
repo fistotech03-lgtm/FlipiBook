@@ -377,30 +377,32 @@ const Layout = ({ onBack, activeLayout, onUpdateLayout, layoutColors, onUpdateLa
             <div className="flex-1 overflow-y-auto bg-transparent pb-[2.5vw] hide-scrollbar" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
                 <div className="relative flex flex-col w-full min-h-full pb-[5vw]">
                     {/* ── Top Tab Buttons ── */}
-                    <div className="sticky top-0 z-[50] grid grid-cols-2 gap-[0.8vw] py-[0.8vw] mb-[1vw] bg-[#fafafa] px-[1vw] border-b border-gray-200">
-                {['Layouts', 'Layout Colors'].map((tab) => {
-                    const isActive = activeTab === tab;
-                    return (
-                        <button
-                            key={tab}
-                            onClick={() => {
+                    <div className="sticky top-0 z-[50] py-[0.7vw] mb-[0.8vw] bg-[#fafafa] px-[1vw] border-b border-gray-200">
+                      <div className="flex bg-gray-100/80 p-[0.25vw] rounded-[0.6vw] gap-[0.25vw] border border-gray-200/50">
+                        {['Layouts', 'Layout Colors'].map((tab) => {
+                          const isActive = activeTab === tab;
+                          return (
+                            <button
+                              key={tab}
+                              onClick={() => {
                                 setActiveTab(tab);
                                 if (tab === 'Layouts') {
-                                    setColorPopup(null);
+                                  setColorPopup(null);
                                 } else if (tab === 'Layout Colors' && onTocSettingsClick) {
-                                    onTocSettingsClick();
+                                  onTocSettingsClick();
                                 }
-                            }}
-                            className={`flex-1 py-[0.50vw] text-[0.85vw] font-semibold rounded-[0.5vw] transition-all active:scale-95 border ${isActive
-                                ? 'bg-white text-black border-gray-200 shadow-sm'
-                                : 'bg-white text-gray-400 border-gray-200 hover:text-gray-700 shadow-2xs'
+                              }}
+                              className={`flex-1 py-[0.7vh] rounded-[0.45vw] text-[0.75vw] font-semibold transition-all cursor-pointer ${isActive
+                                ? 'bg-white text-[#EC5137] shadow-sm border border-gray-200/60'
+                                : 'text-gray-500 hover:text-gray-800'
                                 }`}
-                        >
-                            {tab}
-                        </button>
-                    );
-                })}
-            </div>
+                            >
+                              {tab}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
 
 
 

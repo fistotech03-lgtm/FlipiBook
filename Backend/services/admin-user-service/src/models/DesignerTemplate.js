@@ -214,7 +214,22 @@ const designerTemplateSchema = new mongoose.Schema(
       type: Date,
       default: null
     },
+    isPublished: {
+      type: Boolean,
+      default: false,
+      index: true
+    },
+    publishedAt: {
+      type: Date,
+      default: null
+    },
     folderId: {
+      type: String,
+      trim: true,
+      default: null,
+      index: true
+    },
+    folder_v_id: {
       type: String,
       trim: true,
       default: null,

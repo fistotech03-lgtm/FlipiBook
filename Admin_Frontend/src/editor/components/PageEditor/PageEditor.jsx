@@ -920,6 +920,10 @@ const PageEditor = () => {
     const activeVId = v_id || currentBook?.v_id || location.state?.v_id;
     const pagesToSave = latestPagesRef.current;
     if (!activeVId || !pagesToSave || pagesToSave.length === 0) return;
+    const hasRenderableHtml = pagesToSave.some(
+      (p) => typeof (p?.html || p?.content) === "string" && (p.html || p.content).trim().length > 0
+    );
+    if (!hasRenderableHtml) return;
     try {
       savePageEditorState({
         v_id: activeVId,
@@ -929,6 +933,7 @@ const PageEditor = () => {
           currentBook?.flipbookName ||
           location.state?.flipbookName ||
           "Untitled Flipbook",
+        hasUnsavedChanges: Boolean(hasUnsavedChangesRef.current),
         timestamp: Date.now(),
       });
     } catch (err) {
@@ -1324,6 +1329,7 @@ const PageEditor = () => {
 
       let hasLocalCachedPages = false;
       let loadedCachedPages = null;
+      let hasLocalUnsavedChanges = false;
       try {
         if (activeVId) {
           // 1. Quick-load cached state from IndexedDB for instant UI render & refresh persistence
@@ -1334,12 +1340,19 @@ const PageEditor = () => {
               cachedState &&
               cachedState.v_id === activeVId &&
               Array.isArray(cachedState.pages) &&
-              cachedState.pages.length > 0
+              cachedState.pages.length > 0 &&
+              cachedState.pages.some(
+                (p) => typeof (p?.html || p?.content) === "string" && (p.html || p.content).trim().length > 0
+              )
             ) {
               console.log("[PageEditor] Quick-load cache hit from IndexedDB for", activeVId);
               setPages(cachedState.pages);
               hasLocalCachedPages = true;
               loadedCachedPages = cachedState.pages;
+              hasLocalUnsavedChanges = Boolean(cachedState.hasUnsavedChanges);
+              if (hasLocalUnsavedChanges) {
+                setHasUnsavedChanges(true);
+              }
               if (
                 typeof cachedState.activePageIndex === "number" &&
                 cachedState.activePageIndex >= 0
@@ -1936,10 +1949,22 @@ const PageEditor = () => {
                 processPageItem(p, idx),
               );
 
-              setPages(mappedPages);
-              setIsLoading(false);
+              const shouldKeepLocalUnsaved =
+                hasLocalCachedPages &&
+                hasLocalUnsavedChanges &&
+                Array.isArray(loadedCachedPages) &&
+                loadedCachedPages.length > 0;
 
-              const firstRootId = mappedPages[0]?.layers?.[0]?.id;
+              if (shouldKeepLocalUnsaved) {
+                console.log("[PageEditor] Preserving unsaved IndexedDB edits over older backend state for", activeVId);
+                setIsLoading(false);
+              } else {
+                setPages(mappedPages);
+                setIsLoading(false);
+              }
+
+              const activeInitialPages = shouldKeepLocalUnsaved ? loadedCachedPages : mappedPages;
+              const firstRootId = activeInitialPages[0]?.layers?.[0]?.id;
               if (firstRootId) {
                 setSelectedLayerIdRaw(firstRootId);
                 setMultiSelectedIds(new Set([firstRootId]));
@@ -1982,8 +2007,17 @@ const PageEditor = () => {
                   "Untitled Flipbook",
                 share: shareData,
               }));
-              justSavedRef.current = true;
-            setHasUnsavedChanges(false);
+              if (shouldKeepLocalUnsaved) {
+                setHasUnsavedChanges(true);
+                if (isAutoSaveEnabled) {
+                  setTimeout(() => {
+                    saveFlipbookRef.current?.(false, loadedCachedPages);
+                  }, 500);
+                }
+              } else {
+                justSavedRef.current = true;
+                setHasUnsavedChanges(false);
+              }
             }
           } catch (err) {
             console.error("Failed to fetch flipbook:", err);

@@ -1,11 +1,10 @@
 import React, { useState  } from 'react';
 import { Icon } from '@iconify/react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { PremiumDropdown } from '@shared/ui';
+import { PremiumDropdown, ToggleSwitch as Switch } from '@shared/ui';
 import { Trash2, Edit2, ChevronsLeft } from 'lucide-react';
 import OtherSetup from '../../components/OtherSetup';
 import BookmarkStylesPopup from '../../components/BookmarkStylesPopup';
-import Switch from '../../components/Switch';
 import { fontFamilies } from '../../utils/fontConstants';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
@@ -527,7 +526,6 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
                         width="10vw"
                         className="shrink-0"
                         isFont={true}
-                        buttonClassName="!border-gray-600 !rounded-[0.5vw]"
                         align="right"
                       />
                     </div>

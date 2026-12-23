@@ -41,6 +41,10 @@ export const useCanvasContextMenuAndBadges = ({
     e.preventDefault();
     e.stopPropagation();
 
+    if (e.ctrlKey) {
+      return;
+    }
+
     if (activeTopTool === 'interaction' || activeTopTool === 'animation' || isConvertedFlipbook) {
       return;
     }

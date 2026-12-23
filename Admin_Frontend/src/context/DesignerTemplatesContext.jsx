@@ -15,6 +15,7 @@ import {
   revokeDesignerTemplateSubmission,
   sendDesignerTemplateToCorrection,
   approveDesignerTemplate,
+  publishDesignerTemplate,
   adminApproveDesignerTemplate,
   rejectDesignerTemplate,
 } from '../services/api/designerApi';
@@ -54,16 +55,18 @@ export function DesignerTemplatesProvider({ children }) {
   const { adminUser, isValidatingSession, hasPermission } = useAdmin();
   const [templates, setTemplates] = useState([]);
   const [folders, setFolders] = useState([]);
+  const [activeTemplateType, setActiveTemplateType] = useState('book'); // 'book' | 'popup'
   const [activeFolderId, setActiveFolderId] = useState(null); // null = All Templates, 'recent' = Recent, or folderId
   const [nextTemplateCode, setNextTemplateCode] = useState('DESIG-TP01');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
+  const latestReqIdRef = React.useRef(0);
 
   const canAccessDesigner = Boolean(
     adminUser &&
-      (adminUser.isSuperAdmin ||
-        hasPermission('Designer') ||
-        hasPermission('Template Management'))
+    (adminUser.isSuperAdmin ||
+      hasPermission('Designer') ||
+      hasPermission('Template Management'))
   );
 
   const refreshTemplates = useCallback(
@@ -75,16 +78,32 @@ export function DesignerTemplatesProvider({ children }) {
         return [];
       }
 
+      const reqId = ++latestReqIdRef.current;
+      const isMgmtRoute =
+        typeof window !== 'undefined' &&
+        window.location.pathname.startsWith('/templates');
+      const effectiveScope = params?.scope || (isMgmtRoute ? 'management' : undefined);
+
       setIsLoading(true);
       setError(null);
       try {
-        const [res, folderRes] = await Promise.all([
-          getDesignerTemplates(params),
-          getDesignerFolders().catch(() => ({ folders: [] }))
-        ]);
+        const templatesPromise = getDesignerTemplates({
+          mineOnly: effectiveScope === 'management' ? 'false' : 'true',
+          ...params,
+          ...(effectiveScope ? { scope: effectiveScope } : {}),
+        });
+        const foldersPromise =
+          effectiveScope === 'management'
+            ? Promise.resolve(null)
+            : getDesignerFolders().catch(() => ({ folders: [] }));
+
+        const [res, folderRes] = await Promise.all([templatesPromise, foldersPromise]);
+        if (reqId !== latestReqIdRef.current) return [];
         const list = Array.isArray(res?.templates) ? res.templates : [];
         setTemplates(list);
-        setFolders(Array.isArray(folderRes?.folders) ? folderRes.folders : []);
+        if (folderRes) {
+          setFolders(Array.isArray(folderRes?.folders) ? folderRes.folders : []);
+        }
         setNextTemplateCode(res?.nextTemplateCode || computeNextCode(list));
         return list;
       } catch (err) {
@@ -93,7 +112,9 @@ export function DesignerTemplatesProvider({ children }) {
         setError(message);
         return [];
       } finally {
-        setIsLoading(false);
+        if (reqId === latestReqIdRef.current) {
+          setIsLoading(false);
+        }
       }
     },
     [adminUser, canAccessDesigner]
@@ -107,7 +128,10 @@ export function DesignerTemplatesProvider({ children }) {
       setError(null);
       return;
     }
-    refreshTemplates();
+    const isMgmtRoute =
+      typeof window !== 'undefined' &&
+      window.location.pathname.startsWith('/templates');
+    refreshTemplates(isMgmtRoute ? { scope: 'management' } : {});
   }, [isValidatingSession, adminUser, canAccessDesigner, refreshTemplates]);
 
   const createTemplate = async (payload) => {
@@ -188,6 +212,15 @@ export function DesignerTemplatesProvider({ children }) {
     return updated;
   };
 
+  const togglePublishTemplate = async (idOrVId, isPublished) => {
+    const res = await publishDesignerTemplate(idOrVId, isPublished);
+    const updated = res?.template;
+    if (updated) {
+      setTemplates((prev) => mergeUpdatedTemplate(prev, updated));
+    }
+    return updated;
+  };
+
   const adminApproveTemplate = async (idOrVId) => {
     const res = await adminApproveDesignerTemplate(idOrVId);
     const updated = res?.template;
@@ -206,8 +239,8 @@ export function DesignerTemplatesProvider({ children }) {
     return updated;
   };
 
-  const createFolder = async (name) => {
-    const res = await createDesignerFolder(name);
+  const createFolder = async (name, templateType = activeTemplateType) => {
+    const res = await createDesignerFolder(name, templateType);
     if (res?.folder) {
       setFolders((prev) => [...prev, res.folder]);
     }
@@ -245,6 +278,8 @@ export function DesignerTemplatesProvider({ children }) {
       value={{
         templates,
         folders,
+        activeTemplateType,
+        setActiveTemplateType,
         activeFolderId,
         setActiveFolderId,
         nextTemplateCode,
@@ -263,6 +298,7 @@ export function DesignerTemplatesProvider({ children }) {
         revokeSubmitTemplate,
         sendToCorrection,
         approveTemplate,
+        togglePublishTemplate,
         adminApproveTemplate,
         rejectTemplate,
       }}

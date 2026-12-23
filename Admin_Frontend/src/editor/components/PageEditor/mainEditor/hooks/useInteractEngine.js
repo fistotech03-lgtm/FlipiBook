@@ -23,7 +23,33 @@ import {
 import { convertTextToForeignObject } from '../utils/textConversionUtils';
 import { snapLineEnd, showLineAngleGuide } from '../utils/lineAngleGuide';
 import { findGroupAtPoint, isStrokeOnly, isUserGroup } from '../utils/hitTargetResolver';
-import { isPageRootElement as fallbackIsPageRootElement } from '../utils/frameHierarchyUtils';
+
+/**
+ * Map a visual resize handle direction (nw/ne/se/sw/n/s/e/w) back to the
+ * element's unflipped local bbox direction when the element is flipped.
+ */
+const unflipDir = (dir, matrix, el) => {
+  if (!dir || dir === 'linestart' || dir === 'lineend') return dir;
+  const isFlipHAttr = el?.getAttribute?.('data-flip-h') === 'true';
+  const isFlipVAttr = el?.getAttribute?.('data-flip-v') === 'true';
+  const a = matrix?.a ?? 1;
+  const b = matrix?.b ?? 0;
+  const c = matrix?.c ?? 0;
+  const d = matrix?.d ?? 1;
+  const det = a * d - b * c;
+  const flipH = isFlipHAttr || (!isFlipVAttr && det < 0 && a < 0);
+  const flipV = isFlipVAttr || (!isFlipHAttr && det < 0 && d < 0);
+
+  let mapped = dir;
+  if (flipH) {
+    mapped = mapped.includes('e') ? mapped.replace('e', 'w') : mapped.includes('w') ? mapped.replace('w', 'e') : mapped;
+  }
+  if (flipV) {
+    mapped = mapped.includes('n') ? mapped.replace('n', 's') : mapped.includes('s') ? mapped.replace('s', 'n') : mapped;
+  }
+  return mapped;
+};
+import { isPageRootElement as fallbackIsPageRootElement, isPointInSelectedGroupGap } from '../utils/frameHierarchyUtils';
 import { findByIdIn } from '../../utils/findById';
 
 /**
@@ -315,7 +341,8 @@ export const useInteractEngine = ({
                   directHitLeaf.getAttribute?.('data-type') !== 'background';
 
                 if (!shouldTargetChild && !clickedDistinctSibling) {
-                  if (hitTest(selectedEl, event.clientX, event.clientY, 2)) {
+                  if (hitTest(selectedEl, event.clientX, event.clientY, 2) ||
+                      isPointInSelectedGroupGap(selectedEl, svgElement, event.clientX, event.clientY, 2)) {
                     target = selectedEl; // Redirect drag to the current selection!
                   }
                 } else if (shouldTargetChild) {
@@ -1535,17 +1562,18 @@ export const useInteractEngine = ({
             document.body.style.cursor = currentCursor;
             document.body.classList.add('resizing-active');
 
-            // Define anchor point in local space (opposite point)
+            // Define anchor point in local space (opposite point, accounting for flip)
+            const localDir = unflipDir(dir, matrix, el);
             let localAnchor;
-            if (dir === 'se') localAnchor = { x: bbox.x, y: bbox.y };
-            else if (dir === 'sw') localAnchor = { x: bbox.x + bbox.width, y: bbox.y };
-            else if (dir === 'ne') localAnchor = { x: bbox.x, y: bbox.y + bbox.height };
-            else if (dir === 'nw') localAnchor = { x: bbox.x + bbox.width, y: bbox.y + bbox.height };
-            else if (dir === 'n') localAnchor = { x: bbox.x + bbox.width / 2, y: bbox.y + bbox.height };
-            else if (dir === 's') localAnchor = { x: bbox.x + bbox.width / 2, y: bbox.y };
-            else if (dir === 'e') localAnchor = { x: bbox.x, y: bbox.y + bbox.height / 2 };
-            else if (dir === 'w') localAnchor = { x: bbox.x + bbox.width, y: bbox.y + bbox.height / 2 };
-            else if (dir === 'linestart' || dir === 'lineend') localAnchor = { x: bbox.x, y: bbox.y };
+            if (localDir === 'se') localAnchor = { x: bbox.x, y: bbox.y };
+            else if (localDir === 'sw') localAnchor = { x: bbox.x + bbox.width, y: bbox.y };
+            else if (localDir === 'ne') localAnchor = { x: bbox.x, y: bbox.y + bbox.height };
+            else if (localDir === 'nw') localAnchor = { x: bbox.x + bbox.width, y: bbox.y + bbox.height };
+            else if (localDir === 'n') localAnchor = { x: bbox.x + bbox.width / 2, y: bbox.y + bbox.height };
+            else if (localDir === 's') localAnchor = { x: bbox.x + bbox.width / 2, y: bbox.y };
+            else if (localDir === 'e') localAnchor = { x: bbox.x, y: bbox.y + bbox.height / 2 };
+            else if (localDir === 'w') localAnchor = { x: bbox.x + bbox.width, y: bbox.y + bbox.height / 2 };
+            else if (localDir === 'linestart' || localDir === 'lineend') localAnchor = { x: bbox.x, y: bbox.y };
 
             const worldAnchor = new DOMPoint(localAnchor.x, localAnchor.y).matrixTransform(matrix);
 
@@ -1875,16 +1903,17 @@ export const useInteractEngine = ({
               return;
             }
 
-            // Vector from anchor to original handle position in world space
+            // Vector from anchor to original handle position in world space (accounting for flip)
+            const localDir = unflipDir(dir, matrix, el);
             let localHandle;
-            if (dir === 'se') localHandle = { x: bbox.x + bbox.width, y: bbox.y + bbox.height };
-            else if (dir === 'sw') localHandle = { x: bbox.x, y: bbox.y + bbox.height };
-            else if (dir === 'ne') localHandle = { x: bbox.x + bbox.width, y: bbox.y };
-            else if (dir === 'nw') localHandle = { x: bbox.x, y: bbox.y };
-            else if (dir === 'n') localHandle = { x: bbox.x + bbox.width / 2, y: bbox.y };
-            else if (dir === 's') localHandle = { x: bbox.x + bbox.width / 2, y: bbox.y + bbox.height };
-            else if (dir === 'e') localHandle = { x: bbox.x + bbox.width, y: bbox.y + bbox.height / 2 };
-            else if (dir === 'w') localHandle = { x: bbox.x, y: bbox.y + bbox.height / 2 };
+            if (localDir === 'se') localHandle = { x: bbox.x + bbox.width, y: bbox.y + bbox.height };
+            else if (localDir === 'sw') localHandle = { x: bbox.x, y: bbox.y + bbox.height };
+            else if (localDir === 'ne') localHandle = { x: bbox.x + bbox.width, y: bbox.y };
+            else if (localDir === 'nw') localHandle = { x: bbox.x, y: bbox.y };
+            else if (localDir === 'n') localHandle = { x: bbox.x + bbox.width / 2, y: bbox.y };
+            else if (localDir === 's') localHandle = { x: bbox.x + bbox.width / 2, y: bbox.y + bbox.height };
+            else if (localDir === 'e') localHandle = { x: bbox.x + bbox.width, y: bbox.y + bbox.height / 2 };
+            else if (localDir === 'w') localHandle = { x: bbox.x, y: bbox.y + bbox.height / 2 };
 
             const worldHandle = new DOMPoint(localHandle.x, localHandle.y).matrixTransform(matrix);
             const vOriginal = { x: worldHandle.x - worldAnchor.x, y: worldHandle.y - worldAnchor.y };
@@ -2332,11 +2361,11 @@ export const useInteractEngine = ({
                   // stays pinned to worldAnchor in parent space (critical for rotated ellipses).
                   fixRotatedTransform(state.localAnchor);
                 } else {
-                  const scaleMatrix = new DOMMatrix()
-                    .translate(worldAnchor.x, worldAnchor.y)
+                  const localScaleMatrix = new DOMMatrix()
+                    .translate(state.localAnchor.x, state.localAnchor.y)
                     .scale(scaleX, scaleY)
-                    .translate(-worldAnchor.x, -worldAnchor.y);
-                  const nextMatrix = scaleMatrix.multiply(matrix);
+                    .translate(-state.localAnchor.x, -state.localAnchor.y);
+                  const nextMatrix = matrix.multiply(localScaleMatrix);
                   el.setAttribute('transform', matrixToTransform(nextMatrix));
                   if (el.tagName?.toLowerCase() === 'path' || el.getAttribute?.('data-type') === 'shape') {
                     el.setAttribute('vector-effect', 'non-scaling-stroke');
@@ -3138,12 +3167,12 @@ export const useInteractEngine = ({
                 }
               }
             } else {
-              const scaleMatrix = new DOMMatrix()
-                .translate(worldAnchor.x, worldAnchor.y)
+              const localScaleMatrix = new DOMMatrix()
+                .translate(state.localAnchor.x, state.localAnchor.y)
                 .scale(scaleX, scaleY)
-                .translate(-worldAnchor.x, -worldAnchor.y);
+                .translate(-state.localAnchor.x, -state.localAnchor.y);
 
-              const nextMatrix = scaleMatrix.multiply(matrix);
+              const nextMatrix = matrix.multiply(localScaleMatrix);
               el.setAttribute('transform', matrixToTransform(nextMatrix));
             }
 

@@ -13,7 +13,8 @@ import {
   getDocumentDetails
 } from '../../../utils/pdf/pdfUtils';
 import { parseLayersFromSVG } from './svgFilterUtils';
-import { useAuth } from '../../../store/hooks';
+import { useAuth, useEntitlements } from '../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../utils/featureEntitlements';
 import { validateStorageBeforeUpload, formatStorageMB } from '../../../utils/storage/storageValidation';
 import { checkIsLegacyOfficeDocument, getLegacyConverterUrl } from './extractor/officeExtractor';
 
@@ -33,6 +34,37 @@ export const useDocumentImport = ({
   activePageIndex
 }) => {
   const { user } = useAuth();
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
+
+  const checkOfficePlanAccess = (fileName) => {
+    const docType = getOfficeDocType(fileName);
+    if (docType === 'word' && featureAccess.isLoaded && !featureAccess.canConvertWord) {
+      window.dispatchEvent(
+        new CustomEvent('entitlement-upgrade-prompt', {
+          detail: {
+            featureLabel: 'Word File Conversion',
+            requiredPlan: 'Silver',
+            message: `Converting Word documents is included on the Silver plan and above (current plan: ${featureAccess.planName}).`,
+          },
+        })
+      );
+      return false;
+    }
+    if (docType === 'powerpoint' && featureAccess.isLoaded && !featureAccess.canConvertPpt) {
+      window.dispatchEvent(
+        new CustomEvent('entitlement-upgrade-prompt', {
+          detail: {
+            featureLabel: 'PowerPoint File Conversion',
+            requiredPlan: 'Gold',
+            message: `Converting PowerPoint presentations is included on the Gold plan and above (current plan: ${featureAccess.planName}).`,
+          },
+        })
+      );
+      return false;
+    }
+    return true;
+  };
   const handleAddFileClick = (index) => {
     pdfInsertIndexRef.current = index;
     if (pdfInputRef.current) {
@@ -64,6 +96,11 @@ export const useDocumentImport = ({
         message: 'Please select a valid PDF, Word, or PowerPoint file (.pdf, .doc, .docx, .ppt, .pptx).',
         type: 'error'
       });
+      return;
+    }
+
+    if (!checkOfficePlanAccess(file.name)) {
+      e.target.value = '';
       return;
     }
 
@@ -301,6 +338,11 @@ export const useDocumentImport = ({
         message: 'Please select a valid PDF, Word, or PowerPoint file (.pdf, .doc, .docx, .ppt, .pptx).',
         type: 'error'
       });
+      return;
+    }
+
+    if (!checkOfficePlanAccess(file.name)) {
+      e.target.value = '';
       return;
     }
 

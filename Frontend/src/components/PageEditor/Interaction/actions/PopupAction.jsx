@@ -1,3 +1,4 @@
+import React, { useEffect, useState } from "react";
 import { Icon } from "@iconify/react";
 import { TEMPLATES } from "../PopupTemplateSelection";
 import { getFormattedPopupSvg } from "../utils/popupSvg";
@@ -16,6 +17,8 @@ const PopupAction = ({
   setPopupCustomHtmlOverrides,
   updateElementAttribute,
 }) => {
+  const [fetchedPopupHtml, setFetchedPopupHtml] = useState(null);
+
   const currentCustomHtml =
     popupCustomHtmlOverrides[item.id] !==
     undefined
@@ -23,6 +26,7 @@ const PopupAction = ({
       : item.customPopupHtml || null;
 
   let resolvedPopupHtml = currentCustomHtml;
+  let resolvedPopupSrc = null;
   if (!resolvedPopupHtml) {
     try {
       const editorDoc =
@@ -36,8 +40,42 @@ const PopupAction = ({
         liveEl?.getAttribute(
           "data-interaction-popup-custom-html",
         ) || null;
+      if (!resolvedPopupHtml) {
+        resolvedPopupSrc =
+          liveEl?.getAttribute("data-interaction-popup-src") || null;
+      }
     } catch {}
   }
+
+  useEffect(() => {
+    if (resolvedPopupHtml || !resolvedPopupSrc) {
+      setFetchedPopupHtml(null);
+      return undefined;
+    }
+    let active = true;
+    const backendUrl = (import.meta.env.VITE_BACKEND_URL || "").replace(/\/+$/, "");
+    const fullUrl = resolvedPopupSrc.startsWith("http")
+      ? resolvedPopupSrc
+      : `${backendUrl}${resolvedPopupSrc.startsWith("/") ? "" : "/"}${resolvedPopupSrc}`;
+    fetch(fullUrl)
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((text) => {
+        if (!active || !text) return;
+        const bookBasePath = resolvedPopupSrc.replace(/\/pages\/pop\/[^/]+$/i, "");
+        let hydrated = text;
+        if (bookBasePath && bookBasePath !== resolvedPopupSrc) {
+          const absAssetsPrefix = `${backendUrl}${bookBasePath.startsWith("/") ? "" : "/"}${bookBasePath}/assets/`;
+          hydrated = text.replace(/(href|xlink:href|src)=(["'])\.\.\/assets\//gi, `$1=$2${absAssetsPrefix}`);
+        }
+        setFetchedPopupHtml(hydrated);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [resolvedPopupHtml, resolvedPopupSrc]);
+
+  const effectivePopupHtml = resolvedPopupHtml || fetchedPopupHtml;
 
   const templateImage = TEMPLATES.find(
     (tpl) => tpl.id === resolvedValue,
@@ -62,13 +100,13 @@ const PopupAction = ({
 
             {/* Inner container for image / edited preview */}
             <div className="relative w-full h-[18vh] rounded-[0.4vw] overflow-hidden bg-[#F4F5F7] border border-gray-100 flex items-center justify-center">
-              {resolvedPopupHtml ? (
+              {effectivePopupHtml ? (
                 <div
                   className="w-full h-full flex items-center justify-center overflow-hidden pointer-events-none select-none bg-white p-[0.3vw] [&>svg]:w-full [&>svg]:h-full [&>svg]:max-h-full [&>svg]:max-w-full [&>svg]:object-contain"
                   dangerouslySetInnerHTML={{
                     __html:
                       getFormattedPopupSvg(
-                        resolvedPopupHtml,
+                        effectivePopupHtml,
                       ),
                   }}
                 />
@@ -159,6 +197,8 @@ const PopupAction = ({
                           "data-interaction-value":
                             null,
                           "data-interaction-popup-custom-html":
+                            null,
+                          "data-interaction-popup-src":
                             null,
                         },
                       );

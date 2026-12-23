@@ -19,8 +19,26 @@ export default function AdminHeaderActions({ showNotificationBell = true, showCh
   const userName = adminUser?.name || 'Super Administrator';
   const initials = adminUser?.initials || userName.slice(0, 2).toUpperCase();
 
+  const rawRole = String(adminUser?.designation || adminUser?.role || '').trim();
+  const roleLabel =
+    /^[0-9a-fA-F]{24}$/.test(rawRole) || !rawRole
+      ? (adminUser?.isSuperAdmin ? 'Super Admin' : 'Staff')
+      : rawRole;
+
   return (
     <div className="flex items-center gap-[0.65vw] relative select-none flex-shrink-0">
+      {adminUser && (
+        <span
+          className={`inline-flex items-center px-[0.75vw] py-[0.28vw] rounded-full text-[0.72vw] font-semibold border whitespace-nowrap ${
+            adminUser?.isSuperAdmin
+              ? 'bg-blue-50 text-blue-600 border-blue-200/80'
+              : 'bg-orange-50 text-[#ec5137] border-orange-200/80'
+          }`}
+        >
+          {roleLabel}
+        </span>
+      )}
+
       {showNotificationBell && (
         <>
           {/* Notification Bell Button (matching Frontend HomeNav) */}

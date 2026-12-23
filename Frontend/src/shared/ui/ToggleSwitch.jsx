@@ -10,7 +10,7 @@ export default function ToggleSwitch({
   disabled = false,
   title = '',
   className = '',
-  activeColor = '#4D47FF',
+  activeColor = '#E05638',
 }) {
   const isChecked = checked !== undefined ? Boolean(checked) : Boolean(enabled);
 

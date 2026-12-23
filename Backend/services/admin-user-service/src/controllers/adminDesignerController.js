@@ -1,19 +1,115 @@
+const fs = require('fs');
+const path = require('path');
 const mongoose = require('mongoose');
 const crypto = require('crypto');
 const DesignerTemplate = require('../models/DesignerTemplate');
 const DesignerFolder = require('../models/DesignerFolder');
+const DesignerTemplateAsset = require('../models/DesignerTemplateAsset');
 const Template = require('../../../../shared/models/Template');
+const TemplateAsset = require('../../../../shared/models/TemplateAsset');
 const {
   sanitizeSegment,
   allocateDesignerStorageRelPath,
   resolveTemplateStorageRelPath,
+  resolveDesignerAbsPath,
   initDesignerTemplateStorage,
   writeTemplatePagesToDisk,
   copyTemplateStorage,
   renameTemplateStorage,
   deleteTemplateStorage,
-  publishDesignerTemplateToLibraryStorage
+  ensureDesignerFolderDir,
+  renameDesignerFolderDir,
+  deleteDesignerFolderDir,
+  publishDesignerTemplateToLibraryStorage,
+  removePublishedTemplateFromLibraryStorage
 } = require('../utils/designerStorageHelper');
+
+const mapSubfolderToAssetCategory = (subfolder = 'Image') => {
+  const low = String(subfolder || '').toLowerCase();
+  if (low === 'gif') return 'gif';
+  if (low === 'video') return 'video';
+  if (low === 'audio') return 'audio';
+  if (low === 'download') return 'download';
+  return 'images';
+};
+
+/**
+ * Atomically append a template asset record into DesignerTemplateAsset (safe against concurrent uploads).
+ */
+const appendDesignerTemplateAsset = async ({
+  bookVId,
+  category,
+  item,
+  templateDoc = null,
+  actor = {}
+}) => {
+  const pushUpdate = { $push: { [`assets.${category}`]: item } };
+  const setOnInsert = {
+    bookVId,
+    templateId: templateDoc?._id || null,
+    templateType: normalizeFolderTemplateType(templateDoc?.templateType || templateDoc?.type),
+    templateTitle: templateDoc?.title || '',
+    folderId: templateDoc?.folderId || null,
+    folder_v_id: templateDoc?.folder_v_id || null,
+    ownerUserId: templateDoc?.createdBy?.userId || actor.userId || '',
+    ownerEmail: templateDoc?.createdBy?.email || actor.email || ''
+  };
+
+  try {
+    return await DesignerTemplateAsset.findOneAndUpdate(
+      { bookVId },
+      { ...pushUpdate, $setOnInsert: setOnInsert },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+  } catch (err) {
+    if (err?.code === 11000) {
+      return await DesignerTemplateAsset.findOneAndUpdate(
+        { bookVId },
+        pushUpdate,
+        { new: true }
+      );
+    }
+    throw err;
+  }
+};
+
+const syncTemplateAssetUrls = async ({
+  bookVId,
+  oldRelPath,
+  newRelPath,
+  templateTitle,
+  folderId,
+  folder_v_id
+}) => {
+  try {
+    const assetDoc = await DesignerTemplateAsset.findOne({ bookVId });
+    if (!assetDoc) return;
+
+    const normOld = String(oldRelPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    const normNew = String(newRelPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    if (normOld && normNew && normOld !== normNew && assetDoc.assets) {
+      const oldPrefix = `/storage/${normOld}/`;
+      const newPrefix = `/storage/${normNew}/`;
+      for (const cat of ['images', 'gif', 'video', 'audio', 'download']) {
+        if (Array.isArray(assetDoc.assets[cat])) {
+          assetDoc.assets[cat].forEach((item) => {
+            if (typeof item.url === 'string' && item.url.includes(oldPrefix)) {
+              item.url = item.url.split(oldPrefix).join(newPrefix);
+            }
+          });
+        }
+      }
+      assetDoc.markModified('assets');
+    }
+
+    if (templateTitle !== undefined) assetDoc.templateTitle = templateTitle;
+    if (folderId !== undefined) assetDoc.folderId = folderId;
+    if (folder_v_id !== undefined) assetDoc.folder_v_id = folder_v_id;
+    await assetDoc.save();
+  } catch (err) {
+    console.warn('[AdminDesignerController] syncTemplateAssetUrls warning:', err.message);
+  }
+};
 
 const formatDisplayDate = (dateValue) => {
   if (!dateValue) return '';
@@ -68,7 +164,11 @@ const formatTemplate = (doc, { includePages = false } = {}) => {
     pageSize: obj.pageSize || 'A4 (210 × 297 mm)',
     orientation: obj.orientation || 'Portrait',
     accentColor: obj.accentColor || '#EC5137',
-    thumbnailUrl: obj.thumbnailUrl || '',
+    thumbnailUrl:
+      obj.thumbnailUrl ||
+      (obj.storagePath
+        ? `/storage/${String(obj.storagePath).replace(/\\/g, '/').replace(/^\/+/, '')}/pages/Page 1.svg`
+        : ''),
     storagePath: obj.storagePath || '',
     activePageIndex: Number(obj.activePageIndex) || 0,
     editorWidth: Number(obj.editorWidth) || 210,
@@ -90,7 +190,10 @@ const formatTemplate = (doc, { includePages = false } = {}) => {
     reviewedBy: obj.reviewedBy || null,
     reviewedAt: obj.reviewedAt || null,
     approvedAt: obj.approvedAt || null,
+    isPublished: Boolean(obj.isPublished),
+    publishedAt: obj.publishedAt || null,
     folderId: obj.folderId || null,
+    folder_v_id: obj.folder_v_id || obj.folderId || null,
     folderName: obj.folderName || '',
     createdAt: obj.createdAt,
     updatedAt: obj.updatedAt,
@@ -188,13 +291,13 @@ const listTemplates = async (req, res) => {
         .select('-pagesData')
         .sort({ createdAt: -1 })
         .lean(),
-      computeNextTemplateCode()
+      scope === 'management' ? Promise.resolve(null) : computeNextTemplateCode()
     ]);
 
     return res.json({
       success: true,
       total: docs.length,
-      nextTemplateCode,
+      ...(nextTemplateCode ? { nextTemplateCode } : {}),
       templates: docs.map((d) => formatTemplate(d))
     });
   } catch (error) {
@@ -247,35 +350,45 @@ const createTemplate = async (req, res) => {
       ? sanitizeSegment(payload.bookVId)
       : generateBookVId();
 
+    const folderTypeKey = String(payload.templateType || payload.type || '').toLowerCase().includes('pop')
+      ? 'popup'
+      : 'book';
+
+    let folderId = payload.folderId ? String(payload.folderId).trim() : null;
+    let folder_v_id = null;
+    let folderName = '';
+    if (folderId) {
+      const folderDoc = await DesignerFolder.findById(folderId).lean().catch(() => null);
+      if (folderDoc && (folderDoc.templateType || 'book') === folderTypeKey) {
+        folderName = folderDoc.name;
+        folder_v_id = folderDoc.fol_v_id || String(folderDoc._id);
+      } else {
+        folderId = null;
+      }
+    }
+    if (!folderId) {
+      const defaultFolder = await ensureDefaultFolderForActor(req, folderTypeKey);
+      if (defaultFolder) {
+        folderId = String(defaultFolder._id);
+        folder_v_id = defaultFolder.fol_v_id || String(defaultFolder._id);
+        folderName = defaultFolder.name;
+      }
+    }
+
     const orientation = payload.orientation === 'Landscape' ? 'Landscape' : 'Portrait';
     const actor = getActor(req);
     const existingPaths = await DesignerTemplate.distinct('storagePath');
     const storagePath = allocateDesignerStorageRelPath(
       actor.userId || actor.email || 'ADMIN',
       title,
-      existingPaths
+      existingPaths,
+      folderTypeKey,
+      folderName || 'default'
     );
     initDesignerTemplateStorage(storagePath);
 
-    let folderId = payload.folderId ? String(payload.folderId).trim() : null;
-    let folderName = '';
-    if (folderId) {
-      const folderDoc = await DesignerFolder.findById(folderId).lean().catch(() => null);
-      if (folderDoc) {
-        folderName = folderDoc.name;
-      } else {
-        folderId = null;
-      }
-    }
-    if (!folderId) {
-      const defaultFolder = await ensureDefaultFolderForActor(req);
-      if (defaultFolder) {
-        folderId = String(defaultFolder._id);
-        folderName = defaultFolder.name;
-      }
-    }
-
     const templateType = payload.templateType === 'popup' ? 'popup' : 'book';
+    const resolvedDims = resolveEditorDimensions(payload.pageSize, orientation);
     const created = await DesignerTemplate.create({
       bookVId,
       templateCode,
@@ -289,14 +402,15 @@ const createTemplate = async (req, res) => {
       accentColor: payload.accentColor || '#EC5137',
       thumbnailUrl: payload.thumbnailUrl || '',
       storagePath,
-      editorWidth: Number(payload.editorWidth) || (orientation === 'Landscape' ? 297 : 210),
-      editorHeight: Number(payload.editorHeight) || (orientation === 'Landscape' ? 210 : 297),
+      editorWidth: Number(payload.editorWidth) || resolvedDims.width,
+      editorHeight: Number(payload.editorHeight) || resolvedDims.height,
       status: 'Draft',
       hasCorrections: false,
       correctionNote: '',
       downloads: 0,
       createdBy: actor,
       folderId,
+      folder_v_id,
       folderName
     });
 
@@ -424,7 +538,14 @@ const updateTemplate = async (req, res) => {
     let relStoragePath = oldRelStoragePath;
     if (payload.title !== undefined && doc.title && doc.title !== previousTitle) {
       const existingPaths = await DesignerTemplate.find({ _id: { $ne: doc._id } }).distinct('storagePath');
-      const targetRelPath = allocateDesignerStorageRelPath(ownerUserId, doc.title, existingPaths);
+      const docFolderType = String(doc.templateType || doc.type || '').toLowerCase().includes('pop') ? 'popup' : 'book';
+      const targetRelPath = allocateDesignerStorageRelPath(
+        ownerUserId,
+        doc.title,
+        existingPaths,
+        docFolderType,
+        doc.folderName || 'default'
+      );
       if (targetRelPath && targetRelPath !== oldRelStoragePath) {
         const renamed = await renameTemplateStorage({
           oldRelPath: oldRelStoragePath,
@@ -436,11 +557,32 @@ const updateTemplate = async (req, res) => {
         doc.pagesData = renamed.pagesData;
         doc.thumbnailUrl = renamed.thumbnailUrl;
         doc.storagePath = relStoragePath;
+        await syncTemplateAssetUrls({
+          bookVId: doc.bookVId,
+          oldRelPath: oldRelStoragePath,
+          newRelPath: relStoragePath,
+          templateTitle: doc.title
+        });
       }
+    } else if (payload.title !== undefined && doc.title && doc.title !== previousTitle) {
+      await DesignerTemplateAsset.updateOne(
+        { bookVId: doc.bookVId },
+        { $set: { templateTitle: doc.title } }
+      ).catch(() => {});
     }
 
     if (!doc.storagePath) {
       doc.storagePath = relStoragePath;
+    }
+
+    const normStorage = String(relStoragePath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    if (
+      normStorage &&
+      Array.isArray(doc.pagesData) &&
+      doc.pagesData[0]?.html?.trim() &&
+      (!doc.thumbnailUrl || doc.thumbnailUrl.endsWith('/pages/Page 1.svg'))
+    ) {
+      doc.thumbnailUrl = `/storage/${normStorage}/pages/Page 1.svg`;
     }
 
     await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
@@ -490,10 +632,13 @@ const duplicateTemplate = async (req, res) => {
     );
     const existingPaths = await DesignerTemplate.distinct('storagePath');
     const copyTitle = `${source.title} (Copy)`;
+    const srcFolderType = String(source.templateType || source.type || '').toLowerCase().includes('pop') ? 'popup' : 'book';
     const destStoragePath = allocateDesignerStorageRelPath(
       actor.userId || actor.email || 'ADMIN',
       copyTitle,
-      existingPaths
+      existingPaths,
+      srcFolderType,
+      source.folderName || 'default'
     );
 
     const rawClonedPages = Array.isArray(source.pagesData)
@@ -529,8 +674,39 @@ const duplicateTemplate = async (req, res) => {
       hasCorrections: false,
       correctionNote: '',
       downloads: 0,
-      createdBy: actor
+      createdBy: actor,
+      folderId: source.folderId || null,
+      folder_v_id: source.folder_v_id || null,
+      folderName: source.folderName || ''
     });
+
+    const sourceAssetDoc = await DesignerTemplateAsset.findOne({ bookVId: source.bookVId }).lean().catch(() => null);
+    if (sourceAssetDoc?.assets) {
+      const oldPrefix = `/storage/${String(srcStoragePath).replace(/\\/g, '/').replace(/^\/+/, '')}/`;
+      const newPrefix = `/storage/${String(destStoragePath).replace(/\\/g, '/').replace(/^\/+/, '')}/`;
+      const clonedAssets = {};
+      for (const cat of ['images', 'gif', 'video', 'audio', 'download']) {
+        clonedAssets[cat] = Array.isArray(sourceAssetDoc.assets[cat])
+          ? sourceAssetDoc.assets[cat].map((item) => ({
+              ...item,
+              _id: undefined,
+              file_v_id: crypto.randomBytes(6).toString('hex'),
+              url: typeof item.url === 'string' ? item.url.split(oldPrefix).join(newPrefix) : item.url
+            }))
+          : [];
+      }
+      await DesignerTemplateAsset.create({
+        bookVId: newBookVId,
+        templateId: copy._id,
+        templateType: normalizeFolderTemplateType(copy.templateType || copy.type),
+        templateTitle: copy.title,
+        folderId: copy.folderId || null,
+        folder_v_id: copy.folder_v_id || null,
+        ownerUserId: actor.userId || '',
+        ownerEmail: actor.email || '',
+        assets: clonedAssets
+      }).catch(() => {});
+    }
 
     return res.status(201).json({
       success: true,
@@ -588,6 +764,7 @@ const deleteTemplate = async (req, res) => {
     }
 
     await deleteTemplateStorage(doc.storagePath, doc.bookVId, doc);
+    await DesignerTemplateAsset.deleteOne({ bookVId: doc.bookVId }).catch(() => {});
 
     return res.json({
       success: true,
@@ -661,6 +838,11 @@ const saveTemplatePages = async (req, res) => {
     if (height !== undefined && Number(height) > 0) {
       doc.editorHeight = Number(height);
     }
+    const previousTitle = doc.title;
+    const ownerUserId =
+      doc.createdBy?.userId || req.admin?.userID || req.admin?.emailId || 'ADMIN';
+    const oldRelStoragePath = resolveTemplateStorageRelPath(doc, ownerUserId);
+
     const nextTitle = typeof pageName === 'string' ? pageName.trim() : '';
     if (nextTitle && (!doc.title || (nextTitle !== doc.title && nextTitle !== 'Untitled Template'))) {
       doc.title = nextTitle;
@@ -673,12 +855,53 @@ const saveTemplatePages = async (req, res) => {
       doc.editedAfterApproval = true;
     }
 
-    const relStoragePath = resolveTemplateStorageRelPath(
-      doc,
-      req.admin?.userID || req.admin?.emailId || 'ADMIN'
-    );
+    let relStoragePath = oldRelStoragePath;
+    if (doc.title && doc.title !== previousTitle) {
+      const existingPaths = await DesignerTemplate.find({ _id: { $ne: doc._id } }).distinct('storagePath');
+      const docFolderType = normalizeFolderTemplateType(doc.templateType || doc.type);
+      const targetRelPath = allocateDesignerStorageRelPath(
+        ownerUserId,
+        doc.title,
+        existingPaths,
+        docFolderType,
+        doc.folderName || 'default'
+      );
+      if (targetRelPath && targetRelPath !== oldRelStoragePath) {
+        const renamed = await renameTemplateStorage({
+          oldRelPath: oldRelStoragePath,
+          newRelPath: targetRelPath,
+          pagesData: doc.pagesData,
+          thumbnailUrl: doc.thumbnailUrl
+        });
+        relStoragePath = renamed.storagePath;
+        doc.pagesData = renamed.pagesData;
+        doc.thumbnailUrl = renamed.thumbnailUrl;
+        doc.storagePath = relStoragePath;
+        await syncTemplateAssetUrls({
+          bookVId: doc.bookVId,
+          oldRelPath: oldRelStoragePath,
+          newRelPath: relStoragePath,
+          templateTitle: doc.title
+        });
+      }
+    } else if (doc.title && doc.title !== previousTitle) {
+      await DesignerTemplateAsset.updateOne(
+        { bookVId: doc.bookVId },
+        { $set: { templateTitle: doc.title } }
+      ).catch(() => {});
+    }
     if (!doc.storagePath) {
       doc.storagePath = relStoragePath;
+    }
+
+    const normStorage = String(relStoragePath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    if (
+      normStorage &&
+      Array.isArray(doc.pagesData) &&
+      doc.pagesData[0]?.html?.trim() &&
+      (!doc.thumbnailUrl || doc.thumbnailUrl.endsWith('/pages/Page 1.svg'))
+    ) {
+      doc.thumbnailUrl = `/storage/${normStorage}/pages/Page 1.svg`;
     }
 
     await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
@@ -732,17 +955,46 @@ const uploadTemplateAssets = async (req, res) => {
       ).catch(() => {});
     }
 
-    const uploaded = files.map((file) => {
+    const actor = getActor(req);
+    const tplDoc =
+      req._designerTemplateDoc ||
+      (await DesignerTemplate.findOne({ bookVId: sanitizeSegment(req.params.bookVId) }).lean().catch(() => null));
+    const targetBookVId = tplDoc?.bookVId || sanitizeSegment(req.params.bookVId);
+
+    const uploaded = [];
+    for (const file of files) {
       const subfolder = file._designerAssetSubfolder || 'Image';
-      return {
-        url: `/storage/${relStoragePath}/assets/${subfolder}/${file.filename}`,
+      const url = `/storage/${relStoragePath}/assets/${subfolder}/${file.filename}`;
+      const category = mapSubfolderToAssetCategory(subfolder);
+      const savedDoc = await appendDesignerTemplateAsset({
+        bookVId: targetBookVId,
+        category,
+        item: {
+          file_v_id: crypto.randomBytes(6).toString('hex'),
+          originalName: file.originalname,
+          filename: file.filename,
+          subfolder,
+          page_v_id: req.body?.page_v_id || 'global',
+          url,
+          mimetype: file.mimetype,
+          size: file.size,
+          timestamp: new Date()
+        },
+        templateDoc: tplDoc,
+        actor
+      });
+      const catArr = savedDoc?.assets?.[category] || [];
+      const savedItem = catArr[catArr.length - 1];
+      uploaded.push({
+        file_v_id: savedItem?.file_v_id || '',
+        url,
         filename: file.filename,
         originalName: file.originalname,
         mimetype: file.mimetype,
         size: file.size,
         subfolder
-      };
-    });
+      });
+    }
 
     return res.status(201).json({
       success: true,
@@ -755,6 +1007,86 @@ const uploadTemplateAssets = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Failed to upload template asset',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * GET /api/admin/designer/templates/:bookVId/assets
+ */
+const listTemplateAssets = async (req, res) => {
+  try {
+    const bookVId = sanitizeSegment(req.params.bookVId);
+    const assetDoc = await DesignerTemplateAsset.findOne({ bookVId }).lean();
+    return res.json({
+      success: true,
+      bookVId,
+      assets: assetDoc?.assets || { images: [], gif: [], video: [], audio: [], download: [] }
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] listTemplateAssets error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch template assets',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * DELETE /api/admin/designer/templates/:bookVId/assets/:fileName
+ */
+const deleteTemplateAsset = async (req, res) => {
+  try {
+    const bookVId = sanitizeSegment(req.params.bookVId);
+    const target = String(req.params.fileName || '').trim();
+    if (!target) {
+      return res.status(400).json({ success: false, message: 'Asset identifier is required.' });
+    }
+
+    const assetDoc = await DesignerTemplateAsset.findOne({ bookVId });
+    if (!assetDoc) {
+      return res.status(404).json({ success: false, message: 'Template asset record not found.' });
+    }
+
+    let removedItem = null;
+    for (const cat of ['images', 'gif', 'video', 'audio', 'download']) {
+      const list = Array.isArray(assetDoc.assets?.[cat]) ? assetDoc.assets[cat] : [];
+      const idx = list.findIndex((i) => i.filename === target || i.file_v_id === target);
+      if (idx !== -1) {
+        removedItem = list[idx];
+        list.splice(idx, 1);
+        assetDoc.markModified('assets');
+        break;
+      }
+    }
+
+    if (!removedItem) {
+      return res.status(404).json({ success: false, message: 'Asset not found.' });
+    }
+
+    await assetDoc.save();
+
+    const tplDoc = await DesignerTemplate.findOne({ bookVId }).lean().catch(() => null);
+    if (tplDoc) {
+      const rel = resolveTemplateStorageRelPath(tplDoc, tplDoc.createdBy?.userId || 'ADMIN');
+      const absFile = path.join(resolveDesignerAbsPath(rel), 'assets', removedItem.subfolder || 'Image', removedItem.filename);
+      if (fs.existsSync(absFile)) {
+        await fs.promises.unlink(absFile).catch(() => {});
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: 'Template asset deleted.',
+      filename: removedItem.filename
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] deleteTemplateAsset error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to delete template asset',
       error: error.message
     });
   }
@@ -802,6 +1134,16 @@ const submitTemplateForReview = async (req, res) => {
     );
     if (!doc.storagePath) {
       doc.storagePath = relStoragePath;
+    }
+
+    const normStorage = String(relStoragePath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    if (
+      normStorage &&
+      Array.isArray(doc.pagesData) &&
+      doc.pagesData[0]?.html?.trim() &&
+      (!doc.thumbnailUrl || doc.thumbnailUrl.endsWith('/pages/Page 1.svg'))
+    ) {
+      doc.thumbnailUrl = `/storage/${normStorage}/pages/Page 1.svg`;
     }
 
     await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
@@ -939,13 +1281,39 @@ const sendTemplateToCorrection = async (req, res) => {
       doc.storagePath = relStoragePath;
     }
 
+    const normStorage = String(relStoragePath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    if (
+      normStorage &&
+      Array.isArray(doc.pagesData) &&
+      doc.pagesData[0]?.html?.trim() &&
+      (!doc.thumbnailUrl || doc.thumbnailUrl.endsWith('/pages/Page 1.svg'))
+    ) {
+      doc.thumbnailUrl = `/storage/${normStorage}/pages/Page 1.svg`;
+    }
+
     await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
     await doc.save();
+
+    let formattedTemplate = null;
+    try {
+      formattedTemplate = formatTemplate(doc);
+    } catch (fmtErr) {
+      console.warn('[AdminDesignerController] formatTemplate warning after correction:', fmtErr?.message);
+      formattedTemplate = {
+        id: String(doc._id),
+        _id: String(doc._id),
+        bookVId: doc.bookVId,
+        status: doc.status,
+        hasCorrections: doc.hasCorrections,
+        correctionNote: doc.correctionNote,
+        corrections: Array.isArray(doc.corrections) ? doc.corrections : []
+      };
+    }
 
     return res.json({
       success: true,
       message: 'Template sent back for corrections.',
-      template: formatTemplate(doc)
+      template: formattedTemplate
     });
   } catch (error) {
     console.error('[AdminDesignerController] sendTemplateToCorrection error:', error);
@@ -1002,6 +1370,7 @@ const approveTemplate = async (req, res) => {
     doc.reviewedBy = getActor(req);
     doc.reviewedAt = now;
     doc.approvedAt = now;
+    doc.isPublished = false;
     const relStoragePath = resolveTemplateStorageRelPath(
       doc,
       req.admin?.userID || req.admin?.emailId || 'ADMIN'
@@ -1010,18 +1379,91 @@ const approveTemplate = async (req, res) => {
       doc.storagePath = relStoragePath;
     }
 
+    const normStorage = String(relStoragePath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    if (
+      normStorage &&
+      Array.isArray(doc.pagesData) &&
+      doc.pagesData[0]?.html?.trim() &&
+      (!doc.thumbnailUrl || doc.thumbnailUrl.endsWith('/pages/Page 1.svg'))
+    ) {
+      doc.thumbnailUrl = `/storage/${normStorage}/pages/Page 1.svg`;
+    }
+
     await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
     await doc.save();
 
-    // Copy final-approved template into <storageRoot>/templates/{bookTemplates,popupTemplates} and upsert Template library record
+    let formattedTemplate = null;
     try {
+      formattedTemplate = formatTemplate(doc);
+    } catch (fmtErr) {
+      console.warn('[AdminDesignerController] formatTemplate warning after approve:', fmtErr?.message);
+      formattedTemplate = { id: String(doc._id), _id: String(doc._id), bookVId: doc.bookVId, status: doc.status, isPublished: false };
+    }
+
+    return res.json({
+      success: true,
+      message: 'Template approved. Ready to publish.',
+      template: formattedTemplate
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] approveTemplate error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to approve template',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * PATCH /api/admin/designer/templates/:idOrVId/publish
+ */
+const togglePublishTemplate = async (req, res) => {
+  try {
+    if (!req.admin?.isSuperAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only Super Admin can publish or unpublish templates.'
+      });
+    }
+
+    const doc = await DesignerTemplate.findOne(buildIdOrVIdQuery(req.params.idOrVId));
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        message: 'Designer template not found.'
+      });
+    }
+
+    if (doc.status !== 'Approved') {
+      return res.status(400).json({
+        success: false,
+        message: 'Template must be approved before publishing.'
+      });
+    }
+
+    const nextPublish = Boolean(req.body?.isPublished);
+    const now = new Date();
+    const assetCategories = ['images', 'gif', 'video', 'audio', 'download'];
+
+    if (nextPublish) {
+      const relStoragePath = resolveTemplateStorageRelPath(
+        doc,
+        req.admin?.userID || req.admin?.emailId || 'ADMIN'
+      );
+      if (!doc.storagePath) {
+        doc.storagePath = relStoragePath;
+      }
+      await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
+
       const publishedMeta = await publishDesignerTemplateToLibraryStorage(doc);
       const isLandscape = doc.orientation === 'Landscape';
-      await Template.findOneAndUpdate(
-        { slug: publishedMeta.slug },
+      const templateDoc = await Template.findOneAndUpdate(
+        { $or: [{ bookVId: doc.bookVId }, { slug: publishedMeta.slug }] },
         {
           $set: {
             name: doc.title,
+            bookVId: doc.bookVId,
             slug: publishedMeta.slug,
             type: publishedMeta.type,
             folder: publishedMeta.folder,
@@ -1037,7 +1479,7 @@ const approveTemplate = async (req, res) => {
             pagesCount: publishedMeta.pagesCount,
             pages: publishedMeta.pages,
             totalSize: publishedMeta.totalSize,
-            thumbnail: doc.thumbnailUrl || publishedMeta.thumbnail,
+            thumbnail: publishedMeta.thumbnail || doc.thumbnailUrl,
             isMultiPageBook: publishedMeta.isMultiPageBook,
             isActive: true,
             isPublished: true
@@ -1045,28 +1487,82 @@ const approveTemplate = async (req, res) => {
         },
         { upsert: true, new: true }
       );
-    } catch (pubErr) {
-      console.error('[AdminDesignerController] Library template sync warning:', pubErr);
+
+      // Copy DesignerTemplateAsset -> TemplateAsset (templateassets collection), keeping DesignerTemplateAsset intact
+      const draftAssetDoc = await DesignerTemplateAsset.findOne({ bookVId: doc.bookVId }).lean().catch(() => null);
+      if (draftAssetDoc?.assets) {
+        const oldAssetPrefix = `/storage/${String(publishedMeta.designerRelPath || relStoragePath).replace(/\\/g, '/').replace(/^\/+/, '')}/assets/`;
+        const newAssetPrefix = publishedMeta.publishedAssetBaseUrl;
+        const copiedAssets = {};
+        for (const cat of assetCategories) {
+          copiedAssets[cat] = Array.isArray(draftAssetDoc.assets[cat])
+            ? draftAssetDoc.assets[cat].map((item) => ({
+                ...item,
+                url: typeof item.url === 'string' ? item.url.split(oldAssetPrefix).join(newAssetPrefix) : item.url
+              }))
+            : [];
+        }
+        await TemplateAsset.findOneAndUpdate(
+          { bookVId: doc.bookVId },
+          {
+            $set: {
+              templateId: templateDoc?._id || null,
+              bookVId: doc.bookVId,
+              slug: publishedMeta.slug,
+              templateType: publishedMeta.type,
+              templateTitle: doc.title,
+              assets: copiedAssets
+            }
+          },
+          { upsert: true, new: true }
+        );
+      }
+
+      doc.isPublished = true;
+      doc.publishedAt = now;
+      await doc.save();
+    } else {
+      await removePublishedTemplateFromLibraryStorage(doc);
+      const slug = String(doc?.templateCode || doc?.bookVId || doc?._id || 'template')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '');
+
+      await Template.updateMany(
+        { $or: [{ bookVId: doc.bookVId }, { slug }] },
+        { $set: { isPublished: false, isActive: false } }
+      ).catch(() => {});
+
+      await TemplateAsset.deleteOne({ bookVId: doc.bookVId }).catch(() => {});
+
+      doc.isPublished = false;
+      await doc.save();
     }
 
     let formattedTemplate = null;
     try {
       formattedTemplate = formatTemplate(doc);
     } catch (fmtErr) {
-      console.warn('[AdminDesignerController] formatTemplate warning after approve:', fmtErr?.message);
-      formattedTemplate = { id: String(doc._id), _id: String(doc._id), bookVId: doc.bookVId, status: doc.status };
+      console.warn('[AdminDesignerController] formatTemplate warning after publish toggle:', fmtErr?.message);
+      formattedTemplate = {
+        id: String(doc._id),
+        _id: String(doc._id),
+        bookVId: doc.bookVId,
+        status: doc.status,
+        isPublished: Boolean(doc.isPublished)
+      };
     }
 
     return res.json({
       success: true,
-      message: 'Template approved and published.',
+      message: nextPublish ? 'Template published to library.' : 'Template unpublished.',
       template: formattedTemplate
     });
   } catch (error) {
-    console.error('[AdminDesignerController] approveTemplate error:', error);
+    console.error('[AdminDesignerController] togglePublishTemplate error:', error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to approve template',
+      message: 'Failed to update publish status',
       error: error.message
     });
   }
@@ -1106,6 +1602,16 @@ const adminApproveTemplate = async (req, res) => {
     );
     if (!doc.storagePath) {
       doc.storagePath = relStoragePath;
+    }
+
+    const normStorage = String(relStoragePath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    if (
+      normStorage &&
+      Array.isArray(doc.pagesData) &&
+      doc.pagesData[0]?.html?.trim() &&
+      (!doc.thumbnailUrl || doc.thumbnailUrl.endsWith('/pages/Page 1.svg'))
+    ) {
+      doc.thumbnailUrl = `/storage/${normStorage}/pages/Page 1.svg`;
     }
 
     await writeTemplatePagesToDisk(relStoragePath, doc.pagesData);
@@ -1211,7 +1717,6 @@ const rejectTemplate = async (req, res) => {
 // ── DESIGNER FOLDERS ──────────────────────────────────────────────────────────
 
 const buildFolderOwnerFilter = (req) => {
-  if (req.admin?.isSuperAdmin) return {};
   const actor = getActor(req);
   const orConds = [];
   if (actor.userId) orConds.push({ ownerUserId: actor.userId });
@@ -1221,60 +1726,159 @@ const buildFolderOwnerFilter = (req) => {
 
 const RESERVED_FOLDER_NAMES = new Set(['recent', 'all templates']);
 
+const normalizeFolderTemplateType = (raw) =>
+  String(raw || '').toLowerCase().includes('pop') ? 'popup' : 'book';
+
+const PAGE_SIZE_DIMENSIONS = {
+  a3: { width: 297, height: 420 },
+  a4: { width: 210, height: 297 },
+  a5: { width: 148, height: 210 },
+  letter: { width: 216, height: 279 },
+  'us letter': { width: 216, height: 279 },
+  legal: { width: 216, height: 356 },
+  dl: { width: 99, height: 210 },
+  square: { width: 210, height: 210 }
+};
+
+const resolveEditorDimensions = (pageSize = '', orientation = 'Portrait') => {
+  const raw = String(pageSize || '').toLowerCase();
+  let base = PAGE_SIZE_DIMENSIONS.a4;
+  for (const [key, dims] of Object.entries(PAGE_SIZE_DIMENSIONS)) {
+    if (raw.startsWith(key)) {
+      base = dims;
+      break;
+    }
+  }
+  const isLandscape = String(orientation || '').toLowerCase() === 'landscape';
+  if (base.width === base.height) return base;
+  return isLandscape
+    ? { width: base.height, height: base.width }
+    : { width: base.width, height: base.height };
+};
+
 const formatFolderDto = (f) => ({
   id: String(f._id),
   _id: String(f._id),
+  fol_v_id: f.fol_v_id || String(f._id),
   name: f.name,
+  templateType: normalizeFolderTemplateType(f.templateType),
   isDefault: Boolean(f.isDefault) || /^my flipbooks?$/i.test(String(f.name || '').trim()),
   ownerUserId: f.ownerUserId || '',
   ownerEmail: f.ownerEmail || '',
   createdAt: f.createdAt
 });
 
-const ensureDefaultFolderForActor = async (req) => {
+const ensureDefaultFolderForActor = async (req, templateType = 'book') => {
   const actor = getActor(req);
   if (!actor.userId && !actor.email) return null;
+  const folderType = normalizeFolderTemplateType(templateType);
   const ownerFilter = buildFolderOwnerFilter(req);
+  const typeFilter = folderType === 'popup'
+    ? { templateType: 'popup' }
+    : { $or: [{ templateType: 'book' }, { templateType: { $exists: false } }] };
+
   let defaultFolder = await DesignerFolder.findOne({
-    ...ownerFilter,
-    $or: [{ isDefault: true }, { name: /^my flipbooks?$/i }]
+    $and: [
+      ownerFilter,
+      typeFilter,
+      { $or: [{ isDefault: true }, { name: /^my flipbooks?$/i }] }
+    ]
   }).lean();
   if (!defaultFolder) {
     const created = await DesignerFolder.create({
+      fol_v_id: crypto.randomBytes(6).toString('hex'),
       name: 'My Flipbooks',
+      templateType: folderType,
       isDefault: true,
       ownerUserId: actor.userId || '',
       ownerEmail: actor.email || ''
     });
     defaultFolder = created.toObject();
-  } else if (!defaultFolder.isDefault) {
-    await DesignerFolder.updateOne({ _id: defaultFolder._id }, { $set: { isDefault: true } });
-    defaultFolder.isDefault = true;
+  } else {
+    const updates = {};
+    if (!defaultFolder.isDefault) updates.isDefault = true;
+    if (!defaultFolder.templateType) updates.templateType = folderType;
+    if (!defaultFolder.fol_v_id) updates.fol_v_id = crypto.randomBytes(6).toString('hex');
+    if (Object.keys(updates).length > 0) {
+      await DesignerFolder.updateOne({ _id: defaultFolder._id }, { $set: updates });
+      Object.assign(defaultFolder, updates);
+    }
   }
+  ensureDesignerFolderDir(actor.userId || actor.email || 'ADMIN', folderType, defaultFolder.name);
   return defaultFolder;
 };
 
 const listFolders = async (req, res) => {
   try {
-    const defaultFolder = await ensureDefaultFolderForActor(req);
-    if (defaultFolder) {
-      const actor = getActor(req);
-      const ownerOr = [];
-      if (actor.userId) ownerOr.push({ 'createdBy.userId': actor.userId });
-      if (actor.email) ownerOr.push({ 'createdBy.email': actor.email });
+    const [defaultBookFolder, defaultPopupFolder] = await Promise.all([
+      ensureDefaultFolderForActor(req, 'book'),
+      ensureDefaultFolderForActor(req, 'popup')
+    ]);
+
+    const actor = getActor(req);
+    const ownerOr = [];
+    if (actor.userId) ownerOr.push({ 'createdBy.userId': actor.userId });
+    if (actor.email) ownerOr.push({ 'createdBy.email': actor.email });
+
+    const assignOrphans = async (defaultFolder, isPopup) => {
+      if (!defaultFolder) return;
       const tplFilter = {
-        $or: [{ folderId: null }, { folderId: '' }, { folderId: { $exists: false } }]
+        $and: [
+          { $or: [{ folderId: null }, { folderId: '' }, { folderId: { $exists: false } }] },
+          isPopup
+            ? { templateType: 'popup' }
+            : { $or: [{ templateType: 'book' }, { templateType: { $exists: false } }] }
+        ]
       };
       if (!req.admin?.isSuperAdmin && ownerOr.length > 0) {
-        tplFilter.$and = [{ $or: ownerOr }];
+        tplFilter.$and.push({ $or: ownerOr });
       }
       await DesignerTemplate.updateMany(tplFilter, {
-        $set: { folderId: String(defaultFolder._id), folderName: defaultFolder.name }
+        $set: {
+          folderId: String(defaultFolder._id),
+          folder_v_id: defaultFolder.fol_v_id || String(defaultFolder._id),
+          folderName: defaultFolder.name
+        }
       });
+    };
+
+    await Promise.all([
+      assignOrphans(defaultBookFolder, false),
+      assignOrphans(defaultPopupFolder, true)
+    ]);
+
+    const queryFilter = { ...buildFolderOwnerFilter(req) };
+    if (req.query?.type) {
+      const qType = normalizeFolderTemplateType(req.query.type);
+      if (qType === 'popup') {
+        queryFilter.templateType = 'popup';
+      } else {
+        queryFilter.$and = [
+          ...(queryFilter.$and || []),
+          { $or: [{ templateType: 'book' }, { templateType: { $exists: false } }] }
+        ];
+      }
     }
-    const folders = await DesignerFolder.find(buildFolderOwnerFilter(req))
+
+    const folders = await DesignerFolder.find(queryFilter)
       .sort({ isDefault: -1, createdAt: 1 })
       .lean();
+
+    // Backfill fol_v_id on legacy folders and sync folder_v_id onto their templates
+    for (const f of folders) {
+      if (!f.fol_v_id) {
+        const nextFolVId = crypto.randomBytes(6).toString('hex');
+        f.fol_v_id = nextFolVId;
+        await DesignerFolder.updateOne({ _id: f._id }, { $set: { fol_v_id: nextFolVId } });
+      }
+      await DesignerTemplate.updateMany(
+        {
+          folderId: String(f._id),
+          $or: [{ folder_v_id: null }, { folder_v_id: '' }, { folder_v_id: { $exists: false } }]
+        },
+        { $set: { folder_v_id: f.fol_v_id } }
+      );
+    }
 
     return res.json({
       success: true,
@@ -1289,6 +1893,7 @@ const listFolders = async (req, res) => {
 const createFolder = async (req, res) => {
   try {
     const name = String(req.body?.name || '').trim();
+    const templateType = normalizeFolderTemplateType(req.body?.templateType || req.body?.type);
     if (!name) {
       return res.status(400).json({ success: false, message: 'Folder name is required.' });
     }
@@ -1297,19 +1902,28 @@ const createFolder = async (req, res) => {
     }
     const actor = getActor(req);
     const ownerFilter = buildFolderOwnerFilter(req);
+    const typeFilter = templateType === 'popup'
+      ? { templateType: 'popup' }
+      : { $or: [{ templateType: 'book' }, { templateType: { $exists: false } }] };
     const dup = await DesignerFolder.findOne({
-      ...ownerFilter,
-      name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
+      $and: [
+        ownerFilter,
+        typeFilter,
+        { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
+      ]
     }).lean();
     if (dup) {
       return res.status(409).json({ success: false, message: `Folder "${name}" already exists.` });
     }
     const created = await DesignerFolder.create({
+      fol_v_id: crypto.randomBytes(6).toString('hex'),
       name,
+      templateType,
       isDefault: false,
       ownerUserId: actor.userId || '',
       ownerEmail: actor.email || ''
     });
+    ensureDesignerFolderDir(actor.userId || actor.email || 'ADMIN', templateType, name);
     return res.status(201).json({
       success: true,
       folder: formatFolderDto(created)
@@ -1337,20 +1951,65 @@ const renameFolder = async (req, res) => {
     if (!folder) {
       return res.status(404).json({ success: false, message: 'Folder not found.' });
     }
+    const folderType = normalizeFolderTemplateType(folder.templateType);
+    const typeFilter = folderType === 'popup'
+      ? { templateType: 'popup' }
+      : { $or: [{ templateType: 'book' }, { templateType: { $exists: false } }] };
     const dup = await DesignerFolder.findOne({
-      ...ownerFilter,
-      _id: { $ne: folder._id },
-      name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
+      $and: [
+        ownerFilter,
+        typeFilter,
+        { _id: { $ne: folder._id } },
+        { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
+      ]
     }).lean();
     if (dup) {
       return res.status(409).json({ success: false, message: `Folder "${name}" already exists.` });
     }
+    const oldFolderName = folder.name;
     folder.name = name;
     await folder.save();
-    await DesignerTemplate.updateMany(
-      { folderId: String(folder._id) },
-      { $set: { folderName: name } }
+
+    const templatesInFolder = await DesignerTemplate.find({ folderId: String(folder._id) });
+    const actor = getActor(req);
+    await renameDesignerFolderDir(
+      folder.ownerUserId || actor.userId || actor.email || 'ADMIN',
+      folderType,
+      oldFolderName,
+      name
     );
+    for (const tpl of templatesInFolder) {
+      tpl.folderName = name;
+      const oldRel = resolveTemplateStorageRelPath(tpl, tpl.createdBy?.userId || 'ADMIN');
+      const existingPaths = await DesignerTemplate.find({ _id: { $ne: tpl._id } }).distinct('storagePath');
+      const targetRel = allocateDesignerStorageRelPath(
+        tpl.createdBy?.userId || 'ADMIN',
+        tpl.title,
+        existingPaths,
+        normalizeFolderTemplateType(tpl.templateType || tpl.type),
+        name
+      );
+      if (targetRel && targetRel !== oldRel) {
+        const moved = await renameTemplateStorage({
+          oldRelPath: oldRel,
+          newRelPath: targetRel,
+          pagesData: tpl.pagesData,
+          thumbnailUrl: tpl.thumbnailUrl
+        });
+        tpl.storagePath = moved.storagePath;
+        tpl.pagesData = moved.pagesData;
+        tpl.thumbnailUrl = moved.thumbnailUrl;
+        await syncTemplateAssetUrls({
+          bookVId: tpl.bookVId,
+          oldRelPath: oldRel,
+          newRelPath: moved.storagePath,
+          folderId: String(folder._id),
+          folder_v_id: folder.fol_v_id || String(folder._id)
+        });
+      }
+      await tpl.save();
+    }
+
     return res.json({
       success: true,
       folder: formatFolderDto(folder)
@@ -1377,13 +2036,22 @@ const deleteFolder = async (req, res) => {
     const folderIdStr = String(folder._id);
     const templatesInFolder = await DesignerTemplate.find({ folderId: folderIdStr }).lean();
     if (templatesInFolder.length > 0) {
+      const deletedBookVIds = templatesInFolder.map((tpl) => tpl.bookVId).filter(Boolean);
       await DesignerTemplate.deleteMany({ folderId: folderIdStr });
+      if (deletedBookVIds.length > 0) {
+        await DesignerTemplateAsset.deleteMany({ bookVId: { $in: deletedBookVIds } }).catch(() => {});
+      }
       await Promise.allSettled(
         templatesInFolder.map((tpl) => deleteTemplateStorage(tpl.storagePath, tpl.bookVId, tpl))
       );
     }
 
     await DesignerFolder.deleteOne({ _id: folder._id });
+    await deleteDesignerFolderDir(
+      folder.ownerUserId || getActor(req).userId || 'ADMIN',
+      normalizeFolderTemplateType(folder.templateType),
+      folder.name
+    );
     return res.json({
       success: true,
       message: 'Folder and its templates deleted.',
@@ -1401,17 +2069,58 @@ const moveTemplateToFolder = async (req, res) => {
     if (!doc) {
       return res.status(404).json({ success: false, message: 'Template not found.' });
     }
+    const docType = normalizeFolderTemplateType(doc.templateType || doc.type);
     const rawFolderId = req.body?.folderId ? String(req.body.folderId).trim() : null;
     let folderName = '';
+    let folder_v_id = null;
     if (rawFolderId) {
       const folderDoc = await DesignerFolder.findById(rawFolderId).lean();
       if (!folderDoc) {
         return res.status(404).json({ success: false, message: 'Target folder not found.' });
       }
+      if (normalizeFolderTemplateType(folderDoc.templateType) !== docType) {
+        return res.status(400).json({ success: false, message: 'Target folder does not match template type.' });
+      }
       folderName = folderDoc.name;
+      folder_v_id = folderDoc.fol_v_id || String(folderDoc._id);
     }
     doc.folderId = rawFolderId;
+    doc.folder_v_id = folder_v_id;
     doc.folderName = folderName;
+
+    const oldRel = resolveTemplateStorageRelPath(doc, doc.createdBy?.userId || 'ADMIN');
+    const existingPaths = await DesignerTemplate.find({ _id: { $ne: doc._id } }).distinct('storagePath');
+    const targetRel = allocateDesignerStorageRelPath(
+      doc.createdBy?.userId || 'ADMIN',
+      doc.title,
+      existingPaths,
+      docType,
+      folderName || 'default'
+    );
+    if (targetRel && targetRel !== oldRel) {
+      const moved = await renameTemplateStorage({
+        oldRelPath: oldRel,
+        newRelPath: targetRel,
+        pagesData: doc.pagesData,
+        thumbnailUrl: doc.thumbnailUrl
+      });
+      doc.storagePath = moved.storagePath;
+      doc.pagesData = moved.pagesData;
+      doc.thumbnailUrl = moved.thumbnailUrl;
+      await syncTemplateAssetUrls({
+        bookVId: doc.bookVId,
+        oldRelPath: oldRel,
+        newRelPath: moved.storagePath,
+        folderId: rawFolderId,
+        folder_v_id
+      });
+    } else {
+      await DesignerTemplateAsset.updateOne(
+        { bookVId: doc.bookVId },
+        { $set: { folderId: rawFolderId, folder_v_id } }
+      ).catch(() => {});
+    }
+
     await doc.save();
     return res.json({ success: true, template: formatTemplate(doc) });
   } catch (error) {
@@ -1435,10 +2144,13 @@ module.exports = {
   deleteTemplate,
   saveTemplatePages,
   uploadTemplateAssets,
+  listTemplateAssets,
+  deleteTemplateAsset,
   submitTemplateForReview,
   revokeSubmission,
   sendTemplateToCorrection,
   approveTemplate,
+  togglePublishTemplate,
   adminApproveTemplate,
   rejectTemplate
 };

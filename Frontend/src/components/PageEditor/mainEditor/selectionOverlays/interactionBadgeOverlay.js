@@ -170,7 +170,7 @@ export const createInteractionBadgeOverlay = ({
         if (!targetId) return;
 
         if (isAnimation) {
-          el.setAttribute('data-animation-open-type', el.getAttribute('data-animation-open-type') || 'fade-in');
+          el.setAttribute('data-animation-open-type', el.getAttribute('data-animation-open-type') || 'none');
           el.setAttribute('data-animation-open-duration', el.getAttribute('data-animation-open-duration') || '1');
           el.setAttribute('data-animation-open-delay', el.getAttribute('data-animation-open-delay') || '0');
           el.setAttribute('data-animation-open-easing', el.getAttribute('data-animation-open-easing') || 'ease');
@@ -178,7 +178,7 @@ export const createInteractionBadgeOverlay = ({
 
           if (typeof updateElementAttribute === 'function') {
             updateElementAttribute(activePageIndex, targetId, {
-              'data-animation-open-type': el.getAttribute('data-animation-open-type') || 'fade-in',
+              'data-animation-open-type': el.getAttribute('data-animation-open-type') || 'none',
               'data-animation-open-duration': el.getAttribute('data-animation-open-duration') || '1',
               'data-animation-open-delay': el.getAttribute('data-animation-open-delay') || '0',
               'data-animation-open-easing': el.getAttribute('data-animation-open-easing') || 'ease',

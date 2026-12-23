@@ -18,4 +18,4 @@ export const ElementToggle = ToggleSwitch;
 export const ElementSlider = Slider;
 export const ElementDropdown = (props) => React.createElement(Dropdown, { variant: 'compact', ...props });
 export const ElementSelect = ElementDropdown;
-export const PremiumDropdown = (props) => React.createElement(Dropdown, { variant: 'premium', width: '9vw', ...props });
+export const PremiumDropdown = (props) => React.createElement(Dropdown, { variant: 'compact', width: '9vw', ...props });

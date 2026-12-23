@@ -17,7 +17,8 @@ import { AlertModal } from '@shared/ui';
 import { Icon as FileReplaceIcon, Icon } from '@iconify/react';
 import pageCacheManager from '../utils/PageCacheManager';
 import { parseLayersFromSVG } from '../utils/editorUtils';
-import { useAuth } from '../../../store/hooks';
+import { useAuth, useEntitlements } from '../../../store/hooks';
+import { getFeaturePlanAccess } from '../../../utils/featureEntitlements';
 import { useConfirm } from '../../../context/ConfirmationContext';
 import { CustomScrollbar } from '@shared/ui';
 import { MaskIcon, FlattenIcon } from '../mainEditor/components/editorIcons';
@@ -813,7 +814,7 @@ const LayerItem = ({
         }}
         onClick={handleItemClick}
         onContextMenu={(e) => {
-          if (isInteractionDisabled || isAudioDisabledInInteraction) {
+          if (e.ctrlKey || isInteractionDisabled || isAudioDisabledInInteraction) {
             e.preventDefault();
             return;
           }
@@ -994,6 +995,9 @@ const Layer = ({
   const navigate = useNavigate();
   const location = useLocation();
   const isDesignerEditor = location.pathname.startsWith('/designer/editor');
+  const entitlements = useEntitlements();
+  const featureAccess = getFeaturePlanAccess(entitlements);
+  const showAddFileCrown = featureAccess.isLoaded && (!featureAccess.canConvertWord || !featureAccess.canConvertPpt);
   const { folder, v_id } = useParams();
   const { hasUnsavedChanges, isAutoSaveEnabled } = useOutletContext() || {};
   const [activeLayerMenu, setActiveLayerMenu] = useState(null); // { layerId, x, y }
@@ -1510,7 +1514,11 @@ const Layer = ({
                           onClick={() => { onAddFile && onAddFile(activePageIndex); setActiveLayerMenu(null); }}
                           className="flex items-center gap-[0.6vw] px-[0.6vw] py-[0.4vw] text-[0.75vw] font-medium rounded-[0.4vw] text-left transition-colors text-gray-700 hover:bg-gray-50 cursor-pointer"
                         >
-                          <FilePlus size="0.9vw" /> Add File
+                          <FilePlus size="0.9vw" />
+                          <span>Add File</span>
+                          {showAddFileCrown && (
+                            <Icon icon="solar:crown-bold" width="0.85vw" height="0.85vw" className="text-[#F59E0B] ml-auto shrink-0" />
+                          )}
                         </button>
                         <button
                           onClick={() => { duplicatePage && duplicatePage(activePageIndex); setActiveLayerMenu(null); }}
@@ -2138,6 +2146,17 @@ const Layer = ({
                                   }
                                   const realLayers = applyFigmaLayerNames(effectiveLayers || [], activeSvgRef, page.name);
                                   if (realLayers.length === 0) {
+                                    const isWaitingForPage =
+                                      Boolean(page?.isLoading) ||
+                                      (!(page?.html || page?.content || page?.svgString) &&
+                                        Boolean(page?.fileName || page?.url || page?.page_v_id || page?.v_id));
+                                    if (isWaitingForPage) {
+                                      return (
+                                        <div className="flex items-center justify-center py-[1.4vh]">
+                                          <div className="w-[1.2vw] h-[1.2vw] border-2 border-[#ea543a]/25 border-t-[#ea543a] rounded-full animate-spin" />
+                                        </div>
+                                      );
+                                    }
                                     return (
                                       <div className="text-[0.7vw] text-gray-400 italic px-[0.8vw] py-[0.5vh]">
                                         No layers found
@@ -2377,7 +2396,13 @@ const Layer = ({
                           {!isPdfProject && (
                             <button onClick={() => { insertPageAfter(index); setActiveMenuPageId(null); }} className="flex items-center gap-[0.6vw] px-[0.6vw] py-[0.4vw] text-[0.75vw] font-medium text-gray-700 hover:bg-gray-50 rounded-[0.4vw] text-left cursor-pointer"><Plus size="0.9vw" /> Add Page</button>
                           )}
-                          <button onClick={() => { onAddFile && onAddFile(index); setActiveMenuPageId(null); }} className="flex items-center gap-[0.6vw] px-[0.6vw] py-[0.4vw] text-[0.75vw] font-medium text-gray-700 hover:bg-gray-50 rounded-[0.4vw] text-left cursor-pointer"><FilePlus size="0.9vw" /> Add File</button>
+                          <button onClick={() => { onAddFile && onAddFile(index); setActiveMenuPageId(null); }} className="flex items-center gap-[0.6vw] px-[0.6vw] py-[0.4vw] text-[0.75vw] font-medium text-gray-700 hover:bg-gray-50 rounded-[0.4vw] text-left cursor-pointer">
+                            <FilePlus size="0.9vw" />
+                            <span>Add File</span>
+                            {showAddFileCrown && (
+                              <Icon icon="solar:crown-bold" width="0.85vw" height="0.85vw" className="text-[#F59E0B] ml-auto shrink-0" />
+                            )}
+                          </button>
                           {isPdfProject && (
                             <button onClick={() => { onReplaceFile && onReplaceFile(index); setActiveMenuPageId(null); }} className="flex items-center gap-[0.6vw] px-[0.6vw] py-[0.4vw] text-[0.75vw] font-medium text-gray-700 hover:bg-gray-50 rounded-[0.4vw] text-left cursor-pointer"><FileReplaceIcon icon="mdi:file-replace" className="w-[0.9vw] h-[0.9vw]" /> Replace File</button>
                           )}

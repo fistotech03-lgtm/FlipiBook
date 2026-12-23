@@ -26,18 +26,21 @@ router.delete('/templates/:idOrVId', requireDesignerAccess, adminDesignerControl
 
 // Page Editor Content & Assets
 router.put('/templates/:bookVId/pages', requireDesignerAccess, adminDesignerController.saveTemplatePages);
+router.get('/templates/:bookVId/assets', requireDesignerAccess, adminDesignerController.listTemplateAssets);
 router.post(
   '/templates/:bookVId/assets',
   requireDesignerAccess,
   uploadDesignerAsset.any(),
   adminDesignerController.uploadTemplateAssets
 );
+router.delete('/templates/:bookVId/assets/:fileName', requireDesignerAccess, adminDesignerController.deleteTemplateAsset);
 
 // Review Workflow
 router.post('/templates/:idOrVId/submit', requireDesignerAccess, adminDesignerController.submitTemplateForReview);
 router.post('/templates/:idOrVId/revoke-submit', requireDesignerAccess, adminDesignerController.revokeSubmission);
 router.post('/templates/:idOrVId/correction', requireReviewerAccess, adminDesignerController.sendTemplateToCorrection);
 router.post('/templates/:idOrVId/approve', requireSuperAdminAccess, adminDesignerController.approveTemplate);
+router.patch('/templates/:idOrVId/publish', requireSuperAdminAccess, adminDesignerController.togglePublishTemplate);
 router.post('/templates/:idOrVId/admin-approve', requireReviewerAccess, adminDesignerController.adminApproveTemplate);
 router.post('/templates/:idOrVId/reject', requireSuperAdminAccess, adminDesignerController.rejectTemplate);
 

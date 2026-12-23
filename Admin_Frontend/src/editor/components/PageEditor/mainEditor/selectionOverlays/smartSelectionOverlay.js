@@ -10,6 +10,30 @@ import { isUserGroup } from '../utils/hitTargetResolver';
 
 const SMART_HANDLE_CLASS = 'smart-sel-handle';
 const PINK = '#EC4899';
+const ALLOWED_GAP_SHAPE_TYPES = new Set(['rectangle', 'rect', 'circle', 'ellipse', 'star', 'polygon']);
+
+const isAllowedGapShape = (node) => {
+  if (!node) return false;
+  if (node.getAttribute?.('data-name') === 'Overlay' || node.getAttribute?.('data-type') === 'background') return false;
+  if (node.getAttribute?.('data-name') === 'Free Frame' || node.getAttribute?.('data-type') === 'free-frame' || node.id?.startsWith('free-frame')) return false;
+
+  const tag = node.tagName?.toLowerCase();
+  const shapeType = (node.getAttribute?.('data-shape-type') || '').toLowerCase();
+  if (shapeType) return ALLOWED_GAP_SHAPE_TYPES.has(shapeType);
+  if (tag === 'rect' || tag === 'circle' || tag === 'ellipse' || tag === 'polygon') return true;
+
+  if (tag === 'g') {
+    if (node.getAttribute?.('data-type') === 'group' && node.id?.startsWith('group-')) return false;
+    const shapeChild = node.querySelector?.('[data-shape-type], rect, circle, ellipse, polygon');
+    if (shapeChild) {
+      const childType = (shapeChild.getAttribute?.('data-shape-type') || '').toLowerCase();
+      if (childType) return ALLOWED_GAP_SHAPE_TYPES.has(childType);
+      const childTag = shapeChild.tagName?.toLowerCase();
+      return childTag === 'rect' || childTag === 'circle' || childTag === 'ellipse' || childTag === 'polygon';
+    }
+  }
+  return false;
+};
 
 export const clearSmartSelectionHandles = (htmlOverlay, elId = null) => {
   if (!htmlOverlay) return;
@@ -147,7 +171,7 @@ export const renderSmartSelectionHandles = ({
   if (htmlOverlay.dataset.smartGapDragging === el.id) return;
 
   const children = getDirectVisualChildren(el);
-  if (children.length < 2) {
+  if (children.length < 2 || !children.every(isAllowedGapShape)) {
     clearSmartSelectionHandles(htmlOverlay, el.id);
     return;
   }

@@ -29,13 +29,26 @@ const InteractionPopupModal = ({ activePopupInteraction, onClose }) => {
     return { opacity: 0, scale: 1, y: 0 };
   };
 
+  const parsedDimensions = React.useMemo(() => {
+    const html = activePopupInteraction?.html || '';
+    const match = html.match(/viewBox=["']\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*["']/i);
+    if (match) {
+      const w = parseFloat(match[3]);
+      const h = parseFloat(match[4]);
+      if (w > 0 && h > 0) {
+        return { w, h, ratio: `${w} / ${h}`, isPortrait: h > w };
+      }
+    }
+    return { w: 800, h: 600, ratio: '4 / 3', isPortrait: false };
+  }, [activePopupInteraction?.html]);
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: Math.min(duration, 0.35) }}
-      className="absolute inset-0 z-[100000] flex items-center justify-center bg-black/40 backdrop-blur-[1px] p-[2vw]"
+      className="absolute inset-0 z-[100000] flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-[4%]"
       onClick={onClose}
     >
       <motion.div
@@ -48,37 +61,25 @@ const InteractionPopupModal = ({ activePopupInteraction, onClose }) => {
         }}
         className="relative pointer-events-auto flex items-center justify-center"
         style={{
-          width: (() => {
-            if (!activePopupInteraction?.html) return '800px';
-            const match = activePopupInteraction.html.match(/viewBox=["']\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*["']/i);
-            if (match) {
-              const w = parseFloat(match[3]);
-              return w ? `${w}px` : '800px';
-            }
-            return '800px';
-          })(),
-          maxWidth: '90%',
-          maxHeight: '90%',
-          aspectRatio: (() => {
-            if (!activePopupInteraction?.html) return '4/3';
-            const match = activePopupInteraction.html.match(/viewBox=["']\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*["']/i);
-            if (match) {
-              const w = parseFloat(match[3]);
-              const h = parseFloat(match[4]);
-              if (w && h) return `${w}/${h}`;
-            }
-            return '4/3';
-          })(),
+          width: parsedDimensions.isPortrait ? 'min(76%, 440px)' : 'min(82%, 680px)',
+          maxWidth: '88%',
+          maxHeight: '82%',
+          aspectRatio: parsedDimensions.ratio,
         }}
         onClick={e => e.stopPropagation()}
       >
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-[0.5vw] right-[4vw] md:top-1.5 md:right-[5.5vw] z-[100001] bg-white rounded-full p-[0.6vw] md:p-2 shadow-lg hover:bg-gray-100 transition-colors border border-gray-200"
+          aria-label="Close popup"
+          className="absolute -top-3.5 -right-3.5 z-[100001] w-9 h-9 flex items-center justify-center bg-white rounded-full shadow-lg hover:bg-gray-100 hover:scale-105 transition-all border border-gray-200 cursor-pointer"
         >
-          <Icon icon="lucide:x" className="w-[1.5vw] h-[1.5vw] md:w-5 md:h-5 text-gray-700" />
+          <Icon icon="lucide:x" className="w-4 h-4 text-gray-700" />
         </button>
-        <div className="w-full h-full [&>svg]:w-full [&>svg]:h-full" dangerouslySetInnerHTML={{ __html: activePopupInteraction.html }} />
+        <div
+          className="w-full h-full rounded-xl overflow-hidden shadow-2xl bg-white border border-gray-200/80 [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
+          dangerouslySetInnerHTML={{ __html: activePopupInteraction.html }}
+        />
       </motion.div>
     </motion.div>
   );

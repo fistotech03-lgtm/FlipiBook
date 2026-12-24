@@ -8,6 +8,7 @@ import { isSvgFile } from '../../utils/svgVectorImport';
 import { perfSpan } from '../../utils/editorPerf';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../../utils/imageOptimizer';
 import { syncDOM, syncChildrenKeyed } from '../utils/geometryUtils';
+import { PAN_LAYER_HINT } from '../selectionOverlays/overlayDomUtils';
 import {
   PENCIL_CURSOR,
   PEN_CURSOR,
@@ -25,6 +26,7 @@ export const CanvasViewport = ({
   isDesignerEditor = false,
   designerCorrections = [],
   showCorrectionsOverlay = false,
+  onCorrectionStatusChange,
   zoomContainerRef,
   pan = { x: 0, y: 0 },
   zoom = 90,
@@ -135,7 +137,7 @@ export const CanvasViewport = ({
   useEffect(() => {
     const el = zoomContainerRef?.current;
     if (!el) return undefined;
-    el.style.willChange = 'transform';
+    el.style.willChange = PAN_LAYER_HINT;
     const t = setTimeout(() => { el.style.willChange = 'auto'; }, 150);
     return () => clearTimeout(t);
   }, [pan.x, pan.y]);
@@ -761,6 +763,7 @@ export const CanvasViewport = ({
                                 corrections={designerCorrections}
                                 activePageIndex={displayIndex}
                                 visible={showCorrectionsOverlay}
+                                onStatusChange={onCorrectionStatusChange}
                               />
                             )}
                           </div>

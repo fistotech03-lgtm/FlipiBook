@@ -226,12 +226,24 @@ export const useSaveEngine = ({
         if (!htmlStr || typeof htmlStr !== "string") return htmlStr;
         // Clean up any dangling base64 or corrupted asset URLs (e.g. "../assets/Image/xxx.jpg /9j/..." or "../assets/Image/xxx/.../75FA...")
         let cleaned = htmlStr.replace(/(assets\/(?:Image|video|gif|audio|3D_Model|download)\/[A-Za-z0-9_.-]+)(?:[\s/]+[A-Za-z0-9+/=_%-]+)+(?=["'])/g, "$1");
+        const isExternalTemplateAsset = (urlStr) => {
+          const normalized = String(urlStr || "").replace(/\\\//g, "/");
+          if (projectBaseUrl && normalized.includes(projectBaseUrl)) return false;
+          return (
+            /\/templates\/(?:bookTemplates|popupTemplates)\//i.test(normalized) ||
+            /\/adminAssets\/designerTemplates\//i.test(normalized)
+          );
+        };
         const assetRegex =
-          /(?:https?:\/\/[^\/"'\s]+(?:\/(?:storage|uploads)(?:\/[^\/"'\s]+)*|\/assets)?|\/(?:storage|uploads)(?:\/[^\/"'\s]+)*)\/assets\/(Image|video|gif|audio|3D_Model|download)\/([A-Za-z0-9_.-]+)/gi;
-        let res = cleaned.replace(assetRegex, "../assets/$1/$2");
+          /(?:https?:\/\/[^\/"']+(?:\/(?:storage|uploads)(?:\/[^\/"']+)*|\/assets)?|\/(?:storage|uploads)(?:\/[^\/"']+)*)\/assets\/(Image|video|gif|audio|3D_Model|download)\/([A-Za-z0-9_.-]+)/gi;
+        let res = cleaned.replace(assetRegex, (match, sub, file) =>
+          isExternalTemplateAsset(match) ? match : `../assets/${sub}/${file}`
+        );
         const escapedAssetRegex =
-          /(?:https?:\\\/\\\/[^\\/"'\s]+(?:\\?\/(?:storage|uploads)(?:\\?\/[^\\/"'\s]+)*|\\?\/assets)?|\\?\/(?:storage|uploads)(?:\\?\/[^\\/"'\s]+)*)\\?\/assets\\?\/(Image|video|gif|audio|3D_Model|download)\\?\/([A-Za-z0-9_.-]+)/gi;
-        res = res.replace(escapedAssetRegex, "../assets/$1/$2");
+          /(?:https?:\\\/\\\/[^\\/"']+(?:\\?\/(?:storage|uploads)(?:\\?\/[^\\/"']+)*|\\?\/assets)?|\\?\/(?:storage|uploads)(?:\\?\/[^\\/"']+)*)\\?\/assets\\?\/(Image|video|gif|audio|3D_Model|download)\\?\/([A-Za-z0-9_.-]+)/gi;
+        res = res.replace(escapedAssetRegex, (match, sub, file) =>
+          isExternalTemplateAsset(match) ? match : `../assets/${sub}/${file}`
+        );
         res = res.replace(
           /(["'\s(])\/assets\/(Image|video|gif|audio|3D_Model|download)\/([A-Za-z0-9_.-]+)/gi,
           "$1../assets/$2/$3",

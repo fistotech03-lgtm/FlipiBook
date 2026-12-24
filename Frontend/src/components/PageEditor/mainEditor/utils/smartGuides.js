@@ -1,32 +1,12 @@
 import { getVisualBBox } from './geometryUtils';
 
-// Per-SVG WeakMap cache for getBoxInSvg, automatically invalidated on any DOM/attribute mutation inside that SVG.
-const svgBoxCache = new WeakMap();
-const observedSvgs = new WeakSet();
-
-const getCachedSvgBoxMap = (svg) => {
-  if (!svg) return null;
-  let map = svgBoxCache.get(svg);
-  if (!map) {
-    map = new WeakMap();
-    svgBoxCache.set(svg, map);
-    if (!observedSvgs.has(svg) && typeof MutationObserver !== 'undefined') {
-      observedSvgs.add(svg);
-      const observer = new MutationObserver(() => {
-        svgBoxCache.set(svg, new WeakMap());
-      });
-      observer.observe(svg, { attributes: true, childList: true, subtree: true });
-    }
-  }
-  return map;
-};
-
 /**
  * Computes an element's axis-aligned bounding box projected into the SVG coordinate space.
+ * Pass an optional per-operation WeakMap `cacheMap` to avoid repeated CTM lookups within one pass
+ * without retaining stale entries across zooms, scrolls, or layout changes.
  */
-export const getBoxInSvg = (el, svg, cachedSvgInvCtm = null) => {
+export const getBoxInSvg = (el, svg, cachedSvgInvCtm = null, cacheMap = null) => {
   if (!el || typeof el.getBBox !== 'function' || !svg) return null;
-  const cacheMap = getCachedSvgBoxMap(svg);
   const cached = cacheMap?.get(el);
   if (cached !== undefined) return cached;
 
@@ -94,8 +74,10 @@ export const initSmartGuides = (dragState) => {
   const svg = dragState.svgElement;
   const target = dragState.element;
 
-  // Page / Canvas bounds in SVG user units
+  // Page / Canvas bounds in SVG user units (preserving non-zero viewBox x/y)
   const viewBox = svg.viewBox?.baseVal;
+  const pageX = (viewBox && viewBox.width > 0) ? viewBox.x : 0;
+  const pageY = (viewBox && viewBox.height > 0) ? viewBox.y : 0;
   const pageW = (viewBox && viewBox.width > 0) ? viewBox.width : (parseFloat(svg.getAttribute('width')) || 595.28);
   const pageH = (viewBox && viewBox.height > 0) ? viewBox.height : (parseFloat(svg.getAttribute('height')) || 841.89);
 
@@ -105,21 +87,23 @@ export const initSmartGuides = (dragState) => {
   try {
     const svgCtm = svg.getScreenCTM();
     if (svgCtm) {
-      if (svgCtm.a) scaleFactor = Math.hypot(svgCtm.a, svgCtm.b) || 1;
+      if (svgCtm.a || svgCtm.b) scaleFactor = Math.hypot(svgCtm.a, svgCtm.b) || 1;
       svgInvCtm = svgCtm.inverse();
     }
   } catch {
     /* fallback */
   }
 
+  const boxCache = new WeakMap();
+
   // Initial box of the dragged element in SVG space.
   // Multi-selection drags as ONE unit: use the union of all dragged items, so the X,Y badge and
   // snapping refer to the whole selection (not just the first selected element).
-  let targetBox = getBoxInSvg(target, svg, svgInvCtm);
+  let targetBox = getBoxInSvg(target, svg, svgInvCtm, boxCache);
   if (dragState.multiDragItems && dragState.multiDragItems.length > 1) {
     let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
     dragState.multiDragItems.forEach(item => {
-      const bx = getBoxInSvg(item.element, svg, svgInvCtm);
+      const bx = getBoxInSvg(item.element, svg, svgInvCtm, boxCache);
       if (!bx) return;
       if (bx.left < l) l = bx.left;
       if (bx.right > r) r = bx.right;
@@ -190,21 +174,25 @@ export const initSmartGuides = (dragState) => {
     const name = el.getAttribute('data-name') || '';
     const type = el.getAttribute('data-type') || '';
     if (name === 'Overlay' || name === 'Document Shield' || type === 'background' || type === 'shield') continue;
+    if (el.classList?.contains('svg-shape-stroke-overlay') || el.classList?.contains('video-damage-rect')) continue;
     if (el.getAttribute('data-hidden') === 'true' || el.style.visibility === 'hidden' || el.style.display === 'none') continue;
+    if (el.getAttribute('pointer-events') === 'none' || el.style.pointerEvents === 'none') continue;
 
-    const box = getBoxInSvg(el, svg, svgInvCtm);
+    const box = getBoxInSvg(el, svg, svgInvCtm, boxCache);
     if (box && box.width > 0 && box.height > 0) {
       candidates.push({ id: el.id, ...box });
     }
   }
 
   dragState.smartGuidesData = {
+    pageX,
+    pageY,
     pageW,
     pageH,
     scaleFactor,
     targetInitialBox: targetBox,
     candidates,
-    snapIndex: buildSnapIndex(candidates, pageW, pageH)
+    snapIndex: buildSnapIndex(candidates, pageW, pageH, pageX, pageY)
   };
 };
 
@@ -221,7 +209,7 @@ export const includeSmartGuideOriginals = (dragState, originalElements) => {
   } catch {
     /* fallback */
   }
-  const { pageW, pageH, candidates } = dragState.smartGuidesData;
+  const { pageX = 0, pageY = 0, pageW, pageH, candidates } = dragState.smartGuidesData;
   const existingIds = new Set(candidates.map(c => c.id));
   let added = false;
   for (const el of originalElements) {
@@ -234,7 +222,7 @@ export const includeSmartGuideOriginals = (dragState, originalElements) => {
     }
   }
   if (added) {
-    dragState.smartGuidesData.snapIndex = buildSnapIndex(candidates, pageW, pageH);
+    dragState.smartGuidesData.snapIndex = buildSnapIndex(candidates, pageW, pageH, pageX, pageY);
   }
 };
 
@@ -243,16 +231,16 @@ export const includeSmartGuideOriginals = (dragState, originalElements) => {
 // at drag start turns each pointermove query from O(candidates x 9) into a binary search plus
 // the few lines inside the threshold window.
 
-const buildSnapIndex = (candidates, pageW, pageH) => {
+const buildSnapIndex = (candidates, pageW, pageH, pageX = 0, pageY = 0) => {
   const xs = [
-    { v: 0, page: true, cand: null },
-    { v: pageW / 2, page: true, cand: null },
-    { v: pageW, page: true, cand: null },
+    { v: pageX, page: true, cand: null },
+    { v: pageX + pageW / 2, page: true, cand: null },
+    { v: pageX + pageW, page: true, cand: null },
   ];
   const ys = [
-    { v: 0, page: true, cand: null },
-    { v: pageH / 2, page: true, cand: null },
-    { v: pageH, page: true, cand: null },
+    { v: pageY, page: true, cand: null },
+    { v: pageY + pageH / 2, page: true, cand: null },
+    { v: pageY + pageH, page: true, cand: null },
   ];
   for (const cand of candidates) {
     xs.push({ v: cand.left, page: false, cand }, { v: cand.centerX, page: false, cand }, { v: cand.right, page: false, cand });
@@ -314,8 +302,8 @@ export const computeSmartGuides = ({
     };
   }
 
-  const { pageW, pageH, scaleFactor = 1, targetInitialBox, candidates } = dragState.smartGuidesData;
-  const snapIndex = dragState.smartGuidesData.snapIndex || buildSnapIndex(candidates || [], pageW, pageH);
+  const { pageX = 0, pageY = 0, pageW, pageH, scaleFactor = 1, targetInitialBox, candidates } = dragState.smartGuidesData;
+  const snapIndex = dragState.smartGuidesData.snapIndex || buildSnapIndex(candidates || [], pageW, pageH, pageX, pageY);
   if (!dragState.smartGuidesData.snapIndex) dragState.smartGuidesData.snapIndex = snapIndex;
 
   // Proposed dragged box before snapping
@@ -359,22 +347,28 @@ export const computeSmartGuides = ({
   for (const axisVal of [curLeft, curCenterX, curRight]) {
     const near = linesNear(snapIndex.xs, axisVal, alignEpsilon);
     if (near.length === 0) continue;
-    let guideX = axisVal;
+    let guideX = near[0].v;
+    let bestDist = Math.abs(axisVal - guideX);
     let minY = curTop - overhang;
     let maxY = curBottom + overhang;
     let isPageSnap = false;
     for (const line of near) {
+      const dist = Math.abs(axisVal - line.v);
       if (line.page) {
         isPageSnap = true;
         guideX = line.v;
       } else {
+        if (!isPageSnap && dist < bestDist) {
+          bestDist = dist;
+          guideX = line.v;
+        }
         minY = Math.min(minY, line.cand.top - overhang);
         maxY = Math.max(maxY, line.cand.bottom + overhang);
       }
     }
     if (isPageSnap) {
-      minY = 0;
-      maxY = pageH;
+      minY = pageY;
+      maxY = pageY + pageH;
     }
     guides.push({ type: 'v', x1: guideX, y1: minY, x2: guideX, y2: maxY });
   }
@@ -383,22 +377,28 @@ export const computeSmartGuides = ({
   for (const axisVal of [curTop, curCenterY, curBottom]) {
     const near = linesNear(snapIndex.ys, axisVal, alignEpsilon);
     if (near.length === 0) continue;
-    let guideY = axisVal;
+    let guideY = near[0].v;
+    let bestDist = Math.abs(axisVal - guideY);
     let minX = curLeft - overhang;
     let maxX = curRight + overhang;
     let isPageSnap = false;
     for (const line of near) {
+      const dist = Math.abs(axisVal - line.v);
       if (line.page) {
         isPageSnap = true;
         guideY = line.v;
       } else {
+        if (!isPageSnap && dist < bestDist) {
+          bestDist = dist;
+          guideY = line.v;
+        }
         minX = Math.min(minX, line.cand.left - overhang);
         maxX = Math.max(maxX, line.cand.right + overhang);
       }
     }
     if (isPageSnap) {
-      minX = 0;
-      maxX = pageW;
+      minX = pageX;
+      maxX = pageX + pageW;
     }
     guides.push({ type: 'h', x1: minX, y1: guideY, x2: maxX, y2: guideY });
   }
@@ -432,7 +432,7 @@ export const computeResizeSmartGuides = ({
     return { snappedPoint: currentPoint };
   }
 
-  const { pageW, pageH, scaleFactor = 1, candidates } = resizeState.smartGuidesData;
+  const { pageX = 0, pageY = 0, pageW, pageH, scaleFactor = 1, candidates } = resizeState.smartGuidesData;
   const svg = resizeState.svgElement || resizeState.svg;
   if (!svg) {
     return { snappedPoint: currentPoint };
@@ -515,11 +515,11 @@ export const collectResizeGuideLines = ({
     return { guides: [], badge: null };
   }
 
-  const { pageW, pageH, scaleFactor = 1, candidates } = resizeState.smartGuidesData;
-  const snapIndex = resizeState.smartGuidesData.snapIndex || buildSnapIndex(candidates || [], pageW, pageH);
+  const { pageX = 0, pageY = 0, pageW, pageH, scaleFactor = 1, candidates } = resizeState.smartGuidesData;
+  const snapIndex = resizeState.smartGuidesData.snapIndex || buildSnapIndex(candidates || [], pageW, pageH, pageX, pageY);
   if (!resizeState.smartGuidesData.snapIndex) resizeState.smartGuidesData.snapIndex = snapIndex;
 
-  const alignEpsilon = 2.5 / (scaleFactor || 1);
+  const alignEpsilon = 1.5 / (scaleFactor || 1);
   const overhang = 20 / (scaleFactor || 1);
 
   const guides = [];
@@ -547,8 +547,8 @@ export const collectResizeGuideLines = ({
       }
     }
     if (isPageSnap) {
-      minY = 0;
-      maxY = pageH;
+      minY = pageY;
+      maxY = pageY + pageH;
     }
     guides.push({ type: 'v', x1: guideX, y1: minY, x2: guideX, y2: maxY });
   }
@@ -576,8 +576,8 @@ export const collectResizeGuideLines = ({
       }
     }
     if (isPageSnap) {
-      minX = 0;
-      maxX = pageW;
+      minX = pageX;
+      maxX = pageX + pageW;
     }
     guides.push({ type: 'h', x1: minX, y1: guideY, x2: maxX, y2: guideY });
   }
@@ -638,24 +638,33 @@ export const renderSmartGuides = (pageIndex, guides, badge, zoomScale = 1, canva
     if (legacyGroup) legacyGroup.innerHTML = '';
   }
 
-  if (screenOverlay && linesContainer && guides && guides.length > 0) {
-    let ctm = null;
-    try {
-      ctm = svgTarget.getScreenCTM();
-    } catch {
-      /* fallback */
-    }
+  // Helper to project SVG user-space coordinates into screen-overlay pixels using getBoundingClientRect()
+  // (avoids Chrome vs Safari getScreenCTM() differences under CSS transform: scale(zoom)).
+  const overlayRect = screenOverlay?.getBoundingClientRect();
+  const svgRect = svgTarget.getBoundingClientRect();
+  const vb = svgTarget.viewBox?.baseVal;
+  const vbX = (vb && vb.width > 0) ? vb.x : 0;
+  const vbY = (vb && vb.height > 0) ? vb.y : 0;
+  const vbW = (vb && vb.width > 0) ? vb.width : (parseFloat(svgTarget.getAttribute('width')) || 595.28);
+  const vbH = (vb && vb.height > 0) ? vb.height : (parseFloat(svgTarget.getAttribute('height')) || 841.89);
+  const rectScaleX = vbW > 0 ? svgRect.width / vbW : 1;
+  const rectScaleY = vbH > 0 ? svgRect.height / vbH : 1;
 
-    const overlayRect = screenOverlay.getBoundingClientRect();
-    const toScreen = (x, y) => {
-      if (!ctm) return { x, y };
-      const clientX = ctm.a * x + ctm.c * y + ctm.e;
-      const clientY = ctm.b * x + ctm.d * y + ctm.f;
-      return {
-        x: clientX - overlayRect.left,
-        y: clientY - overlayRect.top
-      };
+  const toScreen = (x, y) => {
+    if (!overlayRect) return { x, y };
+    return {
+      x: (svgRect.left + (x - vbX) * rectScaleX) - overlayRect.left,
+      y: (svgRect.top + (y - vbY) * rectScaleY) - overlayRect.top
     };
+  };
+
+  if (screenOverlay && linesContainer && guides && guides.length > 0) {
+    const bgRectEl = svgTarget.querySelector?.('rect[data-type="background"], rect[data-name="Document Shield"]');
+    const pageRect = (bgRectEl || svgTarget).getBoundingClientRect();
+    const pageMinX = Math.round(pageRect.left - overlayRect.left);
+    const pageMaxX = Math.round(pageRect.right - overlayRect.left);
+    const pageMinY = Math.round(pageRect.top - overlayRect.top);
+    const pageMaxY = Math.round(pageRect.bottom - overlayRect.top);
 
     // 1. Merge collinear vertical guidelines within 2px in screen space
     const mergedV = [];
@@ -664,8 +673,8 @@ export const renderSmartGuides = (pageIndex, guides, badge, zoomScale = 1, canva
       const p1 = toScreen(g.x1, g.y1);
       const p2 = toScreen(g.x2, g.y2);
       const x = Math.round(p1.x);
-      const minY = Math.round(Math.min(p1.y, p2.y));
-      const maxY = Math.round(Math.max(p1.y, p2.y));
+      const minY = Math.max(pageMinY, Math.round(Math.min(p1.y, p2.y)));
+      const maxY = Math.min(pageMaxY, Math.round(Math.max(p1.y, p2.y)));
 
       const existing = mergedV.find(m => Math.abs(m.x - x) <= 2);
       if (existing) {
@@ -683,8 +692,8 @@ export const renderSmartGuides = (pageIndex, guides, badge, zoomScale = 1, canva
       const p1 = toScreen(g.x1, g.y1);
       const p2 = toScreen(g.x2, g.y2);
       const y = Math.round(p1.y);
-      const minX = Math.round(Math.min(p1.x, p2.x));
-      const maxX = Math.round(Math.max(p1.x, p2.x));
+      const minX = Math.max(pageMinX, Math.round(Math.min(p1.x, p2.x)));
+      const maxX = Math.min(pageMaxX, Math.round(Math.max(p1.x, p2.x)));
 
       const existing = mergedH.find(m => Math.abs(m.y - y) <= 2);
       if (existing) {
@@ -698,7 +707,7 @@ export const renderSmartGuides = (pageIndex, guides, badge, zoomScale = 1, canva
     // Shared style for crisp 1px lines — round all positions to integer pixels
     // to prevent sub-pixel blur that makes some lines look thicker than others.
     const GUIDE_COLOR = '#E6007A';
-    const GUIDE_BASE = 'position:absolute; background-color:' + GUIDE_COLOR + '; pointer-events:none; will-change:transform;';
+    const GUIDE_BASE = 'position:absolute; background-color:' + GUIDE_COLOR + '; pointer-events:none;';
 
     // Render merged 1px vertical lines
     for (const v of mergedV) {
@@ -756,24 +765,16 @@ export const renderSmartGuides = (pageIndex, guides, badge, zoomScale = 1, canva
     badgeEl.style.display = 'block';
     badgeEl.textContent = badge.text ? badge.text : `${Math.round(badge.x)},${Math.round(badge.y)}`;
 
-    let ctm = null;
-    try {
-      ctm = svgTarget.getScreenCTM();
-    } catch {
-      /* fallback */
-    }
-    const overlayRect = screenOverlay.getBoundingClientRect();
-    const clientX = ctm ? (ctm.a * badge.x + ctm.c * badge.y + ctm.e) : badge.x;
-    const clientY = ctm ? (ctm.b * badge.x + ctm.d * badge.y + ctm.f) : badge.y;
-    const bX = Math.round(clientX - overlayRect.left);
-    const bY = Math.round(clientY - overlayRect.top);
+    const badgePos = toScreen(badge.x, badge.y);
+    const bX = Math.round(badgePos.x);
+    const bY = Math.round(badgePos.y);
 
     const flipY = bY < 35;
     const flipX = bX < 65;
     const shiftX = flipX ? '6px' : 'calc(-100% - 6px)';
     const shiftY = flipY ? '6px' : 'calc(-100% - 6px)';
 
-    badgeEl.style.transform = `translate3d(${bX}px, ${bY}px, 0) translate(${shiftX}, ${shiftY})`;
+    badgeEl.style.transform = `translate(${bX}px, ${bY}px) translate(${shiftX}, ${shiftY})`;
   }
 };
 
@@ -803,9 +804,11 @@ export const clearSmartGuides = () => {
   });
 };
 
-// Global safety cleanup on pointerup or window blur so guides never linger
+// Global safety cleanup on pointerup, pointercancel, mouseup, or window blur so guides never linger
 if (typeof window !== 'undefined') {
   window.addEventListener('pointerup', () => clearSmartGuides(), { passive: true });
+  window.addEventListener('pointercancel', () => clearSmartGuides(), { passive: true });
   window.addEventListener('mouseup', () => clearSmartGuides(), { passive: true });
+  window.addEventListener('blur', () => clearSmartGuides(), { passive: true });
 }
 

@@ -242,28 +242,18 @@ const enforceDeviceLimitForLogin = async ({ req, res, user, clientDeviceId }) =>
       return { allowed: false };
     }
 
-    const db = mongoose.connection?.db;
-    const freshUser = db
-      ? await db.collection("users").findOne({ _id: user._id })
-      : null;
-
-    const storedOtp = freshUser?.deviceLogoutOtp || user.deviceLogoutOtp;
-    const storedExpiry = freshUser?.deviceLogoutOtpExpiry || user.deviceLogoutOtpExpiry;
-
-    if (!storedOtp || String(storedOtp) !== submittedOtp || !storedExpiry || new Date(storedExpiry) < new Date()) {
+    // Consume a matching, unexpired code once, including under concurrent logins.
+    const consumed = /^\d{6}$/.test(submittedOtp) && await mongoose.connection.db.collection("users").updateOne(
+      { _id: user._id, deviceLogoutOtp: hashOtp(submittedOtp), deviceLogoutOtpExpiry: { $gt: new Date() } },
+      { $unset: { deviceLogoutOtp: "", deviceLogoutOtpExpiry: "" } }
+    );
+    if (consumed?.modifiedCount !== 1) {
       res.status(400).json({
         success: false,
         code: "INVALID_DEVICE_OTP",
         message: "Invalid or expired verification OTP. Please check your email and try again."
       });
       return { allowed: false };
-    }
-
-    if (db) {
-      await db.collection("users").updateOne(
-        { _id: user._id },
-        { $unset: { deviceLogoutOtp: "", deviceLogoutOtpExpiry: "" } }
-      ).catch(() => {});
     }
 
     if (replaceSessionId) {
@@ -322,24 +312,32 @@ const sendDeviceLogoutOtp = async (req, res) => {
       return res.status(404).json({ success: false, message: "Account not found." });
     }
 
-    const otp = crypto.randomInt(100000, 999999).toString();
+    const otp = crypto.randomInt(100000, 1000000).toString();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
-    if (mongoose.connection?.db) {
-      await mongoose.connection.db.collection("users").updateOne(
-        { _id: user._id },
-        { $set: { deviceLogoutOtp: otp, deviceLogoutOtpExpiry: expiresAt } }
-      );
-    }
+    const users = mongoose.connection.db.collection("users");
+    const saved = await users.updateOne(
+      { _id: user._id },
+      { $set: { deviceLogoutOtp: hashOtp(otp), deviceLogoutOtpExpiry: expiresAt } }
+    );
+    if (!saved.matchedCount) throw new Error("Device verification unavailable");
 
-    await sendOtpEmail(user.emailId, otp);
+    try {
+      await sendOtpEmail(user.emailId, otp, "device-logout");
+    } catch (error) {
+      await users.updateOne(
+        { _id: user._id, deviceLogoutOtp: hashOtp(otp), deviceLogoutOtpExpiry: expiresAt },
+        { $unset: { deviceLogoutOtp: "", deviceLogoutOtpExpiry: "" } }
+      );
+      throw error;
+    }
 
     return res.status(200).json({
       success: true,
       message: `Verification OTP sent to ${user.emailId}`
     });
   } catch (err) {
-    console.error("[Send Device Logout OTP Error]:", err);
+    console.error("[Send Device Logout OTP] Request failed");
     return res.status(500).json({
       success: false,
       message: "Failed to send verification OTP. Please try again."
@@ -447,6 +445,36 @@ const hashOtp = (otp) => {
   if (!otp) return "";
   return crypto.createHash("sha256").update(String(otp).trim()).digest("hex");
 };
+
+// Invalidate only the challenge that failed delivery. A concurrent resend may already have replaced it.
+async function deliverSignupCode(emailId, otp, name, expiresAt) {
+  try {
+    await sendSignupOtpEmail(emailId, otp, name);
+  } catch (error) {
+    await SignupOtp.updateOne(
+      { emailId, otp: hashOtp(otp), expiresAt },
+      { $set: { expiresAt: new Date(0) } }
+    );
+    throw error;
+  }
+}
+
+async function issuePasswordCode(user, purpose) {
+  const otp = crypto.randomInt(100000, 1000000).toString();
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+  const code = hashOtp(otp);
+  user.otp = { code, expiresAt };
+  await user.save();
+  try {
+    await sendOtpEmail(user.emailId, otp, purpose);
+  } catch (error) {
+    await User.updateOne(
+      { _id: user._id, "otp.code": code, "otp.expiresAt": expiresAt },
+      { $unset: { otp: "" } }
+    );
+    throw error;
+  }
+}
 
 /**
  * Constant-time string comparison to prevent timing attacks
@@ -745,10 +773,7 @@ const setAuthCookies = (
   // 5. Non-sensitive client user display info for instant UI hydration without localStorage
   if (user) {
     const safeUserData = {
-      userID: user.userID || "",
       name: user.name || "",
-      emailId: user.emailId || user.email || "",
-      email: user.emailId || user.email || "",
       picture: user.picture || "",
       pictureCrop: user.pictureCrop ?? null,
     };
@@ -803,8 +828,6 @@ const issueLoginSession = async ({
 
   const tokenPayload = {
     userId: user.userID || String(user._id),
-    emailId: user.emailId,
-    id: user._id,
     sessionId,
     deviceId: clientDeviceId,
   };
@@ -926,7 +949,7 @@ const sendSignupOtp = async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, salt);
 
     // Generate 6-digit OTP
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = crypto.randomInt(100000, 1000000).toString();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
     // Upsert into SignupOtp with SHA-256 hashed OTP
@@ -943,19 +966,19 @@ const sendSignupOtp = async (req, res) => {
     );
 
     // Send signup verification email (plaintext to recipient)
-    await sendSignupOtpEmail(cleanEmail, otp, name ? name.trim() : "");
+    await deliverSignupCode(cleanEmail, otp, name ? name.trim() : "", expiresAt);
 
     return res.status(200).json({
       success: true,
       message: "Verification code sent to your email",
     });
   } catch (error) {
-    console.error("[Send Signup OTP Error]:", error);
+    console.error("[Send Signup OTP] Request failed");
     return res
       .status(500)
       .json({
         success: false,
-        message: error.message || "Failed to send verification code",
+        message: "Failed to send verification code",
       });
   }
 };
@@ -1111,24 +1134,24 @@ const resendSignupOtp = async (req, res) => {
       });
     }
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = crypto.randomInt(100000, 1000000).toString();
     pendingSignup.otp = hashOtp(otp);
     pendingSignup.expiresAt = new Date(Date.now() + 10 * 60 * 1000);
     await pendingSignup.save();
 
-    await sendSignupOtpEmail(cleanEmail, otp, pendingSignup.name || "");
+    await deliverSignupCode(cleanEmail, otp, pendingSignup.name || "", pendingSignup.expiresAt);
 
     return res.status(200).json({
       success: true,
       message: "New verification code sent to your email",
     });
   } catch (error) {
-    console.error("[Resend Signup OTP Error]:", error);
+    console.error("[Resend Signup OTP] Request failed");
     return res
       .status(500)
       .json({
         success: false,
-        message: error.message || "Failed to resend code",
+        message: "Failed to resend code",
       });
   }
 };
@@ -1552,29 +1575,17 @@ const forgotPassword = async (req, res) => {
       });
     }
 
-    // Generate 6-digit OTP
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-
-    user.otp = {
-      code: hashOtp(otp),
-      expiresAt,
-    };
-
-    await user.save();
-
-    // Send email using Nodemailer (plaintext to recipient)
-    await sendOtpEmail(cleanEmail, otp);
+    await issuePasswordCode(user, "password-reset");
 
     return res.status(200).json({
       success: true,
       message: "OTP has been sent to your email successfully",
     });
   } catch (error) {
-    console.error("[Forgot Password Error]:", error);
+    console.error("[Forgot Password] Request failed");
     return res
       .status(500)
-      .json({ success: false, message: error.message || "Failed to send OTP" });
+      .json({ success: false, message: "Failed to send OTP" });
   }
 };
 
@@ -1601,28 +1612,17 @@ const sendAddPasswordOtp = async (req, res) => {
         .json({ success: false, message: "No account found with this email" });
     }
 
-    // Generate 6-digit OTP
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-
-    user.otp = {
-      code: hashOtp(otp),
-      expiresAt,
-    };
-
-    await user.save();
-
-    await sendOtpEmail(cleanEmail, otp);
+    await issuePasswordCode(user, "add-password");
 
     return res.status(200).json({
       success: true,
       message: "Verification code sent to your email to add password",
     });
   } catch (error) {
-    console.error("[Send Add Password OTP Error]:", error);
+    console.error("[Send Add Password OTP] Request failed");
     return res
       .status(500)
-      .json({ success: false, message: error.message || "Failed to send OTP" });
+      .json({ success: false, message: "Failed to send OTP" });
   }
 };
 

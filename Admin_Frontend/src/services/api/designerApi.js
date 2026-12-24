@@ -43,6 +43,12 @@ export const getDesignerTemplate = async (idOrVId) => {
   return res.data;
 };
 
+/** One template without its page contents, for live updates. */
+export const getDesignerTemplateSummary = async (idOrVId) => {
+  const res = await api.get(`${BASE}/templates/${encodeURIComponent(idOrVId)}`, { params: { pages: 0 } });
+  return res.data?.template || null;
+};
+
 export const updateDesignerTemplate = async (idOrVId, payload) => {
   const res = await api.patch(`${BASE}/templates/${encodeURIComponent(idOrVId)}`, payload);
   return res.data;
@@ -74,29 +80,53 @@ export const sendDesignerTemplateToCorrection = async (idOrVId, payloadOrNote = 
       ? {
           correctionNote: payloadOrNote.correctionNote || '',
           corrections: Array.isArray(payloadOrNote.corrections) ? payloadOrNote.corrections : undefined,
+          baseCorrections: payloadOrNote.baseCorrections,
         }
       : { correctionNote: payloadOrNote };
   const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/correction`, body);
   return res.data;
 };
 
-export const approveDesignerTemplate = async (idOrVId) => {
-  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/approve`);
+export const updateDesignerCorrectionStatus = async (idOrVId, correctionId, status) => {
+  const res = await api.patch(
+    `${BASE}/templates/${encodeURIComponent(idOrVId)}/corrections/${encodeURIComponent(correctionId)}`,
+    { status }
+  );
   return res.data;
 };
 
-export const publishDesignerTemplate = async (idOrVId, isPublished) => {
-  const res = await api.patch(`${BASE}/templates/${encodeURIComponent(idOrVId)}/publish`, { isPublished });
+export const approveDesignerTemplate = async (idOrVId, expectedVersion) => {
+  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/approve`, { expectedVersion });
   return res.data;
 };
 
-export const adminApproveDesignerTemplate = async (idOrVId) => {
-  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/admin-approve`);
+export const publishDesignerTemplate = async (idOrVId, isPublished, expectedVersion) => {
+  const res = await api.patch(`${BASE}/templates/${encodeURIComponent(idOrVId)}/publish`, {
+    isPublished,
+    expectedVersion,
+  });
   return res.data;
 };
 
-export const rejectDesignerTemplate = async (idOrVId, reason = '') => {
-  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/reject`, { reason });
+export const reopenDesignerTemplateForCorrection = async (idOrVId, expectedVersion) => {
+  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/reopen-correction`, {
+    expectedVersion,
+  });
+  return res.data;
+};
+
+export const adminApproveDesignerTemplate = async (idOrVId, expectedVersion) => {
+  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/admin-approve`, {
+    expectedVersion,
+  });
+  return res.data;
+};
+
+export const rejectDesignerTemplate = async (idOrVId, reason = '', expectedVersion) => {
+  const res = await api.post(`${BASE}/templates/${encodeURIComponent(idOrVId)}/reject`, {
+    reason,
+    expectedVersion,
+  });
   return res.data;
 };
 
@@ -116,6 +146,21 @@ export const uploadDesignerTemplateAsset = async (bookVId, file, assetType = '')
   const query = assetType ? `?type=${encodeURIComponent(assetType)}` : '';
   const res = await api.post(
     `${BASE}/templates/${encodeURIComponent(bookVId)}/assets${query}`,
+    formData,
+    {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }
+  );
+  return res.data;
+};
+
+export const uploadCorrectionReferenceAsset = async (bookVId, file) => {
+  const formData = file instanceof FormData ? file : new FormData();
+  if (!(file instanceof FormData)) {
+    formData.append('file', file);
+  }
+  const res = await api.post(
+    `${BASE}/templates/${encodeURIComponent(bookVId)}/correction-references`,
     formData,
     {
       headers: { 'Content-Type': 'multipart/form-data' },

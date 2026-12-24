@@ -94,6 +94,7 @@ const MainEditor = ({
   designerCorrections = [],
   showCorrectionsOverlay = false,
   setShowCorrectionsOverlay,
+  onCorrectionStatusChange,
   v_id,
   flipbookVId,
   folderName,
@@ -1815,7 +1816,7 @@ const getDraggableElement = (target, canvasRoot) => {
 
             if (zoomContainerRef.current) {
               zoomContainerRef.current.style.transition = 'none';
-              zoomContainerRef.current.style.transform = `translate3d(${boundedX}px, ${boundedY}px, 0px) scale(${currentScale})`;
+              zoomContainerRef.current.style.transform = `translate(${boundedX}px, ${boundedY}px) scale(${currentScale})`;
             }
             window.dispatchEvent(new CustomEvent('editor-pan-update', { detail: { x: boundedX, y: boundedY } }));
           } else if (marqueeDataRef?.current && (e.buttons & 1) !== 0) {
@@ -2098,7 +2099,7 @@ const getDraggableElement = (target, canvasRoot) => {
 
           {/* Designer View Correction Toggle */}
           {isDesignerEditor && designerCorrections.length > 0 && (
-            <div className="absolute top-[6vh] right-[4.5vw] z-40">
+            <div className="absolute bottom-[1vw] right-[1vw] z-40">
               <ViewCorrectionToggle
                 enabled={showCorrectionsOverlay}
                 totalCount={designerCorrections.length}
@@ -2126,6 +2127,7 @@ const getDraggableElement = (target, canvasRoot) => {
             isDesignerEditor={isDesignerEditor}
             designerCorrections={designerCorrections}
             showCorrectionsOverlay={showCorrectionsOverlay}
+            onCorrectionStatusChange={onCorrectionStatusChange}
             zoomContainerRef={zoomContainerRef}
             pan={pan}
             zoom={zoom}
@@ -2165,6 +2167,7 @@ const getDraggableElement = (target, canvasRoot) => {
             setActivePageIndex={setActivePageIndex}
             handlePrevPage={handlePrevPage}
             handleNextPage={handleNextPage}
+            isRulerEnabled={localRulerEnabled}
           />
         </div>
       </div>

@@ -1,22 +1,25 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { mergeLiveCorrections } from '../../utils/templateLive';
+import { flushSync } from 'react-dom';
 import {
-  ArrowUpLeft,
+  MoveUpLeft,
   Check,
   Circle,
   Loader2,
-  MousePointer,
+  MousePointer2,
   Send,
   Square,
-  Target,
+  MapPin,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
-import CustomColorPicker from '../../components/CustomColorPicker';
+import ColorPicker from '@shared/color';
 import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnail';
 import FlipbookPreviewBar from '../../components/FlipbookPreviewBar';
 import TurnBook from '../../components/TurnBook';
-import { uploadDesignerTemplateAsset } from '../../services/api/designerApi';
+import { uploadCorrectionReferenceAsset } from '../../services/api/designerApi';
+import ReferencePreviewModal from '../../components/common/ReferencePreviewModal';
 
 const DEFAULT_COLOR = '#EF4444';
 
@@ -107,7 +110,14 @@ const getNextLabel = (list) => {
   return `C${list.length + 1}`;
 };
 
-function AnnotationSvgShape({ annotation, label, isSelected, onClick }) {
+// A circle's line is this far inside its bounding box corners (share of its width / height)
+const CIRCLE_INSET = (1 - Math.SQRT1_2) / 2;
+
+const isCorrectionDone = (item) => item?.status === 'Resolved' || item?.status === 'Completed';
+// Letter badge: yellow while open, green once done (same as in the designer's editor)
+const getBadgeColor = (isDone) => (isDone ? '#22A559' : '#F5B82E');
+
+function AnnotationSvgShape({ annotation, label, isSelected, isDone = false, onClick }) {
   const rawMarkerId = useId();
   if (!annotation) return null;
   const { tool = 'callout', color = DEFAULT_COLOR, opacity = 100, strokeWidth = 2, x1 = 50, y1 = 50, x2 = 60, y2 = 40, points = [] } = annotation;
@@ -131,7 +141,7 @@ function AnnotationSvgShape({ annotation, label, isSelected, onClick }) {
       ? arrowTailX
       : tool === 'pen' && points.length > 0
       ? points[points.length - 1].x
-      : Math.max(x1, x2);
+      : Math.max(x1, x2) - (tool === 'circle' ? Math.abs(x2 - x1) * CIRCLE_INSET : 0);
 
   const badgeY =
     tool === 'callout'
@@ -142,9 +152,7 @@ function AnnotationSvgShape({ annotation, label, isSelected, onClick }) {
       ? arrowTailY
       : tool === 'pen' && points.length > 0
       ? points[points.length - 1].y
-      : Math.min(y1, y2);
-
-  const elbowX = x1 + (badgeX - x1) * 0.35;
+      : Math.min(y1, y2) + (tool === 'circle' ? Math.abs(y2 - y1) * CIRCLE_INSET : 0);
 
   return (
     <g
@@ -159,13 +167,14 @@ function AnnotationSvgShape({ annotation, label, isSelected, onClick }) {
     >
       {tool === 'callout' && (
         <>
-          <polyline
-            points={`${x1}%,${y1}% ${elbowX}%,${badgeY}% ${badgeX}%,${badgeY}%`}
-            fill="none"
+          <line
+            x1={`${x1}%`}
+            y1={`${y1}%`}
+            x2={`${badgeX}%`}
+            y2={`${badgeY}%`}
             stroke={color}
             strokeWidth={Math.max(1.5, strokeWidth)}
             strokeLinecap="round"
-            strokeLinejoin="round"
           />
           <circle
             cx={`${x1}%`}
@@ -259,20 +268,18 @@ function AnnotationSvgShape({ annotation, label, isSelected, onClick }) {
           <circle
             cx={`${badgeX}%`}
             cy={`${badgeY}%`}
-            r={18}
-            fill="none"
-            stroke="#F05338"
-            strokeWidth="2"
-            strokeDasharray="3 2"
+            r={17}
+            fill={getBadgeColor(isDone)}
+            fillOpacity="0.3"
           />
         )}
         <circle
           cx={`${badgeX}%`}
           cy={`${badgeY}%`}
-          r={13}
-          fill="#F5B82E"
+          r={11}
+          fill={getBadgeColor(isDone)}
           stroke="#FFFFFF"
-          strokeWidth="2.5"
+          strokeWidth="2"
           style={{ filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.22))' }}
         />
         <text
@@ -281,13 +288,129 @@ function AnnotationSvgShape({ annotation, label, isSelected, onClick }) {
           textAnchor="middle"
           dominantBaseline="central"
           fill="#FFFFFF"
-          fontSize="12"
+          fontSize="11"
           fontWeight="700"
           style={{ userSelect: 'none', pointerEvents: 'none' }}
         >
           {label || 'A'}
         </text>
       </g>
+    </g>
+  );
+}
+
+// Page coordinates (0-100 of its page) of a marker, also for older markers saved without them
+const getMarkerPageCoords = (annotation, ...slotArgs) => {
+  const pc = annotation?.pageCoords;
+  if (pc && typeof pc.x1 === 'number' && typeof pc.y1 === 'number') {
+    return { ...pc, x2: pc.x2 ?? pc.x1, y2: pc.y2 ?? pc.y1 };
+  }
+  const p1 = overlayToPageCoords({ x: annotation.x1, y: annotation.y1 }, ...slotArgs);
+  const p2 = overlayToPageCoords({ x: annotation.x2, y: annotation.y2 }, ...slotArgs);
+  return { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, points: [] };
+};
+
+// A plain click (no drag) still gives a usable marker around / next to the clicked point
+const withDefaultSize = (tool, p1, p2) => {
+  if (Math.hypot(p2.x - p1.x, p2.y - p1.y) > 2) return [p1, p2];
+  const { x, y } = p1;
+  if (tool === 'rect' || tool === 'circle') {
+    const w = 26;
+    const h = 14;
+    const left = Math.max(0, Math.min(100 - w, x - w / 2));
+    const top = Math.max(0, Math.min(100 - h, y - h / 2));
+    return [
+      { x: clampPct(left), y: clampPct(top) },
+      { x: clampPct(left + w), y: clampPct(top + h) },
+    ];
+  }
+  const away = { x: clampPct(x > 82 ? x - 14 : x + 14), y: clampPct(y < 12 ? y + 9 : y - 9) };
+  return tool === 'arrow' ? [away, p1] : [p1, away];
+};
+
+/** Drag area and handles of the marker being added / edited (`coords` in overlay %). */
+function MarkerEditControls({ tool, coords, onStart }) {
+  const { x1, y1, x2, y2 } = coords;
+  const isBox = tool === 'rect' || tool === 'circle';
+  const badge = isBox
+    ? { x: Math.max(x1, x2), y: Math.min(y1, y2) }
+    : tool === 'arrow'
+    ? { x: x1, y: y1 }
+    : { x: x2, y: y2 };
+  const handles = isBox
+    ? [['x1', 'y1'], ['x2', 'y1'], ['x1', 'y2'], ['x2', 'y2']]
+    : [['x1', 'y1'], ['x2', 'y2']];
+  const start = (e, keys) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onStart(e, keys);
+  };
+  return (
+    <g className="pointer-events-auto group">
+      {tool === 'circle' ? (
+        <ellipse
+          data-marker-move="true"
+          cx={`${(x1 + x2) / 2}%`}
+          cy={`${(y1 + y2) / 2}%`}
+          rx={`${Math.abs(x2 - x1) / 2}%`}
+          ry={`${Math.abs(y2 - y1) / 2}%`}
+          fill="transparent"
+          style={{ cursor: 'move' }}
+          onMouseDown={(e) => start(e, null)}
+        />
+      ) : isBox ? (
+        <rect
+          data-marker-move="true"
+          x={`${Math.min(x1, x2)}%`}
+          y={`${Math.min(y1, y2)}%`}
+          width={`${Math.abs(x2 - x1)}%`}
+          height={`${Math.abs(y2 - y1)}%`}
+          fill="transparent"
+          style={{ cursor: 'move' }}
+          onMouseDown={(e) => start(e, null)}
+        />
+      ) : (
+        <line
+          data-marker-move="true"
+          x1={`${x1}%`}
+          y1={`${y1}%`}
+          x2={`${x2}%`}
+          y2={`${y2}%`}
+          stroke="transparent"
+          strokeWidth={18}
+          style={{ cursor: 'move' }}
+          onMouseDown={(e) => start(e, null)}
+        />
+      )}
+      {handles.map(([kx, ky]) => {
+        const x = coords[kx];
+        const y = coords[ky];
+        const underBadge = x === badge.x && y === badge.y; // the badge itself is the handle there
+        const cursor = !isBox
+          ? 'grab'
+          : (x === Math.min(x1, x2)) === (y === Math.min(y1, y2))
+          ? 'nwse-resize'
+          : 'nesw-resize';
+        // On a circle the handles sit on its line instead of the corners of the box around it
+        const inset = tool === 'circle' ? CIRCLE_INSET : 0;
+        const handleX = x + ((x1 + x2) - 2 * x) * inset;
+        const handleY = y + ((y1 + y2) - 2 * y) * inset;
+        return (
+          <circle
+            key={kx + ky}
+            data-marker-handle={kx + ky}
+            className="opacity-0 group-hover:opacity-100"
+            cx={`${handleX}%`}
+            cy={`${handleY}%`}
+            r={underBadge ? 13 : 5}
+            fill={underBadge ? 'transparent' : '#FFFFFF'}
+            stroke={underBadge ? 'none' : '#F05338'}
+            strokeWidth="1.5"
+            style={{ cursor }}
+            onMouseDown={(e) => start(e, [kx, ky])}
+          />
+        );
+      })}
     </g>
   );
 }
@@ -303,6 +426,7 @@ export default function TemplateCorrectionWorkspace({
   loading,
   saving,
   isApproved,
+  isPublished = false,
   onUpdateAllCorrections,
   showToast,
 }) {
@@ -321,12 +445,36 @@ export default function TemplateCorrectionWorkspace({
   const [strokeColor, setStrokeColor] = useState(DEFAULT_COLOR);
   const [strokeOpacity, setStrokeOpacity] = useState(100);
   const [showColorPicker, setShowColorPicker] = useState(false);
+  const [typedColor, setTypedColor] = useState(null); // unfinished code being typed in the picker
+
+  const closeColorPicker = () => {
+    setShowColorPicker(false);
+    setTypedColor(null);
+  };
+
+  // Markers only ever get a complete hex colour (typing passes through partial values / "none")
+  const handlePickerColor = (value) => {
+    const isComplete = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(value || '');
+    if (isComplete) setStrokeColor(value);
+    setTypedColor(value);
+  };
   const [drawing, setDrawing] = useState(null);
   const [showNewForm, setShowNewForm] = useState(true);
   const [hasUnsavedCorrectionChanges, setHasUnsavedCorrectionChanges] = useState(false);
+  const [previewReference, setPreviewReference] = useState(null);
+
+  // What the live merge needs: the last server list and the state of this page
+  const liveStateRef = useRef({ templateId: null, base: [] });
+  liveStateRef.current.local = corrections;
+  liveStateRef.current.isBusy = Boolean(
+    editingId || draftText.trim() || draftAnnotation || draftReferences.length > 0
+  );
 
   const overlayRef = useRef(null);
   const refInputRef = useRef(null);
+  const textInputRef = useRef(null);
+  const markerDragRef = useRef(null); // marker being moved / resized
+  const [isMarkerDragging, setIsMarkerDragging] = useState(false);
   const previewContainerRef = useRef(null);
   const flipAudioRef = useRef(null);
 
@@ -342,8 +490,20 @@ export default function TemplateCorrectionWorkspace({
 
   useEffect(() => {
     const list = Array.isArray(template?.corrections) ? template.corrections.filter(Boolean) : [];
-    setCorrections(list);
-    setHasUnsavedCorrectionChanges(false);
+    const { templateId: shownId, base, local, isBusy } = liveStateRef.current;
+    liveStateRef.current.base = list;
+    liveStateRef.current.templateId = template?._id;
+
+    // The same template changed while this admin is working: unsent changes stay
+    if (shownId && shownId === template?._id) {
+      const merged = mergeLiveCorrections({ base, local, server: list });
+      setCorrections(merged.list);
+      setHasUnsavedCorrectionChanges(merged.hasUnsent);
+      if (merged.hasUnsent || isBusy) return;
+    } else {
+      setCorrections(list);
+      setHasUnsavedCorrectionChanges(false);
+    }
     const shouldShowSummary =
       list.length > 0 && (Boolean(template?.correctionResubmitted) || Boolean(template?.hasCorrections));
     setShowNewForm(!shouldShowSummary);
@@ -357,11 +517,11 @@ export default function TemplateCorrectionWorkspace({
   const visibleCorrections = useMemo(
     () =>
       corrections.filter((c) => {
-        if (!c?.annotation) return false;
+        if (!c?.annotation || c.id === editingId) return false; // the edited one is drawn as the draft
         if (visibleIndices.length === 0) return true;
         return visibleIndices.includes(Number(c.pageIndex));
       }),
-    [corrections, visibleIndices]
+    [corrections, visibleIndices, editingId]
   );
 
   const resolvedCount = useMemo(
@@ -394,6 +554,42 @@ export default function TemplateCorrectionWorkspace({
       return visibleIndices[0] ?? currentPageIdx;
     }
     return xPct < 50 ? visibleIndices[0] : visibleIndices[1];
+  };
+
+  // The markers of one page, drawn inside it while pages turn so they bend with the paper.
+  // Same drawing as the overlay, shifted so that this page's half of it fills the page.
+  const renderPageMarkers = ({ pageIndex, displayMode }) => {
+    const slotArgs = [pageIndex, pageIndex, previewPages.length, displayMode];
+    const items = corrections.filter(
+      (c) => c?.annotation && c.id !== editingId && Number(c.pageIndex) === pageIndex
+    );
+    const hasDraft =
+      draftAnnotation && Number(draftAnnotation.pageIndex ?? currentPageIdx) === pageIndex;
+    if (items.length === 0 && !hasDraft) return null;
+    const { xStart, xSpan } = getPageSlotInOverlay(...slotArgs);
+    return (
+      <svg
+        className="absolute top-0 h-full max-w-none"
+        style={{ left: `${(-xStart / xSpan) * 100}%`, width: `${10000 / xSpan}%` }}
+      >
+        {items.map((item) => (
+          <AnnotationSvgShape
+            key={item.id}
+            annotation={projectAnnotationToOverlay(item.annotation, ...slotArgs)}
+            label={item.label}
+                          isDone={isCorrectionDone(item)}
+            isSelected={selectedCorrectionId === item.id}
+          />
+        ))}
+        {hasDraft && (
+          <AnnotationSvgShape
+            annotation={projectAnnotationToOverlay(draftAnnotation, ...slotArgs)}
+            label={activeLabel}
+            isSelected
+          />
+        )}
+      </svg>
+    );
   };
 
   const handleOverlayMouseDown = (e, displayMode = 'double') => {
@@ -461,15 +657,7 @@ export default function TemplateCorrectionWorkspace({
         )
       : [];
 
-    if (drawing.tool === 'arrow' && Math.hypot(p2.x - p1.x, p2.y - p1.y) <= 1.5) {
-      const tip = { ...p1 };
-      const tail = {
-        x: clampPct(tip.x > 88 ? tip.x - 8 : tip.x + 8),
-        y: clampPct(tip.y > 88 ? tip.y - 8 : tip.y + 8),
-      };
-      p1 = tail;
-      p2 = tip;
-    }
+    [p1, p2] = withDefaultSize(drawing.tool, p1, p2);
 
     const { slotStart, slotEnd, ...cleanDrawing } = drawing;
     setDraftAnnotation({
@@ -483,7 +671,75 @@ export default function TemplateCorrectionWorkspace({
       },
     });
     setDrawing(null);
+    setActiveTool('pointer'); // one marker per tool pick: back to normal so the marker can be adjusted
+    setShowNewForm(true);
+    focusCorrectionText();
   };
+
+  // Ready to type right after marking the page
+  const focusCorrectionText = () => {
+    setTimeout(() => textInputRef.current?.focus({ preventScroll: true }), 0);
+  };
+
+  // Move (keys = null) or resize (keys = the corner / end being dragged) the current marker
+  const handleMarkerDragStart = (e, keys, displayMode) => {
+    const pageIndex = Number(draftAnnotation?.pageIndex ?? currentPageIdx);
+    const slotArgs = [pageIndex, currentPageIdx, previewPages.length, displayMode];
+    markerDragRef.current = {
+      keys,
+      slotArgs,
+      start: toPctCoords(e.clientX, e.clientY),
+      from: getMarkerPageCoords(draftAnnotation, ...slotArgs),
+    };
+    setIsMarkerDragging(true);
+  };
+
+  useEffect(() => {
+    if (!isMarkerDragging) return undefined;
+    const onMove = (e) => {
+      const drag = markerDragRef.current;
+      if (!drag) return;
+      const { keys, slotArgs, start, from } = drag;
+      const { xSpan } = getPageSlotInOverlay(...slotArgs);
+      const pt = toPctCoords(e.clientX, e.clientY);
+      let dx = ((pt.x - start.x) / xSpan) * 100;
+      let dy = pt.y - start.y;
+      const next = { ...from };
+      if (keys) {
+        next[keys[0]] = clampPct(from[keys[0]] + dx);
+        next[keys[1]] = clampPct(from[keys[1]] + dy);
+      } else {
+        // Keep the whole marker on its page
+        dx = Math.max(-Math.min(from.x1, from.x2), Math.min(100 - Math.max(from.x1, from.x2), dx));
+        dy = Math.max(-Math.min(from.y1, from.y2), Math.min(100 - Math.max(from.y1, from.y2), dy));
+        ['x1', 'x2'].forEach((k) => { next[k] = clampPct(from[k] + dx); });
+        ['y1', 'y2'].forEach((k) => { next[k] = clampPct(from[k] + dy); });
+      }
+      const p1 = pageToOverlayCoords({ x: next.x1, y: next.y1 }, ...slotArgs);
+      const p2 = pageToOverlayCoords({ x: next.x2, y: next.y2 }, ...slotArgs);
+      setDraftAnnotation((prev) =>
+        prev ? { ...prev, x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, pageCoords: next } : prev
+      );
+    };
+    const onUp = () => {
+      markerDragRef.current = null;
+      setIsMarkerDragging(false);
+      focusCorrectionText();
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [isMarkerDragging]);
+
+  // Width / colour changes also apply to the marker being added or edited
+  useEffect(() => {
+    setDraftAnnotation((prev) =>
+      prev ? { ...prev, color: strokeColor, opacity: strokeOpacity, strokeWidth } : prev
+    );
+  }, [strokeColor, strokeOpacity, strokeWidth]);
 
   const handleReferenceFiles = async (fileList) => {
     const files = Array.from(fileList || []);
@@ -500,23 +756,8 @@ export default function TemplateCorrectionWorkspace({
 
     setUploadingRef(true);
     try {
-      const uploadedItems = [];
+      const stagedItems = [];
       for (const file of allowed) {
-        if (template?.bookVId) {
-          try {
-            const res = await uploadDesignerTemplateAsset(template.bookVId, file, 'Image');
-            if (res?.url) {
-              uploadedItems.push({
-                name: file.name,
-                url: res.url,
-                type: file.type || 'image/png',
-              });
-              continue;
-            }
-          } catch {
-            // Fallback to local data URL if asset endpoint fails
-          }
-        }
         const dataUrl = await new Promise((resolve) => {
           const reader = new FileReader();
           reader.onload = () => resolve(String(reader.result || ''));
@@ -524,11 +765,16 @@ export default function TemplateCorrectionWorkspace({
           reader.readAsDataURL(file);
         });
         if (dataUrl) {
-          uploadedItems.push({ name: file.name, url: dataUrl, type: file.type || '' });
+          stagedItems.push({
+            name: file.name,
+            url: dataUrl,
+            type: file.type || '',
+            file,
+          });
         }
       }
-      if (uploadedItems.length > 0) {
-        setDraftReferences((prev) => [...prev, ...uploadedItems]);
+      if (stagedItems.length > 0) {
+        setDraftReferences((prev) => [...prev, ...stagedItems]);
       }
     } finally {
       setUploadingRef(false);
@@ -540,6 +786,12 @@ export default function TemplateCorrectionWorkspace({
     setDraftText('');
     setDraftReferences([]);
     setDraftAnnotation(null);
+  };
+
+  // Cancelled without any change: back to the list of sent corrections
+  const cancelDraft = () => {
+    resetDraft();
+    if (!hasUnsavedCorrectionChanges) setShowNewForm(false);
   };
 
   const buildDraftItem = () => {
@@ -559,15 +811,19 @@ export default function TemplateCorrectionWorkspace({
   };
 
   const handleAddOrSaveCorrection = () => {
-    if (!draftText.trim() && !draftAnnotation) {
-      showToast('Please enter a correction description or mark an area on the template.', 'warning');
+    if (!draftText.trim()) {
+      showToast('Please enter what should be changed.', 'warning');
+      focusCorrectionText();
       return;
     }
 
     const item = buildDraftItem();
     setCorrections((prev) => {
       if (editingId) {
-        return prev.map((c) => (c.id === editingId ? { ...c, ...item } : c));
+        // Removed by another admin meanwhile: this edit brings it back
+        return prev.some((c) => c.id === editingId)
+          ? prev.map((c) => (c.id === editingId ? { ...c, ...item } : c))
+          : [...prev, item];
       }
       return [...prev, item];
     });
@@ -599,6 +855,12 @@ export default function TemplateCorrectionWorkspace({
     setDraftText(item.text || '');
     setDraftReferences(Array.isArray(item.references) ? item.references : []);
     setDraftAnnotation(item.annotation || null);
+    if (item.annotation) {
+      setStrokeColor(item.annotation.color || DEFAULT_COLOR);
+      setStrokeOpacity(item.annotation.opacity ?? 100);
+      setStrokeWidth(item.annotation.strokeWidth || 2);
+    }
+    focusCorrectionText();
   };
 
   const handleDeleteCorrection = (corrId) => {
@@ -612,7 +874,7 @@ export default function TemplateCorrectionWorkspace({
     let finalList = [...corrections];
     if (draftText.trim() || draftAnnotation || draftReferences.length > 0) {
       const pendingDraft = buildDraftItem();
-      if (editingId) {
+      if (editingId && finalList.some((c) => c.id === editingId)) {
         finalList = finalList.map((c) => (c.id === editingId ? { ...c, ...pendingDraft } : c));
       } else {
         finalList.push(pendingDraft);
@@ -626,6 +888,47 @@ export default function TemplateCorrectionWorkspace({
       return;
     }
 
+    // Upload any staged local reference files only when Send Corrections is clicked
+    if (template?.bookVId) {
+      setUploadingRef(true);
+      try {
+        finalList = await Promise.all(
+          finalList.map(async (corr) => {
+            if (!Array.isArray(corr.references) || corr.references.length === 0) {
+              return corr;
+            }
+            const resolvedRefs = await Promise.all(
+              corr.references.map(async (ref) => {
+                if (ref?.file) {
+                  try {
+                    const res = await uploadCorrectionReferenceAsset(template.bookVId, ref.file);
+                    if (res?.url) {
+                      return {
+                        name: ref.name || ref.file.name,
+                        url: res.url,
+                        type: ref.type || ref.file.type || 'image/png',
+                      };
+                    }
+                  } catch {
+                    // Keep dataUrl fallback if upload fails
+                  }
+                }
+                return {
+                  name: ref?.name || '',
+                  url: ref?.url || '',
+                  type: ref?.type || '',
+                };
+              })
+            );
+            return { ...corr, references: resolvedRefs };
+          })
+        );
+        setCorrections(finalList);
+      } finally {
+        setUploadingRef(false);
+      }
+    }
+
     const ok = await onUpdateAllCorrections(finalList);
     if (ok !== false) {
       setHasUnsavedCorrectionChanges(false);
@@ -634,15 +937,22 @@ export default function TemplateCorrectionWorkspace({
   };
 
   const toolButtons = [
-    { id: 'pointer', label: 'Flip / Browse', icon: MousePointer },
-    { id: 'arrow', label: 'Arrow', icon: ArrowUpLeft },
-    { id: 'callout', label: 'Correction Notifier Pin', icon: Target },
+    { id: 'pointer', label: 'Flip / Browse', icon: MousePointer2 },
+    { id: 'arrow', label: 'Arrow', icon: MoveUpLeft },
+    { id: 'callout', label: 'Correction Notifier Pin', icon: MapPin },
     { id: 'circle', label: 'Circle Marker', icon: Circle },
     { id: 'rect', label: 'Rectangle Marker', icon: Square },
   ];
 
   const hasDraftContent = Boolean(draftText.trim() || draftAnnotation || draftReferences.length > 0);
-  const totalCorrectionsToSend = corrections.length + (hasDraftContent && !editingId ? 1 : 0);
+  // The form appears once a marker is drawn (or a correction is edited), not on an untouched page.
+  // Without preview pages nothing can be drawn, so a text-only correction stays possible.
+  const isFormOpen =
+    Boolean(editingId) || hasDraftContent || (previewPages.length === 0 && !loading);
+  // An open correction can't be added or sent until its text is filled in
+  const isDraftMissingText = (Boolean(editingId) || hasDraftContent) && !draftText.trim();
+  const totalCorrectionsToSend =
+    corrections.length + (hasDraftContent && !editingId && !isDraftMissingText ? 1 : 0);
   const isResubmittedReviewView =
     Boolean(template?.correctionResubmitted) && corrections.length > 0 && !showNewForm;
   const isSentCorrectionsSummaryView =
@@ -651,16 +961,119 @@ export default function TemplateCorrectionWorkspace({
     corrections.length > 0 &&
     !showNewForm &&
     !hasUnsavedCorrectionChanges;
+  const templateIsPublished = Boolean(isPublished || template?.isPublished);
   const canUpdateAllCorrections =
+    !templateIsPublished &&
     !isApproved &&
+    !isDraftMissingText &&
     (hasUnsavedCorrectionChanges ||
       hasDraftContent ||
       (pendingCount > 0 && !isSentCorrectionsSummaryView));
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-[1.15vw] items-start">
-      {/* LEFT COLUMN: Flipbook Preview + Annotation Toolbar */}
-      <div className="lg:col-span-8 space-y-[0.75vw]">
+      {/* LEFT COLUMN: Annotation Toolbar + Flipbook Preview */}
+      <div className="lg:col-span-9 space-y-[0.75vw]">
+        {/* Annotation Toolbar (above the preview) */}
+        <div className="w-full flex flex-wrap items-center gap-x-[0.9vw] gap-y-[0.5vw] bg-white border border-slate-200 rounded-[0.75vw] px-[0.6vw] py-[0.5vw] shadow-[0_2px_10px_rgba(0,0,0,0.03)] text-[0.76vw] text-slate-600">
+          {/* Tools */}
+          <div className="flex items-center gap-[0.2vw] p-[0.2vw] rounded-[0.55vw] bg-slate-100/80">
+            {toolButtons.map(({ id, label, icon: Icon }) => {
+              const isActive = activeTool === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  title={label}
+                  aria-label={label}
+                  aria-pressed={isActive}
+                  onClick={() => setActiveTool(id)}
+                  className={`w-[2vw] h-[1.8vw] rounded-[0.4vw] flex items-center justify-center transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-white text-[#F05338] shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
+                  }`}
+                >
+                  <Icon className="w-[1.1vw] h-[1.1vw]" strokeWidth={2} />
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="w-px h-[1.4vw] bg-slate-200" />
+
+          {/* Stroke Width */}
+          <div className="flex items-center gap-[0.5vw]">
+            <span className="font-medium">Width</span>
+            <div className="h-[2.2vw] flex items-center border border-slate-200 rounded-[0.5vw] overflow-hidden">
+              <button
+                type="button"
+                aria-label="Decrease width"
+                disabled={strokeWidth <= 1}
+                onClick={() => setStrokeWidth((w) => Math.max(1, w - 1))}
+                className="w-[1.8vw] h-full flex items-center justify-center text-[0.95vw] text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+              >
+                −
+              </button>
+              <span className="w-[1.8vw] text-center font-semibold text-slate-800 tabular-nums">
+                {strokeWidth}
+              </span>
+              <button
+                type="button"
+                aria-label="Increase width"
+                disabled={strokeWidth >= 12}
+                onClick={() => setStrokeWidth((w) => Math.min(12, w + 1))}
+                className="w-[1.8vw] h-full flex items-center justify-center text-[0.95vw] text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+              >
+                +
+              </button>
+            </div>
+          </div>
+
+          <div className="w-px h-[1.4vw] bg-slate-200" />
+
+          {/* Stroke Color */}
+          <div className="relative flex items-center gap-[0.5vw]">
+            <span className="font-medium">Color</span>
+            <button
+              type="button"
+              data-color-picker-trigger="true"
+              onClick={() => (showColorPicker ? closeColorPicker() : setShowColorPicker(true))}
+              className={`h-[2.2vw] flex items-center gap-[0.45vw] pl-[0.4vw] pr-[0.65vw] rounded-[0.5vw] border transition-colors cursor-pointer ${
+                showColorPicker ? 'border-[#F05338]/60' : 'border-slate-200 hover:border-slate-300'
+              }`}
+              title="Change marker color"
+            >
+              <span
+                className="w-[1.3vw] h-[1.3vw] rounded-[0.3vw] ring-1 ring-inset ring-black/10"
+                style={{ backgroundColor: strokeColor, opacity: strokeOpacity / 100 }}
+              />
+              <span className="font-medium text-slate-700 uppercase tabular-nums">{strokeColor}</span>
+            </button>
+            {showColorPicker && (
+              <div className="absolute left-0 top-full mt-[0.7vw] z-50">
+                <ColorPicker
+                  hidePalette
+                  disableGradient
+                  color={typedColor ?? strokeColor}
+                  onChange={handlePickerColor}
+                  opacity={strokeOpacity}
+                  onOpacityChange={(newOpacity) => setStrokeOpacity(newOpacity)}
+                  onClose={closeColorPicker}
+                />
+              </div>
+            )}
+          </div>
+
+          <p className="flex-1 min-w-0 truncate text-right pr-[0.4vw] text-[0.72vw] text-slate-400">
+            {draftAnnotation
+              ? 'Drag the marker to move it, dots to resize'
+              : activeTool === 'pointer'
+              ? 'Drag a page corner to turn pages'
+              : 'Click or drag on the page to mark a correction'}
+          </p>
+        </div>
+
         <div
           ref={previewContainerRef}
           className="w-full bg-[#EBEBEB] rounded-[0.85vw] p-[1.6vw] flex flex-col items-center justify-center border border-slate-200/80 relative overflow-hidden [&:fullscreen]:h-screen [&:fullscreen]:w-screen [&:fullscreen]:rounded-none [&:fullscreen]:justify-between"
@@ -670,7 +1083,7 @@ export default function TemplateCorrectionWorkspace({
               previewPages.length === 1
                 ? 'h-[28vw] min-h-[20.83vw] max-h-[31.94vw]'
                 : previewPages.length > 1
-                ? 'w-[86%] max-w-[49vw] max-h-[58vh]'
+                ? 'w-[86%] max-h-[68vh]'
                 : 'w-[75%] max-w-[50vw] aspect-[16/9]'
             }`}
             style={
@@ -715,13 +1128,16 @@ export default function TemplateCorrectionWorkspace({
                   duration={900}
                   startPage={0}
                   singleBelow={640}
+                  hoverPeel={false}
                   onTurning={() => {
                     if (flipAudioRef.current) {
                       flipAudioRef.current.currentTime = 0;
                       flipAudioRef.current.play().catch(() => {});
                     }
                   }}
-                  onFlip={({ data }) => setCurrentPageIdx(data)}
+                  // Synchronous: the markers of the new page must be in place when the turn ends
+                  onFlip={({ data }) => flushSync(() => setCurrentPageIdx(data))}
+                  renderPageLayer={renderPageMarkers}
                   className="mx-auto"
                   renderOverlay={({ displayMode }) => (
                     <svg
@@ -730,7 +1146,7 @@ export default function TemplateCorrectionWorkspace({
                       onMouseMove={handleOverlayMouseMove}
                       onMouseUp={() => handleOverlayMouseUp(displayMode)}
                       onMouseLeave={() => handleOverlayMouseUp(displayMode)}
-                      className={`absolute inset-0 w-full h-full z-20 overflow-visible ${
+                      className={`turnbook-rest-only absolute inset-0 w-full h-full z-20 overflow-visible ${
                         activeTool === 'pointer'
                           ? 'pointer-events-none'
                           : 'pointer-events-auto cursor-crosshair'
@@ -747,6 +1163,7 @@ export default function TemplateCorrectionWorkspace({
                             displayMode
                           )}
                           label={item.label}
+                          isDone={isCorrectionDone(item)}
                           isSelected={selectedCorrectionId === item.id || editingId === item.id}
                           onClick={() => handleSelectCorrection(item)}
                         />
@@ -756,6 +1173,7 @@ export default function TemplateCorrectionWorkspace({
                         !drawing &&
                         (visibleIndices.length === 0 ||
                           visibleIndices.includes(Number(draftAnnotation.pageIndex ?? currentPageIdx))) && (
+                          <>
                           <AnnotationSvgShape
                             annotation={projectAnnotationToOverlay(
                               draftAnnotation,
@@ -767,6 +1185,20 @@ export default function TemplateCorrectionWorkspace({
                             label={activeLabel}
                             isSelected
                           />
+                            {draftAnnotation.tool !== 'pen' && (
+                              <MarkerEditControls
+                                tool={draftAnnotation.tool}
+                                coords={projectAnnotationToOverlay(
+                                  draftAnnotation,
+                                  Number(draftAnnotation.pageIndex ?? currentPageIdx),
+                                  currentPageIdx,
+                                  previewPages.length,
+                                  displayMode
+                                )}
+                                onStart={(e, keys) => handleMarkerDragStart(e, keys, displayMode)}
+                              />
+                            )}
+                          </>
                         )}
 
                       {drawing && (
@@ -837,93 +1269,10 @@ export default function TemplateCorrectionWorkspace({
             }
           />
         </div>
-
-        {/* Bottom-Left Annotation Toolbar */}
-        <div className="space-y-[0.35vw]">
-          <div className="inline-flex flex-wrap items-center gap-[0.65vw] bg-white border border-slate-200/90 rounded-[0.65vw] px-[0.85vw] py-[0.45vw] shadow-2xs">
-            <div className="flex items-center gap-[0.35vw] pr-[0.6vw] border-r border-slate-200">
-              {toolButtons.map(({ id, label, icon: Icon }) => {
-                const isActive = activeTool === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    title={label}
-                    onClick={() => setActiveTool(id)}
-                    className={`w-[2vw] h-[2vw] min-w-[1.94vw] min-h-[1.94vw] rounded-[0.45vw] flex items-center justify-center transition cursor-pointer ${
-                      isActive
-                        ? 'bg-orange-50 text-[#F05338] border border-[#F05338]/40 shadow-2xs'
-                        : 'text-slate-600 hover:bg-slate-100 border border-transparent'
-                    }`}
-                  >
-                    <Icon className="w-[0.95vw] h-[0.95vw]" />
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Stroke Width */}
-            <div className="flex items-center gap-[0.4vw] pr-[0.6vw] border-r border-slate-200 text-[0.74vw] text-slate-600">
-              <span>Width :</span>
-              <div className="inline-flex items-center border border-slate-200 rounded-[0.4vw] overflow-hidden bg-slate-50">
-                <button
-                  type="button"
-                  onClick={() => setStrokeWidth((w) => Math.max(1, w - 1))}
-                  className="px-[0.45vw] py-[0.15vw] hover:bg-slate-200 text-slate-700 cursor-pointer"
-                >
-                  -
-                </button>
-                <span className="px-[0.5vw] py-[0.15vw] bg-white font-semibold text-slate-800 min-w-[1.8vw] text-center">
-                  {strokeWidth}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setStrokeWidth((w) => Math.min(12, w + 1))}
-                  className="px-[0.45vw] py-[0.15vw] hover:bg-slate-200 text-slate-700 cursor-pointer"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            {/* Stroke Color */}
-            <div className="relative flex items-center gap-[0.4vw] text-[0.74vw] text-slate-600">
-              <span>Color :</span>
-              <button
-                type="button"
-                onMouseDown={(e) => e.stopPropagation()}
-                onClick={() => setShowColorPicker((prev) => !prev)}
-                className="w-[2.2vw] h-[1.35vw] rounded-[0.3vw] border border-slate-300 shadow-2xs inline-block cursor-pointer transition hover:border-slate-400"
-                style={{
-                  backgroundColor: strokeColor,
-                  opacity: strokeOpacity / 100,
-                }}
-                title={`Color: ${strokeColor}`}
-              />
-              {showColorPicker && (
-                <div className="absolute left-full -top-[4.5vw] ml-[0.65vw] z-50">
-                  <CustomColorPicker
-                    color={strokeColor}
-                    onChange={(newHex) => setStrokeColor(newHex)}
-                    opacity={strokeOpacity}
-                    onOpacityChange={(newOpacity) => setStrokeOpacity(newOpacity)}
-                    onClose={() => setShowColorPicker(false)}
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-
-          <p className="text-[0.72vw] text-slate-500">
-            {activeTool === 'pointer'
-              ? 'Pointer mode: click or drag corners on the flipbook to turn pages.'
-              : 'Click and drag on the flipbook to place a correction notifier (switch to Pointer to flip pages).'}
-          </p>
-        </div>
       </div>
 
       {/* RIGHT COLUMN: Correction Section */}
-      <div className="lg:col-span-4 space-y-[0.75vw]">
+      <div className="lg:col-span-3 space-y-[0.75vw]">
         {/* Top Counts Header */}
         <div className="flex items-center justify-between gap-[0.6vw]">
           <div className="flex-1 flex rounded-[0.5vw] overflow-hidden border border-slate-200 shadow-2xs">
@@ -947,23 +1296,23 @@ export default function TemplateCorrectionWorkspace({
         {isResubmittedReviewView || isSentCorrectionsSummaryView ? (
           <div className="space-y-[0.65vw]">
             {isSentCorrectionsSummaryView && (
-              <div className="flex items-center justify-between px-[0.8vw] py-[0.5vw] rounded-[0.55vw] bg-amber-50 border border-amber-200 text-[0.72vw] text-amber-800 font-medium">
+              <div className="flex items-center justify-between gap-[0.5vw] whitespace-nowrap px-[0.8vw] py-[0.5vw] rounded-[0.55vw] bg-amber-50 border border-amber-200 text-[0.72vw] text-amber-800 font-medium">
                 <span className="inline-flex items-center gap-[0.35vw]">
                   <Send className="w-[0.85vw] h-[0.85vw] text-amber-600" />
-                  <span>Sent to Designer • Awaiting Revision</span>
+                  <span>{pendingCount > 0 ? 'Awaiting designer revision' : 'Waiting for designer to submit'}</span>
                 </span>
-                <span>{corrections.length} item{corrections.length > 1 ? 's' : ''}</span>
+                <span>{pendingCount > 0 ? `${pendingCount} item${pendingCount > 1 ? 's' : ''}` : 'All done'}</span>
               </div>
             )}
             {isResubmittedReviewView && (
               <div className="flex items-center justify-between px-[0.8vw] py-[0.5vw] rounded-[0.55vw] bg-blue-50 border border-blue-200 text-[0.72vw] text-blue-700 font-medium">
                 <span className="inline-flex items-center gap-[0.35vw]">
-                  <Check className="w-[0.9vw] h-[0.9vw]" />
+                  <Check className="w-[0.9vw] h-[0.9vw] shrink-0" />
                   <span>Designer Resubmitted • Review below or Approve below</span>
                 </span>
               </div>
             )}
-            <div className="max-h-[26vw] overflow-y-auto space-y-[0.65vw] pr-[0.15vw]">
+            <div className="max-h-[26vw] overflow-y-auto space-y-[0.65vw]">
               {corrections.map((item, idx) => (
                 <div
                   key={item.id || idx}
@@ -976,7 +1325,7 @@ export default function TemplateCorrectionWorkspace({
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-[0.45vw]">
-                      <span className="w-[1.35vw] h-[1.35vw] rounded-full bg-[#F5B82E] text-white text-[0.7vw] font-bold flex items-center justify-center shrink-0">
+                      <span className="w-[1.35vw] h-[1.35vw] rounded-full text-white text-[0.7vw] font-bold flex items-center justify-center shrink-0" style={{ backgroundColor: getBadgeColor(isCorrectionDone(item)) }}>
                         {item.label || String.fromCharCode(65 + idx)}
                       </span>
                       <span className="text-[0.88vw] font-semibold text-slate-900">Status</span>
@@ -1025,16 +1374,17 @@ export default function TemplateCorrectionWorkspace({
                         {item.references
                           .filter((r) => r && r.url)
                           .map((r, rIdx) => (
-                            <a
+                            <button
                               key={`${r.name || 'ref'}-${rIdx}`}
-                              href={r.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              className="aspect-square rounded-[0.35vw] overflow-hidden border border-slate-200 bg-slate-50 block hover:border-[#F05338]"
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPreviewReference(r);
+                              }}
+                              className="aspect-square rounded-[0.35vw] overflow-hidden border border-slate-200 bg-slate-50 block hover:border-[#F05338] cursor-pointer"
                             >
                               <img src={r.url} alt={r.name || 'Reference'} className="w-full h-full object-cover" />
-                            </a>
+                            </button>
                           ))}
                       </div>
                     </div>
@@ -1043,25 +1393,38 @@ export default function TemplateCorrectionWorkspace({
               ))}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowNewForm(true)}
-              className="w-full py-[0.42vw] rounded-[0.5vw] border border-dashed border-slate-300 hover:border-[#F05338] text-[0.72vw] font-medium text-slate-600 hover:text-[#F05338] transition cursor-pointer"
-            >
-              + Add Another Correction
-            </button>
+            {/* Corrections are added with the tools above the page; this is only for templates without pages to mark */}
+            {!templateIsPublished && !loading && previewPages.length === 0 && (
+              <button
+                type="button"
+                onClick={() => setShowNewForm(true)}
+                className="w-full py-[0.42vw] rounded-[0.5vw] border border-dashed border-slate-300 hover:border-[#F05338] text-[0.72vw] font-medium text-slate-600 hover:text-[#F05338] transition cursor-pointer"
+              >
+                + Add Another Correction
+              </button>
+            )}
+          </div>
+        ) : templateIsPublished ? (
+          <div className="bg-amber-50/80 rounded-[0.75vw] border border-amber-200 p-[1vw] space-y-[0.35vw]">
+            <div className="text-[0.82vw] font-semibold text-amber-900">
+              Template Published
+            </div>
+            <p className="text-[0.74vw] text-amber-800 leading-relaxed">
+              This template was published by Super Admin. Corrections cannot be added while it is published. Please contact Super Admin to unpublish it first.
+            </p>
           </div>
         ) : (
         <>
         {/* New / Edit Correction Form Card */}
+        {isFormOpen && (
         <div className="bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_10px_rgba(0,0,0,0.03)] p-[1vw] space-y-[0.8vw]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-[0.45vw]">
               <span className="w-[1.4vw] h-[1.4vw] rounded-full bg-[#F5B82E] text-white text-[0.72vw] font-bold flex items-center justify-center shrink-0">
                 {activeLabel}
               </span>
-              <h3 className="text-[0.9vw] font-semibold text-slate-900">
-                {editingId ? `Edit Correction ${activeLabel}` : 'New Correction'}
+              <h3 className="text-[0.82vw] whitespace-nowrap font-semibold text-slate-900">
+                {editingId ? 'Edit Correction' : 'New Correction'}
               </h3>
             </div>
 
@@ -1071,7 +1434,7 @@ export default function TemplateCorrectionWorkspace({
               </span>
               <button
                 type="button"
-                onClick={resetDraft}
+                onClick={cancelDraft}
                 title="Clear draft"
                 className="p-[0.25vw] text-slate-400 hover:text-red-500 transition cursor-pointer"
               >
@@ -1086,27 +1449,22 @@ export default function TemplateCorrectionWorkspace({
               Enter Correction <span className="text-[#F05338]">*</span>
             </label>
             <textarea
+              ref={textInputRef}
               rows={3}
               value={draftText}
               onChange={(e) => setDraftText(e.target.value)}
-              placeholder="Enter your Correction description..."
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleAddOrSaveCorrection();
+                } else if (e.key === 'Escape') {
+                  cancelDraft();
+                }
+              }}
+              placeholder="What should be changed here? Press Enter to add"
               className="w-full rounded-[0.5vw] border border-slate-200 px-[0.75vw] py-[0.55vw] text-[0.74vw] text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#F05338] focus:ring-2 focus:ring-[#F05338]/10 resize-none"
             />
-            {draftAnnotation && (
-              <div className="mt-[0.3vw] flex items-center justify-between text-[0.68vw] text-emerald-700 bg-emerald-50 border border-emerald-200/70 rounded-[0.4vw] px-[0.55vw] py-[0.25vw]">
-                <span>
-                  Marker <strong>{activeLabel}</strong> placed on{' '}
-                  {getPageLabelForIndex(draftAnnotation.pageIndex ?? currentPageIdx, previewPages.length)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setDraftAnnotation(null)}
-                  className="text-red-500 hover:underline cursor-pointer"
-                >
-                  Remove
-                </button>
-              </div>
-            )}
           </div>
 
           {/* Upload Reference */}
@@ -1186,22 +1544,24 @@ export default function TemplateCorrectionWorkspace({
           <div className="flex items-center justify-between gap-[0.55vw] pt-[0.2vw]">
             <button
               type="button"
-              onClick={resetDraft}
-              className="flex-1 inline-flex items-center justify-center gap-[0.3vw] px-[0.8vw] py-[0.45vw] rounded-[0.5vw] border border-slate-200 bg-white hover:bg-slate-50 text-[0.74vw] font-medium text-slate-600 cursor-pointer"
+              onClick={cancelDraft}
+              className="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-[0.3vw] px-[0.8vw] py-[0.45vw] rounded-[0.5vw] border border-slate-200 bg-white hover:bg-slate-50 text-[0.74vw] font-medium text-slate-600 cursor-pointer"
             >
               <X className="w-[0.8vw] h-[0.8vw]" />
               <span>Cancel</span>
             </button>
             <button
               type="button"
+              disabled={!draftText.trim()}
               onClick={handleAddOrSaveCorrection}
-              className="flex-1 inline-flex items-center justify-center gap-[0.3vw] px-[0.8vw] py-[0.45vw] rounded-[0.5vw] bg-[#22A559] hover:bg-[#1b8a49] text-[0.74vw] font-medium text-white shadow-2xs cursor-pointer"
+              className="flex-1 whitespace-nowrap inline-flex items-center justify-center gap-[0.3vw] px-[0.8vw] py-[0.45vw] rounded-[0.5vw] bg-[#22A559] hover:bg-[#1b8a49] text-[0.74vw] font-medium text-white shadow-2xs cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none disabled:cursor-not-allowed"
             >
               <Check className="w-[0.8vw] h-[0.8vw]" />
               <span>{editingId ? 'Save Correction' : 'Add Correction'}</span>
             </button>
           </div>
         </div>
+        )}
 
         {/* Added Corrections List */}
         {corrections.length > 0 && (
@@ -1221,7 +1581,7 @@ export default function TemplateCorrectionWorkspace({
               >
                 <div className="flex items-center justify-between gap-[0.4vw]">
                   <div className="flex items-center gap-[0.4vw] min-w-0">
-                    <span className="w-[1.25vw] h-[1.25vw] rounded-full bg-[#F5B82E] text-white text-[0.68vw] font-bold flex items-center justify-center shrink-0">
+                    <span className="w-[1.25vw] h-[1.25vw] rounded-full text-white text-[0.68vw] font-bold flex items-center justify-center shrink-0" style={{ backgroundColor: getBadgeColor(isCorrectionDone(item)) }}>
                       {item.label}
                     </span>
                     <span className="text-[0.7vw] font-medium text-slate-600 truncate">
@@ -1229,7 +1589,7 @@ export default function TemplateCorrectionWorkspace({
                     </span>
                     <span
                       className={`px-[0.45vw] py-[0.08vw] rounded-full text-[0.64vw] font-medium ${
-                        item.status === 'Resolved'
+                        isCorrectionDone(item)
                           ? 'bg-emerald-50 text-emerald-700'
                           : 'bg-amber-50 text-amber-700'
                       }`}
@@ -1319,16 +1679,24 @@ export default function TemplateCorrectionWorkspace({
           </button>
 
           <p className="text-[0.68vw] text-slate-400 text-center">
-            {isApproved
+            {templateIsPublished
+              ? 'This template is published. Contact Super Admin to unpublish it.'
+              : isApproved
               ? 'This template is already approved.'
               : isSentCorrectionsSummaryView
-              ? 'Use Edit or + Add Another Correction above to update and resend.'
+              ? 'To add another, mark the page with a tool. Use Edit to change one.'
+              : isDraftMissingText
+              ? `Enter the text for correction ${activeLabel} to send.`
               : canUpdateAllCorrections
               ? 'Updates all marked corrections and sends the template back to the designer.'
-              : 'Mark or add a correction above to send this template back to the designer.'}
+              : 'Pick a tool above the preview and mark the page to add a correction.'}
           </p>
         </div>
       </div>
+      <ReferencePreviewModal
+        reference={previewReference}
+        onClose={() => setPreviewReference(null)}
+      />
     </div>
   );
 }

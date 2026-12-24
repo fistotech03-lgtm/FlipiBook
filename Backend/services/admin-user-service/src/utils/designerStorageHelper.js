@@ -161,6 +161,32 @@ const initDesignerTemplateStorage = (relStoragePath) => {
 };
 
 /**
+ * Ensure `<storagePath>/correction_refs/` directory exists for Admin correction reference files.
+ */
+const ensureCorrectionRefsDir = (relStoragePath) => {
+  const templateAbsDir = resolveDesignerAbsPath(relStoragePath);
+  const correctionRefsDir = path.join(templateAbsDir, 'correction_refs');
+  ensureDir(templateAbsDir);
+  ensureDir(correctionRefsDir);
+  return { templateAbsDir, correctionRefsDir };
+};
+
+/**
+ * Remove `<storagePath>/correction_refs/` directory (e.g. when template is approved).
+ */
+const removeCorrectionRefsDir = async (relStoragePath) => {
+  try {
+    const templateAbsDir = resolveDesignerAbsPath(relStoragePath);
+    const correctionRefsDir = path.join(templateAbsDir, 'correction_refs');
+    if (fs.existsSync(correctionRefsDir)) {
+      await fs.promises.rm(correctionRefsDir, { recursive: true, force: true });
+    }
+  } catch (err) {
+    console.warn('[DesignerStorageHelper] removeCorrectionRefsDir warning:', err.message);
+  }
+};
+
+/**
  * Map type hint / mimetype / extension to the Page Editor asset subfolder.
  */
 const resolveAssetSubfolder = (typeHint = '', mimetype = '', originalname = '') => {
@@ -197,17 +223,385 @@ const resolveAssetSubfolder = (typeHint = '', mimetype = '', originalname = '') 
 };
 
 /**
- * Write Page 1.svg, Page 2.svg, ... into <storagePath>/pages/
- * and remove stale Page N.svg files beyond current page count.
+ * Decode common XML/HTML attribute entities inside an inline SVG attribute string.
+ */
+const decodeXmlAttrEntities = (str = '') =>
+  String(str)
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)));
+
+const mimeToExtension = (mime = '') => {
+  const m = String(mime || '').toLowerCase();
+  if (m.includes('png')) return '.png';
+  if (m.includes('jpeg') || m.includes('jpg')) return '.jpg';
+  if (m.includes('gif')) return '.gif';
+  if (m.includes('webp')) return '.webp';
+  if (m.includes('svg')) return '.svg';
+  if (m.includes('mp4')) return '.mp4';
+  if (m.includes('webm')) return '.webm';
+  if (m.includes('mpeg') || m.includes('mp3')) return '.mp3';
+  if (m.includes('wav')) return '.wav';
+  if (m.includes('pdf')) return '.pdf';
+  return '.bin';
+};
+
+/**
+ * Build an O(1) lookup index (`"${subfolder}/${fileName}".toLowerCase() -> absFilePath`)
+ * across published templates and designer popupTemplates so fallback asset resolution
+ * never walks directories repeatedly per asset.
+ */
+const buildFallbackAssetIndex = () => {
+  const index = new Map();
+  const scanTemplateAssetsDir = (tplDir) => {
+    const assetsDir = path.join(tplDir, 'assets');
+    if (!fs.existsSync(assetsDir)) return;
+    for (const sub of ['Image', 'gif', 'video', 'audio', '3D_Model', 'download']) {
+      const subDir = path.join(assetsDir, sub);
+      if (!fs.existsSync(subDir)) continue;
+      let files = [];
+      try { files = fs.readdirSync(subDir); } catch (_) { continue; }
+      for (const f of files) {
+        const key = `${sub}/${f}`.toLowerCase();
+        if (!index.has(key)) {
+          index.set(key, path.join(subDir, f));
+        }
+      }
+    }
+  };
+
+  for (const typeSeg of ['popupTemplates', 'bookTemplates']) {
+    const rootDir = path.join(storageRoot, 'templates', typeSeg);
+    if (!fs.existsSync(rootDir)) continue;
+    let dirs = [];
+    try { dirs = fs.readdirSync(rootDir); } catch (_) { continue; }
+    for (const d of dirs) {
+      scanTemplateAssetsDir(path.join(rootDir, d));
+    }
+  }
+
+  if (fs.existsSync(designerStorageRoot)) {
+    try {
+      const userDirs = fs.readdirSync(designerStorageRoot);
+      for (const uDir of userDirs) {
+        const popRoot = path.join(designerStorageRoot, uDir, 'popupTemplates');
+        if (!fs.existsSync(popRoot)) continue;
+        const folderDirs = fs.readdirSync(popRoot);
+        for (const fDir of folderDirs) {
+          const fPath = path.join(popRoot, fDir);
+          if (!fs.statSync(fPath).isDirectory()) continue;
+          const tplDirs = fs.readdirSync(fPath);
+          for (const tDir of tplDirs) {
+            scanTemplateAssetsDir(path.join(fPath, tDir));
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  return index;
+};
+
+/**
+ * Process base64 data URIs and normalize asset URLs inside a designer popup SVG
+ * to relative `../assets/<subfolder>/<file>` paths, saving extracted files into
+ * `<relStoragePath>/assets/<subfolder>/` and recording them in `extractedAssets`.
+ */
+const processDesignerPopupAssets = ({
+  htmlContent,
+  pageVId,
+  relStoragePath,
+  extractedAssets = [],
+  savedBase64Map = new Map(),
+  fallbackAssetIndex = null
+}) => {
+  if (!htmlContent || typeof htmlContent !== 'string') return htmlContent;
+
+  const { templateAbsDir } = initDesignerTemplateStorage(relStoragePath);
+  const normStorage = String(relStoragePath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  let processed = htmlContent;
+
+  // 1. Extract inline base64 data URIs
+  const base64Regex = /data:((?:image|video|audio|application)\/[a-zA-Z0-9.+_-]+);base64,([A-Za-z0-9+/=]+)/g;
+  processed = processed.replace(base64Regex, (match, mime, base64Data) => {
+    if (savedBase64Map.has(match)) {
+      return savedBase64Map.get(match);
+    }
+    try {
+      const buffer = Buffer.from(base64Data, 'base64');
+      const ext = mimeToExtension(mime);
+      const subfolder = resolveAssetSubfolder('', mime, `file${ext}`);
+      const targetDir = path.join(templateAbsDir, 'assets', subfolder);
+      ensureDir(targetDir);
+
+      const hash = require('crypto').createHash('md5').update(buffer).digest('hex').slice(0, 10);
+      const filename = `svg_embedded_${hash}${ext}`;
+      const filePath = path.join(targetDir, filename);
+      if (!fs.existsSync(filePath)) {
+        fs.writeFileSync(filePath, buffer);
+      }
+      const stat = fs.statSync(filePath);
+      const relUrl = `../assets/${subfolder}/${filename}`;
+      const storageUrl = `/storage/${normStorage}/assets/${subfolder}/${filename}`;
+
+      extractedAssets.push({
+        originalName: filename,
+        filename,
+        subfolder,
+        page_v_id: pageVId || 'popup',
+        url: storageUrl,
+        mimetype: mime,
+        size: stat.size
+      });
+
+      savedBase64Map.set(match, relUrl);
+      return relUrl;
+    } catch (err) {
+      console.warn('[DesignerStorageHelper] Failed to extract base64 from popup SVG:', err.message);
+      return match;
+    }
+  });
+
+  // 2. Copy any published template assets (/storage/templates/{bookTemplates|popupTemplates}/<folder>/assets/<subfolder>/<file>)
+  const tplAssetRegex = /(?:https?:\/\/[^/"'\s]+)?\/(?:storage|uploads)\/templates\/(bookTemplates|popupTemplates)\/([^/"'\s]+)\/assets\/(Image|gif|video|audio|3D_Model|download)\/([^"&'<>)\s,]+)/gi;
+  processed = processed.replace(tplAssetRegex, (match, typeSeg, rawTplFolder, subfolder, rawFileName) => {
+    if (savedBase64Map.has(match)) {
+      return savedBase64Map.get(match);
+    }
+    const tplFolder = decodeURIComponent(rawTplFolder);
+    const fileName = decodeURIComponent(rawFileName);
+    const candidates = [
+      path.join(storageRoot, 'templates', typeSeg, tplFolder, 'assets', subfolder, fileName),
+      path.join(storageRoot, 'templates', typeSeg, rawTplFolder, 'assets', subfolder, rawFileName)
+    ];
+    const srcFile = candidates.find((p) => fs.existsSync(p));
+    if (!srcFile) return match;
+
+    const targetDir = path.join(templateAbsDir, 'assets', subfolder);
+    ensureDir(targetDir);
+    const destName =
+      fileName.startsWith('asset_') || fileName.startsWith('svg_embedded_')
+        ? fileName
+        : `asset_${fileName}`;
+    const destPath = path.join(targetDir, destName);
+    try {
+      if (!fs.existsSync(destPath)) {
+        fs.copyFileSync(srcFile, destPath);
+      }
+      const stat = fs.statSync(destPath);
+      const relUrl = `../assets/${subfolder}/${destName}`;
+      const storageUrl = `/storage/${normStorage}/assets/${subfolder}/${destName}`;
+      extractedAssets.push({
+        originalName: fileName,
+        filename: destName,
+        subfolder,
+        page_v_id: pageVId || 'popup',
+        url: storageUrl,
+        mimetype: '',
+        size: stat.size
+      });
+      savedBase64Map.set(match, relUrl);
+      return relUrl;
+    } catch (err) {
+      console.warn('[DesignerStorageHelper] Failed to copy template asset for popup SVG:', err.message);
+      return match;
+    }
+  });
+
+  // 3. Normalize /storage/<designerPath>/assets/... to relative ../assets/...
+  //    If the asset comes from a DIFFERENT designer template (e.g. an approved popup template),
+  //    copy it into this template's assets/ folder first so it stays self-contained.
+  if (normStorage) {
+    const otherDesignerAssetRegex = /(?:https?:\/\/[^/"'\s]+)?\/storage\/(adminAssets\/designerTemplates\/[^"')]+?)\/assets\/(Image|gif|video|audio|3D_Model|download)\/([^"&'<>)\s,]+)/gi;
+    processed = processed.replace(otherDesignerAssetRegex, (match, rawOtherRel, subfolder, rawFileName) => {
+      const otherRel = decodeURIComponent(rawOtherRel).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+      if (otherRel.toLowerCase() === normStorage.toLowerCase()) {
+        return `../assets/${subfolder}/${rawFileName}`;
+      }
+      if (savedBase64Map.has(match)) {
+        return savedBase64Map.get(match);
+      }
+      const fileName = decodeURIComponent(rawFileName);
+      try {
+        const srcAbsDir = resolveDesignerAbsPath(otherRel);
+        const srcFile = path.join(srcAbsDir, 'assets', subfolder, fileName);
+        if (!fs.existsSync(srcFile)) return match;
+
+        const targetDir = path.join(templateAbsDir, 'assets', subfolder);
+        ensureDir(targetDir);
+        const destName =
+          fileName.startsWith('asset_') || fileName.startsWith('svg_embedded_')
+            ? fileName
+            : `asset_${fileName}`;
+        const destPath = path.join(targetDir, destName);
+        if (!fs.existsSync(destPath)) {
+          fs.copyFileSync(srcFile, destPath);
+        }
+        const stat = fs.statSync(destPath);
+        const relUrl = `../assets/${subfolder}/${destName}`;
+        const storageUrl = `/storage/${normStorage}/assets/${subfolder}/${destName}`;
+        extractedAssets.push({
+          originalName: fileName,
+          filename: destName,
+          subfolder,
+          page_v_id: pageVId || 'popup',
+          url: storageUrl,
+          mimetype: '',
+          size: stat.size
+        });
+        savedBase64Map.set(match, relUrl);
+        return relUrl;
+      } catch (err) {
+        console.warn('[DesignerStorageHelper] Failed to copy designer popup asset:', err.message);
+        return match;
+      }
+    });
+
+    const escaped = normStorage.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escapedEnc = encodeURI(normStorage).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    processed = processed
+      .replace(new RegExp(`(?:https?:\\/\\/[^/"'\\s]+)?\\/storage\\/(?:${escaped}|${escapedEnc})\\/assets\\/`, 'gi'), '../assets/')
+      .replace(/(?:\.\.\/|\.\/)+assets\//g, '../assets/');
+  }
+
+  // 4. Fallback for relative ../assets/<subfolder>/<fileName> missing from templateAbsDir/assets/
+  const relAssetRegex = /\.\.\/assets\/(Image|gif|video|audio|3D_Model|download)\/([^"&'<>)\s,]+)/gi;
+  processed.replace(relAssetRegex, (match, subfolder, rawFileName) => {
+    const fileName = decodeURIComponent(rawFileName);
+    const destPath = path.join(templateAbsDir, 'assets', subfolder, fileName);
+    if (savedBase64Map.has(match)) return match;
+
+    if (fs.existsSync(destPath)) {
+      try {
+        const stat = fs.statSync(destPath);
+        extractedAssets.push({
+          originalName: fileName,
+          filename: fileName,
+          subfolder,
+          page_v_id: pageVId || 'popup',
+          url: `/storage/${normStorage}/assets/${subfolder}/${fileName}`,
+          mimetype: '',
+          size: stat.size
+        });
+        savedBase64Map.set(match, match);
+      } catch (_) {}
+      return match;
+    }
+
+    // O(1) lookup from pre-built fallback index (lazily built once if needed)
+    const activeIndex = fallbackAssetIndex?.map || (fallbackAssetIndex
+      ? (fallbackAssetIndex.map = buildFallbackAssetIndex())
+      : buildFallbackAssetIndex());
+    const candidate = activeIndex.get(`${subfolder}/${fileName}`.toLowerCase());
+    if (candidate && fs.existsSync(candidate)) {
+      try {
+        ensureDir(path.dirname(destPath));
+        fs.copyFileSync(candidate, destPath);
+        const stat = fs.statSync(destPath);
+        extractedAssets.push({
+          originalName: fileName,
+          filename: fileName,
+          subfolder,
+          page_v_id: pageVId || 'popup',
+          url: `/storage/${normStorage}/assets/${subfolder}/${fileName}`,
+          mimetype: '',
+          size: stat.size
+        });
+        savedBase64Map.set(match, match);
+      } catch (_) {}
+    }
+
+    return match;
+  });
+
+  return processed;
+};
+
+/**
+ * Extract inline `data-interaction-popup-custom-html` SVG attributes from a designer template
+ * page SVG, process any assets inside each popup, write `<storagePath>/pages/pop/<file>.svg`,
+ * and replace the inline attribute with `data-interaction-popup-src="/storage/.../pages/pop/<file>.svg"`.
+ */
+const extractAndSaveDesignerPopupSvgs = ({
+  svgContent,
+  pageVId,
+  pageNumber,
+  relStoragePath,
+  extractedAssets = [],
+  savedBase64Map = new Map(),
+  fallbackAssetIndex = null
+}) => {
+  if (!svgContent || typeof svgContent !== 'string') return svgContent;
+  if (!svgContent.includes('data-interaction-popup-custom-html')) {
+    return svgContent;
+  }
+
+  const { pagesDir } = initDesignerTemplateStorage(relStoragePath);
+  const popDir = path.join(pagesDir, 'pop');
+  ensureDir(popDir);
+
+  const normStorage = String(relStoragePath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  const safePageKey = String(pageVId || `page_${pageNumber || 1}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+  let popIdx = 0;
+
+  return svgContent.replace(
+    /<([a-zA-Z0-9:_-]+)\b([^>]*\bdata-interaction-popup-custom-html=(["'])([\s\S]*?)\3[^>]*)>/gi,
+    (fullTag, tagName, attrs, quote, rawPopupHtml) => {
+      const decodedPopupSvg = decodeXmlAttrEntities(rawPopupHtml).trim();
+      if (!decodedPopupSvg) return fullTag;
+
+      popIdx += 1;
+      const idMatch = attrs.match(/\bid=(["'])([^"']+)\1/i);
+      const safeElId = idMatch ? idMatch[2].replace(/[^a-zA-Z0-9_-]/g, '_') : `el_${popIdx}`;
+      const popFileName = `pop_${safePageKey}_${safeElId}.svg`;
+
+      let processedPopupSvg = processDesignerPopupAssets({
+        htmlContent: decodedPopupSvg,
+        pageVId: pageVId || `page_${pageNumber || 1}`,
+        relStoragePath,
+        extractedAssets,
+        savedBase64Map,
+        fallbackAssetIndex
+      });
+      processedPopupSvg = extractSvgContent(processedPopupSvg);
+
+      fs.writeFileSync(path.join(popDir, popFileName), processedPopupSvg, 'utf8');
+
+      const popupPublicSrc = `/storage/${normStorage}/pages/pop/${popFileName}`;
+      let cleanedAttrs = attrs
+        .replace(/\s*\bdata-interaction-popup-custom-html=(["'])[\s\S]*?\1/gi, '')
+        .replace(/\s*\bdata-interaction-popup-src=(["'])[\s\S]*?\1/gi, '');
+
+      const isSelfClosing = cleanedAttrs.trimEnd().endsWith('/');
+      if (isSelfClosing) {
+        cleanedAttrs = cleanedAttrs.replace(/\/\s*$/, '');
+        return `<${tagName}${cleanedAttrs} data-interaction-popup-src="${popupPublicSrc}" />`;
+      }
+      return `<${tagName}${cleanedAttrs} data-interaction-popup-src="${popupPublicSrc}">`;
+    }
+  );
+};
+
+/**
+ * Write Page 1.svg, Page 2.svg, ... into <storagePath>/pages/,
+ * remove stale Page N.svg and orphaned pages/pop/*.svg files,
+ * and return concatenated lowercase SVG content of all active pages + popups.
  */
 const writeTemplatePagesToDisk = async (relStoragePath, pagesData = []) => {
   const { pagesDir } = initDesignerTemplateStorage(relStoragePath);
   const expectedFiles = new Set();
+  let parentPageSvgs = '';
 
   for (let i = 0; i < pagesData.length; i++) {
     const fileName = `Page ${i + 1}.svg`;
     expectedFiles.add(fileName);
     const content = typeof pagesData[i]?.html === 'string' ? pagesData[i].html : '';
+    parentPageSvgs += ' ' + content.toLowerCase();
     await fs.promises.writeFile(path.join(pagesDir, fileName), content, 'utf8');
   }
 
@@ -219,6 +613,39 @@ const writeTemplatePagesToDisk = async (relStoragePath, pagesData = []) => {
         .map((f) => fs.promises.rm(path.join(pagesDir, f), { force: true }).catch(() => {}))
     );
   } catch (_) {}
+
+  let allReferencedSvgs = parentPageSvgs;
+  const popDir = path.join(pagesDir, 'pop');
+  if (fs.existsSync(popDir)) {
+    try {
+      const popFiles = await fs.promises.readdir(popDir);
+      for (const pf of popFiles) {
+        if (!pf.toLowerCase().endsWith('.svg')) continue;
+        const popFilePath = path.join(popDir, pf);
+        if (!parentPageSvgs.includes(pf.toLowerCase())) {
+          await fs.promises.rm(popFilePath, { force: true }).catch(() => {});
+        } else {
+          const popContent = await fs.promises.readFile(popFilePath, 'utf8').catch(() => '');
+          allReferencedSvgs += ' ' + popContent.toLowerCase();
+        }
+      }
+    } catch (_) {}
+  }
+
+  const referencedAssetNames = new Set();
+  const assetNameRegex = /assets\/(?:Image|gif|video|audio|3D_Model|download)\/([^"&'<>)\s,?]+)/gi;
+  let match;
+  while ((match = assetNameRegex.exec(allReferencedSvgs)) !== null) {
+    if (match[1]) {
+      try {
+        referencedAssetNames.add(decodeURIComponent(match[1]).toLowerCase());
+      } catch {
+        referencedAssetNames.add(match[1].toLowerCase());
+      }
+    }
+  }
+
+  return { allReferencedSvgs, referencedAssetNames };
 };
 
 /**
@@ -268,7 +695,8 @@ const renameTemplateStorage = async ({
   oldRelPath,
   newRelPath,
   pagesData = [],
-  thumbnailUrl = ''
+  thumbnailUrl = '',
+  corrections = null
 }) => {
   const normOld = String(oldRelPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
   const normNew = String(newRelPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
@@ -277,7 +705,8 @@ const renameTemplateStorage = async ({
     return {
       storagePath: normNew || normOld,
       pagesData,
-      thumbnailUrl
+      thumbnailUrl,
+      corrections
     };
   }
 
@@ -311,10 +740,28 @@ const renameTemplateStorage = async ({
       ? thumbnailUrl.split(oldPrefix).join(newPrefix)
       : thumbnailUrl;
 
+  const updatedCorrections = Array.isArray(corrections)
+    ? corrections.map((c) => {
+        const plain = typeof c?.toObject === 'function' ? c.toObject() : c;
+        if (!plain || !Array.isArray(plain.references)) return plain;
+        return {
+          ...plain,
+          references: plain.references.map((r) => ({
+            ...r,
+            url:
+              typeof r?.url === 'string' && r.url.includes(oldPrefix)
+                ? r.url.split(oldPrefix).join(newPrefix)
+                : r?.url
+          }))
+        };
+      })
+    : corrections;
+
   return {
     storagePath: normNew,
     pagesData: updatedPages,
-    thumbnailUrl: updatedThumbnail
+    thumbnailUrl: updatedThumbnail,
+    corrections: updatedCorrections
   };
 };
 
@@ -413,9 +860,31 @@ const rewriteTemplateAssetUrls = (svgContent, designerStoragePath, publishedAsse
 };
 
 /**
- * Copy final-approved Designer template pages and assets into
+ * Rewrite Designer popup SVG paths (/storage/<designerPath>/pages/pop/<file>.svg)
+ * to the published template library popup base URL.
+ */
+const rewriteTemplatePopupSrcUrls = (svgContent, designerStoragePath, publishedPopupBaseUrl) => {
+  if (!svgContent || !publishedPopupBaseUrl) return svgContent;
+  const base = publishedPopupBaseUrl.endsWith('/') ? publishedPopupBaseUrl : `${publishedPopupBaseUrl}/`;
+  let out = String(svgContent);
+  if (designerStoragePath) {
+    const norm = String(designerStoragePath).trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    if (norm) {
+      const escaped = norm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const escapedEnc = encodeURI(norm).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      out = out.replace(
+        new RegExp(`(?:https?:\\/\\/[^/"'\\s]+)?\\/storage\\/(?:${escaped}|${escapedEnc})\\/pages\\/pop\\/`, 'gi'),
+        base
+      );
+    }
+  }
+  return out;
+};
+
+/**
+ * Copy final-approved Designer template pages (including pages/pop/) and assets into
  * `<storageRoot>/templates/bookTemplates/<folderName>/` or
- * `<storageRoot>/templates/popupTemplates/<fileName>.svg`.
+ * `<storageRoot>/templates/popupTemplates/<folderName>/`.
  */
 const publishDesignerTemplateToLibraryStorage = async (doc) => {
   const cleanType = doc?.templateType === 'popup' ? 'popup' : 'book';
@@ -432,14 +901,20 @@ const publishDesignerTemplateToLibraryStorage = async (doc) => {
   const ownerUserId = doc?.createdBy?.userId || doc?.createdBy?.email || 'ADMIN';
   const designerRelPath = resolveTemplateStorageRelPath(doc, ownerUserId);
   let designerAssetsDir = null;
+  let designerPopDir = null;
   try {
     const absDesignerDir = resolveDesignerAbsPath(designerRelPath);
     const candidateAssets = path.join(absDesignerDir, 'assets');
     if (fs.existsSync(candidateAssets)) {
       designerAssetsDir = candidateAssets;
     }
+    const candidatePop = path.join(absDesignerDir, 'pages', 'pop');
+    if (fs.existsSync(candidatePop)) {
+      designerPopDir = candidatePop;
+    }
   } catch {
     designerAssetsDir = null;
+    designerPopDir = null;
   }
 
   const destRelPath = `templates/${typeSeg}/${folderName}`;
@@ -456,6 +931,28 @@ const publishDesignerTemplateToLibraryStorage = async (doc) => {
   }
 
   const publishedAssetBaseUrl = `/storage/templates/${typeSeg}/${encodeURIComponent(folderName)}/assets/`;
+  const publishedPopupBaseUrl = `/storage/templates/${typeSeg}/${encodeURIComponent(folderName)}/pages/pop/`;
+
+  // Copy and rewrite pages/pop/*.svg
+  const destPopDir = path.join(pagesDir, 'pop');
+  if (designerPopDir) {
+    const popFiles = await fs.promises.readdir(designerPopDir).catch(() => []);
+    const svgPopFiles = popFiles.filter((f) => f.toLowerCase().endsWith('.svg'));
+    if (svgPopFiles.length > 0) {
+      await fs.promises.mkdir(destPopDir, { recursive: true });
+      for (const pf of svgPopFiles) {
+        const rawPop = await fs.promises.readFile(path.join(designerPopDir, pf), 'utf8').catch(() => '');
+        const rewrittenPop = rewriteTemplateAssetUrls(rawPop, designerRelPath, publishedAssetBaseUrl);
+        const destPopPath = path.join(destPopDir, pf);
+        await fs.promises.writeFile(destPopPath, rewrittenPop, 'utf8');
+        const st = await fs.promises.stat(destPopPath).catch(() => null);
+        if (st) assetsSize += st.size;
+      }
+    }
+  } else if (fs.existsSync(destPopDir)) {
+    await fs.promises.rm(destPopDir, { recursive: true, force: true }).catch(() => {});
+  }
+
   const sourcePages = cleanType === 'popup'
     ? [pagesData[0] || { html: '' }]
     : (pagesData.length > 0 ? pagesData : [{ html: '' }]);
@@ -466,7 +963,8 @@ const publishDesignerTemplateToLibraryStorage = async (doc) => {
     const fileName = `Page ${i + 1}.svg`;
     const destPath = path.join(pagesDir, fileName);
     const rawSvg = extractSvgContent(sourcePages[i]?.html, width, height);
-    const svgContent = rewriteTemplateAssetUrls(rawSvg, designerRelPath, publishedAssetBaseUrl);
+    let svgContent = rewriteTemplateAssetUrls(rawSvg, designerRelPath, publishedAssetBaseUrl);
+    svgContent = rewriteTemplatePopupSrcUrls(svgContent, designerRelPath, publishedPopupBaseUrl);
     await fs.promises.writeFile(destPath, svgContent, 'utf8');
     const stat = await fs.promises.stat(destPath).catch(() => null);
     const size = stat ? stat.size : Buffer.byteLength(svgContent, 'utf8');
@@ -498,7 +996,19 @@ const publishDesignerTemplateToLibraryStorage = async (doc) => {
  * Remove only the published copy under `<storageRoot>/templates/{bookTemplates|popupTemplates}/<Template Title>/`
  * while keeping the Designer's source files under `adminAssets/designerTemplates/` untouched.
  */
-const removePublishedTemplateFromLibraryStorage = async (doc) => {
+const removePublishedTemplateFromLibraryStorage = async (doc, publishedStoragePath = '') => {
+  const normPub = String(publishedStoragePath || '')
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/^\/+/, '');
+  if (normPub && normPub.startsWith('templates/')) {
+    const exactAbsDir = path.resolve(storageRoot, normPub);
+    if (exactAbsDir.startsWith(path.join(storageRoot, 'templates') + path.sep) && fs.existsSync(exactAbsDir)) {
+      await fs.promises.rm(exactAbsDir, { recursive: true, force: true });
+      return normPub;
+    }
+  }
+
   const cleanType = doc?.templateType === 'popup' ? 'popup' : 'book';
   const typeSeg = cleanType === 'popup' ? 'popupTemplates' : 'bookTemplates';
   const slug = String(doc?.templateCode || doc?.bookVId || doc?._id || 'template')
@@ -569,7 +1079,10 @@ module.exports = {
   allocateDesignerStorageRelPath,
   resolveTemplateStorageRelPath,
   initDesignerTemplateStorage,
+  ensureCorrectionRefsDir,
+  removeCorrectionRefsDir,
   resolveAssetSubfolder,
+  extractAndSaveDesignerPopupSvgs,
   writeTemplatePagesToDisk,
   copyTemplateStorage,
   renameTemplateStorage,

@@ -122,19 +122,55 @@ export const getInteractionScript = (pageNumber) => `  <style>
                        e.preventDefault();
                        e.stopPropagation();
                        var customHtml = el.dataset.interactionPopupCustomHtml || el.getAttribute('data-interaction-popup-custom-html');
+                       var popupSrc = el.dataset.interactionPopupSrc || el.getAttribute('data-interaction-popup-src');
                        var popupAnim = el.dataset.interactionPopupAnimation || el.getAttribute('data-interaction-popup-animation') || 'Fade In /Out';
                        var popupSpeed = el.dataset.interactionPopupSpeed || el.getAttribute('data-interaction-popup-speed') || 'Medium';
-                       if (!customHtml && value) {
-                           customHtml = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%"><rect width="100%" height="100%" fill="#ffffff" rx="16" /><text x="50%" y="50%" font-family="Arial" font-size="24" text-anchor="middle" fill="#333">Popup Content</text></svg>';
-                       }
-                       if (customHtml) {
+                       var sendPopupMessage = function(htmlStr) {
+                           if (!htmlStr) return;
                            window.parent.postMessage({
                                type: 'show-popup-interaction',
-                               html: customHtml,
+                               html: htmlStr,
                                templateId: value,
                                animation: popupAnim,
                                speed: popupSpeed
                            }, '*');
+                       };
+                       if (!customHtml && popupSrc) {
+                           var resolvedPopupUrl = popupSrc.replace('/pages/webp_page/pop/', '/pages/pop/');
+                           if (resolvedPopupUrl.indexOf('/') === 0) {
+                               var parentOrigin = '';
+                               try {
+                                   if (window.parent && window.parent.location && window.parent.location.origin && window.parent.location.origin !== 'null') {
+                                       parentOrigin = window.parent.location.origin;
+                                   } else if (window.location && window.location.origin && window.location.origin !== 'null') {
+                                       parentOrigin = window.location.origin;
+                                   }
+                               } catch (originErr) {}
+                               if (parentOrigin) {
+                                   resolvedPopupUrl = parentOrigin + resolvedPopupUrl;
+                               }
+                           }
+                           fetch(resolvedPopupUrl)
+                               .then(function(r) { return r.ok ? r.text() : ''; })
+                               .then(function(svgText) {
+                                   if (svgText) {
+                                       var bookBase = resolvedPopupUrl.replace(/\\/pages\\/pop\\/[^\\/]+$/i, '');
+                                       if (bookBase && bookBase !== resolvedPopupUrl) {
+                                           svgText = svgText.replace(/(href|xlink:href|src)=(["'])\\.\\.\\/assets\\//gi, '$1=$2' + bookBase + '/assets/');
+                                       }
+                                       sendPopupMessage(svgText);
+                                   } else {
+                                       sendPopupMessage('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%"><rect width="100%" height="100%" fill="#ffffff" rx="16" /><text x="50%" y="50%" font-family="Arial" font-size="24" text-anchor="middle" fill="#333">Popup Content</text></svg>');
+                                   }
+                               })
+                               .catch(function() {
+                                   sendPopupMessage('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%"><rect width="100%" height="100%" fill="#ffffff" rx="16" /><text x="50%" y="50%" font-family="Arial" font-size="24" text-anchor="middle" fill="#333">Popup Content</text></svg>');
+                               });
+                       } else {
+                           if (!customHtml && value) {
+                               customHtml = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%"><rect width="100%" height="100%" fill="#ffffff" rx="16" /><text x="50%" y="50%" font-family="Arial" font-size="24" text-anchor="middle" fill="#333">Popup Content</text></svg>';
+                           }
+                           sendPopupMessage(customHtml);
                        }
                    }  else if (type === 'slideshow') {
                        e.preventDefault();

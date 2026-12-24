@@ -3,11 +3,14 @@ const { resolveGatewayIdentity, parseCookies, verifyAdminToken } = require('./ga
 const { getRedis, isAvailable, createSubscriber } = require('../../../shared/redisClient');
 const { realtimeChannel } = require('../../../shared/redisKeys');
 const metrics = require('../../../shared/metrics');
+const { EVERYONE, parseStaffEvent } = require('../../../shared/utils/staffEvents');
 
 const USER_SCOPED_RESOURCES = new Set(['storage', 'user']);
 
 // SSE client response -> identity ({ isAdmin, userId, email, sessionId })
 const realtimeClients = new Map();
+// Admin staff key (user id or email) -> their open connections, so one person is found without a scan
+const staffClients = new Map();
 let sharedHeartbeatTimer = null;
 let redisSubscriber = null;
 let pubSubInitialized = false;
@@ -32,12 +35,49 @@ const ensureSharedHeartbeat = () => {
   if (sharedHeartbeatTimer.unref) sharedHeartbeatTimer.unref();
 };
 
+const getStaffClientKeys = (ident) =>
+  ident?.isAdmin
+    ? [String(ident.userId || '').trim().toUpperCase(), ident.email].filter(Boolean)
+    : [];
+
+const addClient = (res, ident) => {
+  realtimeClients.set(res, ident);
+  for (const key of getStaffClientKeys(ident)) {
+    if (!staffClients.has(key)) staffClients.set(key, new Set());
+    staffClients.get(key).add(res);
+  }
+};
+
 const removeClient = (res) => {
+  for (const key of getStaffClientKeys(realtimeClients.get(res))) {
+    const connections = staffClients.get(key);
+    connections?.delete(res);
+    if (connections?.size === 0) staffClients.delete(key);
+  }
   realtimeClients.delete(res);
   metrics.setGauge('sse_connected_clients', realtimeClients.size);
   if (realtimeClients.size === 0 && sharedHeartbeatTimer) {
     clearInterval(sharedHeartbeatTimer);
     sharedHeartbeatTimer = null;
+  }
+};
+
+// Staff signal: only the people it is for receive it, and only their own `notify` flag
+const dispatchStaffEvent = ({ to, notify, ...signal }) => {
+  const collect = (keys) => {
+    const found = new Set();
+    for (const key of keys === EVERYONE ? staffClients.keys() : keys || []) {
+      for (const clientRes of staffClients.get(key) || []) found.add(clientRes);
+    }
+    return found;
+  };
+  const notified = collect(notify);
+  for (const clientRes of new Set([...collect(to), ...notified])) {
+    try {
+      clientRes.write(`data: ${JSON.stringify({ ...signal, notify: notified.has(clientRes) })}\n\n`);
+    } catch (_) {
+      removeClient(clientRes);
+    }
   }
 };
 
@@ -56,6 +96,11 @@ const dispatchLocalEvent = (event) => {
         removeClient(clientRes);
       }
     }
+    return;
+  }
+
+  if (event.type === 'staff') {
+    dispatchStaffEvent(event.event || {});
     return;
   }
 
@@ -168,6 +213,11 @@ const broadcastRealtimeSync = (resource, target = {}) => {
   });
 };
 
+const publishStaffEvent = (header) => {
+  const event = parseStaffEvent(header);
+  if (event) publishRealtimeEvent({ type: 'staff', event: { ...event, ts: Date.now() } });
+};
+
 const publishSessionRevokedEvent = (sessionId) => {
   if (!sessionId) return;
   publishRealtimeEvent({
@@ -234,6 +284,7 @@ const closeAllRealtimeClients = () => {
     } catch (_) {}
   }
   realtimeClients.clear();
+  staffClients.clear();
   metrics.setGauge('sse_connected_clients', 0);
   if (sharedHeartbeatTimer) {
     clearInterval(sharedHeartbeatTimer);
@@ -258,7 +309,7 @@ const mountRealtimeSync = (app) => {
 
     const normalizedIdent = identity && identity.userId !== undefined ? identity : null;
     res.write(`data: ${JSON.stringify({ resource: 'connected', ts: Date.now() })}\n\n`);
-    realtimeClients.set(res, normalizedIdent);
+    addClient(res, normalizedIdent);
     metrics.setGauge('sse_connected_clients', realtimeClients.size);
     ensureSharedHeartbeat();
 
@@ -311,6 +362,7 @@ const mountRealtimeSync = (app) => {
 module.exports = {
   mountRealtimeSync,
   closeAllRealtimeClients,
+  publishStaffEvent,
   publishSessionRevokedEvent,
   broadcastRealtimeSync
 };

@@ -2,6 +2,7 @@ import React, { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAdmin } from './context/AdminContext';
 import { DesignerTemplatesProvider } from './context/DesignerTemplatesContext';
+import { AdminNotificationsProvider } from './context/AdminNotificationsContext';
 import { getDefaultAdminRoute, hasAdminModulePermission, isDesignerOnlyUser } from './store/slices/adminAuthSlice';
 import AdminSidebar from './components/AdminSidebar';
 import DesignerSidebar from './components/DesignerSidebar';
@@ -228,6 +229,7 @@ export default function App() {
 
   return (
     <DesignerTemplatesProvider>
+      <AdminNotificationsProvider>
       <Routes>
         {/* Public Login Route */}
         <Route
@@ -271,6 +273,7 @@ export default function App() {
         {/* All protected Admin views */}
         <Route path="/*" element={<ProtectedLayout />} />
       </Routes>
+      </AdminNotificationsProvider>
     </DesignerTemplatesProvider>
   );
 }

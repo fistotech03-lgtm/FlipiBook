@@ -7,6 +7,7 @@ import {
   deleteDesignerFolder,
   moveDesignerTemplate,
   getDesignerTemplates,
+  getDesignerTemplateSummary,
   createDesignerTemplate,
   updateDesignerTemplate,
   duplicateDesignerTemplate,
@@ -16,9 +17,18 @@ import {
   sendDesignerTemplateToCorrection,
   approveDesignerTemplate,
   publishDesignerTemplate,
+  reopenDesignerTemplateForCorrection,
   adminApproveDesignerTemplate,
   rejectDesignerTemplate,
 } from '../services/api/designerApi';
+import { subscribeAdminLive } from '../services/adminLive';
+import { applyTemplateToList, mergeTemplateList, pickNewer } from '../utils/templateLive';
+
+const LIVE_GROUP_MS = 150;
+const LIVE_MAX_SINGLE_LOADS = 5;
+const REVIEW_STATUSES = new Set(['Under Review', 'Admin Approved', 'Approved', 'Rejected']);
+
+const isSamePerson = (a, b) => Boolean(a) && String(a).toLowerCase() === String(b || '').toLowerCase();
 
 const DesignerTemplatesContext =
   globalThis.__DESIGNER_TEMPLATES_CONTEXT__ || createContext(null);
@@ -43,7 +53,7 @@ const computeNextCode = (list) => {
 const mergeUpdatedTemplate = (prev, updated) => {
   if (!updated) return prev;
   return prev.map((item) =>
-    item.id === updated.id || item.bookVId === updated.bookVId ? updated : item
+    item.id === updated.id || item.bookVId === updated.bookVId ? pickNewer(item, updated) : item
   );
 };
 
@@ -61,6 +71,9 @@ export function DesignerTemplatesProvider({ children }) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
   const latestReqIdRef = React.useRef(0);
+  const inFlightRef = React.useRef(null); // { scope, promise } of the running list request
+  const listScopeRef = React.useRef(undefined); // scope of the list on screen
+  const deletedIdsRef = React.useRef(new Set());
 
   const canAccessDesigner = Boolean(
     adminUser &&
@@ -70,7 +83,10 @@ export function DesignerTemplatesProvider({ children }) {
   );
 
   const refreshTemplates = useCallback(
-    async (params = {}) => {
+    // shareInFlight: for page loads, where provider and page ask for the same list at the same moment.
+    // Refreshes after a change must not use it (the running request may predate the change).
+    // silent: live refresh behind an existing list, without loading state or error message.
+    async (params = {}, { shareInFlight = false, silent = false } = {}) => {
       if (!adminUser || !canAccessDesigner) {
         setTemplates([]);
         setNextTemplateCode('DESIG-TP01');
@@ -78,44 +94,57 @@ export function DesignerTemplatesProvider({ children }) {
         return [];
       }
 
-      const reqId = ++latestReqIdRef.current;
       const isMgmtRoute =
         typeof window !== 'undefined' &&
         window.location.pathname.startsWith('/templates');
       const effectiveScope = params?.scope || (isMgmtRoute ? 'management' : undefined);
 
-      setIsLoading(true);
-      setError(null);
-      try {
-        const templatesPromise = getDesignerTemplates({
-          mineOnly: effectiveScope === 'management' ? 'false' : 'true',
-          ...params,
-          ...(effectiveScope ? { scope: effectiveScope } : {}),
-        });
-        const foldersPromise =
-          effectiveScope === 'management'
-            ? Promise.resolve(null)
-            : getDesignerFolders().catch(() => ({ folders: [] }));
-
-        const [res, folderRes] = await Promise.all([templatesPromise, foldersPromise]);
-        if (reqId !== latestReqIdRef.current) return [];
-        const list = Array.isArray(res?.templates) ? res.templates : [];
-        setTemplates(list);
-        if (folderRes) {
-          setFolders(Array.isArray(folderRes?.folders) ? folderRes.folders : []);
-        }
-        setNextTemplateCode(res?.nextTemplateCode || computeNextCode(list));
-        return list;
-      } catch (err) {
-        const message =
-          err?.response?.data?.message || err?.message || 'Failed to load designer templates.';
-        setError(message);
-        return [];
-      } finally {
-        if (reqId === latestReqIdRef.current) {
-          setIsLoading(false);
-        }
+      if (shareInFlight && inFlightRef.current && inFlightRef.current.scope === effectiveScope) {
+        return inFlightRef.current.promise;
       }
+
+      const reqId = ++latestReqIdRef.current;
+      const load = async () => {
+        if (!silent) setIsLoading(true);
+        setError(null);
+        // Folders fill the sidebar on their own: the table does not wait for them
+        if (effectiveScope !== 'management') {
+          getDesignerFolders()
+            .catch(() => ({ folders: [] }))
+            .then((folderRes) => {
+              if (reqId !== latestReqIdRef.current) return;
+              setFolders(Array.isArray(folderRes?.folders) ? folderRes.folders : []);
+            });
+        }
+        try {
+          const res = await getDesignerTemplates({
+            mineOnly: effectiveScope === 'management' ? 'false' : 'true',
+            ...params,
+            ...(effectiveScope ? { scope: effectiveScope } : {}),
+          });
+          if (reqId !== latestReqIdRef.current) return [];
+          const list = Array.isArray(res?.templates) ? res.templates : [];
+          listScopeRef.current = effectiveScope;
+          setTemplates((prev) => mergeTemplateList(prev, list, deletedIdsRef.current));
+          setNextTemplateCode(res?.nextTemplateCode || computeNextCode(list));
+          return list;
+        } catch (err) {
+          if (reqId !== latestReqIdRef.current) return [];
+          const message =
+            err?.response?.data?.message || err?.message || 'Failed to load designer templates.';
+          if (!silent) setError(message);
+          return [];
+        } finally {
+          if (reqId === latestReqIdRef.current) {
+            inFlightRef.current = null;
+            setIsLoading(false);
+          }
+        }
+      };
+
+      const promise = load();
+      inFlightRef.current = { scope: effectiveScope, promise };
+      return promise;
     },
     [adminUser, canAccessDesigner]
   );
@@ -131,8 +160,84 @@ export function DesignerTemplatesProvider({ children }) {
     const isMgmtRoute =
       typeof window !== 'undefined' &&
       window.location.pathname.startsWith('/templates');
-    refreshTemplates(isMgmtRoute ? { scope: 'management' } : {});
+    refreshTemplates(isMgmtRoute ? { scope: 'management' } : {}, { shareInFlight: true });
   }, [isValidatingSession, adminUser, canAccessDesigner, refreshTemplates]);
+
+  // Live updates: only the changed row is loaded, the rest of the table stays as it is
+  useEffect(() => {
+    if (!adminUser || !canAccessDesigner) return undefined;
+    const pendingIds = new Set();
+    let timer = null;
+    let isStale = false;
+    let stopped = false;
+
+    const belongsToList = (template) => {
+      if (listScopeRef.current === 'management') {
+        return (
+          adminUser.isSuperAdmin || REVIEW_STATUSES.has(template.status) || template.hasCorrections
+        );
+      }
+      const owner = template.createdBy;
+      return (
+        isSamePerson(adminUser.userId, owner?.userId) || isSamePerson(adminUser.email, owner?.email)
+      );
+    };
+
+    const loadOne = async (id) => {
+      try {
+        const template = await getDesignerTemplateSummary(id);
+        if (stopped || !template || deletedIdsRef.current.has(template.id)) return;
+        setTemplates((prev) =>
+          applyTemplateToList(prev, template, { belongs: belongsToList(template) })
+        );
+      } catch (err) {
+        // Taken back by the designer or deleted: not visible for this person any more
+        if (!stopped && [403, 404].includes(err?.response?.status)) {
+          setTemplates((prev) => prev.filter((t) => t.id !== id));
+        }
+      }
+    };
+
+    const flush = async () => {
+      // A list request that is still running could be older than this change: let it finish first
+      await inFlightRef.current?.promise;
+      if (stopped) return;
+      const ids = [...pendingIds];
+      pendingIds.clear();
+      if (ids.length > LIVE_MAX_SINGLE_LOADS) refreshTemplates({}, { silent: true });
+      else ids.forEach(loadOne);
+    };
+
+    const unsubscribe = subscribeAdminLive((message) => {
+      if (message.resource === 'designer_template' && message.action === 'delete') {
+        const ids = message.deletedIds || [message.templateId];
+        ids.forEach((id) => deletedIdsRef.current.add(id));
+        setTemplates((prev) => prev.filter((t) => !deletedIdsRef.current.has(t.id)));
+      } else if (document.visibilityState !== 'visible') {
+        if (message.resource !== 'admin_notifications') isStale = true;
+      } else if (message.resource === 'designer_template') {
+        pendingIds.add(message.templateId);
+        clearTimeout(timer);
+        timer = setTimeout(flush, LIVE_GROUP_MS);
+      } else if (message.resource === 'resync') {
+        refreshTemplates({}, { silent: true, shareInFlight: true });
+      }
+    });
+
+    const handleVisible = () => {
+      if (!isStale || document.visibilityState !== 'visible') return;
+      isStale = false;
+      refreshTemplates({}, { silent: true });
+    };
+    document.addEventListener('visibilitychange', handleVisible);
+
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      unsubscribe();
+      document.removeEventListener('visibilitychange', handleVisible);
+    };
+  }, [adminUser, canAccessDesigner, refreshTemplates]);
 
   const createTemplate = async (payload) => {
     const res = await createDesignerTemplate(payload);
@@ -203,8 +308,8 @@ export function DesignerTemplatesProvider({ children }) {
     return updated;
   };
 
-  const approveTemplate = async (idOrVId) => {
-    const res = await approveDesignerTemplate(idOrVId);
+  const approveTemplate = async (idOrVId, expectedVersion) => {
+    const res = await approveDesignerTemplate(idOrVId, expectedVersion);
     const updated = res?.template;
     if (updated) {
       setTemplates((prev) => mergeUpdatedTemplate(prev, updated));
@@ -212,8 +317,8 @@ export function DesignerTemplatesProvider({ children }) {
     return updated;
   };
 
-  const togglePublishTemplate = async (idOrVId, isPublished) => {
-    const res = await publishDesignerTemplate(idOrVId, isPublished);
+  const togglePublishTemplate = async (idOrVId, isPublished, expectedVersion) => {
+    const res = await publishDesignerTemplate(idOrVId, isPublished, expectedVersion);
     const updated = res?.template;
     if (updated) {
       setTemplates((prev) => mergeUpdatedTemplate(prev, updated));
@@ -221,8 +326,8 @@ export function DesignerTemplatesProvider({ children }) {
     return updated;
   };
 
-  const adminApproveTemplate = async (idOrVId) => {
-    const res = await adminApproveDesignerTemplate(idOrVId);
+  const adminApproveTemplate = async (idOrVId, expectedVersion) => {
+    const res = await adminApproveDesignerTemplate(idOrVId, expectedVersion);
     const updated = res?.template;
     if (updated) {
       setTemplates((prev) => mergeUpdatedTemplate(prev, updated));
@@ -230,8 +335,17 @@ export function DesignerTemplatesProvider({ children }) {
     return updated;
   };
 
-  const rejectTemplate = async (idOrVId, reason = '') => {
-    const res = await rejectDesignerTemplate(idOrVId, reason);
+  const rejectTemplate = async (idOrVId, reason = '', expectedVersion) => {
+    const res = await rejectDesignerTemplate(idOrVId, reason, expectedVersion);
+    const updated = res?.template;
+    if (updated) {
+      setTemplates((prev) => mergeUpdatedTemplate(prev, updated));
+    }
+    return updated;
+  };
+
+  const reopenForCorrection = async (idOrVId, expectedVersion) => {
+    const res = await reopenDesignerTemplateForCorrection(idOrVId, expectedVersion);
     const updated = res?.template;
     if (updated) {
       setTemplates((prev) => mergeUpdatedTemplate(prev, updated));
@@ -297,6 +411,7 @@ export function DesignerTemplatesProvider({ children }) {
         submitTemplate,
         revokeSubmitTemplate,
         sendToCorrection,
+        reopenForCorrection,
         approveTemplate,
         togglePublishTemplate,
         adminApproveTemplate,

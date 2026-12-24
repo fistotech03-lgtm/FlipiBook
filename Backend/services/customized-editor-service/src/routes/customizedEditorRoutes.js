@@ -183,8 +183,8 @@ router.delete('/leads/:leadId', authenticateUser, controller.deleteLead);
 // 5. Visibility Credentials & Security
 // ==========================================
 router.post('/verify-credential', optionalAuth, controller.verifyCredential);
-router.post('/send-visibility-otp', optionalAuth, controller.sendVisibilityOtp);
-router.post('/verify-visibility-otp', optionalAuth, controller.verifyVisibilityOtp);
+router.post('/send-visibility-otp', authenticateUser, controller.sendVisibilityOtp);
+router.post('/verify-visibility-otp', authenticateUser, controller.verifyVisibilityOtp);
 
 // ==========================================
 // 6. User Presets

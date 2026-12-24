@@ -197,29 +197,26 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
     }, [isLayout8, filteredContent.length, addSearch]);
 
     if (isLayout8) {
-        const getLayout8Color = (id, defaultColor) => {
-            if (layoutColors && Array.isArray(layoutColors)) {
-                const c = layoutColors.find(x => x && x.id === id);
-                if (c) {
-                    const h = c.hex.replace('#', '');
-                    const r = parseInt(h.substring(0, 2), 16);
-                    const g = parseInt(h.substring(2, 4), 16);
-                    const b = parseInt(h.substring(4, 6), 16);
-                    const a = Math.max(0, Math.min(1, c.opacity !== undefined ? c.opacity / 100 : 1));
-                    return `rgba(${r},${g},${b},${a})`;
-                }
-            }
-            if (layoutColors?.popupColor?.primary && ['toc-bg', 'dropdown-bg'].includes(id)) {
-                return layoutColors.popupColor.primary;
-            }
-            if (layoutColors?.popupColor?.secondary && ['toc-text', 'dropdown-text'].includes(id)) {
-                return layoutColors.popupColor.secondary;
-            }
-            return `var(--${id}, ${defaultColor})`;
-        };
+        const savedLayoutColors = Array.isArray(layoutColors)
+            ? layoutColors
+            : (Array.isArray(layoutColors?.[8]) ? layoutColors[8] : []);
+        const tocBgItem = savedLayoutColors.find(x => x && x.id === 'toc-bg');
 
-        const bgColor = getLayout8Color('toc-bg', '#555555');
-        const textColor = getLayout8Color('toc-text', '#FFFFFF');
+        const tocBgFillColor = (() => {
+            if (tocBgItem?.hex) return tocBgItem.hex;
+            if (layoutColors?.popupColor?.primary) return layoutColors.popupColor.primary;
+            return 'rgb(var(--toc-bg-rgb, 85, 85, 85))';
+        })();
+
+        const tocBgFillOpacity = (() => {
+            if (tocBgItem && tocBgItem.opacity !== undefined) return String((tocBgItem.opacity / 100) * 0.8);
+            return 'calc(var(--toc-bg-opacity, 1) * 0.8)';
+        })();
+
+        const tocTextItem = savedLayoutColors.find(x => x && x.id === 'toc-text');
+        const pillTextColor = tocBgItem?.hex || layoutColors?.popupColor?.primary || getLayoutColor('toc-bg', '#555555');
+        const textColor = tocTextItem?.hex || layoutColors?.popupColor?.secondary || getLayoutColor('toc-text', '#FFFFFF');
+        const textOpacity = tocTextItem && tocTextItem.opacity !== undefined ? tocTextItem.opacity / 100 : 'var(--toc-text-opacity, 1)';
 
         return (
             <>
@@ -232,7 +229,7 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                     className="absolute w-[20cqw] z-[150] pointer-events-auto origin-top-right drop-shadow-2xl"
                     style={{
                         top: '0.8cqh',
-                        left: '5.5%'
+                        left: '5.8%'
                     }}
                     onClick={(e) => e.stopPropagation()}
                 >
@@ -242,7 +239,10 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                             <svg width="100%" height="100%" viewBox={`0 0 213 ${layout8VbHeight}`} fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
                                 <path
                                     d={`M0 87 C0 75.9543 8.95431 67 20 67 H136 C152 67 158 53 158 44 V40 C158 24.536 170.31 12 185.5 12 C200.69 12 213 24.536 213 40 V${layout8VbHeight - 20} C213 ${layout8VbHeight - 8.9543} 204.046 ${layout8VbHeight} 193 ${layout8VbHeight} H20 C8.9543 ${layout8VbHeight} 0 ${layout8VbHeight - 8.9543} 0 ${layout8VbHeight - 20} Z`}
-                                    fill={bgColor}
+                                    fill={tocBgFillColor}
+                                    fillOpacity={tocBgFillOpacity}
+                                    stroke="rgba(255,255,255,0.1)"
+                                    strokeWidth="1.5"
                                 />
                             </svg>
                         </div>
@@ -259,13 +259,18 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                                         placeholder="Search..."
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
-                                        className="w-full min-w-0 rounded-full border border-white/20 pl-[1.2cqw] pr-[2.5cqw] py-[0.5cqw] text-[1.1cqw] placeholder:text-current placeholder:opacity-50 outline-none italic font-medium transition-colors"
-                                        style={{ backgroundColor: 'rgba(255, 255, 255, 0.15)', color: textColor }}
+                                        className="w-full min-w-0 rounded-full border pl-[1.2cqw] pr-[2.5cqw] py-[0.5cqw] text-[1.1cqw] placeholder:text-current placeholder:opacity-40 outline-none backdrop-blur-md italic font-medium shadow-inner transition-colors"
+                                        style={{
+                                            backgroundColor: getLayoutColorAlpha('toc-text', '255, 255, 255', 0.12),
+                                            borderColor: getLayoutColorAlpha('toc-text', '255, 255, 255', 0.22),
+                                            color: textColor,
+                                            opacity: textOpacity
+                                        }}
                                     />
                                     <Icon
                                         icon="lucide:search"
-                                        className="absolute right-[1.2cqw] top-1/2 -translate-y-1/2 w-[1.1cqw] h-[1.1cqw]"
-                                        style={{ color: textColor, opacity: 0.6 }}
+                                        className="absolute right-[1.2cqw] top-1/2 -translate-y-1/2 w-[1.1cqw] h-[1.1cqw] pointer-events-none"
+                                        style={{ color: textColor, opacity: `calc(${textOpacity} * 0.5)` }}
                                     />
                                 </div>
                             )}
@@ -283,13 +288,13 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                                                     onClick={() => { speakText(heading.title || heading.label); onNavigate(heading.page - 1); onClose(); }}
                                                 >
                                                     <div className="flex items-center gap-[0.5cqw] truncate flex-1 min-w-0">
-                                                        <span className="text-[1.1cqw] font-medium tracking-tight truncate" style={{ color: bgColor }}>
+                                                        <span className="text-[1.1cqw] font-medium tracking-tight truncate" style={{ color: pillTextColor }}>
                                                             {addSerialNumberHeading && <span className="mr-[0.4cqw]">{hIdx + 1}.</span>}
                                                             {heading.title || heading.label}
                                                         </span>
                                                     </div>
                                                     {addPageNumber && (
-                                                        <span className="text-[1.1cqw] font-medium tabular-nums whitespace-nowrap shrink-0 ml-[0.8cqw]" style={{ color: bgColor }}>
+                                                        <span className="text-[1.1cqw] font-medium tabular-nums whitespace-nowrap shrink-0 ml-[0.8cqw]" style={{ color: pillTextColor }}>
                                                             {heading.page < 10 ? `0${heading.page}` : heading.page}
                                                         </span>
                                                     )}
@@ -305,13 +310,13 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                                                                 onClick={(e) => { e.stopPropagation(); speakText(sub.title || sub.label); onNavigate(sub.page - 1); onClose(); }}
                                                             >
                                                                 <div className="flex items-center gap-[0.5cqw] truncate flex-1 min-w-0">
-                                                                    <span className="text-[1cqw] font-medium tracking-tight truncate" style={{ color: bgColor }}>
+                                                                    <span className="text-[1cqw] font-medium tracking-tight truncate" style={{ color: pillTextColor }}>
                                                                         {addSerialNumberSubheading && <span className="mr-[0.4cqw]">{hIdx + 1}.{sIdx + 1}</span>}
                                                                         {sub.title || sub.label}
                                                                     </span>
                                                                 </div>
                                                                 {addPageNumber && (
-                                                                    <span className="text-[0.95cqw] font-medium tabular-nums whitespace-nowrap shrink-0 ml-[0.8cqw]" style={{ color: bgColor }}>
+                                                                    <span className="text-[0.95cqw] font-medium tabular-nums whitespace-nowrap shrink-0 ml-[0.8cqw]" style={{ color: pillTextColor }}>
                                                                         {sub.page < 10 ? `0${sub.page}` : sub.page}
                                                                     </span>
                                                                 )}
@@ -579,7 +584,12 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                                     : (isLayout3 || isLayout4 || isLayout6 || isLayout6)
                                         ? { color: getLayoutColor('toc-text', '#555555'), backgroundColor: (isLayout6 || isLayout6) ? getLayoutColorAlpha('toc-text', '85,85,85', 0.05) : undefined, borderColor: (isLayout4 || isLayout6 || isLayout6) ? getLayoutColorAlpha('toc-text', '85,85,85', 0.2) : undefined }
                                         : isLayout2
-                                            ? { backgroundColor: 'rgba(255, 255, 255, 0.15)', border: '1px solid rgba(255, 255, 255, 0.3)', boxShadow: 'inset 0 1px 4px rgba(0,0,0,0.1)' }
+                                            ? {
+                                                backgroundColor: getLayoutColorAlpha('toc-text', '255, 255, 255', 0.12),
+                                                border: `1px solid ${getLayoutColorAlpha('toc-text', '255, 255, 255', 0.22)}`,
+                                                color: getLayoutColor('toc-text', '#FFFFFF'),
+                                                boxShadow: 'inset 0 1px 4px rgba(0,0,0,0.08)'
+                                            }
                                             : { backgroundColor: getLayoutColorAlpha('toc-text', '255, 255, 255', getLayoutOpacity('toc-text', 1) * 0.15), borderColor: getLayoutColorAlpha('toc-text', '255, 255, 255', getLayoutOpacity('toc-text', 1) * 0.25), color: getLayoutColor('toc-text', '#FFFFFF') }
                             }
                         />

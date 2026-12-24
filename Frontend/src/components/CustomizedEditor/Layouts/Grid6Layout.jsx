@@ -25,6 +25,8 @@ const Grid6Layout = ({
     handleFullScreen,
     setShowViewBookmarkPopup,
     logoSettings,
+    logoObjectFit,
+    logoCropStyle,
     currentPage,
     pagesCount,
     currentZoom = 1,
@@ -524,11 +526,13 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                 </div>
 
                 {/* Right: Logo */}
-                <div className="flex items-center">
+                <div className="flex items-center shrink-0">
                     <BrandLogo
                         logoSettings={logoSettings}
                         settings={settings}
                         isTablet={isTablet}
+                        logoObjectFit={logoObjectFit}
+                        logoCropStyle={logoCropStyle}
                         theme="gray"
                     />
                 </div>

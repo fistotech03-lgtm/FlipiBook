@@ -117,8 +117,10 @@ const BookmarkStylesPopup = ({ _onClose, settings = {}, onUpdate, pages = [], bo
         const count = Math.max(1, visible.length);
         const sheetMatchesPage = (s, targetLabel) => {
             if (!s) return false;
-            if (Array.isArray(s.pages)) return s.pages.includes(targetLabel);
-            return s.page === targetLabel;
+            const list = Array.isArray(s.pages) && s.pages.length > 0
+                ? s.pages
+                : (s.page ? [s.page] : []);
+            return list.includes(targetLabel);
         };
         const labels = [];
         const pushSheet = () => { labels.push(null, null); };

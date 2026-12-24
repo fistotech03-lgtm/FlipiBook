@@ -12,6 +12,7 @@ import Interaction3DPreview from '../../../PageEditor/Interaction/3d/Interaction
 import ShareModal from '../../../ShareModal';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
+import EnquiryButton from '../../common/EnquiryButton';
 
 // Fallback stubs for legacy unimported popups
 const AddBookmarkPopup = ({ onClose }) => null;
@@ -370,7 +371,7 @@ const SharedOverlays = ({
         const hasPageQuickAccess = settings?.navigation?.pageQuickAccess ?? true;
         const isBottomRightPageBoxLayout = (layoutNum === 2 || layoutNum === 6) && hasPageQuickAccess;
 
-        let bottomClass = isTablet ? 'bottom-[4.5vw]' : (isMobile ? (layoutNum === 7 ? 'bottom-36' : layoutNum === 5 ? 'bottom-28' : [1, 2, 3, 4, 6, 8].includes(layoutNum) ? 'bottom-24' : 'bottom-16') : 'bottom-[4.5vw]');
+        let bottomClass = isTablet ? 'bottom-[9.5cqh]' : (isMobile ? (layoutNum === 7 ? 'bottom-36' : layoutNum === 5 ? 'bottom-28' : [1, 2, 3, 4, 6, 8].includes(layoutNum) ? 'bottom-24' : 'bottom-16') : 'bottom-[4.5vw]');
         let bottomStyle;
         if (isBottomRightPageBoxLayout) {
           if (isTablet) {
@@ -390,7 +391,7 @@ const SharedOverlays = ({
               : (isFullscreen ? 'calc(10.5vh + 2.6vw)' : 'calc(8.5vh + 2.6vw)');
           }
         }
-        const rightClass = isTablet ? 'right-[2vw]' : (isMobile ? 'right-4' : 'right-[2vw]');
+        const rightClass = isTablet ? 'right-[2.5cqw]' : (isMobile ? 'right-4' : 'right-[2vw]');
 
         return (
           <div
@@ -401,7 +402,7 @@ const SharedOverlays = ({
               <img
                 src="/Logo/Powered_By_Flipibook.svg"
                 alt="Powered by FlipiBook"
-                className={isMobile ? 'h-[24px] w-auto object-contain rounded-[6px]' : isTablet ? 'h-[2.2vw] w-auto object-contain rounded-[0.4vw]' : 'h-[2.4vw] max-w-[9.5vw] w-auto object-contain rounded-[0.45vw]'}
+                className={isMobile ? 'h-[24px] w-auto object-contain rounded-[6px]' : isTablet ? 'h-[3.2cqw] max-h-[5cqh] w-auto object-contain rounded-[0.6cqw]' : 'h-[2.4vw] max-w-[9.5vw] w-auto object-contain rounded-[0.45vw]'}
                 style={
                   canRemoveLayoutWatermark
                     ? { opacity: (watermarkSettings?.platformWatermark?.opacity ?? 100) / 100 }
@@ -453,7 +454,7 @@ const SharedOverlays = ({
         const isBottomRightPageBoxLayout = (layoutNum === 2 || layoutNum === 6) && hasPageQuickAccess;
 
         // In layouts with bottom bars or bottom-right page quick access, position safely above them
-        let bottomClass = isTablet ? 'bottom-[4.5vw]' : (isMobile ? (layoutNum === 7 ? 'bottom-36' : layoutNum === 5 ? 'bottom-28' : [1, 2, 3, 4, 6, 8].includes(layoutNum) ? 'bottom-24' : 'bottom-16') : 'bottom-[4.5vw]');
+        let bottomClass = isTablet ? 'bottom-[9.5cqh]' : (isMobile ? (layoutNum === 7 ? 'bottom-36' : layoutNum === 5 ? 'bottom-28' : [1, 2, 3, 4, 6, 8].includes(layoutNum) ? 'bottom-24' : 'bottom-16') : 'bottom-[4.5vw]');
         let bottomStyle;
         if (isBottomRightPageBoxLayout) {
           if (isTablet) {
@@ -473,7 +474,7 @@ const SharedOverlays = ({
               : (isFullscreen ? 'calc(10.5vh + 2.6vw)' : 'calc(8.5vh + 2.6vw)');
           }
         }
-        const rightClass = isTablet ? 'right-[2vw]' : (isMobile ? 'right-4' : 'right-[2vw]');
+        const rightClass = isTablet ? 'right-[2.5cqw]' : (isMobile ? 'right-4' : 'right-[2vw]');
 
         const imgElement = (
           <div
@@ -483,13 +484,13 @@ const SharedOverlays = ({
               ...(bottomStyle ? { bottom: bottomStyle } : {}),
             }}
           >
-            <span className="text-[0.62vw] text-gray-400 font-medium tracking-wide mb-[0.2vw] select-none">
+            <span className={`${isTablet ? 'text-[1cqw] mb-[0.3cqw]' : 'text-[0.62vw] mb-[0.2vw]'} text-gray-400 font-medium tracking-wide select-none`}>
               Powered by
             </span>
             <img
               src={platformWm.src}
               alt="Platform Watermark"
-              className="max-w-[7.5vw] max-h-[3.5vw] object-contain"
+              className={`${isTablet ? 'max-w-[11cqw] max-h-[5.5cqh]' : 'max-w-[7.5vw] max-h-[3.5vw]'} object-contain`}
             />
           </div>
         );
@@ -520,6 +521,8 @@ const SharedOverlays = ({
 
         const pos = enquiryBtn?.position || 'top-right';
         const layoutNum = Number(activeLayout);
+        if (isMobile && (layoutNum === 1 || layoutNum === 4) && pos === 'top-right') return null;
+        if (isMobile && !isMobileLandscape && (layoutNum === 2 || layoutNum === 3) && (pos === 'top-right' || pos === 'top-left')) return null;
         const hasPageQuickAccess = settings?.navigation?.pageQuickAccess ?? true;
         const isBottomRightPageBoxLayout = (layoutNum === 2 || layoutNum === 6) && hasPageQuickAccess;
         const isProductWatermarkVisible = !(otherSetupSettings?.hideProductWatermark === true && canRemoveLayoutWatermark);
@@ -548,7 +551,7 @@ const SharedOverlays = ({
                   : (hasBrandingPlatformWm ? 'calc(8.5vh + 10.3vw)' : 'calc(8.5vh + 5.7vw)');
               }
             } else if (isTablet) {
-              enquiryBottomStyle = hasBrandingPlatformWm ? '12vw' : '7.5vw';
+              enquiryBottomStyle = hasBrandingPlatformWm ? '18.5cqh' : '15.5cqh';
             } else if (isMobile) {
               enquiryBottomStyle = hasBrandingPlatformWm
                 ? (layoutNum === 6 ? '9.5rem' : '7.5rem')
@@ -569,78 +572,37 @@ const SharedOverlays = ({
                 enquiryBottomStyle = isFullscreen ? 'calc(10.5vh + 7.2vw)' : 'calc(8.5vh + 7.2vw)';
               }
             } else {
-              enquiryBottomStyle = isTablet ? '9vw' : (isMobile ? (layoutNum === 6 ? '7.5rem' : '5.5rem') : '9vw');
+              enquiryBottomStyle = isTablet ? '16cqh' : (isMobile ? (layoutNum === 6 ? '7.5rem' : '5.5rem') : '9vw');
             }
           }
         }
 
         const isBottomLeftPageBoxLayout = [1, 3, 4, 7].includes(layoutNum) && hasPageQuickAccess;
-        const rightEdgeClass = isTablet ? 'right-[1.5vw]' : (isMobile ? 'right-4' : 'right-[2vw]');
+        const rightEdgeClass = isTablet ? 'right-[2.5cqw]' : (isMobile ? 'right-4' : 'right-[2vw]');
         const bottomLeftClass = isBottomLeftPageBoxLayout
-          ? (isTablet ? 'bottom-[7vh] left-[8.8vw]' : (isMobile ? 'bottom-16 left-24' : 'bottom-[8vh] left-[9vw]'))
-          : (isTablet ? 'bottom-[4vw] left-[1.5vw]' : (isMobile ? 'bottom-16 left-4' : 'bottom-[4.5vw] left-[2vw]'));
+          ? (isTablet ? 'bottom-[10cqh] left-[16cqw]' : (isMobile ? 'bottom-16 left-24' : 'bottom-[8vh] left-[9vw]'))
+          : (isTablet ? 'bottom-[9.5cqh] left-[2.5cqw]' : (isMobile ? 'bottom-16 left-4' : 'bottom-[4.5vw] left-[2vw]'));
         const positionClasses = {
-          'top-left': isTablet ? 'top-[4vw] left-[1.5vw]' : (isMobile ? 'top-14 left-4' : 'top-[4.5vw] left-[2vw]'),
-          'top-right': isTablet ? 'top-[4vw] right-[1.5vw]' : (isMobile ? 'top-14 right-4' : 'top-[4.5vw] right-[2vw]'),
+          'top-left': isTablet ? 'top-[9.5cqh] left-[2.5cqw]' : (isMobile ? 'top-14 left-4' : 'top-[4.5vw] left-[2vw]'),
+          'top-right': isTablet ? 'top-[9.5cqh] right-[2.5cqw]' : (isMobile ? 'top-14 right-4' : 'top-[4.5vw] right-[2vw]'),
           'bottom-left': bottomLeftClass,
           'bottom-right': enquiryBottomStyle
             ? rightEdgeClass
             : isBottomRightPageBoxLayout
-              ? (isTablet ? 'bottom-[8vw] right-[1.5vw]' : (isMobile ? 'bottom-24 right-4' : 'bottom-[8vw] right-[2vw]'))
-              : (isTablet ? 'bottom-[4vw] right-[1.5vw]' : (isMobile ? 'bottom-16 right-4' : 'bottom-[4.5vw] right-[2vw]'))
-        }[pos] || (isTablet ? 'bottom-[4vw] right-[1.5vw]' : (isMobile ? 'bottom-16 right-4' : 'bottom-[4.5vw] right-[2vw]'));
-
-        const bgFill = enquiryBtn?.bgFill && enquiryBtn.bgFill !== '#' ? enquiryBtn.bgFill : '#E05638';
-        const bgOpacity = (enquiryBtn?.bgOpacity ?? 100) / 100;
-        const textColor = enquiryBtn?.textColor && enquiryBtn.textColor !== '#' ? enquiryBtn.textColor : '#FFFFFF';
-        const textOpacity = (enquiryBtn?.textOpacity ?? 100) / 100;
-        const iconColor = enquiryBtn?.iconColor && enquiryBtn.iconColor !== '#' ? enquiryBtn.iconColor : textColor;
-        const iconOpacity = (enquiryBtn?.iconOpacity ?? 100) / 100;
-        const iconName = enquiryBtn?.icon && enquiryBtn.icon !== 'none' ? enquiryBtn.icon : 'lucide:message-square';
-        const btnText = enquiryBtn?.text !== undefined ? enquiryBtn.text : 'Enquiry Now';
-        const showText = enquiryBtn?.showText !== false;
-
-        const hexToRgba = (hex, op) => {
-          if (!hex || !hex.startsWith('#') || hex.length < 7) return hex;
-          const r = parseInt(hex.slice(1, 3), 16) || 0;
-          const g = parseInt(hex.slice(3, 5), 16) || 0;
-          const b = parseInt(hex.slice(5, 7), 16) || 0;
-          return `rgba(${r}, ${g}, ${b}, ${op})`;
-        };
-
-        const resolvedBg = hexToRgba(bgFill, bgOpacity);
-        const resolvedText = hexToRgba(textColor, textOpacity);
-        const resolvedIcon = hexToRgba(iconColor, iconOpacity);
+              ? (isTablet ? 'bottom-[16cqh] right-[2.5cqw]' : (isMobile ? 'bottom-24 right-4' : 'bottom-[8vw] right-[2vw]'))
+              : (isTablet ? 'bottom-[9.5cqh] right-[2.5cqw]' : (isMobile ? 'bottom-16 right-4' : 'bottom-[4.5vw] right-[2vw]'))
+        }[pos] || (isTablet ? 'bottom-[9.5cqh] right-[2.5cqw]' : (isMobile ? 'bottom-16 right-4' : 'bottom-[4.5vw] right-[2vw]'));
 
         return (
           <div
             className={`absolute z-[999] pointer-events-auto transition-all ${positionClasses}`}
             style={enquiryBottomStyle ? { bottom: enquiryBottomStyle } : undefined}
           >
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (onOpenLeadForm) onOpenLeadForm();
-              }}
-              style={{
-                backgroundColor: resolvedBg,
-                color: resolvedText
-              }}
-              className="flex items-center gap-[0.45vw] px-[0.9vw] py-[0.55vw] rounded-full shadow-[0_0.4vw_1.2vw_rgba(0,0,0,0.18)] hover:brightness-110 active:scale-95 transition-all cursor-pointer font-medium text-[0.78vw] leading-none select-none max-sm:text-xs max-sm:px-3 max-sm:py-2"
-              title={btnText || 'Enquiry'}
-            >
-              {iconName && iconName !== 'none' && (
-                <Icon
-                  icon={iconName}
-                  className="w-[1vw] h-[1vw] shrink-0 max-sm:w-3.5 max-sm:h-3.5"
-                  style={{ color: resolvedIcon }}
-                />
-              )}
-              {showText && btnText && (
-                <span className="tracking-tight whitespace-nowrap">{btnText}</span>
-              )}
-            </button>
+            <EnquiryButton
+              leadFormSettings={leadFormSettings}
+              onOpenLeadForm={onOpenLeadForm}
+              isTablet={isTablet}
+            />
           </div>
         );
       })()}

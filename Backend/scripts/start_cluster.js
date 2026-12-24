@@ -1,18 +1,23 @@
 #!/usr/bin/env node
 /**
  * Signal-safe Backend Cluster Supervisor (PID 1 in container).
- * Launches the API Gateway and all 11 microservices directly with Node,
+ * Launches the API Gateway and all 12 microservices directly with Node,
  * propagates SIGTERM/SIGINT cleanly to every child process, and drains
  * within STOP_GRACE_MS before exiting.
  */
 
 const path = require('path');
 const { spawn } = require('child_process');
+const { createChildEnvironment } = require('./emailEnvironment');
+
+const childEnvironment = createChildEnvironment();
+const nodeArgs = process.argv.includes('--watch') ? ['--watch'] : [];
 
 const backendRoot = path.resolve(__dirname, '..');
 const STOP_GRACE_MS = Math.max(5000, Number(process.env.STOP_GRACE_MS) || 25000);
 
 const SERVICES = [
+  { name: 'EMAIL', entry: 'services/email-service/src/server.js' },
   { name: 'GATEWAY', entry: 'api-gateway/src/server.js' },
   { name: 'AUTH', entry: 'services/auth-service/src/server.js' },
   { name: 'FLIPBOOK', entry: 'services/myflipibook-service/src/server.js' },
@@ -32,9 +37,9 @@ let isShuttingDown = false;
 
 function startChild(svc) {
   if (isShuttingDown) return;
-  const child = spawn(process.execPath, [path.join(backendRoot, svc.entry)], {
+  const child = spawn(process.execPath, [...nodeArgs, path.join(backendRoot, svc.entry)], {
     cwd: backendRoot,
-    env: process.env,
+    env: childEnvironment(svc.name),
     stdio: 'inherit'
   });
 

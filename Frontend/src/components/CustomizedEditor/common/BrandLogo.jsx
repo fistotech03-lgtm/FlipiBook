@@ -47,7 +47,7 @@ const BrandLogo = ({
             <img
                 src={logoSettings.src}
                 alt="Brand Logo"
-                className={`${className || (isMobile ? 'h-[26px] max-w-[110px]' : isTablet ? 'h-[1.5vw]' : 'h-[2vw]')} w-auto transition-all duration-300`}
+                className={`${className || (isMobile ? 'h-[26px] max-w-[110px]' : isTablet ? 'h-[2.6cqw] max-h-[4.2cqh]' : 'h-[2vw]')} w-auto transition-all duration-300`}
                 style={imgStyle}
             />
         );

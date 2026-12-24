@@ -5,10 +5,14 @@ import PageThumbnail from '../common/PageThumbnail';
 import BrandLogo from '../common/BrandLogo';
 
 
-const ToolbarBtn = ({ icon, label, onClick, isActive, className = '', id, toolbarProps }) => {
+const ToolbarBtn = ({ icon, label, onClick, isActive, usePopupColors = false, className = '', id, toolbarProps }) => {
     const { primaryColor, getLayoutColor, isSidebarOpen, isTablet, addTextBelowIcons, textFont, isAnyPopupOpen } = toolbarProps;
-    const bgColor = isActive ? getLayoutColor('toolbar-text-main', '#FFFFFF') : getLayoutColor('toolbar-bg', primaryColor);
-    const iconColor = isActive ? getLayoutColor('toolbar-bg', primaryColor) : getLayoutColor('toolbar-text-main', '#FFFFFF');
+    const bgColor = isActive
+        ? (usePopupColors ? getLayoutColor('dropdown-text', '#FFFFFF') : getLayoutColor('toolbar-text-main', '#FFFFFF'))
+        : getLayoutColor('toolbar-bg', primaryColor);
+    const iconColor = isActive
+        ? (usePopupColors ? getLayoutColor('dropdown-bg', primaryColor) : getLayoutColor('toolbar-bg', primaryColor))
+        : getLayoutColor('toolbar-text-main', '#FFFFFF');
 
     return (
         <div className="flex flex-col items-center gap-[0.2vh] group relative">
@@ -18,10 +22,10 @@ const ToolbarBtn = ({ icon, label, onClick, isActive, className = '', id, toolba
                     e.stopPropagation();
                     if (onClick) onClick(e);
                 }}
-                className={`rounded-full flex items-center justify-center transition-all duration-300 ${isActive ? 'shadow-[0_4px_12px_rgba(0,0,0,0.15)] z-[101]' : 'z-10'} ${isSidebarOpen ? (isTablet ? 'w-[1.7vw] h-[1.7vw]' : 'w-[1.85vw] h-[1.85vw]') : (isTablet ? 'w-[2.1vw] h-[2.1vw]' : 'w-[2.3vw] h-[2.3vw]')} ${className}`}
+                className={`rounded-full flex items-center justify-center transition-all duration-300 ${isActive ? 'shadow-[0_4px_12px_rgba(0,0,0,0.15)] z-[101]' : 'z-10'} ${isSidebarOpen ? (isTablet ? 'w-[1.7vw] h-[1.7vw]' : 'w-[1.85vw] h-[1.85vw]') : (isTablet ? 'w-[1.9vw] h-[1.9vw]' : 'w-[2.05vw] h-[2.05vw]')} ${className}`}
                 style={{ backgroundColor: bgColor }}
             >
-                <Icon icon={icon} color={iconColor} style={{ width: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : (isTablet ? '1.0vw' : '1.1vw'), height: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : (isTablet ? '1.0vw' : '1.1vw') }} />
+                <Icon icon={icon} color={iconColor} style={{ width: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : (isTablet ? '0.95vw' : '1.0vw'), height: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : (isTablet ? '0.95vw' : '1.0vw') }} />
             </button>
             {addTextBelowIcons && label && (
                 <span
@@ -75,6 +79,8 @@ const Grid8Layout = ({
     handleFullScreen,
     setShowProfilePopup,
     logoSettings,
+    logoObjectFit,
+    logoCropStyle,
     currentPage,
     pagesCount,
     currentZoom = 1,
@@ -647,6 +653,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                 label="TOC"
                                 onClick={(e) => { e.stopPropagation(); handleMenuClick(setShowTOCMemo, showTOC, e, 'toc'); }}
                                 isActive={showTOC}
+                                usePopupColors={true}
                             />
                         )}
                         {/* Thumbnails */}
@@ -657,6 +664,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                 label="Thumbnails"
                                 onClick={(e) => { e.stopPropagation(); handleMenuClick(setShowThumbnailBarMemo, showThumbnails, e, 'thumbnails'); }}
                                 isActive={showThumbnails}
+                                usePopupColors={true}
                             />
                         )}
 
@@ -685,6 +693,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                     label="Sound"
                                     onClick={(e) => { e.stopPropagation(); handleMenuClick(setShowSoundPopupMemo, showSoundPopup, e, 'sound'); }}
                                     isActive={showSoundPopup}
+                                    usePopupColors={true}
                                     className="relative z-[999]"
                                 />
                             )}
@@ -695,14 +704,14 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
 
                         {/* Search / Zoom controls */}
                         {(settings?.viewing?.zoom ?? true) && (
-                            <div className={`flex items-center rounded-full px-[0.2vw] ${isSidebarOpen ? 'gap-[0.1vw]' : 'gap-[0.2vw]'} ${isSidebarOpen ? (isTablet ? 'h-[1.7vw]' : 'h-[1.85vw]') : (isTablet ? 'h-[2.1vw]' : 'h-[2.3vw]')}`} style={{ backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'), border: `1px solid ${getLayoutColor('toolbar-bg', primaryColor)}20` }}>
+                            <div className={`flex items-center rounded-full px-[0.2vw] ${isSidebarOpen ? 'gap-[0.1vw]' : 'gap-[0.2vw]'} ${isSidebarOpen ? (isTablet ? 'h-[1.7vw]' : 'h-[1.85vw]') : (isTablet ? 'h-[1.9vw]' : 'h-[2.05vw]')}`} style={{ backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'), border: `1px solid ${getLayoutColor('toolbar-bg', primaryColor)}20` }}>
                                 <div className="group relative flex items-center justify-center h-full">
                                     <button
                                         onClick={(e) => { e.stopPropagation(); zoomOut(); }}
-                                        className={`${isSidebarOpen ? (isTablet ? 'w-[1.7vw] h-[1.7vw]' : 'w-[1.85vw] h-[1.85vw]') : (isTablet ? 'w-[2.1vw] h-[2.1vw]' : 'w-[2.3vw] h-[2.3vw]')} rounded-full flex items-center justify-center transition-all shadow-sm`}
+                                        className={`${isSidebarOpen ? (isTablet ? 'w-[1.7vw] h-[1.7vw]' : 'w-[1.85vw] h-[1.85vw]') : (isTablet ? 'w-[1.9vw] h-[1.9vw]' : 'w-[2.05vw] h-[2.05vw]')} rounded-full flex items-center justify-center transition-all shadow-sm`}
                                         style={{ backgroundColor: getLayoutColor('toolbar-bg', primaryColor) }}
                                     >
-                                        <Icon icon="lucide:zoom-out" style={{ width: isSidebarOpen ? '0.9vw' : '1.1vw', height: isSidebarOpen ? '0.9vw' : '1.1vw' }} color={getLayoutColor('toolbar-text-main', '#FFFFFF')} />
+                                        <Icon icon="lucide:zoom-out" style={{ width: isSidebarOpen ? '0.9vw' : '1.0vw', height: isSidebarOpen ? '0.9vw' : '1.0vw' }} color={getLayoutColor('toolbar-text-main', '#FFFFFF')} />
                                     </button>
                                     {!isAnyPopupOpen && (
                                     <div className="absolute top-[calc(100%+0.5vw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]"
@@ -724,16 +733,16 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                     </div>
                                     )}
                                 </div>
-                                <span className={`${isSidebarOpen ? 'text-[0.65vw]' : 'text-[0.8vw]'} font-bold ${isSidebarOpen ? 'min-w-[2vw]' : 'min-w-[2.5vw]'} text-center`} style={{ color: getLayoutColor('toolbar-bg', primaryColor) }}>
+                                <span className={`${isSidebarOpen ? 'text-[0.65vw]' : 'text-[0.75vw]'} font-bold ${isSidebarOpen ? 'min-w-[2vw]' : 'min-w-[2.3vw]'} text-center`} style={{ color: getLayoutColor('toolbar-bg', primaryColor) }}>
                                     {Math.round((currentZoom || 1) * 100)}%
                                 </span>
                                 <div className="group relative flex items-center justify-center h-full">
                                     <button
                                         onClick={(e) => { e.stopPropagation(); zoomIn(); }}
-                                        className={`${isSidebarOpen ? (isTablet ? 'w-[1.7vw] h-[1.7vw]' : 'w-[1.85vw] h-[1.85vw]') : (isTablet ? 'w-[2.1vw] h-[2.1vw]' : 'w-[2.3vw] h-[2.3vw]')} rounded-full flex items-center justify-center transition-all shadow-sm`}
+                                        className={`${isSidebarOpen ? (isTablet ? 'w-[1.7vw] h-[1.7vw]' : 'w-[1.85vw] h-[1.85vw]') : (isTablet ? 'w-[1.9vw] h-[1.9vw]' : 'w-[2.05vw] h-[2.05vw]')} rounded-full flex items-center justify-center transition-all shadow-sm`}
                                         style={{ backgroundColor: getLayoutColor('toolbar-bg', primaryColor), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
                                     >
-                                        <Icon icon="lucide:zoom-in" style={{ width: isSidebarOpen ? '0.9vw' : '1.1vw', height: isSidebarOpen ? '0.9vw' : '1.1vw' }} />
+                                        <Icon icon="lucide:zoom-in" style={{ width: isSidebarOpen ? '0.9vw' : '1.0vw', height: isSidebarOpen ? '0.9vw' : '1.0vw' }} />
                                     </button>
                                     {!isAnyPopupOpen && (
                                     <div className="absolute top-[calc(100%+0.5vw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]"
@@ -761,7 +770,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                             if (resetZoom) resetZoom();
                                             else setCurrentZoom?.(1);
                                         }}
-                                        className={`text-[0.7vw] font-bold px-[0.8vw] ${isSidebarOpen ? (isTablet ? 'h-[1.3vw]' : 'h-[1.45vw]') : (isTablet ? 'h-[1.7vw]' : 'h-[1.9vw]')} rounded-full flex items-center justify-center transition-all shadow-sm`}
+                                        className={`text-[0.7vw] font-bold px-[0.8vw] ${isSidebarOpen ? (isTablet ? 'h-[1.3vw]' : 'h-[1.45vw]') : (isTablet ? 'h-[1.55vw]' : 'h-[1.7vw]')} rounded-full flex items-center justify-center transition-all shadow-sm`}
                                         style={{ backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'), color: getLayoutColor('toolbar-bg', primaryColor) }}
                                     >
                                         Reset
@@ -820,11 +829,13 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                 </div>
 
                 {/* Right: Logo */}
-                <div className="flex-1 flex justify-end items-center gap-[1vw] pointer-events-auto pr-[1vw]">
+                <div className="flex-1 flex justify-end items-center gap-[1vw] pointer-events-auto pr-[1vw] shrink-0">
                     <BrandLogo
                         logoSettings={logoSettings}
                         settings={settings}
                         isTablet={isTablet}
+                        logoObjectFit={logoObjectFit}
+                        logoCropStyle={logoCropStyle}
                         theme="gray"
                     />
                 </div>
@@ -891,12 +902,10 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                 <svg width="100%" height="100%" viewBox="0 0 780 195" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
                                     <defs>
                                         <clipPath id="thumb-shape-clip" clipPathUnits="objectBoundingBox">
-                                            <path transform="scale(0.00128205, 0.005128205)" d="M0 87C0 75.9543 8.95431 67 20 67H760C771.046 67 780 75.9543 780 87V175C780 186.046 771.046 195 760 195H20C8.9543 195 0 186.046 0 175V87Z" />
-                                            <path transform="scale(0.00128205, 0.005128205) translate(235.54, 67) scale(0.85, 0.9) translate(-361.9, -67)" d="M328.818 33.0909C328.818 14.8153 343.633 0 361.909 0C380.185 0 395 14.8153 395 33.0909V41.7377C395.011 60.2573 398.967 66.6391 417 67H304C322.752 67 328.818 52.7213 328.818 41.7377V33.0909Z" />
+                                            <path transform="scale(0.00128205, 0.005128205)" d="M0 87C0 75.9543 8.95431 67 20 67H186.72C201.722 67 206.574 55.434 206.574 46.538V39.534C206.574 24.73 218.426 12.73 233.047 12.73C247.668 12.73 259.52 24.73 259.52 39.534V46.538C259.529 61.538 262.694 66.708 277.12 67H760C771.046 67 780 75.9543 780 87V175C780 186.046 771.046 195 760 195H20C8.9543 195 0 186.046 0 175V87Z" />
                                         </clipPath>
                                     </defs>
-                                    <path d="M0 87C0 75.9543 8.95431 67 20 67H760C771.046 67 780 75.9543 780 87V175C780 186.046 771.046 195 760 195H20C8.9543 195 0 186.046 0 175V87Z" fill={getLayoutColor('toc-bg', getLayoutColor('dropdown-bg', primaryColor))} fillOpacity={getLayoutOpacity('toc-bg', getLayoutOpacity('dropdown-bg', 1))}/>
-                                    <path transform="translate(235.54, 67) scale(0.85, 0.9) translate(-361.9, -67)" d="M328.818 33.0909C328.818 14.8153 343.633 0 361.909 0C380.185 0 395 14.8153 395 33.0909V41.7377C395.011 60.2573 398.967 66.6391 417 67H304C322.752 67 328.818 52.7213 328.818 41.7377V33.0909Z" fill={getLayoutColor('toc-bg', getLayoutColor('dropdown-bg', primaryColor))} fillOpacity={getLayoutOpacity('toc-bg', getLayoutOpacity('dropdown-bg', 1))}/>
+                                    <path d="M0 87C0 75.9543 8.95431 67 20 67H186.72C201.722 67 206.574 55.434 206.574 46.538V39.534C206.574 24.73 218.426 12.73 233.047 12.73C247.668 12.73 259.52 24.73 259.52 39.534V46.538C259.529 61.538 262.694 66.708 277.12 67H760C771.046 67 780 75.9543 780 87V175C780 186.046 771.046 195 760 195H20C8.9543 195 0 186.046 0 175V87Z" fill={getLayoutColor('toc-bg', getLayoutColor('dropdown-bg', primaryColor))} fillOpacity={Number(getLayoutOpacity('toc-bg', getLayoutOpacity('dropdown-bg', 1))) * 0.8}/>
                                 </svg>
                             </div>
 
@@ -909,16 +918,14 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                 }}
                             >
                                 {/* Left Arrow */}
-                                {spreads.length > 6 && (
-                                    <button
-                                        onClick={() => thumbScrollRef.current?.scrollBy({ left: -400, behavior: 'smooth' })}
-                                        className={`z-10 transition-opacity p-[0.5vw] ${canThumbScrollLeft ? 'opacity-100 hover:opacity-80 cursor-pointer' : 'opacity-30 cursor-default'}`}
-                                        disabled={!canThumbScrollLeft}
-                                        style={{ color: isLightColor(getLayoutColor('dropdown-bg', primaryColor)) ? bodyTextColor : getLayoutColor('dropdown-text', '#FFFFFF') }}
-                                    >
-                                        <Icon icon="lucide:arrow-left" className={`${isTablet ? 'w-[1.2vw] h-[1.2vw]' : 'w-[1.4vw] h-[1.4vw]'}`} />
-                                    </button>
-                                )}
+                                <button
+                                    onClick={() => thumbScrollRef.current?.scrollBy({ left: -400, behavior: 'smooth' })}
+                                    className={`z-10 transition-opacity p-[0.5vw] ${canThumbScrollLeft ? 'opacity-100 hover:opacity-80 cursor-pointer' : 'opacity-40 cursor-default'}`}
+                                    disabled={!canThumbScrollLeft}
+                                    style={{ color: isLightColor(getLayoutColor('dropdown-bg', primaryColor)) ? bodyTextColor : getLayoutColor('dropdown-text', '#FFFFFF') }}
+                                >
+                                    <Icon icon="lucide:arrow-left" className={`${isTablet ? 'w-[1.2vw] h-[1.2vw]' : 'w-[1.4vw] h-[1.4vw]'}`} />
+                                </button>
 
                                 {/* Scrollable thumbnail row - Showing Double Spreads */}
                                 <div
@@ -937,7 +944,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                         const availableHeightPx = availableHeightVw * vw;
                                         const thumbScale = availableHeightPx / pageHeight;
                                         const scaledWidthPx = pageWidth * thumbScale;
-                                        const totalWidthPx = scaledWidthPx * spread.pages.length;
+                                        const totalWidthPx = scaledWidthPx * 2;
 
                                         return (
                                             <div
@@ -982,16 +989,14 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                 </div>
 
                                 {/* Right Arrow */}
-                                {spreads.length > 6 && (
-                                    <button
-                                        onClick={() => thumbScrollRef.current?.scrollBy({ left: 400, behavior: 'smooth' })}
-                                        className={`z-10 transition-opacity p-[0.5vw] ${canThumbScrollRight ? 'opacity-100 hover:opacity-80 cursor-pointer' : 'opacity-30 cursor-default'}`}
-                                        disabled={!canThumbScrollRight}
-                                        style={{ color: isLightColor(getLayoutColor('dropdown-bg', primaryColor)) ? bodyTextColor : getLayoutColor('dropdown-text', '#FFFFFF') }}
-                                    >
-                                        <Icon icon="lucide:arrow-right" className={`${isTablet ? 'w-[1.2vw] h-[1.2vw]' : 'w-[1.4vw] h-[1.4vw]'}`} />
-                                    </button>
-                                )}
+                                <button
+                                    onClick={() => thumbScrollRef.current?.scrollBy({ left: 400, behavior: 'smooth' })}
+                                    className={`z-10 transition-opacity p-[0.5vw] ${canThumbScrollRight ? 'opacity-100 hover:opacity-80 cursor-pointer' : 'opacity-40 cursor-default'}`}
+                                    disabled={!canThumbScrollRight}
+                                    style={{ color: isLightColor(getLayoutColor('dropdown-bg', primaryColor)) ? bodyTextColor : getLayoutColor('dropdown-text', '#FFFFFF') }}
+                                >
+                                    <Icon icon="lucide:arrow-right" className={`${isTablet ? 'w-[1.2vw] h-[1.2vw]' : 'w-[1.4vw] h-[1.4vw]'}`} />
+                                </button>
                             </div>
                         </div>
                     </>
@@ -1028,10 +1033,10 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                         <div className="group relative">
                             <button
                                 onClick={() => onPageClick(0)}
-                                className={`${isSidebarOpen ? (isTablet ? 'w-[1.7vw] h-[1.7vw]' : 'w-[1.85vw] h-[1.85vw]') : 'w-[2.6vw] h-[2.6vw]'} rounded-full flex items-center justify-center shadow-md hover:shadow-lg hover:scale-105 transition-all`}
+                                className={`${isSidebarOpen ? (isTablet ? 'w-[1.7vw] h-[1.7vw]' : 'w-[1.85vw] h-[1.85vw]') : (isTablet ? 'w-[1.95vw] h-[1.95vw]' : 'w-[2.15vw] h-[2.15vw]')} rounded-full flex items-center justify-center shadow-md hover:shadow-lg hover:scale-105 transition-all`}
                                 style={{ backgroundColor: getLayoutColor('toolbar-bg', primaryColor) }}
                             >
-                                <Icon icon="ph:skip-back-fill" style={{ width: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : '1.1vw', height: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : '1.1vw' }} color={getLayoutColor('toolbar-text-main', '#FFFFFF')} />
+                                <Icon icon="ph:skip-back-fill" style={{ width: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : '1.0vw', height: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : '1.0vw' }} color={getLayoutColor('toolbar-text-main', '#FFFFFF')} />
                             </button>
                             <div className="absolute bottom-[calc(100%+0.5vw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]"
                                 style={{
@@ -1062,10 +1067,10 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                     if (currentPage <= 0) return;
                                     bookRef.current?.pageFlip()?.flipPrev();
                                 }}
-                                className={`${isSidebarOpen ? (isTablet ? 'w-[1.7vw] h-[1.7vw]' : 'w-[1.85vw] h-[1.85vw]') : 'w-[2.6vw] h-[2.6vw]'} rounded-full flex items-center justify-center shadow-md ${currentPage <= 0 ? 'opacity-35 cursor-not-allowed' : 'hover:shadow-lg hover:scale-105 cursor-pointer'} transition-all`}
+                                className={`${isSidebarOpen ? (isTablet ? 'w-[1.7vw] h-[1.7vw]' : 'w-[1.85vw] h-[1.85vw]') : (isTablet ? 'w-[1.95vw] h-[1.95vw]' : 'w-[2.15vw] h-[2.15vw]')} rounded-full flex items-center justify-center shadow-md ${currentPage <= 0 ? 'opacity-35 cursor-not-allowed' : 'hover:shadow-lg hover:scale-105 cursor-pointer'} transition-all`}
                                 style={{ backgroundColor: getLayoutColor('toolbar-bg', primaryColor) }}
                             >
-                                <Icon icon="lucide:chevron-left" style={{ width: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : '1.2vw', height: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : '1.2vw' }} color={getLayoutColor('toolbar-text-main', '#FFFFFF')} />
+                                <Icon icon="lucide:chevron-left" style={{ width: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : '1.05vw', height: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : '1.05vw' }} color={getLayoutColor('toolbar-text-main', '#FFFFFF')} />
                             </button>
                             <div className="absolute bottom-[calc(100%+0.5vw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]"
                                 style={{
@@ -1162,10 +1167,10 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                     if (currentPage >= pages.length - 1) return;
                                     bookRef.current?.pageFlip()?.flipNext();
                                 }}
-                                className={`${isSidebarOpen ? (isTablet ? 'w-[1.7vw] h-[1.7vw]' : 'w-[1.85vw] h-[1.85vw]') : 'w-[2.6vw] h-[2.6vw]'} rounded-full flex items-center justify-center shadow-md ${currentPage >= pages.length - 1 ? 'opacity-35 cursor-not-allowed' : 'hover:shadow-lg hover:scale-105 cursor-pointer'} transition-all`}
+                                className={`${isSidebarOpen ? (isTablet ? 'w-[1.7vw] h-[1.7vw]' : 'w-[1.85vw] h-[1.85vw]') : (isTablet ? 'w-[1.95vw] h-[1.95vw]' : 'w-[2.15vw] h-[2.15vw]')} rounded-full flex items-center justify-center shadow-md ${currentPage >= pages.length - 1 ? 'opacity-35 cursor-not-allowed' : 'hover:shadow-lg hover:scale-105 cursor-pointer'} transition-all`}
                                 style={{ backgroundColor: getLayoutColor('toolbar-bg', primaryColor) }}
                             >
-                                <Icon icon="lucide:chevron-right" style={{ width: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : '1.2vw', height: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : '1.2vw' }} color={getLayoutColor('toolbar-text-main', '#FFFFFF')} />
+                                <Icon icon="lucide:chevron-right" style={{ width: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : '1.05vw', height: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : '1.05vw' }} color={getLayoutColor('toolbar-text-main', '#FFFFFF')} />
                             </button>
                             <div className="absolute bottom-[calc(100%+0.5vw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]"
                                 style={{
@@ -1192,10 +1197,10 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                         <div className="group relative">
                             <button
                                 onClick={() => onPageClick(totalPages - 1)}
-                                className={`${isSidebarOpen ? (isTablet ? 'w-[1.7vw] h-[1.7vw]' : 'w-[1.85vw] h-[1.85vw]') : 'w-[2.6vw] h-[2.6vw]'} rounded-full flex items-center justify-center shadow-md hover:shadow-lg hover:scale-105 transition-all`}
+                                className={`${isSidebarOpen ? (isTablet ? 'w-[1.7vw] h-[1.7vw]' : 'w-[1.85vw] h-[1.85vw]') : (isTablet ? 'w-[1.95vw] h-[1.95vw]' : 'w-[2.15vw] h-[2.15vw]')} rounded-full flex items-center justify-center shadow-md hover:shadow-lg hover:scale-105 transition-all`}
                                 style={{ backgroundColor: getLayoutColor('toolbar-bg', primaryColor) }}
                             >
-                                <Icon icon="ph:skip-forward-fill" style={{ width: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : '1.1vw', height: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : '1.1vw' }} color={getLayoutColor('toolbar-text-main', '#FFFFFF')} />
+                                <Icon icon="ph:skip-forward-fill" style={{ width: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : '1.0vw', height: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : '1.0vw' }} color={getLayoutColor('toolbar-text-main', '#FFFFFF')} />
                             </button>
                             <div className="absolute bottom-[calc(100%+0.5vw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]"
                                 style={{

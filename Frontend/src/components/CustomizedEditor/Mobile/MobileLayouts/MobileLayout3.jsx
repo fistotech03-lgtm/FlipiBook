@@ -6,10 +6,11 @@ import Grid3Layout from '../../Layouts/Grid3Layout';
 
 
 import Sound from '../../popups/Sound';
-import Export from '../../popups/Export';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
 import BrandLogo from '../../common/BrandLogo';
+import EnquiryButton from '../../common/EnquiryButton';
+import MobileZoomPill from '../../common/MobileZoomPill';
 import { isPdfBook } from '../../Tablet/TabletLayouts/useTabletThumbnailSize';
 
 
@@ -174,6 +175,8 @@ const MobileLayout3 = (props) => {
         onUpdateBookmark,
         otherSetupSettings,
         onUpdateOtherSetup,
+        leadFormSettings,
+        onOpenLeadForm,
         activeLayout: layoutInfo,
         layoutColors,
         // Popup states from props
@@ -200,7 +203,13 @@ const MobileLayout3 = (props) => {
         setShowViewBookmarkPopupMemo,
         setShowSoundPopupMemo,
         setShowProfilePopupMemo,
-        isEditor
+        isEditor,
+        currentZoom = 1,
+        setCurrentZoom,
+        handleZoomIn,
+        handleZoomOut,
+        resetZoom,
+        maxZoom = 2
     } = props;
 
     // Internal states for fallback and local sync
@@ -460,17 +469,7 @@ const MobileLayout3 = (props) => {
 
 
 
-                {showExportPopup && !isLandscape && (
-                    <Export
-                        isOpen={showExportPopup}
-                        onClose={() => toggleExportPopup(false)}
-                        isMobile={true}
-                        hideButton={true}
-                        pages={pages}
-                        bookName={bookName}
-                        currentPage={currentPage}
-                    />
-                )}
+
                 {showSharePopup && !isLandscape && (
                     <FlipbookSharePopup
                     onClose={() => setShowSharePopup(false)}
@@ -553,13 +552,19 @@ const MobileLayout3 = (props) => {
                 {/* Search and Logo Row */}
                 <div className="px-5 pt-3 pb-2 flex items-center justify-between gap-3">
                     {showSearch ? (
-                        <div className="flex-1 max-w-[240px] rounded-full h-7.5 px-3 flex items-center gap-2 relative" style={{ backgroundColor: getLayoutColor('search-bg-v2', '#D7D8E8') }}>
-                            <Icon icon="ph:magnifying-glass" className="w-3.5 h-3.5" style={{ color: getLayoutColor('search-text-v1', '#555555') }} />
+                        <div
+                            className="flex-1 max-w-[240px] rounded-full h-7.5 px-3 flex items-center gap-2 relative border transition-colors"
+                            style={{
+                                backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'),
+                                borderColor: 'rgba(var(--toolbar-bg-rgb, 85, 85, 85), 0.15)'
+                            }}
+                        >
+                            <Icon icon="ph:magnifying-glass" className="w-3.5 h-3.5 shrink-0" style={{ color: getLayoutColor('toolbar-bg', '#555555') }} />
                             <input
                                 type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
                                 placeholder="Quick Search..."
-                                className="bg-transparent text-[11px] outline-none w-full font-bold"
-                                style={{ color: getLayoutColor('search-text-v1', '#555555') }}
+                                className="bg-transparent placeholder:text-current placeholder:opacity-70 text-[11px] outline-none w-full font-bold"
+                                style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
                                 value={localSearchQuery}
                                 onChange={(e) => {
                                     const val = e.target.value;
@@ -700,10 +705,34 @@ const MobileLayout3 = (props) => {
             </div>
 
             {/* Content Sub-Header */}
-            <div className="h-10 flex items-center justify-between px-5 z-40 pt-6 bg-transparent">
-                <span className="text-[12px] font-bold truncate max-w-[50%]" style={{ color: getLayoutColor('toolbar-bg', '#555555') }}>
-                    {/* bookName hidden */}
-                </span>
+            <div className="h-10 flex items-center justify-between px-4 z-40 pt-3 bg-transparent">
+                <div className="flex items-center">
+                    {(leadFormSettings?.enquiryButton?.position || 'top-right') === 'top-left' && (
+                        <EnquiryButton
+                            leadFormSettings={leadFormSettings}
+                            onOpenLeadForm={onOpenLeadForm}
+                            compact={true}
+                        />
+                    )}
+                </div>
+                <div className="flex items-center gap-2">
+                    <MobileZoomPill
+                        currentZoom={currentZoom}
+                        setCurrentZoom={setCurrentZoom}
+                        handleZoomIn={handleZoomIn}
+                        handleZoomOut={handleZoomOut}
+                        resetZoom={resetZoom}
+                        maxZoom={maxZoom}
+                        settings={settings}
+                    />
+                    {(leadFormSettings?.enquiryButton?.position || 'top-right') === 'top-right' && (
+                        <EnquiryButton
+                            leadFormSettings={leadFormSettings}
+                            onOpenLeadForm={onOpenLeadForm}
+                            compact={true}
+                        />
+                    )}
+                </div>
             </div>
 
             {/* Main Content Area: Flipbook + Navigation */}

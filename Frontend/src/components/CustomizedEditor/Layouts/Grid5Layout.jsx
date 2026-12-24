@@ -28,6 +28,8 @@ const Grid5Layout = ({
     setShowProfilePopup,
     showProfilePopup,
     logoSettings,
+    logoObjectFit,
+    logoCropStyle,
     currentPage,
     pagesCount,
     currentZoom = 1,
@@ -644,11 +646,13 @@ const Grid5Layout = ({
                     </div>
 
                     {/* Right: Brand Logo */}
-                    <div className="flex items-center">
+                    <div className="flex items-center shrink-0">
                         <BrandLogo
                             logoSettings={logoSettings}
                             settings={settings}
                             isTablet={isTablet}
+                            logoObjectFit={logoObjectFit}
+                            logoCropStyle={logoCropStyle}
                             theme="gray"
                         />
                     </div>

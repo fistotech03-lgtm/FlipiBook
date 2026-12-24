@@ -9,6 +9,8 @@ import { ModernToastProvider } from '@shared/ui';
 import { ConfirmationProvider } from '../../editor/context/ConfirmationContext';
 import { toggleAutoSave } from '../../editor/store/slices/activeBookSlice';
 import { useAdmin } from '../../context/AdminContext';
+import { requestAdminLiveSync } from '../../services/adminLive';
+import { toSeenCorrections } from '../../utils/templateLive';
 import { useDesignerTemplates } from '../../context/DesignerTemplatesContext';
 import { saveDesignerTemplatePages } from '../../services/api/designerApi';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
@@ -64,6 +66,9 @@ export default function DesignerEditorRoute() {
       onTemplateLoaded: (tpl) => {
         if (tpl) setLoadedTemplate(tpl);
       },
+      onTemplateDeleted: () => {
+        showToast('This template was deleted. Your changes can no longer be saved.', 'error');
+      },
       onAfterSave: async ({ silent = false } = {}) => {
         if (effectiveTemplate?.status === 'Approved') {
           setLoadedTemplate((prev) => ({
@@ -110,13 +115,21 @@ export default function DesignerEditorRoute() {
             }
             const updated = await submitTemplate(
               targetId,
-              isCorrectionSubmission ? { isCorrectionSubmission: true } : {}
+              isCorrectionSubmission
+                ? {
+                    isCorrectionSubmission: true,
+                    seenCorrections: toSeenCorrections(
+                      (loadedTemplate || effectiveTemplate)?.corrections
+                    ),
+                  }
+                : {}
             );
             if (updated) {
               setLoadedTemplate(updated);
             }
           } catch (err) {
             showToast(err?.response?.data?.message || 'Failed to submit template for review.', 'error');
+            if (err?.response?.status === 409) requestAdminLiveSync(); // show what changed
             return false;
           }
         }
@@ -159,7 +172,7 @@ export default function DesignerEditorRoute() {
         navigate('/designer/my-templates');
       },
     }),
-    [effectiveTemplate, v_id, updateTemplate, submitTemplate, revokeSubmitTemplate, deleteTemplate, refreshTemplates, showToast, navigate]
+    [effectiveTemplate, loadedTemplate, v_id, updateTemplate, submitTemplate, revokeSubmitTemplate, deleteTemplate, refreshTemplates, showToast, navigate]
   );
 
   if (isValidatingSession) {

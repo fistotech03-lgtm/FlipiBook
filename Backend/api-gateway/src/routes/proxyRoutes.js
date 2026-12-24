@@ -1,6 +1,8 @@
 const { createProxyMiddleware } = require('http-proxy-middleware');
 const { SERVICES } = require('../config/gatewayConfig');
 const { injectGatewayAuthHeaders } = require('../middlewares/gatewayAuthMiddleware');
+const { publishStaffEvent } = require('../middlewares/realtimeSync');
+const { STAFF_EVENT_HEADER } = require('../../../shared/utils/staffEvents');
 const { stripUntrustedIdentityHeaders } = require('../../../shared/utils/securityConfig');
 
 // Forward original client IP headers and verified gateway identity headers downstream
@@ -21,7 +23,7 @@ const forwardClientContext = (proxyReq, req) => {
 };
 
 // Build a standardized http-proxy-middleware instance with IP/auth forwarding and 502 error handling
-const createServiceProxy = ({ target, serviceName, unavailableMessage, timeout, pathRewrite, ignoreAbortErrors = false }) => {
+const createServiceProxy = ({ target, serviceName, unavailableMessage, timeout, pathRewrite, ignoreAbortErrors = false, onProxyRes }) => {
   const config = {
     target,
     changeOrigin: true,
@@ -42,6 +44,9 @@ const createServiceProxy = ({ target, serviceName, unavailableMessage, timeout, 
     }
   };
 
+  if (onProxyRes) {
+    config.on.proxyRes = onProxyRes;
+  }
   if (timeout) {
     config.timeout = timeout;
     config.proxyTimeout = timeout;
@@ -294,7 +299,14 @@ const mountProtectedProxies = (app) => {
   app.use('/api/admin', createServiceProxy({
     target: `${SERVICES.ADMIN_USER}/api/admin`,
     serviceName: 'admin-user-service',
-    unavailableMessage: 'Admin Service unavailable. Please ensure admin-user-service is running.'
+    unavailableMessage: 'Admin Service unavailable. Please ensure admin-user-service is running.',
+    // The live signal is for the gateway only: it never reaches the browser as a header
+    onProxyRes: (proxyRes) => {
+      const staffEvent = proxyRes.headers[STAFF_EVENT_HEADER];
+      if (!staffEvent) return;
+      delete proxyRes.headers[STAFF_EVENT_HEADER];
+      publishStaffEvent(staffEvent);
+    }
   }));
 
   // Notification Service (port 5010) + Socket.IO WebSocket channel

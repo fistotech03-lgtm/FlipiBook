@@ -5,6 +5,7 @@ import AdminHeaderActions from '../../components/AdminHeaderActions';
 import { CustomScrollbar } from '@shared/ui';
 import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnail';
 import { useAdmin } from '../../context/AdminContext';
+import { subscribeAdminLive } from '../../services/adminLive';
 import { useDesignerTemplates } from '../../context/DesignerTemplatesContext';
 import api from '../../services/apiClient';
 
@@ -25,9 +26,9 @@ export default function TemplateManagementPage() {
   const [dbTemplates, setDbTemplates] = useState([]);
   const [loadingTemplates, setLoadingTemplates] = useState(true);
 
-  const fetchTemplates = useCallback(async () => {
+  const fetchTemplates = useCallback(async ({ silent = false } = {}) => {
     try {
-      setLoadingTemplates(true);
+      if (!silent) setLoadingTemplates(true);
       const res = await api.get('/api/templates/admin/all');
       if (res.data?.success && Array.isArray(res.data.templates)) {
         const mapped = res.data.templates.map((t) => ({
@@ -52,7 +53,7 @@ export default function TemplateManagementPage() {
         setDbTemplates([]);
       }
     } catch {
-      setDbTemplates([]);
+      if (!silent) setDbTemplates([]);
     } finally {
       setLoadingTemplates(false);
     }
@@ -60,8 +61,17 @@ export default function TemplateManagementPage() {
 
   useEffect(() => {
     fetchTemplates();
-    refreshDesignerTemplates({ scope: 'management' });
+    refreshDesignerTemplates({ scope: 'management' }, { shareInFlight: true });
   }, [fetchTemplates, refreshDesignerTemplates]);
+
+  // The library list changes only with these actions; designer rows update in the context
+  useEffect(
+    () =>
+      subscribeAdminLive((message) => {
+        if (['publish', 'unpublish', 'delete'].includes(message.action)) fetchTemplates({ silent: true });
+      }),
+    [fetchTemplates]
+  );
 
   const allTemplates = useMemo(() => {
     const submittedDesigner = (designerTemplates || [])

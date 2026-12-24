@@ -555,7 +555,6 @@ export const createOverlayHighlightRenderer = ({
                   handle.style.left = '0px';
                   handle.style.top = '0px';
                   handle.style.transformOrigin = '0 0';
-                  handle.style.willChange = 'transform';
                   htmlOverlay.appendChild(handle);
                 }
 
@@ -594,7 +593,7 @@ export const createOverlayHighlightRenderer = ({
                     }
                   }
 
-                  handle.style.transform = `translate3d(${safeX}px, ${safeY}px, 0) rotate(${safeRot}deg) scale(var(--fbe-inv-zoom, ${safeScale})) translate(-50%, -50%)`;
+                  handle.style.transform = `translate(${safeX}px, ${safeY}px) rotate(${safeRot}deg) scale(var(--fbe-inv-zoom, ${safeScale})) translate(-50%, -50%)`;
                 } else if (isLCorner) {
                   const arm = 8.5;
                   const barThickness = 2.5;
@@ -630,7 +629,7 @@ export const createOverlayHighlightRenderer = ({
                     `;
                   }
 
-                  handle.style.transform = `translate3d(${safeX}px, ${safeY}px, 0) rotate(${safeRot}deg) scale(var(--fbe-inv-zoom, ${safeScale})) translate(-50%, -50%)`;
+                  handle.style.transform = `translate(${safeX}px, ${safeY}px) rotate(${safeRot}deg) scale(var(--fbe-inv-zoom, ${safeScale})) translate(-50%, -50%)`;
                 } else {
                   const targetStyle = `corner-${handleSize}-${handleBorderColor}`;
                   if (handle.dataset.styled !== targetStyle) {
@@ -647,7 +646,7 @@ export const createOverlayHighlightRenderer = ({
                     handle.style.height = `${handleSize}px`;
                   }
 
-                  handle.style.transform = `translate3d(${safeX}px, ${safeY}px, 0) rotate(${safeRot}deg) scale(var(--fbe-inv-zoom, ${safeScale})) translate(-50%, -50%)`;
+                  handle.style.transform = `translate(${safeX}px, ${safeY}px) rotate(${safeRot}deg) scale(var(--fbe-inv-zoom, ${safeScale})) translate(-50%, -50%)`;
                 }
 
                 handle.style.cursor = (isInteractiveResizable || activeTopToolRef.current === 'editor') ? getRotatingCursor(name, rotation) : 'default';
@@ -932,7 +931,6 @@ export const createOverlayHighlightRenderer = ({
               handle.style.left = '0px';
               handle.style.top = '0px';
               handle.style.transformOrigin = '0 0';
-              handle.style.willChange = 'transform';
               htmlOverlay.appendChild(handle);
             }
 
@@ -972,7 +970,7 @@ export const createOverlayHighlightRenderer = ({
                 }
               }
 
-              handle.style.transform = `translate3d(${safeX}px, ${safeY}px, 0) rotate(${safeRot}deg) scale(var(--fbe-inv-zoom, ${safeScale})) translate(-50%, -50%)`;
+              handle.style.transform = `translate(${safeX}px, ${safeY}px) rotate(${safeRot}deg) scale(var(--fbe-inv-zoom, ${safeScale})) translate(-50%, -50%)`;
             } else if (!isLine && isLCornerFB) {
               const arm = 8.5;
               const barThickness = 2.5;
@@ -1008,7 +1006,7 @@ export const createOverlayHighlightRenderer = ({
                 `;
               }
 
-              handle.style.transform = `translate3d(${safeX}px, ${safeY}px, 0) rotate(${safeRot}deg) scale(var(--fbe-inv-zoom, ${safeScale})) translate(-50%, -50%)`;
+              handle.style.transform = `translate(${safeX}px, ${safeY}px) rotate(${safeRot}deg) scale(var(--fbe-inv-zoom, ${safeScale})) translate(-50%, -50%)`;
             } else {
               const targetStyle = `corner-${handleSize}-${handleBorderColor}`;
               if (handle.dataset.styled !== targetStyle) {
@@ -1025,7 +1023,7 @@ export const createOverlayHighlightRenderer = ({
                 handle.style.height = `${handleSize}px`;
               }
 
-              handle.style.transform = `translate3d(${safeX}px, ${safeY}px, 0) rotate(${safeRot}deg) scale(var(--fbe-inv-zoom, ${safeScale})) translate(-50%, -50%)`;
+              handle.style.transform = `translate(${safeX}px, ${safeY}px) rotate(${safeRot}deg) scale(var(--fbe-inv-zoom, ${safeScale})) translate(-50%, -50%)`;
             }
             handle.style.cursor = (isInteractiveResizableFB || activeTopToolRef.current === 'editor') ? getRotatingCursor(name, rotation) : 'default';
           });

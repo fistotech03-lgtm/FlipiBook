@@ -1754,7 +1754,7 @@ const Layer = ({
                 aria-label="Go back / Collapse sidebar"
                 className="group/back flex-shrink-0 bg-gray-100 hover:bg-gray-200/80 border border-gray-200/80 text-[#374151] hover:text-gray-900 p-[0.42vw] rounded-[0.45vw] transition-all flex items-center justify-center cursor-pointer shadow-2xs"
               >
-                <ArrowLeft size="1.05vw" strokeWidth={2.4} className="group-hover/back:-translate-x-[0.12vw] transition-transform" />
+                <ArrowLeft size="1.05vw" strokeWidth={2.4} className="group-hover/back:-translate-x-[0.12vw]" />
               </button>
             </div>
 

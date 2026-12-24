@@ -1,9 +1,23 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, MessageSquare, LifeBuoy, CheckCheck, BellOff } from 'lucide-react';
+import { X, MessageSquare, LifeBuoy, CheckCheck, BellOff, LayoutTemplate, Volume2, VolumeX } from 'lucide-react';
 import { getForumDiscussions, getAdminTickets } from '../services/adminApi';
 import { useAdmin } from '../context/AdminContext';
-import notificationSound from '../assets/Notification/Notification.mp3';
+import { useAdminNotifications } from '../context/AdminNotificationsContext';
+import { useDesignerTemplates } from '../context/DesignerTemplatesContext';
+import { openFrontendPageEditor } from '../utils/editorRedirect';
+import { getNotificationByline } from '../utils/templateNotificationText';
+import { playAdminNotificationSound } from '../utils/adminNotificationSound';
+
+const getTemplateRoute = ({ audience, type, templateId, bookVId }) => {
+  if (audience !== 'designer') return `/templates/${templateId}`;
+  if (type.startsWith('corrections_') || type === 'template_reopened') {
+    return `/designer/editor/default/${encodeURIComponent(bookVId)}`;
+  }
+  return ['template_approved', 'template_published', 'template_unpublished'].includes(type)
+    ? '/designer/approved-templates'
+    : '/designer/my-templates';
+};
 
 const formatRelativeTime = (dateValue) => {
   if (!dateValue) return '';
@@ -38,100 +52,19 @@ export default function AdminNotificationDrawer({
 }) {
   const navigate = useNavigate();
   const { adminUser } = useAdmin();
+  const {
+    items: templateItems,
+    unreadCount: templateUnreadCount,
+    markRead: markTemplatesRead,
+    isMuted,
+    toggleMuted,
+    userKey,
+  } = useAdminNotifications();
+  const { templates } = useDesignerTemplates();
   const [items, setItems] = useState([]);
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'unread'
   const knownIdsRef = useRef(new Set());
-  const playedIdsRef = useRef(new Set());
   const hasLoadedInitialRef = useRef(false);
-  const audioRef = useRef(null);
-  const isAudioUnlockedRef = useRef(false);
-  const pendingSoundRef = useRef(false);
-
-  // Preload notification sound and unlock on first user interaction
-  useEffect(() => {
-    if (!audioRef.current) {
-      const audio = new Audio(notificationSound);
-      audio.preload = 'auto';
-      audio.volume = 0.7;
-      audioRef.current = audio;
-    }
-
-    const removeUnlockListeners = () => {
-      window.removeEventListener('pointerdown', unlockAudio);
-      window.removeEventListener('click', unlockAudio);
-      window.removeEventListener('keydown', unlockAudio);
-      window.removeEventListener('touchstart', unlockAudio);
-    };
-
-    const unlockAudio = () => {
-      if (isAudioUnlockedRef.current) {
-        removeUnlockListeners();
-        return;
-      }
-      const audio = audioRef.current;
-      if (!audio) return;
-      try {
-        audio.muted = false;
-        audio.volume = 0;
-        const playPromise = audio.play();
-        if (playPromise && typeof playPromise.then === 'function') {
-          playPromise
-            .then(() => {
-              isAudioUnlockedRef.current = true;
-              removeUnlockListeners();
-              if (pendingSoundRef.current) {
-                pendingSoundRef.current = false;
-                audio.volume = 0.7;
-                audio.currentTime = 0;
-                audio.play().catch(() => {});
-              } else {
-                audio.pause();
-                audio.currentTime = 0;
-                audio.volume = 0.7;
-              }
-            })
-            .catch(() => {
-              audio.volume = 0.7;
-            });
-        } else {
-          isAudioUnlockedRef.current = true;
-          audio.volume = 0.7;
-          removeUnlockListeners();
-        }
-      } catch {
-        audio.volume = 0.7;
-      }
-    };
-
-    window.addEventListener('pointerdown', unlockAudio, { passive: true });
-    window.addEventListener('click', unlockAudio, { passive: true });
-    window.addEventListener('keydown', unlockAudio, { passive: true });
-    window.addEventListener('touchstart', unlockAudio, { passive: true });
-    return removeUnlockListeners;
-  }, []);
-
-  const playAdminNotificationSound = useCallback((id) => {
-    if (!id || playedIdsRef.current.has(id)) return;
-    playedIdsRef.current.add(id);
-    try {
-      if (!audioRef.current) {
-        audioRef.current = new Audio(notificationSound);
-        audioRef.current.preload = 'auto';
-      }
-      const audio = audioRef.current;
-      audio.muted = false;
-      audio.volume = 0.7;
-      audio.currentTime = 0;
-      const playPromise = audio.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => {
-          pendingSoundRef.current = true;
-        });
-      }
-    } catch {
-      // Ignore autoplay errors
-    }
-  }, []);
   const [readIds, setReadIds] = useState(() => {
     try {
       const key = `admin_read_notifs_${adminUser?.userId || 'admin'}`;
@@ -224,7 +157,7 @@ export default function AdminNotificationDrawer({
             !(activeTicketId && item.type === 'ticket' && item.id.startsWith(`ticket-${activeTicketId}-`))
         );
         if (alertable.length > 0) {
-          playAdminNotificationSound(alertable[0].id);
+          playAdminNotificationSound(alertable[0].id, userKey);
         }
       }
 
@@ -232,7 +165,7 @@ export default function AdminNotificationDrawer({
     } catch {
       // Ignore background fetch errors
     }
-  }, [adminUser, playAdminNotificationSound]);
+  }, [adminUser, userKey]);
 
   useEffect(() => {
     fetchAdminNotifications();
@@ -261,16 +194,30 @@ export default function AdminNotificationDrawer({
 
   const notifications = useMemo(
     () =>
-      items.map((item) => ({
-        ...item,
-        unread: !readIds.has(item.id),
-      })),
-    [items, readIds]
+      [
+        ...items.map((item) => ({ ...item, unread: !readIds.has(item.id) })),
+        ...templateItems.map((n) => ({
+          id: n.id,
+          type: 'template',
+          title: n.title,
+          detail: n.message,
+          byline: getNotificationByline(n),
+          time: formatRelativeTime(n.createdAt),
+          timestamp: new Date(n.createdAt).getTime() || 0,
+          group: isTodayDate(n.createdAt) ? 'Today' : 'Earlier',
+          route: getTemplateRoute(n),
+          bookVId: n.bookVId,
+          unread: !n.isRead,
+        })),
+      ].sort((a, b) => b.timestamp - a.timestamp),
+    // isOpen: the "5m ago" texts are worked out again when the drawer opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, readIds, templateItems, isOpen]
   );
 
   const unreadCount = useMemo(
-    () => notifications.filter((n) => n.unread).length,
-    [notifications]
+    () => notifications.filter((n) => n.unread && n.type !== 'template').length + templateUnreadCount,
+    [notifications, templateUnreadCount]
   );
 
   useEffect(() => {
@@ -293,6 +240,7 @@ export default function AdminNotificationDrawer({
   }, [filteredNotifications]);
 
   const handleMarkAllAsRead = () => {
+    if (templateUnreadCount > 0) markTemplatesRead();
     const next = new Set(readIds);
     items.forEach((item) => next.add(item.id));
     setReadIds(next);
@@ -300,14 +248,21 @@ export default function AdminNotificationDrawer({
   };
 
   const handleItemClick = (item) => {
-    if (item.unread) {
+    if (item.unread && item.type === 'template') {
+      markTemplatesRead([item.id]);
+    } else if (item.unread) {
       const next = new Set(readIds);
       next.add(item.id);
       setReadIds(next);
       persistReadIds(next);
     }
     if (onClose) onClose();
-    if (item.route) navigate(item.route);
+    // With the template's own page size and folder when it is in the loaded list
+    const template = item.route?.startsWith('/designer/editor')
+      ? templates.find((t) => t.bookVId === item.bookVId)
+      : null;
+    if (template) openFrontendPageEditor(template, { isNew: false, navigate });
+    else if (item.route) navigate(item.route);
   };
 
   if (!isOpen) return null;
@@ -335,14 +290,30 @@ export default function AdminNotificationDrawer({
               </span>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-[0.42vw] rounded-[0.55vw] text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition cursor-pointer"
-            aria-label="Close notifications"
-          >
-            <X className="w-[1.11vw] h-[1.11vw]" />
-          </button>
+          <div className="flex items-center gap-[0.28vw]">
+            <button
+              type="button"
+              onClick={toggleMuted}
+              className="p-[0.42vw] rounded-[0.55vw] text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition cursor-pointer"
+              aria-label="Notification sound"
+              aria-pressed={!isMuted}
+              title={isMuted ? 'Sound is off' : 'Sound is on'}
+            >
+              {isMuted ? (
+                <VolumeX className="w-[1.11vw] h-[1.11vw]" />
+              ) : (
+                <Volume2 className="w-[1.11vw] h-[1.11vw]" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-[0.42vw] rounded-[0.55vw] text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition cursor-pointer"
+              aria-label="Close notifications"
+            >
+              <X className="w-[1.11vw] h-[1.11vw]" />
+            </button>
+          </div>
         </div>
 
         {/* Tabs & Mark All */}
@@ -395,7 +366,7 @@ export default function AdminNotificationDrawer({
               <p className="text-[0.8vw] text-gray-400 mt-[0.28vw]">
                 {activeTab === 'unread'
                   ? "You're all caught up on unread alerts."
-                  : 'Pending forum posts and open support tickets will appear here.'}
+                  : 'Template updates, pending forum posts and open support tickets will appear here.'}
               </p>
             </div>
           ) : (
@@ -423,11 +394,15 @@ export default function AdminNotificationDrawer({
                             className={`w-[2.5vw] h-[2.5vw] rounded-full flex items-center justify-center shrink-0 border ${
                               item.type === 'forum'
                                 ? 'bg-amber-50 border-amber-200 text-amber-600'
+                                : item.type === 'template'
+                                ? 'bg-blue-50 border-blue-200 text-blue-600'
                                 : 'bg-[#fff1ee] border-[#fecaca] text-[#ec5137]'
                             }`}
                           >
                             {item.type === 'forum' ? (
                               <MessageSquare className="w-[1.11vw] h-[1.11vw]" />
+                            ) : item.type === 'template' ? (
+                              <LayoutTemplate className="w-[1.11vw] h-[1.11vw]" />
                             ) : (
                               <LifeBuoy className="w-[1.11vw] h-[1.11vw]" />
                             )}
@@ -442,9 +417,14 @@ export default function AdminNotificationDrawer({
                                 {item.time}
                               </span>
                             </div>
-                            <p className="text-[0.76vw] text-gray-500 mt-0.5 line-clamp-1">
+                            <p className="text-[0.76vw] text-gray-500 mt-0.5 line-clamp-2">
                               {item.detail}
                             </p>
+                            {item.byline && (
+                              <p className="text-[0.72vw] font-medium text-gray-700 mt-[0.2vw] truncate" title={item.byline}>
+                                {item.byline}
+                              </p>
+                            )}
                           </div>
 
                           {item.unread && (

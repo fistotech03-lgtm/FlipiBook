@@ -28,9 +28,10 @@ const connectDB = async () => {
     const conn = await mongoose.connect(mongoURI, {
       serverSelectionTimeoutMS: 15000,
       connectTimeoutMS: 15000,
-      maxPoolSize: 5,
-      minPoolSize: 1,
-      maxIdleTimeMS: 30000
+      maxPoolSize: 10,
+      // Opening a connection to the remote cluster takes ~10x longer than a query: keep a few ready
+      minPoolSize: 4,
+      maxIdleTimeMS: 600000
     });
     isConnecting = false;
     resetBackoff();

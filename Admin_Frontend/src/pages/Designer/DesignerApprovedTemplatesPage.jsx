@@ -319,7 +319,7 @@ export default function DesignerApprovedTemplatesPage() {
                 <col className="w-[13%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
-                {isLoading ? (
+                {isLoading && templates.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="py-[3vw] text-center text-slate-500">
                       Loading approved templates...

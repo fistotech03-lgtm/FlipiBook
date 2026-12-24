@@ -2089,7 +2089,8 @@ const verifySession = async (req, res) => {
     }
 
     const decodedAccess = verifyAccessToken(accessToken);
-    if (!decodedAccess || !decodedAccess.id || !decodedAccess.sessionId) {
+    const hasSubject = Boolean(decodedAccess?.id || decodedAccess?.userId || decodedAccess?.sub);
+    if (!decodedAccess || !hasSubject || !decodedAccess.sessionId) {
       if (hasRefreshCookie) {
         return res.status(200).json({
           success: true,
@@ -2157,15 +2158,23 @@ const verifySession = async (req, res) => {
       });
     }
 
-    // 3. Retrieve user details by ID
-    const targetUserId = decodedAccess.id;
-    let user = await getCachedUserProfile(targetUserId);
-    if (!user && mongoose.Types.ObjectId.isValid(targetUserId)) {
+    // 3. Retrieve user details by ID (from token or authoritative LoginLog session record)
+    const targetUserId = decodedAccess.id || sessionDoc.userObjectId || null;
+    let user = targetUserId ? await getCachedUserProfile(String(targetUserId)) : null;
+    if (!user && targetUserId && mongoose.Types.ObjectId.isValid(targetUserId)) {
       user = await User.findById(targetUserId)
         .select("name picture pictureCrop emailId userID isActive isDeleted")
         .lean();
       if (user) {
-        setCachedUserProfile(targetUserId, user);
+        setCachedUserProfile(String(user._id), user);
+      }
+    }
+    if (!user && decodedAccess.userId) {
+      user = await User.findOne({ userID: decodedAccess.userId })
+        .select("name picture pictureCrop emailId userID isActive isDeleted")
+        .lean();
+      if (user) {
+        setCachedUserProfile(String(user._id), user);
       }
     }
 

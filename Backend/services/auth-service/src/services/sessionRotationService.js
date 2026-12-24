@@ -270,8 +270,6 @@ const rotateRefreshSession = async ({ refreshToken, ipAddress = null, deviceInfo
 
       const tokenPayload = {
         userId: user.userID || String(user._id),
-        emailId: user.emailId,
-        id: user._id,
         sessionId: loginSession.sessionId,
         deviceId: loginSession.deviceId || decoded.deviceId
       };

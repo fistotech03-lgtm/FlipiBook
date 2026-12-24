@@ -434,8 +434,12 @@ export default function DesignerSidebar() {
                         <Folder size="1.15vw" className="shrink-0 text-[#f59e0b] fill-[#f59e0b]" />
                         <span className="truncate">{folder.name}</span>
                       </div>
-                      <div className="flex items-center gap-[0.3vw] shrink-0">
-                        <span className={`text-[0.8vw] ${isSelected ? 'text-white font-medium' : 'text-gray-400'}`}>
+                      <div className="flex items-center shrink-0">
+                        <span
+                          className={`text-[0.8vw] ${
+                            folderMenuId === folder.id ? 'hidden' : 'group-hover:hidden'
+                          } ${isSelected ? 'text-white font-medium' : 'text-gray-400'}`}
+                        >
                           {count}
                         </span>
                         <button
@@ -444,7 +448,9 @@ export default function DesignerSidebar() {
                             e.stopPropagation();
                             setFolderMenuId((prev) => (prev === folder.id ? null : folder.id));
                           }}
-                          className="opacity-0 group-hover:opacity-100 p-[0.12vw] rounded hover:bg-white/10 text-gray-300 hover:text-white transition cursor-pointer"
+                          className={`${
+                            folderMenuId === folder.id ? 'inline-flex' : 'hidden group-hover:inline-flex'
+                          } items-center justify-center p-[0.12vw] rounded hover:bg-white/10 text-gray-300 hover:text-white transition cursor-pointer`}
                           aria-label="Folder options"
                         >
                           <MoreVertical size="0.85vw" />

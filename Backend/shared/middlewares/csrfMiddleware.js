@@ -96,6 +96,7 @@ const createCsrfMiddleware = ({ isAllowedOrigin = defaultIsAllowedOrigin, exempt
     const isStrictAuthStateMutation =
       rawPath === '/api/auth/refresh' ||
       rawPath === '/api/auth/logout' ||
+      rawPath === '/api/admin/auth/logout' ||
       rawPath === '/api/auth/sessions/revoke' ||
       rawPath === '/api/auth/sessions/revoke-others';
 

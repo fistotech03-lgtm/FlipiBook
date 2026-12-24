@@ -28,7 +28,8 @@ const resolveAdminContext = async (req) => {
   if (cleanUserId) orFilters.push({ userId: cleanUserId });
 
   const adminStaff =
-    orFilters.length > 0 ? await AdminUser.findOne({ $or: orFilters }).lean() : null;
+    req.adminStaffRecord ||
+    (orFilters.length > 0 ? await AdminUser.findOne({ $or: orFilters }).lean() : null);
 
   if (adminStaff && adminStaff.status && adminStaff.status.toLowerCase() !== 'active') {
     return { status: 403, message: 'Access denied: Admin account is inactive.' };
@@ -129,6 +130,7 @@ const requireSuperAdminAccess = async (req, res, next) => {
 };
 
 module.exports = {
+  checkSuperAdmin,
   requireModuleAccess,
   requireDesignerAccess,
   requireReviewerAccess,

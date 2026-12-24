@@ -100,6 +100,8 @@ const TopToolbar = ({
     syncEditorSettings({ isRulerEnabled: next });
   };
 
+  // No transform transitions on toolbar icons: while one runs, Safari redraws the zoomed page below as a
+  // stretched bitmap, so the page flashes blurry on hover.
   return (
     <div 
       className="bg-[#FFFFFF] border-b border-[#EEEEEE] flex items-center justify-between px-[1.5vw] flex-shrink-0 select-none"
@@ -272,7 +274,7 @@ const TopToolbar = ({
                     : 'bg-white text-gray-500 shadow-xs border border-transparent hover:text-gray-800'
                 }`}
               >
-                <Scissors size="0.95vw" strokeWidth={2.2} className="group-hover:scale-105 transition-transform" />
+                <Scissors size="0.95vw" strokeWidth={2.2} className="group-hover:scale-105" />
               </button>
               <div className="absolute left-1/2 -translate-x-1/2 top-full mt-[0.35vw] hidden group-hover/tt:flex flex-col items-center pointer-events-none z-50 whitespace-nowrap">
                 <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />
@@ -295,7 +297,7 @@ const TopToolbar = ({
                   : 'bg-white text-gray-500 shadow-xs border border-transparent hover:text-gray-800'
               }`}
             >
-              <Save size="0.95vw" strokeWidth={2.2} className="group-hover:scale-105 transition-transform" />
+              <Save size="0.95vw" strokeWidth={2.2} className="group-hover:scale-105" />
             </button>
             <div className="absolute left-1/2 -translate-x-1/2 top-full mt-[0.35vw] hidden group-hover/tt:flex flex-col items-center pointer-events-none z-50 whitespace-nowrap">
               <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />
@@ -318,7 +320,7 @@ const TopToolbar = ({
                     : 'bg-white text-gray-500 shadow-xs border border-transparent hover:text-gray-800'
                 }`}
               >
-                <Ruler size="0.95vw" strokeWidth={2.2} className="group-hover:scale-105 transition-transform" />
+                <Ruler size="0.95vw" strokeWidth={2.2} className="group-hover:scale-105" />
               </button>
               <div className="absolute left-1/2 -translate-x-1/2 top-full mt-[0.35vw] hidden group-hover/tt:flex flex-col items-center pointer-events-none z-50 whitespace-nowrap">
                 <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />
@@ -338,7 +340,7 @@ const TopToolbar = ({
               tabIndex={-1}
               className="w-[1.9vw] h-[1.9vw] flex items-center justify-center hover:bg-white rounded-[0.4vw] cursor-pointer transition-all hover:shadow-sm text-[#374151] hover:text-black group"
             >
-              <Minus size="0.9vw" strokeWidth={2.5} className="group-hover:scale-110 transition-transform" />
+              <Minus size="0.9vw" strokeWidth={2.5} className="group-hover:scale-110" />
             </button>
             <div className="absolute left-1/2 -translate-x-1/2 top-full mt-[0.35vw] hidden group-hover/tt:flex flex-col items-center pointer-events-none z-50 whitespace-nowrap">
               <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />
@@ -360,7 +362,7 @@ const TopToolbar = ({
               tabIndex={-1}
               className="w-[1.9vw] h-[1.9vw] flex items-center justify-center hover:bg-white rounded-[0.4vw] cursor-pointer transition-all hover:shadow-sm text-[#374151] hover:text-black group"
             >
-              <Plus size="0.9vw" strokeWidth={2.5} className="group-hover:scale-110 transition-transform" />
+              <Plus size="0.9vw" strokeWidth={2.5} className="group-hover:scale-110" />
             </button>
             <div className="absolute left-1/2 -translate-x-1/2 top-full mt-[0.35vw] hidden group-hover/tt:flex flex-col items-center pointer-events-none z-50 whitespace-nowrap">
               <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />
@@ -380,7 +382,7 @@ const TopToolbar = ({
               tabIndex={-1}
               className="w-[1.9vw] h-[1.9vw] flex items-center justify-center hover:bg-white rounded-[0.4vw] cursor-pointer transition-all hover:shadow-sm text-[#374151] hover:text-black group"
             >
-              <RotateCcw size="0.9vw" strokeWidth={2.5} className="group-hover:scale-110 transition-transform" />
+              <RotateCcw size="0.9vw" strokeWidth={2.5} className="group-hover:scale-110" />
             </button>
             <div className="absolute left-1/2 -translate-x-1/2 top-full mt-[0.35vw] hidden group-hover/tt:flex flex-col items-center pointer-events-none z-50 whitespace-nowrap">
               <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />

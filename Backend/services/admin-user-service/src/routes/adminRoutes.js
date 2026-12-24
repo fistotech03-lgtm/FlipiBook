@@ -9,6 +9,7 @@ const adminRoleManagementRoutes = require('./adminRoleManagementRoutes');
 const adminUserRoutes = require('./adminUserRoutes');
 const adminAuthRoutes = require('./adminAuthRoutes');
 const adminDesignerRoutes = require('./adminDesignerRoutes');
+const adminNotificationRoutes = require('./adminNotificationRoutes');
 
 const router = express.Router();
 
@@ -25,6 +26,7 @@ router.use('/flipbooks', adminBookRoutes);
 router.use('/forum', adminForumRoutes);
 router.use('/3d-editor', editor3dRoutes);
 router.use('/designer', adminDesignerRoutes);
+router.use('/notifications', adminNotificationRoutes);
 router.use('/management-users', adminUserRoutes);
 router.use('/', adminRoleManagementRoutes);
 

@@ -252,6 +252,62 @@ const mimeToExtension = (mime = '') => {
 };
 
 /**
+ * Build an O(1) lookup index (`"${subfolder}/${fileName}".toLowerCase() -> absFilePath`)
+ * across published templates and designer popupTemplates so fallback asset resolution
+ * never walks directories repeatedly per asset.
+ */
+const buildFallbackAssetIndex = () => {
+  const index = new Map();
+  const scanTemplateAssetsDir = (tplDir) => {
+    const assetsDir = path.join(tplDir, 'assets');
+    if (!fs.existsSync(assetsDir)) return;
+    for (const sub of ['Image', 'gif', 'video', 'audio', '3D_Model', 'download']) {
+      const subDir = path.join(assetsDir, sub);
+      if (!fs.existsSync(subDir)) continue;
+      let files = [];
+      try { files = fs.readdirSync(subDir); } catch (_) { continue; }
+      for (const f of files) {
+        const key = `${sub}/${f}`.toLowerCase();
+        if (!index.has(key)) {
+          index.set(key, path.join(subDir, f));
+        }
+      }
+    }
+  };
+
+  for (const typeSeg of ['popupTemplates', 'bookTemplates']) {
+    const rootDir = path.join(storageRoot, 'templates', typeSeg);
+    if (!fs.existsSync(rootDir)) continue;
+    let dirs = [];
+    try { dirs = fs.readdirSync(rootDir); } catch (_) { continue; }
+    for (const d of dirs) {
+      scanTemplateAssetsDir(path.join(rootDir, d));
+    }
+  }
+
+  if (fs.existsSync(designerStorageRoot)) {
+    try {
+      const userDirs = fs.readdirSync(designerStorageRoot);
+      for (const uDir of userDirs) {
+        const popRoot = path.join(designerStorageRoot, uDir, 'popupTemplates');
+        if (!fs.existsSync(popRoot)) continue;
+        const folderDirs = fs.readdirSync(popRoot);
+        for (const fDir of folderDirs) {
+          const fPath = path.join(popRoot, fDir);
+          if (!fs.statSync(fPath).isDirectory()) continue;
+          const tplDirs = fs.readdirSync(fPath);
+          for (const tDir of tplDirs) {
+            scanTemplateAssetsDir(path.join(fPath, tDir));
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  return index;
+};
+
+/**
  * Process base64 data URIs and normalize asset URLs inside a designer popup SVG
  * to relative `../assets/<subfolder>/<file>` paths, saving extracted files into
  * `<relStoragePath>/assets/<subfolder>/` and recording them in `extractedAssets`.
@@ -261,7 +317,8 @@ const processDesignerPopupAssets = ({
   pageVId,
   relStoragePath,
   extractedAssets = [],
-  savedBase64Map = new Map()
+  savedBase64Map = new Map(),
+  fallbackAssetIndex = null
 }) => {
   if (!htmlContent || typeof htmlContent !== 'string') return htmlContent;
 
@@ -436,73 +493,26 @@ const processDesignerPopupAssets = ({
       return match;
     }
 
-    // Search published templates/{bookTemplates,popupTemplates} and designer popupTemplates
-    const searchRoots = [
-      path.join(storageRoot, 'templates', 'popupTemplates'),
-      path.join(storageRoot, 'templates', 'bookTemplates')
-    ];
-    for (const rootDir of searchRoots) {
-      if (!fs.existsSync(rootDir)) continue;
-      let dirs = [];
-      try { dirs = fs.readdirSync(rootDir); } catch (_) { continue; }
-      for (const d of dirs) {
-        const candidate = path.join(rootDir, d, 'assets', subfolder, fileName);
-        if (fs.existsSync(candidate)) {
-          try {
-            ensureDir(path.dirname(destPath));
-            fs.copyFileSync(candidate, destPath);
-            const stat = fs.statSync(destPath);
-            extractedAssets.push({
-              originalName: fileName,
-              filename: fileName,
-              subfolder,
-              page_v_id: pageVId || 'popup',
-              url: `/storage/${normStorage}/assets/${subfolder}/${fileName}`,
-              mimetype: '',
-              size: stat.size
-            });
-            savedBase64Map.set(match, match);
-            return match;
-          } catch (_) {}
-        }
-      }
-    }
-
-    // Search designerTemplates/<userId>/popupTemplates/<folder>/<tplName>/assets/<subfolder>/<fileName>
-    if (fs.existsSync(designerStorageRoot)) {
+    // O(1) lookup from pre-built fallback index (lazily built once if needed)
+    const activeIndex = fallbackAssetIndex?.map || (fallbackAssetIndex
+      ? (fallbackAssetIndex.map = buildFallbackAssetIndex())
+      : buildFallbackAssetIndex());
+    const candidate = activeIndex.get(`${subfolder}/${fileName}`.toLowerCase());
+    if (candidate && fs.existsSync(candidate)) {
       try {
-        const userDirs = fs.readdirSync(designerStorageRoot);
-        for (const uDir of userDirs) {
-          const popRoot = path.join(designerStorageRoot, uDir, 'popupTemplates');
-          if (!fs.existsSync(popRoot)) continue;
-          const folderDirs = fs.readdirSync(popRoot);
-          for (const fDir of folderDirs) {
-            const fPath = path.join(popRoot, fDir);
-            if (!fs.statSync(fPath).isDirectory()) continue;
-            const tplDirs = fs.readdirSync(fPath);
-            for (const tDir of tplDirs) {
-              const candidate = path.join(fPath, tDir, 'assets', subfolder, fileName);
-              if (fs.existsSync(candidate)) {
-                try {
-                  ensureDir(path.dirname(destPath));
-                  fs.copyFileSync(candidate, destPath);
-                  const stat = fs.statSync(destPath);
-                  extractedAssets.push({
-                    originalName: fileName,
-                    filename: fileName,
-                    subfolder,
-                    page_v_id: pageVId || 'popup',
-                    url: `/storage/${normStorage}/assets/${subfolder}/${fileName}`,
-                    mimetype: '',
-                    size: stat.size
-                  });
-                  savedBase64Map.set(match, match);
-                  return match;
-                } catch (_) {}
-              }
-            }
-          }
-        }
+        ensureDir(path.dirname(destPath));
+        fs.copyFileSync(candidate, destPath);
+        const stat = fs.statSync(destPath);
+        extractedAssets.push({
+          originalName: fileName,
+          filename: fileName,
+          subfolder,
+          page_v_id: pageVId || 'popup',
+          url: `/storage/${normStorage}/assets/${subfolder}/${fileName}`,
+          mimetype: '',
+          size: stat.size
+        });
+        savedBase64Map.set(match, match);
       } catch (_) {}
     }
 
@@ -523,7 +533,8 @@ const extractAndSaveDesignerPopupSvgs = ({
   pageNumber,
   relStoragePath,
   extractedAssets = [],
-  savedBase64Map = new Map()
+  savedBase64Map = new Map(),
+  fallbackAssetIndex = null
 }) => {
   if (!svgContent || typeof svgContent !== 'string') return svgContent;
   if (!svgContent.includes('data-interaction-popup-custom-html')) {
@@ -554,7 +565,8 @@ const extractAndSaveDesignerPopupSvgs = ({
         pageVId: pageVId || `page_${pageNumber || 1}`,
         relStoragePath,
         extractedAssets,
-        savedBase64Map
+        savedBase64Map,
+        fallbackAssetIndex
       });
       processedPopupSvg = extractSvgContent(processedPopupSvg);
 
@@ -620,7 +632,20 @@ const writeTemplatePagesToDisk = async (relStoragePath, pagesData = []) => {
     } catch (_) {}
   }
 
-  return { allReferencedSvgs };
+  const referencedAssetNames = new Set();
+  const assetNameRegex = /assets\/(?:Image|gif|video|audio|3D_Model|download)\/([^"&'<>)\s,?]+)/gi;
+  let match;
+  while ((match = assetNameRegex.exec(allReferencedSvgs)) !== null) {
+    if (match[1]) {
+      try {
+        referencedAssetNames.add(decodeURIComponent(match[1]).toLowerCase());
+      } catch {
+        referencedAssetNames.add(match[1].toLowerCase());
+      }
+    }
+  }
+
+  return { allReferencedSvgs, referencedAssetNames };
 };
 
 /**
@@ -670,7 +695,8 @@ const renameTemplateStorage = async ({
   oldRelPath,
   newRelPath,
   pagesData = [],
-  thumbnailUrl = ''
+  thumbnailUrl = '',
+  corrections = null
 }) => {
   const normOld = String(oldRelPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
   const normNew = String(newRelPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
@@ -679,7 +705,8 @@ const renameTemplateStorage = async ({
     return {
       storagePath: normNew || normOld,
       pagesData,
-      thumbnailUrl
+      thumbnailUrl,
+      corrections
     };
   }
 
@@ -713,10 +740,28 @@ const renameTemplateStorage = async ({
       ? thumbnailUrl.split(oldPrefix).join(newPrefix)
       : thumbnailUrl;
 
+  const updatedCorrections = Array.isArray(corrections)
+    ? corrections.map((c) => {
+        const plain = typeof c?.toObject === 'function' ? c.toObject() : c;
+        if (!plain || !Array.isArray(plain.references)) return plain;
+        return {
+          ...plain,
+          references: plain.references.map((r) => ({
+            ...r,
+            url:
+              typeof r?.url === 'string' && r.url.includes(oldPrefix)
+                ? r.url.split(oldPrefix).join(newPrefix)
+                : r?.url
+          }))
+        };
+      })
+    : corrections;
+
   return {
     storagePath: normNew,
     pagesData: updatedPages,
-    thumbnailUrl: updatedThumbnail
+    thumbnailUrl: updatedThumbnail,
+    corrections: updatedCorrections
   };
 };
 
@@ -951,7 +996,19 @@ const publishDesignerTemplateToLibraryStorage = async (doc) => {
  * Remove only the published copy under `<storageRoot>/templates/{bookTemplates|popupTemplates}/<Template Title>/`
  * while keeping the Designer's source files under `adminAssets/designerTemplates/` untouched.
  */
-const removePublishedTemplateFromLibraryStorage = async (doc) => {
+const removePublishedTemplateFromLibraryStorage = async (doc, publishedStoragePath = '') => {
+  const normPub = String(publishedStoragePath || '')
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/^\/+/, '');
+  if (normPub && normPub.startsWith('templates/')) {
+    const exactAbsDir = path.resolve(storageRoot, normPub);
+    if (exactAbsDir.startsWith(path.join(storageRoot, 'templates') + path.sep) && fs.existsSync(exactAbsDir)) {
+      await fs.promises.rm(exactAbsDir, { recursive: true, force: true });
+      return normPub;
+    }
+  }
+
   const cleanType = doc?.templateType === 'popup' ? 'popup' : 'book';
   const typeSeg = cleanType === 'popup' ? 'popupTemplates' : 'bookTemplates';
   const slug = String(doc?.templateCode || doc?.bookVId || doc?._id || 'template')

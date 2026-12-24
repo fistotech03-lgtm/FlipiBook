@@ -150,6 +150,9 @@ export function ViewCorrectionToggle({
   );
 }
 
+// Keeps the badge on a circle's line (not on the corner of the box around it)
+const CIRCLE_INSET = (1 - Math.SQRT1_2) / 2;
+
 const getMarkerGeometry = (item, fallbackIdx) => {
   const ann = item?.annotation;
   const coords = ann?.pageCoords || ann;
@@ -160,6 +163,7 @@ const getMarkerGeometry = (item, fallbackIdx) => {
       tool: 'callout',
       color: '#EF4444',
       strokeWidth: 2,
+      opacity: 1,
       x1: 72,
       y1: fy + 4,
       x2: 84,
@@ -167,7 +171,6 @@ const getMarkerGeometry = (item, fallbackIdx) => {
       points: [],
       badgeX: 84,
       badgeY: fy,
-      elbowX: 76,
       arrowTailX: 84,
       arrowTailY: fy,
       arrowTipX: 72,
@@ -178,6 +181,7 @@ const getMarkerGeometry = (item, fallbackIdx) => {
   const tool = ann?.tool || 'callout';
   const color = ann?.color || '#EF4444';
   const strokeWidth = ann?.strokeWidth || 2;
+  const opacity = Math.max(0, Math.min(1, Number(ann?.opacity ?? 100) / 100));
   const x1 = coords.x1;
   const y1 = coords.y1;
   const x2 = typeof coords.x2 === 'number' ? coords.x2 : x1;
@@ -200,7 +204,7 @@ const getMarkerGeometry = (item, fallbackIdx) => {
       ? arrowTailX
       : tool === 'pen' && points.length > 0
       ? points[points.length - 1].x
-      : Math.max(x1, x2);
+      : Math.max(x1, x2) - (tool === 'circle' ? Math.abs(x2 - x1) * CIRCLE_INSET : 0);
 
   const badgeY =
     tool === 'callout'
@@ -211,15 +215,14 @@ const getMarkerGeometry = (item, fallbackIdx) => {
       ? arrowTailY
       : tool === 'pen' && points.length > 0
       ? points[points.length - 1].y
-      : Math.min(y1, y2);
-
-  const elbowX = x1 + (badgeX - x1) * 0.35;
+      : Math.min(y1, y2) + (tool === 'circle' ? Math.abs(y2 - y1) * CIRCLE_INSET : 0);
 
   return {
     hasShape: true,
     tool,
     color,
     strokeWidth,
+    opacity,
     x1,
     y1,
     x2,
@@ -227,7 +230,6 @@ const getMarkerGeometry = (item, fallbackIdx) => {
     points,
     badgeX,
     badgeY,
-    elbowX,
     arrowTailX,
     arrowTailY,
     arrowTipX,
@@ -239,8 +241,19 @@ export function DesignerCorrectionCanvasOverlay({
   corrections = [],
   activePageIndex = 0,
   visible = false,
+  onStatusChange, // async (item, 'Completed' | 'Pending')
 }) {
   const [hoveredId, setHoveredId] = useState(null);
+  const [savingId, setSavingId] = useState(null);
+
+  const changeStatus = async (item, status) => {
+    setSavingId(item.id);
+    try {
+      await onStatusChange(item, status);
+    } finally {
+      setSavingId(null);
+    }
+  };
   const [previewReference, setPreviewReference] = useState(null);
   const hoverTimeoutRef = useRef(null);
 
@@ -293,16 +306,18 @@ export function DesignerCorrectionCanvasOverlay({
           const arrowStrokeWidth = Math.max(1.5, g.strokeWidth);
           const arrowMarkerSize = Math.max(12, arrowStrokeWidth * 4.5 + 4);
           return (
-            <g key={`shape-${item.id || item.label || idx}`}>
+            <g key={`shape-${item.id || item.label || idx}`} opacity={g.opacity}>
               {g.tool === 'callout' && (
                 <>
-                  <polyline
-                    points={`${g.x1}%,${g.y1}% ${g.elbowX}%,${g.badgeY}% ${g.badgeX}%,${g.badgeY}%`}
-                    fill="none"
+                  {/* Straight line like the admin's view (a polyline can't use % coordinates) */}
+                  <line
+                    x1={`${g.x1}%`}
+                    y1={`${g.y1}%`}
+                    x2={`${g.badgeX}%`}
+                    y2={`${g.badgeY}%`}
                     stroke={g.color}
                     strokeWidth={Math.max(1.5, g.strokeWidth)}
                     strokeLinecap="round"
-                    strokeLinejoin="round"
                   />
                   <circle
                     cx={`${g.x1}%`}
@@ -379,16 +394,18 @@ export function DesignerCorrectionCanvasOverlay({
                 </>
               )}
 
-              {g.hasShape && g.tool === 'pen' && g.points.length > 1 && (
-                <polyline
-                  points={g.points.map((p) => `${p.x}%,${p.y}%`).join(' ')}
-                  fill="none"
+              {g.hasShape && g.tool === 'pen' && g.points.slice(1).map((p, pIdx) => (
+                <line
+                  key={pIdx}
+                  x1={`${g.points[pIdx].x}%`}
+                  y1={`${g.points[pIdx].y}%`}
+                  x2={`${p.x}%`}
+                  y2={`${p.y}%`}
                   stroke={g.color}
                   strokeWidth={Math.max(1.5, g.strokeWidth)}
                   strokeLinecap="round"
-                  strokeLinejoin="round"
                 />
-              )}
+              ))}
             </g>
           );
         })}
@@ -399,6 +416,8 @@ export function DesignerCorrectionCanvasOverlay({
         const g = item._geo;
         const itemKey = item.id || `${item.label || idx}-${idx}`;
         const isHovered = hoveredId === itemKey;
+        const isDone = item.status === 'Resolved' || item.status === 'Completed';
+        const isSaving = savingId === item.id;
         const openLeft = g.badgeX > 55;
         const openUp = g.badgeY > 68;
 
@@ -415,17 +434,20 @@ export function DesignerCorrectionCanvasOverlay({
             onMouseEnter={() => openHover(itemKey)}
             onMouseLeave={() => scheduleCloseHover(itemKey)}
           >
-            {/* Highlighted Yellow Letter Circle */}
+            {/* Highlighted Yellow Letter Circle. No scale / transform animation on hover: it gets its own
+                GPU layer, which makes the browser redraw the zoomed page (content shifts or blurs) */}
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 setHoveredId((prev) => (prev === itemKey ? null : itemKey));
               }}
-              className={`w-7 h-7 rounded-full bg-[#F5B82E] border-2 border-white text-white text-xs font-bold flex items-center justify-center shadow-[0_3px_10px_rgba(245,184,46,0.55)] cursor-pointer transition-transform ${
-                isHovered ? 'scale-110 ring-4 ring-[#F5B82E]/35' : 'ring-2 ring-[#F5B82E]/25 hover:scale-105'
+              className={`w-7 h-7 rounded-full border-2 border-white text-white text-xs font-bold flex items-center justify-center cursor-pointer ${
+                isDone
+                  ? `bg-[#22A559] shadow-[0_3px_10px_rgba(34,165,89,0.45)] ${isHovered ? 'ring-4 ring-[#22A559]/45' : 'ring-2 ring-[#22A559]/25'}`
+                  : `bg-[#F5B82E] shadow-[0_3px_10px_rgba(245,184,46,0.55)] ${isHovered ? 'ring-4 ring-[#F5B82E]/45' : 'ring-2 ring-[#F5B82E]/25'}`
               }`}
-              title={`Correction ${item.label || String.fromCharCode(65 + idx)}`}
+              aria-label={`Correction ${item.label || String.fromCharCode(65 + idx)}`}
             >
               {item.label || String.fromCharCode(65 + idx)}
             </button>
@@ -448,7 +470,7 @@ export function DesignerCorrectionCanvasOverlay({
                   <CheckCircle2
                     style={{ width: '16px', height: '16px', minWidth: '16px', minHeight: '16px' }}
                     className={`svg-icon-override shrink-0 ${
-                      item.status === 'Resolved' || item.status === 'Completed'
+                      isDone
                         ? 'text-emerald-500'
                         : 'text-slate-300'
                     }`}
@@ -498,6 +520,33 @@ export function DesignerCorrectionCanvasOverlay({
                         ))}
                     </div>
                   </div>
+                )}
+
+                {/* Done / Undo (a resolved correction was closed by the reviewer) */}
+                {onStatusChange && item.id && item.status !== 'Resolved' && (
+                  isDone ? (
+                    <div className="flex items-center justify-between rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700">
+                      <span>Completed</span>
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => changeStatus(item, 'Pending')}
+                        className="font-medium text-slate-500 hover:text-[#F05338] hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+                      >
+                        {isSaving ? 'Saving...' : 'Undo'}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => changeStatus(item, 'Completed')}
+                      className="w-full flex items-center justify-center gap-1.5 rounded-lg bg-[#22A559] hover:bg-[#1b8a49] px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+                    >
+                      <Check style={{ width: '13px', height: '13px' }} className="svg-icon-override shrink-0" />
+                      <span>{isSaving ? 'Saving...' : 'Done'}</span>
+                    </button>
+                  )
                 )}
                 </div>
               </div>

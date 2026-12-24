@@ -201,7 +201,7 @@ export const renderSmartSelectionHandles = ({
     dot.style.cursor = 'default';
     dot.style.zIndex = '1001';
     dot.style.transformOrigin = '0 0';
-    dot.style.transform = `translate3d(${m.cx}px, ${m.cy}px, 0) scale(var(--fbe-inv-zoom, 1)) translate(-50%, -50%)`;
+    dot.style.transform = `translate(${m.cx}px, ${m.cy}px) scale(var(--fbe-inv-zoom, 1)) translate(-50%, -50%)`;
 
     const blockMove = (e) => {
       e.stopPropagation();
@@ -251,7 +251,7 @@ export const renderSmartSelectionHandles = ({
     wrap.style.cursor = isHoriz ? 'ew-resize' : 'ns-resize';
     wrap.style.zIndex = '1002';
     wrap.style.transformOrigin = '0 0';
-    wrap.style.transform = `translate3d(${barX}px, ${barY}px, 0) scale(var(--fbe-inv-zoom, 1)) translate(-50%, -50%)`;
+    wrap.style.transform = `translate(${barX}px, ${barY}px) scale(var(--fbe-inv-zoom, 1)) translate(-50%, -50%)`;
 
     const bar = document.createElement('div');
     bar.style.width = isHoriz ? '2px' : '14px';
@@ -341,7 +341,7 @@ export const renderSmartSelectionHandles = ({
         const updated = ordered.map((o) => measureInOverlay(o.node, overlay, overlayInvCtm)).filter(Boolean);
         updated.forEach((um, idx) => {
           const dotEl = htmlOverlay.querySelector(`#smart-dot-${CSS.escape(el.id)}-${idx}`);
-          if (dotEl) dotEl.style.transform = `translate3d(${um.cx}px, ${um.cy}px, 0) scale(var(--fbe-inv-zoom, 1)) translate(-50%, -50%)`;
+          if (dotEl) dotEl.style.transform = `translate(${um.cx}px, ${um.cy}px) scale(var(--fbe-inv-zoom, 1)) translate(-50%, -50%)`;
         });
         for (let j = 0; j < updated.length - 1; j++) {
           const ua = updated[j];
@@ -352,7 +352,7 @@ export const renderSmartSelectionHandles = ({
           const mCross = cEnd > cStart ? (cStart + cEnd) / 2 : ((isHoriz ? (ua.cy + ub.cy) : (ua.cx + ub.cx)) / 2);
           const gWrap = htmlOverlay.querySelector(`#smart-gap-${CSS.escape(el.id)}-${j}`);
           if (gWrap) {
-            gWrap.style.transform = `translate3d(${isHoriz ? gMid : mCross}px, ${isHoriz ? mCross : gMid}px, 0) scale(var(--fbe-inv-zoom, 1)) translate(-50%, -50%)`;
+            gWrap.style.transform = `translate(${isHoriz ? gMid : mCross}px, ${isHoriz ? mCross : gMid}px) scale(var(--fbe-inv-zoom, 1)) translate(-50%, -50%)`;
             const gPill = gWrap.lastElementChild;
             if (gPill) gPill.textContent = String(Math.round(Math.max(0, newGap)));
           }

@@ -1,6 +1,8 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { cleanStaticHtml } from '../editor/components/CustomizedEditor/FlipBookEngine/utils/flipBookHelpers';
 import { rewriteHtmlUploads } from '../editor/utils/assets/assetUtils';
+import { disableHoverPeel } from '../utils/disableHoverPeel';
 
 /**
  * TurnBook — soft page-curl flipbook powered by turn.js (loaded from /public/lib, no CDN).
@@ -57,6 +59,10 @@ const TurnBook = forwardRef(function TurnBook(
     pageClassName = '',
     singleBelow = 640, // viewport width (px) under which the book shows one page at a time
     renderOverlay,
+    // ({ pageIndex, displayMode }) => node drawn inside that page while pages move, so it curls with the
+    // paper. Give the matching overlay the class `turnbook-rest-only` to hide it meanwhile.
+    renderPageLayer,
+    hoverPeel = true, // false: corners stay flat when the pointer passes over them (dragging still turns)
   },
   ref
 ) {
@@ -66,6 +72,7 @@ const TurnBook = forwardRef(function TurnBook(
   const onFlipRef = useRef(onFlip);
   const onTurningRef = useRef(onTurning);
   const [ready, setReady] = useState(false);
+  const [pageLayers, setPageLayers] = useState([]); // one element inside each page
   onFlipRef.current = onFlip;
   onTurningRef.current = onTurning;
   const pagesCountRef = useRef(pages.length);
@@ -178,6 +185,7 @@ const TurnBook = forwardRef(function TurnBook(
 
         // turn.js owns this DOM: build the pages imperatively
         bookEl.replaceChildren();
+        const layers = [];
         pages.forEach((src, i) => {
           const page = document.createElement('div');
           page.className = `turnbook-page ${pageClassName}`.trim();
@@ -213,6 +221,10 @@ const TurnBook = forwardRef(function TurnBook(
           const gutter = document.createElement('div');
           gutter.className = `turnbook-gutter ${n % 2 === 0 ? 'turnbook-gutter-left-page' : 'turnbook-gutter-right-page'}${isCover ? ' turnbook-gutter-cover' : ''}`;
           page.appendChild(gutter);
+          const layer = document.createElement('div');
+          layer.className = 'turnbook-page-layer';
+          page.appendChild(layer);
+          layers.push(layer);
           bookEl.appendChild(page);
         });
 
@@ -277,15 +289,16 @@ const TurnBook = forwardRef(function TurnBook(
               onTurningRef.current?.({ data: Math.max(0, Number(page || 1) - 1) });
             },
             turned: (e, page, view) => {
-              setMoving(false);
               const v = view || $(bookEl).turn('view');
               markSpread(v);
               applyCenter(v);
               onFlipRef.current?.({ data: currentIndex() });
+              setMoving(false); // after onFlip: the overlay shown again is already the new page's
             },
           },
         });
         try { const v = $(bookEl).turn('view'); applyCenter(v, false); markSpread(v); } catch { /* noop */ }
+        setPageLayers(layers);
         setReady(true);
       })
       .catch((err) => console.error('[TurnBook] failed to load turn.js', err));
@@ -293,6 +306,7 @@ const TurnBook = forwardRef(function TurnBook(
     return () => {
       cancelled = true;
       setReady(false);
+      setPageLayers([]);
       try {
         const $b = window.jQuery && bookEl ? window.jQuery(bookEl) : null;
         if ($b && $b.turn('is')) $b.turn('destroy');
@@ -363,6 +377,8 @@ const TurnBook = forwardRef(function TurnBook(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
+  useEffect(() => (hoverPeel ? undefined : disableHoverPeel('.turnbook-page')), [hoverPeel]);
+
   // Keep the book fitted to its container
   useEffect(() => {
     if (!ready || !wrapRef.current) return undefined;
@@ -396,6 +412,9 @@ const TurnBook = forwardRef(function TurnBook(
         .turnbook-html svg { width: 100% !important; height: 100% !important; display: block !important; }
         .turnbook-html [data-name="Free Frame"] { stroke: transparent !important; }
         .turnbook-page { position: relative; }
+        .turnbook-page-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; display: none; }
+        .turnbook-moving .turnbook-page-layer { display: block; }
+        .turnbook-moving ~ .turnbook-rest-only { visibility: hidden; }
         .turnbook-gutter { position: absolute; top: 0; bottom: 0; width: 14%; pointer-events: none; z-index: 2; }
         .turnbook-gutter-left-page {
           right: 0;
@@ -427,6 +446,11 @@ const TurnBook = forwardRef(function TurnBook(
       <div ref={shiftRef} className="relative" style={{ willChange: 'transform' }}>
         <div ref={bookRef} className="turnbook select-none" />
         {typeof renderOverlay === 'function' ? renderOverlay({ displayMode: activeDisplayMode }) : null}
+        {typeof renderPageLayer === 'function'
+          ? pageLayers.map((el, pageIndex) =>
+              createPortal(renderPageLayer({ pageIndex, displayMode: activeDisplayMode }), el, String(pageIndex))
+            )
+          : null}
       </div>
     </div>
   );

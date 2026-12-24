@@ -8,7 +8,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 
 import Sound from '../../popups/Sound';
-import Export from '../../popups/Export';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
 import BrandLogo from '../../common/BrandLogo';
@@ -568,16 +567,6 @@ const MobileLayout5 = (props) => {
                 
 
 
-                <Export
-                    isOpen={showExportPopup}
-                    onClose={() => setShowExportPopup(false)}
-                    isMobile={true}
-                    hideButton={true}
-                    pages={pages}
-                    bookName={bookName}
-                    currentPage={currentPage}
-                    isLandscape={isLandscape}
-                />
                 {showSharePopup && <FlipbookSharePopup
                     onClose={() => setShowSharePopup(false)}
                     bookName={props.currentBook?.flipbookName || bookName}
@@ -675,13 +664,19 @@ const MobileLayout5 = (props) => {
                     <div className="flex items-center justify-between gap-3">
                         {/* Search Bar */}
                         {showSearch ? (
-                            <div className={`flex-1 bg-white rounded-full px-4 py-1.5 flex items-center gap-2.5 shadow-sm relative ${showSuggestions && recommendations.length > 0 ? 'z-20' : ''}`}>
-                                <Icon icon="lucide:search" className="w-4 h-4 opacity-50" style={{ color: getLayoutColor('search-text-v1', '#555555') }} />
+                            <div
+                                className={`flex-1 rounded-full px-4 py-1.5 flex items-center gap-2.5 shadow-sm relative border transition-colors ${showSuggestions && recommendations.length > 0 ? 'z-20' : ''}`}
+                                style={{
+                                    backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'),
+                                    borderColor: 'rgba(var(--toolbar-bg-rgb, 85, 85, 85), 0.15)'
+                                }}
+                            >
+                                <Icon icon="lucide:search" className="w-4 h-4 opacity-80 shrink-0" style={{ color: getLayoutColor('toolbar-bg', '#555555') }} />
                                 <input
                                     type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
                                     placeholder="Quick Search..."
-                                    className="bg-transparent placeholder:opacity-50 text-[12px] outline-none w-full font-medium"
-                                    style={{ color: getLayoutColor('search-text-v1', '#555555') }}
+                                    className="bg-transparent placeholder:text-current placeholder:opacity-70 text-[12px] outline-none w-full font-medium"
+                                    style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
                                     value={localSearchQuery}
                                     onChange={(e) => {
                                         const val = e.target.value;

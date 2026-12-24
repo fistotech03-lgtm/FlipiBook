@@ -122,7 +122,7 @@ export const LAYOUT_DEFAULT_COLORS = {
     { id: 'dropdown-bg', label: 'Background color', hex: '#555555', opacity: 100, component: 'Table Of Content' },
     { id: 'dropdown-text', label: 'Text color', hex: '#FFFFFF', opacity: 100, component: 'Table Of Content' },
     { id: 'dropdown-icon', label: 'Dropdown icon color', hex: '#FFFFFF', opacity: 100, component: 'Table Of Content' },
-    { id: 'search-bg-v2', label: 'Search bar BG color', hex: '#DDE0F4', opacity: 100, component: 'Toolbar' },
+    { id: 'search-bg-v2', label: 'Search bar BG color', hex: '#FFFFFF', opacity: 100, component: 'Toolbar' },
     { id: 'search-text-v1', label: 'Search bar text color', hex: '#555555', opacity: 100, component: 'Toolbar' },
     { id: 'reset-bg', label: 'Reset box BG', hex: '#B8BBCE', opacity: 100, component: 'Toolbar' },
     { id: 'reset-text', label: 'Reset box text', hex: '#FFFFFF', opacity: 100, component: 'Toolbar' },

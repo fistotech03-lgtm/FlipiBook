@@ -117,6 +117,8 @@ const Grid7Layout = ({
     showProfilePopup,
     setShowProfilePopup,
     logoSettings,
+    logoObjectFit,
+    logoCropStyle,
     currentPage,
     pagesCount,
     currentZoom = 1,
@@ -552,10 +554,13 @@ const Grid7Layout = ({
                     {settings?.interaction?.search !== false && !isPdfProject && (
                         <div className={`relative ${showSuggestions && recommendations.length > 0 ? 'z-[90]' : 'z-50'}`} onClick={(e) => e.stopPropagation()}>
                             <div
-                                className={`flex items-center rounded-full px-[1vw] py-[0.5vh] ${isTablet ? 'h-[3.2vh]' : 'h-[4vh]'} shadow-sm transition-all duration-300 ${isSidebarOpen ? (isTablet ? 'w-[7vw]' : 'w-[9vw]') : (isTablet ? 'w-[13vw]' : 'w-[16vw]')}`}
-                                style={{ backgroundColor: '#FFFFFF' }}
+                                className={`flex items-center rounded-full px-[1vw] py-[0.5vh] ${isTablet ? 'h-[3.2vh]' : 'h-[4vh]'} shadow-sm transition-all duration-300 border ${isSidebarOpen ? (isTablet ? 'w-[7vw]' : 'w-[9vw]') : (isTablet ? 'w-[13vw]' : 'w-[16vw]')}`}
+                                style={{
+                                    backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'),
+                                    borderColor: getLayoutColorAlpha('toolbar-bg', '85, 85, 85', 0.2)
+                                }}
                             >
-                                <Icon icon="lucide:search" className={`${isTablet ? 'w-[0.9vw] h-[0.9vw]' : 'w-[1.1vw] h-[1.1vw]'}`} style={{ color: getLayoutColor('search-text-v1', primaryColor) }} />
+                                <Icon icon="lucide:search" className={`${isTablet ? 'w-[0.9vw] h-[0.9vw]' : 'w-[1.1vw] h-[1.1vw]'}`} style={{ color: getLayoutColor('toolbar-bg', primaryColor) }} />
                                 <input
                                     type="text"
                                     value={localSearchQuery}
@@ -606,8 +611,8 @@ const Grid7Layout = ({
                                     }}
                                     onFocus={() => { if (recommendations.length > 0) setShowSuggestions(true); }}
                                     placeholder="Quick Search..."
-                                    className={`bg-transparent border-0 outline-none focus:ring-0 ${isTablet ? 'text-[0.7vw]' : 'text-[0.85vw]'} ml-[0.6vw] w-full font-medium`}
-                                    style={{ color: getLayoutColor('search-text-v1', primaryColor) }}
+                                    className={`bg-transparent border-0 outline-none focus:ring-0 ${isTablet ? 'text-[0.7vw]' : 'text-[0.85vw]'} ml-[0.6vw] w-full font-medium placeholder:text-current placeholder:opacity-70`}
+                                    style={{ color: getLayoutColor('toolbar-bg', primaryColor) }}
                                 />
                             </div>
 
@@ -657,23 +662,26 @@ const Grid7Layout = ({
                     {/* Zoom Pill */}
                     {(settings?.viewing?.zoom ?? true) && (
                         <div
-                            className={`flex items-center rounded-full px-[0.4vw] py-[0.5vh] ${isTablet ? 'h-[3.2vh]' : 'h-[4vh]'} shadow-sm pointer-events-auto`}
-                            style={{ backgroundColor: 'rgba(0, 0, 0, 0.03)' }}
+                            className={`flex items-center rounded-full px-[0.4vw] py-[0.5vh] ${isTablet ? 'h-[3.2vh]' : 'h-[4vh]'} shadow-sm pointer-events-auto border transition-colors duration-300`}
+                            style={{
+                                backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'),
+                                borderColor: getLayoutColorAlpha('toolbar-bg', '85, 85, 85', 0.2)
+                            }}
                         >
                             <button
                                 onClick={(e) => { e.stopPropagation(); zoomOut(); }}
                                 className="hover:scale-110 ml-[0.5vw] transition-transform"
-                                style={{ color: getLayoutColor('search-text-v1', primaryColor) }}
+                                style={{ color: getLayoutColor('toolbar-bg', primaryColor) }}
                             >
                                 <Icon icon="lucide:zoom-out" className={`${isTablet ? 'w-[0.75vw] h-[0.75vw]' : 'w-[0.8vw] h-[0.8vw]'}`} />
                             </button>
-                            <span className={`font-medium ${isTablet ? 'text-[0.7vw]' : 'text-[0.85vw]'} min-w-[3vw] text-center pt-[0.1vh]`} style={{ color: getLayoutColor('search-text-v1', primaryColor) }}>
+                            <span className={`font-medium ${isTablet ? 'text-[0.7vw]' : 'text-[0.85vw]'} min-w-[3vw] text-center pt-[0.1vh]`} style={{ color: getLayoutColor('toolbar-bg', primaryColor) }}>
                                 {Math.round((currentZoom || 1) * 100)}%
                             </span>
                             <button
                                 onClick={(e) => { e.stopPropagation(); zoomIn(); }}
                                 className="hover:scale-110 mr-[0.5vw] transition-transform"
-                                style={{ color: getLayoutColor('search-text-v1', primaryColor) }}
+                                style={{ color: getLayoutColor('toolbar-bg', primaryColor) }}
                             >
                                 <Icon icon="lucide:zoom-in" className={`${isTablet ? 'w-[0.75vw] h-[0.75vw]' : 'w-[0.8vw] h-[0.8vw]'}`} />
                             </button>
@@ -682,8 +690,11 @@ const Grid7Layout = ({
                                     if (resetZoom) resetZoom();
                                     else setCurrentZoom?.(1);
                                 }}
-                                className={`bg-white ${isTablet ? 'text-[0.65vw] px-[0.6vw]' : 'text-[0.8vw] px-[0.8vw]'} font-bold ${isTablet ? 'h-[2.4vh]' : 'h-[3vh]'} rounded-full flex items-center justify-center hover:bg-gray-50 transition-all shadow-sm`}
-                                style={{ color: getLayoutColor('search-text-v1', primaryColor) }}
+                                className={`${isTablet ? 'text-[0.65vw] px-[0.6vw]' : 'text-[0.8vw] px-[0.8vw]'} font-bold ${isTablet ? 'h-[2.4vh]' : 'h-[3vh]'} rounded-full flex items-center justify-center hover:opacity-90 transition-all shadow-sm`}
+                                style={{
+                                    backgroundColor: getLayoutColor('toolbar-bg', primaryColor),
+                                    color: getLayoutColor('toolbar-text-main', '#FFFFFF')
+                                }}
                             >
                                 Reset
                             </button>
@@ -704,6 +715,8 @@ const Grid7Layout = ({
                         logoSettings={logoSettings}
                         settings={settings}
                         isTablet={isTablet}
+                        logoObjectFit={logoObjectFit}
+                        logoCropStyle={logoCropStyle}
                         theme="gray"
                     />
                 </div>

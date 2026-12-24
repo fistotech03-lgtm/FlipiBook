@@ -32,6 +32,7 @@ const TabletLayout6 = ({
     setShowGalleryPopupMemo,
     isAutoFlipping = false,
     setIsPlaying,
+    handleShare,
     handleDownload,
     handleFullScreen,
     layoutColors: propLayoutColors,
@@ -620,7 +621,7 @@ const TabletLayout6 = ({
                     )}
 
                     {(settings?.interaction?.share ?? settings?.shareExport?.share ?? true) && (
-                        <button className="hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255') }} onClick={() => { closeAllPopups(); setIsShareOpen(true); }}>
+                        <button className="hover:opacity-80 active:scale-95 transition-transform relative group flex flex-col items-center justify-center" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255') }} onClick={() => { closeAllPopups(); if (handleShare) handleShare(() => setIsShareOpen(true)); else setIsShareOpen(true); }}>
                             <Icon icon="mage:share-fill" className="w-[2.4cqw] h-[2.4cqw]" />
                             {settings?.toolbar?.addTextBelowIcons && (
                                 <span className="text-[0.8cqw] font-medium leading-tight mt-[0.2cqw] whitespace-nowrap" style={{ fontFamily: textFont }}>Share</span>

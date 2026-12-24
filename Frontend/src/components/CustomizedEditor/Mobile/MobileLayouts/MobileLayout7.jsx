@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
 import BrandLogo from '../../common/BrandLogo';
+import MobileZoomPill from '../../common/MobileZoomPill';
 import { isPdfBook } from '../../Tablet/TabletLayouts/useTabletThumbnailSize';
 
 
@@ -11,7 +12,6 @@ import { isPdfBook } from '../../Tablet/TabletLayouts/useTabletThumbnailSize';
 
 
 import Sound from '../../popups/Sound';
-import Export from '../../popups/Export';
 
 const PageThumbnail = React.memo(({ html, index, scale = 0.15 }) => {
     const cleanHtml = (html || '')
@@ -113,10 +113,18 @@ const MobileLayout7 = (props) => {
         setShowSharePopup,
         setSearchQuery,
         handleQuickSearch,
+        handleShare,
+        handleDownload,
         handleFullScreen,
         isAutoFlipping,
         setIsPlaying,
         isLandscape = false,
+        currentZoom = 1,
+        setCurrentZoom,
+        handleZoomIn,
+        handleZoomOut,
+        resetZoom,
+        maxZoom = 2,
     } = props;
 
     const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
@@ -234,17 +242,7 @@ const MobileLayout7 = (props) => {
                 isMobile={true}
             />
 
-            {showExportPopup && (
-                <Export
-                    isOpen={true}
-                    hideButton={true}
-                    onClose={() => setShowExportPopup(false)}
-                    pages={pages}
-                    bookName={bookName}
-                    isMobile={true}
-                    currentPage={currentPage}
-                />
-            )}
+
             {showSharePopup && (
                 <FlipbookSharePopup
                     onClose={() => setShowSharePopup(false)}
@@ -277,17 +275,24 @@ const MobileLayout7 = (props) => {
             {!isPhysicalMobile && <div className="absolute top-0 left-0 right-0 h-10 z-[60] bg-[#1e1e24] pointer-events-none" />}
 
             {/* Header (Floating) */}
-            <header className={`absolute ${!isPhysicalMobile ? 'top-12' : 'top-4'} left-4 right-4 z-50 flex items-center justify-between gap-3 pointer-events-none`}>
-                {showSearch ? (
+            <header className={`absolute ${!isPhysicalMobile ? 'top-12' : 'top-4'} left-4 right-4 z-50 flex flex-col gap-2 pointer-events-none`}>
+                <div className="flex items-center justify-between gap-3 w-full">
+                    {showSearch ? (
                     <div className="flex-1 max-w-[65%] pointer-events-auto">
                         {/* Search Bar */}
-                        <div className="rounded-full px-3.5 py-1.5 flex items-center gap-2.5 shadow-lg relative border border-white/20 backdrop-blur-md" style={{ backgroundColor: getLayoutColorRgba('toolbar-search-bg', '255, 255, 255', 0.9) }}>
-                            <Icon icon="lucide:search" className="w-4 h-4 shrink-0" style={{ color: getLayoutColor('toolbar-search-icon', '#9ca3af') }} />
+                        <div
+                            className="rounded-full px-3.5 py-1.5 flex items-center gap-2.5 shadow-lg relative border backdrop-blur-md transition-colors"
+                            style={{
+                                backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'),
+                                borderColor: 'rgba(var(--toolbar-bg-rgb, 85, 85, 85), 0.2)'
+                            }}
+                        >
+                            <Icon icon="lucide:search" className="w-4 h-4 shrink-0" style={{ color: getLayoutColor('toolbar-bg', '#555555') }} />
                             <input
                                 type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
                                 placeholder="Quick Search..."
-                                className="bg-transparent text-[12px] outline-none w-full font-medium"
-                                style={{ color: getLayoutColor('toolbar-search-text', '#374151') }}
+                                className="bg-transparent placeholder:text-current placeholder:opacity-70 text-[12px] outline-none w-full font-medium"
+                                style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
                                 value={localSearchQuery}
                                 onChange={(e) => {
                                     const val = e.target.value;
@@ -356,6 +361,18 @@ const MobileLayout7 = (props) => {
                         settings={settings}
                         isMobile={true}
                         theme="gray"
+                    />
+                </div>
+                </div>
+                <div className="flex items-center justify-end pointer-events-none">
+                    <MobileZoomPill
+                        currentZoom={currentZoom}
+                        setCurrentZoom={setCurrentZoom}
+                        handleZoomIn={handleZoomIn}
+                        handleZoomOut={handleZoomOut}
+                        resetZoom={resetZoom}
+                        maxZoom={maxZoom}
+                        settings={settings}
                     />
                 </div>
             </header>
@@ -495,7 +512,8 @@ const MobileLayout7 = (props) => {
                         {(settings?.shareExport?.share !== false) && (
                             <div className="flex flex-col items-center justify-center gap-0.5">
                                 <button onClick={() => {
-                                    setShowSharePopup(true);
+                                    if (handleShare) handleShare();
+                                    else setShowSharePopup(true);
                                     setLocalShowTOC(false); setShowThumbnails(false); setLocalShowProfile(false); setShowExportPopup(false);
                                 }} className="opacity-85 hover:opacity-100 transition-opacity active:scale-90" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>
                                     <Icon icon="mage:share-fill" className="w-6 h-6" />
@@ -506,7 +524,7 @@ const MobileLayout7 = (props) => {
                         {(settings?.shareExport?.download !== false) && (
                             <div className="flex flex-col items-center justify-center gap-0.5">
                                 <button onClick={() => {
-                                    setShowExportPopup(true);
+                                    handleDownload?.();
                                     setLocalShowTOC(false); setShowThumbnails(false); setLocalShowProfile(false); setShowSharePopup(false);
                                 }} className="opacity-85 hover:opacity-100 transition-opacity active:scale-90" style={{ color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}>
                                     <Icon icon="meteor-icons:download" className="w-6 h-6" />

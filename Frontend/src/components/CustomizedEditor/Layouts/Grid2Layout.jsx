@@ -132,6 +132,8 @@ const Grid2Layout = ({
     handleFullScreen,
     isFullscreen = false,
     logoSettings,
+    logoObjectFit,
+    logoCropStyle,
     currentPage,
     pagesCount,
     currentZoom = 1,
@@ -893,6 +895,8 @@ const Grid2Layout = ({
                             logoSettings={logoSettings}
                             settings={settings}
                             isTablet={isTablet}
+                            logoObjectFit={logoObjectFit}
+                            logoCropStyle={logoCropStyle}
                         />
                     </div>
                 </div>

@@ -127,6 +127,18 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
     };
     const getLayoutColorRgba = (id, defaultRgb, defaultOpacity) =>
         `rgba(var(--${id}-rgb, ${defaultRgb}), var(--${id}-opacity, ${defaultOpacity}))`;
+    const getTocTextAlpha = (alpha, defaultRgb = '255, 255, 255') => {
+        const matched = layoutColorsArray?.find(x => x && x.id === 'toc-text');
+        const hex = matched?.hex || layoutColors?.popupColor?.secondary;
+        if (hex && hex.startsWith('#')) {
+            const h = hex.replace('#', '');
+            const full = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
+            if (full.length === 6) {
+                return `rgba(${parseInt(full.slice(0, 2), 16)}, ${parseInt(full.slice(2, 4), 16)}, ${parseInt(full.slice(4, 6), 16)}, ${alpha})`;
+            }
+        }
+        return `rgba(var(--toc-text-rgb, ${defaultRgb}), ${alpha})`;
+    };
 
     const getLayout7Rgba = (id, defaultRgb, minAlpha = 0, alphaMultiplier = 1, hexOverride = null) => {
         const parseHex = (h) => {
@@ -325,8 +337,20 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
     if (!onClose) return null;
 
     if (isLayout8) {
+        const tocBgFillColor = (() => {
+            const c = layoutColorsArray?.find(x => x && x.id === 'toc-bg');
+            if (c?.hex) return c.hex;
+            if (layoutColors?.popupColor?.primary) return layoutColors.popupColor.primary;
+            return 'rgb(var(--toc-bg-rgb, 85, 85, 85))';
+        })();
+        const tocBgFillOpacity = (() => {
+            const c = layoutColorsArray?.find(x => x && x.id === 'toc-bg');
+            if (c && c.opacity !== undefined) return String((c.opacity / 100) * 0.8);
+            return 'calc(var(--toc-bg-opacity, 1) * 0.8)';
+        })();
+
         if (isMobile && !isLandscape) {
-            const popupBgColor = getLayoutColor('toc-bg', '#7e83aa');
+            const popupBgColor = `rgba(var(--toc-bg-rgb, 85, 85, 85), calc(var(--toc-bg-opacity, 1) * 0.8))`;
             const popupTextColor = getLayoutColor('toc-text', '#FFFFFF');
 
             return (
@@ -346,7 +370,8 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                             <svg width="46" height="36" viewBox="0 0 44 36" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full block">
                                 <path
                                     d="M0 36V18C0 8.05888 8.05888 0 18 0C27.9411 0 36 8.05888 36 18C36 26.2405 38.8358 32.5358 44 36H0Z"
-                                    fill={popupBgColor}
+                                    fill={tocBgFillColor}
+                                    fillOpacity={tocBgFillOpacity}
                                 />
                             </svg>
                         </div>
@@ -359,7 +384,7 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                 borderBottomLeftRadius: '16px',
                                 borderBottomRightRadius: '16px',
                                 borderTopRightRadius: '16px',
-                                marginTop: '-1px'
+                                marginTop: '0px'
                             }}
                         >
                             {/* Search Bar */}
@@ -370,8 +395,8 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                         placeholder="Search..."
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
-                                        className="w-full rounded-full border border-white/20 pl-2.5 pr-6 py-1 text-[10px] placeholder:text-current placeholder:opacity-50 outline-none italic font-medium transition-colors"
-                                        style={{ backgroundColor: 'rgba(255, 255, 255, 0.18)', color: popupTextColor }}
+                                        className="w-full rounded-full border pl-2.5 pr-6 py-1 text-[10px] placeholder:text-current placeholder:opacity-50 outline-none italic font-medium transition-colors"
+                                        style={{ backgroundColor: getTocTextAlpha(0.12), borderColor: getTocTextAlpha(0.22), color: popupTextColor }}
                                     />
                                     <Icon
                                         icon="lucide:search"
@@ -466,8 +491,8 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                             <svg width="100%" height="100%" viewBox={`0 0 213 ${layout8VbHeight}`} fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
                                 <path
                                     d={`M0 87 C0 75.9543 8.95431 67 20 67 H122 C140.752 67 146.818 52.7213 146.818 44 V40 C146.818 24.536 161.633 12 179.909 12 C198.185 12 213 24.536 213 40 V${layout8VbHeight - 20} C213 ${layout8VbHeight - 8.9543} 204.046 ${layout8VbHeight} 193 ${layout8VbHeight} H20 C8.9543 ${layout8VbHeight} 0 ${layout8VbHeight - 8.9543} 0 ${layout8VbHeight - 20} Z`}
-                                    fill={getLayoutColor('toc-bg', '#555555')}
-                                    fillOpacity={getLayoutOpacity('toc-bg', '0.6')}
+                                    fill={tocBgFillColor}
+                                    fillOpacity={tocBgFillOpacity}
                                     stroke="rgba(255,255,255,0.1)"
                                     strokeWidth="1.5"
                                 />
@@ -485,8 +510,8 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                             placeholder="Search..."
                                             value={searchQuery}
                                             onChange={(e) => setSearchQuery(e.target.value)}
-                                            className="w-full rounded-full border border-white/10 pl-[1.2vw] pr-[2.5vw] py-[0.6vw] text-[0.85vw] placeholder:text-current placeholder:opacity-40 outline-none backdrop-blur-md italic font-medium shadow-inner transition-colors"
-                                            style={{ backgroundColor: 'rgba(255, 255, 255, 0.15)', color: getLayoutColor('toc-text', '#FFFFFF'), opacity: getLayoutOpacity('toc-text', '1') }}
+                                            className="w-full rounded-full border pl-[1.2vw] pr-[2.5vw] py-[0.6vw] text-[0.85vw] placeholder:text-current placeholder:opacity-40 outline-none backdrop-blur-md italic font-medium shadow-inner transition-colors"
+                                            style={{ backgroundColor: getTocTextAlpha(0.12), borderColor: getTocTextAlpha(0.22), color: getLayoutColor('toc-text', '#FFFFFF'), opacity: getLayoutOpacity('toc-text', '1') }}
                                         />
                                         <Icon
                                             icon="lucide:search"
@@ -957,11 +982,11 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                             value={searchQuery}
                                             onChange={(e) => setSearchQuery(e.target.value)}
                                             onClick={(e) => e.stopPropagation()}
-                                            className="w-full rounded-full pl-[1.8vw] pr-[0.5vw] py-[0.2vw] text-[0.75vw] outline-none border border-white/10 transition-colors placeholder:text-current placeholder:opacity-60"
+                                            className="w-full rounded-full pl-[1.8vw] pr-[0.5vw] py-[0.2vw] text-[0.75vw] outline-none border transition-colors placeholder:text-current placeholder:opacity-60"
                                             style={{
                                                 color: getLayoutColor('toc-text', '#FFFFFF'),
-                                                backgroundColor: 'rgba(255, 255, 255, 0.15)',
-                                                borderColor: 'rgba(255, 255, 255, 0.3)',
+                                                backgroundColor: getTocTextAlpha(0.12),
+                                                borderColor: getTocTextAlpha(0.22),
                                             }}
                                         />
                                     </div>
@@ -1066,8 +1091,8 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                         className={`w-full ${isLayout3Mobile ? 'rounded-[12px] pl-[28px] pr-[8px] py-[4px] text-[10px]' : isTablet ? 'rounded-[0.4vw] pl-[1.6vw] pr-[0.6vw] py-[0.4vw] text-[0.7vw]' : 'rounded-[0.4vw] pl-[2vw] pr-[0.8vw] py-[0.5vw] text-[0.8vw]'} outline-none transition-colors placeholder:text-current placeholder:opacity-60`}
                                         style={{
                                             color: getLayoutColor('toc-text', '#FFFFFF'),
-                                            backgroundColor: 'rgba(255, 255, 255, 0.15)',
-                                            border: '1px solid rgba(255, 255, 255, 0.1)',
+                                            backgroundColor: getTocTextAlpha(0.12),
+                                            border: `1px solid ${getTocTextAlpha(0.22)}`,
                                         }}
                                     />
                                 </div>
@@ -1185,8 +1210,8 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                         className={`toc-search-input w-full rounded-full ${isMobile ? 'pl-9 pr-3 py-1.5 text-[11px]' : isTablet ? 'pl-[28px] pr-[10px] py-[5px] text-[10px]' : 'pl-[2.2vw] pr-[0.8vw] py-[0.35vw] text-[0.75vw]'} outline-none border transition-colors`}
                                         style={{
                                             color: getLayoutColor('toc-text', '#FFFFFF'),
-                                            backgroundColor: isLightColor(tocBgHex) ? 'rgba(0, 0, 0, 0.05)' : 'rgba(255, 255, 255, 0.2)',
-                                            borderColor: isLightColor(tocBgHex) ? 'rgba(0, 0, 0, 0.1)' : 'rgba(255, 255, 255, 0.3)',
+                                            backgroundColor: getTocTextAlpha(0.12),
+                                            borderColor: getTocTextAlpha(0.22),
                                             opacity: 'var(--toc-text-opacity, 1)',
                                         }}
                                     />
@@ -1331,11 +1356,11 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                             onChange={(e) => setSearchQuery(e.target.value)}
                                             onClick={(e) => e.stopPropagation()}
                                             onMouseDown={(e) => e.stopPropagation()}
-                                            className={`w-full rounded-full ${isMobile ? (isLandscape ? 'pl-[1.8vw] pr-[0.5vw] py-[0.2vw] text-[0.65vw]' : 'pl-7 pr-3 py-1 text-[10px]') : 'pl-[2.2vw] pr-[0.8vw] py-[0.35vw] text-[0.75vw]'} outline-none border border-white/10 transition-colors placeholder:text-current placeholder:opacity-70`}
+                                            className={`w-full rounded-full ${isMobile ? (isLandscape ? 'pl-[1.8vw] pr-[0.5vw] py-[0.2vw] text-[0.65vw]' : 'pl-7 pr-3 py-1 text-[10px]') : 'pl-[2.2vw] pr-[0.8vw] py-[0.35vw] text-[0.75vw]'} outline-none border transition-colors placeholder:text-current placeholder:opacity-70`}
                                             style={{
                                                 color: getLayoutColor('toc-text', '#FFFFFF'),
-                                                backgroundColor: 'rgba(255, 255, 255, 0.2)',
-                                                borderColor: 'rgba(255, 255, 255, 0.3)',
+                                                backgroundColor: getTocTextAlpha(0.12),
+                                                borderColor: getTocTextAlpha(0.22),
                                                 opacity: 'var(--toc-text-opacity, 1)',
                                                 boxShadow: '0 1px 2px rgba(0, 0, 0, 0.1)'
                                             }}

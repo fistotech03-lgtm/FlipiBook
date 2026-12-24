@@ -56,7 +56,7 @@ const TabletToolbarBtn = ({
     </button>
 );
 
-const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, settings, logoSettings, showTOC, setShowTOCMemo, showThumbnailBar, setShowThumbnailBarMemo, onPageClick, showSoundPopup, setShowSoundPopupMemo, showProfilePopup, setShowProfilePopupMemo, showGalleryPopup, setShowGalleryPopupMemo, currentBook, activeLayout, handleFullScreen, currentZoom = 1, setCurrentZoom, handleZoomIn, handleZoomOut, resetZoom, maxZoom = 2, handleDownload, searchQuery, setSearchQuery, handleQuickSearch, bookName, isAutoFlipping, setIsPlaying, layoutColors: propLayoutColors }) => {
+const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, settings, logoSettings, showTOC, setShowTOCMemo, showThumbnailBar, setShowThumbnailBarMemo, onPageClick, showSoundPopup, setShowSoundPopupMemo, showProfilePopup, setShowProfilePopupMemo, showGalleryPopup, setShowGalleryPopupMemo, currentBook, activeLayout, handleFullScreen, currentZoom = 1, setCurrentZoom, handleZoomIn, handleZoomOut, resetZoom, maxZoom = 2, handleShare, handleDownload, searchQuery, setSearchQuery, handleQuickSearch, bookName, isAutoFlipping, setIsPlaying, layoutColors: propLayoutColors }) => {
     const { containerRef: tabletContainerRef, pageWidth, pageHeight, getSpreadMetrics } = useTabletThumbnailSize(children);
     const isPdfProject = isPdfBook({ currentBook, settings, pages });
     const scrollRef = useRef(null);
@@ -305,10 +305,10 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
         toc: propToc
     } = settings?.tocSettings || settings?.toc || {};
 
-    const [inputPage, setInputPage] = useState(currentPage === 0 ? 1 : (currentPage || 1));
+    const [inputPage, setInputPage] = useState((currentPage || 0) + 1);
 
     useEffect(() => {
-        setInputPage(currentPage === 0 ? 1 : (currentPage || 1));
+        setInputPage((currentPage || 0) + 1);
     }, [currentPage]);
 
     const handlePageInputSubmit = (e) => {
@@ -317,7 +317,7 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
             const totalPages = Array.isArray(pages) ? pages.length : pages || 12;
 
             if (isNaN(targetPage)) {
-                setInputPage(currentPage === 0 ? 1 : (currentPage || 1));
+                setInputPage((currentPage || 0) + 1);
                 return;
             }
             if (targetPage < 1) targetPage = 1;
@@ -331,7 +331,7 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
         }
     };
 
-    // Keyboard and Mouse Wheel Actions
+    // Keyboard Actions (mouse wheel navigation is handled uniformly in DeviceLayoutRenderer)
     useEffect(() => {
         const handleKeyDown = (e) => {
             if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
@@ -345,41 +345,12 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
             }
         };
 
-        let lastWheelTime = 0;
-        const handleWheel = (e) => {
-            if (e.ctrlKey) {
-                e.preventDefault();
-                if (e.deltaY < 0 && handleZoomIn) handleZoomIn();
-                else if (e.deltaY > 0 && handleZoomOut) handleZoomOut();
-            } else if (settings?.navigation?.mouseWheel ?? true) {
-                // Prevent flipping if scrolling inside a naturally scrollable element
-                if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto') || e.target.closest('.thumbnail-bar') || e.target.closest('input') || e.target.closest('.no-scrollbar')) {
-                    return;
-                }
-                
-                const now = Date.now();
-                if (now - lastWheelTime < 600) return; // Debounce to prevent rapid flipping
-                
-                if (e.deltaY > 0) {
-                    bookRef.current?.pageFlip()?.flipNext();
-                    lastWheelTime = now;
-                } else if (e.deltaY < 0) {
-                    bookRef.current?.pageFlip()?.flipPrev();
-                    lastWheelTime = now;
-                }
-            }
-        };
-
         window.addEventListener('keydown', handleKeyDown);
-        
-        const container = document.getElementById('tablet-layout-container') || window;
-        container.addEventListener('wheel', handleWheel, { passive: false });
 
         return () => {
             window.removeEventListener('keydown', handleKeyDown);
-            container.removeEventListener('wheel', handleWheel);
         };
-    }, [settings?.navigation?.keyboard, settings?.navigation?.mouseWheel]);
+    }, [settings?.navigation?.keyboard]);
 
 
     return (
@@ -973,7 +944,8 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
                                 setShowSoundPopupMemo?.(false);
                                 setShowProfilePopupMemo?.(false);
                                 setShowGalleryPopupMemo?.(false);
-                                setIsShareOpen(true);
+                                if (handleShare) handleShare(() => setIsShareOpen(true));
+                                else setIsShareOpen(true);
                             }}
                         />
                     )}

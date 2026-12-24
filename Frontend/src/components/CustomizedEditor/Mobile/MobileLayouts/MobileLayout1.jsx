@@ -6,10 +6,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 
 import Sound from '../../popups/Sound';
-import Export from '../../popups/Export';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
 import BrandLogo from '../../common/BrandLogo';
+import EnquiryButton from '../../common/EnquiryButton';
 import { isPdfBook } from '../../Tablet/TabletLayouts/useTabletThumbnailSize';
 
 
@@ -280,7 +280,9 @@ const MobileLayout1 = (props) => {
         showNotesMenu,
         setShowNotesMenu,
         tocSettings,
-        layoutColors
+        layoutColors,
+        leadFormSettings,
+        onOpenLeadForm
     } = props;
     const [localSearchQuery, setLocalSearchQuery] = useState(searchQuery || '');
     const [recommendations, setRecommendations] = useState([]);
@@ -601,8 +603,8 @@ const MobileLayout1 = (props) => {
                                 {(settings?.shareExport?.share !== false) && (
                                     <MenuBtn icon="mage:share-fill" label="Share" onClick={() => {
                                         closeAllPopups();
-                                        if (setShowSharePopup) setShowSharePopup(true);
-                                        else if (handleShare) handleShare();
+                                        if (handleShare) handleShare();
+                                        else if (setShowSharePopup) setShowSharePopup(true);
                                     }} />
                                 )}
                                 {(settings?.shareExport?.download !== false) && (
@@ -656,18 +658,6 @@ const MobileLayout1 = (props) => {
                     />
                 )}
 
-                {showExportPopup && !isLandscape && (
-                    <Export
-                        isOpen={showExportPopup}
-                        onClose={() => setShowExportPopup(false)}
-                        isMobile={true}
-                        hideButton={true}
-                        pages={pages}
-                        bookName={bookName}
-                        currentPage={currentPage}
-                    />
-                )}
-
                 {showSharePopup && !isLandscape && (
                     <FlipbookSharePopup
                     onClose={() => setShowSharePopup(false)}
@@ -707,7 +697,14 @@ const MobileLayout1 = (props) => {
                     <span className="text-[14px] font-normal opacity-90 truncate flex-1" style={{ fontFamily: "'Poppins', sans-serif", color: resolveColor('toolbar-text-main', '#FFFFFF') }}>
                         {/* bookName hidden in mobile layout */}
                     </span>
-                    <div className="flex items-center justify-end shrink-0">
+                    <div className="flex items-center justify-end shrink-0 gap-2">
+                        {(leadFormSettings?.enquiryButton?.position || 'top-right') === 'top-right' && (
+                            <EnquiryButton
+                                leadFormSettings={leadFormSettings}
+                                onOpenLeadForm={onOpenLeadForm}
+                                compact={true}
+                            />
+                        )}
                         <BrandLogo
                             logoSettings={logoSettings}
                             settings={settings}

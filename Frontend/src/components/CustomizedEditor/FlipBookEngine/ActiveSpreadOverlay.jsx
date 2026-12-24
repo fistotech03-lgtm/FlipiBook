@@ -74,7 +74,15 @@ export default function ActiveSpreadOverlay({
     const prewarmIdxs = [];
     const findUnderSolidIdx = (sheetIdx) => {
         if (sheetIdx === null || sheetIdx === undefined || !pages[sheetIdx]?.isTransparentSheet) return -1;
-        const step = singlePage ? 1 : (sheetIdx % 2 === 0 ? 2 : -2);
+        if (singlePage) {
+            let j = sheetIdx + 1;
+            while (j < pages.length && pages[j]?.isTransparentSheet) j += 1;
+            if (j < pages.length && !pages[j]?.isPad) return j;
+            j = sheetIdx - 1;
+            while (j >= 0 && pages[j]?.isTransparentSheet) j -= 1;
+            return j >= 0 && !pages[j]?.isPad ? j : -1;
+        }
+        const step = sheetIdx % 2 === 0 ? 2 : -2;
         let j = sheetIdx + step;
         while (j >= 0 && j < pages.length && pages[j]?.isTransparentSheet) j += step;
         return j >= 0 && j < pages.length && !pages[j]?.isPad ? j : -1;

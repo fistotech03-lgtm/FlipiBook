@@ -52,6 +52,7 @@ const TabletLayout7 = ({
     setShowThumbnailBarMemo,
     showGalleryPopup,
     setShowGalleryPopupMemo,
+    handleShare,
     handleDownload,
     handleFullScreen,
     isAutoFlipping,
@@ -152,38 +153,58 @@ const TabletLayout7 = ({
                 <div className="pointer-events-auto flex items-center gap-[1cqw]">
                     {/* Search Bar */}
                     {(settings?.interaction?.search ?? true) && !isPdfProject && (
-                        <div className="flex items-center bg-white rounded-full px-[1cqw] py-[0.5cqw] w-[18cqw] shadow-sm">
-                            <Icon icon="lucide:search" className="text-[#8986B3] w-[1.4cqw] h-[1.4cqw]" />
+                        <div
+                            className="flex items-center rounded-full px-[1cqw] py-[0.5cqw] w-[18cqw] shadow-sm border transition-colors"
+                            style={{
+                                backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'),
+                                borderColor: getLayoutColorAlpha('toolbar-bg', '92, 88, 152', 0.2)
+                            }}
+                        >
+                            <Icon icon="lucide:search" className="w-[1.4cqw] h-[1.4cqw] shrink-0" style={{ color: getLayoutColor('toolbar-bg', '#8986B3') }} />
                             <input
                                 type="text"
                                 placeholder="Quick Search..."
                                 value={searchQuery || ''}
                                 onChange={(e) => setSearchQuery?.(e.target.value)}
                                 onKeyDown={(e) => e.key === 'Enter' && handleQuickSearch?.(e.target.value)}
-                                className="bg-transparent outline-none border-none text-[1.1cqw] ml-[0.5cqw] text-gray-700 w-full placeholder-[#A3A1C6]"
+                                className="bg-transparent outline-none border-none text-[1.1cqw] ml-[0.5cqw] w-full placeholder:text-current placeholder:opacity-70"
+                                style={{ color: getLayoutColor('toolbar-bg', '#2D2D2D') }}
                             />
                         </div>
                     )}
 
                     {/* Zoom Controls */}
                     {(settings?.viewing?.zoom ?? settings?.toolbar?.zoom ?? true) && (
-                        <div className="flex items-center bg-[#DEDDF0]/50 rounded-full px-[1cqw] py-[0.4cqw] gap-[0.8cqw] backdrop-blur-md">
-                            <button onClick={(e) => { e.stopPropagation(); handleZoomOut ? handleZoomOut() : setCurrentZoom?.(Math.max(0.5, (currentZoom || 1) - 0.25)); }} style={{ color: getLayoutColor('dropdown-bg', '#5C5898') }} className="hover:opacity-80 transition-opacity relative group">
+                        <div
+                            className="flex items-center rounded-full px-[1cqw] py-[0.4cqw] gap-[0.8cqw] backdrop-blur-md shadow-sm border transition-colors"
+                            style={{
+                                backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'),
+                                borderColor: getLayoutColorAlpha('toolbar-bg', '92, 88, 152', 0.2)
+                            }}
+                        >
+                            <button onClick={(e) => { e.stopPropagation(); handleZoomOut ? handleZoomOut() : setCurrentZoom?.(Math.max(0.5, (currentZoom || 1) - 0.25)); }} style={{ color: getLayoutColor('toolbar-bg', '#5C5898') }} className="hover:opacity-80 transition-opacity relative group">
                                 <Icon icon="ph:magnifying-glass-minus" className="w-[1.2cqw] h-[1.2cqw]" />
                                 <div className="absolute top-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
                                     Zoom Out
                                     <div className="absolute bottom-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-b-[0.4cqw] border-l-[0.4cqw] border-r-[0.4cqw]" style={{ borderBottomColor: 'rgba(10, 10, 12, 0.65)' }} />
                                 </div>
                             </button>
-                            <span style={{ color: getLayoutColor('dropdown-bg', '#5C5898') }} className="font-bold text-[1cqw]">{Math.round((currentZoom || zoom || 1) * 100)}%</span>
-                            <button onClick={(e) => { e.stopPropagation(); handleZoomIn ? handleZoomIn() : setCurrentZoom?.(Math.min(maxZoom, (currentZoom || 1) + 0.25)); }} style={{ color: getLayoutColor('dropdown-bg', '#5C5898') }} className="hover:opacity-80 transition-opacity relative group">
+                            <span style={{ color: getLayoutColor('toolbar-bg', '#5C5898') }} className="font-bold text-[1cqw]">{Math.round((currentZoom || zoom || 1) * 100)}%</span>
+                            <button onClick={(e) => { e.stopPropagation(); handleZoomIn ? handleZoomIn() : setCurrentZoom?.(Math.min(maxZoom, (currentZoom || 1) + 0.25)); }} style={{ color: getLayoutColor('toolbar-bg', '#5C5898') }} className="hover:opacity-80 transition-opacity relative group">
                                 <Icon icon="ph:magnifying-glass-plus" className="w-[1.2cqw] h-[1.2cqw]" />
                                 <div className="absolute top-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
                                     Zoom In
                                     <div className="absolute bottom-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-b-[0.4cqw] border-l-[0.4cqw] border-r-[0.4cqw]" style={{ borderBottomColor: 'rgba(10, 10, 12, 0.65)' }} />
                                 </div>
                             </button>
-                            <button onClick={(e) => { e.stopPropagation(); resetZoom ? resetZoom() : setCurrentZoom?.(1); }} className="bg-white text-[#5C5898] font-bold text-[0.9cqw] px-[1cqw] py-[0.3cqw] rounded-full ml-[0.2cqw] shadow-sm hover:bg-gray-50 transition-colors relative group">
+                            <button
+                                onClick={(e) => { e.stopPropagation(); resetZoom ? resetZoom() : setCurrentZoom?.(1); }}
+                                style={{
+                                    backgroundColor: getLayoutColor('toolbar-bg', '#5C5898'),
+                                    color: getLayoutColor('toolbar-text-main', '#FFFFFF')
+                                }}
+                                className="font-bold text-[0.9cqw] px-[1cqw] py-[0.3cqw] rounded-full ml-[0.2cqw] shadow-sm hover:opacity-90 transition-all relative group"
+                            >
                                 Reset
                                 <div className="absolute top-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
                                     Reset
@@ -217,7 +238,7 @@ const TabletLayout7 = ({
                     <button
                         onClick={() => bookRef?.current?.pageFlip()?.flipPrev()}
                         className="absolute left-[3cqw] z-10 p-[1cqw] hover:opacity-80 transition-opacity"
-                        style={{ color: getLayoutColor('dropdown-bg', '#5C5898') }}
+                        style={{ color: getLayoutColor('search-text-v1', getLayoutColor('toolbar-bg', '#5C5898')) }}
                     >
                         <Icon icon="lucide:chevron-left" className="w-[3.5cqw] h-[4cqw]" />
                     </button>
@@ -240,7 +261,7 @@ const TabletLayout7 = ({
                     <button
                         onClick={() => bookRef?.current?.pageFlip()?.flipNext()}
                         className="absolute right-[3cqw] z-10 p-[1cqw] hover:opacity-80 transition-opacity"
-                        style={{ color: getLayoutColor('dropdown-bg', '#5C5898') }}
+                        style={{ color: getLayoutColor('search-text-v1', getLayoutColor('toolbar-bg', '#5C5898')) }}
                     >
                         <Icon icon="lucide:chevron-right" className="w-[3.5cqw] h-[4cqw]" />
                     </button>
@@ -289,21 +310,21 @@ const TabletLayout7 = ({
                                 color: getLayoutColor('page-number-text', getLayoutColor('toolbar-text-main', '#FFFFFF')),
                                 width: `${Math.max(String(pageInputValue || '').length, String(pagesCount || 0).length) + 1.6}ch`,
                                 minWidth: '3.2ch',
-                                backgroundColor: getLayoutColorAlpha('page-number-text', '255, 255, 255', 0.2),
-                                border: `1px solid ${getLayoutColorAlpha('page-number-text', '255, 255, 255', 0.35)}`
+                                backgroundColor: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.2),
+                                border: `1px solid ${getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.35)}`
                             }}
                             onFocus={(e) => {
-                                e.target.style.backgroundColor = getLayoutColorAlpha('page-number-text', '255, 255, 255', 0.3);
-                                e.target.style.borderColor = getLayoutColorAlpha('page-number-text', '255, 255, 255', 0.6);
+                                e.target.style.backgroundColor = getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.3);
+                                e.target.style.borderColor = getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.6);
                             }}
                             onMouseOver={(e) => {
                                 if (document.activeElement !== e.target) {
-                                    e.target.style.backgroundColor = getLayoutColorAlpha('page-number-text', '255, 255, 255', 0.25);
+                                    e.target.style.backgroundColor = getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.25);
                                 }
                             }}
                             onMouseOut={(e) => {
                                 if (document.activeElement !== e.target) {
-                                    e.target.style.backgroundColor = getLayoutColorAlpha('page-number-text', '255, 255, 255', 0.2);
+                                    e.target.style.backgroundColor = getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.2);
                                 }
                             }}
                         />
@@ -314,7 +335,7 @@ const TabletLayout7 = ({
 
             {/* Bottom Bar */}
             <div id="tablet-sound-portal" className="absolute inset-0 z-50 pointer-events-none"></div>
-            <div className="w-full h-[8%] flex flex-col justify-center px-[4cqw] py-[0.5cqw] flex-shrink-0 z-20 shadow-[0_-4px_15px_rgba(0,0,0,0.15)]" style={{ backgroundColor: getLayoutColor('toolbar-bg', '#5C5898') }}>
+            <div className="w-full h-[8%] flex flex-col justify-center px-[4cqw] py-[0.5cqw] flex-shrink-0 z-20 shadow-[0_-4px_15px_rgba(0,0,0,0.15)]" style={{ backgroundColor: getLayoutColor('bottom-toolbar-bg', getLayoutColor('toolbar-bg', '#5C5898')) }}>
 
                 {/* Icons Row */}
                 <div className="flex items-center justify-center gap-[3cqw] w-full mb-[0.8cqw]">
@@ -448,7 +469,7 @@ const TabletLayout7 = ({
                     )}
 
                     {(settings?.interaction?.share ?? settings?.shareExport?.share ?? true) && (
-                        <button className="hover:opacity-80 active:scale-95 transition-opacity relative group flex flex-col items-center justify-center" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }} onClick={() => setIsShareOpen(true)}>
+                        <button className="hover:opacity-80 active:scale-95 transition-opacity relative group flex flex-col items-center justify-center" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }} onClick={() => { if (handleShare) handleShare(() => setIsShareOpen(true)); else setIsShareOpen(true); }}>
                             <Icon icon="mage:share-fill" className="w-[1.6cqw] h-[1.6cqw]" />
                             {settings?.toolbar?.addTextBelowIcons && (
                                 <span className="text-[0.8cqw] font-medium leading-tight mt-[0.2cqw] whitespace-nowrap" style={{ fontFamily: textFont }}>Share</span>

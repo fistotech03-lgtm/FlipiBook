@@ -294,12 +294,40 @@ export const solidPalette = [
 
 
 
-export const ImageCropOverlay = ({ imageSrc, onSave, onCancel, element }) => {
+const parseCropRectFromOverlay = (initialCropData, element) => {
+  if (
+    initialCropData?.crop &&
+    typeof initialCropData.crop.width === 'number' &&
+    typeof initialCropData.crop.height === 'number'
+  ) {
+    return {
+      top: Number(initialCropData.crop.top) || 0,
+      left: Number(initialCropData.crop.left) || 0,
+      width: Math.max(1, Number(initialCropData.crop.width) || 100),
+      height: Math.max(1, Number(initialCropData.crop.height) || 100)
+    };
+  }
+  const cp =
+    (typeof initialCropData?.inset === 'string' ? initialCropData.inset : '') ||
+    element?.style?.clipPath ||
+    element?.style?.webkitClipPath ||
+    '';
+  if (cp.includes('inset')) {
+    const m = cp.match(/inset\(\s*([\d.]+)%\s+([\d.]+)%\s+([\d.]+)%\s+([\d.]+)%\s*\)/);
+    if (m) {
+      const t = parseFloat(m[1]), r = parseFloat(m[2]), b = parseFloat(m[3]), l = parseFloat(m[4]);
+      return { top: t, left: l, width: Math.max(1, 100 - l - r), height: Math.max(1, 100 - t - b) };
+    }
+  }
+  return null;
+};
+
+export const ImageCropOverlay = ({ imageSrc, onSave, onCancel, element, initialCropData = null }) => {
   const overlayRef = useRef(null);
   const containerRef = useRef(null);
   const imageRef = useRef(null);
   
-  const [crop, setCrop] = useState({ top: 15, left: 15, width: 70, height: 70 });
+  const [crop, setCrop] = useState(() => parseCropRectFromOverlay(initialCropData, element) || { top: 15, left: 15, width: 70, height: 70 });
   const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
   const [displaySize, setDisplaySize] = useState({ width: 0, height: 0 });
   const [isDragging, setIsDragging] = useState(false);
@@ -307,17 +335,11 @@ export const ImageCropOverlay = ({ imageSrc, onSave, onCancel, element }) => {
   const [startPos, setStartPos] = useState({ x: 0, y: 0, crop: {} });
 
   useEffect(() => {
-    if (element) {
-        const cp = element.style.clipPath || element.style.webkitClipPath || '';
-        if (cp.includes('inset')) {
-            const m = cp.match(/inset\(([\d.]+)%\s+([\d.]+)%\s+([\d.]+)%\s+([\d.]+)%\)/);
-            if (m) {
-                const t = parseFloat(m[1]), r = parseFloat(m[2]), b = parseFloat(m[3]), l = parseFloat(m[4]);
-                setCrop({ top: t, left: l, width: Math.max(1, 100 - l - r), height: Math.max(1, 100 - t - b) });
-            }
-        }
+    const savedCrop = parseCropRectFromOverlay(initialCropData, element);
+    if (savedCrop) {
+      setCrop(savedCrop);
     }
-  }, [element]);
+  }, [element, initialCropData]);
 
   const updateDisplaySize = useCallback(() => {
     if (containerRef.current) {
@@ -338,11 +360,8 @@ export const ImageCropOverlay = ({ imageSrc, onSave, onCancel, element }) => {
     const { naturalWidth, naturalHeight } = e.target;
     setNaturalSize({ width: naturalWidth, height: naturalHeight });
     
-    // Check if there's already a saved crop from styles
-    const cp = element?.style.clipPath || element?.style.webkitClipPath || '';
-    if (!cp.includes('inset')) {
-      // Set default 213x213 crop
-      // We calculate percentage based on natural dimension
+    // Only apply default 250x250 crop when no saved crop exists
+    if (!parseCropRectFromOverlay(initialCropData, element)) {
       const wPercent = Math.min(90, (250 / naturalWidth) * 100);
       const hPercent = Math.min(90, (250 / naturalHeight) * 100);
       
@@ -437,8 +456,24 @@ export const ImageCropOverlay = ({ imageSrc, onSave, onCancel, element }) => {
     const offX = 50 - (crop.left + (crop.width / 2));
     const offY = 50 - (crop.top + (crop.height / 2));
 
-    onSave({ inset, scale: `${scaleX}, ${scaleY}`, offX, offY, crop });
-  }, [crop, onSave]);
+    const natW = naturalSize.width || imageRef.current?.naturalWidth || 0;
+    const natH = naturalSize.height || imageRef.current?.naturalHeight || 0;
+    const aspectRatio =
+      natW > 0 && natH > 0 && crop.width > 0 && crop.height > 0
+        ? ((crop.width / 100) * natW) / ((crop.height / 100) * natH)
+        : null;
+
+    onSave({
+      inset,
+      scale: `${scaleX}, ${scaleY}`,
+      offX,
+      offY,
+      crop,
+      naturalWidth: natW,
+      naturalHeight: natH,
+      aspectRatio
+    });
+  }, [crop, naturalSize, onSave]);
 
   const currentPixelSize = {
     w: Math.round((crop.width / 100) * naturalSize.width) || 0,
@@ -460,11 +495,21 @@ export const ImageCropOverlay = ({ imageSrc, onSave, onCancel, element }) => {
         }
       `}</style>
 
-      <div className="w-full max-w-5xl flex items-center justify-end mb-8 text-white px-4">
+      <div className="w-full max-w-5xl flex items-center justify-end mb-8 px-4 relative z-20">
         <div className="flex items-center gap-3">
-          <button onClick={onCancel} className="px-6 py-2 rounded-lg bg-[#333] hover:bg-[#444] transition-all font-semibold text-white/90">Cancel</button>
-          <button onClick={handleApply} className="px-6 py-2 rounded-lg bg-[#444] hover:bg-[#555] transition-all font-semibold text-white/90">
-             Done
+          <button
+            type="button"
+            onClick={onCancel}
+            className="px-6 py-2 rounded-lg bg-white hover:bg-gray-100 transition-all font-semibold text-gray-900 shadow-md cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleApply}
+            className="px-6 py-2 rounded-lg bg-white hover:bg-gray-100 transition-all font-semibold text-gray-900 shadow-md cursor-pointer"
+          >
+            Done
           </button>
         </div>
       </div>

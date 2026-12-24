@@ -961,29 +961,34 @@ const Layout7 = ({
 const Layout8 = ({
     flipSoundMasterEnabled, isFlipActive, handleFlipClick, flipWidth,
     bgSoundMasterEnabled, isBgActive, handleBgClick, bgWidth, handleVolumeDrag, isTablet
-}) => (
+}) => {
+    const isSingleSound = !(flipSoundMasterEnabled && bgSoundMasterEnabled);
+    const vbHeight = isSingleSound ? 208 : 270;
+    const shapePath = `M0 98 C0 89.163 7.163 82 16 82 H142 C164.255 82 171.455 66.5 171.455 54 V48 C171.455 29.22 189.038 14 210.727 14 C232.417 14 250 29.22 250 48 V${vbHeight - 16} C250 ${vbHeight - 7.163} 242.837 ${vbHeight} 234 ${vbHeight} H16 C7.163 ${vbHeight} 0 ${vbHeight - 7.163} 0 ${vbHeight - 16} Z`;
+
+    return (
     <div
         className="animate-in fade-in slide-in-from-bottom-4 duration-300 relative group"
         onClick={(e) => e.stopPropagation()}
         style={{
             width: isTablet ? '144px' : '10vw',
-            aspectRatio: '250/270',
+            aspectRatio: `250/${vbHeight}`,
             filter: 'drop-shadow(0 1vw 3vw rgba(0,0,0,0.3))'
         }}
     >
         {/* Unified SVG Background */}
         <div className="absolute inset-0 z-0 pointer-events-none">
-            <svg width="100%" height="100%" viewBox="0 0 250 270" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+            <svg width="100%" height="100%" viewBox={`0 0 250 ${vbHeight}`} fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
                 <defs>
                     <clipPath id="sound-shape-clip" clipPathUnits="objectBoundingBox">
                         <path
-                            transform="scale(0.004, 0.0037037)"
-                            d="M0 98 C0 89.163 7.163 82 16 82 H142 C164.255 82 171.455 66.5 171.455 54 V48 C171.455 29.22 189.038 14 210.727 14 C232.417 14 250 29.22 250 48 V254 C250 262.837 242.837 270 234 270 H16 C7.163 270 0 262.837 0 254 Z"
+                            transform={`scale(0.004, ${1 / vbHeight})`}
+                            d={shapePath}
                         />
                     </clipPath>
                 </defs>
                 <path
-                    d="M0 98 C0 89.163 7.163 82 16 82 H142 C164.255 82 171.455 66.5 171.455 54 V48 C171.455 29.22 189.038 14 210.727 14 C232.417 14 250 29.22 250 48 V254 C250 262.837 242.837 270 234 270 H16 C7.163 270 0 262.837 0 254 Z"
+                    d={shapePath}
                     fill={getLayoutColorRgba('dropdown-bg', '87, 92, 156', 1)}
                     fillOpacity="0.6"
                     stroke="rgba(255,255,255,0.1)"
@@ -993,7 +998,7 @@ const Layout8 = ({
         </div>
 
         <div
-            className="w-full h-full relative z-10 backdrop-blur-md flex flex-col justify-center gap-[0.5vw] pt-[4.2vw] px-[0.8vw]"
+            className={`w-full h-full relative z-10 backdrop-blur-md flex flex-col justify-start ${isTablet ? 'gap-[10px] pt-[46px] pb-[12px] px-[12px]' : 'gap-[0.75vw] pt-[3.45vw] pb-[0.9vw] px-[0.9vw]'}`}
             style={{ clipPath: 'url(#sound-shape-clip)', WebkitClipPath: 'url(#sound-shape-clip)' }}
         >
             <div className={isTablet ? "flex items-center gap-[5px] mb-[3px]" : "flex items-center gap-[0.5vw] mb-[0.3vw]"}>
@@ -1054,7 +1059,8 @@ const Layout8 = ({
             )}
         </div>
     </div>
-);
+    );
+};
 
 const LayoutDefault = ({
     flipSoundMasterEnabled, isFlipActive, handleFlipClick, flipWidth,
@@ -1771,6 +1777,9 @@ const Sound = ({
                 const textFill = getLayoutColorRgba('dropdown-text', '255, 255, 255', 1);
                 const textTrack = getLayoutColorAlpha('dropdown-text', '255, 255, 255', 0.2);
                 const activeIconFill = getLayoutColorRgba('dropdown-bg', '85, 85, 85', 1);
+                const isSingleSound = !(flipSoundMasterEnabled && bgSoundMasterEnabled);
+                const mobileVbHeight = isSingleSound ? 235 : 300;
+                const mobileShapePath = `M0 100 C0 86 14 75 28 75 H159 C171 75 176 62 176 45 V32 C176 12 195 0 217 0 C239 0 258 12 258 32 V${mobileVbHeight - 30} C258 ${mobileVbHeight - 14} 244 ${mobileVbHeight} 228 ${mobileVbHeight} H28 C14 ${mobileVbHeight} 0 ${mobileVbHeight - 14} 0 ${mobileVbHeight - 30} V100 Z`;
 
                 return (
                     <div ref={mobileLayout8OverlayRef} className="absolute inset-0 z-[2500] pointer-events-auto" onClick={onClose}>
@@ -1783,12 +1792,12 @@ const Sound = ({
                             }}
                             onClick={(e) => e.stopPropagation()}
                         >
-                            <div className="relative w-full" style={{ aspectRatio: '260/300' }}>
+                            <div className="relative w-full" style={{ aspectRatio: `260/${mobileVbHeight}` }}>
                                 {/* Unified SVG Background */}
                                 <div className="absolute inset-0 z-0 pointer-events-none">
-                                    <svg width="100%" height="100%" viewBox="0 0 260 300" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+                                    <svg width="100%" height="100%" viewBox={`0 0 260 ${mobileVbHeight}`} fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
                                         <path
-                                            d="M0 100 C0 86 14 75 28 75 H159 C171 75 176 62 176 45 V32 C176 12 195 0 217 0 C239 0 258 12 258 32 V270 C258 286 244 300 228 300 H28 C14 300 0 286 0 270 V100 Z"
+                                            d={mobileShapePath}
                                             fill={popupBg}
                                             stroke="rgba(255,255,255,0.1)"
                                             strokeWidth="1.5"
@@ -1797,7 +1806,7 @@ const Sound = ({
                                 </div>
 
                                 {/* Popup Body Content */}
-                                <div className="w-full h-full relative z-10 flex flex-col gap-3 justify-center pt-9 pb-3 px-3.5">
+                                <div className="w-full h-full relative z-10 flex flex-col gap-3 justify-start pt-10 pb-3 px-3.5">
                                     <div className="flex items-center gap-2 mt-[6px] -mb-[4px]">
                                         <h2 className="text-[11px] font-bold whitespace-nowrap" style={{ color: textFill }}>Sound</h2>
                                         <div className="h-[1px] flex-1 mt-0.5" style={{ backgroundColor: textTrack }} />
@@ -1979,15 +1988,16 @@ const Sound = ({
         }
 
         if (layout === 8) {
-            const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons;
             const anchor = document.getElementById('layout8-sound-icon-anchor');
             if (anchor) {
                 const isTabletLocal = window.innerWidth >= 768 && window.innerWidth <= 1024;
                 return ReactDOM.createPortal(
                     <div className="absolute pointer-events-auto z-[10]" style={{
                         left: '50%',
-                        top: addTextBelowIcons ? 'calc(100% - 1.7vw)' : 'calc(100% - 1.2vw)',
-                        transform: `translateX(calc(-85% + ${isTabletLocal ? '0.2vw' : '0.1vw'})) translateY(-15%)`
+                        top: isTabletLocal
+                            ? (isSidebarOpen ? '-10px' : '-11px')
+                            : (isSidebarOpen ? '-0.95vw' : '-0.95vw'),
+                        transform: `translateX(calc(-85% + ${isTabletLocal ? '0.2vw' : '0.1vw'}))`
                     }}>
                         {popupContent}
                     </div>,

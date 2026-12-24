@@ -115,13 +115,12 @@ export const createRotationOverlayEngine = ({
         spot.style.left = '0px';
         spot.style.top = '0px';
         spot.style.transformOrigin = '0 0';
-        spot.style.willChange = 'transform';
         htmlOverlay.appendChild(spot);
       }
       spot.style.width = `${spotSize}px`;
       spot.style.height = `${spotSize}px`;
       const trans = HOTSPOT_TRANSLATIONS[cName];
-      spot.style.transform = `translate3d(${cPt.x}px, ${cPt.y}px, 0) rotate(${rotation}deg) translate(${trans.x}, ${trans.y})`;
+      spot.style.transform = `translate(${cPt.x}px, ${cPt.y}px) rotate(${rotation}deg) translate(${trans.x}, ${trans.y})`;
 
       spot.onpointerenter = spot.onpointermove = () => {
         if (!isRotatingRef.current && !document.querySelector('[data-dragging="true"]')) {
@@ -175,7 +174,6 @@ export const createRotationOverlayEngine = ({
       rotHandle.style.left = '0px';
       rotHandle.style.top = '0px';
       rotHandle.style.transformOrigin = '0 0';
-      rotHandle.style.willChange = 'transform';
       rotHandle.style.transition = 'none';
 
       rotHandle.addEventListener('mouseenter', () => {
@@ -220,7 +218,7 @@ export const createRotationOverlayEngine = ({
     rotHandle.style.top = '0px';
     rotHandle.style.transformOrigin = '0 0';
     rotHandle.style.transition = 'none';
-    rotHandle.style.transform = `translate3d(${rotX}px, ${rotY}px, 0) rotate(${iconRotation.toFixed(1)}deg) scale(var(--fbe-inv-zoom, ${(1 / zoomScale).toFixed(3)})) translate(-50%, -50%)`;
+    rotHandle.style.transform = `translate(${rotX}px, ${rotY}px) rotate(${iconRotation.toFixed(1)}deg) scale(var(--fbe-inv-zoom, ${(1 / zoomScale).toFixed(3)})) translate(-50%, -50%)`;
 
     // Only show when actively hovered outside corner or actively rotating
     if (show || isRotatingRef.current || window.__isRotatingActive) {
@@ -345,7 +343,7 @@ export const createRotationOverlayEngine = ({
         badge.style.left = '0px';
         badge.style.top = '0px';
         badge.style.transformOrigin = '0 0';
-        badge.style.transform = `translate3d(${curCornerX.toFixed(2)}px, ${curCornerY.toFixed(2)}px, 0) scale(var(--fbe-inv-zoom, ${(1 / zoomScale).toFixed(3)})) translate(-50%, -50%)`;
+        badge.style.transform = `translate(${curCornerX.toFixed(2)}px, ${curCornerY.toFixed(2)}px) scale(var(--fbe-inv-zoom, ${(1 / zoomScale).toFixed(3)})) translate(-50%, -50%)`;
         badge.innerText = `${((angle % 360) + 360) % 360}°`;
 
         if (rotHandle) {
@@ -355,7 +353,7 @@ export const createRotationOverlayEngine = ({
           rotHandle.style.top = '0px';
           rotHandle.style.transformOrigin = '0 0';
           rotHandle.style.transition = 'none';
-          rotHandle.style.transform = `translate3d(${curRotX}px, ${curRotY}px, 0) rotate(${angle.toFixed(1)}deg) scale(var(--fbe-inv-zoom, ${(1 / zoomScale).toFixed(3)})) translate(-50%, -50%)`;
+          rotHandle.style.transform = `translate(${curRotX}px, ${curRotY}px) rotate(${angle.toFixed(1)}deg) scale(var(--fbe-inv-zoom, ${(1 / zoomScale).toFixed(3)})) translate(-50%, -50%)`;
         }
       };
 

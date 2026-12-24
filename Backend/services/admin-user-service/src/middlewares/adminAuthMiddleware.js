@@ -38,19 +38,18 @@ const verifyAdmin = async (req, res, next) => {
     }
 
     const cleanEmail = email ? String(email).trim().toLowerCase() : '';
-    const user = cleanEmail
-      ? await User.findOne({ $or: [{ emailId: cleanEmail }, { email: cleanEmail }] }).lean()
-      : null;
-
     const staffOr = [];
     if (cleanEmail) staffOr.push({ email: cleanEmail });
     if (tokenUserId) {
       staffOr.push({ userId: tokenUserId.toUpperCase() }, { userId: tokenUserId });
     }
 
-    const adminStaff = staffOr.length > 0
-      ? await AdminUser.findOne({ $or: staffOr }).lean()
-      : null;
+    const [user, adminStaff] = await Promise.all([
+      cleanEmail
+        ? User.findOne({ $or: [{ emailId: cleanEmail }, { email: cleanEmail }] }).lean()
+        : null,
+      staffOr.length > 0 ? AdminUser.findOne({ $or: staffOr }).lean() : null
+    ]);
 
     if (!user && !adminStaff) {
       return res.status(403).json({
@@ -76,6 +75,9 @@ const verifyAdmin = async (req, res, next) => {
       isSuperAdmin: Boolean(adminSessionDecoded?.isSuperAdmin),
       sessionId: adminSessionDecoded?.sessionId || decoded?.sessionId || ''
     };
+
+    // Read again by the permission checks of this same request
+    req.adminStaffRecord = adminStaff;
 
     return next();
   } catch (error) {

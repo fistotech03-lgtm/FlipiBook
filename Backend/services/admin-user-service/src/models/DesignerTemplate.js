@@ -142,6 +142,11 @@ const designerTemplateSchema = new mongoose.Schema(
       default: 'Draft',
       index: true
     },
+    // Goes up by one on every workflow or correction change
+    version: {
+      type: Number,
+      default: 0
+    },
     adminApprovedBy: {
       adminId: { type: String, default: '' },
       userId: { type: String, default: '' },

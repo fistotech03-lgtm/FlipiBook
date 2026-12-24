@@ -45,6 +45,15 @@ if (typeof window !== 'undefined' && window.CSS && typeof CSS.registerProperty =
   } catch { /* already registered */ }
 }
 
+/**
+ * will-change value for the zoom container while panning. Chromium keeps a promoted layer sharp at the
+ * current zoom, so panning is smooth. Safari (WebKit) rasterises it at 100% and stretches it, so the
+ * zoomed page turns blurry — never promote there. For the same reason, nothing drawn inside the zoom
+ * container (handles, guides, badges) may use will-change / translate3d: in Safari one such child
+ * turns the whole page into a blurry bitmap.
+ */
+export const PAN_LAYER_HINT = typeof window !== 'undefined' && 'GestureEvent' in window ? 'auto' : 'transform';
+
 export const setOverlayInvZoom = (el, scale) => {
   if (!el || !scale || !Number.isFinite(scale) || scale <= 0) return;
   el.style.setProperty('--fbe-inv-zoom', String(1 / scale));
@@ -205,7 +214,6 @@ export const createOrUpdateEdgeHandles = ({
       handle.style.left = '0px';
       handle.style.top = '0px';
       handle.style.transformOrigin = '0 0';
-      handle.style.willChange = 'transform';
       handle.style.boxSizing = 'border-box';
       handle.style.pointerEvents = 'auto';
       handle.style.backgroundColor = 'transparent';
@@ -232,7 +240,7 @@ export const createOrUpdateEdgeHandles = ({
 
     handle.style.width = `${len.toFixed(2)}px`;
     handle.style.height = `${hitThickness.toFixed(2)}px`;
-    handle.style.transform = `translate3d(${midX.toFixed(2)}px, ${midY.toFixed(2)}px, 0) rotate(${edgeAngle.toFixed(2)}deg) translate(-50%, -50%)`;
+    handle.style.transform = `translate(${midX.toFixed(2)}px, ${midY.toFixed(2)}px) rotate(${edgeAngle.toFixed(2)}deg) translate(-50%, -50%)`;
     handle.style.cursor = getRotatingCursor(dir, rotation);
   });
 };

@@ -6,6 +6,7 @@ import { AlertModal } from '@shared/ui';
 import { CustomScrollbar } from '@shared/ui';
 import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnail';
 import DesignerTemplateModal from '../../components/DesignerTemplateModal';
+import { toSeenCorrections } from '../../utils/templateLive';
 import { useDesignerTemplates } from '../../context/DesignerTemplatesContext';
 import { useAdmin } from '../../context/AdminContext';
 import { openFrontendPageEditor } from '../../utils/editorRedirect';
@@ -475,7 +476,7 @@ export default function DesignerMyTemplatesPage() {
                 <col className="w-[9%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
-                {isLoading ? (
+                {isLoading && templates.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="py-[3vw] text-center text-slate-500">
                       Loading templates...
@@ -585,7 +586,10 @@ export default function DesignerMyTemplatesPage() {
                                     setOpenMenuId(null);
                                     try {
                                       setIsActionLoading(true);
-                                      await submitTemplate(item.id, { isCorrectionSubmission: true });
+                                      await submitTemplate(item.id, {
+                                        isCorrectionSubmission: true,
+                                        seenCorrections: toSeenCorrections(item.corrections),
+                                      });
                                       showToast('Updated corrections submitted to Admin.', 'success');
                                     } catch (err) {
                                       showToast(

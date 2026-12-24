@@ -707,7 +707,7 @@ export const renderSmartGuides = (pageIndex, guides, badge, zoomScale = 1, canva
     // Shared style for crisp 1px lines — round all positions to integer pixels
     // to prevent sub-pixel blur that makes some lines look thicker than others.
     const GUIDE_COLOR = '#E6007A';
-    const GUIDE_BASE = 'position:absolute; background-color:' + GUIDE_COLOR + '; pointer-events:none; will-change:transform;';
+    const GUIDE_BASE = 'position:absolute; background-color:' + GUIDE_COLOR + '; pointer-events:none;';
 
     // Render merged 1px vertical lines
     for (const v of mergedV) {
@@ -774,7 +774,7 @@ export const renderSmartGuides = (pageIndex, guides, badge, zoomScale = 1, canva
     const shiftX = flipX ? '6px' : 'calc(-100% - 6px)';
     const shiftY = flipY ? '6px' : 'calc(-100% - 6px)';
 
-    badgeEl.style.transform = `translate3d(${bX}px, ${bY}px, 0) translate(${shiftX}, ${shiftY})`;
+    badgeEl.style.transform = `translate(${bX}px, ${bY}px) translate(${shiftX}, ${shiftY})`;
   }
 };
 

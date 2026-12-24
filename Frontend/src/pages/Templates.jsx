@@ -9,6 +9,7 @@ import {
   FileText, BookOpen
 } from 'lucide-react';
 import { formatTemplateSvgToPageSvg } from '../utils/pageEditor/editorUtils';
+import { useTemplatePageImage } from '../utils/pageEditor/templatePageImages';
 import TemplateModal from './TemplateModal';
 import { Icon } from '@iconify/react';
 import { useEntitlements } from '../store/hooks';
@@ -17,6 +18,9 @@ import { getFeaturePlanAccess, shuffleArray } from '../utils/featureEntitlements
 // Template Preview SVGs from Backend assets
 import { getBookPageUrl } from '../utils/pageEditor/templateAssets';
 import { useAuth } from '../store/hooks';
+
+// Template cover with its photos, icons and fonts
+const TemplateCover = ({ src, ...props }) => <img {...props} src={useTemplatePageImage(src)} />;
 
 // Interactive Flipbook Single Page component with forwardRef for HTMLFlipBook
 const FlipBookPage = React.forwardRef(({ src, pageNum }, ref) => {
@@ -1140,7 +1144,7 @@ export default function Templates() {
                               className="w-full text-left px-[0.5vw] py-[0.4vw] rounded-[0.4vw] hover:bg-red-50/60 flex items-center gap-[0.5vw] transition-colors cursor-pointer group"
                             >
                               {sug.preview ? (
-                                <img
+                                <TemplateCover
                                   src={sug.preview}
                                   alt={sug.title}
                                   className="w-[1.6vw] h-[2vw] object-cover rounded-[0.2vw] border border-gray-200 flex-shrink-0"
@@ -1376,7 +1380,7 @@ export default function Templates() {
                             <Icon icon="solar:crown-bold" className="w-[0.95vw] h-[0.95vw] text-[#F59E0B]" />
                           </span>
                         )}
-                        <img
+                        <TemplateCover
                           src={tpl.preview}
                           alt={tpl.title}
                           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"

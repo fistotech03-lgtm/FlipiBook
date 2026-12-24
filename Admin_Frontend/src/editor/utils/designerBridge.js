@@ -1,6 +1,8 @@
 import {
   getDesignerTemplate,
   saveDesignerTemplatePages,
+  getDesignerTemplateSummary,
+  updateDesignerCorrectionStatus,
   uploadDesignerTemplateAsset,
 } from '../../services/api/designerApi';
 import { resolveUploadsPath } from './assets/assetUtils';
@@ -30,6 +32,14 @@ export const fetchDesignerTemplateByVId = async (bookVId) => {
   const targetVId = resolveDesignerBookVId(bookVId);
   const res = await getDesignerTemplate(targetVId);
   return res?.template || null;
+};
+
+export const fetchDesignerTemplateSummary = (bookVId) =>
+  getDesignerTemplateSummary(resolveDesignerBookVId(bookVId));
+
+export const persistDesignerCorrectionStatus = async (bookVId, correctionId, status) => {
+  const res = await updateDesignerCorrectionStatus(resolveDesignerBookVId(bookVId), correctionId, status);
+  return { status: res?.correction?.status || status, version: Number(res?.version) || 0 };
 };
 
 export const persistDesignerTemplatePages = async (bookVId, payload) => {

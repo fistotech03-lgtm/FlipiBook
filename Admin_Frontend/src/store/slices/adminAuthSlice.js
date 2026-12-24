@@ -1,6 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import axios from 'axios';
-import { setApiAdminEmail } from '../../services/apiClient';
+import api, { setApiAdminEmail } from '../../services/apiClient';
 import {
   getStoredAdminDeviceId,
   saveAdminDeviceId,
@@ -57,7 +56,7 @@ export const verifyCurrentSession = createAsyncThunk(
   'adminAuth/verifySession',
   async (_, { rejectWithValue }) => {
     try {
-      const res = await axios.get('/api/admin/auth/me', { withCredentials: true });
+      const res = await api.get('/api/admin/auth/me');
       if (res.data?.success && res.data.user) {
         if (res.data.deviceId) {
           const existing = await getStoredAdminDeviceId();
@@ -92,8 +91,7 @@ export const loginAdmin = createAsyncThunk(
       }
 
       const headers = existingDeviceId ? { 'x-device-id': existingDeviceId } : undefined;
-      const res = await axios.post('/api/admin/auth/login', payload, {
-        withCredentials: true,
+      const res = await api.post('/api/admin/auth/login', payload, {
         headers
       });
 
@@ -114,7 +112,7 @@ export const logoutAdmin = createAsyncThunk(
   'adminAuth/logout',
   async () => {
     try {
-      await axios.post('/api/admin/auth/logout', {}, { withCredentials: true });
+      await api.post('/api/admin/auth/logout', {});
     } catch (_) { }
     return null;
   }

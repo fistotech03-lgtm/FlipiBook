@@ -9,7 +9,8 @@ import TemplateCorrectionWorkspace from './TemplateCorrectionWorkspace';
 import TurnBook from '../../components/TurnBook';
 import { useAdmin } from '../../context/AdminContext';
 import { useDesignerTemplates } from '../../context/DesignerTemplatesContext';
-import { getDesignerTemplate } from '../../services/api/designerApi';
+import { getDesignerTemplate, getDesignerTemplateSummary } from '../../services/api/designerApi';
+import { subscribeAdminLive } from '../../services/adminLive';
 import { injectFonts, loadFontsUsedIn } from '../../editor/config/fonts';
 import api from '../../services/apiClient';
 
@@ -169,6 +170,83 @@ export default function TemplateDetails() {
       mounted = false;
     };
   }, [id, templateData?.isDesignerTemplate, initialRaw?.bookVId, initialRaw?.id, syncFormFromTemplate]);
+
+  // Live updates of the open template. Fields that were changed here and not saved stay as typed.
+  const liveRef = useRef({});
+  liveRef.current = { template, deleting, templateNameInput, categoryInput, descriptionInput };
+  const liveTemplateId = isDesignerTemplate ? template?._id || template?.id : null;
+  const myKey = String(adminUser?.userId || adminUser?.email || '').toLowerCase();
+
+  useEffect(() => {
+    if (!liveTemplateId) return undefined;
+    let stopped = false;
+    let queue = Promise.resolve();
+
+    const leave = (text) => {
+      if (stopped || liveRef.current.deleting) return;
+      stopped = true;
+      showToast(text, 'info');
+      navigate('/templates');
+    };
+
+    const update = async (message) => {
+      if (stopped) return;
+      const known = Number(liveRef.current.template?.version) || 0;
+      if (message.version && message.version <= known) return; // this page made the change itself
+      try {
+        // The page contents can only be different after the designer submitted again
+        let next = await getDesignerTemplateSummary(liveTemplateId);
+        if (stopped || !next || (Number(next.version) || 0) <= known) return;
+        const before = liveRef.current.template;
+        if (next.submittedAt !== before?.submittedAt) {
+          next = (await getDesignerTemplate(liveTemplateId))?.template || next;
+          if (stopped) return;
+        }
+
+        const { templateNameInput: name, categoryInput: category, descriptionInput: text } = liveRef.current;
+        setTemplate((prev) => ({ ...(prev || {}), ...next, pagesData: next.pagesData || prev?.pagesData }));
+        setIsPublished(Boolean(next.isPublished));
+        if (name === (before?.title || '')) setTemplateNameInput(next.title || '');
+        if (category === (before?.category || '')) setCategoryInput(next.category || '');
+        if (text === (before?.description || '')) setDescriptionInput(next.description || '');
+        if (next.status !== 'Admin Approved') setRejectModalOpen(false);
+
+        const stateOf = (t) => {
+          if (t?.hasCorrections) return 'Correction Pending';
+          return t?.status === 'Approved' && t.isPublished ? 'Published' : t?.status;
+        };
+        if (stateOf(next) !== stateOf(before) && String(message.actor || '').toLowerCase() !== myKey) {
+          const by = {
+            'Under Review': next.createdBy,
+            'Admin Approved': next.adminApprovedBy,
+            Approved: before?.isPublished ? null : next.superAdminApprovedBy,
+            Rejected: next.reviewedBy,
+            'Correction Pending': next.reviewedBy,
+          }[stateOf(next)]?.name;
+          showToast(`This template is now "${stateOf(next)}"${by ? ` (${by})` : ''}.`, 'info');
+        }
+      } catch (err) {
+        if (err?.response?.status === 403) leave('The designer took this template back from review.');
+        else if (err?.response?.status === 404) leave('This template was deleted.');
+      }
+    };
+
+    const unsubscribe = subscribeAdminLive((message) => {
+      const isThis = (message.deletedIds || [message.templateId]).includes(liveTemplateId);
+      if (message.resource === 'designer_template' && isThis) {
+        if (message.action === 'delete') leave('This template was deleted.');
+        else queue = queue.then(() => update(message));
+      } else if (message.resource === 'resync') {
+        queue = queue.then(() => update(message));
+      }
+    });
+    return () => {
+      stopped = true;
+      unsubscribe();
+    };
+    // showToast is a new function on every render of the admin context
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveTemplateId, myKey, navigate]);
 
   const pageUrls = useMemo(() => {
     if (!template || isDesignerTemplate) return [];
@@ -340,7 +418,7 @@ export default function TemplateDetails() {
     let updated = null;
     try {
       setSaving(true);
-      updated = await approveDesignerTemplateCtx(targetId);
+      updated = await approveDesignerTemplateCtx(targetId, template?.version);
     } catch (err) {
       console.error('Approve designer template error:', err);
       showToast(err?.response?.data?.message || 'Failed to approve template', 'error');
@@ -367,7 +445,7 @@ export default function TemplateDetails() {
     let updated = null;
     try {
       setSaving(true);
-      updated = await togglePublishDesignerTemplateCtx(targetId, nextPublishState);
+      updated = await togglePublishDesignerTemplateCtx(targetId, nextPublishState, template?.version);
     } catch (err) {
       console.error('Toggle publish designer template error:', err);
       showToast(err?.response?.data?.message || 'Failed to update publish status', 'error');
@@ -397,16 +475,25 @@ export default function TemplateDetails() {
   const handleReopenDesignerTemplateForCorrection = async () => {
     const targetId = template?._id || template?.id || template?.bookVId || id;
     if (!targetId) return;
+    let updated = null;
     try {
       setSaving(true);
-      const updated = await reopenDesignerTemplateForCorrectionCtx(targetId);
+      updated = await reopenDesignerTemplateForCorrectionCtx(targetId, template?.version);
+    } catch (err) {
+      console.error('Reopen designer template for correction error:', err);
+      showToast(err?.response?.data?.message || 'Failed to move template to correction', 'error');
+      setSaving(false);
+      return;
+    }
+
+    try {
       if (updated) {
         syncFormFromTemplate(updated, { preservePageIndex: true });
       }
       showToast('Template moved to Correction. Admin can now add corrections.', 'success');
-    } catch (err) {
-      console.error('Reopen designer template for correction error:', err);
-      showToast(err?.response?.data?.message || 'Failed to move template to correction', 'error');
+    } catch (uiErr) {
+      console.warn('Post-reopen UI sync warning:', uiErr);
+      showToast('Template moved to Correction. Admin can now add corrections.', 'success');
     } finally {
       setSaving(false);
     }
@@ -418,7 +505,7 @@ export default function TemplateDetails() {
     let updated = null;
     try {
       setSaving(true);
-      updated = await adminApproveDesignerTemplateCtx(targetId);
+      updated = await adminApproveDesignerTemplateCtx(targetId, template?.version);
     } catch (err) {
       console.error('Admin approve designer template error:', err);
       showToast(err?.response?.data?.message || 'Failed to approve template', 'error');
@@ -449,7 +536,7 @@ export default function TemplateDetails() {
     }
     try {
       setSaving(true);
-      const updated = await rejectDesignerTemplateCtx(targetId, cleanReason);
+      const updated = await rejectDesignerTemplateCtx(targetId, cleanReason, template?.version);
       const nextTemplate = updated || {
         ...(template || {}),
         status: 'Rejected',
@@ -485,6 +572,10 @@ export default function TemplateDetails() {
       setSaving(true);
       updated = await sendDesignerToCorrectionCtx(targetId, {
         corrections: correctionsList,
+        // What this page had loaded, so the server can keep changes made by others meanwhile
+        baseCorrections: (template?.corrections || [])
+          .filter(Boolean)
+          .map(({ id: correctionId, createdAt }) => ({ id: correctionId, createdAt })),
       });
     } catch (err) {
       console.error('Update designer corrections error:', err);
@@ -497,11 +588,11 @@ export default function TemplateDetails() {
       if (updated) {
         syncFormFromTemplate(updated, { preservePageIndex: true });
       }
-      showToast('All corrections updated and sent to designer', 'warning');
+      showToast('All corrections updated and sent to designer', 'success');
       return true;
     } catch (uiErr) {
       console.warn('Post-correction UI sync warning:', uiErr);
-      showToast('All corrections updated and sent to designer', 'warning');
+      showToast('All corrections updated and sent to designer', 'success');
       return true;
     } finally {
       setSaving(false);
@@ -593,7 +684,7 @@ export default function TemplateDetails() {
               onClick={() => window.open(`/preview?v_id=${encodeURIComponent(template.bookVId)}&source=backend`, '_blank')}
               className="inline-flex items-center gap-[0.35vw] px-[0.85vw] py-[0.38vw] rounded-[0.45vw] bg-white hover:bg-orange-50 border border-[#F05338]/40 text-[#F05338] text-[0.72vw] font-medium transition cursor-pointer shrink-0"
             >
-              <span>Open Interactive Preview</span>
+              <span>Preview Template</span>
               <svg className="w-[0.8vw] h-[0.8vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
                 <polyline points="15 3 21 3 21 9" />

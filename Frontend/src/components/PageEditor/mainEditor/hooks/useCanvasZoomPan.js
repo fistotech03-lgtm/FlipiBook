@@ -1,5 +1,5 @@
 import { useEffect, useCallback, useRef } from 'react';
-import { setOverlayInvZoom } from '../selectionOverlays/overlayDomUtils';
+import { PAN_LAYER_HINT, setOverlayInvZoom } from '../selectionOverlays/overlayDomUtils';
 
 const calculateFitZoom = (containerWidth, containerHeight, baseWidth, baseHeight) => {
   const padding = window.innerWidth * 0.01;
@@ -52,7 +52,7 @@ const measureContentOverflow = (sheetEl, currentScale) => {
       if (r.bottom > maxY) maxY = r.bottom;
     }
   }
-  const sc = currentScale || 1;
+  const sc = (sheetEl.offsetWidth && sheetRect.width / sheetEl.offsetWidth) || currentScale || 1;
   const v = {
     left: Math.max(0, (sheetRect.left - minX) / sc),
     right: Math.max(0, (maxX - sheetRect.right) / sc),
@@ -121,89 +121,95 @@ export const useCanvasZoomPan = ({
   // Smooth wheel-zoom & smooth wheel-pan animation state
   const targetZoomRef = useRef(null);
   const zoomAnchorRef = useRef({ x: 0, y: 0 });
+  const lastZoomInputRef = useRef({ at: -Infinity, tail: -Infinity });
   const panRafRef = useRef(null);
   const targetPanRef = useRef(null);
   const suppressClickTimeoutRef = useRef(null);
 
-  const handleZoomIn = () => {
-    const currentP = currentPanRef.current || pan || { x: 0, y: 0 };
-    setZoom(prev => {
-      const current = currentZoomRef.current || prev || 100;
-      const nextZoom = Math.min(Math.round(current * 1.15), 20000);
-      currentZoomRef.current = nextZoom;
-      if (zoomContainerRef.current) {
-        zoomContainerRef.current.style.transition = 'transform 0.15s ease-out, --fbe-inv-zoom 0.15s ease-out';
-        zoomContainerRef.current.style.transform = `translate(${currentP.x}px, ${currentP.y}px) scale(${nextZoom / 100})`;
-        setOverlayInvZoom(zoomContainerRef.current, nextZoom / 100);
-      }
-      return nextZoom;
-    });
-  };
+  // Set once the user zooms / scrolls by hand: automatic re-fits must not take over their view.
+  const userAdjustedViewRef = useRef(false);
 
-  const handleZoomOut = () => {
-    const currentP = currentPanRef.current || pan || { x: 0, y: 0 };
-    setZoom(prev => {
-      const current = currentZoomRef.current || prev || 100;
-      const nextZoom = Math.max(Math.round(current / 1.15), 10);
-      currentZoomRef.current = nextZoom;
-      if (zoomContainerRef.current) {
-        zoomContainerRef.current.style.transition = 'transform 0.15s ease-out, --fbe-inv-zoom 0.15s ease-out';
-        zoomContainerRef.current.style.transform = `translate(${currentP.x}px, ${currentP.y}px) scale(${nextZoom / 100})`;
-        setOverlayInvZoom(zoomContainerRef.current, nextZoom / 100);
-      }
-      return nextZoom;
-    });
-  };
+  const stopViewAnimations = useCallback(() => {
+    if (wheelRafRef.current) cancelAnimationFrame(wheelRafRef.current);
+    if (panRafRef.current) cancelAnimationFrame(panRafRef.current);
+    wheelRafRef.current = null;
+    panRafRef.current = null;
+    targetZoomRef.current = null;
+    targetPanRef.current = null;
+  }, [wheelRafRef]);
 
-  const handleAutoFitZoom = useCallback(() => {
-    if (!editorContainerRef.current) return;
-
-    const container = editorContainerRef.current;
-    const { width: containerWidth, height: containerHeight } = container.getBoundingClientRect();
-
-    if (containerWidth < 300 || containerHeight < 200) {
-      setTimeout(() => {
-        if (editorContainerRef.current) {
-          const rect = editorContainerRef.current.getBoundingClientRect();
-          if (rect.width >= 300 && rect.height >= 200) {
-            setZoom(calculateFitZoom(rect.width, rect.height, baseWidth, baseHeight));
-          }
-        }
-      }, 100);
-      return;
+  // Single way to set the view: DOM, refs and React state always change together. If they drift apart
+  // (e.g. zoom shown on screen but not saved) the next render snaps the page to an old position/size.
+  const applyView = useCallback((nextZoom, nextPan, transition = 'none') => {
+    stopViewAnimations();
+    const scale = nextZoom / 100;
+    const el = zoomContainerRef.current;
+    let p = nextPan;
+    if (el && editorContainerRef.current) {
+      const b = computePanBounds(editorContainerRef.current, el, scale, baseWidth, baseHeight);
+      p = {
+        x: Math.min(Math.max(nextPan.x, b.minPanX), b.maxPanX),
+        y: Math.min(Math.max(nextPan.y, b.minPanY), b.maxPanY),
+      };
     }
+    currentZoomRef.current = nextZoom;
+    currentPanRef.current = p;
+    if (el) {
+      el.style.willChange = 'auto';
+      el.style.transition = transition;
+      el.style.transform = `translate(${p.x}px, ${p.y}px) scale(${scale})`;
+      setOverlayInvZoom(el, scale);
+    }
+    window.dispatchEvent(new CustomEvent('editor-pan-update', { detail: { ...p, zoom: nextZoom } }));
+    setZoom(nextZoom);
+    setPan(p);
+  }, [stopViewAnimations, zoomContainerRef, editorContainerRef, baseWidth, baseHeight, currentZoomRef, currentPanRef, setZoom, setPan]);
 
-    setZoom(calculateFitZoom(containerWidth, containerHeight, baseWidth, baseHeight));
-  }, [baseWidth, baseHeight, editorContainerRef, setZoom]);
+  // Zoom around the centre of the visible area, so the part being looked at stays in view
+  const zoomByStep = (nextZoom) => {
+    const ratio = nextZoom / (currentZoomRef.current || 100);
+    const p = currentPanRef.current || { x: 0, y: 0 };
+    userAdjustedViewRef.current = true;
+    applyView(nextZoom, { x: p.x * ratio, y: p.y * ratio }, 'transform 0.15s ease-out, --fbe-inv-zoom 0.15s ease-out');
+  };
+
+  const handleZoomIn = () => zoomByStep(Math.min(Math.round((currentZoomRef.current || 100) * 1.15), 20000));
+  const handleZoomOut = () => zoomByStep(Math.max(Math.round((currentZoomRef.current || 100) / 1.15), 10));
+
+  // Fit the page and centre it
+  const handleAutoFitZoom = useCallback(() => {
+    const rect = editorContainerRef.current?.getBoundingClientRect();
+    if (!rect || rect.width < 300 || rect.height < 200) return; // still laying out: retried below / on resize
+    applyView(calculateFitZoom(rect.width, rect.height, baseWidth, baseHeight), { x: 0, y: 0 });
+  }, [baseWidth, baseHeight, editorContainerRef, applyView]);
 
   const handleResetZoom = () => {
+    userAdjustedViewRef.current = false;
     handleAutoFitZoom();
-    setPan({ x: 0, y: 0 });
   };
 
-  // Auto-fit zoom on mount and dimension/page change
+  // Auto-fit zoom on mount and dimension/page change (delayed passes only while the user hasn't zoomed)
   useEffect(() => {
-    handleAutoFitZoom();
-    const t1 = setTimeout(handleAutoFitZoom, 100);
-    const t2 = setTimeout(handleAutoFitZoom, 350);
-    const t3 = setTimeout(handleAutoFitZoom, 700);
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-      clearTimeout(t3);
+    userAdjustedViewRef.current = false;
+    const fitIfUntouched = () => {
+      const p = currentPanRef.current;
+      if (!userAdjustedViewRef.current && !p?.x && !p?.y) handleAutoFitZoom();
     };
-  }, [activePageIndex, pagesCount, baseWidth, baseHeight, handleAutoFitZoom]);
+    handleAutoFitZoom();
+    const timers = [100, 350, 700].map((ms) => setTimeout(fitIfUntouched, ms));
+    return () => timers.forEach(clearTimeout);
+  }, [activePageIndex, pagesCount, baseWidth, baseHeight, handleAutoFitZoom, currentPanRef]);
 
   // Sync pan & zoom tracking refs
   // (skipped while a wheel-zoom animation runs: the refs are the live source of truth
   //  then, and syncing from a lagging render would snap the canvas backwards)
   useEffect(() => {
-    if (wheelRafRef.current) return;
+    if (wheelRafRef.current || panRafRef.current) return;
     currentPanRef.current = pan;
   }, [pan, currentPanRef, wheelRafRef]);
 
   useEffect(() => {
-    if (wheelRafRef.current) return;
+    if (wheelRafRef.current || panRafRef.current) return;
     currentZoomRef.current = zoom;
   }, [zoom, currentZoomRef, wheelRafRef]);
 
@@ -211,98 +217,113 @@ export const useCanvasZoomPan = ({
   useEffect(() => {
     if (!editorContainerRef.current) return;
     const observer = new ResizeObserver(() => {
-      handleAutoFitZoom();
+      if (wheelRafRef.current || panRafRef.current) return; // never interrupt a running zoom / scroll
+      const p = currentPanRef.current || { x: 0, y: 0 };
+      // Side panels opening/closing also resize the canvas: keep the user's own zoom & position
+      if (userAdjustedViewRef.current || p.x || p.y) applyView(currentZoomRef.current || 100, p);
+      else handleAutoFitZoom();
     });
     observer.observe(editorContainerRef.current);
     return () => observer.disconnect();
-  }, [handleAutoFitZoom, editorContainerRef]);
+  }, [handleAutoFitZoom, applyView, editorContainerRef, currentPanRef, currentZoomRef, wheelRafRef]);
 
   // Mouse wheel zoom gesture listener
   useEffect(() => {
     const el = editorContainerRef.current;
     if (!el) return;
+    const isIgnoredTarget = (target) => Boolean(target?.closest?.('.editor-ss-overlay, input, textarea, select, .flipbook-text-scrollbar, [contenteditable="true"], [data-scrollable="true"], [data-modal], [data-modal="true"], .custom-scrollbar, [role="dialog"], .overflow-y-auto, .overflow-auto, .modal-scroll-container'));
+
+    const suppressClicks = () => {
+      lastWheelTimeRef.current = Date.now();
+      suppressClickRef.current = true;
+      if (suppressClickTimeoutRef.current) clearTimeout(suppressClickTimeoutRef.current);
+      suppressClickTimeoutRef.current = setTimeout(() => { suppressClickRef.current = false; }, 200);
+    };
+
+    // Smoothly zoom to `target` (percent), keeping the point under the cursor fixed
+    const animateZoomTo = (target, clientX, clientY) => {
+      const containerEl = zoomContainerRef.current;
+      if (!containerEl) return;
+      userAdjustedViewRef.current = true;
+      targetZoomRef.current = Math.min(Math.max(target, 10), 20000);
+      zoomAnchorRef.current = { x: clientX, y: clientY };
+      containerEl.style.transition = 'none';
+
+      // A scroll glide must not keep moving the page while it is being zoomed
+      if (panRafRef.current) cancelAnimationFrame(panRafRef.current);
+      panRafRef.current = null;
+      targetPanRef.current = null;
+
+      if (wheelRafRef.current) return; // animation already running
+
+      const step = () => {
+        const target = targetZoomRef.current;
+        const currentZoom = currentZoomRef.current || 100;
+        const currentPan = currentPanRef.current || { x: 0, y: 0 };
+
+        const diff = target - currentZoom;
+        const done = Math.abs(diff) < 0.02;
+        const nextZoom = done ? target : currentZoom + diff * 0.22;
+
+        // Keep the point under the cursor fixed while scaling
+        const editorRect = el.getBoundingClientRect();
+        const centerX = editorRect.left + editorRect.width / 2 + currentPan.x;
+        const centerY = editorRect.top + editorRect.height / 2 + currentPan.y;
+        const ratio = nextZoom / currentZoom;
+        const rawNextX = currentPan.x + (zoomAnchorRef.current.x - centerX) * (1 - ratio);
+        const rawNextY = currentPan.y + (zoomAnchorRef.current.y - centerY) * (1 - ratio);
+
+        const { maxPanX, maxPanY, minPanX, minPanY } = computePanBounds(el, zoomContainerRef.current, nextZoom / 100, baseWidth, baseHeight);
+        const clampedX = Math.min(Math.max(rawNextX, minPanX), maxPanX);
+        const clampedY = Math.min(Math.max(rawNextY, minPanY), maxPanY);
+        const nextPan = { x: clampedX, y: clampedY };
+
+        currentZoomRef.current = nextZoom;
+        currentPanRef.current = nextPan;
+        if (zoomContainerRef.current) {
+          zoomContainerRef.current.style.transform = `translate(${clampedX}px, ${clampedY}px) scale(${nextZoom / 100})`;
+          setOverlayInvZoom(zoomContainerRef.current, nextZoom / 100);
+        }
+        window.dispatchEvent(new CustomEvent('editor-pan-update', { detail: { ...nextPan, zoom: nextZoom } }));
+
+        // Commit to React only when the animation settles. Committing every frame re-rendered the
+        // whole editor and redrew every overlay per frame (visible glitching). The selection box /
+        // handles stay constant-size mid-zoom through the --fbe-inv-zoom CSS variable instead.
+        if (done) {
+          // unrounded so zoom & pan stay consistent (display rounds)
+          wheelRafRef.current = null;
+          targetZoomRef.current = null;
+          setZoom(nextZoom);
+          setPan(nextPan);
+          return;
+        }
+        wheelRafRef.current = requestAnimationFrame(step);
+      };
+      // No will-change while zooming: it makes the browser stretch a cached bitmap (blurry until
+      // it re-rasterises). Without it, content is re-rendered crisp at every zoom step.
+      if (zoomContainerRef.current) zoomContainerRef.current.style.willChange = 'auto';
+      wheelRafRef.current = requestAnimationFrame(step);
+    };
+
     const handleWheel = (e) => {
-      if (e.target.closest('.editor-ss-overlay, input, textarea, select, .flipbook-text-scrollbar, [contenteditable="true"], [data-scrollable="true"], [data-modal], [data-modal="true"], .custom-scrollbar, [role="dialog"], .overflow-y-auto, .overflow-auto, .modal-scroll-container')) return;
+      if (isIgnoredTarget(e.target)) return;
       if (window.__isAdjustingShapeImage) return;
 
       if (e.ctrlKey || e.metaKey || e.altKey) {
         e.preventDefault();
         e.stopPropagation();
 
-        lastWheelTimeRef.current = Date.now();
-        suppressClickRef.current = true;
-        if (suppressClickTimeoutRef.current) clearTimeout(suppressClickTimeoutRef.current);
-        suppressClickTimeoutRef.current = setTimeout(() => { suppressClickRef.current = false; }, 200);
-
-        const containerEl = zoomContainerRef.current;
-        if (!containerEl) return;
-
-        const minZ = 10;
-        const maxZ = 20000;
+        suppressClicks();
 
         // Normalize delta (line/page modes) and convert to a continuous zoom factor
         let delta = e.deltaY;
         if (e.deltaMode === 1) delta *= 16;
         else if (e.deltaMode === 2) delta *= 100;
         delta = Math.max(-100, Math.min(100, delta));
-        const factor = Math.exp(-delta * 0.0035);
 
+        lastZoomInputRef.current = { at: performance.now(), tail: performance.now() };
         // Accumulate on the animation target so rapid wheel ticks stack smoothly
-        const baseZoom = targetZoomRef.current ?? (currentZoomRef.current || zoom || 100);
-        const newTarget = Math.min(Math.max(baseZoom * factor, minZ), maxZ);
-        targetZoomRef.current = newTarget;
-        zoomAnchorRef.current = { x: e.clientX, y: e.clientY };
-
-        containerEl.style.transition = 'none';
-
-        if (wheelRafRef.current) return; // animation already running
-
-        const step = () => {
-          const target = targetZoomRef.current;
-          const currentZoom = currentZoomRef.current || 100;
-          const currentPan = currentPanRef.current || { x: 0, y: 0 };
-
-          const diff = target - currentZoom;
-          const done = Math.abs(diff) < 0.02;
-          const nextZoom = done ? target : currentZoom + diff * 0.22;
-
-          // Keep the point under the cursor fixed while scaling
-          const editorRect = el.getBoundingClientRect();
-          const centerX = editorRect.left + editorRect.width / 2 + currentPan.x;
-          const centerY = editorRect.top + editorRect.height / 2 + currentPan.y;
-          const ratio = nextZoom / currentZoom;
-          const rawNextX = currentPan.x + (zoomAnchorRef.current.x - centerX) * (1 - ratio);
-          const rawNextY = currentPan.y + (zoomAnchorRef.current.y - centerY) * (1 - ratio);
-
-          const { maxPanX, maxPanY, minPanX, minPanY } = computePanBounds(el, zoomContainerRef.current, nextZoom / 100, baseWidth, baseHeight);
-          const clampedX = Math.min(Math.max(rawNextX, minPanX), maxPanX);
-          const clampedY = Math.min(Math.max(rawNextY, minPanY), maxPanY);
-          const nextPan = { x: clampedX, y: clampedY };
-
-          currentZoomRef.current = nextZoom;
-          currentPanRef.current = nextPan;
-          if (zoomContainerRef.current) {
-            zoomContainerRef.current.style.transform = `translate(${clampedX}px, ${clampedY}px) scale(${nextZoom / 100})`;
-            setOverlayInvZoom(zoomContainerRef.current, nextZoom / 100);
-          }
-          window.dispatchEvent(new CustomEvent('editor-pan-update', { detail: { ...nextPan, zoom: nextZoom } }));
-
-          // Commit to React only when the animation settles. Committing every frame re-rendered the
-          // whole editor and redrew every overlay per frame (visible glitching). The selection box /
-          // handles stay constant-size mid-zoom through the --fbe-inv-zoom CSS variable instead.
-          if (done) {
-            setZoom(nextZoom); // unrounded so zoom & pan stay consistent (display rounds)
-            setPan(nextPan);
-            wheelRafRef.current = null;
-            targetZoomRef.current = null;
-            return;
-          }
-          wheelRafRef.current = requestAnimationFrame(step);
-        };
-        // No will-change while zooming: it makes the browser stretch a cached bitmap (blurry until
-        // it re-rasterises). Without it, content is re-rendered crisp at every zoom step.
-        if (zoomContainerRef.current) zoomContainerRef.current.style.willChange = 'auto';
-        wheelRafRef.current = requestAnimationFrame(step);
+        animateZoomTo((targetZoomRef.current ?? (currentZoomRef.current || 100)) * Math.exp(-delta * 0.0035), e.clientX, e.clientY);
       } else {
         // Standard Scroll:
         // - Normal scroll: sheet moves top and bottom
@@ -310,15 +331,23 @@ export const useCanvasZoomPan = ({
         e.preventDefault();
         e.stopPropagation();
 
-        lastWheelTimeRef.current = Date.now();
-        suppressClickRef.current = true;
-        if (suppressClickTimeoutRef.current) clearTimeout(suppressClickTimeoutRef.current);
-        suppressClickTimeoutRef.current = setTimeout(() => { suppressClickRef.current = false; }, 200);
+        suppressClicks();
 
         const containerEl = zoomContainerRef.current;
         if (!containerEl) return;
 
-        // Cancel any running wheel-zoom animation so it doesn't fight pan
+        // Leftover trackpad momentum after a zoom (Safari keeps sending it once Cmd/Ctrl or the pinch
+        // is released) is not a scroll: panning with it would throw the page out of view.
+        const now = performance.now();
+        const zoomInput = lastZoomInputRef.current;
+        if (now - zoomInput.tail < 120 && now - zoomInput.at < 1000) {
+          zoomInput.tail = now;
+          return;
+        }
+        userAdjustedViewRef.current = true;
+
+        // Cancel any running wheel-zoom animation so it doesn't fight pan (its zoom is saved with the
+        // pan when the glide ends)
         if (wheelRafRef.current) {
           cancelAnimationFrame(wheelRafRef.current);
           wheelRafRef.current = null;
@@ -343,8 +372,8 @@ export const useCanvasZoomPan = ({
           dy = e.deltaY * multiplier;
         }
 
-        const currentP = currentPanRef.current || pan || { x: 0, y: 0 };
-        const currentZ = currentZoomRef.current || zoom || 100;
+        const currentP = currentPanRef.current || { x: 0, y: 0 };
+        const currentZ = currentZoomRef.current || 100;
         const currentScale = currentZ / 100;
 
         const { maxPanX, maxPanY, minPanX, minPanY } = computePanBounds(el, containerEl, currentScale, baseWidth, baseHeight);
@@ -361,7 +390,7 @@ export const useCanvasZoomPan = ({
         if (panRafRef.current) return; // animation already gliding smoothly
 
         // GPU layer for the whole glide (CanvasViewport drops it ~150ms after the final pan commit)
-        containerEl.style.willChange = 'transform';
+        containerEl.style.willChange = PAN_LAYER_HINT;
 
         const panStep = () => {
           if (!targetPanRef.current) {
@@ -380,7 +409,7 @@ export const useCanvasZoomPan = ({
           const stepX = doneX ? target.x : curr.x + diffX * 0.28;
           const stepY = doneY ? target.y : curr.y + diffY * 0.28;
 
-          const currZ = currentZoomRef.current || zoom || 100;
+          const currZ = currentZoomRef.current || 100;
           const scale = currZ / 100;
 
           const nextP = { x: stepX, y: stepY };
@@ -399,7 +428,9 @@ export const useCanvasZoomPan = ({
           if (doneX && doneY) {
             panRafRef.current = null;
             targetPanRef.current = null;
+            setZoom(currZ);
             setPan(nextP);
+            releasePanLayer();
             return;
           }
 
@@ -410,16 +441,38 @@ export const useCanvasZoomPan = ({
       }
     };
 
-    const handleMouseDown = () => {
-      // If user starts clicking or dragging with hand/spacebar, immediately freeze any active glide
-      if (panRafRef.current) {
-        cancelAnimationFrame(panRafRef.current);
-        panRafRef.current = null;
-        targetPanRef.current = null;
-        // Keep where the glide stopped (state is only committed at the end of a glide)
-        if (currentPanRef.current) setPan({ ...currentPanRef.current });
-      }
+    // Always drop the pan layer after a glide. CanvasViewport's effect only runs when pan actually
+    // changed, so scrolling against a pan limit would otherwise leave the page as a blurry bitmap.
+    const releasePanLayer = () => {
+      setTimeout(() => {
+        if (!panRafRef.current && zoomContainerRef.current) zoomContainerRef.current.style.willChange = 'auto';
+      }, 150);
     };
+
+    const handleMouseDown = () => {
+      // If user starts clicking or dragging with hand/spacebar, freeze any active zoom / glide and keep
+      // the view exactly where it stopped (state is otherwise only saved when the animation ends)
+      if (!panRafRef.current && !wheelRafRef.current) return;
+      stopViewAnimations();
+      setZoom(currentZoomRef.current || 100);
+      if (currentPanRef.current) setPan({ ...currentPanRef.current });
+      releasePanLayer();
+    };
+
+    // Safari sends trackpad pinches as gesture events (other browsers send ctrl + wheel)
+    let pinchStartZoom = null;
+    const handleGesture = (e) => {
+      e.preventDefault();
+      if (e.type === 'gesturestart') {
+        pinchStartZoom = isIgnoredTarget(e.target) || window.__isAdjustingShapeImage ? null : (currentZoomRef.current || 100);
+      }
+      if (pinchStartZoom === null) return;
+      suppressClicks();
+      lastZoomInputRef.current = { at: performance.now(), tail: performance.now() };
+      if (e.type === 'gesturechange' && e.scale > 0) animateZoomTo(pinchStartZoom * e.scale, e.clientX, e.clientY);
+      if (e.type === 'gestureend') pinchStartZoom = null;
+    };
+    const gestureEvents = ['gesturestart', 'gesturechange', 'gestureend'];
 
     // Popups (colour pickers etc.) put an invisible full-screen click-catcher over the canvas
     // to close on outside click. It swallows wheel events, so scroll / shift+scroll / zoom stop
@@ -448,12 +501,14 @@ export const useCanvasZoomPan = ({
     el.addEventListener('wheel', handleWheel, { passive: false, capture: true });
     el.addEventListener('mousedown', handleMouseDown, { capture: true });
     window.addEventListener('wheel', handleWindowWheel, { passive: false });
+    gestureEvents.forEach((n) => el.addEventListener(n, handleGesture, { passive: false }));
     return () => {
       el.removeEventListener('wheel', handleWheel, { capture: true });
       el.removeEventListener('mousedown', handleMouseDown, { capture: true });
       window.removeEventListener('wheel', handleWindowWheel);
+      gestureEvents.forEach((n) => el.removeEventListener(n, handleGesture));
     };
-  }, [currentPanRef, currentZoomRef, editorContainerRef, lastWheelTimeRef, pan, setPan, setZoom, suppressClickRef, wheelRafRef, zoom, zoomContainerRef]);
+  }, [currentPanRef, currentZoomRef, editorContainerRef, lastWheelTimeRef, baseWidth, baseHeight, setPan, setZoom, stopViewAnimations, suppressClickRef, wheelRafRef, zoomContainerRef]);
 
   // Cancel any running wheel-zoom or pan animation on unmount
   useEffect(() => () => {

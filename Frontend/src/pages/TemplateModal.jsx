@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import TurnBook from '../components/common/TurnBook';
+import { useTemplatePageImages } from '../utils/pageEditor/templatePageImages';
 import { 
   ChevronLeft, ChevronRight, Check, X, FileText, FilePlus, ArrowRight,
   ChevronDown, BookOpen, Layers
@@ -18,6 +19,18 @@ const PREVIEW_PAPER_SIZES = [
   { id: 'dl', label: 'DL Flyer (99 × 210 mm)', width: 99, height: 210 },
   { id: 'square', label: 'Square (210 × 210 mm)', width: 210, height: 210 }
 ];
+
+// The template's own paper size and orientation, used as the starting choice
+const getTemplateDefaults = (template) => {
+  const w = Number(template?.width) || 210;
+  const h = Number(template?.height) || 297;
+  const near = (a, b) => Math.abs(a - b) <= 2;
+  const size =
+    PREVIEW_PAPER_SIZES.find((p) => near(p.width, Math.min(w, h)) && near(p.height, Math.max(w, h))) ||
+    PREVIEW_PAPER_SIZES.find((p) => p.id === template?.formatId) ||
+    PREVIEW_PAPER_SIZES[0];
+  return { label: size.label, orientation: w > h ? 'Landscape' : 'Portrait' };
+};
 
 export default function TemplateModal({
   isOpen,
@@ -77,14 +90,33 @@ export default function TemplateModal({
     return [];
   }, [template]);
 
+  // Start every template on its own size, not on the size picked for the previous one
+  useEffect(() => {
+    if (!isOpen) return;
+    const defaults = getTemplateDefaults(template);
+    setSelectedPaperSize(defaults.label);
+    setSelectedOrientation(defaults.orientation);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, template?.id]);
+
+  // Pages drawn at the chosen size, exactly as the new book will have them
+  const chosenSize = PREVIEW_PAPER_SIZES.find((p) => p.label === selectedPaperSize) || PREVIEW_PAPER_SIZES[0];
+  const isLandscape = selectedOrientation === 'Landscape' && chosenSize.id !== 'square';
+  const preview = useTemplatePageImages(
+    templatePages,
+    isLandscape ? chosenSize.height : chosenSize.width,
+    isLandscape ? chosenSize.width : chosenSize.height,
+    isOpen
+  );
+
   // Flat list of pages for the TurnBook
   const bookPages = useMemo(() => {
-    let urls = templatePages.length > 0 ? [...templatePages] : [template?.preview].filter(Boolean);
+    const urls = [...preview.images];
     if (urls.length > 1 && urls.length % 2 !== 0) {
       urls.push(BLANK_PAGE);
     }
     return urls;
-  }, [templatePages, template]);
+  }, [preview.images]);
 
   // Initialize selected pages on template load
   useEffect(() => {
@@ -202,10 +234,10 @@ export default function TemplateModal({
                 key={template.id}
                 ref={flipBookRef}
                 pages={bookPages}
-                width={595}
-                height={842}
+                width={preview.width}
+                height={preview.height}
                 duration={900}
-                startPage={0}
+                startPage={currentFlipPage}
                 singleBelow={0}
                 onFlip={handleFlipChange}
                 className="cursor-grab active:cursor-grabbing"
@@ -241,7 +273,7 @@ export default function TemplateModal({
           {/* 3-Column Pages Thumbnail Grid matching the screenshot */}
           <div className="flex-1 overflow-y-auto custom-scrollbar my-[0.5vw] pr-[0.3vw] max-h-[46vh]">
             <div className="grid grid-cols-3 gap-[0.6vw]">
-              {templatePages.map((url, idx) => {
+              {preview.images.map((url, idx) => {
                 const isSelected = selectedPages.has(idx);
                 const isCurrentPage = currentFlipPage === idx || (currentFlipPage > 0 && (currentFlipPage === idx || currentFlipPage + 1 === idx));
 

@@ -28,7 +28,12 @@ import { getSupabaseBaseUrl, resolveUploadsPath } from "../../utils/assets/asset
 import { useAuth } from "../../context/AuthContext";
 import { useConfirm } from "../../context/ConfirmationContext";
 import { sanitizeSvgXml, safeSerializeSvg } from "./utils/editorUtils";
-import { fetchDesignerTemplateByVId } from "../../utils/designerBridge";
+import {
+  fetchDesignerTemplateByVId,
+  fetchDesignerTemplateSummary,
+  persistDesignerCorrectionStatus,
+} from "../../utils/designerBridge";
+import { subscribeAdminLive } from "../../../services/adminLive";
 
 import {
   parseLayersFromSVG,
@@ -162,7 +167,64 @@ const PageEditor = () => {
   const [activeMainTool, setActiveMainTool] = useState("select");
   const [activeTopTool, setActiveTopTool] = useState("editor");
   const [designerCorrections, setDesignerCorrections] = useState([]);
-  const [showCorrectionsOverlay, setShowCorrectionsOverlay] = useState(false);
+  const [showCorrectionsOverlay, setShowCorrectionsOverlay] = useState(true);
+
+  const correctionsVersionRef = useRef(0);
+  const designerModeRef = useRef(designerMode);
+  designerModeRef.current = designerMode;
+
+  // Live corrections and review status. The page contents are never touched.
+  const liveVId = designerMode ? v_id || currentBook?.v_id || location.state?.v_id : null;
+  useEffect(() => {
+    if (!liveVId) return undefined;
+    let stopped = false;
+    const update = async (message) => {
+      if (message.version && message.version <= correctionsVersionRef.current) return;
+      const template = await fetchDesignerTemplateSummary(liveVId).catch(() => null);
+      if (stopped || !template) return;
+      const version = Number(template.version) || 0;
+      if (version < correctionsVersionRef.current) return; // an older answer arrived late
+      correctionsVersionRef.current = version;
+      setDesignerCorrections(Array.isArray(template.corrections) ? template.corrections : []);
+      designerModeRef.current?.onTemplateLoaded?.(template);
+    };
+    const unsubscribe = subscribeAdminLive((message) => {
+      if (message.resource === "resync") update(message);
+      else if (message.resource === "designer_template" && message.bookVId === liveVId) {
+        if (message.action === "delete") {
+          designerModeRef.current?.onTemplateDeleted?.();
+        } else {
+          update(message);
+        }
+      }
+    });
+    return () => {
+      stopped = true;
+      unsubscribe();
+    };
+  }, [liveVId]);
+
+  // "Done" / "Undo" on a correction: saved right away, the marker follows once the server accepted it
+  const handleCorrectionStatusChange = async (item, status) => {
+    try {
+      const { status: saved, version } = await persistDesignerCorrectionStatus(
+        v_id || currentBook?.v_id || location.state?.v_id,
+        item.id,
+        status
+      );
+      correctionsVersionRef.current = Math.max(correctionsVersionRef.current, version);
+      setDesignerCorrections((prev) =>
+        prev.map((c) => (c?.id === item.id ? { ...c, status: saved } : c))
+      );
+      toast?.success?.(
+        saved === "Completed"
+          ? `Correction ${item.label || ""} marked as done.`
+          : `Correction ${item.label || ""} moved back to pending.`
+      );
+    } catch (err) {
+      toast?.error?.(err?.response?.data?.message || "Could not update the correction. Please try again.");
+    }
+  };
 
   const [alertState, setAlertState] = useState({
     isOpen: false,
@@ -1385,6 +1447,7 @@ const PageEditor = () => {
             try {
               backendTemplate = await fetchDesignerTemplateByVId(activeVId);
               if (backendTemplate) {
+                correctionsVersionRef.current = Number(backendTemplate.version) || 0;
                 designerMode?.onTemplateLoaded?.(backendTemplate);
               }
               if (Array.isArray(backendTemplate?.corrections)) {
@@ -2364,6 +2427,7 @@ const PageEditor = () => {
             designerCorrections={designerCorrections}
             showCorrectionsOverlay={showCorrectionsOverlay}
             setShowCorrectionsOverlay={setShowCorrectionsOverlay}
+            onCorrectionStatusChange={handleCorrectionStatusChange}
             flipbookDimensions={
               popupEditContext
                 ? popupEditContext.dimensions || { width: 800, height: 600 }

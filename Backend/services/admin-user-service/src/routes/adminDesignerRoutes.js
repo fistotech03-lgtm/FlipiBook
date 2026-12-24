@@ -59,6 +59,7 @@ router.delete(
 // Review Workflow
 router.post('/templates/:idOrVId/submit', requireDesignerAccess, adminDesignerController.submitTemplateForReview);
 router.post('/templates/:idOrVId/revoke-submit', requireDesignerAccess, adminDesignerController.revokeSubmission);
+router.patch('/templates/:idOrVId/corrections/:correctionId', requireDesignerAccess, adminDesignerController.updateCorrectionStatus);
 router.post('/templates/:idOrVId/correction', requireReviewerAccess, adminDesignerController.sendTemplateToCorrection);
 router.post('/templates/:idOrVId/reopen-correction', requireSuperAdminAccess, adminDesignerController.reopenTemplateForCorrection);
 router.post('/templates/:idOrVId/approve', requireSuperAdminAccess, adminDesignerController.approveTemplate);

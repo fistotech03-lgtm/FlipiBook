@@ -5,10 +5,11 @@ import axios from 'axios';
 import ReplaceMediaModal from '../../PageEditor/modals/ReplaceMediaModal';
 import { useAuth } from '../../../store/hooks';
 import { SHEET_STYLE_DEFAULTS } from '../FlipBookEngine/utils/flipBookHelpers';
-import { ElementSlider } from '@shared/ui';
+import { ElementSlider, HexColorInput, useToast } from '@shared/ui';
 import ColorPicker from '@shared/color/ColorPicker';
-import { HexColorInput } from '@shared/ui';
 import { ScrubPercentInput } from '../../PageEditor/properties/controls/propertiesShared';
+
+const MAX_TRANSPARENT_SHEETS = 3;
 
 const SectionHeader = ({ label }) => (
   <div className="flex items-center gap-[1vw] mb-[0.5vw]">
@@ -116,11 +117,11 @@ const generatePageOptions = (total) => {
 
 const getSheetSelectedPages = (sheet) => {
   if (!sheet) return [];
-  if (Array.isArray(sheet.pages)) return sheet.pages;
+  if (Array.isArray(sheet.pages) && sheet.pages.length > 0) return sheet.pages;
   return sheet.page ? [sheet.page] : [];
 };
 
-const SheetCard = ({ sheet, onUpdate, onDelete, pageCount = 0, usedPages = [], folder, flipbookName, v_id }) => {
+const SheetCard = ({ sheet, onUpdate, onDelete, pageCount = 0, usedPages = [], maxSheets = MAX_TRANSPARENT_SHEETS, onLimitExceeded, folder, flipbookName, v_id }) => {
   const { user } = useAuth();
   const [isExpanded, setIsExpanded] = useState(sheet.isExpanded !== false);
   const [isPageMenuOpen, setIsPageMenuOpen] = useState(false);
@@ -155,6 +156,10 @@ const SheetCard = ({ sheet, onUpdate, onDelete, pageCount = 0, usedPages = [], f
 
   const togglePageOption = (opt) => {
     const exists = selectedPages.includes(opt);
+    if (!exists && usedSet.size + selectedPages.length >= maxSheets) {
+      onLimitExceeded?.();
+      return;
+    }
     const nextPages = exists
       ? selectedPages.filter((p) => p !== opt)
       : [...selectedPages, opt];
@@ -542,14 +547,42 @@ export const TransparentSheetSection = ({
   flipbookName,
   v_id
 }) => {
+  const toast = useToast();
+
+  const [limitMessage, setLimitMessage] = useState('');
+  const limitTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (limitTimerRef.current) clearTimeout(limitTimerRef.current);
+    };
+  }, []);
+
+  const showLimitMessage = (msg = `Maximum ${MAX_TRANSPARENT_SHEETS} transparent sheets allowed.`) => {
+    setLimitMessage(msg);
+    if (toast && typeof toast.warning === 'function') {
+      toast.warning(msg, { title: 'Limit Reached' });
+    }
+    if (limitTimerRef.current) clearTimeout(limitTimerRef.current);
+    limitTimerRef.current = setTimeout(() => setLimitMessage(''), 4000);
+  };
+
   const sheets = bookAppearanceSettings?.transparentSheets || [];
   const visiblePageCount = (pages || []).filter((p) => !p?.isHidden).length;
   const allPageOptions = generatePageOptions(visiblePageCount);
   const allUsedPagesSet = new Set(sheets.flatMap((s) => getSheetSelectedPages(s)));
-  const canAddMoreSheets = allUsedPagesSet.size < allPageOptions.length && sheets.length < allPageOptions.length;
+  const isMaxReached = sheets.length >= MAX_TRANSPARENT_SHEETS || allUsedPagesSet.size >= MAX_TRANSPARENT_SHEETS;
+  const canAddMoreSheets = !isMaxReached && allUsedPagesSet.size < allPageOptions.length && sheets.length < allPageOptions.length;
 
   const addSheet = () => {
-    if (!canAddMoreSheets) return;
+    if (isMaxReached) {
+      showLimitMessage(`Maximum ${MAX_TRANSPARENT_SHEETS} transparent sheets allowed.`);
+      return;
+    }
+    if (!canAddMoreSheets) {
+      showLimitMessage('All page positions already have a transparent sheet.');
+      return;
+    }
     const nextAvailablePage = allPageOptions.find((opt) => !allUsedPagesSet.has(opt));
     const newSheet = {
       id: Date.now(),
@@ -559,15 +592,21 @@ export const TransparentSheetSection = ({
       rotate: 0,
       opacity: 100
     };
+    setLimitMessage('');
     onUpdateBookAppearance({ ...bookAppearanceSettings, transparentSheets: [...sheets, newSheet] });
   };
 
   const updateSheet = (updatedSheet, targetIndex) => {
+    const prevSelected = getSheetSelectedPages(sheets[targetIndex]);
     const nextSelected = getSheetSelectedPages(updatedSheet);
     const otherUsed = new Set(
       sheets.flatMap((s, idx) => (idx === targetIndex ? [] : getSheetSelectedPages(s)))
     );
     const dedupedPages = nextSelected.filter((p) => !otherUsed.has(p));
+    if (dedupedPages.length > prevSelected.length && otherUsed.size + dedupedPages.length > MAX_TRANSPARENT_SHEETS) {
+      showLimitMessage(`Maximum ${MAX_TRANSPARENT_SHEETS} transparent sheets allowed.`);
+      return;
+    }
     const normalizedSheet = {
       ...updatedSheet,
       pages: dedupedPages,
@@ -578,6 +617,7 @@ export const TransparentSheetSection = ({
   };
 
   const deleteSheet = (targetIndex) => {
+    setLimitMessage('');
     const newSheets = sheets.filter((_, idx) => idx !== targetIndex);
     onUpdateBookAppearance({ ...bookAppearanceSettings, transparentSheets: newSheets });
   };
@@ -602,6 +642,8 @@ export const TransparentSheetSection = ({
               onDelete={() => deleteSheet(index)} 
               pageCount={visiblePageCount}
               usedPages={otherUsedPages}
+              maxSheets={MAX_TRANSPARENT_SHEETS}
+              onLimitExceeded={() => showLimitMessage(`Maximum ${MAX_TRANSPARENT_SHEETS} transparent sheets allowed.`)}
               folder={folder}
               flipbookName={flipbookName}
               v_id={v_id}
@@ -610,15 +652,21 @@ export const TransparentSheetSection = ({
         })}
       </div>
 
+      {limitMessage && (
+        <div className="mt-[0.5vw] px-[0.75vw] py-[0.45vw] rounded-[0.4vw] bg-amber-50 border border-amber-200 text-amber-700 text-[0.7vw] font-medium flex items-center gap-[0.4vw]">
+          <Icon icon="lucide:alert-circle" className="w-[0.9vw] h-[0.9vw] flex-shrink-0" />
+          <span>{limitMessage}</span>
+        </div>
+      )}
+
       <button 
         type="button"
-        disabled={!canAddMoreSheets}
         onClick={addSheet}
-        title={canAddMoreSheets ? "Add Transparent Sheet" : "All page positions already have a transparent sheet"}
-        className={`w-full mt-[0.5vw] flex items-center justify-center gap-[0.5vw] py-[0.6vw] rounded-[0.4vw] transition-colors text-[0.75vw] font-medium ${
+        title={canAddMoreSheets ? "Add Transparent Sheet" : (isMaxReached ? `Maximum ${MAX_TRANSPARENT_SHEETS} transparent sheets allowed` : "All page positions already have a transparent sheet")}
+        className={`w-full mt-[0.5vw] flex items-center justify-center gap-[0.5vw] py-[0.6vw] rounded-[0.4vw] transition-colors text-[0.75vw] font-medium cursor-pointer ${
           canAddMoreSheets
-            ? "bg-[#e3e3e3] text-gray-600 hover:bg-gray-300 cursor-pointer"
-            : "bg-gray-100 text-gray-400 cursor-not-allowed"
+            ? "bg-[#e3e3e3] text-gray-600 hover:bg-gray-300"
+            : "bg-gray-100 text-gray-500 hover:bg-gray-200"
         }`}
       >
         <Icon icon="lucide:plus" className="w-[0.9vw] h-[0.9vw]" />

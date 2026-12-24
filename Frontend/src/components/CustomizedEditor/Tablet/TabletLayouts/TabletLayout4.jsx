@@ -87,6 +87,8 @@ const TabletLayout4 = ({
     setShowProfilePopup,
     showProfilePopup,
     logoSettings,
+    logoObjectFit,
+    logoCropStyle,
     currentPage,
     pagesCount,
     pages,
@@ -99,6 +101,7 @@ const TabletLayout4 = ({
     resetZoom,
     maxZoom = 2,
     onPageClick,
+    handleShare,
     handleDownload,
     handleFullScreen,
     isFullscreen,
@@ -188,6 +191,8 @@ const TabletLayout4 = ({
                 <div className="flex items-center w-[25cqw]">
                     <BrandLogo
                         logoSettings={logoSettings}
+                        logoObjectFit={logoObjectFit}
+                        logoCropStyle={logoCropStyle}
                         settings={settings}
                         isTablet={true}
                     />
@@ -201,15 +206,21 @@ const TabletLayout4 = ({
 
                 <div className="flex items-center justify-end w-[20cqw]">
                     {(settings?.interaction?.search ?? true) && !isPdfProject && (
-                        <div className="flex items-center px-[1cqw] py-[0.4cqh] rounded-[0.5cqw] shadow-inner w-full" style={{ backgroundColor: getLayoutColor('search-bg-v2', '#E0E3F5') }}>
-                            <Icon icon="lucide:search" className="w-[1.6cqw] h-[1.6cqw]" style={{ color: getLayoutColor('search-text-v1', '#555555') }} />
+                        <div
+                            className="flex items-center px-[1cqw] py-[0.4cqh] rounded-[0.5cqw] shadow-inner w-full border"
+                            style={{
+                                backgroundColor: getLayoutColor('search-bg-v2', '#E0E3F5'),
+                                borderColor: getLayoutColorAlpha('search-text-v1', '85, 85, 85', 0.2)
+                            }}
+                        >
+                            <Icon icon="lucide:search" className="w-[1.6cqw] h-[1.6cqw] shrink-0" style={{ color: getLayoutColor('search-text-v1', '#555555') }} />
                             <input
                                 type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
                                 value={localSearchQuery}
                                 onChange={(e) => setLocalSearchQuery(e.target.value)}
                                 onKeyDown={handleSearchKeyDown}
                                 placeholder="Quick Search..."
-                                className="bg-transparent border-0 outline-none ml-[0.8cqw] w-full text-[1.5cqw] font-medium"
+                                className="bg-transparent border-0 outline-none ml-[0.8cqw] w-full text-[1.5cqw] font-medium placeholder:text-current placeholder:opacity-70"
                                 style={{ color: getLayoutColor('search-text-v1', '#555555') }}
                             />
                         </div>
@@ -276,7 +287,8 @@ const TabletLayout4 = ({
                                 setShowSoundPopupMemo?.(false);
                                 setShowProfilePopup?.(false);
                                 setShowExportPopupMemo?.(false);
-                                setIsShareOpen(true);
+                                if (handleShare) handleShare(() => setIsShareOpen(true));
+                                else setIsShareOpen(true);
                             }} 
                             addTextBelowIcons={settings?.toolbar?.addTextBelowIcons}
                             textFont={textFont}
@@ -287,7 +299,15 @@ const TabletLayout4 = ({
                         <SidebarButton 
                             icon="meteor-icons:download" 
                             label="Download" 
-                            onClick={() => setShowExportPopupMemo?.(true)} 
+                            onClick={() => {
+                                setShowTOCMemo?.(false);
+                                setShowThumbnailBarMemo?.(false);
+                                setShowGalleryPopupMemo?.(false);
+                                setShowSoundPopupMemo?.(false);
+                                setShowProfilePopup?.(false);
+                                setShowExportPopupMemo?.(false);
+                                handleDownload?.();
+                            }} 
                             addTextBelowIcons={settings?.toolbar?.addTextBelowIcons}
                             textFont={textFont}
                         />
@@ -431,7 +451,7 @@ const TabletLayout4 = ({
             {/* Bottom Toolbar */}
             <div 
                 className="flex items-center justify-between px-[2cqw] py-[0.5cqh] shrink-0 w-full z-50 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)] h-[7cqh]"
-                style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555') }}
+                style={{ backgroundColor: getLayoutColor('bottom-toolbar-bg', getLayoutColor('toolbar-bg', '#555555')) }}
             >
                 <div className="flex items-center gap-[2cqw] w-[15cqw] ml-[4cqw]">
                     {(settings?.navigation?.startEndNav ?? true) && (
@@ -464,7 +484,14 @@ const TabletLayout4 = ({
                     const effectiveMaxZoom = Math.min(2, Math.max(1, Number(maxZoom ?? settings?.viewing?.zoomSettings?.maximumZoom ?? settings?.toolbar?.maximumZoom ?? 2) || 2));
                     return (
                     <div className="flex items-center justify-end w-[25cqw]">
-                        <div className="flex items-center rounded-[0.8cqw] overflow-hidden" style={{ backgroundColor: getLayoutColor('reset-bg', '#E5E7EB'), color: getLayoutColor('reset-text', '#555555') }}>
+                        <div
+                            className="flex items-center rounded-[0.8cqw] overflow-hidden border"
+                            style={{
+                                backgroundColor: getLayoutColor('search-bg-v2', '#E5E7EB'),
+                                color: getLayoutColor('search-text-v1', '#555555'),
+                                borderColor: getLayoutColorAlpha('search-text-v1', '85, 85, 85', 0.2)
+                            }}
+                        >
                             <button 
                                 onClick={() => handleZoomOut ? handleZoomOut() : setCurrentZoom?.(Math.max(0.5, Math.round(((currentZoom || 1) - 0.1) * 100) / 100))} 
                                 className="p-[0.5cqw] transition-colors hover:opacity-80 relative group"
@@ -491,7 +518,7 @@ const TabletLayout4 = ({
                             <button 
                                 onClick={() => resetZoom ? resetZoom() : setCurrentZoom?.(1)}
                                 className="px-[1cqw] py-[0.5cqh] text-[1.6cqw] transition-colors font-medium relative group"
-                                style={{ borderLeft: `1px solid ${getLayoutColorAlpha('reset-text', '85,85,85', 0.2)}` }}
+                                style={{ borderLeft: `1px solid ${getLayoutColorAlpha('search-text-v1', '85,85,85', 0.2)}` }}
                             >
                                 Reset
                                 <div className="absolute bottom-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>

@@ -21,7 +21,7 @@ import { useCustomizerState, useActiveBook } from '../../store/hooks';
 import { PageNumberingContext } from './previewAreaModules/pageNumbering';
 import { resolveBanner } from '../../utils/profile/profileMedia';
 import CroppedImage from '../Settings/CroppedImage';
-import { clearPageDocCache } from './FlipBookEngine/utils/flipBookHelpers';
+import { clearPageDocCache, applyWatermarkToContainer } from './FlipBookEngine/utils/flipBookHelpers';
 import { useToast } from '@shared/ui';
 
 const PreviewArea = React.memo(({
@@ -434,7 +434,21 @@ const PreviewArea = React.memo(({
     const isFlippingRef = useRef(false);
 
     const activeDevice = activeDeviceProp; // Desktop, Tablet, Mobile
-    const isPortraitLayout = typeof window !== 'undefined' && window.innerHeight > window.innerWidth;
+    const [isPortraitLayout, setIsPortraitLayout] = useState(() =>
+        typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false
+    );
+    useEffect(() => {
+        const updateOrientation = () => {
+            setIsPortraitLayout(window.innerHeight > window.innerWidth);
+        };
+        updateOrientation();
+        window.addEventListener('resize', updateOrientation);
+        window.addEventListener('orientationchange', updateOrientation);
+        return () => {
+            window.removeEventListener('resize', updateOrientation);
+            window.removeEventListener('orientationchange', updateOrientation);
+        };
+    }, []);
     const isSinglePage = activeDevice === 'Mobile' || (activeDevice === 'Tablet' && isPortraitLayout);
     const isTablet = activeDevice === 'Tablet';
     const isMobile = activeDevice === 'Mobile';
@@ -776,7 +790,7 @@ const PreviewArea = React.memo(({
             document.removeEventListener('fullscreenchange', onFSChange);
             document.removeEventListener('webkitfullscreenchange', onFSChange);
         };
-    }, [activeDevice, isSidebarOpen, isFullscreen, zoom, interactionZoom, baseDimensions?.width, baseDimensions?.height, isTurnJs]);
+    }, [activeDevice, isSinglePage, isSidebarOpen, isFullscreen, zoom, interactionZoom, baseDimensions?.width, baseDimensions?.height, isTurnJs]);
 
     const setCurrentZoom = useCallback((val) => {
         if (typeof val === 'function') {
@@ -840,7 +854,12 @@ const PreviewArea = React.memo(({
         setShowSoundPopup(false);
         setShowTOC(false);
         setShowThumbnailBar(false);
-    }, [activeLayout]);
+        setShowSharePopup(false);
+        setShowExportPopup(false);
+        setShowMoreMenu(false);
+        setShowBookmarkMenu(false);
+        setShowNotesMenu(false);
+    }, [activeLayout, activeDevice]);
 
     useEffect(() => {
         if (settings?.navigation?.pageThumbnails === false) {
@@ -858,88 +877,71 @@ const PreviewArea = React.memo(({
         const transparentSheets = bookAppearanceSettings?.transparentSheets || [];
         if (!transparentSheets.length) return basePages;
 
+        const sheetMatchesPage = (s, targetLabel) => {
+            if (!s) return false;
+            const list = Array.isArray(s.pages) && s.pages.length > 0
+                ? s.pages
+                : (s.page ? [s.page] : []);
+            return list.includes(targetLabel);
+        };
+
         let finalPages = [];
+        const pushTransparentSheet = (sheet, sheetKeyIndex, logicalIdx) => {
+            const sImgScale = sheet.scale !== undefined ? sheet.scale / 100 : 1;
+            const sImgRotate = sheet.rotate !== undefined ? sheet.rotate : 0;
+            const sImgOpacity = sheet.opacity !== undefined ? sheet.opacity / 100 : 1;
+            const sOffsetX = sheet.offsetX || 0;
+            const sOffsetY = sheet.offsetY || 0;
+            const buildHtml = (mirrored) => sheet.image
+                ? `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:${sImgOpacity};transform:translate(${mirrored ? -sOffsetX : sOffsetX}%, ${sOffsetY}%) scale(${sImgScale}) rotate(${sImgRotate}deg)${mirrored ? ' scaleX(-1)' : ''};"><div style="width:80%;height:80%;background-image:url('${sheet.image}');background-size:contain;background-position:center;background-repeat:no-repeat;"></div></div>`
+                : '';
+            const htmlFront = buildHtml(false);
+            finalPages.push({
+                id: `ts-${sheet.id}-${sheetKeyIndex}-front`,
+                isTransparentSheet: true,
+                sheetData: sheet,
+                content: htmlFront,
+                html: htmlFront,
+                logicalPageIndex: logicalIdx
+            });
+            if (!isSinglePage) {
+                const htmlBack = buildHtml(true);
+                finalPages.push({
+                    id: `ts-${sheet.id}-${sheetKeyIndex}-back`,
+                    isTransparentSheet: true,
+                    sheetData: sheet,
+                    content: htmlBack,
+                    html: htmlBack,
+                    logicalPageIndex: logicalIdx
+                });
+            }
+        };
+
         let logicalIndexCounter = 0;
         basePages.forEach((page, index) => {
-            // Check for "Page 1" special case
-            // If the transparent sheet is set to 'Page 1', it should appear before the actual Page 1
+            // If set to 'Page 1', insert the transparent sheet before Page 1
             if (index === 0) {
-                const sheetPage1 = transparentSheets.find(s => s.page === 'Page 1');
-                if (sheetPage1) {
-                    const sImgScale = sheetPage1.scale !== undefined ? sheetPage1.scale / 100 : 1;
-                    const sImgRotate = sheetPage1.rotate !== undefined ? sheetPage1.rotate : 0;
-                    const sImgOpacity = sheetPage1.opacity !== undefined ? sheetPage1.opacity / 100 : 1;
-                    const sOffsetX = sheetPage1.offsetX || 0;
-                    const sOffsetY = sheetPage1.offsetY || 0;
-                    const sheet1HtmlFront = sheetPage1.image
-                        ? `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:${sImgOpacity};transform:translate(${sOffsetX}%, ${sOffsetY}%) scale(${sImgScale}) rotate(${sImgRotate}deg);"><div style="width:80%;height:80%;background-image:url('${sheetPage1.image}');background-size:contain;background-position:center;background-repeat:no-repeat;"></div></div>`
-                        : '';
-                    const sheet1HtmlBack = sheetPage1.image
-                        ? `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:${sImgOpacity};transform:translate(${-sOffsetX}%, ${sOffsetY}%) scale(${sImgScale}) rotate(${sImgRotate}deg) scaleX(-1);"><div style="width:80%;height:80%;background-image:url('${sheetPage1.image}');background-size:contain;background-position:center;background-repeat:no-repeat;"></div></div>`
-                        : '';
-                    finalPages.push({
-                        id: `ts-${sheetPage1.id}-front`,
-                        isTransparentSheet: true,
-                        sheetData: sheetPage1,
-                        content: sheet1HtmlFront,
-                        html: sheet1HtmlFront,
-                        logicalPageIndex: logicalIndexCounter
-                    });
-                    finalPages.push({
-                        id: `ts-${sheetPage1.id}-back`,
-                        isTransparentSheet: true,
-                        sheetData: sheetPage1,
-                        content: sheet1HtmlBack,
-                        html: sheet1HtmlBack,
-                        logicalPageIndex: logicalIndexCounter
-                    });
-                }
+                const sheetPage1 = transparentSheets.find(s => sheetMatchesPage(s, 'Page 1'));
+                if (sheetPage1) pushTransparentSheet(sheetPage1, 0, logicalIndexCounter);
             }
 
             finalPages.push({ ...page, isTransparentSheet: false, logicalPageIndex: logicalIndexCounter });
             logicalIndexCounter++;
 
             // "Page 2-3" means after Page 2 (index 1), before Page 3 (index 2).
-            // For even-count books, the final option (e.g. "Page 10") attaches after the last page.
+            // For even-count books (e.g. "Page 6" / "Page 10"), attach the sheet after the last page
+            // so the transparent sheet is the final page itself (1 sheet in Mobile, 2 sides in Desktop/Tablet).
             const sheetForThisGap = transparentSheets.find(
                 s =>
-                    s.page === `Page ${index + 1}-${index + 2}` ||
-                    (index === basePages.length - 1 && index % 2 === 1 && s.page === `Page ${index + 1}`)
+                    sheetMatchesPage(s, `Page ${index + 1}-${index + 2}`) ||
+                    (index === basePages.length - 1 && index % 2 === 1 && sheetMatchesPage(s, `Page ${index + 1}`))
             );
             if (sheetForThisGap) {
-                const sImgScale = sheetForThisGap.scale !== undefined ? sheetForThisGap.scale / 100 : 1;
-                const sImgRotate = sheetForThisGap.rotate !== undefined ? sheetForThisGap.rotate : 0;
-                const sImgOpacity = sheetForThisGap.opacity !== undefined ? sheetForThisGap.opacity / 100 : 1;
-                const sOffsetX = sheetForThisGap.offsetX || 0;
-                const sOffsetY = sheetForThisGap.offsetY || 0;
-                const sheetHtmlFront = sheetForThisGap.image
-                    ? `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:${sImgOpacity};transform:translate(${sOffsetX}%, ${sOffsetY}%) scale(${sImgScale}) rotate(${sImgRotate}deg);"><div style="width:80%;height:80%;background-image:url('${sheetForThisGap.image}');background-size:contain;background-position:center;background-repeat:no-repeat;"></div></div>`
-                    : '';
-                const sheetHtmlBack = sheetForThisGap.image
-                    ? `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:${sImgOpacity};transform:translate(${-sOffsetX}%, ${sOffsetY}%) scale(${sImgScale}) rotate(${sImgRotate}deg) scaleX(-1);"><div style="width:80%;height:80%;background-image:url('${sheetForThisGap.image}');background-size:contain;background-position:center;background-repeat:no-repeat;"></div></div>`
-                    : '';
-                // Insert Front of transparent sheet
-                finalPages.push({
-                    id: `ts-${sheetForThisGap.id}-front`,
-                    isTransparentSheet: true,
-                    sheetData: sheetForThisGap,
-                    content: sheetHtmlFront,
-                    html: sheetHtmlFront,
-                    logicalPageIndex: Math.max(0, logicalIndexCounter - 1)
-                });
-                // Insert Back of transparent sheet
-                finalPages.push({
-                    id: `ts-${sheetForThisGap.id}-back`,
-                    isTransparentSheet: true,
-                    sheetData: sheetForThisGap,
-                    content: sheetHtmlBack,
-                    html: sheetHtmlBack,
-                    logicalPageIndex: Math.max(0, logicalIndexCounter - 1)
-                });
+                pushTransparentSheet(sheetForThisGap, index, Math.max(0, logicalIndexCounter - 1));
             }
         });
         return finalPages;
-    }, [pages, bookAppearanceSettings?.transparentSheets]);
+    }, [pages, bookAppearanceSettings?.transparentSheets, isSinglePage]);
 
 
 
@@ -1092,15 +1094,11 @@ const PreviewArea = React.memo(({
 
 
     const deviceStyles = {
-        Desktop: { width: '100%', height: '100%', borderRadius: '0', border: 'none', background: 'transparent', display: 'flex', flexDirection: 'column', flex: 1 },
+        Desktop: { width: '100%', height: '100%', borderRadius: '0', border: 'none', background: 'transparent', display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' },
         Tablet: {
-            width: 'auto',
-            height: '100%',
-            maxWidth: '100%',
-            maxHeight: '100%',
-            aspectRatio: '1091/869',
+            width: 'min(94cqw, calc(94cqh * 1091 / 869))',
+            height: 'min(94cqh, calc(94cqw * 869 / 1091))',
             borderRadius: '0',
-            margin: 'auto',
             position: 'relative',
             backgroundImage: `url("${tabFrameSvg}")`,
             backgroundSize: '100% 100%',
@@ -1113,21 +1111,32 @@ const PreviewArea = React.memo(({
     };
 
     const getScreenWrapperStyle = () => {
-        if (activeDevice === 'Desktop') return { width: '100%', height: '100%', position: 'relative', display: 'flex', flexDirection: 'column', flex: 1 };
+        if (activeDevice === 'Desktop') return { width: '100%', height: '100%', position: 'relative', display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' };
         if (activeDevice === 'Tablet' && !isPhysicalTablet) return {
             position: 'absolute',
-            top: '7.4%',
-            bottom: '5.9%',
-            left: '3.14%',
-            right: '4.48%',
-            borderRadius: '14px',
+            top: '7.48%',
+            bottom: '5.97%',
+            left: '3.2%',
+            right: '4.54%',
+            borderRadius: 'min(14px, 1.3cqw)',
             backgroundColor: '#ffffff',
             overflow: 'hidden',
             display: 'flex',
             flexDirection: 'column',
+            containerType: 'size',
             transform: 'translateZ(0)' // Establish containing block for fixed Modals
         };
-        return { width: '100%', height: '100%', position: 'relative', display: 'flex', flexDirection: 'column', flex: 1, transform: 'translateZ(0)' };
+        return {
+            width: '100%',
+            height: '100%',
+            position: 'relative',
+            display: 'flex',
+            flexDirection: 'column',
+            flex: 1,
+            overflow: 'hidden',
+            ...(activeDevice === 'Tablet' ? { containerType: 'size' } : {}),
+            transform: 'translateZ(0)'
+        };
     };
 
 
@@ -1323,8 +1332,11 @@ const PreviewArea = React.memo(({
                     onPageClick(toBookIndex(targetIdx)); // link page numbers are editor numbering
                 }
             } else if (e.data && e.data.type === 'IFRAME_WHEEL') {
-                if (settings?.navigation?.mouseWheel) {
-                    if (isFlippingRef.current) return;
+                if (e.data.ctrlKey) {
+                    if (e.data.deltaY < 0) handleZoomIn?.();
+                    else if (e.data.deltaY > 0) handleZoomOut?.();
+                } else if (settings?.navigation?.mouseWheel) {
+                    if (isFlippingRef.current || bookRef.current?.pageFlip?.()?.isAnimating?.()) return;
 
                     // Only flip on significant scroll to avoid accidental tiny trackpad scrolls locking the flip state
                     if (Math.abs(e.data.deltaY) < 10) return;
@@ -1434,7 +1446,7 @@ const PreviewArea = React.memo(({
             window.removeEventListener('open-profile-preview', handleOpenProfilePreview);
             window.removeEventListener('close-profile-preview', handleCloseProfilePreview);
         };
-    }, [pages, onPageClick, toBookIndex, setShowTOCMemo, setShowProfilePopup]);
+    }, [pages, onPageClick, toBookIndex, setShowTOCMemo, setShowProfilePopup, settings?.navigation?.mouseWheel]);
 
     const handleZoomIn = useCallback(() => setManualZoom(prev => Math.min(Math.round((prev + 0.1) * 100) / 100, maxZoomRef.current)), [setManualZoom]);
     const handleZoomOut = useCallback(() => setManualZoom(prev => Math.max(Math.round((prev - 0.1) * 100) / 100, 0.5)), [setManualZoom]);
@@ -1474,7 +1486,7 @@ const PreviewArea = React.memo(({
         };
     }, [useNativeFullscreen]);
 
-    const handleShare = useCallback(() => {
+    const handleShare = useCallback((onAllowed) => {
         const showShareAlert = (message) => {
             if (toast?.warning) {
                 toast.warning(message, { title: 'Alert' });
@@ -1499,6 +1511,10 @@ const PreviewArea = React.memo(({
         }
         if (savedType.startsWith('invite') && !(savedVis?.inviteOnly?.emails?.length > 0)) {
             showShareAlert('Please add at least one invited email and save Visibility Settings before sharing.');
+            return;
+        }
+        if (typeof onAllowed === 'function') {
+            onAllowed();
             return;
         }
         closeToolbarPopups('share');
@@ -1582,14 +1598,7 @@ const PreviewArea = React.memo(({
 
 
 
-    // Stop auto-flip when last page is reached (common for all layouts)
-    useEffect(() => {
-        if (isAutoFlipping && currentPage >= augmentedPages.length - 1) {
-            setIsPlaying(false);
-        }
-    }, [currentPage, augmentedPages.length, isAutoFlipping, setIsPlaying]);
-
-    // Handle Auto Flip logic with 3-2-1 countdown
+    // Handle Auto Flip logic with 3-2-1 countdown; after completing the last page/spread, return to page 1 and stop
     useEffect(() => {
         if (!isAutoFlipping || augmentedPages.length <= 1) {
             setCountdown(null);
@@ -1598,22 +1607,26 @@ const PreviewArea = React.memo(({
 
         const duration = settings.media?.autoFlipSettings?.duration || settings.toolbar?.autoFlipDuration || 5; // duration in seconds
         const showCountdown = settings.media?.autoFlipSettings?.countdown ?? settings.toolbar?.nextFlipCountdown ?? false;
+        const lastAutoFlipPage = (!isSinglePage && augmentedPages.length % 2 !== 0)
+            ? augmentedPages.length - 2
+            : augmentedPages.length - 1;
 
         // The overall timer for the flip
         const timer = setTimeout(() => {
-            if (currentPage < augmentedPages.length - 1) {
+            if (currentPage < lastAutoFlipPage) {
                 if (!bookRef.current?.pageFlip()?.isAnimating?.()) {
                     bookRef.current?.pageFlip()?.flipNext();
                 }
             } else {
                 setIsPlaying(false);
+                onPageClick(0);
             }
         }, duration * 1000);
 
         let countdownInterval;
         let countdownTimer;
 
-        if (showCountdown && duration >= 3) {
+        if (showCountdown && duration >= 3 && currentPage < lastAutoFlipPage) {
             // Start countdown 3 seconds before the flip
             const countdownStartMs = (duration - 3) * 1000;
             countdownTimer = setTimeout(() => {
@@ -1637,7 +1650,7 @@ const PreviewArea = React.memo(({
             if (countdownInterval) clearInterval(countdownInterval);
             setCountdown(null);
         };
-    }, [isAutoFlipping, currentPage, augmentedPages.length, settings.toolbar?.autoFlipDuration, settings.toolbar?.nextFlipCountdown, settings.media?.autoFlipSettings?.duration, settings.media?.autoFlipSettings?.countdown, setIsPlaying]);
+    }, [isAutoFlipping, currentPage, augmentedPages.length, isSinglePage, settings.toolbar?.autoFlipDuration, settings.toolbar?.nextFlipCountdown, settings.media?.autoFlipSettings?.duration, settings.media?.autoFlipSettings?.countdown, setIsPlaying, onPageClick]);
 
     // Book Appearance Logic - Using helper functions with memoization to prevent re-render loops
     const processedAppearance = React.useMemo(() =>
@@ -1843,167 +1856,14 @@ const PreviewArea = React.memo(({
         watermarkSettingsRef.current = watermarkSettings;
         clearPageDocCache();
 
-        // Dynamically update the watermark in all iframes to prevent flickering
-        const iframes = document.querySelectorAll('iframe');
+        // Dynamically update the watermark in all page iframes to prevent flickering
+        const root = containerRef.current || document;
+        const iframes = root.querySelectorAll('iframe');
         iframes.forEach(iframe => {
             try {
-                if (!iframe.contentDocument) return;
-                const container = iframe.contentDocument.getElementById('flipbook-watermark-container');
-                const img = iframe.contentDocument.getElementById('flipbook-watermark-img');
-                const ws = watermarkSettings;
-
-                if (container && img) {
-                    const opacity = (ws?.opacity ?? 100) / 100;
-                    const wmType = ws?.type || 'Fit';
-                    const isFullPage = wmType === 'Fill' || wmType === 'Stretch';
-                    const objectFit = wmType === 'Fill' ? 'cover' : wmType === 'Stretch' ? 'fill' : 'contain';
-
-                    const offset = '4%';
-                    const posX = ws?.positionX ?? 0;
-                    const posY = ws?.positionY ?? 0;
-
-                    if (isFullPage) {
-                        container.style.top = '0';
-                        container.style.left = '0';
-                        container.style.right = '0';
-                        container.style.bottom = '0';
-                        container.style.width = '100%';
-                        container.style.height = '100%';
-                        container.style.overflow = 'hidden';
-                        container.style.transform = 'none';
-                    } else {
-                        container.style.top = 'auto';
-                        container.style.right = 'auto';
-                        container.style.bottom = 'auto';
-                        container.style.left = 'auto';
-                        container.style.width = '22%';
-                        container.style.height = 'auto';
-                        container.style.overflow = 'visible';
-
-                        let tx = '0%';
-                        let ty = '0%';
-                        let origin = 'center center';
-                        switch (ws?.position) {
-                            case 'Top Left':
-                                container.style.top = offset;
-                                container.style.left = offset;
-                                origin = 'top left';
-                                break;
-                            case 'Top Center':
-                                container.style.top = offset;
-                                container.style.left = '50%';
-                                tx = '-50%';
-                                origin = 'top center';
-                                break;
-                            case 'Top Right':
-                                container.style.top = offset;
-                                container.style.right = offset;
-                                origin = 'top right';
-                                break;
-                            case 'Middle Left':
-                                container.style.top = '50%';
-                                container.style.left = offset;
-                                ty = '-50%';
-                                origin = 'center left';
-                                break;
-                            case 'Center':
-                                container.style.top = '50%';
-                                container.style.left = '50%';
-                                tx = '-50%';
-                                ty = '-50%';
-                                origin = 'center center';
-                                break;
-                            case 'Middle Right':
-                                container.style.top = '50%';
-                                container.style.right = offset;
-                                ty = '-50%';
-                                origin = 'center right';
-                                break;
-                            case 'Bottom Left':
-                                container.style.bottom = offset;
-                                container.style.left = offset;
-                                origin = 'bottom left';
-                                break;
-                            case 'Bottom Center':
-                                container.style.bottom = offset;
-                                container.style.left = '50%';
-                                tx = '-50%';
-                                origin = 'bottom center';
-                                break;
-                            case 'Bottom Right':
-                            default:
-                                container.style.bottom = offset;
-                                container.style.right = offset;
-                                origin = 'bottom right';
-                                break;
-                        }
-                        container.style.transform = `translate(calc(${tx} + ${posX}%), calc(${ty} + ${posY}%))`;
-                        img.style.transformOrigin = origin;
-                    }
-
-                    if (isFullPage) {
-                        img.style.transformOrigin = 'center center';
-                    }
-
-                    container.style.opacity = opacity;
-                    container.style.display = ws?.src ? 'block' : 'none';
-
-                    const resolvedWmSrc = ws?.src
-                        ? (ws.src.startsWith('data:') || ws.src.startsWith('blob:') ? ws.src : resolveUploadsPath(ws.src))
-                        : '';
-                    if (img.getAttribute('data-raw-src') !== resolvedWmSrc) {
-                        img.setAttribute('data-raw-src', resolvedWmSrc);
-                        img.src = resolvedWmSrc;
-                    }
-
-                    const scale = (ws?.scale ?? 100) / 100;
-                    const rotate = ws?.rotate ?? 0;
-
-                    const f = ws?.adjustments || {};
-                    const exposure = f.exposure || 0;
-                    const contrast = f.contrast || 0;
-                    const saturation = f.saturation || 0;
-                    const temperature = f.temperature || 0;
-                    const tint = f.tint || 0;
-                    const hl = f.highlights || 0;
-                    const sd = f.shadows || 0;
-                    let filterStr = "";
-                    filterStr += `brightness(${100 + exposure + (hl / 5)}%) `;
-                    filterStr += `contrast(${100 + contrast + (sd / 5)}%) `;
-                    filterStr += `saturate(${100 + saturation}%) `;
-                    if (tint !== 0) filterStr += `hue-rotate(${tint}deg) `;
-                    if (temperature > 0) filterStr += `sepia(${temperature / 2}%) `;
-                    else if (temperature < 0) filterStr += `hue-rotate(180deg) sepia(${Math.abs(temperature) / 2}%) hue-rotate(-180deg) `;
-
-                    img.style.height = isFullPage ? '100%' : 'auto';
-                    img.style.objectFit = objectFit;
-                    img.style.transform = `scale(${scale}) rotate(${rotate}deg)`;
-                    img.style.filter = filterStr;
-                } else if (ws?.src && iframe.contentDocument?.body) {
-                    const opacity = (ws?.opacity ?? 100) / 100;
-                    const scale = (ws?.scale ?? 100) / 100;
-                    const rotate = ws?.rotate ?? 0;
-                    const posX = ws?.positionX ?? 0;
-                    const posY = ws?.positionY ?? 0;
-                    const offset = '4%';
-                    let positionStyle = `bottom: ${offset}; right: ${offset};`;
-                    switch (ws?.position) {
-                        case 'Top Left': positionStyle = `top: ${offset}; left: ${offset};`; break;
-                        case 'Top Right': positionStyle = `top: ${offset}; right: ${offset};`; break;
-                        case 'Bottom Left': positionStyle = `bottom: ${offset}; left: ${offset};`; break;
-                        case 'Center': positionStyle = `top: 50%; left: 50%;`; break;
-                        default: break;
-                    }
-                    const transformStr = ws?.position === 'Center'
-                        ? `translate(calc(-50% + ${posX}%), calc(-50% + ${posY}))`
-                        : `translate(${posX}%, ${posY}%)`;
-
-                    const newDiv = iframe.contentDocument.createElement('div');
-                    newDiv.id = 'flipbook-watermark-container';
-                    newDiv.style.cssText = `position: absolute; z-index: 9999; pointer-events: none; opacity: ${opacity}; width: 15%; height: auto; ${positionStyle} transform: ${transformStr}; display: block;`;
-                    newDiv.innerHTML = `<img id="flipbook-watermark-img" src="${ws.src}" style="width: 100%; height: auto; object-fit: contain; transform: scale(${scale}) rotate(${rotate}deg); transform-origin: center center;" />`;
-                    iframe.contentDocument.body.appendChild(newDiv);
-                }
+                if (!iframe.contentDocument?.body) return;
+                if (iframe.classList.contains('fbe-map-iframe') || iframe.classList.contains('fbe-embed-iframe')) return;
+                applyWatermarkToContainer(iframe.contentDocument.body, watermarkSettings, { zIndex: '9999' });
             } catch { }
         });
     }, [watermarkSettings]);
@@ -2847,7 +2707,19 @@ const PreviewArea = React.memo(({
         setShowBookmarkMenuMemo,
         setShowMoreMenuMemo,
         setShowNotesMenuMemo,
-        setShowAddNotesPopupMemo
+        setShowAddNotesPopupMemo,
+        leadFormSettings,
+        onOpenLeadForm: () => {
+            setLeadFormSubmitted(false);
+            setShowLeadForm(true);
+            if (onUpdateLeadForm && leadFormSettings?._manualPreview === false) {
+                onUpdateLeadForm({
+                    ...leadFormSettings,
+                    _manualPreview: true,
+                    _previewKey: Date.now()
+                });
+            }
+        }
     };
 
     const isNonDestructiveBgCrop =

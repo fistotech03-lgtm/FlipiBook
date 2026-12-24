@@ -106,6 +106,7 @@ const TabletLayout8 = ({
     zoomPan = { x: 0, y: 0 },
     setZoomPan,
     onPageClick,
+    handleShare,
     handleDownload,
     handleFullScreen,
     isFullscreen,
@@ -221,6 +222,28 @@ const TabletLayout8 = ({
     const toolbarBgHex = rawLayoutColors?.toolbarColor?.primary || layoutColorsArr.find(c => c && c.id === 'toolbar-bg')?.hex || '#555555';
     const primaryColor = getLayoutColor('toolbar-bg', '#555555');
     const secondaryColor = getLayoutColor('toolbar-text-main', '#FFFFFF');
+    const popupBgColor = getLayoutColor('dropdown-bg', '#555555');
+    const popupTextColor = getLayoutColor('dropdown-text', '#FFFFFF');
+    const resolvedPopupBgHex = rawLayoutColors?.popupColor?.primary || layoutColorsArr.find(c => c && (c.id === 'toc-bg' || c.id === 'dropdown-bg'))?.hex || '#555555';
+    const resolvedPopupTextHex = rawLayoutColors?.popupColor?.secondary || layoutColorsArr.find(c => c && (c.id === 'toc-text' || c.id === 'dropdown-text'))?.hex || '#FFFFFF';
+    const thumbBgFill = (() => {
+        const tocItem = layoutColorsArr.find(c => c && c.id === 'toc-bg');
+        if (tocItem?.hex) return tocItem.hex;
+        const dropItem = layoutColorsArr.find(c => c && c.id === 'dropdown-bg');
+        if (dropItem?.hex) return dropItem.hex;
+        if (rawLayoutColors?.popupColor?.primary) return rawLayoutColors.popupColor.primary;
+        return 'rgb(var(--toc-bg-rgb, var(--dropdown-bg-rgb, 85, 85, 85)))';
+    })();
+    const thumbBgOpacity = (() => {
+        const tocItem = layoutColorsArr.find(c => c && c.id === 'toc-bg');
+        if (tocItem && tocItem.opacity !== undefined) return String((tocItem.opacity / 100) * 0.8);
+        const dropItem = layoutColorsArr.find(c => c && c.id === 'dropdown-bg');
+        if (dropItem && dropItem.opacity !== undefined) return String((dropItem.opacity / 100) * 0.8);
+        return 'calc(var(--toc-bg-opacity, var(--dropdown-bg-opacity, 1)) * 0.8)';
+    })();
+    const thumbArrowColor = isLightHex(resolvedPopupBgHex)
+        ? (resolvedPopupTextHex.toUpperCase() === '#FFFFFF' ? '#2D2D2D' : getLayoutColor('dropdown-text', '#2D2D2D'))
+        : getLayoutColor('dropdown-text', '#FFFFFF');
     const labelColor = isLightHex(toolbarBgHex) ? secondaryColor : primaryColor;
     const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
     const isAnyPopupOpen = Boolean(showTOC || showThumbnailBar || showGalleryPopup || showProfilePopup || showSoundPopup || showExportPopup || isShareOpen);
@@ -245,7 +268,9 @@ const TabletLayout8 = ({
                     {(settings?.interaction?.search ?? true) && !isPdfProject && (
                         <div
                             className="flex items-center px-[1.5cqw] py-[0.8cqh] rounded-full shadow-md transition-all relative"
-                            style={{ backgroundColor: getLayoutColor('search-bg-v2', '#FFFFFF') }}
+                            style={{
+                                backgroundColor: showSuggestions && recommendations.length > 0 ? '#FFFFFF' : getLayoutColor('search-bg-v2', '#FFFFFF')
+                            }}
                         >
                             <Icon
                                 icon="ph:magnifying-glass-regular"
@@ -303,7 +328,7 @@ const TabletLayout8 = ({
                                 }}
                                 placeholder="Quick Search..."
                                 className="bg-transparent border-0 outline-none w-full ml-[0.8cqw] font-medium text-[1.4cqw]"
-                                style={{ color: getLayoutColor('search-text-v1', '#9BA0C9') }}
+                                style={{ color: getLayoutColor('search-text-v1', '#555555') }}
                             />
                             <AnimatePresence>
                                 {showSuggestions && recommendations.length > 0 && (
@@ -355,8 +380,8 @@ const TabletLayout8 = ({
                                 icon="fluent:text-bullet-list-24-filled"
                                 label="TOC"
                                 onClick={() => { setIsShareOpen(false); setShowTOCMemo?.(!showTOC); }}
-                                bg={showTOC ? secondaryColor : primaryColor}
-                                color={showTOC ? primaryColor : secondaryColor}
+                                bg={showTOC ? popupTextColor : primaryColor}
+                                color={showTOC ? popupBgColor : secondaryColor}
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
                                 textColor={labelColor}
@@ -369,8 +394,8 @@ const TabletLayout8 = ({
                                 icon="ph:squares-four-fill"
                                 label="Thumbnails"
                                 onClick={() => { setIsShareOpen(false); setShowThumbnailBarMemo?.(!showThumbnailBar); }}
-                                bg={showThumbnailBar ? secondaryColor : primaryColor}
-                                color={showThumbnailBar ? primaryColor : secondaryColor}
+                                bg={showThumbnailBar ? popupTextColor : primaryColor}
+                                color={showThumbnailBar ? popupBgColor : secondaryColor}
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
                                 textColor={labelColor}
@@ -408,8 +433,8 @@ const TabletLayout8 = ({
                                     icon={isMuted ? "solar:music-notes-bold-duotone" : "solar:music-notes-bold"}
                                     label="Sound"
                                     onClick={(e) => { e.stopPropagation(); setIsShareOpen(false); setShowSoundPopupMemo?.(!showSoundPopup); }}
-                                    bg={showSoundPopup ? secondaryColor : primaryColor}
-                                    color={showSoundPopup ? primaryColor : secondaryColor}
+                                    bg={showSoundPopup ? popupTextColor : primaryColor}
+                                    color={showSoundPopup ? popupBgColor : secondaryColor}
                                     addTextBelowIcons={addTextBelowIcons}
                                     textFont={textFont}
                                     textColor={labelColor}
@@ -508,7 +533,8 @@ const TabletLayout8 = ({
                                     setShowSoundPopupMemo?.(false);
                                     setShowProfilePopup?.(false);
                                     setShowExportPopupMemo?.(false);
-                                    setIsShareOpen(true);
+                                    if (handleShare) handleShare(() => setIsShareOpen(true));
+                                    else setIsShareOpen(true);
                                 }}
                                 bg={primaryColor}
                                 addTextBelowIcons={addTextBelowIcons}
@@ -521,7 +547,16 @@ const TabletLayout8 = ({
                             <ToolbarBtn
                                 icon="meteor-icons:download"
                                 label="Download"
-                                onClick={() => { setIsShareOpen(false); setShowExportPopupMemo?.(true); }}
+                                onClick={() => {
+                                    setIsShareOpen(false);
+                                    setShowTOCMemo?.(false);
+                                    setShowThumbnailBarMemo?.(false);
+                                    setShowGalleryPopupMemo?.(false);
+                                    setShowSoundPopupMemo?.(false);
+                                    setShowProfilePopup?.(false);
+                                    setShowExportPopupMemo?.(false);
+                                    handleDownload?.();
+                                }}
                                 bg={primaryColor}
                                 addTextBelowIcons={addTextBelowIcons}
                                 textFont={textFont}
@@ -725,12 +760,10 @@ const TabletLayout8 = ({
                             <svg width="100%" height="100%" viewBox="0 0 780 195" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
                                 <defs>
                                     <clipPath id="tablet-thumb-shape-clip" clipPathUnits="objectBoundingBox">
-                                        <path transform="scale(0.00128205, 0.005128205)" d="M0 87C0 75.9543 8.95431 67 20 67H760C771.046 67 780 75.9543 780 87V175C780 186.046 771.046 195 760 195H20C8.9543 195 0 186.046 0 175V87Z" />
-                                        <path transform="scale(0.00128205, 0.005128205) translate(235.54, 67) scale(0.85, 0.9) translate(-361.9, -67)" d="M328.818 33.0909C328.818 14.8153 343.633 0 361.909 0C380.185 0 395 14.8153 395 33.0909V41.7377C395.011 60.2573 398.967 66.6391 417 67H304C322.752 67 328.818 52.7213 328.818 41.7377V33.0909Z" />
+                                        <path transform="scale(0.00128205, 0.005128205)" d="M0 87C0 75.9543 8.95431 67 20 67H191.22C206.222 67 211.074 53.864 211.074 43.759V35.804C211.074 18.99 222.926 5.36 237.547 5.36C252.168 5.36 264.02 18.99 264.02 35.804V43.759C264.029 60.797 267.194 66.668 281.62 67H760C771.046 67 780 75.9543 780 87V175C780 186.046 771.046 195 760 195H20C8.9543 195 0 186.046 0 175V87Z" />
                                     </clipPath>
                                 </defs>
-                                <path d="M0 87C0 75.9543 8.95431 67 20 67H760C771.046 67 780 75.9543 780 87V175C780 186.046 771.046 195 760 195H20C8.9543 195 0 186.046 0 175V87Z" fill={getLayoutColor('dropdown-bg', primaryColor)} />
-                                <path transform="translate(235.54, 67) scale(0.85, 0.9) translate(-361.9, -67)" d="M328.818 33.0909C328.818 14.8153 343.633 0 361.909 0C380.185 0 395 14.8153 395 33.0909V41.7377C395.011 60.2573 398.967 66.6391 417 67H304C322.752 67 328.818 52.7213 328.818 41.7377V33.0909Z" fill={getLayoutColor('dropdown-bg', primaryColor)} />
+                                <path d="M0 87C0 75.9543 8.95431 67 20 67H191.22C206.222 67 211.074 53.864 211.074 43.759V35.804C211.074 18.99 222.926 5.36 237.547 5.36C252.168 5.36 264.02 18.99 264.02 35.804V43.759C264.029 60.797 267.194 66.668 281.62 67H760C771.046 67 780 75.9543 780 87V175C780 186.046 771.046 195 760 195H20C8.9543 195 0 186.046 0 175V87Z" fill={thumbBgFill} fillOpacity={thumbBgOpacity} />
                             </svg>
                         </div>
 
@@ -743,16 +776,14 @@ const TabletLayout8 = ({
                             }}
                         >
                             {/* Left Arrow */}
-                            {spreads.length > 5 && (
-                                <button
-                                    onClick={() => scroll('left')}
-                                    className={`z-10 transition-opacity p-[0.5cqw] ${canScrollLeft ? 'opacity-100 hover:opacity-80 cursor-pointer' : 'opacity-30 cursor-default'}`}
-                                    disabled={!canScrollLeft}
-                                    style={{ color: getLayoutColor('dropdown-text', '#FFFFFF') }}
-                                >
-                                    <Icon icon="lucide:arrow-left" className="w-[1.6cqw] h-[1.6cqw]" />
-                                </button>
-                            )}
+                            <button
+                                onClick={() => scroll('left')}
+                                className={`z-10 transition-opacity p-[0.5cqw] ${canScrollLeft ? 'opacity-100 hover:opacity-80 cursor-pointer' : 'opacity-40 cursor-default'}`}
+                                disabled={!canScrollLeft}
+                                style={{ color: thumbArrowColor }}
+                            >
+                                <Icon icon="lucide:arrow-left" className="w-[1.6cqw] h-[1.6cqw]" />
+                            </button>
 
                             {/* Scrollable thumbnail row - Showing Double Spreads */}
                             <div
@@ -766,7 +797,7 @@ const TabletLayout8 = ({
                                     const { heightCqw, singleWidthCqw, scale } = getSpreadMetrics({
                                         baseHeightCqw: isLandscapeBook ? 4.8 : 5.5,
                                         maxSpreadWidthCqw: 12.5,
-                                        pagesInSpread: spread.pages.length
+                                        pagesInSpread: 2
                                     });
 
                                     return (
@@ -785,7 +816,8 @@ const TabletLayout8 = ({
                                             <div
                                                 className="rounded-[0.5cqw] overflow-hidden transition-all duration-300 bg-white shadow-lg flex flex-col items-center justify-center px-[0.3cqw] pt-[0.3cqw] pb-[0.2cqw]"
                                                 style={{
-                                                    border: isSelected ? `0.18cqw solid ${getLayoutColor('dropdown-bg', primaryColor)}` : 'none',
+                                                    width: `${singleWidthCqw * 2 + 0.6}cqw`,
+                                                    border: isSelected ? `0.18cqw solid ${popupBgColor}` : 'none',
                                                     transform: isSelected ? 'scale(1.04)' : 'scale(1)'
                                                 }}
                                             >
@@ -816,16 +848,14 @@ const TabletLayout8 = ({
                             </div>
 
                             {/* Right Arrow */}
-                            {spreads.length > 5 && (
-                                <button
-                                    onClick={() => scroll('right')}
-                                    className={`z-10 transition-opacity p-[0.5cqw] ${canScrollRight ? 'opacity-100 hover:opacity-80 cursor-pointer' : 'opacity-30 cursor-default'}`}
-                                    disabled={!canScrollRight}
-                                    style={{ color: getLayoutColor('dropdown-text', '#FFFFFF') }}
-                                >
-                                    <Icon icon="lucide:arrow-right" className="w-[1.6cqw] h-[1.6cqw]" />
-                                </button>
-                            )}
+                            <button
+                                onClick={() => scroll('right')}
+                                className={`z-10 transition-opacity p-[0.5cqw] ${canScrollRight ? 'opacity-100 hover:opacity-80 cursor-pointer' : 'opacity-40 cursor-default'}`}
+                                disabled={!canScrollRight}
+                                style={{ color: thumbArrowColor }}
+                            >
+                                <Icon icon="lucide:arrow-right" className="w-[1.6cqw] h-[1.6cqw]" />
+                            </button>
                         </div>
                     </div>
                 </>

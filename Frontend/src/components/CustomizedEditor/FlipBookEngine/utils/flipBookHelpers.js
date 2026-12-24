@@ -526,37 +526,44 @@ export const clearPageDocCache = () => {
     pageDocCache.clear();
 };
 
-export const applyWatermarkToContainer = (hostEl, watermarkSettings) => {
-    if (!hostEl) return;
-    const existing = hostEl.querySelector('#flipbook-watermark-container');
-    if (!watermarkSettings?.src) {
-        if (existing) existing.remove();
-        return;
+export const parseWatermarkCrop = (cropData) => {
+    if (!cropData || typeof cropData !== 'object') return null;
+    let crop = cropData.crop;
+    if (!crop && typeof cropData.inset === 'string') {
+        const m = cropData.inset.match(/inset\(\s*([\d.]+)%\s+([\d.]+)%\s+([\d.]+)%\s+([\d.]+)%\s*\)/i);
+        if (m) {
+            const t = parseFloat(m[1]);
+            const r = parseFloat(m[2]);
+            const b = parseFloat(m[3]);
+            const l = parseFloat(m[4]);
+            crop = {
+                top: t,
+                left: l,
+                width: Math.max(1, 100 - l - r),
+                height: Math.max(1, 100 - t - b),
+            };
+        }
     }
+    if (!crop) return null;
+    const top = Math.max(0, Math.min(99, Number(crop.top) || 0));
+    const left = Math.max(0, Math.min(99, Number(crop.left) || 0));
+    const width = Math.max(1, Math.min(100 - left, Number(crop.width) || 100));
+    const height = Math.max(1, Math.min(100 - top, Number(crop.height) || 100));
+    if (top <= 0.05 && left <= 0.05 && width >= 99.9 && height >= 99.9) {
+        return null;
+    }
+    const natW = Number(cropData.naturalWidth) || 0;
+    const natH = Number(cropData.naturalHeight) || 0;
+    const aspectRatio =
+        Number(cropData.aspectRatio) ||
+        (natW > 0 && natH > 0 ? ((width / 100) * natW) / ((height / 100) * natH) : null);
+    return { top, left, width, height, aspectRatio };
+};
 
+const getWatermarkStyleParts = (watermarkSettings, options = {}) => {
     const resolvedSrc = watermarkSettings.src.startsWith('data:') || watermarkSettings.src.startsWith('blob:')
         ? watermarkSettings.src
         : resolveUploadsPath(watermarkSettings.src);
-
-    let container = existing;
-    let img = container ? container.querySelector('#flipbook-watermark-img') : null;
-
-    if (!container || !img) {
-        if (container) container.remove();
-        container = hostEl.ownerDocument.createElement('div');
-        container.id = 'flipbook-watermark-container';
-        container.style.position = 'absolute';
-        container.style.zIndex = '20';
-        container.style.pointerEvents = 'none';
-
-        img = hostEl.ownerDocument.createElement('img');
-        img.id = 'flipbook-watermark-img';
-        img.alt = 'Watermark';
-        img.style.width = '100%';
-        img.style.display = 'block';
-        container.appendChild(img);
-        hostEl.appendChild(container);
-    }
 
     const opacity = (watermarkSettings.opacity ?? 100) / 100;
     const wmType = watermarkSettings.type || 'Fit';
@@ -566,93 +573,31 @@ export const applyWatermarkToContainer = (hostEl, watermarkSettings) => {
     const offset = '4%';
     const posX = watermarkSettings.positionX ?? 0;
     const posY = watermarkSettings.positionY ?? 0;
+    const zIndex = options.zIndex ?? '20';
+
+    let posCss = '';
+    let origin = 'center center';
+    let containerTransform = 'none';
 
     if (isFullPage) {
-        container.style.top = '0';
-        container.style.left = '0';
-        container.style.right = '0';
-        container.style.bottom = '0';
-        container.style.width = '100%';
-        container.style.height = '100%';
-        container.style.overflow = 'hidden';
-        container.style.transform = 'none';
-        img.style.transformOrigin = 'center center';
+        posCss = 'top:0;left:0;right:0;bottom:0;width:100%;height:100%;';
     } else {
-        container.style.top = 'auto';
-        container.style.right = 'auto';
-        container.style.bottom = 'auto';
-        container.style.left = 'auto';
-        container.style.width = '22%';
-        container.style.height = 'auto';
-        container.style.overflow = 'visible';
-
-        let tx = '0%';
-        let ty = '0%';
-        let origin = 'center center';
+        let top = 'auto', right = 'auto', bottom = 'auto', left = 'auto';
+        let tx = '0%', ty = '0%';
         switch (watermarkSettings.position) {
-            case 'Top Left':
-                container.style.top = offset;
-                container.style.left = offset;
-                origin = 'top left';
-                break;
-            case 'Top Center':
-                container.style.top = offset;
-                container.style.left = '50%';
-                tx = '-50%';
-                origin = 'top center';
-                break;
-            case 'Top Right':
-                container.style.top = offset;
-                container.style.right = offset;
-                origin = 'top right';
-                break;
-            case 'Middle Left':
-                container.style.top = '50%';
-                container.style.left = offset;
-                ty = '-50%';
-                origin = 'center left';
-                break;
-            case 'Center':
-                container.style.top = '50%';
-                container.style.left = '50%';
-                tx = '-50%';
-                ty = '-50%';
-                origin = 'center center';
-                break;
-            case 'Middle Right':
-                container.style.top = '50%';
-                container.style.right = offset;
-                ty = '-50%';
-                origin = 'center right';
-                break;
-            case 'Bottom Left':
-                container.style.bottom = offset;
-                container.style.left = offset;
-                origin = 'bottom left';
-                break;
-            case 'Bottom Center':
-                container.style.bottom = offset;
-                container.style.left = '50%';
-                tx = '-50%';
-                origin = 'bottom center';
-                break;
+            case 'Top Left': top = offset; left = offset; origin = 'top left'; break;
+            case 'Top Center': top = offset; left = '50%'; tx = '-50%'; origin = 'top center'; break;
+            case 'Top Right': top = offset; right = offset; origin = 'top right'; break;
+            case 'Middle Left': top = '50%'; left = offset; ty = '-50%'; origin = 'center left'; break;
+            case 'Center': top = '50%'; left = '50%'; tx = '-50%'; ty = '-50%'; origin = 'center center'; break;
+            case 'Middle Right': top = '50%'; right = offset; ty = '-50%'; origin = 'center right'; break;
+            case 'Bottom Left': bottom = offset; left = offset; origin = 'bottom left'; break;
+            case 'Bottom Center': bottom = offset; left = '50%'; tx = '-50%'; origin = 'bottom center'; break;
             case 'Bottom Right':
-            default:
-                container.style.bottom = offset;
-                container.style.right = offset;
-                origin = 'bottom right';
-                break;
+            default: bottom = offset; right = offset; origin = 'bottom right'; break;
         }
-        container.style.transform = `translate(calc(${tx} + ${posX}%), calc(${ty} + ${posY}%))`;
-        img.style.transformOrigin = origin;
-    }
-
-    container.style.opacity = String(opacity);
-    container.style.display = 'block';
-
-    if (img.getAttribute('data-raw-src') !== resolvedSrc) {
-        img.setAttribute('data-raw-src', resolvedSrc);
-        img.src = resolvedSrc;
+        containerTransform = `translate(calc(${tx} + ${posX}%), calc(${ty} + ${posY}%))`;
+        posCss = `top:${top};right:${right};bottom:${bottom};left:${left};width:22%;height:auto;`;
     }
 
     const scale = (watermarkSettings.scale ?? 100) / 100;
@@ -673,10 +618,233 @@ export const applyWatermarkToContainer = (hostEl, watermarkSettings) => {
     if (temperature > 0) filterStr += `sepia(${temperature / 2}%) `;
     else if (temperature < 0) filterStr += `hue-rotate(180deg) sepia(${Math.abs(temperature) / 2}%) hue-rotate(-180deg) `;
 
-    img.style.height = isFullPage ? '100%' : 'auto';
-    img.style.objectFit = objectFit;
-    img.style.transform = `scale(${scale}) rotate(${rotate}deg)`;
-    img.style.filter = filterStr;
+    const cropInfo = parseWatermarkCrop(watermarkSettings.cropData);
+    return {
+        resolvedSrc,
+        opacity,
+        wmType,
+        isFullPage,
+        objectFit,
+        zIndex,
+        posCss,
+        origin,
+        containerTransform,
+        scale,
+        rotate,
+        filterStr: filterStr.trim(),
+        cropInfo,
+    };
+};
+
+export const buildWatermarkHtml = (watermarkSettings, options = {}) => {
+    if (!watermarkSettings?.src) return '';
+    const s = getWatermarkStyleParts(watermarkSettings, { zIndex: '9999', ...options });
+    const containerOverflow = s.isFullPage ? 'hidden' : 'visible';
+    const useContainerQuery = s.wmType === 'Fill' && Boolean(s.cropInfo);
+    const containerTypeCss = useContainerQuery ? 'container-type:size;' : '';
+
+    let cropBoxStyle = '';
+    let imgStyle = '';
+    let imgOnloadAttr = '';
+    if (s.cropInfo) {
+        const { top, left, width, height, aspectRatio } = s.cropInfo;
+        const ar = aspectRatio || (width / height);
+        if (s.wmType === 'Fill') {
+            cropBoxStyle = `position:absolute;top:50%;left:50%;width:max(100cqw, calc(100cqh * ${ar}));height:max(100cqh, calc(100cqw / ${ar}));overflow:hidden;transform:translate(-50%, -50%) scale(${s.scale}) rotate(${s.rotate}deg);transform-origin:center center;filter:${s.filterStr};`;
+            if (!aspectRatio) {
+                imgOnloadAttr = ` onload="var b=this.parentElement;if(b&&this.naturalWidth&&this.naturalHeight){var a=(((${width}/100)*this.naturalWidth)/((${height}/100)*this.naturalHeight));b.style.width='max(100cqw, calc(100cqh * '+a+'))';b.style.height='max(100cqh, calc(100cqw / '+a+'))';}"`;
+            }
+        } else if (s.wmType === 'Stretch') {
+            cropBoxStyle = `position:relative;width:100%;height:100%;overflow:hidden;transform:scale(${s.scale}) rotate(${s.rotate}deg);transform-origin:center center;filter:${s.filterStr};`;
+        } else {
+            cropBoxStyle = `position:relative;width:100%;aspect-ratio:${ar};overflow:hidden;transform:scale(${s.scale}) rotate(${s.rotate}deg);transform-origin:${s.origin};filter:${s.filterStr};`;
+            if (!aspectRatio) {
+                imgOnloadAttr = ` onload="var b=this.parentElement;if(b&&this.naturalWidth&&this.naturalHeight){b.style.aspectRatio=String(((${width}/100)*this.naturalWidth)/((${height}/100)*this.naturalHeight));}"`;
+            }
+        }
+        imgStyle = `position:absolute;left:${-(left / width) * 100}%;top:${-(top / height) * 100}%;width:${(100 / width) * 100}%;height:${(100 / height) * 100}%;max-width:none;max-height:none;object-fit:fill;display:block;pointer-events:none;`;
+    } else {
+        const boxHeight = s.isFullPage ? 'height:100%;' : '';
+        cropBoxStyle = `position:relative;width:100%;${boxHeight}overflow:hidden;transform:scale(${s.scale}) rotate(${s.rotate}deg);transform-origin:${s.origin};filter:${s.filterStr};`;
+        imgStyle = `width:100%;height:${s.isFullPage ? '100%' : 'auto'};object-fit:${s.objectFit};display:block;pointer-events:none;`;
+    }
+
+    return `<div id="flipbook-watermark-container" style="position:absolute;z-index:${s.zIndex};pointer-events:none;opacity:${s.opacity};overflow:${containerOverflow};${s.posCss}transform:${s.containerTransform};${containerTypeCss}display:block;"><div id="flipbook-watermark-crop" style="${cropBoxStyle}"><img id="flipbook-watermark-img" src="${s.resolvedSrc}" data-raw-src="${s.resolvedSrc}" alt="Watermark"${imgOnloadAttr} style="${imgStyle}" /></div></div>`;
+};
+
+export const applyWatermarkToContainer = (hostEl, watermarkSettings, options = {}) => {
+    if (!hostEl) return;
+    const existing = hostEl.querySelector('#flipbook-watermark-container');
+    if (!watermarkSettings?.src) {
+        if (existing) existing.remove();
+        return;
+    }
+
+    const s = getWatermarkStyleParts(watermarkSettings, options);
+    const doc = hostEl.ownerDocument;
+
+    let container = existing;
+    let cropBox = container ? container.querySelector('#flipbook-watermark-crop') : null;
+    let img = container ? container.querySelector('#flipbook-watermark-img') : null;
+
+    if (!container || !cropBox || !img) {
+        if (container) container.remove();
+        container = doc.createElement('div');
+        container.id = 'flipbook-watermark-container';
+
+        cropBox = doc.createElement('div');
+        cropBox.id = 'flipbook-watermark-crop';
+
+        img = doc.createElement('img');
+        img.id = 'flipbook-watermark-img';
+        img.alt = 'Watermark';
+
+        cropBox.appendChild(img);
+        container.appendChild(cropBox);
+        hostEl.appendChild(container);
+    }
+
+    container.style.position = 'absolute';
+    container.style.zIndex = String(s.zIndex);
+    container.style.pointerEvents = 'none';
+    container.style.opacity = String(s.opacity);
+    container.style.display = 'block';
+    container.style.overflow = s.isFullPage ? 'hidden' : 'visible';
+
+    if (s.isFullPage) {
+        container.style.top = '0';
+        container.style.left = '0';
+        container.style.right = '0';
+        container.style.bottom = '0';
+        container.style.width = '100%';
+        container.style.height = '100%';
+        container.style.transform = 'none';
+        container.style.containerType = s.wmType === 'Fill' && s.cropInfo ? 'size' : 'normal';
+    } else {
+        container.style.top = 'auto';
+        container.style.right = 'auto';
+        container.style.bottom = 'auto';
+        container.style.left = 'auto';
+        container.style.width = '22%';
+        container.style.height = 'auto';
+        container.style.containerType = 'normal';
+        let tx = '0%';
+        let ty = '0%';
+        const offset = '4%';
+        const posX = watermarkSettings.positionX ?? 0;
+        const posY = watermarkSettings.positionY ?? 0;
+        switch (watermarkSettings.position) {
+            case 'Top Left': container.style.top = offset; container.style.left = offset; break;
+            case 'Top Center': container.style.top = offset; container.style.left = '50%'; tx = '-50%'; break;
+            case 'Top Right': container.style.top = offset; container.style.right = offset; break;
+            case 'Middle Left': container.style.top = '50%'; container.style.left = offset; ty = '-50%'; break;
+            case 'Center': container.style.top = '50%'; container.style.left = '50%'; tx = '-50%'; ty = '-50%'; break;
+            case 'Middle Right': container.style.top = '50%'; container.style.right = offset; ty = '-50%'; break;
+            case 'Bottom Left': container.style.bottom = offset; container.style.left = offset; break;
+            case 'Bottom Center': container.style.bottom = offset; container.style.left = '50%'; tx = '-50%'; break;
+            case 'Bottom Right':
+            default: container.style.bottom = offset; container.style.right = offset; break;
+        }
+        container.style.transform = `translate(calc(${tx} + ${posX}%), calc(${ty} + ${posY}%))`;
+    }
+
+    const applyCropLayout = (resolvedAspect) => {
+        if (s.cropInfo) {
+            const { top, left, width, height } = s.cropInfo;
+            const ar = resolvedAspect || s.cropInfo.aspectRatio || (width / height);
+            cropBox.style.overflow = 'hidden';
+            cropBox.style.filter = s.filterStr;
+
+            if (s.wmType === 'Fill') {
+                cropBox.style.position = 'absolute';
+                cropBox.style.top = '50%';
+                cropBox.style.left = '50%';
+                cropBox.style.width = `max(100cqw, calc(100cqh * ${ar}))`;
+                cropBox.style.height = `max(100cqh, calc(100cqw / ${ar}))`;
+                cropBox.style.aspectRatio = 'auto';
+                cropBox.style.transform = `translate(-50%, -50%) scale(${s.scale}) rotate(${s.rotate}deg)`;
+                cropBox.style.transformOrigin = 'center center';
+            } else if (s.wmType === 'Stretch') {
+                cropBox.style.position = 'relative';
+                cropBox.style.top = 'auto';
+                cropBox.style.left = 'auto';
+                cropBox.style.width = '100%';
+                cropBox.style.height = '100%';
+                cropBox.style.aspectRatio = 'auto';
+                cropBox.style.transform = `scale(${s.scale}) rotate(${s.rotate}deg)`;
+                cropBox.style.transformOrigin = 'center center';
+            } else {
+                cropBox.style.position = 'relative';
+                cropBox.style.top = 'auto';
+                cropBox.style.left = 'auto';
+                cropBox.style.width = '100%';
+                cropBox.style.height = 'auto';
+                cropBox.style.aspectRatio = String(ar);
+                cropBox.style.transform = `scale(${s.scale}) rotate(${s.rotate}deg)`;
+                cropBox.style.transformOrigin = s.origin;
+            }
+
+            img.style.position = 'absolute';
+            img.style.left = `${-(left / width) * 100}%`;
+            img.style.top = `${-(top / height) * 100}%`;
+            img.style.width = `${(100 / width) * 100}%`;
+            img.style.height = `${(100 / height) * 100}%`;
+            img.style.maxWidth = 'none';
+            img.style.maxHeight = 'none';
+            img.style.objectFit = 'fill';
+            img.style.display = 'block';
+            img.style.pointerEvents = 'none';
+            img.style.transform = 'none';
+            img.style.filter = 'none';
+        } else {
+            cropBox.style.position = 'relative';
+            cropBox.style.top = 'auto';
+            cropBox.style.left = 'auto';
+            cropBox.style.width = '100%';
+            cropBox.style.height = s.isFullPage ? '100%' : 'auto';
+            cropBox.style.aspectRatio = 'auto';
+            cropBox.style.overflow = 'hidden';
+            cropBox.style.filter = s.filterStr;
+            cropBox.style.transform = `scale(${s.scale}) rotate(${s.rotate}deg)`;
+            cropBox.style.transformOrigin = s.origin;
+
+            img.style.position = 'relative';
+            img.style.left = 'auto';
+            img.style.top = 'auto';
+            img.style.width = '100%';
+            img.style.height = s.isFullPage ? '100%' : 'auto';
+            img.style.maxWidth = '100%';
+            img.style.maxHeight = 'none';
+            img.style.objectFit = s.objectFit;
+            img.style.display = 'block';
+            img.style.pointerEvents = 'none';
+            img.style.transform = 'none';
+            img.style.filter = 'none';
+        }
+    };
+
+    if (img.getAttribute('data-raw-src') !== s.resolvedSrc) {
+        img.setAttribute('data-raw-src', s.resolvedSrc);
+        img.src = s.resolvedSrc;
+    }
+
+    if (s.cropInfo && !s.cropInfo.aspectRatio) {
+        if (img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+            const natAspect = ((s.cropInfo.width / 100) * img.naturalWidth) / ((s.cropInfo.height / 100) * img.naturalHeight);
+            applyCropLayout(natAspect);
+        } else {
+            applyCropLayout(null);
+            img.onload = () => {
+                if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                    const natAspect = ((s.cropInfo.width / 100) * img.naturalWidth) / ((s.cropInfo.height / 100) * img.naturalHeight);
+                    applyCropLayout(natAspect);
+                }
+            };
+        }
+    } else {
+        img.onload = null;
+        applyCropLayout(s.cropInfo?.aspectRatio);
+    }
 };
 
 export const getCachedPageDoc = (builder, html, pageNum) => {

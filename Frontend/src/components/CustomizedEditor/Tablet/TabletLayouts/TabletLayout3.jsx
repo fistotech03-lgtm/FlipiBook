@@ -14,12 +14,12 @@ const getLayoutColorAlpha = (id, defaultRgb, alpha) => {
     return `rgba(var(--${id}-rgb, ${defaultRgb}), ${alpha})`;
 };
 
-const TabletLayout3 = ({ children, bookRef, currentPage, pages, offset = 0, onPageClick, settings, logoSettings, bookName = "Name of the Book", showTOC, setShowTOCMemo, showThumbnailBar, setShowThumbnailBarMemo, showGalleryPopup, setShowGalleryPopupMemo, showSoundPopup, setShowSoundPopupMemo, showProfilePopup, setShowProfilePopupMemo, showExportPopup, setShowExportPopupMemo, currentBook, activeLayout, handleFullScreen }) => {
+const TabletLayout3 = ({ children, bookRef, currentPage, pages, offset = 0, onPageClick, settings, logoSettings, bookName = "Name of the Book", showTOC, setShowTOCMemo, showThumbnailBar, setShowThumbnailBarMemo, showGalleryPopup, setShowGalleryPopupMemo, showSoundPopup, setShowSoundPopupMemo, showProfilePopup, setShowProfilePopupMemo, showExportPopup, setShowExportPopupMemo, handleShare, handleDownload, currentBook, activeLayout, handleFullScreen }) => {
     const { containerRef: tabletContainerRef, pageWidth, pageHeight, getSpreadMetrics } = useTabletThumbnailSize(children);
     const isPdfProject = isPdfBook({ currentBook, settings, pages });
     const textFont = settings?.navigation?.addTextToIconsSettings?.font || settings?.addTextToIconsSettings?.font || settings?.toolbar?.textProperties?.font || 'Arial';
     const totalPages = Array.isArray(pages) ? pages.length : pages || 12;
-    const displayPage = currentPage === 0 ? 1 : (currentPage || 1);
+    const displayPage = (currentPage || 0) + 1;
     let progressPercentage = 0;
     const maxPage = totalPages % 2 === 0 ? totalPages - 1 : totalPages;
     if (maxPage > 1) {
@@ -142,19 +142,19 @@ const TabletLayout3 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
                 {/* Left: Search Bar */}
                 {(settings?.interaction?.search ?? true) && !isPdfProject ? (
                     <div className="flex-none flex items-center h-full py-[1.2cqw]">
-                        <div className="relative w-[18cqw] h-[70%] rounded-full flex items-center px-[1cqw]" style={{ backgroundColor: getLayoutColorRgba('search-bg-v2', '255, 255, 255', '1') }}>
-                            <Icon icon="lucide:search" className="w-[1.2cqw] h-[1.2cqw]" style={{ color: getLayoutColor('search-text-v1', '#555555'), opacity: 'var(--search-text-v1-opacity, 1)' }} />
+                        <div className="relative w-[18cqw] h-[70%] rounded-full flex items-center px-[1cqw]" style={{ backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>
+                            <Icon icon="lucide:search" className="w-[1.2cqw] h-[1.2cqw]" style={{ color: getLayoutColor('toolbar-bg', '#555555'), opacity: 'var(--toolbar-bg-opacity, 1)' }} />
                             <style>{`
                                 .tablet-layout3-search::placeholder {
-                                    color: ${getLayoutColor('search-text-v1', '#555555')} !important;
-                                    opacity: var(--search-text-v1-opacity, 1);
+                                    color: ${getLayoutColor('toolbar-bg', '#555555')} !important;
+                                    opacity: 0.75;
                                 }
                             `}</style>
                             <input
                                 type="text"
                                 placeholder="Quick Search..."
                                 className="tablet-layout3-search bg-transparent border-none outline-none w-full h-full text-[1cqw] ml-[0.6cqw] font-medium"
-                                style={{ color: getLayoutColor('search-text-v1', '#555555'), opacity: 'var(--search-text-v1-opacity, 1)' }}
+                                style={{ color: getLayoutColor('toolbar-bg', '#555555'), opacity: 'var(--toolbar-bg-opacity, 1)' }}
                             />
                         </div>
                     </div>
@@ -264,7 +264,8 @@ const TabletLayout3 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
                                 setShowSoundPopupMemo?.(false);
                                 setShowProfilePopupMemo?.(false);
                                 setShowExportPopupMemo?.(false);
-                                setIsShareOpen(true);
+                                if (handleShare) handleShare(() => setIsShareOpen(true));
+                                else setIsShareOpen(true);
                             }}
                         >
                             <Icon icon="mage:share-fill" className="w-[1.9cqw] h-[1.9cqw]" />
@@ -283,10 +284,15 @@ const TabletLayout3 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
                         <button
                             className="transition-colors hover:opacity-80 relative group flex flex-col items-center justify-center"
                             style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF'), opacity: 'var(--toolbar-icon-opacity, 1)' }}
-                            onClick={() => {
-                                if (setShowExportPopupMemo) {
-                                    setShowExportPopupMemo(!showExportPopup);
-                                }
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setShowTOCMemo?.(false);
+                                setShowThumbnailBarMemo?.(false);
+                                setShowGalleryPopupMemo?.(false);
+                                setShowSoundPopupMemo?.(false);
+                                setShowProfilePopupMemo?.(false);
+                                setShowExportPopupMemo?.(false);
+                                handleDownload?.();
                             }}
                         >
                             <Icon icon="meteor-icons:download" className="w-[1.9cqw] h-[1.9cqw]" />

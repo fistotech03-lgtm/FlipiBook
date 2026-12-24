@@ -56,6 +56,8 @@ const TabletLayout5 = ({
     setShowProfilePopup,
     showProfilePopup,
     logoSettings,
+    logoObjectFit,
+    logoCropStyle,
     currentPage,
     pagesCount,
     pages,
@@ -68,6 +70,7 @@ const TabletLayout5 = ({
     resetZoom,
     maxZoom = 2,
     onPageClick,
+    handleShare,
     handleDownload,
     handleFullScreen,
     isFullscreen,
@@ -201,13 +204,13 @@ const TabletLayout5 = ({
                 <div className="w-[25cqw] pointer-events-auto">
                     {(settings?.interaction?.search ?? true) && !isPdfProject && (
                         <div
-                            className="flex items-center px-[1.5cqw] py-[1cqh] rounded-[1cqw] shadow-md transition-all relative"
-                            style={{ backgroundColor: currentPage === 0 ? '#FFFFFF' : getLayoutColorRgba('search-bg-v2', '221, 224, 244', '1') }}
+                            className="flex items-center px-[1.5cqw] py-[1cqh] rounded-[1cqw] shadow-md border border-black/10 transition-all relative"
+                            style={{ backgroundColor: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', '1') }}
                         >
                             <Icon
                                 icon="ph:magnifying-glass-bold"
                                 className="w-[1.8cqw] h-[1.8cqw]"
-                                style={{ color: getLayoutColor('search-text-v1', '#9BA0C9') }}
+                                style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
                             />
                             <input
                                 type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
@@ -259,8 +262,8 @@ const TabletLayout5 = ({
                                     }
                                 }}
                                 placeholder="Quick Search..."
-                                className="bg-transparent border-0 outline-none w-full ml-[1cqw] font-medium text-[1.6cqw]"
-                                style={{ color: getLayoutColor('search-text-v1', '#555555') }}
+                                className="bg-transparent border-0 outline-none w-full ml-[1cqw] font-medium text-[1.6cqw] placeholder:text-current placeholder:opacity-70"
+                                style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
                             />
                             <AnimatePresence>
                                 {showSuggestions && recommendations.length > 0 && (
@@ -313,9 +316,11 @@ const TabletLayout5 = ({
                 </div>
 
                 {/* Logo Area */}
-                <div className="w-[30cqw] flex justify-end items-center">
+                <div className="w-[30cqw] flex justify-end items-center pointer-events-auto">
                     <BrandLogo
                         logoSettings={logoSettings}
+                        logoObjectFit={logoObjectFit}
+                        logoCropStyle={logoCropStyle}
                         settings={settings}
                         isTablet={true}
                         theme="gray"
@@ -474,11 +479,20 @@ const TabletLayout5 = ({
                                 setShowSoundPopupMemo?.(false);
                                 setShowProfilePopup?.(false);
                                 setShowExportPopupMemo?.(false);
-                                setIsShareOpen(true);
+                                if (handleShare) handleShare(() => setIsShareOpen(true));
+                                else setIsShareOpen(true);
                             }} color={getLayoutColor('toolbar-text-main', '#FFFFFF')} addTextBelowIcons={settings?.toolbar?.addTextBelowIcons} textFont={textFont} />
                         )}
                         {(settings?.interaction?.download ?? settings?.shareExport?.download ?? true) && (
-                            <ToolbarBtn icon="meteor-icons:download" label="Download" onClick={() => setShowExportPopupMemo?.(true)} color={getLayoutColor('toolbar-text-main', '#FFFFFF')} addTextBelowIcons={settings?.toolbar?.addTextBelowIcons} textFont={textFont} />
+                            <ToolbarBtn icon="meteor-icons:download" label="Download" onClick={() => {
+                                setShowTOCMemo?.(false);
+                                setShowThumbnailBarMemo?.(false);
+                                setShowGalleryPopupMemo?.(false);
+                                setShowSoundPopupMemo?.(false);
+                                setShowProfilePopup?.(false);
+                                setShowExportPopupMemo?.(false);
+                                handleDownload?.();
+                            }} color={getLayoutColor('toolbar-text-main', '#FFFFFF')} addTextBelowIcons={settings?.toolbar?.addTextBelowIcons} textFont={textFont} />
                         )}
                         {(settings?.interaction?.fullScreen ?? settings?.viewing?.fullScreen ?? true) && (
                             <ToolbarBtn icon={isFullscreen ? "mingcute:fullscreen-exit-fill" : "lucide:fullscreen"} label="Fullscreen" onClick={handleFullScreen} color={getLayoutColor('toolbar-text-main', '#FFFFFF')} addTextBelowIcons={settings?.toolbar?.addTextBelowIcons} textFont={textFont} />
@@ -516,8 +530,8 @@ const TabletLayout5 = ({
                                 onClick={() => resetZoom ? resetZoom() : setCurrentZoom?.(1)}
                                 className="text-[1.4cqw] font-bold px-[1cqw] py-[0.5cqh] rounded-full shadow-sm relative group"
                                 style={{
-                                    backgroundColor: getLayoutColor('toolbar-bg', '#555555'),
-                                    color: '#FFFFFF'
+                                    backgroundColor: iconColor,
+                                    color: pillBgColor
                                 }}
                             >
                                 Reset

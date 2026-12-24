@@ -10,6 +10,7 @@ import Sound from '../../popups/Sound';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
 import BrandLogo from '../../common/BrandLogo';
+import MobileZoomPill from '../../common/MobileZoomPill';
 import { isPdfBook } from '../../Tablet/TabletLayouts/useTabletThumbnailSize';
 
 const PageThumbnail = React.memo(({ html, index, scale = 0.15 }) => {
@@ -131,6 +132,12 @@ const MobileLayout6 = (props) => {
         isPublished,
         offset = 0,
         layoutColors = [],
+        currentZoom = 1,
+        setCurrentZoom,
+        handleZoomIn,
+        handleZoomOut,
+        resetZoom,
+        maxZoom = 2,
     } = props;
 
     const [localSearchQuery, setLocalSearchQuery] = useState(searchQuery || '');
@@ -373,6 +380,17 @@ const MobileLayout6 = (props) => {
                             </AnimatePresence>
                         </div>
                     ) : <div className="flex-1" />}
+                </div>
+                <div className="flex items-center justify-end pointer-events-none">
+                    <MobileZoomPill
+                        currentZoom={currentZoom}
+                        setCurrentZoom={setCurrentZoom}
+                        handleZoomIn={handleZoomIn}
+                        handleZoomOut={handleZoomOut}
+                        resetZoom={resetZoom}
+                        maxZoom={maxZoom}
+                        settings={settings}
+                    />
                 </div>
             </header>
 

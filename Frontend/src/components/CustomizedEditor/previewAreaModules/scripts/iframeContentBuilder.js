@@ -1,5 +1,6 @@
 import sanitizeHtmlForPreview from './sanitizeHtml';
-import { rewriteHtmlUploads, resolveUploadsPath } from '../../../../utils/assets/assetUtils';
+import { rewriteHtmlUploads } from '../../../../utils/assets/assetUtils';
+import { buildWatermarkHtml } from '../../FlipBookEngine/utils/flipBookHelpers';
 import { getCachedRaster } from '../../../../utils/customizedEditor/pageRasterCache';
 import getSlideshowScript from './slideshowScript';
 import getAnimationScript from './animationScript';
@@ -505,102 +506,7 @@ export const getIframeContent = (html, pageNumber, watermarkSettings = null, pag
             </head>
             <body>
                 ${cleanHtml || ''}
-                ${(function () {
-            if (!watermarkSettings?.src) return '';
-            const f = watermarkSettings.adjustments || { exposure: 0, contrast: 0, saturation: 0, temperature: 0, tint: 0, highlights: 0, shadows: 0 };
-            const exposure = f.exposure || 0;
-            const contrast = f.contrast || 0;
-            const saturation = f.saturation || 0;
-            const temperature = f.temperature || 0;
-            const tint = f.tint || 0;
-            const hl = f.highlights || 0;
-            const sd = f.shadows || 0;
-            let filterStr = "";
-            filterStr += `brightness(${100 + exposure + (hl / 5)}%) `;
-            filterStr += `contrast(${100 + contrast + (sd / 5)}%) `;
-            filterStr += `saturate(${100 + saturation}%) `;
-            if (tint !== 0) filterStr += `hue-rotate(${tint}deg) `;
-            if (temperature > 0) filterStr += `sepia(${temperature / 2}%) `;
-            else if (temperature < 0) filterStr += `hue-rotate(180deg) sepia(${Math.abs(temperature) / 2}%) hue-rotate(-180deg) `;
-
-            const opacity = (watermarkSettings.opacity ?? 100) / 100;
-            const wmType = watermarkSettings.type || 'Fit';
-            const isFullPage = wmType === 'Fill' || wmType === 'Stretch';
-            const objectFit = wmType === 'Fill' ? 'cover' : wmType === 'Stretch' ? 'fill' : 'contain';
-
-            let positionStyle = "";
-            let transformOrigin = "center center";
-            const offset = '4%';
-            const posX = watermarkSettings.positionX ?? 0;
-            const posY = watermarkSettings.positionY ?? 0;
-
-            if (isFullPage) {
-                positionStyle = `top: 0; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; transform: none;`;
-            } else {
-                let tx = '0%';
-                let ty = '0%';
-                switch (watermarkSettings.position) {
-                    case 'Top Left':
-                        positionStyle = `top: ${offset}; left: ${offset};`;
-                        transformOrigin = 'top left';
-                        break;
-                    case 'Top Center':
-                        positionStyle = `top: ${offset}; left: 50%;`;
-                        tx = '-50%';
-                        transformOrigin = 'top center';
-                        break;
-                    case 'Top Right':
-                        positionStyle = `top: ${offset}; right: ${offset};`;
-                        transformOrigin = 'top right';
-                        break;
-                    case 'Middle Left':
-                        positionStyle = `top: 50%; left: ${offset};`;
-                        ty = '-50%';
-                        transformOrigin = 'center left';
-                        break;
-                    case 'Center':
-                        positionStyle = `top: 50%; left: 50%;`;
-                        tx = '-50%';
-                        ty = '-50%';
-                        transformOrigin = 'center center';
-                        break;
-                    case 'Middle Right':
-                        positionStyle = `top: 50%; right: ${offset};`;
-                        ty = '-50%';
-                        transformOrigin = 'center right';
-                        break;
-                    case 'Bottom Left':
-                        positionStyle = `bottom: ${offset}; left: ${offset};`;
-                        transformOrigin = 'bottom left';
-                        break;
-                    case 'Bottom Center':
-                        positionStyle = `bottom: ${offset}; left: 50%;`;
-                        tx = '-50%';
-                        transformOrigin = 'bottom center';
-                        break;
-                    case 'Bottom Right':
-                    default:
-                        positionStyle = `bottom: ${offset}; right: ${offset};`;
-                        transformOrigin = 'bottom right';
-                        break;
-                }
-                positionStyle += ` width: 22%; height: auto; transform: translate(calc(${tx} + ${posX}%), calc(${ty} + ${posY}%));`;
-            }
-
-            const scale = (watermarkSettings.scale ?? 100) / 100;
-            const rotate = watermarkSettings.rotate ?? 0;
-            const imgHeight = isFullPage ? '100%' : 'auto';
-
-            const resolvedWmSrc = watermarkSettings.src.startsWith('data:') || watermarkSettings.src.startsWith('blob:')
-                ? watermarkSettings.src
-                : resolveUploadsPath(watermarkSettings.src);
-
-            return `
-                        <div id="flipbook-watermark-container" style="position: absolute; z-index: 9999; pointer-events: none; opacity: ${opacity}; overflow: ${isFullPage ? 'hidden' : 'visible'}; ${positionStyle}">
-                            <img id="flipbook-watermark-img" src="${resolvedWmSrc}" style="width: 100%; height: ${imgHeight}; object-fit: ${objectFit}; filter: ${filterStr}; transform: scale(${scale}) rotate(${rotate}deg); transform-origin: ${transformOrigin};" />
-                        </div>
-                    `;
-        })()}
+                ${buildWatermarkHtml(watermarkSettings)}
             </body>
         </html>
     `;

@@ -204,7 +204,7 @@ const Layout = ({ onBack, activeLayout, onUpdateLayout, layoutColors, onUpdateLa
     }, [layoutColors]);
 
     // ── Inline color change handlers ───────────────────────────────────────
-    const handleInlineColorChange = (layoutIdx, colorId, newHex) => {
+    const applyInlineColorPairs = (layoutIdx, pairs) => {
         setColors(prev => {
             const updated = { ...prev };
 
@@ -222,13 +222,18 @@ const Layout = ({ onBack, activeLayout, onUpdateLayout, layoutColors, onUpdateLa
             const popupPrimaryIds = ['toc-bg', 'dropdown-bg', 'thumbnail-outer-v2', 'thumbnail-inner-v2', 'toc-overlay'];
             const popupSecondaryIds = ['toc-text', 'dropdown-text', 'dropdown-icon', 'toc-icon'];
 
-            const isToolbarAction = colorId === masterPrimaryId || colorId === masterSecondaryId;
-            const isPopupAction = popupPrimaryIds.includes(colorId) || popupSecondaryIds.includes(colorId);
+            const toolbarPairPrimary = pairs.find(([id]) => id === masterPrimaryId)?.[1];
+            const toolbarPairSecondary = pairs.find(([id]) => id === masterSecondaryId)?.[1];
+            const isToolbarAction = Boolean(toolbarPairPrimary || toolbarPairSecondary);
+
+            const popupPairPrimary = pairs.find(([id]) => popupPrimaryIds.includes(id))?.[1];
+            const popupPairSecondary = pairs.find(([id]) => popupSecondaryIds.includes(id))?.[1];
+            const isPopupAction = Boolean(popupPairPrimary || popupPairSecondary);
 
             if (isToolbarAction) {
                 for (let i = 1; i <= 9; i++) {
-                    const primaryHex = colorId === masterPrimaryId ? newHex : (updated[i].find(c => c.id === masterPrimaryId)?.hex || newHex);
-                    const secondaryHex = colorId === masterSecondaryId ? newHex : (updated[i].find(c => c.id === masterSecondaryId)?.hex || newHex);
+                    const primaryHex = toolbarPairPrimary || updated[i].find(c => c.id === masterPrimaryId)?.hex || '#555555';
+                    const secondaryHex = toolbarPairSecondary || updated[i].find(c => c.id === masterSecondaryId)?.hex || '#FFFFFF';
 
                     const primaryIds = ['toolbar-bg', 'bottom-toolbar-bg', 'page-number-bg'];
                     const shadeIds = ['search-bg-v1', 'search-bg-v2', 'reset-bg'];
@@ -255,16 +260,17 @@ const Layout = ({ onBack, activeLayout, onUpdateLayout, layoutColors, onUpdateLa
                         return c;
                     });
                 }
-            } else if (isPopupAction) {
-                const isPrimary = popupPrimaryIds.includes(colorId);
+            }
+
+            if (isPopupAction) {
                 const styleBLayouts = [3, 4, 5, 6, 7, 9];
                 const sourceIsStyleB = styleBLayouts.includes(layoutIdx);
 
-                const currentSourcePrimary = updated[layoutIdx].find(c => popupPrimaryIds.includes(c.id))?.hex || updated.popupColor?.primary || newHex;
-                const currentSourceSecondary = updated[layoutIdx].find(c => popupSecondaryIds.includes(c.id))?.hex || updated.popupColor?.secondary || newHex;
+                const currentSourcePrimary = updated[layoutIdx].find(c => popupPrimaryIds.includes(c.id))?.hex || updated.popupColor?.primary || '#555555';
+                const currentSourceSecondary = updated[layoutIdx].find(c => popupSecondaryIds.includes(c.id))?.hex || updated.popupColor?.secondary || '#FFFFFF';
 
-                const sourcePrimaryHex = isPrimary ? newHex : currentSourcePrimary;
-                const sourceSecondaryHex = !isPrimary ? newHex : currentSourceSecondary;
+                const sourcePrimaryHex = popupPairPrimary || currentSourcePrimary;
+                const sourceSecondaryHex = popupPairSecondary || currentSourceSecondary;
 
                 for (let i = 1; i <= 9; i++) {
                     const targetIsStyleB = styleBLayouts.includes(i);
@@ -282,8 +288,12 @@ const Layout = ({ onBack, activeLayout, onUpdateLayout, layoutColors, onUpdateLa
                         return c;
                     });
                 }
-            } else {
-                updated[layoutIdx] = updated[layoutIdx].map(c => c.id === colorId ? { ...c, hex: newHex } : c);
+            }
+
+            if (!isToolbarAction && !isPopupAction) {
+                pairs.forEach(([colorId, newHex]) => {
+                    updated[layoutIdx] = updated[layoutIdx].map(c => c.id === colorId ? { ...c, hex: newHex } : c);
+                });
             }
 
             const formatted = formatLayoutColorsPayload(updated);
@@ -292,6 +302,10 @@ const Layout = ({ onBack, activeLayout, onUpdateLayout, layoutColors, onUpdateLa
             }
             return formatted;
         });
+    };
+
+    const handleInlineColorChange = (layoutIdx, colorId, newHex) => {
+        applyInlineColorPairs(layoutIdx, [[colorId, newHex]]);
     };
 
     const handleInlineOpacityChange = (layoutIdx, colorId, newOpacity) => {
@@ -606,8 +620,10 @@ const Layout = ({ onBack, activeLayout, onUpdateLayout, layoutColors, onUpdateLa
                                             : 'border-gray-200 hover:border-gray-300'
                                             }`}
                                         onClick={() => {
-                                            handleInlineColorChange(activeLayout, primaryColor.id, preset.primary);
-                                            handleInlineColorChange(activeLayout, secondaryColor.id, preset.secondary);
+                                            applyInlineColorPairs(activeLayout, [
+                                                [primaryColor.id, preset.primary],
+                                                [secondaryColor.id, preset.secondary]
+                                            ]);
                                         }}
                                     >
                                         <div className="absolute inset-0" style={{ backgroundColor: preset.primary }} />
@@ -656,8 +672,10 @@ const Layout = ({ onBack, activeLayout, onUpdateLayout, layoutColors, onUpdateLa
                                     onClick={() => {
                                         const ph = primaryColor.hex;
                                         const sh = secondaryColor.hex;
-                                        handleInlineColorChange(activeLayout, primaryColor.id, sh);
-                                        handleInlineColorChange(activeLayout, secondaryColor.id, ph);
+                                        applyInlineColorPairs(activeLayout, [
+                                            [primaryColor.id, sh],
+                                            [secondaryColor.id, ph]
+                                        ]);
                                     }}
                                 >
                                     <Icon icon="mi:switch" className="w-[0.85vw] h-[0.85vw]" />

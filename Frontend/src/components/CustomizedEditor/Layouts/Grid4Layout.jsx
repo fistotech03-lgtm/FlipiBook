@@ -153,6 +153,8 @@ const Grid4Layout = ({
     setShowProfilePopup,
     showProfilePopup,
     logoSettings,
+    logoObjectFit,
+    logoCropStyle,
     currentPage,
     pagesCount,
     currentZoom = 1,
@@ -549,11 +551,13 @@ const Grid4Layout = ({
         <div className="flex-1 flex flex-col h-full w-full min-h-0 overflow-hidden relative font-sans" style={backgroundStyle} onClick={() => setRecommendations([])}>
             {/* Top Bar: Brand - Title - Search */}
             <div className={`${isMobileLandscape ? 'h-[12%]' : isFullscreen ? 'h-[6vh]' : (!isBigBars ? 'h-[6.5vh]' : 'h-[7.5vh]')} flex items-center justify-between px-[1.5vw] shrink-0 w-full z-[1010] border-b border-white/5 shadow-lg transition-all duration-500 ${isFullscreen ? `absolute top-0 left-0 ${(!isCanvasHovered || showThumbnails || showTOC || showProfilePopup || showSoundPopup) ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}` : 'relative'}`} style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555') }}>
-                <div className="flex items-center">
+                <div className="flex items-center shrink-0">
                     <BrandLogo
                         logoSettings={logoSettings}
                         settings={settings}
                         isTablet={isTablet}
+                        logoObjectFit={logoObjectFit}
+                        logoCropStyle={logoCropStyle}
                     />
                 </div>
 

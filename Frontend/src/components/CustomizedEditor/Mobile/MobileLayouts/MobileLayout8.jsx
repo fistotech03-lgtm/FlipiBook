@@ -7,7 +7,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 
 import Sound from '../../popups/Sound';
-import Export from '../../popups/Export';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
 import BrandLogo from '../../common/BrandLogo';
@@ -342,10 +341,10 @@ const MobileLayout8 = (props) => {
             list.push({ id: 'music', label: 'Sound', icon: 'solar:music-notes-bold', action: (e) => { e.stopPropagation(); if (setShowSoundPopup) setShowSoundPopup(prev => !prev); } });
         }
         if (settings?.shareExport?.share !== false) {
-            list.push({ id: 'share', label: 'Share', icon: 'mage:share-fill', action: (e) => { e.stopPropagation(); if (setShowSharePopup) setShowSharePopup(true); else if (handleShare) handleShare(); } });
+            list.push({ id: 'share', label: 'Share', icon: 'mage:share-fill', action: (e) => { e.stopPropagation(); if (handleShare) handleShare(); else if (setShowSharePopup) setShowSharePopup(true); } });
         }
         if (settings?.shareExport?.download !== false) {
-            list.push({ id: 'download', label: 'Download', icon: 'meteor-icons:download', action: (e) => { e.stopPropagation(); if (setShowExportPopup) setShowExportPopup(true); else if (handleDownload) handleDownload(); } });
+            list.push({ id: 'download', label: 'Download', icon: 'meteor-icons:download', action: (e) => { e.stopPropagation(); if (handleDownload) handleDownload(); else setShowExportPopup?.(true); } });
         }
         return list;
     }, [settings, showTOC, showThumbnailBar, setShowSoundPopup, setShowSharePopup, setShowExportPopup, handleShare, handleDownload, props.setShowGalleryPopup]);
@@ -442,8 +441,8 @@ const MobileLayout8 = (props) => {
                                 <div className="h-[1px] bg-white/10 my-1 mx-2" />
                                 <MenuBtn icon="mage:share-fill" label="Share" onClick={() => {
                                     setShowMoreMenu(false);
-                                    if (setShowSharePopup) setShowSharePopup(true);
-                                    else if (handleShare) handleShare();
+                                    if (handleShare) handleShare();
+                                    else if (setShowSharePopup) setShowSharePopup(true);
                                 }} />
                                 <MenuBtn icon="meteor-icons:download" label="Download" onClick={() => { handleDownload(); setShowMoreMenu(false); }} />
                                 <MenuBtn icon="lucide:fullscreen" label="Fullscreen View" onClick={() => { handleFullScreen(); setShowMoreMenu(false); }} />
@@ -680,18 +679,6 @@ const MobileLayout8 = (props) => {
                 
                 
 
-                {showExportPopup && (
-                    <Export
-                        isOpen={true}
-                        hideButton={true}
-                        onClose={() => setShowExportPopup(false)}
-                        pages={pages}
-                        bookName={bookName}
-                        currentPage={currentPage}
-                        isMobile={true}
-                        isLandscape={isLandscape}
-                    />
-                )}
                 {showSharePopup && (
                     <FlipbookSharePopup
                     onClose={() => setShowSharePopup(false)}
@@ -770,15 +757,18 @@ const MobileLayout8 = (props) => {
 
                         {/* Search Input */}
                         <div
-                            className="relative z-10 bg-white rounded-full px-4 py-2 flex items-center gap-2 shadow-sm"
-                            style={{ border: showSuggestions && recommendations.length > 0 ? 'none' : '1px solid #E0E0E0' }}
+                            className="relative z-10 rounded-full px-4 py-2 flex items-center gap-2 shadow-sm"
+                            style={{
+                                backgroundColor: showSuggestions && recommendations.length > 0 ? '#FFFFFF' : getLayoutColor('search-bg-v2', '#FFFFFF'),
+                                border: showSuggestions && recommendations.length > 0 ? 'none' : '1px solid #E0E0E0'
+                            }}
                         >
-                            <Icon icon="ph:magnifying-glass-bold" className="w-4 h-4 opacity-70" style={{ color: getLayoutColor('toolbar-bg', '#555555') }} />
+                            <Icon icon="ph:magnifying-glass-bold" className="w-4 h-4 opacity-70" style={{ color: getLayoutColor('search-text-v1', '#555555') }} />
                             <input
                                 type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
                                 placeholder="Quick Search..."
                                 className="bg-transparent text-[12px] outline-none w-full font-semibold"
-                                style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
+                                style={{ color: getLayoutColor('search-text-v1', '#555555') }}
                                 value={localSearchQuery}
                                 onChange={(e) => {
                                     const val = e.target.value;
@@ -843,20 +833,20 @@ const MobileLayout8 = (props) => {
                                 onClick={btn.action}
                                 className={`w-7 h-7 rounded-full flex items-center justify-center active:scale-95 transition-all shadow-md`}
                                 style={{
-                                    backgroundColor: isActive ? '#FFFFFF' : getLayoutColor('toolbar-bg', '#555555'),
-                                    color: isActive ? getLayoutColor('toolbar-bg', '#555555') : getLayoutColor('toolbar-text-main', '#FFFFFF')
+                                    backgroundColor: isActive ? getLayoutColor('dropdown-text', '#FFFFFF') : getLayoutColor('toolbar-bg', '#555555'),
+                                    color: isActive ? getLayoutColor('dropdown-bg', '#555555') : getLayoutColor('toolbar-text-main', '#FFFFFF')
                                 }}
                             >
                                 <Icon
                                     icon={btn.icon}
                                     className="w-[15px] h-[15px]"
-                                    color={isActive ? getLayoutColor('toolbar-bg', '#555555') : getLayoutColor('toolbar-text-main', '#FFFFFF')}
+                                    color={isActive ? getLayoutColor('dropdown-bg', '#555555') : getLayoutColor('toolbar-text-main', '#FFFFFF')}
                                 />
                             </button>
                             {addTextBelowIcons && btn.label && (
                                 <span
                                     className="text-[9px] font-semibold leading-tight text-center whitespace-nowrap transition-opacity opacity-100"
-                                    style={{ color: getLayoutColor('toolbar-bg', '#555555'), fontFamily: textFont }}
+                                    style={{ color: getLayoutColor('search-text-v1', '#555555'), fontFamily: textFont }}
                                 >
                                     {btn.label}
                                 </span>
@@ -895,12 +885,34 @@ const MobileLayout8 = (props) => {
                     {/* bookName hidden */}
                 </span>
                 {settings?.viewing?.zoom !== false && (
-                    <div className="flex items-center gap-1.5 bg-white/60 rounded-full px-2 py-0.5 border border-[#E0E0E0]" style={{ color: getLayoutColor('toolbar-bg', '#555555') }}>
-                        <button onClick={() => handleZoomIn?.()} className="active:scale-90 transition-transform flex items-center" title="Zoom In">
-                            <Icon icon="ph:magnifying-glass-plus-bold" className="w-3.5 h-3.5" />
+                    <div
+                        className="flex items-center gap-2 rounded-full px-2.5 py-1 shadow-sm border border-[#E0E0E0]"
+                        style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                    >
+                        <button
+                            onClick={() => handleZoomOut ? handleZoomOut() : setCurrentZoom?.(prev => Math.max(0.5, Math.round(((prev || 1) - 0.1) * 100) / 100))}
+                            className="active:scale-90 transition-transform flex items-center"
+                            title="Zoom Out"
+                            aria-label="Zoom Out"
+                        >
+                            <Icon icon="ph:magnifying-glass-minus-bold" className="w-4 h-4" />
                         </button>
-                        <span className="text-[10px] font-bold">{Math.round((currentZoom || 1) * 100)}%</span>
-                        <button onClick={() => resetZoom ? resetZoom() : setCurrentZoom?.(1)} className="text-[9px] font-bold border rounded-full px-1.5 leading-tight py-0.5 ml-0.5 hover:opacity-80 transition-opacity" style={{ borderColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-bg', '#555555') }}>Reset</button>
+                        <span className="text-[11px] font-bold tabular-nums">{Math.round((currentZoom || 1) * 100)}%</span>
+                        <button
+                            onClick={() => handleZoomIn ? handleZoomIn() : setCurrentZoom?.(prev => Math.min(2, Math.round(((prev || 1) + 0.1) * 100) / 100))}
+                            className="active:scale-90 transition-transform flex items-center"
+                            title="Zoom In"
+                            aria-label="Zoom In"
+                        >
+                            <Icon icon="ph:magnifying-glass-plus-bold" className="w-4 h-4" />
+                        </button>
+                        <button
+                            onClick={() => resetZoom ? resetZoom() : setCurrentZoom?.(1)}
+                            className="text-[10px] font-bold border rounded-full px-2 leading-tight py-0.5 ml-0.5 hover:opacity-80 transition-opacity"
+                            style={{ borderColor: getLayoutColor('toolbar-text-main', '#FFFFFF'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                        >
+                            Reset
+                        </button>
                     </div>
                 )}
             </div>
@@ -938,8 +950,14 @@ const MobileLayout8 = (props) => {
 
                 {/* Page Number Pill */}
                 {showPageQuickAccess && (
-                    <div className="bg-white rounded-full px-4 py-1.5 border border-[#E0E0E0] shadow-md flex items-center justify-center min-w-[100px]">
-                        <span className="text-[11px] font-bold whitespace-nowrap" style={{ color: getLayoutColor('toolbar-bg', '#555555') }}>
+                    <div
+                        className="rounded-full px-4 py-1.5 border border-[#E0E0E0] shadow-md flex items-center justify-center min-w-[100px]"
+                        style={{ backgroundColor: getLayoutColor('page-number-bg', getLayoutColor('toolbar-bg', '#555555')) }}
+                    >
+                        <span
+                            className="text-[11px] font-bold whitespace-nowrap"
+                            style={{ color: getLayoutColor('page-number-text', getLayoutColor('toolbar-text-main', '#FFFFFF')) }}
+                        >
                             Page - {currentPage + 1} / {pages.length}
                         </span>
                     </div>
@@ -1017,7 +1035,7 @@ const MobileLayout8 = (props) => {
                             <div
                                 className="absolute inset-0 -z-10 pointer-events-none"
                                 style={{
-                                    opacity: 'calc(var(--dropdown-bg-opacity, 1) * 0.6)',
+                                    opacity: 'calc(var(--dropdown-bg-opacity, 1) * 0.8)',
                                     filter: 'drop-shadow(0 10px 25px rgba(0, 0, 0, 0.25))'
                                 }}
                             >
@@ -1044,7 +1062,7 @@ const MobileLayout8 = (props) => {
                                 <button
                                     onClick={() => scrollRef.current?.scrollBy({ left: -200, behavior: 'smooth' })}
                                     className="p-1.5 hover:scale-110 transition-transform"
-                                    style={{ color: getLayoutColor('toolbar-bg', '#575C9C') }}
+                                    style={{ color: getLayoutColor('dropdown-text', '#FFFFFF') }}
                                 >
                                     <Icon icon="lucide:chevron-left" className="w-6 h-6 stroke-[3px]" />
                                 </button>
@@ -1073,7 +1091,7 @@ const MobileLayout8 = (props) => {
                                                         </div>
                                                     ))}
                                                 </div>
-                                                <span className="text-[10px] font-bold whitespace-nowrap opacity-90" style={{ color: getLayoutColor('toolbar-bg', '#575C9C') }}>
+                                                <span className="text-[10px] font-bold whitespace-nowrap opacity-90" style={{ color: getLayoutColor('dropdown-text', '#FFFFFF') }}>
                                                     Page {spread.indices[0] + 1}{spread.indices.length > 1 ? `-${spread.indices[1] + 1}` : ''}
                                                 </span>
                                             </div>
@@ -1084,7 +1102,7 @@ const MobileLayout8 = (props) => {
                                 <button
                                     onClick={() => scrollRef.current?.scrollBy({ left: 200, behavior: 'smooth' })}
                                     className="p-1.5 hover:scale-110 transition-transform"
-                                    style={{ color: getLayoutColor('toolbar-bg', '#575C9C') }}
+                                    style={{ color: getLayoutColor('dropdown-text', '#FFFFFF') }}
                                 >
                                     <Icon icon="lucide:chevron-right" className="w-6 h-6 stroke-[3px]" />
                                 </button>
@@ -1209,17 +1227,6 @@ const MobileLayout8 = (props) => {
                         activeLayout={activeLayout}
                         isMobile={true}
                         isLandscape={isLandscape}
-                    />
-                )}
-                {showExportPopup && !isLandscape && (
-                    <Export
-                        isOpen={showExportPopup}
-                        onClose={() => setShowExportPopup(false)}
-                        isMobile={true}
-                        hideButton={true}
-                        pages={pages}
-                        bookName={bookName}
-                        currentPage={currentPage}
                     />
                 )}
             </AnimatePresence>

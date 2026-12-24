@@ -10,10 +10,11 @@ import Grid2Layout from '../../Layouts/Grid2Layout';
 
 
 import Sound from '../../popups/Sound';
-import Export from '../../popups/Export';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
 import BrandLogo from '../../common/BrandLogo';
+import EnquiryButton from '../../common/EnquiryButton';
+import MobileZoomPill from '../../common/MobileZoomPill';
 import { isPdfBook } from '../../Tablet/TabletLayouts/useTabletThumbnailSize';
 
 // Color helper utilities
@@ -138,7 +139,7 @@ const ToolbarIcon = ({ icon, onClick, active = false, hideTooltip = false, class
     );
 };
 
-const BottomControlBtn = ({ icon, onClick, title, iconClass, addTextBelowIcons = false, textFont }) => {
+const BottomControlBtn = ({ icon, onClick, title, iconClass, addTextBelowIcons = false, textFont, hideTooltip = false, hasDots = true }) => {
     const [showTooltip, setShowTooltip] = useState(false);
     return (
         <button
@@ -164,7 +165,7 @@ const BottomControlBtn = ({ icon, onClick, title, iconClass, addTextBelowIcons =
                         initial={{ opacity: 0, y: 5 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, transition: { duration: 0.1 } }}
-                        className="absolute bottom-[calc(100%+8px)] left-1/2 -translate-x-1/2 whitespace-nowrap"
+                        className={`absolute ${hasDots ? 'bottom-[calc(100%+36px)]' : 'bottom-[calc(100%+20px)]'} left-1/2 -translate-x-1/2 whitespace-nowrap`}
                         style={{
                             background: 'rgba(10, 10, 12, 0.55)',
                             backdropFilter: 'blur(30px)',
@@ -244,6 +245,8 @@ const MobileLayout2 = (props) => {
         setIsMuted,
         isFlipMuted,
         setIsFlipMuted,
+        leadFormSettings,
+        onOpenLeadForm,
         flipTrigger,
         showExportPopup,
         setShowExportPopup,
@@ -253,7 +256,13 @@ const MobileLayout2 = (props) => {
         setShowNotesMenu,
         isLandscape,
         layoutColors = [],
-        tocSettings
+        tocSettings,
+        currentZoom = 1,
+        setCurrentZoom,
+        handleZoomIn,
+        handleZoomOut,
+        resetZoom,
+        maxZoom = 2
     } = props;
 
     const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
@@ -546,14 +555,7 @@ const MobileLayout2 = (props) => {
             )}
 
 
-            {showExportPopup && (
-                <div className="fixed inset-0 z-[4000] flex items-center justify-center p-4 pointer-events-auto">
-                    <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setShowExportPopup(false)} />
-                    <div className="relative z-[4001] w-full max-w-[300px]">
-                        <Export isOpen={true} hideButton={true} onClose={() => setShowExportPopup(false)} pages={pages} bookName={bookName} isMobile={true} isLandscape={isLandscape} currentPage={currentPage} />
-                    </div>
-                </div>
-            )}
+
             {showSharePopup && (
                 <FlipbookSharePopup
                     onClose={() => setShowSharePopup(false)}
@@ -622,12 +624,19 @@ const MobileLayout2 = (props) => {
             <header className="z-40 shadow-md border-b border-white/10" style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555') }}>
                 <div className="px-5 pt-3 pb-2 flex items-center justify-between gap-3">
                     {showSearch ? (
-                        <div className="flex-1 max-w-[240px] h-7.5 bg-white/80 rounded-full flex items-center px-3 gap-1.5 relative">
-                            <Icon icon="ph:magnifying-glass-bold" className="text-[#575C9C] w-3 h-3" />
+                        <div
+                            className="flex-1 max-w-[240px] h-7.5 rounded-full flex items-center px-3 gap-1.5 relative border transition-colors"
+                            style={{
+                                backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'),
+                                borderColor: 'rgba(var(--toolbar-bg-rgb, 85, 85, 85), 0.15)'
+                            }}
+                        >
+                            <Icon icon="ph:magnifying-glass-bold" className="w-3 h-3 shrink-0" style={{ color: getLayoutColor('toolbar-bg', '#555555') }} />
                             <input
                                 type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
                                 placeholder="Quick Search..."
-                                className="bg-transparent text-[#575C9C] placeholder-[#575C9C]/70 text-[11px] outline-none w-full font-semibold"
+                                className="bg-transparent placeholder:text-current placeholder:opacity-70 text-[11px] outline-none w-full font-semibold"
+                                style={{ color: getLayoutColor('toolbar-bg', '#555555') }}
                                 value={localSearchQuery}
                                 onChange={(e) => handleSearchChange(e.target.value)}
                                 onKeyDown={(e) => e.key === 'Enter' && handleSearchSubmit()}
@@ -743,6 +752,44 @@ const MobileLayout2 = (props) => {
 
             {/* Main Content Area */}
             <div className="flex-1 relative flex items-center justify-center overflow-hidden">
+                {(() => {
+                    const pos = leadFormSettings?.enquiryButton?.position || 'top-right';
+                    const isTopEnquiry = pos === 'top-right' || pos === 'top-left';
+                    const showZoom = settings?.viewing?.zoom ?? true;
+                    if (!isTopEnquiry && !showZoom) return null;
+
+                    return (
+                        <div className={`absolute top-3 inset-x-3 z-30 pointer-events-none flex items-center ${pos === 'top-left' ? 'justify-between' : 'justify-end'} gap-2`}>
+                            {pos === 'top-left' && (
+                                <div className="shrink-0">
+                                    <EnquiryButton
+                                        leadFormSettings={leadFormSettings}
+                                        onOpenLeadForm={onOpenLeadForm}
+                                        compact={true}
+                                        className="pointer-events-auto"
+                                    />
+                                </div>
+                            )}
+                            <MobileZoomPill
+                                currentZoom={currentZoom}
+                                setCurrentZoom={setCurrentZoom}
+                                handleZoomIn={handleZoomIn}
+                                handleZoomOut={handleZoomOut}
+                                resetZoom={resetZoom}
+                                maxZoom={maxZoom}
+                                settings={settings}
+                            />
+                            {pos === 'top-right' && (
+                                <EnquiryButton
+                                    leadFormSettings={leadFormSettings}
+                                    onOpenLeadForm={onOpenLeadForm}
+                                    compact={true}
+                                    className="pointer-events-auto"
+                                />
+                            )}
+                        </div>
+                    );
+                })()}
                 {/* Navigation Arrows */}
                 {showNextPrev && (
                     <>
@@ -769,6 +816,7 @@ const MobileLayout2 = (props) => {
                                 animate={{ opacity: 1, y: 0 }}
                                 exit={{ opacity: 0, y: -20 }}
                                 className="relative w-full h-[220px] flex justify-center pointer-events-auto touch-none cursor-grab active:cursor-grabbing"
+                                data-radial-wheel="true"
                                 onWheel={handleRadialWheel}
                                 onPan={(e, info) => {
                                     setRadialScroll(prev => clampMobileRadialScroll(prev + (info.delta.x * 0.4)));
@@ -893,25 +941,25 @@ const MobileLayout2 = (props) => {
                 <div className="h-10 flex items-center justify-between text-white">
                     {/* Music Icon on Left */}
                     {showSound ? (
-                        <BottomControlBtn title="Music" addTextBelowIcons={addTextBelowIcons} textFont={textFont} onClick={(e) => { e.stopPropagation(); setShowSoundPopup(true); }} icon="solar:music-notes-bold" iconClass="w-4.5 h-4.5" />
+                        <BottomControlBtn title="Music" hasDots={showPageQuickAccess} addTextBelowIcons={addTextBelowIcons} textFont={textFont} onClick={(e) => { e.stopPropagation(); setShowSoundPopup(true); }} icon="solar:music-notes-bold" iconClass="w-4.5 h-4.5" />
                     ) : <div className="w-5" />}
 
                     {/* Centered Playback */}
-                    <div className="flex items-center gap-10">
+                    <div className="flex items-center gap-10 h-full">
                         {showFirstLast && (
-                            <BottomControlBtn title="First Page" addTextBelowIcons={addTextBelowIcons} textFont={textFont} onClick={() => onPageClick(0)} icon="ph:skip-back-fill" iconClass="w-4.5 h-4.5" />
+                            <BottomControlBtn title="First Page" hasDots={showPageQuickAccess} addTextBelowIcons={addTextBelowIcons} textFont={textFont} onClick={() => onPageClick(0)} icon="ph:skip-back-fill" iconClass="w-4.5 h-4.5" />
                         )}
                         {showAutoFlip && (
-                            <BottomControlBtn title={isAutoFlipping ? "Pause" : "Play"} addTextBelowIcons={addTextBelowIcons} textFont={textFont} onClick={() => setIsPlaying(!isAutoFlipping)} icon={isAutoFlipping ? "ph:pause-fill" : "ph:play-fill"} iconClass="w-5.5 h-5.5" />
+                            <BottomControlBtn title={isAutoFlipping ? "Pause" : "Play"} hasDots={showPageQuickAccess} addTextBelowIcons={addTextBelowIcons} textFont={textFont} onClick={() => setIsPlaying(!isAutoFlipping)} icon={isAutoFlipping ? "ph:pause-fill" : "ph:play-fill"} iconClass="w-5.5 h-5.5" />
                         )}
                         {showFirstLast && (
-                            <BottomControlBtn title="Last Page" addTextBelowIcons={addTextBelowIcons} textFont={textFont} onClick={() => onPageClick(pages.length - 1)} icon="ph:skip-forward-fill" iconClass="w-4.5 h-4.5" />
+                            <BottomControlBtn title="Last Page" hasDots={showPageQuickAccess} addTextBelowIcons={addTextBelowIcons} textFont={textFont} onClick={() => onPageClick(pages.length - 1)} icon="ph:skip-forward-fill" iconClass="w-4.5 h-4.5" />
                         )}
                     </div>
 
                     {/* Fullscreen Icon on Right */}
                     {showFullscreen ? (
-                        <BottomControlBtn title="Full Screen" addTextBelowIcons={addTextBelowIcons} textFont={textFont} onClick={handleFullScreen} icon="lucide:fullscreen" iconClass="w-4.5 h-4.5" />
+                        <BottomControlBtn title="Full Screen" hasDots={showPageQuickAccess} addTextBelowIcons={addTextBelowIcons} textFont={textFont} onClick={handleFullScreen} icon="lucide:fullscreen" iconClass="w-4.5 h-4.5" />
                     ) : <div className="w-5" />}
                 </div>
             </footer>

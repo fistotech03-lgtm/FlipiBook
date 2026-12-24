@@ -262,6 +262,7 @@ const customizedSettingsSchema = new mongoose.Schema(
           {
             id: { type: mongoose.Schema.Types.Mixed },
             page: { type: String, default: 'Page 1' },
+            pages: { type: [String], default: undefined },
             image: { type: String, default: null },
             imageName: { type: String, default: null },
             imageSize: { type: String, default: null },
@@ -270,6 +271,11 @@ const customizedSettingsSchema = new mongoose.Schema(
             opacity: { type: Number, default: 100 },
             offsetX: { type: Number, default: 0 },
             offsetY: { type: Number, default: 0 },
+            blur: { type: Number, default: undefined },
+            haze: { type: Number, default: undefined },
+            textureIntensity: { type: Number, default: undefined },
+            textureSize: { type: Number, default: undefined },
+            tint: { type: String, default: undefined },
             isExpanded: { type: Boolean, default: true }
           }
         ],

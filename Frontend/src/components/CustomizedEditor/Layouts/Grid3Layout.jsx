@@ -138,6 +138,8 @@ const Grid3Layout = ({
     isFullscreen = false,
     setShowProfilePopup,
     logoSettings,
+    logoObjectFit,
+    logoCropStyle,
     currentPage,
     pagesCount,
     currentZoom = 1,
@@ -570,15 +572,15 @@ const Grid3Layout = ({
                                         <div className="absolute inset-0 z-[-1]" onClick={(e) => { e.stopPropagation(); setShowSuggestions(false); }} />
                                     )}
                                     <div className={`flex items-center rounded-[0.8vw] px-[1vw] py-[0.4vw] group transition-all duration-300 ${isMobileLandscape ? 'w-[9vw] h-[2.8vh]' : isTablet ? 'w-[10vw] h-[3.2vh] px-[0.8vw] py-[0.25vw]' : isSidebarOpen ? 'w-[12vw]' : 'w-[15vw]'}`}
-                                        style={{ backgroundColor: '#FFFFFF' }}
+                                        style={{ backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
                                     >
                                         <style>{`
                                     #quick-search-v3::placeholder {
-                                        color: ${getLayoutColor('search-text-v1', '#555555')} !important;
-                                        opacity: var(--search-text-v1-opacity, 1);
+                                        color: ${getLayoutColor('toolbar-bg', '#555555')} !important;
+                                        opacity: 0.75;
                                     }
                                 `}</style>
-                                        <Icon icon="lucide:search" className={`${isMobileLandscape ? 'w-[0.9vw] h-[0.9vw]' : isTablet ? 'w-[0.8vw] h-[0.8vw]' : 'w-[1.2vw] h-[1.2vw]'}`} style={{ color: getLayoutColor('search-text-v1', '#555555'), opacity: 'var(--search-text-v1-opacity, 1)' }} />
+                                        <Icon icon="lucide:search" className={`${isMobileLandscape ? 'w-[0.9vw] h-[0.9vw]' : isTablet ? 'w-[0.8vw] h-[0.8vw]' : 'w-[1.2vw] h-[1.2vw]'}`} style={{ color: getLayoutColor('toolbar-bg', '#555555'), opacity: 'var(--toolbar-bg-opacity, 1)' }} />
                                         <input
                                             type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
                                             id="quick-search-v3"
@@ -633,8 +635,8 @@ const Grid3Layout = ({
                                             onFocus={() => { if (recommendations.length > 0) setShowSuggestions(true); }}
                                             className={`bg-transparent border-0 outline-none focus:outline-none focus:ring-0 ${isMobileLandscape ? 'text-[0.75vw]' : isTablet ? 'text-[0.55vw]' : 'text-[0.85vw]'} ml-[0.6vw] w-full font-normal`}
                                             style={{
-                                                color: getLayoutColor('search-text-v1', '#555555'),
-                                                opacity: 'var(--search-text-v1-opacity, 1)'
+                                                color: getLayoutColor('toolbar-bg', '#555555'),
+                                                opacity: 'var(--toolbar-bg-opacity, 1)'
                                             }}
                                         />
                                     </div>
@@ -787,11 +789,13 @@ const Grid3Layout = ({
                                 <span className={`${!isBigBars ? (isTablet ? 'text-[0.9vw]' : 'text-[1.1vw]') : (isTablet ? 'text-[1.1vw]' : 'text-[1.2vw]')} font-semibold truncate max-w-[20vw] select-none`}
                                     style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF'), opacity: 0.9 }}>{/* {bookName} */}</span>
                             )}
-                            <div className="flex items-center">
+                            <div className="flex items-center shrink-0">
                                 <BrandLogo
                                     logoSettings={logoSettings}
                                     settings={settings}
                                     isTablet={isTablet}
+                                    logoObjectFit={logoObjectFit}
+                                    logoCropStyle={logoCropStyle}
                                     onClick={() => setShowProfilePopup(true)}
                                 />
                             </div>

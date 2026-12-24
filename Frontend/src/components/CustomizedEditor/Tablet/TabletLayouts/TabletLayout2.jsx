@@ -9,7 +9,7 @@ import PageThumbnail from '../../common/PageThumbnail';
 import useTabletThumbnailSize, { isPdfBook } from './useTabletThumbnailSize';
 import useRadialRingTheme from '../../common/useRadialRingTheme';
 
-const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPageClick, settings, logoSettings, bookName = "Name of the Book", showSoundPopup, setShowSoundPopupMemo, showProfilePopup, setShowProfilePopupMemo, showGalleryPopup, setShowGalleryPopupMemo, handleDownload, handleFullScreen, currentBook, activeLayout, searchQuery, setSearchQuery, handleQuickSearch, isAutoFlipping, setIsPlaying, currentZoom = 1, setCurrentZoom, handleZoomIn, handleZoomOut, resetZoom: propResetZoom, maxZoom = 2 }) => {
+const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPageClick, settings, logoSettings, bookName = "Name of the Book", showSoundPopup, setShowSoundPopupMemo, showProfilePopup, setShowProfilePopupMemo, showGalleryPopup, setShowGalleryPopupMemo, handleShare, handleDownload, handleFullScreen, currentBook, activeLayout, searchQuery, setSearchQuery, handleQuickSearch, isAutoFlipping, setIsPlaying, currentZoom = 1, setCurrentZoom, handleZoomIn, handleZoomOut, resetZoom: propResetZoom, maxZoom = 2 }) => {
   const { containerRef: tabletContainerRef, pageWidth, pageHeight, getSpreadMetrics } = useTabletThumbnailSize(children);
   const isPdfProject = isPdfBook({ currentBook, settings, pages });
   const [localZoom, setLocalZoom] = useState(1);
@@ -45,7 +45,7 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
       setLocalZoom(1);
     }
   };
-  const [inputPage, setInputPage] = useState(currentPage === 0 ? 1 : (currentPage || 1));
+  const [inputPage, setInputPage] = useState((currentPage || 0) + 1);
   const [showTOC, setShowTOC] = useState(false);
 
   const textFont = settings?.navigation?.addTextToIconsSettings?.font || settings?.addTextToIconsSettings?.font || settings?.toolbar?.textProperties?.font || 'Arial';
@@ -164,7 +164,7 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
   };
 
   useEffect(() => {
-    setInputPage(currentPage === 0 ? 1 : (currentPage || 1));
+    setInputPage((currentPage || 0) + 1);
   }, [currentPage]);
 
   useEffect(() => {
@@ -212,7 +212,7 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
       const totalPages = Array.isArray(pages) ? pages.length : pages || 12;
 
       if (isNaN(targetPage)) {
-        setInputPage(currentPage === 0 ? 1 : (currentPage || 1));
+        setInputPage((currentPage || 0) + 1);
         return;
       }
       if (targetPage < 1) targetPage = 1;
@@ -536,7 +536,8 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
                 setShowTOC(false);
                 setShowSoundPopupMemo?.(false);
                 setShowProfilePopupMemo?.(false);
-                setIsShareOpen(true);
+                if (handleShare) handleShare(() => setIsShareOpen(true));
+                else setIsShareOpen(true);
               }}
             >
               <Icon icon="mage:share-fill" className="w-[1.6cqw] h-[1.6cqw]" />
@@ -729,6 +730,7 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="absolute inset-0 z-[5000] flex items-center justify-end bg-transparent"
+            data-radial-wheel="true"
             onClick={() => setActivePopup(null)}
             onWheel={handleRadialWheel}
           >

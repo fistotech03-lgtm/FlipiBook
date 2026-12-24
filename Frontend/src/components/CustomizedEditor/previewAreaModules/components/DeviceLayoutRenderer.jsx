@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import MobileFrame from '../../MobileFrame';
 import MobileLayoutRenderer from '../../Mobile/MobileLayoutRenderer';
 import Grid1Layout from '../../Layouts/Grid1Layout';
@@ -129,19 +129,91 @@ const DeviceLayoutRenderer = ({
     if (activeDevice === 'Desktop') return { width: '100%', height: '100%', position: 'relative', display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' };
     if (activeDevice === 'Tablet' && !isPublishedPreview && !isPhysicalTablet) return {
       position: 'absolute',
-      top: '7.4%',
-      bottom: '5.9%',
-      left: '3.14%',
-      right: '4.48%',
-      borderRadius: '14px',
+      top: '7.48%',
+      bottom: '5.97%',
+      left: '3.2%',
+      right: '4.54%',
+      borderRadius: 'min(14px, 1.3cqw)',
       backgroundColor: '#ffffff',
       overflow: 'hidden',
       display: 'flex',
       flexDirection: 'column',
+      containerType: 'size',
       transform: 'translateZ(0)'
     };
-    return { width: '100%', height: '100%', position: 'relative', display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden', transform: 'translateZ(0)' };
+    return {
+      width: '100%',
+      height: '100%',
+      position: 'relative',
+      display: 'flex',
+      flexDirection: 'column',
+      flex: 1,
+      overflow: 'hidden',
+      ...(activeDevice === 'Tablet' ? { containerType: 'size' } : {}),
+      transform: 'translateZ(0)'
+    };
   };
+
+  useEffect(() => {
+    if (activeDevice !== 'Tablet' && activeDevice !== 'Mobile') return;
+    const container = screenRef?.current;
+    if (!container) return;
+
+    let lastWheelTime = 0;
+    const handleWheel = (e) => {
+      if (e.ctrlKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.deltaY < 0) handleZoomIn?.();
+        else if (e.deltaY > 0) handleZoomOut?.();
+        return;
+      }
+
+      if (!settings?.navigation?.mouseWheel) return;
+
+      if (
+        e.target.closest?.(
+          '.overflow-y-auto, .overflow-x-auto, .overflow-auto, .thumbnail-bar, .thumbnail-bar-container, .no-scrollbar, [data-scrollable="true"], [data-radial-wheel="true"], input, textarea, select'
+        )
+      ) {
+        return;
+      }
+
+      if (Math.abs(e.deltaY) < 4) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      const now = Date.now();
+      if (now - lastWheelTime < 400 || bookRef?.current?.pageFlip?.()?.isAnimating?.()) {
+        return;
+      }
+      lastWheelTime = now;
+
+      if (e.deltaY > 0) {
+        bookRef?.current?.pageFlip?.()?.flipNext?.();
+      } else if (e.deltaY < 0) {
+        bookRef?.current?.pageFlip?.()?.flipPrev?.();
+      }
+    };
+
+    container.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      container.removeEventListener('wheel', handleWheel);
+    };
+  }, [
+    activeDevice,
+    activeLayout,
+    isPhysicalTablet,
+    isPhysicalMobile,
+    isLandscape,
+    isPublishedPreview,
+    screenRef,
+    bookRef,
+    settings?.navigation?.mouseWheel,
+    handleZoomIn,
+    handleZoomOut,
+  ]);
 
   return (
     <>
@@ -181,14 +253,16 @@ const DeviceLayoutRenderer = ({
                         </MobileFrame>
                     );
                 })()
-      ) : (
-                    <div style={{ ...((activeDevice === 'Tablet' && !isPhysicalTablet) ? deviceStyles.Tablet : deviceStyles.Desktop), zIndex: 10 }} className="relative">
+      ) : (() => {
+                    const isTabletMockup = activeDevice === 'Tablet' && !isPhysicalTablet;
+                    const frameContent = (
+                    <div style={{ ...(isTabletMockup ? deviceStyles.Tablet : deviceStyles.Desktop), zIndex: 10 }} className="relative">
                         {/* Floor shadow effect for Tablet bottom (using the style of the SVG) */}
-                        {activeDevice === 'Tablet' && !isPhysicalTablet && (
+                        {isTabletMockup && (
                             <svg
                                 viewBox="0 0 1000 100"
                                 preserveAspectRatio="none"
-                                className="absolute left-1/2 -translate-x-1/2 z-[-1] pointer-events-none opacity-60 -bottom-[6%] w-[94%] h-[7%]"
+                                className="absolute left-1/2 -translate-x-1/2 z-[-1] pointer-events-none opacity-60 -bottom-[4.5%] w-[92%] h-[5.5%]"
                             >
                                 <defs>
                                     <radialGradient id="tablet-floor-shadow" cx="50%" cy="50%" r="50%">
@@ -264,6 +338,7 @@ const DeviceLayoutRenderer = ({
                                     twoClickToZoom={twoClickToZoom}
                                     zoomPan={zoomPan}
                                     setZoomPan={setZoomPan}
+                                    handleShare={handleShare}
                                     handleDownload={handleDownload}
                                     currentBook={currentBook}
                                     offset={isSinglePage ? 0 : offset}
@@ -304,6 +379,7 @@ const DeviceLayoutRenderer = ({
                                     setShowGalleryPopupMemo={setShowGalleryPopupMemo}
                                     isAutoFlipping={isAutoFlipping}
                                     setIsPlaying={setIsPlaying}
+                                    handleShare={handleShare}
                                     handleDownload={handleDownload}
                                     currentBook={currentBook}
                                     activeLayout={activeLayout}
@@ -354,6 +430,9 @@ const DeviceLayoutRenderer = ({
                                     setIsPlaying={setIsPlaying}
                                     showExportPopup={showExportPopup}
                                     setShowExportPopupMemo={setShowExportPopup}
+                                    handleShare={handleShare}
+                                    handleDownload={handleDownload}
+                                    handleFullScreen={handleFullScreen}
                                     currentBook={currentBook}
                                     activeLayout={activeLayout}
                                     currentZoom={currentZoom}
@@ -391,10 +470,14 @@ const DeviceLayoutRenderer = ({
                                     setIsPlaying={setIsPlaying}
                                     isAutoFlipping={isAutoFlipping}
                                     currentBook={currentBook}
+                                    handleShare={handleShare}
                                     handleDownload={handleDownload}
                                     handleFullScreen={handleFullScreen}
                                     setShowProfilePopup={setShowProfilePopup}
                                     showProfilePopup={showProfilePopup}
+                                    logoSettings={logoSettings}
+                                    logoObjectFit={logoObjectFit}
+                                    logoCropStyle={logoCropStyle}
                                     showGalleryPopup={showGalleryPopup}
                                     setShowGalleryPopupMemo={setShowGalleryPopupMemo}
                                     currentPage={currentPage}
@@ -458,11 +541,14 @@ const DeviceLayoutRenderer = ({
                                     setIsPlaying={setIsPlaying}
                                     isAutoFlipping={isAutoFlipping}
                                     currentBook={currentBook}
+                                    handleShare={handleShare}
                                     handleDownload={handleDownload}
                                     handleFullScreen={handleFullScreen}
                                     setShowProfilePopup={setShowProfilePopup}
                                     showProfilePopup={showProfilePopup}
                                     logoSettings={logoSettings}
+                                    logoObjectFit={logoObjectFit}
+                                    logoCropStyle={logoCropStyle}
                                     currentPage={currentPage}
                                     pagesCount={pages.length}
                                     currentZoom={currentZoom}
@@ -529,6 +615,8 @@ const DeviceLayoutRenderer = ({
                                     setShowProfilePopup={setShowProfilePopup}
                                     showProfilePopup={showProfilePopup}
                                     logoSettings={logoSettings}
+                                    logoObjectFit={logoObjectFit}
+                                    logoCropStyle={logoCropStyle}
                                     currentPage={currentPage}
                                     pagesCount={pages.length}
                                     currentZoom={currentZoom}
@@ -595,6 +683,8 @@ const DeviceLayoutRenderer = ({
                                     setShowProfilePopup={setShowProfilePopup}
                                     showProfilePopup={showProfilePopup}
                                     logoSettings={logoSettings}
+                                    logoObjectFit={logoObjectFit}
+                                    logoCropStyle={logoCropStyle}
                                     currentPage={currentPage}
                                     pagesCount={pages.length}
                                     currentZoom={currentZoom}
@@ -643,6 +733,9 @@ const DeviceLayoutRenderer = ({
                                 activeDevice === 'Tablet' ? (
                                     <TabletLayout4
                                         settings={settings}
+                                        logoSettings={logoSettings}
+                                        logoObjectFit={logoObjectFit}
+                                        logoCropStyle={logoCropStyle}
                                         bookName={bookName}
                                         searchQuery={searchQuery}
                                         setSearchQuery={setSearchQuery}
@@ -658,10 +751,14 @@ const DeviceLayoutRenderer = ({
                                         setIsPlaying={setIsPlaying}
                                         isAutoFlipping={isAutoFlipping}
                                         currentBook={currentBook}
+                                        handleShare={handleShare}
                                         handleDownload={handleDownload}
                                         handleFullScreen={handleFullScreen}
                                         setShowProfilePopup={setShowProfilePopup}
                                         showProfilePopup={showProfilePopup}
+                                        logoSettings={logoSettings}
+                                        logoObjectFit={logoObjectFit}
+                                        logoCropStyle={logoCropStyle}
                                         showGalleryPopup={showGalleryPopup}
                                         setShowGalleryPopupMemo={setShowGalleryPopupMemo}
                                         currentPage={currentPage}
@@ -728,6 +825,9 @@ const DeviceLayoutRenderer = ({
                                         handleFullScreen={handleFullScreen}
                                         setShowProfilePopup={setShowProfilePopup}
                                         showProfilePopup={showProfilePopup}
+                                        logoSettings={logoSettings}
+                                        logoObjectFit={logoObjectFit}
+                                        logoCropStyle={logoCropStyle}
                                         showGalleryPopup={showGalleryPopup}
                                         setShowGalleryPopupMemo={setShowGalleryPopupMemo}
                                         currentPage={currentPage}
@@ -779,6 +879,9 @@ const DeviceLayoutRenderer = ({
                                         backgroundSettings={layoutBackgroundSettings}
                                         backgroundStyle={layoutBackgroundStyle}
                                         settings={settings}
+                                        logoSettings={logoSettings}
+                                        logoObjectFit={logoObjectFit}
+                                        logoCropStyle={logoCropStyle}
                                         bookName={bookName}
                                         searchQuery={searchQuery}
                                         setSearchQuery={setSearchQuery}
@@ -794,10 +897,14 @@ const DeviceLayoutRenderer = ({
                                         setIsPlaying={setIsPlaying}
                                         isAutoFlipping={isAutoFlipping}
                                         currentBook={currentBook}
+                                        handleShare={handleShare}
                                         handleDownload={handleDownload}
                                         handleFullScreen={handleFullScreen}
                                         setShowProfilePopup={setShowProfilePopup}
                                         showProfilePopup={showProfilePopup}
+                                        logoSettings={logoSettings}
+                                        logoObjectFit={logoObjectFit}
+                                        logoCropStyle={logoCropStyle}
                                         showGalleryPopup={showGalleryPopup}
                                         setShowGalleryPopupMemo={setShowGalleryPopupMemo}
                                         currentPage={currentPage}
@@ -868,6 +975,9 @@ const DeviceLayoutRenderer = ({
                                         handleFullScreen={handleFullScreen}
                                         setShowProfilePopup={setShowProfilePopup}
                                         showProfilePopup={showProfilePopup}
+                                        logoSettings={logoSettings}
+                                        logoObjectFit={logoObjectFit}
+                                        logoCropStyle={logoCropStyle}
                                         showGalleryPopup={showGalleryPopup}
                                         setShowGalleryPopupMemo={setShowGalleryPopupMemo}
                                         currentPage={currentPage}
@@ -931,10 +1041,14 @@ const DeviceLayoutRenderer = ({
                                         setIsPlaying={setIsPlaying}
                                         isAutoFlipping={isAutoFlipping}
                                         currentBook={currentBook}
+                                        handleShare={handleShare}
                                         handleDownload={handleDownload}
                                         handleFullScreen={handleFullScreen}
                                         setShowProfilePopup={setShowProfilePopup}
                                         showProfilePopup={showProfilePopup}
+                                        logoSettings={logoSettings}
+                                        logoObjectFit={logoObjectFit}
+                                        logoCropStyle={logoCropStyle}
                                         showGalleryPopup={showGalleryPopup}
                                         setShowGalleryPopupMemo={setShowGalleryPopupMemo}
                                         currentPage={currentPage}
@@ -998,6 +1112,9 @@ const DeviceLayoutRenderer = ({
                                         handleFullScreen={handleFullScreen}
                                         setShowProfilePopup={setShowProfilePopup}
                                         showProfilePopup={showProfilePopup}
+                                        logoSettings={logoSettings}
+                                        logoObjectFit={logoObjectFit}
+                                        logoCropStyle={logoCropStyle}
                                         showGalleryPopup={showGalleryPopup}
                                         setShowGalleryPopupMemo={setShowGalleryPopupMemo}
                                         currentPage={currentPage}
@@ -1066,10 +1183,14 @@ const DeviceLayoutRenderer = ({
                                         setIsPlaying={setIsPlaying}
                                         isAutoFlipping={isAutoFlipping}
                                         currentBook={currentBook}
+                                        handleShare={handleShare}
                                         handleDownload={handleDownload}
                                         handleFullScreen={handleFullScreen}
                                         setShowProfilePopup={setShowProfilePopup}
                                         showProfilePopup={showProfilePopup}
+                                        logoSettings={logoSettings}
+                                        logoObjectFit={logoObjectFit}
+                                        logoCropStyle={logoCropStyle}
                                         showGalleryPopup={showGalleryPopup}
                                         setShowGalleryPopupMemo={setShowGalleryPopupMemo}
                                         currentPage={currentPage}
@@ -1131,6 +1252,9 @@ const DeviceLayoutRenderer = ({
                                         handleFullScreen={handleFullScreen}
                                         setShowProfilePopup={setShowProfilePopup}
                                         showProfilePopup={showProfilePopup}
+                                        logoSettings={logoSettings}
+                                        logoObjectFit={logoObjectFit}
+                                        logoCropStyle={logoCropStyle}
                                         showGalleryPopup={showGalleryPopup}
                                         setShowGalleryPopupMemo={setShowGalleryPopupMemo}
                                         currentPage={currentPage}
@@ -1196,10 +1320,14 @@ const DeviceLayoutRenderer = ({
                                         setIsPlaying={setIsPlaying}
                                         isAutoFlipping={isAutoFlipping}
                                         currentBook={currentBook}
+                                        handleShare={handleShare}
                                         handleDownload={handleDownload}
                                         handleFullScreen={handleFullScreen}
                                         setShowProfilePopup={setShowProfilePopup}
                                         showProfilePopup={showProfilePopup}
+                                        logoSettings={logoSettings}
+                                        logoObjectFit={logoObjectFit}
+                                        logoCropStyle={logoCropStyle}
                                         showGalleryPopup={showGalleryPopup}
                                         setShowGalleryPopupMemo={setShowGalleryPopupMemo}
                                         currentPage={currentPage}
@@ -1268,6 +1396,9 @@ const DeviceLayoutRenderer = ({
                                         handleFullScreen={handleFullScreen}
                                         setShowProfilePopup={setShowProfilePopup}
                                         showProfilePopup={showProfilePopup}
+                                        logoSettings={logoSettings}
+                                        logoObjectFit={logoObjectFit}
+                                        logoCropStyle={logoCropStyle}
                                         showGalleryPopup={showGalleryPopup}
                                         setShowGalleryPopupMemo={setShowGalleryPopupMemo}
                                         currentPage={currentPage}
@@ -1393,7 +1524,20 @@ const DeviceLayoutRenderer = ({
 
                         </div>
                     </div>
-      )}
+                    );
+
+                    if (isTabletMockup) {
+                        return (
+                            <div
+                                className="relative flex-1 w-full h-full flex items-center justify-center overflow-hidden"
+                                style={{ containerType: 'size' }}
+                            >
+                                {frameContent}
+                            </div>
+                        );
+                    }
+                    return frameContent;
+      })()}
     </>
   );
 };

@@ -1002,6 +1002,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
   const idlePreloadRef = useRef({ queue: [], handle: null });
 
   const spreadOf = (pageNum) => {
+    if (singlePage) return [pageNum];
     const leftP = pageNum % 2 === 0 ? pageNum : pageNum - 1;
     return [leftP, leftP + 1];
   };
@@ -1021,7 +1022,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
   };
   const applyWarmWindow = (centerPageNum) => {
     const total = pageCountRef.current;
-    const [leftP, rightP] = spreadOf(centerPageNum);
+    const [leftP, rightP = leftP] = spreadOf(centerPageNum);
     for (let p = 1; p <= total; p++)
       setPageWarm(p, p >= leftP - 2 && p <= rightP + 2);
   };
@@ -1033,6 +1034,14 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
   const pageUnderSheet = (sheetIdx) => {
     const list = pagesRef.current;
     if (!list[sheetIdx]?.isTransparentSheet) return -1;
+    if (singlePage) {
+      let j = sheetIdx + 1;
+      while (j < list.length && list[j]?.isTransparentSheet) j += 1;
+      if (j < list.length && !list[j]?.isPad) return j;
+      j = sheetIdx - 1;
+      while (j >= 0 && list[j]?.isTransparentSheet) j -= 1;
+      return j >= 0 && !list[j]?.isPad ? j : -1;
+    }
     const step = sheetIdx % 2 === 0 ? 2 : -2;
     let j = sheetIdx + step;
     while (j >= 0 && j < list.length && list[j]?.isTransparentSheet) j += step;
@@ -1125,7 +1134,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
 
   const scheduleIdlePreload = useCallback((centerPageNum) => {
     const total = pageCountRef.current;
-    const [leftP, rightP] = spreadOf(centerPageNum);
+    const [leftP, rightP = leftP] = spreadOf(centerPageNum);
     const queue = [
       leftP,
       rightP,

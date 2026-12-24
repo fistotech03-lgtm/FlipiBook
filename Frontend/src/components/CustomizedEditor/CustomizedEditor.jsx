@@ -461,15 +461,20 @@ const CustomizedEditor = () => {
     }
   }, [activeSubView, isPanelCollapsed]);
 
-  // Handle page sync with URL
+  // Handle page sync with URL (apply once per URL param, not on every activeDevice switch)
+  const syncedUrlPageRef = useRef(null);
   useEffect(() => {
+    const syncKey = `${v_id || ''}:${page ?? ''}`;
+    if (syncedUrlPageRef.current === syncKey) return;
+    syncedUrlPageRef.current = syncKey;
+
     if (page !== undefined && page !== null && page !== '') {
       const pageNum = parseInt(page, 10);
       if (!isNaN(pageNum)) {
         setTargetPage(pageNum);
       }
     }
-  }, [page, setTargetPage]);
+  }, [v_id, page, setTargetPage]);
 
   useEffect(() => {
     if (folder && v_id) {

@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
 import BrandLogo from '../../common/BrandLogo';
+import EnquiryButton from '../../common/EnquiryButton';
 import MobileZoomPill from '../../common/MobileZoomPill';
 import { isPdfBook } from '../../Tablet/TabletLayouts/useTabletThumbnailSize';
 
@@ -125,6 +126,8 @@ const MobileLayout7 = (props) => {
         handleZoomOut,
         resetZoom,
         maxZoom = 2,
+        leadFormSettings,
+        onOpenLeadForm,
     } = props;
 
     const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
@@ -364,16 +367,36 @@ const MobileLayout7 = (props) => {
                     />
                 </div>
                 </div>
-                <div className="flex items-center justify-end pointer-events-none">
-                    <MobileZoomPill
-                        currentZoom={currentZoom}
-                        setCurrentZoom={setCurrentZoom}
-                        handleZoomIn={handleZoomIn}
-                        handleZoomOut={handleZoomOut}
-                        resetZoom={resetZoom}
-                        maxZoom={maxZoom}
-                        settings={settings}
-                    />
+                <div className="flex items-center justify-between gap-2 pointer-events-none">
+                    <div className="flex items-center">
+                        {(leadFormSettings?.enquiryButton?.position || 'top-right') === 'top-left' && (
+                            <EnquiryButton
+                                leadFormSettings={leadFormSettings}
+                                onOpenLeadForm={onOpenLeadForm}
+                                compact={true}
+                                className="pointer-events-auto"
+                            />
+                        )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                        {(leadFormSettings?.enquiryButton?.position || 'top-right') === 'top-right' && (
+                            <EnquiryButton
+                                leadFormSettings={leadFormSettings}
+                                onOpenLeadForm={onOpenLeadForm}
+                                compact={true}
+                                className="pointer-events-auto"
+                            />
+                        )}
+                        <MobileZoomPill
+                            currentZoom={currentZoom}
+                            setCurrentZoom={setCurrentZoom}
+                            handleZoomIn={handleZoomIn}
+                            handleZoomOut={handleZoomOut}
+                            resetZoom={resetZoom}
+                            maxZoom={maxZoom}
+                            settings={settings}
+                        />
+                    </div>
                 </div>
             </header>
 

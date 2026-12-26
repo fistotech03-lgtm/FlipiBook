@@ -125,6 +125,15 @@ const GifProperties = ({
     return null;
   }, []);
 
+  // An effect click is a user change: it must be written to the element even while
+  // the panel is still re-reading it, or the next read restores the old effects.
+  const pendingEffectEditRef = useRef(false);
+  const commitEffectChange = (setter) => (next) => {
+    pendingEffectEditRef.current = true;
+    isHydrating.current = false;
+    setter(next);
+  };
+
   const syncStateFromDOM = useCallback((force = false) => {
     if (!selectedElement) return;
     if (isUpdatingDOM.current && !force) return;
@@ -179,7 +188,7 @@ const GifProperties = ({
     setCustomLoopCount(target.getAttribute('data-custom-loop-count') || selectedElement.getAttribute('data-custom-loop-count') || '');
 
     // Filters & Effects
-    if (selectedElement.hasAttribute('data-active-effects')) {
+    if (!pendingEffectEditRef.current && selectedElement.hasAttribute('data-active-effects')) {
       const attrVal = selectedElement.getAttribute('data-active-effects');
       setActiveEffects(attrVal ? attrVal.split(',').filter(Boolean) : []);
     }
@@ -205,7 +214,7 @@ const GifProperties = ({
         x: parseFloat(selectedElement.getAttribute('data-effect-drop-shadow-x') || '2'),
         y: parseFloat(selectedElement.getAttribute('data-effect-drop-shadow-y') || '2'),
         blur: parseFloat(selectedElement.getAttribute('data-effect-drop-shadow-blur') || '1'),
-        spread: 0
+        spread: parseFloat(selectedElement.getAttribute('data-effect-drop-shadow-spread') || '0')
       };
     }
 
@@ -216,7 +225,7 @@ const GifProperties = ({
         x: parseFloat(selectedElement.getAttribute('data-effect-inner-shadow-x') || '2'),
         y: parseFloat(selectedElement.getAttribute('data-effect-inner-shadow-y') || '2'),
         blur: parseFloat(selectedElement.getAttribute('data-effect-inner-shadow-blur') || '1'),
-        spread: 0
+        spread: parseFloat(selectedElement.getAttribute('data-effect-inner-shadow-spread') || '0')
       };
     }
 
@@ -228,7 +237,7 @@ const GifProperties = ({
       };
     }
 
-    if (Object.keys(effectSettingsUpdates).length > 0) {
+    if (!pendingEffectEditRef.current && Object.keys(effectSettingsUpdates).length > 0) {
       setEffectSettings(prev => ({ ...prev, ...effectSettingsUpdates }));
     }
 
@@ -303,7 +312,7 @@ const GifProperties = ({
   }, [selectedElement, syncStateFromDOM]);
 
   const applyVisuals = useCallback(() => {
-    if (isHydrating.current) return;
+    if (isHydrating.current && !pendingEffectEditRef.current) return;
 
     const pageContainer = document.querySelector(`.page-svg-container[data-page-index="${activePageIndex}"]`);
     let liveElement = (selectedLayerId && pageContainer)
@@ -894,8 +903,22 @@ const GifProperties = ({
                 const extraBlur = effectSettings['Blur'].blur;
                 blurStep = `<feGaussianBlur in="shadow" stdDeviation="${extraBlur}" result="shadow"/>`;
               }
+              const dsSpread = parseFloat(effSet.spread) || 0;
+              shadowCaster.style.setProperty('display', 'block', 'important');
+              const casterBox = shadowCaster.getBBox();
+              const dsPad = Math.abs(dsSpread) + Math.abs(effSet.blur || 0) * 2 + Math.max(Math.abs(effSet.x || 0), Math.abs(effSet.y || 0)) + 10;
+              svgFilt.setAttribute('filterUnits', 'userSpaceOnUse');
+              svgFilt.setAttribute('x', casterBox.x - dsPad);
+              svgFilt.setAttribute('y', casterBox.y - dsPad);
+              svgFilt.setAttribute('width', casterBox.width + dsPad * 2);
+              svgFilt.setAttribute('height', casterBox.height + dsPad * 2);
+              // radius="0" would blank the result, so only add the morphology when needed
+              const spreadStep = dsSpread
+                ? `<feMorphology in="SourceAlpha" operator="${dsSpread > 0 ? 'dilate' : 'erode'}" radius="${Math.abs(dsSpread)}" result="spread"/>`
+                : '';
               svgFilt.innerHTML = `
-                <feGaussianBlur in="SourceAlpha" stdDeviation="${totalBlur}" result="blur"/>
+                ${spreadStep}
+                <feGaussianBlur in="${dsSpread ? 'spread' : 'SourceAlpha'}" stdDeviation="${totalBlur}" result="blur"/>
                 <feOffset dx="${effSet.x}" dy="${effSet.y}" result="offsetBlur"/>
                 <feFlood flood-color="${effSet.color}" flood-opacity="${effSet.opacity / 100}"/>
                 <feComposite in2="offsetBlur" operator="in" result="shadow"/>
@@ -1482,6 +1505,16 @@ const GifProperties = ({
             feComp2.setAttribute('in2', 'inverse');
             feComp2.setAttribute('result', 'shadow');
 
+            const innerSpread = parseFloat(ds.spread) || 0;
+            if (innerSpread) {
+              const feSpread = document.createElementNS('http://www.w3.org/2000/svg', 'feMorphology');
+              feSpread.setAttribute('in', 'SourceAlpha');
+              feSpread.setAttribute('operator', innerSpread > 0 ? 'erode' : 'dilate');
+              feSpread.setAttribute('radius', Math.abs(innerSpread));
+              feSpread.setAttribute('result', 'spread');
+              feOffset.setAttribute('in', 'spread');
+              filterEl.appendChild(feSpread);
+            }
             filterEl.appendChild(feOffset);
             filterEl.appendChild(feBlur);
             filterEl.appendChild(feComp1);
@@ -1631,6 +1664,7 @@ const GifProperties = ({
       liveElement.setAttribute('data-effect-shadows', s.toString());
       liveElement.setAttribute('data-effect-opacity', opacity.toString());
       liveElement.setAttribute('data-active-effects', activeEffects.join(','));
+      pendingEffectEditRef.current = false;
       liveElement.setAttribute('data-loop-count', loopCount);
       liveElement.setAttribute('data-custom-loop-count', customLoopCount);
 
@@ -1653,6 +1687,7 @@ const GifProperties = ({
         liveElement.setAttribute('data-effect-drop-shadow-x', effectSettings['Drop Shadow'].x.toString());
         liveElement.setAttribute('data-effect-drop-shadow-y', effectSettings['Drop Shadow'].y.toString());
         liveElement.setAttribute('data-effect-drop-shadow-blur', effectSettings['Drop Shadow'].blur.toString());
+        liveElement.setAttribute('data-effect-drop-shadow-spread', (effectSettings['Drop Shadow'].spread || 0).toString());
       }
 
       liveElement.setAttribute('data-effect-inner-shadow', activeEffects.includes('Inner Shadow') ? 'true' : 'false');
@@ -1662,6 +1697,7 @@ const GifProperties = ({
         liveElement.setAttribute('data-effect-inner-shadow-x', effectSettings['Inner Shadow'].x.toString());
         liveElement.setAttribute('data-effect-inner-shadow-y', effectSettings['Inner Shadow'].y.toString());
         liveElement.setAttribute('data-effect-inner-shadow-blur', effectSettings['Inner Shadow'].blur.toString());
+        liveElement.setAttribute('data-effect-inner-shadow-spread', (effectSettings['Inner Shadow'].spread || 0).toString());
       }
 
       // STRICT LAYER REORDERING FOR GIF GROUPS
@@ -2199,9 +2235,9 @@ const GifProperties = ({
         openSubSection={openSubSection}
         setOpenSubSection={setOpenSubSection}
         activeEffects={activeEffects}
-        setActiveEffects={setActiveEffects}
+        setActiveEffects={commitEffectChange(setActiveEffects)}
         effectSettings={effectSettings}
-        setEffectSettings={setEffectSettings}
+        setEffectSettings={commitEffectChange(setEffectSettings)}
         activeColorPicker={activeColorPicker}
         setActiveColorPicker={setActiveColorPicker}
         showDetailedPicker={showDetailedPicker}

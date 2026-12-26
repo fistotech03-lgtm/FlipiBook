@@ -319,6 +319,15 @@ const VideoProperties = ({
 
   const lastElementRef = useRef(null);
 
+  // An effect click is a user change: it must be written to the element even while
+  // the panel is still re-reading it, or the next read restores the old effects.
+  const pendingEffectEditRef = useRef(false);
+  const commitEffectChange = (setter) => (next) => {
+    pendingEffectEditRef.current = true;
+    isHydrating.current = false;
+    setter(next);
+  };
+
   const syncStateFromDOM = useCallback((force = false) => {
     // Re-resolve the live element from the active page container
     const pageContainer = document.querySelector(`.page-svg-container[data-page-index="${activePageIndex}"]`);
@@ -423,7 +432,7 @@ const VideoProperties = ({
 
     // Effects
     const effectsData = visualTarget.getAttribute('data-effects');
-    if (effectsData) {
+    if (effectsData && !pendingEffectEditRef.current) {
       try {
         const parsed = JSON.parse(effectsData);
         if (parsed.activeEffects) {
@@ -603,7 +612,7 @@ const VideoProperties = ({
   };
 
   const applyVisuals = useCallback(() => {
-    if (isHydrating.current) return;
+    if (isHydrating.current && !pendingEffectEditRef.current) return;
 
     const pageContainer = document.querySelector(`.page-svg-container[data-page-index="${activePageIndex}"]`);
     let liveElement = pageContainer?.querySelector(`[id="${selectedLayerId}"]`) || document.getElementById(selectedLayerId) || selectedElement;
@@ -1204,8 +1213,22 @@ const VideoProperties = ({
               svgFilt.setAttribute('height', '200%');
               defs.appendChild(svgFilt);
             }
+            const dsSpread = parseFloat(effSet.spread) || 0;
+            shadowCaster.style.setProperty('display', 'block', 'important');
+            const casterBox = shadowCaster.getBBox();
+            const dsPad = Math.abs(dsSpread) + Math.abs(effSet.blur || 0) * 2 + Math.max(Math.abs(effSet.x || 0), Math.abs(effSet.y || 0)) + 10;
+            svgFilt.setAttribute('filterUnits', 'userSpaceOnUse');
+            svgFilt.setAttribute('x', casterBox.x - dsPad);
+            svgFilt.setAttribute('y', casterBox.y - dsPad);
+            svgFilt.setAttribute('width', casterBox.width + dsPad * 2);
+            svgFilt.setAttribute('height', casterBox.height + dsPad * 2);
+            // radius="0" would blank the result, so only add the morphology when needed
+            const spreadStep = dsSpread
+              ? `<feMorphology in="SourceAlpha" operator="${dsSpread > 0 ? 'dilate' : 'erode'}" radius="${Math.abs(dsSpread)}" result="spread"/>`
+              : '';
             svgFilt.innerHTML = `
-              <feGaussianBlur in="SourceAlpha" stdDeviation="${totalBlur}" result="blur"/>
+              ${spreadStep}
+              <feGaussianBlur in="${dsSpread ? 'spread' : 'SourceAlpha'}" stdDeviation="${totalBlur}" result="blur"/>
               <feOffset dx="${effSet.x}" dy="${effSet.y}" result="offsetBlur"/>
               <feFlood flood-color="${effSet.color}" flood-opacity="${effSet.opacity / 100}"/>
               <feComposite in2="offsetBlur" operator="in" result="shadow"/>
@@ -1303,6 +1326,16 @@ const VideoProperties = ({
             feComp2.setAttribute('in2', 'inverse');
             feComp2.setAttribute('result', 'shadow');
 
+            const innerSpread = parseFloat(ds.spread) || 0;
+            if (innerSpread) {
+              const feSpread = document.createElementNS('http://www.w3.org/2000/svg', 'feMorphology');
+              feSpread.setAttribute('in', 'SourceAlpha');
+              feSpread.setAttribute('operator', innerSpread > 0 ? 'erode' : 'dilate');
+              feSpread.setAttribute('radius', Math.abs(innerSpread));
+              feSpread.setAttribute('result', 'spread');
+              feOffset.setAttribute('in', 'spread');
+              filterEl.appendChild(feSpread);
+            }
             filterEl.appendChild(feOffset);
             filterEl.appendChild(feBlur);
             filterEl.appendChild(feComp1);
@@ -1401,6 +1434,7 @@ const VideoProperties = ({
       visualTarget.style.boxShadow = boxShadowStr.trim().replace(/,$/, '');
       visualTarget.setAttribute('data-effects', JSON.stringify({ activeEffects, effectSettings }));
       liveElement.setAttribute('data-active-effects', activeEffects.join(','));
+      pendingEffectEditRef.current = false;
 
       liveElement.setAttribute('data-effect-blur', activeEffects.includes('Blur') ? 'true' : 'false');
       if (effectSettings['Blur']) {
@@ -2536,9 +2570,9 @@ const VideoProperties = ({
           openSubSection={openSubSection}
           setOpenSubSection={setOpenSubSection}
           activeEffects={activeEffects}
-          setActiveEffects={setActiveEffects}
+          setActiveEffects={commitEffectChange(setActiveEffects)}
           effectSettings={effectSettings}
-          setEffectSettings={setEffectSettings}
+          setEffectSettings={commitEffectChange(setEffectSettings)}
           activeColorPicker={activeColorPicker}
           setActiveColorPicker={setActiveColorPicker}
           showDetailedPicker={showDetailedPicker}

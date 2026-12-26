@@ -561,7 +561,7 @@ const syncTextEffect = (doc, element) => {
     let isSource = baseAlpha;
     if (spread !== 0) {
       const morph = d.createElementNS("http://www.w3.org/2000/svg", "feMorphology");
-      morph.setAttribute('operator', spread >= 0 ? 'dilate' : 'erode');
+      morph.setAttribute('operator', spread >= 0 ? 'erode' : 'dilate');
       morph.setAttribute('radius', Math.abs(spread));
       morph.setAttribute('in', baseAlpha);
       morph.setAttribute('result', 'is_morph');

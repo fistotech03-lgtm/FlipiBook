@@ -157,6 +157,16 @@ const ImageProperties = ({
   const [showReplaceModal, setShowReplaceModal] = useState(false);
   const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
 
+  // An effect click is a user change: it must be written to the element even while
+  // the panel is still re-reading it, or the next read restores the old effects.
+  const pendingEffectEditRef = useRef(false);
+  const commitEffectChange = (setter) => (next) => {
+    pendingEffectEditRef.current = true;
+    hasUserInteractedRef.current = true;
+    isHydrating.current = false;
+    setter(next);
+  };
+
   const handleAdjustmentChange = (key, val) => {
     hasUserInteractedRef.current = true;
     setFilters((prev) => ({
@@ -520,14 +530,14 @@ const ImageProperties = ({
 
     // 5. Sync Active Effects & Settings
     let newEffects = [];
-    if (selectedElement.hasAttribute('data-active-effects')) {
-      const attrVal = selectedElement.getAttribute('data-active-effects');
+    if (activeEl.hasAttribute('data-active-effects')) {
+      const attrVal = activeEl.getAttribute('data-active-effects');
       newEffects = attrVal ? attrVal.split(',').filter(Boolean) : [];
     } else {
       // Fallback to CSS parsing if no data attribute exists (e.g. initial load of legacy templates)
-      const filterStr = selectedElement.style.filter || '';
-      const overlay = selectedElement.parentElement?.querySelector('.inner-shadow-overlay') || selectedElement.parentElement?.querySelector('.svg-inner-shadow-overlay');
-      const shadowStr = selectedElement.style.boxShadow || (overlay ? overlay.style.boxShadow : '') || '';
+      const filterStr = activeEl.style.filter || '';
+      const overlay = activeEl.parentElement?.querySelector('.inner-shadow-overlay') || activeEl.parentElement?.querySelector('.svg-inner-shadow-overlay');
+      const shadowStr = activeEl.style.boxShadow || (overlay ? overlay.style.boxShadow : '') || '';
 
       if (/blur\(\d+px\)/.test(filterStr)) newEffects.push('Blur');
       if (shadowStr.includes('inset') || shadowStr.includes('drop-shadow')) newEffects.push('Inner Shadow');
@@ -535,7 +545,8 @@ const ImageProperties = ({
 
     // Update active effects state
     const currentRealEffects = currentState.activeEffects.filter(e => e !== 'effect');
-    const isSameEffects = newEffects.length === currentRealEffects.length && newEffects.every(e => currentRealEffects.includes(e));
+    const keepEffects = pendingEffectEditRef.current; // unsaved click wins over the DOM
+    const isSameEffects = keepEffects || (newEffects.length === currentRealEffects.length && newEffects.every(e => currentRealEffects.includes(e)));
     if (!isSameEffects) {
       const nextEffects = currentState.activeEffects.includes('effect') ? ['effect', ...newEffects] : newEffects;
       setActiveEffects(nextEffects);
@@ -545,14 +556,14 @@ const ImageProperties = ({
     // 6. Sync Settings for each effect
     const newSettings = { ...effectSettings };
     let hasSettingsChange = false;
-    Object.keys(newSettings).forEach(name => {
+    if (!keepEffects) Object.keys(newSettings).forEach(name => {
       const prefix = `data-effect-${name.toLowerCase().replace(/ /g, '-')}`;
       Object.keys(newSettings[name]).forEach(key => {
         let attr = `${prefix}-${key}`;
         if (name === 'Blur' && key === 'blur') attr = 'data-effect-blur-value';
         if (name === 'Blur' && key === 'clipContent') attr = 'data-effect-blur-clip';
-        if (selectedElement.hasAttribute(attr)) {
-          const val = selectedElement.getAttribute(attr);
+        if (activeEl.hasAttribute(attr)) {
+          const val = activeEl.getAttribute(attr);
           let finalVal = val;
           if (key === 'clipContent') finalVal = (val === 'true');
           else if (key !== 'color') finalVal = parseFloat(val);
@@ -599,7 +610,7 @@ const ImageProperties = ({
       setFilters(newFilters);
     }
 
-    setActiveEffects(prev => {
+    if (!keepEffects) setActiveEffects(prev => {
       const currentRealEffects = prev.filter(e => e !== 'effect');
       const isSame = newEffects.length === currentRealEffects.length && newEffects.every(e => currentRealEffects.includes(e));
       if (isSame) return prev;
@@ -719,7 +730,7 @@ const ImageProperties = ({
   const applyVisuals = useCallback(() => {
     // 0. SELECTION IS READ-ONLY: Never mutate DOM unless the user explicitly interacted with a control in this panel.
     if (!hasUserInteractedRef.current) return;
-    if (isHydrating.current) return;
+    if (isHydrating.current && !pendingEffectEditRef.current) return;
 
     // 1. Re-resolve the live element from the active page container to ensure we are 
     // mutating the node that is actually visible in the DOM, skipping stale references.
@@ -1021,8 +1032,22 @@ const ImageProperties = ({
                 const extraBlur = effectSettings['Blur'].blur;
                 blurStep = `<feGaussianBlur in="shadow" stdDeviation="${extraBlur}" result="shadow"/>`;
               }
+              const dsSpread = parseFloat(effSet.spread) || 0;
+              shadowCaster.style.setProperty('display', 'block', 'important');
+              const casterBox = shadowCaster.getBBox();
+              const dsPad = Math.abs(dsSpread) + Math.abs(effSet.blur || 0) * 2 + Math.max(Math.abs(effSet.x || 0), Math.abs(effSet.y || 0)) + 10;
+              svgFilt.setAttribute('filterUnits', 'userSpaceOnUse');
+              svgFilt.setAttribute('x', casterBox.x - dsPad);
+              svgFilt.setAttribute('y', casterBox.y - dsPad);
+              svgFilt.setAttribute('width', casterBox.width + dsPad * 2);
+              svgFilt.setAttribute('height', casterBox.height + dsPad * 2);
+              // radius="0" would blank the result, so only add the morphology when needed
+              const spreadStep = dsSpread
+                ? `<feMorphology in="SourceAlpha" operator="${dsSpread > 0 ? 'dilate' : 'erode'}" radius="${Math.abs(dsSpread)}" result="spread"/>`
+                : '';
               svgFilt.innerHTML = `
-                <feGaussianBlur in="SourceAlpha" stdDeviation="${totalBlur}" result="blur"/>
+                ${spreadStep}
+                <feGaussianBlur in="${dsSpread ? 'spread' : 'SourceAlpha'}" stdDeviation="${totalBlur}" result="blur"/>
                 <feOffset dx="${effSet.x}" dy="${effSet.y}" result="offsetBlur"/>
                 <feFlood flood-color="${effSet.color}" flood-opacity="${effSet.opacity / 100}"/>
                 <feComposite in2="offsetBlur" operator="in" result="shadow"/>
@@ -1253,6 +1278,7 @@ const ImageProperties = ({
         // Sync active effects list for the SVG filter generator
         const effectsAttr = activeEffects.filter(e => e !== 'effect').join(',');
         liveElement.setAttribute('data-active-effects', effectsAttr);
+        pendingEffectEditRef.current = false;
 
         // Sync individual effect settings
         Object.entries(effectSettings).forEach(([name, settings]) => {
@@ -2149,6 +2175,16 @@ const ImageProperties = ({
             feComp2.setAttribute('in2', 'inverse');
             feComp2.setAttribute('result', 'shadow');
 
+            const innerSpread = parseFloat(ds.spread) || 0;
+            if (innerSpread) {
+              const feSpread = document.createElementNS('http://www.w3.org/2000/svg', 'feMorphology');
+              feSpread.setAttribute('in', 'SourceAlpha');
+              feSpread.setAttribute('operator', innerSpread > 0 ? 'erode' : 'dilate');
+              feSpread.setAttribute('radius', Math.abs(innerSpread));
+              feSpread.setAttribute('result', 'spread');
+              feOffset.setAttribute('in', 'spread');
+              filterEl.appendChild(feSpread);
+            }
             filterEl.appendChild(feOffset);
             filterEl.appendChild(feBlur);
             filterEl.appendChild(feComp1);
@@ -3574,9 +3610,9 @@ const ImageProperties = ({
             openSubSection={openSubSection}
             setOpenSubSection={setOpenSubSection}
             activeEffects={activeEffects}
-            setActiveEffects={setActiveEffects}
+            setActiveEffects={commitEffectChange(setActiveEffects)}
             effectSettings={effectSettings}
-            setEffectSettings={setEffectSettings}
+            setEffectSettings={commitEffectChange(setEffectSettings)}
             activeColorPicker={activeColorPicker}
             setActiveColorPicker={setActiveColorPicker}
             showDetailedPicker={showDetailedPicker}

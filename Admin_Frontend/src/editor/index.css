@@ -236,10 +236,10 @@ textarea::-webkit-scrollbar-thumb:hover {
 .element-slider-input::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 0.85vw;
-  min-width: 13px;
-  height: 0.85vw;
-  min-height: 13px;
+  width: 0.75vw;
+  min-width: 12px;
+  height: 0.75vw;
+  min-height: 12px;
   border-radius: 50%;
   background: #ffffff !important;
   border: 2px solid #E05638 !important;
@@ -251,10 +251,10 @@ textarea::-webkit-scrollbar-thumb:hover {
   transform: scale(1.1);
 }
 .element-slider-input::-moz-range-thumb {
-  width: 0.85vw;
-  min-width: 13px;
-  height: 0.85vw;
-  min-height: 13px;
+  width: 0.75vw;
+  min-width: 12px;
+  height: 0.75vw;
+  min-height: 12px;
   border-radius: 50%;
   background: #ffffff !important;
   border: 2px solid #E05638 !important;

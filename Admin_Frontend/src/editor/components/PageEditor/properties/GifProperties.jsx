@@ -14,6 +14,8 @@ import Effect from './controls/Effect';
 import ReplaceMediaModal from '../modals/ReplaceMediaModal';
 import ImageAdjustmentModal, { AdjustmentIcon } from '../modals/ImageAdjustmentModal';
 import Color from './FillStrokeProperties';
+import { syncGifFillLayer } from '../mainEditor/utils/mediaFillLayer';
+import { syncEditorGifPlayback } from '../utils/gifPlayback';
 import { parseGradient } from '@shared/color';
 import { Slider } from '@shared/ui';
 import { formatBytes } from './controls/propertiesShared';
@@ -125,6 +127,15 @@ const GifProperties = ({
     return null;
   }, []);
 
+  // An effect click is a user change: it must be written to the element even while
+  // the panel is still re-reading it, or the next read restores the old effects.
+  const pendingEffectEditRef = useRef(false);
+  const commitEffectChange = (setter) => (next) => {
+    pendingEffectEditRef.current = true;
+    isHydrating.current = false;
+    setter(next);
+  };
+
   const syncStateFromDOM = useCallback((force = false) => {
     if (!selectedElement) return;
     if (isUpdatingDOM.current && !force) return;
@@ -179,7 +190,7 @@ const GifProperties = ({
     setCustomLoopCount(target.getAttribute('data-custom-loop-count') || selectedElement.getAttribute('data-custom-loop-count') || '');
 
     // Filters & Effects
-    if (selectedElement.hasAttribute('data-active-effects')) {
+    if (!pendingEffectEditRef.current && selectedElement.hasAttribute('data-active-effects')) {
       const attrVal = selectedElement.getAttribute('data-active-effects');
       setActiveEffects(attrVal ? attrVal.split(',').filter(Boolean) : []);
     }
@@ -205,7 +216,7 @@ const GifProperties = ({
         x: parseFloat(selectedElement.getAttribute('data-effect-drop-shadow-x') || '2'),
         y: parseFloat(selectedElement.getAttribute('data-effect-drop-shadow-y') || '2'),
         blur: parseFloat(selectedElement.getAttribute('data-effect-drop-shadow-blur') || '1'),
-        spread: 0
+        spread: parseFloat(selectedElement.getAttribute('data-effect-drop-shadow-spread') || '0')
       };
     }
 
@@ -216,7 +227,7 @@ const GifProperties = ({
         x: parseFloat(selectedElement.getAttribute('data-effect-inner-shadow-x') || '2'),
         y: parseFloat(selectedElement.getAttribute('data-effect-inner-shadow-y') || '2'),
         blur: parseFloat(selectedElement.getAttribute('data-effect-inner-shadow-blur') || '1'),
-        spread: 0
+        spread: parseFloat(selectedElement.getAttribute('data-effect-inner-shadow-spread') || '0')
       };
     }
 
@@ -228,7 +239,7 @@ const GifProperties = ({
       };
     }
 
-    if (Object.keys(effectSettingsUpdates).length > 0) {
+    if (!pendingEffectEditRef.current && Object.keys(effectSettingsUpdates).length > 0) {
       setEffectSettings(prev => ({ ...prev, ...effectSettingsUpdates }));
     }
 
@@ -243,9 +254,10 @@ const GifProperties = ({
     fill = fill || selectedElement.style.backgroundColor || 'transparent';
 
     const stroke = selectedElement.style.borderColor || selectedElement.getAttribute('data-stroke-color') || selectedElement.getAttribute('stroke') || 'transparent';
-    const strokeW = parseInt(selectedElement.style.borderWidth) || parseInt(selectedElement.getAttribute('data-stroke-width')) || parseInt(selectedElement.getAttribute('stroke-width')) || 0;
+    // The stroke panel writes the data-stroke-* attributes, so those win over the drawn ones (and 0 is a real width)
+    const strokeW = parseFloat(selectedElement.getAttribute('data-stroke-width') || selectedElement.style.borderWidth || selectedElement.getAttribute('stroke-width') || '0') || 0;
 
-    const strokeArray = selectedElement.getAttribute('stroke-dasharray') || 'none';
+    const strokeArray = selectedElement.getAttribute('data-stroke-dasharray') || selectedElement.getAttribute('stroke-dasharray') || 'none';
     const isDashed = (selectedElement.style.borderStyle === 'dashed' || strokeArray.includes(','));
     let dashLen = 10, dashGap = 10;
     if (strokeArray !== 'none' && strokeArray !== '') {
@@ -263,9 +275,9 @@ const GifProperties = ({
 
     setBackgroundColor({
       fill: fill === 'none' ? 'transparent' : fill,
-      fillOpacity: 100,
+      fillOpacity: Math.round(parseFloat(selectedElement.getAttribute('data-fill-opacity') || '1') * 100),
       stroke: stroke === 'none' ? 'transparent' : stroke,
-      strokeOpacity: 100,
+      strokeOpacity: Math.round(parseFloat(selectedElement.getAttribute('data-stroke-opacity') || '1') * 100),
       strokeType: actualStrokeType,
       strokeDashStyle: isDashed ? 'Dashed' : 'Solid',
       strokeGradientType: selectedElement.getAttribute('data-stroke-gradient-type') || 'linear',
@@ -303,7 +315,7 @@ const GifProperties = ({
   }, [selectedElement, syncStateFromDOM]);
 
   const applyVisuals = useCallback(() => {
-    if (isHydrating.current) return;
+    if (isHydrating.current && !pendingEffectEditRef.current) return;
 
     const pageContainer = document.querySelector(`.page-svg-container[data-page-index="${activePageIndex}"]`);
     let liveElement = (selectedLayerId && pageContainer)
@@ -894,8 +906,22 @@ const GifProperties = ({
                 const extraBlur = effectSettings['Blur'].blur;
                 blurStep = `<feGaussianBlur in="shadow" stdDeviation="${extraBlur}" result="shadow"/>`;
               }
+              const dsSpread = parseFloat(effSet.spread) || 0;
+              shadowCaster.style.setProperty('display', 'block', 'important');
+              const casterBox = shadowCaster.getBBox();
+              const dsPad = Math.abs(dsSpread) + Math.abs(effSet.blur || 0) * 2 + Math.max(Math.abs(effSet.x || 0), Math.abs(effSet.y || 0)) + 10;
+              svgFilt.setAttribute('filterUnits', 'userSpaceOnUse');
+              svgFilt.setAttribute('x', casterBox.x - dsPad);
+              svgFilt.setAttribute('y', casterBox.y - dsPad);
+              svgFilt.setAttribute('width', casterBox.width + dsPad * 2);
+              svgFilt.setAttribute('height', casterBox.height + dsPad * 2);
+              // radius="0" would blank the result, so only add the morphology when needed
+              const spreadStep = dsSpread
+                ? `<feMorphology in="SourceAlpha" operator="${dsSpread > 0 ? 'dilate' : 'erode'}" radius="${Math.abs(dsSpread)}" result="spread"/>`
+                : '';
               svgFilt.innerHTML = `
-                <feGaussianBlur in="SourceAlpha" stdDeviation="${totalBlur}" result="blur"/>
+                ${spreadStep}
+                <feGaussianBlur in="${dsSpread ? 'spread' : 'SourceAlpha'}" stdDeviation="${totalBlur}" result="blur"/>
                 <feOffset dx="${effSet.x}" dy="${effSet.y}" result="offsetBlur"/>
                 <feFlood flood-color="${effSet.color}" flood-opacity="${effSet.opacity / 100}"/>
                 <feComposite in2="offsetBlur" operator="in" result="shadow"/>
@@ -935,11 +961,8 @@ const GifProperties = ({
 
       // Background & Stroke
       if (isSvgEl) {
-        let fillLayer = liveElement.querySelector('.gif-fill-layer') || liveElement.querySelector('.image-fill-layer');
-        if (fillLayer && fillLayer.classList.contains('image-fill-layer')) {
-          fillLayer.classList.remove('image-fill-layer');
-          fillLayer.classList.add('gif-fill-layer');
-        }
+        syncGifFillLayer(liveElement); // drops shapeless layers left by the image fill code
+        let fillLayer = liveElement.querySelector('.gif-fill-layer');
 
         if (backgroundColor.fill !== 'transparent' && backgroundColor.fill !== 'none') {
           if (!fillLayer) {
@@ -1072,10 +1095,12 @@ const GifProperties = ({
           const isTargetRenderable = svgImageEl && (svgImageEl.tagName?.toLowerCase() === 'image' || svgImageEl.tagName?.toLowerCase() === 'foreignobject' || svgImageEl.tagName?.toLowerCase() === 'g' || svgImageEl.tagName?.toLowerCase() === 'svg');
           if (isTargetRenderable) {
             let strokeOverlay = liveElement.querySelector('.svg-gif-stroke-overlay') || liveElement.querySelector('.svg-image-stroke-overlay');
-            if (!strokeOverlay || strokeOverlay.tagName.toLowerCase() !== 'path') {
+            // An overlay loaded with the page has no observer yet: rebuild it so it follows resizing
+            if (!strokeOverlay || strokeOverlay.tagName.toLowerCase() !== 'path' || !strokeOverlay._followsGif) {
               if (strokeOverlay) strokeOverlay.remove();
               strokeOverlay = document.createElementNS('http://www.w3.org/2000/svg', 'path');
               strokeOverlay.classList.add('svg-gif-stroke-overlay');
+              strokeOverlay._followsGif = true;
               strokeOverlay.style.pointerEvents = 'none';
               liveElement.appendChild(strokeOverlay);
 
@@ -1113,14 +1138,9 @@ const GifProperties = ({
                   } catch { }
                 }
 
-                let scaleX = 1; let scaleY = 1;
-                try {
-                  const ctm = targetEl.getScreenCTM();
-                  if (ctm) { scaleX = Math.abs(ctm.a) || 1; scaleY = Math.abs(ctm.d) || 1; }
-                } catch { }
-
-                const offsetX = (weight / 2) / scaleX;
-                const offsetY = (weight / 2) / scaleY;
+                // The stroke is drawn in page units and scales with the page, so its offset must too
+                const offsetX = weight / 2;
+                const offsetY = weight / 2;
 
                 let ox = bx, oy = by, ow = bw, oh = bh;
                 if (pos === 'Inside') {
@@ -1214,18 +1234,8 @@ const GifProperties = ({
             const pos = backgroundColor.strokePosition || 'Outside';
             const sw = backgroundColor.strokeWeight || 0;
 
-            let scaleX = 1;
-            let scaleY = 1;
-            try {
-              const ctm = targetEl.getScreenCTM();
-              if (ctm) {
-                scaleX = Math.abs(ctm.a) || 1;
-                scaleY = Math.abs(ctm.d) || 1;
-              }
-            } catch { }
-
-            const offsetX = (sw / 2) / scaleX;
-            const offsetY = (sw / 2) / scaleY;
+            const offsetX = sw / 2;
+            const offsetY = sw / 2;
 
             let ox = bx, oy = by, ow = bw, oh = bh;
             if (pos === 'Inside') {
@@ -1482,6 +1492,16 @@ const GifProperties = ({
             feComp2.setAttribute('in2', 'inverse');
             feComp2.setAttribute('result', 'shadow');
 
+            const innerSpread = parseFloat(ds.spread) || 0;
+            if (innerSpread) {
+              const feSpread = document.createElementNS('http://www.w3.org/2000/svg', 'feMorphology');
+              feSpread.setAttribute('in', 'SourceAlpha');
+              feSpread.setAttribute('operator', innerSpread > 0 ? 'erode' : 'dilate');
+              feSpread.setAttribute('radius', Math.abs(innerSpread));
+              feSpread.setAttribute('result', 'spread');
+              feOffset.setAttribute('in', 'spread');
+              filterEl.appendChild(feSpread);
+            }
             filterEl.appendChild(feOffset);
             filterEl.appendChild(feBlur);
             filterEl.appendChild(feComp1);
@@ -1631,6 +1651,7 @@ const GifProperties = ({
       liveElement.setAttribute('data-effect-shadows', s.toString());
       liveElement.setAttribute('data-effect-opacity', opacity.toString());
       liveElement.setAttribute('data-active-effects', activeEffects.join(','));
+      pendingEffectEditRef.current = false;
       liveElement.setAttribute('data-loop-count', loopCount);
       liveElement.setAttribute('data-custom-loop-count', customLoopCount);
 
@@ -1653,6 +1674,7 @@ const GifProperties = ({
         liveElement.setAttribute('data-effect-drop-shadow-x', effectSettings['Drop Shadow'].x.toString());
         liveElement.setAttribute('data-effect-drop-shadow-y', effectSettings['Drop Shadow'].y.toString());
         liveElement.setAttribute('data-effect-drop-shadow-blur', effectSettings['Drop Shadow'].blur.toString());
+        liveElement.setAttribute('data-effect-drop-shadow-spread', (effectSettings['Drop Shadow'].spread || 0).toString());
       }
 
       liveElement.setAttribute('data-effect-inner-shadow', activeEffects.includes('Inner Shadow') ? 'true' : 'false');
@@ -1662,6 +1684,7 @@ const GifProperties = ({
         liveElement.setAttribute('data-effect-inner-shadow-x', effectSettings['Inner Shadow'].x.toString());
         liveElement.setAttribute('data-effect-inner-shadow-y', effectSettings['Inner Shadow'].y.toString());
         liveElement.setAttribute('data-effect-inner-shadow-blur', effectSettings['Inner Shadow'].blur.toString());
+        liveElement.setAttribute('data-effect-inner-shadow-spread', (effectSettings['Inner Shadow'].spread || 0).toString());
       }
 
       // STRICT LAYER REORDERING FOR GIF GROUPS
@@ -1731,6 +1754,11 @@ const GifProperties = ({
   useEffect(() => {
     applyVisuals();
   }, [applyVisuals]);
+
+  // Replay straight away with the new loop count (applyVisuals above has just written it)
+  useEffect(() => {
+    syncEditorGifPlayback();
+  }, [loopCount, customLoopCount]);
 
   const getSrc = useCallback((el) => {
     if (!el) return "";
@@ -2166,7 +2194,7 @@ const GifProperties = ({
         noAccordion={true}
         selectedElement={document.querySelector(`.page-svg-container[data-page-index="${activePageIndex}"]`)?.querySelector(`[id="${selectedLayerId}"]`) || selectedElement}
         onUpdate={(info) => {
-          syncStateFromDOM();
+          syncStateFromDOM(true); // must take the new colour even right after this panel wrote to the element
           if (onUpdateRef?.current) onUpdateRef.current(info);
         }}
         openSubSection={openSubSection}
@@ -2199,9 +2227,9 @@ const GifProperties = ({
         openSubSection={openSubSection}
         setOpenSubSection={setOpenSubSection}
         activeEffects={activeEffects}
-        setActiveEffects={setActiveEffects}
+        setActiveEffects={commitEffectChange(setActiveEffects)}
         effectSettings={effectSettings}
-        setEffectSettings={setEffectSettings}
+        setEffectSettings={commitEffectChange(setEffectSettings)}
         activeColorPicker={activeColorPicker}
         setActiveColorPicker={setActiveColorPicker}
         showDetailedPicker={showDetailedPicker}

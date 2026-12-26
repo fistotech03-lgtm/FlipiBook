@@ -1,4 +1,5 @@
 const cors = require('cors');
+const { requiresHttps } = require('../../../shared/utils/securityConfig');
 
 const PORT = process.env.GATEWAY_PORT || process.env.PORT || 8000;
 
@@ -41,12 +42,24 @@ const isAllowedOrigin = (origin) => {
   return false;
 };
 
+// Use the same trusted ingress boundary for Express and raw WebSocket upgrades.
+const transportAllowed = (req, trustProxy) =>
+  !requiresHttps() || Boolean(req.socket.encrypted) ||
+  (req.headers['x-forwarded-proto'] === 'https' && trustProxy(req.socket.remoteAddress, 0));
+
+const requireSecureTransport = (req, res, next) => {
+  if (transportAllowed(req, req.app.get('trust proxy fn'))) return next();
+  if ((req.method === 'GET' || req.method === 'HEAD') &&
+      ['/health', '/health/ready', '/health/instance'].includes(req.path)) return next();
+  return res.status(403).json({ success: false, code: 'HTTPS_REQUIRED', message: 'HTTPS required.' });
+};
+
 // Apply security response headers before any route or proxy runs
 const securityHeadersMiddleware = (req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');  //Helps prevent certain XSS attacks
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');  //Protect clickjacking attacks
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');  //Improve security by controlling referrer header
-  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');  //Enforce HTTPS
+  if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');  //Isolate window while allowing Google OAuth popups
   res.setHeader('Cross-Origin-Resource-Policy', 'same-site');  //Allow cross-origin loading for /storage, /uploads, /textures, /hdri
   res.setHeader('Origin-Agent-Cluster', '?1');  //Enable origin-keyed agent clustering
@@ -67,6 +80,8 @@ module.exports = {
   PORT,
   SERVICES,
   isAllowedOrigin,
+  transportAllowed,
+  requireSecureTransport,
   securityHeadersMiddleware,
   corsMiddleware
 };

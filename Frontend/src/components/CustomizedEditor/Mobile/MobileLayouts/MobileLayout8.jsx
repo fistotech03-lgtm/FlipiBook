@@ -10,6 +10,7 @@ import Sound from '../../popups/Sound';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
 import BrandLogo from '../../common/BrandLogo';
+import EnquiryButton from '../../common/EnquiryButton';
 import { isPdfBook } from '../../Tablet/TabletLayouts/useTabletThumbnailSize';
 
 const getLayoutColor = (id, defaultColor) => {
@@ -148,7 +149,9 @@ const MobileLayout8 = (props) => {
         showNotesMenu,
         setShowNotesMenu,
         layoutColors,
-        tocSettings
+        tocSettings,
+        leadFormSettings,
+        onOpenLeadForm,
     } = props;
     const [localSearchQuery, setLocalSearchQuery] = useState(searchQuery || '');
     const [recommendations, setRecommendations] = useState([]);
@@ -879,42 +882,60 @@ const MobileLayout8 = (props) => {
                 })}
             </div>
 
-            {/* Subheader: Book Name and Zoom */}
-            <div className="px-5 py-2 flex items-center justify-between">
-                <span className="text-[13px] font-bold opacity-80 truncate max-w-[60%]" style={{ color: getLayoutColor('toolbar-bg', '#555555') }}>
-                    {/* bookName hidden */}
-                </span>
-                {settings?.viewing?.zoom !== false && (
-                    <div
-                        className="flex items-center gap-2 rounded-full px-2.5 py-1 shadow-sm border border-[#E0E0E0]"
-                        style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
-                    >
-                        <button
-                            onClick={() => handleZoomOut ? handleZoomOut() : setCurrentZoom?.(prev => Math.max(0.5, Math.round(((prev || 1) - 0.1) * 100) / 100))}
-                            className="active:scale-90 transition-transform flex items-center"
-                            title="Zoom Out"
-                            aria-label="Zoom Out"
+            {/* Subheader: Book Name, Enquiry Button and Zoom */}
+            <div className="px-5 py-2 flex items-center justify-between gap-2">
+                <div className="flex items-center flex-1 min-w-0">
+                    {(leadFormSettings?.enquiryButton?.position || 'top-right') === 'top-left' && (
+                        <EnquiryButton
+                            leadFormSettings={leadFormSettings}
+                            onOpenLeadForm={onOpenLeadForm}
+                            compact={true}
+                        />
+                    )}
+                    <span className="text-[13px] font-bold opacity-80 truncate max-w-[60%]" style={{ color: getLayoutColor('toolbar-bg', '#555555') }}>
+                        {/* bookName hidden */}
+                    </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0 ml-auto">
+                    {(leadFormSettings?.enquiryButton?.position || 'top-right') === 'top-right' && (
+                        <EnquiryButton
+                            leadFormSettings={leadFormSettings}
+                            onOpenLeadForm={onOpenLeadForm}
+                            compact={true}
+                        />
+                    )}
+                    {settings?.viewing?.zoom !== false && (
+                        <div
+                            className="flex items-center gap-2 rounded-full px-2.5 py-1 shadow-sm border border-[#E0E0E0]"
+                            style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
                         >
-                            <Icon icon="ph:magnifying-glass-minus-bold" className="w-4 h-4" />
-                        </button>
-                        <span className="text-[11px] font-bold tabular-nums">{Math.round((currentZoom || 1) * 100)}%</span>
-                        <button
-                            onClick={() => handleZoomIn ? handleZoomIn() : setCurrentZoom?.(prev => Math.min(2, Math.round(((prev || 1) + 0.1) * 100) / 100))}
-                            className="active:scale-90 transition-transform flex items-center"
-                            title="Zoom In"
-                            aria-label="Zoom In"
-                        >
-                            <Icon icon="ph:magnifying-glass-plus-bold" className="w-4 h-4" />
-                        </button>
-                        <button
-                            onClick={() => resetZoom ? resetZoom() : setCurrentZoom?.(1)}
-                            className="text-[10px] font-bold border rounded-full px-2 leading-tight py-0.5 ml-0.5 hover:opacity-80 transition-opacity"
-                            style={{ borderColor: getLayoutColor('toolbar-text-main', '#FFFFFF'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
-                        >
-                            Reset
-                        </button>
-                    </div>
-                )}
+                            <button
+                                onClick={() => handleZoomOut ? handleZoomOut() : setCurrentZoom?.(prev => Math.max(0.5, Math.round(((prev || 1) - 0.1) * 100) / 100))}
+                                className="active:scale-90 transition-transform flex items-center"
+                                title="Zoom Out"
+                                aria-label="Zoom Out"
+                            >
+                                <Icon icon="ph:magnifying-glass-minus-bold" className="w-4 h-4" />
+                            </button>
+                            <span className="text-[11px] font-bold tabular-nums">{Math.round((currentZoom || 1) * 100)}%</span>
+                            <button
+                                onClick={() => handleZoomIn ? handleZoomIn() : setCurrentZoom?.(prev => Math.min(2, Math.round(((prev || 1) + 0.1) * 100) / 100))}
+                                className="active:scale-90 transition-transform flex items-center"
+                                title="Zoom In"
+                                aria-label="Zoom In"
+                            >
+                                <Icon icon="ph:magnifying-glass-plus-bold" className="w-4 h-4" />
+                            </button>
+                            <button
+                                onClick={() => resetZoom ? resetZoom() : setCurrentZoom?.(1)}
+                                className="text-[10px] font-bold border rounded-full px-2 leading-tight py-0.5 ml-0.5 hover:opacity-80 transition-opacity"
+                                style={{ borderColor: getLayoutColor('toolbar-text-main', '#FFFFFF'), color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                            >
+                                Reset
+                            </button>
+                        </div>
+                    )}
+                </div>
             </div>
 
             {/* Main Area: Flipbook */}

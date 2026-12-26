@@ -312,6 +312,39 @@ export const checkIsAnimatedWebp = async (fileOrBlob) => {
 };
 
 /**
+ * True when an image about to be added is an animated WebP. Works from the file when there is one,
+ * otherwise from the first bytes behind the URL. Anything unreadable counts as a normal image.
+ */
+export const isAnimatedWebpSource = async ({ file, url } = {}) => {
+  const asWebp = (part) => new Blob([part], { type: 'image/webp' });
+  try {
+    if (file) {
+      if (!/webp/i.test(file.type || '') && !/\.webp$/i.test(file.name || '')) return false;
+      return await checkIsAnimatedWebp(asWebp(file.slice(0, 256)));
+    }
+    if (!mayBeWebpSource({ url })) return false;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2000);
+    try {
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok || !res.body) return false;
+      const { value } = await res.body.getReader().read();
+      return value ? await checkIsAnimatedWebp(asWebp(value.slice(0, 256))) : false;
+    } finally {
+      clearTimeout(timer);
+      controller.abort(); // only the header is needed
+    }
+  } catch {
+    return false;
+  }
+};
+
+export const mayBeWebpSource = ({ file, url } = {}) => {
+  if (file) return /webp/i.test(file.type || '') || /\.webp$/i.test(file.name || '');
+  return typeof url === 'string' && (/^data:image\/webp/i.test(url) || /^blob:/i.test(url) || /\.webp(?:[?#]|$)/i.test(url));
+};
+
+/**
  * Internal helper to parse layers from SVG content recursively.
  * Ensures the layer panel stays in sync with the SVG DOM structure.
  */

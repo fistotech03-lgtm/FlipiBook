@@ -2200,8 +2200,8 @@ const PreviewArea = React.memo(({
                     if (!isNaN(pbSpeed)) video.playbackRate = pbSpeed;
                 }
 
-                if (!video.hasAttribute('data-video-props-applied')) {
-                    video.setAttribute('data-video-props-applied', 'true');
+                if (!video._propsApplied) {
+                    video._propsApplied = true;
 
                     const defVolStr = video.getAttribute('data-default-volume');
                     if (defVolStr) {
@@ -2256,9 +2256,9 @@ const PreviewArea = React.memo(({
                     }
 
                     const playVideoWhile = video.getAttribute('data-play-video-while');
-                    if (playVideoWhile === "Auto Play While on Page") {
+                    if (playVideoWhile === "Auto Play While on Page" || playVideoWhile === "Auto Play on Page Open") {
                         video.play().catch(() => { });
-                    } else if (playVideoWhile === "Click to Play") {
+                    } else if (playVideoWhile === "Click to Play" || playVideoWhile === "Manual (Click to Play)") {
                         video.pause();
                     }
                 }

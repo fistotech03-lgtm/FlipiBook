@@ -38,6 +38,17 @@ export const getVideoControlsScript = () => `  <script>
             background: rgba(255,255,255,0.4) !important;
             border-radius: 1px !important;
           }
+          /* The video's own stroke (dashes, corners, opacity) must not reach the control icons or the fill */
+          [data-is-video-group="true"] foreignObject > *,
+          .custom-video-overlay {
+            stroke: none;
+            stroke-width: 1;
+            stroke-opacity: 1;
+            stroke-dasharray: none;
+            stroke-linecap: butt;
+            stroke-linejoin: miter;
+          }
+          .video-fill-layer { stroke: none; }
           .custom-video-overlay button {
             font-size: inherit !important;
           }
@@ -70,6 +81,17 @@ export const getVideoControlsScript = () => `  <script>
         if (isNewStyle) document.head.appendChild(ts);
       }
 
+      // Pages can be loaded ahead of time (hidden) or shown as a blurred copy: those must not play
+      const isPageOnScreen = () => {
+        if (document.getElementById('fbe-freeze-style')) return false;
+        try {
+          const frame = window.frameElement;
+          if (!frame) return true;
+          if (frame.closest('.fbe-clone-underlay')) return false;
+          return frame.ownerDocument.defaultView.getComputedStyle(frame).visibility !== 'hidden';
+        } catch (e) { return true; }
+      };
+
       const renderVideoControls = () => {
         document.querySelectorAll('video').forEach(v => {
           if (!v.hasAttribute('data-custom-ctrl-active')) {
@@ -93,8 +115,9 @@ export const getVideoControlsScript = () => `  <script>
              if (!isNaN(pbSpeed)) video.playbackRate = pbSpeed;
           }
 
-          if (!video.hasAttribute('data-video-props-applied')) {
-              video.setAttribute('data-video-props-applied', 'true');
+          // Kept on the object, not as an attribute: the editor's own attribute gets saved with the page
+          if (!video._propsApplied) {
+              video._propsApplied = true;
               const defVolStr = video.getAttribute('data-default-volume');
               if (defVolStr) {
                   video.volume = parseInt(defVolStr) / 100;
@@ -136,15 +159,23 @@ export const getVideoControlsScript = () => `  <script>
                   video.addEventListener('pause', () => { video._wasPaused = true; });
               }
 
+              // "Auto Play on Page Open" is the default shown in the editor, so a video without the setting plays too
               const playVideoWhile = video.getAttribute('data-play-video-while');
-              if (video._prevPlayVideoWhile !== playVideoWhile) {
-                  video._prevPlayVideoWhile = playVideoWhile;
-                  if (playVideoWhile === "Auto Play While on Page" || playVideoWhile === "Auto Play on Page Open") {
-                      video.play().catch(()=>{});
-                  } else if (playVideoWhile === "Click to Play" || playVideoWhile === "Manual (Click to Play)") {
-                      video.pause();
+              video._autoPlayPending = playVideoWhile !== 'Click to Play' && playVideoWhile !== 'Manual (Click to Play)';
+              if (!video._autoPlayPending) video.pause();
+          }
+
+          if (video._autoPlayPending && isPageOnScreen()) {
+              video._autoPlayPending = false;
+              video.play().catch((err) => {
+                  if (err && err.name === 'NotAllowedError' && !video.muted) {
+                      // Browsers block autoplay with sound until the reader interacts: start muted instead
+                      video.muted = true;
+                      video.play().catch(() => {});
+                  } else if (err && err.name === 'AbortError') {
+                      video._autoPlayPending = true; // interrupted by a page turn or a reload: try again
                   }
-              }
+              });
           }
 
           const ctrlId = \`custom-ctrl-\${layerId}\`;
@@ -265,6 +296,7 @@ export const getVideoControlsScript = () => `  <script>
 
             const updateVolumeIcon = () => { volumeBtn.innerHTML = (video.muted || video.volume === 0) ? VOL_OFF_SVG : VOL_ON_SVG; };
             updateVolumeIcon();
+            video.addEventListener('volumechange', updateVolumeIcon);
             volumeBtn.onclick = (e) => { e.stopPropagation(); video.muted = !video.muted; updateVolumeIcon(); };
             video.addEventListener('volumechange', updateVolumeIcon);
             topContainer.appendChild(volumeBtn);

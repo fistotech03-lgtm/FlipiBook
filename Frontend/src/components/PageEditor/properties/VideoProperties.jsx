@@ -358,7 +358,7 @@ const VideoProperties = ({
 
     const stColor = liveElement.getAttribute('data-stroke-color') || visualTarget.getAttribute('data-stroke-color') || visualTarget.style.borderColor || visualTarget.getAttribute('stroke') || "transparent";
     const stWeight = parseFloat(liveElement.getAttribute('data-stroke-width') || visualTarget.getAttribute('data-stroke-width') || visualTarget.style.borderWidth || visualTarget.getAttribute('stroke-width') || "0");
-    const dashData = liveElement.getAttribute('stroke-dasharray') || visualTarget.getAttribute('stroke-dasharray') || 'none';
+    const dashData = liveElement.getAttribute('data-stroke-dasharray') || liveElement.getAttribute('stroke-dasharray') || visualTarget.getAttribute('stroke-dasharray') || 'none';
     const isDashed = dashData !== 'none' && dashData !== '';
 
     let dashLen = 10, dashGap = 10;
@@ -369,8 +369,9 @@ const VideoProperties = ({
       const parsedGap = parts.length > 1 ? parseInt(parts[1]) : parsedLen;
       dashGap = isNaN(parsedGap) ? dashLen : parsedGap;
     }
-    const dashPos = visualTarget.getAttribute('data-stroke-position') || 'Outside';
-    const dashCap = visualTarget.getAttribute('stroke-linecap') || 'butt';
+    // The stroke panel writes to the group, so the group wins over the video's own copy
+    const dashPos = liveElement.getAttribute('data-stroke-position') || visualTarget.getAttribute('data-stroke-position') || 'Outside';
+    const dashCap = liveElement.getAttribute('stroke-linecap') || visualTarget.getAttribute('stroke-linecap') || 'butt';
 
     const existingStrokeType = visualTarget.getAttribute('data-stroke-type') || liveElement.getAttribute('data-stroke-type');
     const actualStrokeType = existingStrokeType && existingStrokeType !== 'Dashed' ? existingStrokeType : 'Solid';
@@ -378,9 +379,9 @@ const VideoProperties = ({
     setBackgroundColor(prev => {
       const next = {
         fill: fill === 'none' ? 'transparent' : fill,
-        fillOpacity: 100,
+        fillOpacity: Math.round(parseFloat(liveElement.getAttribute('data-fill-opacity') || '1') * 100),
         stroke: stColor === 'none' ? 'transparent' : stColor,
-        strokeOpacity: 100,
+        strokeOpacity: Math.round(parseFloat(liveElement.getAttribute('data-stroke-opacity') || '1') * 100),
         strokeType: actualStrokeType,
         strokeDashStyle: isDashed ? 'Dashed' : 'Solid',
         strokeGradientType: visualTarget.getAttribute('data-stroke-gradient-type') || 'linear',
@@ -686,6 +687,10 @@ const VideoProperties = ({
 
       // Styling
       let fillLayer = liveElement.querySelector('.video-fill-layer');
+      // The fill layer sits behind the video, so the wrapper's black backdrop must not cover it
+      const hasFill = backgroundColor.fill !== 'transparent' && backgroundColor.fill !== 'none';
+      const videoBox = target.closest('.video-container');
+      if (videoBox) videoBox.style.background = hasFill ? 'transparent' : '#000000';
       if (backgroundColor.fill !== 'transparent' && backgroundColor.fill !== 'none') {
         if (!fillLayer) {
           fillLayer = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
@@ -833,14 +838,22 @@ const VideoProperties = ({
       // Dynamic Stroke Overlay for SVG Video
       if (isSvgEl && weight > 0) {
         let strokeOverlay = liveElement.querySelector('.svg-video-stroke-overlay');
-        if (!strokeOverlay) {
+        // An overlay loaded with the page has no observer yet: rebuild it so it follows resizing
+        if (!strokeOverlay || !strokeOverlay._followsVideo) {
+          strokeOverlay?.remove();
           strokeOverlay = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
           strokeOverlay.classList.add('svg-video-stroke-overlay');
+          strokeOverlay._followsVideo = true;
           strokeOverlay.style.pointerEvents = 'none';
           liveElement.appendChild(strokeOverlay);
 
           const syncOverlay = () => {
             if (!strokeOverlay.isConnected) return;
+            // Current values, not the ones from when the overlay was created
+            const weight = parseFloat(strokeOverlay.getAttribute('stroke-width')) || 0;
+            const pos = strokeOverlay.getAttribute('data-img-stroke-position') || 'Outside';
+            let currentRadius = radius;
+            try { currentRadius = JSON.parse(target.getAttribute('data-radius')) || radius; } catch { }
             strokeOverlay.setAttribute('transform', visualTarget.getAttribute('transform') || '');
             strokeOverlay.style.transform = visualTarget.style.transform;
             strokeOverlay.style.translate = visualTarget.style.translate;
@@ -861,14 +874,9 @@ const VideoProperties = ({
             let bw = bwStr.includes('%') ? bBox.width : parseFloat(bwStr) || 100;
             let bh = bhStr.includes('%') ? bBox.height : parseFloat(bhStr) || 100;
 
-            let scaleX = 1; let scaleY = 1;
-            try {
-              const ctm = visualTarget.getScreenCTM();
-              if (ctm) { scaleX = Math.abs(ctm.a) || 1; scaleY = Math.abs(ctm.d) || 1; }
-            } catch { }
-
-            const offsetX = (weight / 2) / scaleX;
-            const offsetY = (weight / 2) / scaleY;
+            // The stroke is drawn in page units and scales with the page, so its offset must too
+            const offsetX = weight / 2;
+            const offsetY = weight / 2;
 
             let ox = bx, oy = by, ow = bw, oh = bh;
             if (pos === 'Inside') {
@@ -882,7 +890,7 @@ const VideoProperties = ({
             strokeOverlay.style.setProperty('width', `${Math.max(0, ow)}px`, 'important');
             strokeOverlay.style.setProperty('height', `${Math.max(0, oh)}px`, 'important');
 
-            const maxR = Math.max(radius.tl || 0, radius.tr || 0, radius.br || 0, radius.bl || 0);
+            const maxR = Math.max(currentRadius.tl || 0, currentRadius.tr || 0, currentRadius.br || 0, currentRadius.bl || 0);
             let adjR = maxR;
             if (pos === 'Inside') {
               adjR = Math.max(0, maxR - offsetX);
@@ -912,18 +920,8 @@ const VideoProperties = ({
         let bw = bwStr.includes('%') ? bBox.width : parseFloat(bwStr) || 100;
         let bh = bhStr.includes('%') ? bBox.height : parseFloat(bhStr) || 100;
 
-        let scaleX = 1;
-        let scaleY = 1;
-        try {
-          const ctm = visualTarget.getScreenCTM();
-          if (ctm) {
-            scaleX = Math.abs(ctm.a) || 1;
-            scaleY = Math.abs(ctm.d) || 1;
-          }
-        } catch { }
-
-        const offsetX = (weight / 2) / scaleX;
-        const offsetY = (weight / 2) / scaleY;
+        const offsetX = weight / 2;
+        const offsetY = weight / 2;
 
         let ox = bx, oy = by, ow = bw, oh = bh;
         if (pos === 'Inside') {
@@ -975,6 +973,8 @@ const VideoProperties = ({
           if (strokeOverlay.style) strokeOverlay.style.removeProperty('stroke');
         }
         strokeOverlay.setAttribute('stroke-width', weight.toString());
+        strokeOverlay.setAttribute('stroke-opacity', (backgroundColor.strokeOpacity / 100).toString());
+        strokeOverlay.setAttribute('data-img-stroke-position', pos);
         if (backgroundColor.strokeDashStyle === 'Dashed') {
           const dashArray = backgroundColor.strokeDasharrayValue || `${backgroundColor.strokeDashLength || 10},${backgroundColor.strokeDashGap || 10}`;
           strokeOverlay.setAttribute('stroke-dasharray', dashArray);
@@ -1570,7 +1570,7 @@ const VideoProperties = ({
       // STRICT LAYER REORDERING FOR VIDEO GROUPS
       if (liveElement.getAttribute('data-is-video-group') === 'true') {
         const dropShadow = liveElement.querySelector('.svg-drop-shadow-caster');
-        const fillLayer = liveElement.querySelector('.svg-fill-layer');
+        const fillLayer = liveElement.querySelector('.svg-fill-layer, .video-fill-layer');
         const innerShadows = Array.from(liveElement.querySelectorAll('.svg-inner-shadow-caster'));
         const strokeLayer = liveElement.querySelector('.svg-stroke-layer');
         const videoNode = liveElement.querySelector('foreignObject') || liveElement.querySelector('video') || liveElement.querySelector('iframe');
@@ -1770,8 +1770,6 @@ const VideoProperties = ({
         const fo = liveElement.tagName.toLowerCase() === "foreignobject" ? liveElement : (liveElement.querySelector("foreignObject") || liveElement.querySelector("foreignobject"));
         if (fo) {
           resizeAndCenter(fo, newW, newH);
-          fo.style.width = newW + "px";
-          fo.style.height = newH + "px";
         }
 
         if (liveElement.tagName.toLowerCase() === "g") {
@@ -2001,8 +1999,6 @@ const VideoProperties = ({
         const fo = liveElement.tagName.toLowerCase() === "foreignobject" ? liveElement : (liveElement.querySelector("foreignObject") || liveElement.querySelector("foreignobject"));
         if (fo) {
           resizeAndCenter(fo, newW, newH);
-          fo.style.width = newW + "px";
-          fo.style.height = newH + "px";
         }
 
         if (liveElement.tagName.toLowerCase() === "g") {
@@ -2084,8 +2080,6 @@ const VideoProperties = ({
 
       if (fo) {
         resizeAndCenter(fo, newW, newH);
-        fo.style.width = newW + "px";
-        fo.style.height = newH + "px";
       }
 
       if (liveElement.tagName === "G") {
@@ -2534,7 +2528,7 @@ const VideoProperties = ({
           noAccordion={true}
           selectedElement={document.querySelector(`.page-svg-container[data-page-index="${activePageIndex}"]`)?.querySelector(`[id="${selectedLayerId}"]`) || selectedElement}
           onUpdate={(info) => {
-            syncStateFromDOM();
+            syncStateFromDOM(true); // must take the new colour even right after this panel wrote to the element
             if (onUpdateRef.current) onUpdateRef.current(info);
           }}
           openSubSection={openSubSection}

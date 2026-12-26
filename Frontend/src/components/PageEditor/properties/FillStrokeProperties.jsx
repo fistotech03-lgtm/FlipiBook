@@ -12,6 +12,7 @@ import { createOrUpdateSvgPatternGradient } from '@shared/color/utils/colorUtils
 import { ChevronUp, ChevronDown } from 'lucide-react';
 import { handleScrubHelper, ScrubPercentInput } from './controls/propertiesShared';
 import { HexColorInput } from '@shared/ui';
+import { DEFAULT_MEDIA_FILL, isFillableMediaGroup, syncMediaFillLayer } from '../mainEditor/utils/mediaFillLayer';
 export { handleScrubHelper };
 
 export const ColorField = ({ label, color, opacity, onColorChange, onOpacityChange, onPickerToggle, baseAttr, selectedElementProps }) => (
@@ -315,6 +316,7 @@ const FillStrokeProperties = ({
     const applyColorsToDOM = () => {
       const el = selectedElement;
       const isImage = el.tagName?.toLowerCase() === 'image' || el.tagName?.toLowerCase() === 'g';
+      const isMediaGroup = isFillableMediaGroup(el);
 
       // Apply Fill
       if (backgroundColor.fill !== 'transparent' && backgroundColor.fill !== 'none') {
@@ -337,6 +339,7 @@ const FillStrokeProperties = ({
           // the <stop> elements directly in the SVG defs. This completely bypasses the
           // MutationObserver -> React re-render cycle for real-time color drag updates.
           let fillFastPathDone = false;
+          if (isMediaGroup) syncMediaFillLayer(el);
           let fillLayer = el.querySelector('.image-fill-layer') || el.querySelector('.video-fill-layer') || el.querySelector('.gif-fill-layer');
           if (isGradient && fillLayer) {
             const existingFill = fillLayer.getAttribute('fill') || '';
@@ -429,6 +432,10 @@ const FillStrokeProperties = ({
       } else {
         el.removeAttribute('data-fill-color');
         el.removeAttribute('data-fill-opacity');
+        if (isMediaGroup) {
+          el.querySelector('foreignObject')?.removeAttribute('data-bg-color');
+          syncMediaFillLayer(el);
+        }
         if (!isImage) {
           el.removeAttribute('fill');
           el.removeAttribute('fill-opacity');
@@ -439,6 +446,11 @@ const FillStrokeProperties = ({
       if (backgroundColor.stroke === 'transparent' || backgroundColor.stroke === 'none') {
         el.removeAttribute('data-stroke-color');
         el.removeAttribute('data-stroke-width');
+        if (isMediaGroup) {
+          // The video keeps its own copy, which would bring the stroke back
+          const fo = el.querySelector('foreignObject');
+          ['data-stroke-color', 'data-stroke-width', 'stroke-width'].forEach(a => fo?.removeAttribute(a));
+        }
         if (!isImage) {
           el.removeAttribute('stroke');
           el.removeAttribute('stroke-width');
@@ -593,6 +605,16 @@ const FillStrokeProperties = ({
       return () => clearTimeout(timer);
     }
   }, [openSubSection]);
+  // GIFs and videos without a fill start from white when the fill colour is opened
+  const toggleFillPicker = () => {
+    const opening = activeColorPicker !== 'fill';
+    const noFill = ['none', 'transparent', '#', ''].includes(backgroundColor?.fill || '');
+    if (opening && noFill && standaloneMode && isFillableMediaGroup(selectedElement)) {
+      setBackgroundColor(prev => ({ ...prev, fill: DEFAULT_MEDIA_FILL, fillOpacity: 100 }));
+    }
+    setActiveColorPicker(opening ? 'fill' : null);
+  };
+
   const pseudoProps = {
     fill: backgroundColor?.fill || '#000000',
     opacity: (backgroundColor?.fillOpacity !== undefined && backgroundColor?.fillOpacity !== null ? backgroundColor.fillOpacity : 100) / 100,
@@ -820,7 +842,7 @@ const FillStrokeProperties = ({
                 {/* Swatch */}
                 <div
                   className="w-[3.6vw] h-[2.1vw] rounded-[0.45vw] border border-gray-300 shadow-2xs cursor-pointer flex-shrink-0 relative overflow-hidden transition-transform hover:scale-105"
-                  onClick={() => setActiveColorPicker(activeColorPicker === 'fill' ? null : 'fill')}
+                  onClick={toggleFillPicker}
                   title={isMixedTextColor ? `Mixed colours: ${textColors.join(', ')}` : 'Change fill color'}
                 >
                   <div
@@ -1707,7 +1729,7 @@ const FillStrokeProperties = ({
                 {/* Swatch */}
                 <div
                   className="w-[2vw] h-[2vw] rounded-[0.4vw] border border-gray-200 flex-shrink-0 relative overflow-hidden flex items-center justify-center cursor-pointer"
-                  onClick={() => setActiveColorPicker(activeColorPicker === 'fill' ? null : 'fill')}
+                  onClick={toggleFillPicker}
                 >
                   <div
                     className="w-full h-full border border-gray-200"

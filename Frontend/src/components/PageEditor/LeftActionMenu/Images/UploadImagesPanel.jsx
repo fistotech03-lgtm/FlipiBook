@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../../utils/imageOptimizer';
 import { isSvgFile } from '../../utils/svgVectorImport';
+import { isAnimatedWebpSource } from '../../utils/editorUtils';
 import { useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 
@@ -72,7 +73,9 @@ const UploadImagesPanel = ({ pageIndex, onEditWithAi }) => {
 
       let finalFile = file;
       let finalDataUrl = '';
-      if (shouldOptimizeImage(file)) {
+      // Optimizing would flatten an animated WebP to its first frame
+      const isAnimated = isGif || await isAnimatedWebpSource({ file });
+      if (!isAnimated && shouldOptimizeImage(file)) {
         try {
           const opt = await optimizeImageForWeb(file, { maxDimension: 2048, quality: 0.82 });
           finalFile = opt.file;
@@ -84,7 +87,7 @@ const UploadImagesPanel = ({ pageIndex, onEditWithAi }) => {
         finalDataUrl = await fileToDataUrl(file);
       }
 
-      const dataType = file.type === 'image/gif' ? 'gif' : 'image';
+      const dataType = isAnimated ? 'gif' : 'image';
       window.dispatchEvent(
         new CustomEvent('upload-image-to-editor', {
           detail: {

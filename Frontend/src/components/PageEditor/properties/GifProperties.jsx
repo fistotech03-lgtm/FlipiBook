@@ -14,6 +14,8 @@ import Effect from './controls/Effect';
 import ReplaceMediaModal from '../modals/ReplaceMediaModal';
 import ImageAdjustmentModal, { AdjustmentIcon } from '../modals/ImageAdjustmentModal';
 import Color from './FillStrokeProperties';
+import { syncGifFillLayer } from '../mainEditor/utils/mediaFillLayer';
+import { syncEditorGifPlayback } from '../utils/gifPlayback';
 import { parseGradient } from '@shared/color';
 import { Slider } from '@shared/ui';
 import { formatBytes } from './controls/propertiesShared';
@@ -251,9 +253,10 @@ const GifProperties = ({
     fill = fill || selectedElement.style.backgroundColor || 'transparent';
 
     const stroke = selectedElement.style.borderColor || selectedElement.getAttribute('data-stroke-color') || selectedElement.getAttribute('stroke') || 'transparent';
-    const strokeW = parseInt(selectedElement.style.borderWidth) || parseInt(selectedElement.getAttribute('data-stroke-width')) || parseInt(selectedElement.getAttribute('stroke-width')) || 0;
+    // The stroke panel writes the data-stroke-* attributes, so those win over the drawn ones (and 0 is a real width)
+    const strokeW = parseFloat(selectedElement.getAttribute('data-stroke-width') || selectedElement.style.borderWidth || selectedElement.getAttribute('stroke-width') || '0') || 0;
 
-    const strokeArray = selectedElement.getAttribute('stroke-dasharray') || 'none';
+    const strokeArray = selectedElement.getAttribute('data-stroke-dasharray') || selectedElement.getAttribute('stroke-dasharray') || 'none';
     const isDashed = (selectedElement.style.borderStyle === 'dashed' || strokeArray.includes(','));
     let dashLen = 10, dashGap = 10;
     if (strokeArray !== 'none' && strokeArray !== '') {
@@ -271,9 +274,9 @@ const GifProperties = ({
 
     setBackgroundColor({
       fill: fill === 'none' ? 'transparent' : fill,
-      fillOpacity: 100,
+      fillOpacity: Math.round(parseFloat(selectedElement.getAttribute('data-fill-opacity') || '1') * 100),
       stroke: stroke === 'none' ? 'transparent' : stroke,
-      strokeOpacity: 100,
+      strokeOpacity: Math.round(parseFloat(selectedElement.getAttribute('data-stroke-opacity') || '1') * 100),
       strokeType: actualStrokeType,
       strokeDashStyle: isDashed ? 'Dashed' : 'Solid',
       strokeGradientType: selectedElement.getAttribute('data-stroke-gradient-type') || 'linear',
@@ -957,11 +960,8 @@ const GifProperties = ({
 
       // Background & Stroke
       if (isSvgEl) {
-        let fillLayer = liveElement.querySelector('.gif-fill-layer') || liveElement.querySelector('.image-fill-layer');
-        if (fillLayer && fillLayer.classList.contains('image-fill-layer')) {
-          fillLayer.classList.remove('image-fill-layer');
-          fillLayer.classList.add('gif-fill-layer');
-        }
+        syncGifFillLayer(liveElement); // drops shapeless layers left by the image fill code
+        let fillLayer = liveElement.querySelector('.gif-fill-layer');
 
         if (backgroundColor.fill !== 'transparent' && backgroundColor.fill !== 'none') {
           if (!fillLayer) {
@@ -1094,10 +1094,12 @@ const GifProperties = ({
           const isTargetRenderable = svgImageEl && (svgImageEl.tagName?.toLowerCase() === 'image' || svgImageEl.tagName?.toLowerCase() === 'foreignobject' || svgImageEl.tagName?.toLowerCase() === 'g' || svgImageEl.tagName?.toLowerCase() === 'svg');
           if (isTargetRenderable) {
             let strokeOverlay = liveElement.querySelector('.svg-gif-stroke-overlay') || liveElement.querySelector('.svg-image-stroke-overlay');
-            if (!strokeOverlay || strokeOverlay.tagName.toLowerCase() !== 'path') {
+            // An overlay loaded with the page has no observer yet: rebuild it so it follows resizing
+            if (!strokeOverlay || strokeOverlay.tagName.toLowerCase() !== 'path' || !strokeOverlay._followsGif) {
               if (strokeOverlay) strokeOverlay.remove();
               strokeOverlay = document.createElementNS('http://www.w3.org/2000/svg', 'path');
               strokeOverlay.classList.add('svg-gif-stroke-overlay');
+              strokeOverlay._followsGif = true;
               strokeOverlay.style.pointerEvents = 'none';
               liveElement.appendChild(strokeOverlay);
 
@@ -1135,14 +1137,9 @@ const GifProperties = ({
                   } catch { }
                 }
 
-                let scaleX = 1; let scaleY = 1;
-                try {
-                  const ctm = targetEl.getScreenCTM();
-                  if (ctm) { scaleX = Math.abs(ctm.a) || 1; scaleY = Math.abs(ctm.d) || 1; }
-                } catch { }
-
-                const offsetX = (weight / 2) / scaleX;
-                const offsetY = (weight / 2) / scaleY;
+                // The stroke is drawn in page units and scales with the page, so its offset must too
+                const offsetX = weight / 2;
+                const offsetY = weight / 2;
 
                 let ox = bx, oy = by, ow = bw, oh = bh;
                 if (pos === 'Inside') {
@@ -1236,18 +1233,8 @@ const GifProperties = ({
             const pos = backgroundColor.strokePosition || 'Outside';
             const sw = backgroundColor.strokeWeight || 0;
 
-            let scaleX = 1;
-            let scaleY = 1;
-            try {
-              const ctm = targetEl.getScreenCTM();
-              if (ctm) {
-                scaleX = Math.abs(ctm.a) || 1;
-                scaleY = Math.abs(ctm.d) || 1;
-              }
-            } catch { }
-
-            const offsetX = (sw / 2) / scaleX;
-            const offsetY = (sw / 2) / scaleY;
+            const offsetX = sw / 2;
+            const offsetY = sw / 2;
 
             let ox = bx, oy = by, ow = bw, oh = bh;
             if (pos === 'Inside') {
@@ -1767,6 +1754,11 @@ const GifProperties = ({
     applyVisuals();
   }, [applyVisuals]);
 
+  // Replay straight away with the new loop count (applyVisuals above has just written it)
+  useEffect(() => {
+    syncEditorGifPlayback();
+  }, [loopCount, customLoopCount]);
+
   const getSrc = useCallback((el) => {
     if (!el) return "";
     let src = el.src || el.getAttribute("href") || el.getAttribute("xlink:href") || "";
@@ -2225,7 +2217,7 @@ const GifProperties = ({
         noAccordion={true}
         selectedElement={document.querySelector(`.page-svg-container[data-page-index="${activePageIndex}"]`)?.querySelector(`[id="${selectedLayerId}"]`) || selectedElement}
         onUpdate={(info) => {
-          syncStateFromDOM();
+          syncStateFromDOM(true); // must take the new colour even right after this panel wrote to the element
           if (onUpdateRef?.current) onUpdateRef.current(info);
         }}
         openSubSection={openSubSection}

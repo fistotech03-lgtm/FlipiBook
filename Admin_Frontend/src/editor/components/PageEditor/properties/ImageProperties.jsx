@@ -748,6 +748,14 @@ const ImageProperties = ({
           liveElement.removeAttribute('transform');
         }
 
+        // Stroke and fill are read from the group, so take along what the panel just set on the image
+        Array.from(liveElement.attributes)
+          .filter(({ name }) => /^(data-)?(stroke|fill)(-|$)/.test(name))
+          .forEach(({ name, value }) => {
+            newGroup.setAttribute(name, value);
+            liveElement.removeAttribute(name);
+          });
+
         if (parent) parent.insertBefore(newGroup, liveElement);
         newGroup.appendChild(liveElement);
 
@@ -2594,20 +2602,10 @@ const ImageProperties = ({
               } catch { }
             }
 
-            let scaleX = 1;
-            let scaleY = 1;
-            try {
-              const ctm = targetElForStrokeSync.getScreenCTM();
-              if (ctm) {
-                scaleX = Math.abs(ctm.a) || 1;
-                scaleY = Math.abs(ctm.d) || 1;
-              }
-            } catch { }
-
             const swSync = backgroundColor.strokeWeight || 0;
             const posSync = backgroundColor.strokePosition || 'Outside';
-            const offsetX = (swSync / 2) / scaleX;
-            const offsetY = (swSync / 2) / scaleY;
+            const offsetX = swSync / 2;
+            const offsetY = swSync / 2;
 
             let ox = bx, oy = by, ow = bw, oh = bh;
             if (posSync === 'Inside') {
@@ -2706,22 +2704,9 @@ const ImageProperties = ({
           const pos = backgroundColor.strokePosition || 'Outside';
           const sw = backgroundColor.strokeWeight || 0;
 
-          // Calculate exact local offset needed by querying the current screen transform matrix.
-          // Since the global CSS enforces vector-effect: non-scaling-stroke, the stroke width
-          // is fixed on screen. We must inversely scale our coordinate offset so it exactly
-          // matches half the stroke width on screen.
-          let scaleX = 1;
-          let scaleY = 1;
-          try {
-            const ctm = targetElForStroke.getScreenCTM();
-            if (ctm) {
-              scaleX = Math.abs(ctm.a) || 1;
-              scaleY = Math.abs(ctm.d) || 1;
-            }
-          } catch { }
-
-          const offsetX = (sw / 2) / scaleX;
-          const offsetY = (sw / 2) / scaleY;
+          // The stroke is drawn in page units and scales with the page, so its offset must too
+          const offsetX = sw / 2;
+          const offsetY = sw / 2;
 
           let ox = bx, oy = by, ow = bw, oh = bh;
           if (pos === 'Inside') {

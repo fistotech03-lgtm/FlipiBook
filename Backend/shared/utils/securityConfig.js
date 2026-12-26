@@ -11,6 +11,14 @@ const warnOnce = (key, message) => {
 
 const isProduction = () => String(process.env.NODE_ENV || '').toLowerCase() === 'production';
 
+// HTTP is available for local development and explicitly enabled, isolated previews.
+const requiresHttps = () => isProduction() && process.env.ALLOW_HTTP_PREVIEW !== 'true';
+
+// A downstream HTTP hop or a client-supplied Origin must never weaken a production cookie.
+const useSecureCookies = (req) =>
+  requiresHttps() || process.env.COOKIE_SECURE === 'true' || Boolean(req?.secure) ||
+  req?.headers?.['x-forwarded-proto']?.split(',')[0].trim() === 'https';
+
 /**
  * Read a secret from ENV or Docker Swarm secret file (`<VAR>_FILE`).
  * Never logs or exposes secret values.
@@ -208,6 +216,8 @@ const verifyGatewayIdentityHeaders = (headers = {}, maxSkewMs = 60000) => {
 
 module.exports = {
   isProduction,
+  requiresHttps,
+  useSecureCookies,
   readSecretEnv,
   parsePemKey,
   getRedisUrl,

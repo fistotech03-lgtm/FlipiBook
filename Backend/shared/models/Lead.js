@@ -81,20 +81,10 @@ const leadSchema = new mongoose.Schema(
 leadSchema.index({ userId: 1, createdAt: -1 });
 leadSchema.index({ v_id: 1, createdAt: -1 });
 
-// Asynchronous non-blocking backup mirror hook
-leadSchema.post('save', function (doc) {
-  try {
-    const backupService = require('../../../../shared/backupService');
-    backupService.syncLead(doc);
-  } catch (_) {}
-});
-
-leadSchema.post('findOneAndUpdate', function (doc) {
-  if (doc) {
-    try {
-      const backupService = require('../../../../shared/backupService');
-      backupService.syncLead(doc);
-    } catch (_) {}
+// Only start live mirroring of form responses with encrypted backups enabled.
+leadSchema.post(['save', 'findOneAndUpdate'], function (doc) {
+  if (doc && require('../utils/backupEncryption').backupEncryptionConfigured()) {
+    require('../backupService').syncLead(doc);
   }
 });
 

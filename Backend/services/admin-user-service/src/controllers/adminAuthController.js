@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { AdminUser, AdminRole } = require('../models');
 const AdminLog = require('../models/AdminLog');
+const { useSecureCookies } = require('../../../../shared/utils/securityConfig');
 const {
   generateAdminSessionId,
   signAdminSessionToken,
@@ -92,7 +93,7 @@ const adminLogin = async (req, res) => {
       isSuperAdmin: isSuper
     });
 
-    const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    const isSecure = useSecureCookies(req);
     const cookieOptions = {
       httpOnly: true,
       secure: isSecure,
@@ -218,7 +219,7 @@ const adminLogout = async (req, res) => {
       }
     }
 
-    const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    const isSecure = useSecureCookies(req);
     const cookieOpts = {
       httpOnly: true,
       secure: isSecure,

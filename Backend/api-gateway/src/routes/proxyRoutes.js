@@ -320,7 +320,8 @@ const mountProtectedProxies = (app) => {
     target: SERVICES.NOTIFICATION,
     pathFilter: '/socket.io',
     changeOrigin: true,
-    ws: true,
+    // server.js validates transport before invoking .upgrade() explicitly.
+    ws: false,
     xfwd: true,
     cookieDomainRewrite: '',
     cookiePathRewrite: '/'

@@ -1,5 +1,6 @@
 // Backend/shared/backupService.js
 const mongoose = require('mongoose');
+const { protectBackupDocument } = require('./utils/backupEncryption');
 
 let backupConn = null;
 let isConnecting = false;
@@ -152,6 +153,15 @@ const buildAuditPayload = (req, user, reason) => {
 // Core Backup Service API - Live Mirror (Inserts & Updates)
 // ============================================================================
 
+// Called inside safeAsync, after confirming a secondary database is configured.
+// Encryption errors abort this write. Never retry with the original plaintext.
+const upsertProtectedBackup = async (conn, collection, raw, fallbackQuery) => {
+  const protectedDoc = await protectBackupDocument(collection, raw);
+  await conn.collection(collection).updateOne(
+    raw._id ? { _id: raw._id } : fallbackQuery, { $set: protectedDoc }, { upsert: true }
+  );
+};
+
 /**
  * Synchronize an active or updated flipbook into the backup database
  */
@@ -190,10 +200,8 @@ const syncCustomizedSettings = (settingsDoc) => {
     const conn = await getBackupConnection();
     if (!conn) return;
 
-    const col = conn.collection('customizedsettings');
-    const query = raw._id ? { _id: raw._id } : { v_id: raw.v_id, userID: raw.userID };
-
-    await col.updateOne(query, { $set: { ...raw, isDeleted: false } }, { upsert: true });
+    await upsertProtectedBackup(conn, 'customizedsettings', { ...raw, isDeleted: false },
+      { v_id: raw.v_id, userID: raw.userID });
   });
 };
 
@@ -226,10 +234,8 @@ const syncUser = (userDoc) => {
     const conn = await getBackupConnection();
     if (!conn) return;
 
-    const col = conn.collection('users');
-    const query = raw._id ? { _id: raw._id } : (raw.userID ? { userID: raw.userID } : { emailId: raw.emailId });
-
-    await col.updateOne(query, { $set: { ...raw, isDeleted: false } }, { upsert: true });
+    await upsertProtectedBackup(conn, 'users', { ...raw, isDeleted: false },
+      raw.userID ? { userID: raw.userID } : { emailId: raw.emailId });
   });
 };
 
@@ -244,10 +250,7 @@ const syncProfile = (profileDoc) => {
     const conn = await getBackupConnection();
     if (!conn) return;
 
-    const col = conn.collection('Profiles');
-    const query = raw._id ? { _id: raw._id } : { user_id: raw.user_id };
-
-    await col.updateOne(query, { $set: { ...raw, isDeleted: false } }, { upsert: true });
+    await upsertProtectedBackup(conn, 'Profiles', { ...raw, isDeleted: false }, { user_id: raw.user_id });
   });
 };
 
@@ -280,10 +283,7 @@ const syncLoginLog = (logDoc) => {
     const conn = await getBackupConnection();
     if (!conn) return;
 
-    const col = conn.collection('loginlogs');
-    const query = raw._id ? { _id: raw._id } : { sessionId: raw.sessionId };
-
-    await col.updateOne(query, { $set: raw }, { upsert: true });
+    await upsertProtectedBackup(conn, 'loginlogs', raw, { sessionId: raw.sessionId });
   });
 };
 
@@ -328,10 +328,8 @@ const syncLead = (leadDoc) => {
     const conn = await getBackupConnection();
     if (!conn) return;
 
-    const col = conn.collection('leads');
-    const query = raw._id ? { _id: raw._id } : { flipbookId: raw.flipbookId, email: raw.email };
-
-    await col.updateOne(query, { $set: { ...raw, isDeleted: false } }, { upsert: true });
+    await upsertProtectedBackup(conn, 'leads', { ...raw, isDeleted: false },
+      { flipbookId: raw.flipbookId, email: raw.email });
   });
 };
 
@@ -421,19 +419,7 @@ const recordLeadDeletion = (leadDoc, options = {}) => {
     const { req, user, reason } = options;
     const audit = buildAuditPayload(req, user, reason || 'LEAD_DELETE');
 
-    const col = conn.collection('leads');
-    const query = raw._id ? { _id: raw._id } : { leadId: raw.leadId };
-
-    await col.updateOne(
-      query,
-      {
-        $set: {
-          ...raw,
-          ...audit
-        }
-      },
-      { upsert: true }
-    );
+    await upsertProtectedBackup(conn, 'leads', { ...raw, ...audit }, { leadId: raw.leadId });
     console.log(`[Backup DB] Successfully recorded deletion for lead: "${raw.leadId || raw._id}"`);
   });
 };

@@ -1919,10 +1919,10 @@ const SlideshowEditor = ({ selectedElement, activePageIndex, onUpdate, isOpen, o
                 }}
               >
                 <div className="flex items-center justify-center">
-                  {NavIconRenderer({ styleId: slideshowSettings.navStyle || 1, size: '1.4vw', color: slideshowSettings.navIconColor || '#ffffff' }).left}
+                  {NavIconRenderer({ styleId: slideshowSettings.navStyle || 1, size: '1.4vw', color: '#000000' }).left}
                 </div>
                 <div className="flex items-center justify-center">
-                  {NavIconRenderer({ styleId: slideshowSettings.navStyle || 1, size: '1.4vw', color: slideshowSettings.navIconColor || '#ffffff' }).right}
+                  {NavIconRenderer({ styleId: slideshowSettings.navStyle || 1, size: '1.4vw', color: '#000000' }).right}
                 </div>
               </div>
             </div>
@@ -2035,7 +2035,7 @@ const SlideshowEditor = ({ selectedElement, activePageIndex, onUpdate, isOpen, o
                 <DotRenderer
                   styleId={slideshowSettings.dotStyle || 1}
                   size="0.6vw"
-                  color={slideshowSettings.dotColor || '#4D47FF'}
+                  color="#000000"
                   activeIndex={0}
                   count={3}
                 />

@@ -2,15 +2,11 @@ import React, { useState, useMemo, useRef, useEffect, lazy, Suspense } from 'rea
 import Grid5Layout from '../../Layouts/Grid5Layout';
 import { Icon } from '@iconify/react';
 import { motion, AnimatePresence } from 'framer-motion';
-
-
-
-
-
 import Sound from '../../popups/Sound';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
 import BrandLogo from '../../common/BrandLogo';
+import EnquiryButton from '../../common/EnquiryButton';
 import { isPdfBook } from '../../Tablet/TabletLayouts/useTabletThumbnailSize';
 
 const PageThumbnail = React.memo(({ html, index, scale = 0.15 }) => {
@@ -204,6 +200,8 @@ const MobileLayout5 = (props) => {
         handleZoomOut: propHandleZoomOut,
         resetZoom: propResetZoom,
         maxZoom = 2,
+        leadFormSettings,
+        onOpenLeadForm,
     } = props;
 
     const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
@@ -751,58 +749,77 @@ const MobileLayout5 = (props) => {
                         </div>
                     </div>
 
-                    {/* Subheader: Book Name & Zoom Box */}
-                    <div className="flex items-center justify-between px-1 pt-1">
-                        <span className="text-[#575C9C] text-[13px] font-medium truncate flex-1 opacity-90" style={{ color: getLayoutColor('toolbar-text-main', '#575C9C') }}>
-                            {/* bookName hidden in mobile layout */}
-                        </span>
+                    {/* Subheader: Book Name, Enquiry Button & Zoom Box */}
+                    <div className="flex items-center justify-between gap-2 px-1 pt-1">
+                        <div className="flex items-center flex-1 min-w-0">
+                            {(leadFormSettings?.enquiryButton?.position || 'top-right') === 'top-left' && (
+                                <EnquiryButton
+                                    leadFormSettings={leadFormSettings}
+                                    onOpenLeadForm={onOpenLeadForm}
+                                    compact={true}
+                                />
+                            )}
+                            <span className="text-[#575C9C] text-[13px] font-medium truncate flex-1 opacity-90" style={{ color: getLayoutColor('toolbar-text-main', '#575C9C') }}>
+                                {/* bookName hidden in mobile layout */}
+                            </span>
+                        </div>
 
-                        {/* Zoom Reset Control */}
-                        {settings?.viewing?.zoom !== false && (
-                            <div
-                                className="flex items-center shrink-0 rounded-full p-[2px] shadow-sm pr-1 ml-auto"
-                                style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555') }}
-                            >
-                                <div className="flex items-center gap-1.5 px-1.5 py-1">
-                                    <TooltipBtn
-                                        icon="lucide:minus"
-                                        label="Zoom Out"
-                                        iconClass="w-[12px] h-[12px]"
-                                        isBottomBar={false}
-                                        onClick={() => propHandleZoomOut ? propHandleZoomOut() : setCurrentZoom(prev => Math.max(0.5, Math.round(((prev || 1) - 0.1) * 100) / 100))}
-                                        className="active:scale-90 transition-transform flex items-center justify-center"
-                                        style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
-                                    />
-                                    <span
-                                        className="text-[9px] font-bold min-w-[22px] text-center"
-                                        style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
-                                    >
-                                        {Math.round((currentZoom || 1) * 100)}%
-                                    </span>
-                                    <TooltipBtn
-                                        icon="lucide:plus"
-                                        label="Zoom In"
-                                        iconClass="w-[12px] h-[12px]"
-                                        isBottomBar={false}
-                                        onClick={() => propHandleZoomIn ? propHandleZoomIn() : setCurrentZoom(prev => Math.min(effectiveMaxZoom, Math.round(((prev || 1) + 0.1) * 100) / 100))}
-                                        className="active:scale-90 transition-transform flex items-center justify-center"
-                                        style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
-                                    />
-                                </div>
-                                <TooltipBtn
-                                    label="Reset"
-                                    isBottomBar={false}
-                                    onClick={() => propResetZoom ? propResetZoom() : setCurrentZoom(1)}
-                                    className="text-[9px] font-bold px-1.5 py-1 rounded-full shadow-sm active:scale-95 transition-all"
-                                    style={{
-                                        backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'),
-                                        color: getLayoutColor('toolbar-bg', '#555555')
-                                    }}
+                        <div className="flex items-center gap-2 shrink-0 ml-auto">
+                            {(leadFormSettings?.enquiryButton?.position || 'top-right') === 'top-right' && (
+                                <EnquiryButton
+                                    leadFormSettings={leadFormSettings}
+                                    onOpenLeadForm={onOpenLeadForm}
+                                    compact={true}
+                                />
+                            )}
+
+                            {/* Zoom Reset Control */}
+                            {settings?.viewing?.zoom !== false && (
+                                <div
+                                    className="flex items-center shrink-0 rounded-full p-[2px] shadow-sm pr-1"
+                                    style={{ backgroundColor: getLayoutColor('toolbar-bg', '#555555') }}
                                 >
-                                    Reset
-                                </TooltipBtn>
-                            </div>
-                        )}
+                                    <div className="flex items-center gap-1.5 px-1.5 py-1">
+                                        <TooltipBtn
+                                            icon="lucide:minus"
+                                            label="Zoom Out"
+                                            iconClass="w-[12px] h-[12px]"
+                                            isBottomBar={false}
+                                            onClick={() => propHandleZoomOut ? propHandleZoomOut() : setCurrentZoom(prev => Math.max(0.5, Math.round(((prev || 1) - 0.1) * 100) / 100))}
+                                            className="active:scale-90 transition-transform flex items-center justify-center"
+                                            style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                                        />
+                                        <span
+                                            className="text-[9px] font-bold min-w-[22px] text-center"
+                                            style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                                        >
+                                            {Math.round((currentZoom || 1) * 100)}%
+                                        </span>
+                                        <TooltipBtn
+                                            icon="lucide:plus"
+                                            label="Zoom In"
+                                            iconClass="w-[12px] h-[12px]"
+                                            isBottomBar={false}
+                                            onClick={() => propHandleZoomIn ? propHandleZoomIn() : setCurrentZoom(prev => Math.min(effectiveMaxZoom, Math.round(((prev || 1) + 0.1) * 100) / 100))}
+                                            className="active:scale-90 transition-transform flex items-center justify-center"
+                                            style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                                        />
+                                    </div>
+                                    <TooltipBtn
+                                        label="Reset"
+                                        isBottomBar={false}
+                                        onClick={() => propResetZoom ? propResetZoom() : setCurrentZoom(1)}
+                                        className="text-[9px] font-bold px-1.5 py-1 rounded-full shadow-sm active:scale-95 transition-all"
+                                        style={{
+                                            backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'),
+                                            color: getLayoutColor('toolbar-bg', '#555555')
+                                        }}
+                                    >
+                                        Reset
+                                    </TooltipBtn>
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </header>
 

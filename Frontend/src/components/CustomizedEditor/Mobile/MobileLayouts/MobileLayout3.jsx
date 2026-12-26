@@ -716,6 +716,13 @@ const MobileLayout3 = (props) => {
                     )}
                 </div>
                 <div className="flex items-center gap-2">
+                    {(leadFormSettings?.enquiryButton?.position || 'top-right') === 'top-right' && (
+                        <EnquiryButton
+                            leadFormSettings={leadFormSettings}
+                            onOpenLeadForm={onOpenLeadForm}
+                            compact={true}
+                        />
+                    )}
                     <MobileZoomPill
                         currentZoom={currentZoom}
                         setCurrentZoom={setCurrentZoom}
@@ -725,13 +732,6 @@ const MobileLayout3 = (props) => {
                         maxZoom={maxZoom}
                         settings={settings}
                     />
-                    {(leadFormSettings?.enquiryButton?.position || 'top-right') === 'top-right' && (
-                        <EnquiryButton
-                            leadFormSettings={leadFormSettings}
-                            onOpenLeadForm={onOpenLeadForm}
-                            compact={true}
-                        />
-                    )}
                 </div>
             </div>
 

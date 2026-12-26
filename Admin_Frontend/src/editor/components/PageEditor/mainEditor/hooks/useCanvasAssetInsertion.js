@@ -11,6 +11,9 @@ import { startInFlightActivity, endInFlightActivity } from '../../../../utils/st
 import { parseAndSanitizeSvg, isSvgFile, isSvgUrl, readSvgSource } from '../../utils/svgVectorImport';
 import { decodeDataUriToBlob } from '../../utils/decodeDataUri';
 import { uploadDesignerAsset, isDesignerEditorRoute } from '../../../../utils/designerBridge';
+import { showVideoSpinner, waitForVideoFrame } from '../utils/videoLoadingSpinner';
+import { isAnimatedWebpSource, mayBeWebpSource } from '../../utils/editorUtils';
+import { DEFAULT_MEDIA_FILL, syncVideoFillLayer } from '../utils/mediaFillLayer';
 
 const VIRTUAL_FOLDERS = new Set(['recent book', 'recent', 'all books', 'all flipbooks', 'favorites', 'trash']);
 
@@ -132,7 +135,7 @@ export const useCanvasAssetInsertion = ({
                 const blob = await res.blob();
                 const ext =
                   dataType === 'gif'
-                    ? '.gif'
+                    ? (blob.type?.includes('webp') ? '.webp' : '.gif')
                     : blob.type?.includes('svg')
                       ? '.svg'
                       : blob.type?.includes('webp')
@@ -709,7 +712,8 @@ export const useCanvasAssetInsertion = ({
       const isWistia = lowerRaw.includes('wistia.com');
       const isGoogleDrive = lowerRaw.includes('drive.google.com');
 
-      const isIframe = isYouTube || isVimeo || isDailymotion || isLoom || isWistia || isGoogleDrive || (videoUrl && (videoUrl.includes('embed') || videoUrl.includes('player') || videoUrl.includes('preview')));
+      const isLocalFile = Boolean(file) || (typeof videoUrl === 'string' && videoUrl.startsWith('blob:'));
+      const isIframe = !isLocalFile && (isYouTube || isVimeo || isDailymotion || isLoom || isWistia || isGoogleDrive || (videoUrl && (videoUrl.includes('embed') || videoUrl.includes('player') || videoUrl.includes('preview'))));
 
       let finalEmbedUrl = videoUrl;
       if (isYouTube) {
@@ -883,6 +887,10 @@ export const useCanvasAssetInsertion = ({
 
       fo.appendChild(videoWrapper);
       videoGroup.appendChild(fo);
+      if (!isIframe) {
+        videoGroup.setAttribute('data-fill-color', DEFAULT_MEDIA_FILL);
+        syncVideoFillLayer(videoGroup);
+      }
 
       // Append to the page canvas container, NOT to an arbitrary child layer
       const targetContainer = svg.querySelector('[data-type="frame"]') ||
@@ -891,6 +899,13 @@ export const useCanvasAssetInsertion = ({
       targetContainer.appendChild(videoGroup);
 
       if (updatePageHtml) updatePageHtml(targetPageIndex, svg.outerHTML);
+
+      // Orange spinner until the picture is there and the upload (if any) has finished
+      const spinner = isIframe ? null : showVideoSpinner(groupId);
+      let uploadDone = false;
+      const pictureReady = isIframe ? null : waitForVideoFrame(groupId).then((ok) => {
+        if (ok && !uploadDone) spinner.setHasPicture(true);
+      });
 
       if (!isIframe && (file || (videoUrl && typeof videoUrl === 'string' && videoUrl.startsWith('blob:')))) {
         (async () => {
@@ -910,6 +925,8 @@ export const useCanvasAssetInsertion = ({
               fo.setAttribute('data-relative-src', accessibleUrl);
               const vTag = fo.querySelector('video');
               if (vTag && accessibleUrl) {
+                uploadDone = true;
+                spinner.setHasPicture(false); // the server copy starts without a picture
                 vTag.src = accessibleUrl;
               }
               if (uploaded.file_v_id) {
@@ -921,8 +938,14 @@ export const useCanvasAssetInsertion = ({
             }
           } catch (err) {
             console.error('[CanvasAssetInsertion] Background video upload failed:', err);
+          } finally {
+            uploadDone = true;
+            await waitForVideoFrame(groupId);
+            spinner.stop();
           }
         })();
+      } else if (spinner) {
+        pictureReady.then(spinner.stop);
       }
 
       if (setSelectedLayerId) setSelectedLayerId(groupId);
@@ -937,6 +960,16 @@ export const useCanvasAssetInsertion = ({
           drawOverlayHighlight(el, 'selected');
         }
       }, 50);
+    };
+
+    // Animated WebP is a GIF to the editor (GIF panel, loop settings), however it was added
+    const insertPicture = (pageIdx, url, dataType, dropPoint, targetShapeId, file) => {
+      const insert = (type) => insertImageIntoPage(pageIdx, url, type, dropPoint, targetShapeId, file);
+      if ((dataType || 'image') === 'image' && !targetShapeId && mayBeWebpSource({ file, url })) {
+        isAnimatedWebpSource({ file, url }).then((animated) => insert(animated ? 'gif' : dataType));
+      } else {
+        insert(dataType);
+      }
     };
 
     const handleAddImage = (e) => {
@@ -955,7 +988,7 @@ export const useCanvasAssetInsertion = ({
           insertImageIntoPage(targetPageIndex, mediaUrl, dataType, dropPoint, targetShapeId, file));
         return;
       }
-      insertImageIntoPage(targetPageIndex, mediaUrl, dataType, dropPoint, targetShapeId, file);
+      insertPicture(targetPageIndex, mediaUrl, dataType, dropPoint, targetShapeId, file);
     };
 
     const insertSvgOrFallback = async ({ file, url, pageIndex, dropPoint }, fallback) => {
@@ -975,7 +1008,7 @@ export const useCanvasAssetInsertion = ({
           insertImageIntoPage(targetPageIndex, dataUrl, dataType, dropPoint || null, targetShapeId || null, file || null));
         return;
       }
-      insertImageIntoPage(targetPageIndex, dataUrl, dataType, dropPoint || null, targetShapeId || null, file || null);
+      insertPicture(targetPageIndex, dataUrl, dataType, dropPoint || null, targetShapeId || null, file || null);
     };
 
     window.addEventListener('add-icon-to-editor', handleAddIcon);

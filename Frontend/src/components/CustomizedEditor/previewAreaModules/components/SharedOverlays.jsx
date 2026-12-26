@@ -521,8 +521,8 @@ const SharedOverlays = ({
 
         const pos = enquiryBtn?.position || 'top-right';
         const layoutNum = Number(activeLayout);
-        if (isMobile && (layoutNum === 1 || layoutNum === 4) && pos === 'top-right') return null;
-        if (isMobile && !isMobileLandscape && (layoutNum === 2 || layoutNum === 3) && (pos === 'top-right' || pos === 'top-left')) return null;
+        if (isMobile && (layoutNum === 1 || layoutNum === 4 || layoutNum === 6) && pos === 'top-right') return null;
+        if (isMobile && !isMobileLandscape && (layoutNum === 2 || layoutNum === 3 || layoutNum === 5 || layoutNum === 7 || layoutNum === 8) && (pos === 'top-right' || pos === 'top-left')) return null;
         const hasPageQuickAccess = settings?.navigation?.pageQuickAccess ?? true;
         const isBottomRightPageBoxLayout = (layoutNum === 2 || layoutNum === 6) && hasPageQuickAccess;
         const isProductWatermarkVisible = !(otherSetupSettings?.hideProductWatermark === true && canRemoveLayoutWatermark);

@@ -525,7 +525,8 @@ export const pageDocCache = new Map();
 export const getCachedPageDoc = (builder, html, pageNum) => {
     if (!html) return '';
     const fn = builder || buildPageDoc;
-    const cacheKey = `${pageNum}:${html.length}:${html.slice(0, 40)}`;
+    // Full HTML: settings can change without changing the length ("Auto Play on Page Open" / "Manual (Click to Play)")
+    const cacheKey = `${pageNum}:${html}`;
     if (pageDocCache.has(cacheKey)) {
         return pageDocCache.get(cacheKey);
     }

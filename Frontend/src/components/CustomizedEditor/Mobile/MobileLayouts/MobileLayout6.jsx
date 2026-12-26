@@ -10,6 +10,7 @@ import Sound from '../../popups/Sound';
 import FlipbookSharePopup from '../../popups/FlipbookSharePopup';
 import TableOfContentsPopup from '../../popups/TableOfContentsPopup';
 import BrandLogo from '../../common/BrandLogo';
+import EnquiryButton from '../../common/EnquiryButton';
 import MobileZoomPill from '../../common/MobileZoomPill';
 import { isPdfBook } from '../../Tablet/TabletLayouts/useTabletThumbnailSize';
 
@@ -138,6 +139,8 @@ const MobileLayout6 = (props) => {
         handleZoomOut,
         resetZoom,
         maxZoom = 2,
+        leadFormSettings,
+        onOpenLeadForm,
     } = props;
 
     const [localSearchQuery, setLocalSearchQuery] = useState(searchQuery || '');
@@ -283,7 +286,14 @@ const MobileLayout6 = (props) => {
             <header className={`absolute ${!isPhysicalMobile ? 'top-10' : 'top-2'} left-2 right-2 z-50 px-2 py-2 flex flex-col gap-3 pointer-events-none`}>
                 <div className="flex items-center justify-between px-1 mt-1">
                     <span className="text-[13px] font-medium opacity-90 truncate flex-1 pointer-events-auto" style={{ color: getLayoutColor('toolbar-text', '#333333') }}>{/* {bookName} */}</span>
-                    <div className="flex items-center pointer-events-auto">
+                    <div className="flex items-center justify-end shrink-0 gap-2 pointer-events-auto">
+                        {(leadFormSettings?.enquiryButton?.position || 'top-right') === 'top-right' && (
+                            <EnquiryButton
+                                leadFormSettings={leadFormSettings}
+                                onOpenLeadForm={onOpenLeadForm}
+                                compact={true}
+                            />
+                        )}
                         <BrandLogo
                             logoSettings={logoSettings}
                             settings={settings}

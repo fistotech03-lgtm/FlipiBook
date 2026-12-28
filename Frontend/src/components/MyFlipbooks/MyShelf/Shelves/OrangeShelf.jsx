@@ -232,27 +232,26 @@ const OrangeShelf = ({
                 </div>
               );
             })}
+            {/* 4. Globe Decor on upper wave shelf tier - coupled to wave shelf so base rests flush on shelf */}
+            {decors.globeDecor !== false && (
+              <div
+                className="absolute pointer-events-none z-20"
+                style={{
+                  left: '1.5%',
+                  bottom: '63.5%',
+                  width: '17.5%'
+                }}
+              >
+                <img
+                  src={orangeGlobe}
+                  alt="Globe Decor"
+                  className="w-full h-auto block drop-shadow-[0_4px_8px_rgba(0,0,0,0.35)]"
+                />
+              </div>
+            )}
           </div>
         );
       })()}
-
-      {/* 4. Globe Decor on upper wave shelf tier - resting firmly on the shelf left edge */}
-      {decors.globeDecor !== false && (
-        <div
-          className="absolute pointer-events-none z-20"
-          style={{
-            left: '19.2%',
-            top: '32.6%',
-            width: '9.2%'
-          }}
-        >
-          <img
-            src={orangeGlobe}
-            alt="Globe Decor"
-            className="w-full h-auto block drop-shadow-[0_4px_8px_rgba(0,0,0,0.35)]"
-          />
-        </div>
-      )}
 
       {/* 5. Shelf Plant on lower wave shelf tier - resting firmly on the shelf edge */}
       {decors.shelfPlant !== false && (

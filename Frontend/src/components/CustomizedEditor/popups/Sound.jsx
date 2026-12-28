@@ -894,9 +894,9 @@ const Layout7 = ({
         style={{
             backgroundColor: '#FFFFFF',
             width: isMobile ? '180px' : (isTablet ? '112px' : '11vw'),
-            borderRadius: isMobile ? '8px' : '0.8vw',
+            borderRadius: isMobile ? '8px' : '0.4vw',
             boxShadow: isMobile ? '0 4px 20px rgba(0,0,0,0.18)' : '0 0.5vw 2vw rgba(0,0,0,0.15)',
-            border: '1px solid rgba(255,255,255,0.2)',
+            border: isMobile ? '1px solid rgba(255,255,255,0.2)' : '1px solid #f3f4f6',
             overflow: 'hidden',
             padding: '0',
         }}
@@ -968,8 +968,7 @@ const Layout8 = ({
 
     return (
     <div
-        className="animate-in fade-in slide-in-from-bottom-4 duration-300 relative group"
-        onClick={(e) => e.stopPropagation()}
+        className="animate-in fade-in slide-in-from-bottom-4 duration-300 relative group pointer-events-none"
         style={{
             width: isTablet ? '144px' : '10vw',
             aspectRatio: `250/${vbHeight}`,
@@ -998,8 +997,9 @@ const Layout8 = ({
         </div>
 
         <div
-            className={`w-full h-full relative z-10 backdrop-blur-md flex flex-col justify-start ${isTablet ? 'gap-[10px] pt-[46px] pb-[12px] px-[12px]' : 'gap-[0.75vw] pt-[3.45vw] pb-[0.9vw] px-[0.9vw]'}`}
+            className={`w-full h-full relative z-10 backdrop-blur-md flex flex-col justify-start pointer-events-auto ${isTablet ? 'gap-[10px] pt-[46px] pb-[12px] px-[12px]' : 'gap-[0.75vw] pt-[3.45vw] pb-[0.9vw] px-[0.9vw]'}`}
             style={{ clipPath: 'url(#sound-shape-clip)', WebkitClipPath: 'url(#sound-shape-clip)' }}
+            onClick={(e) => e.stopPropagation()}
         >
             <div className={isTablet ? "flex items-center gap-[5px] mb-[3px]" : "flex items-center gap-[0.5vw] mb-[0.3vw]"}>
                 <h2 className={isTablet ? "text-[10px] font-bold whitespace-nowrap" : "text-[0.8vw] font-bold whitespace-nowrap"} style={{ color: getLayoutColor('dropdown-icon', '#000000') }}>Sound</h2>
@@ -1188,26 +1188,45 @@ const Sound = ({
     }, [isOpen, activeLayout, isMobile, isLandscape]);
 
     useEffect(() => {
-        if (isOpen && isTablet && layout === 1) {
+        if (isOpen && isTablet && (layout === 1 || layout === 2)) {
+            const selector = layout === 1 ? '.tablet-layout-1-sound-icon-anchor' : '.tablet-layout-2-sound-icon-anchor';
             const updatePos = () => {
-                const anchor = document.querySelector('.tablet-layout-1-sound-icon-anchor');
-                if (anchor && soundContainerRef.current) {
+                const anchor = document.querySelector(selector);
+                const container = document.getElementById('tablet-sound-portal') || soundContainerRef.current;
+                if (anchor && container) {
                     const rect = anchor.getBoundingClientRect();
-                    const containerRect = soundContainerRef.current.getBoundingClientRect();
-                    const left = rect.left - containerRect.left + (rect.width / 2);
-                    const bottom = containerRect.bottom - rect.top + 15;
-                    setDynamicPos({ left, bottom, ready: true });
+                    const containerRect = container.getBoundingClientRect();
+                    const scaleX = container.offsetWidth ? containerRect.width / container.offsetWidth : 1;
+                    const scaleY = container.offsetHeight ? containerRect.height / container.offsetHeight : 1;
+                    const rawLeft = (rect.left - containerRect.left + (rect.width / 2)) / scaleX;
+                    const containerWidth = container.offsetWidth || containerRect.width / scaleX;
+                    const halfPopupWidth = containerWidth * 0.09;
+                    const left = Math.min(Math.max(rawLeft, halfPopupWidth + 4), containerWidth - halfPopupWidth - 4);
+                    if (layout === 1) {
+                        const bottom = (containerRect.bottom - rect.top) / scaleY + 15;
+                        setDynamicPos({ left, bottom, ready: true });
+                    } else {
+                        const top = (rect.bottom - containerRect.top) / scaleY + 12;
+                        setDynamicPos({ left, top, ready: true });
+                    }
                 } else {
                     setDynamicPos({ ready: false });
                 }
             };
 
-            // Initial positioning
-            setTimeout(updatePos, 50);
-
-            // Re-calculate on resize to make it responsive
+            updatePos();
+            const rafId = requestAnimationFrame(updatePos);
+            const timerId = setTimeout(updatePos, 50);
+            const container = document.getElementById('tablet-sound-portal') || soundContainerRef.current;
+            const ro = container && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updatePos) : null;
+            if (ro && container) ro.observe(container);
             window.addEventListener('resize', updatePos);
-            return () => window.removeEventListener('resize', updatePos);
+            return () => {
+                cancelAnimationFrame(rafId);
+                clearTimeout(timerId);
+                if (ro) ro.disconnect();
+                window.removeEventListener('resize', updatePos);
+            };
         } else if (isOpen && !isMobile && !isTablet && (layout === 1 || layout === 2)) {
             const selector = layout === 1 ? '.layout1-music-icon-anchor' : '.layout2-music-icon-anchor';
             const updatePos = () => {
@@ -1918,7 +1937,15 @@ const Sound = ({
                         {layout == 1 ? (
                             <div
                                 className="absolute pointer-events-auto"
-                                style={{ bottom: 'calc(8% + 1.5cqw)', right: '30.2cqw', transform: 'translateX(50%)' }}
+                                style={dynamicPos.ready ? {
+                                    bottom: 'calc(8% + 1.5cqw)',
+                                    left: `${dynamicPos.left}px`,
+                                    transform: 'translateX(-50%)'
+                                } : {
+                                    bottom: 'calc(8% + 1.5cqw)',
+                                    right: '35.8cqw',
+                                    transform: 'translateX(50%)'
+                                }}
                                 onClick={(e) => e.stopPropagation()}
                             >
                                 <TabletLayoutSound {...commonProps} />
@@ -1938,6 +1965,22 @@ const Sound = ({
                                 onClick={(e) => e.stopPropagation()}
                             >
                                 <Layout7 {...commonProps} isTablet={true} />
+                            </div>
+                        ) : layout == 2 ? (
+                            <div
+                                className="absolute pointer-events-auto"
+                                style={dynamicPos.ready ? {
+                                    top: '9%',
+                                    left: `${dynamicPos.left}px`,
+                                    transform: 'translateX(-50%)'
+                                } : {
+                                    top: '9%',
+                                    left: '46cqw',
+                                    transform: 'translateX(-50%)'
+                                }}
+                                onClick={(e) => e.stopPropagation()}
+                            >
+                                <TabletLayoutSound {...commonProps} />
                             </div>
                         ) : (
                             <TabletLayoutSound {...commonProps} />
@@ -1992,7 +2035,7 @@ const Sound = ({
             if (anchor) {
                 const isTabletLocal = window.innerWidth >= 768 && window.innerWidth <= 1024;
                 return ReactDOM.createPortal(
-                    <div className="absolute pointer-events-auto z-[10]" style={{
+                    <div className="absolute pointer-events-none z-[10]" style={{
                         left: '50%',
                         top: isTabletLocal
                             ? (isSidebarOpen ? '-10px' : '-11px')
@@ -2013,11 +2056,11 @@ const Sound = ({
                 <div
                     className={`fisto-menu-content absolute ${(!dynamicPos.ready || (layout !== 1 && layout !== 2) || (layout === 1 && isMobile) || (layout === 2 && (isMobile || isTablet))) ? getPosition() : ''} ${layout === 6 && !isTablet && !isMobile ? 'z-[92]' : 'z-[3002]'} pointer-events-auto`}
                     style={(dynamicPos.ready && layout === 1 && !isMobile) ? {
-                        bottom: `${dynamicPos.bottom}px`,
+                        bottom: isTablet ? `${dynamicPos.bottom}px` : '8vh',
                         left: `${dynamicPos.left}px`,
                         transform: 'translateX(-50%)'
                     } : (dynamicPos.ready && !isMobile && !isTablet && layout === 2) ? {
-                        top: `${dynamicPos.top}px`,
+                        top: (isFullscreen && document.fullscreenElement) ? '9vh' : '8.5vh',
                         left: `${dynamicPos.left}px`,
                         transform: 'translateX(-50%)'
                     } : {}}

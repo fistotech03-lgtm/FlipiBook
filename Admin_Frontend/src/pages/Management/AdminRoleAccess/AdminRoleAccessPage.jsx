@@ -36,6 +36,11 @@ const DEFAULT_MODULE_PERMISSIONS = [
     enabled: false,
   },
   {
+    name: 'Custom Plan Requests',
+    description: 'Review, manage, and respond to custom subscription plan requests',
+    enabled: false,
+  },
+  {
     name: 'Template Management',
     description: 'Document templates and design presets',
     enabled: false,

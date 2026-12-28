@@ -1,7 +1,7 @@
 import React, { useState  } from 'react';
 import { Icon } from '@iconify/react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { PremiumDropdown, ToggleSwitch as Switch } from '@shared/ui';
+import { PremiumDropdown, ToggleSwitch as Switch, useToast } from '@shared/ui';
 import { Trash2, Edit2, ChevronsLeft } from 'lucide-react';
 import OtherSetup from '../../components/OtherSetup';
 import BookmarkStylesPopup from '../../components/BookmarkStylesPopup';
@@ -329,6 +329,9 @@ const TocItem = ({ item, index, isEditing, onUpdate, onDelete, activeTOCItem, se
 
 const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, bookAppearanceSettings, pages = [], folderName, bookName, activeLayout, onTocSettingsClick }) => {
   const layoutKey = String(activeLayout ?? 1).replace(/\D/g, '') || '1';
+  const toast = useToast();
+  const visiblePageCount = (pages || []).filter((p) => !p?.isHidden).length;
+  const canUseBookmark = visiblePageCount >= 4;
   const entitlements = useEntitlements();
   const { canCustomizeEditorControls } = getFeaturePlanAccess(entitlements);
   const [expandedSection, setExpandedSection] = useState(null);
@@ -943,11 +946,17 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
           {/* Bookmark */}
           <MenuItem
             label="Bookmark"
-            enabled={settings.navigation?.bookmark}
+            enabled={canUseBookmark && Boolean(settings.navigation?.bookmark)}
             hasSettings={true}
             isExpanded={expandedSection === 'bookmark'}
             onToggleSettings={() => toggleSection('bookmark')}
-            onChange={(val) => updateSection('navigation', 'bookmark', val)}
+            onChange={(val) => {
+              if (val && !canUseBookmark) {
+                toast?.warning?.('At least 4 pages are required to add a bookmark.', { title: 'Bookmark' });
+                return;
+              }
+              updateSection('navigation', 'bookmark', val);
+            }}
           >
             <AnimatePresence>
               {expandedSection === 'bookmark' && (
@@ -962,7 +971,7 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
                   transition={{ duration: 0.3 }}
                   className="bg-gray-50/50 rounded-b-[0.8vw] relative z-10 !overflow-visible"
                 >
-                  <div className={`px-[1.25vw] pb-[1vw] pt-0 border-t border-gray-50 ${!settings.navigation?.bookmark ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+                  <div className={`px-[1.25vw] pb-[1vw] pt-0 border-t border-gray-50 ${(canUseBookmark && !settings.navigation?.bookmark) ? 'opacity-50 pointer-events-none select-none' : ''}`}>
                     <BookmarkStylesPopup
                       settings={settings}
                       onUpdate={onUpdate}

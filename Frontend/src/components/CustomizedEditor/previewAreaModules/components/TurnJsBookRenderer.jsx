@@ -331,7 +331,8 @@ const TurnJsBookRenderer = React.memo(({
                     width: '100%', height: '100%', left: '0%', zIndex: 200 }}
             >
                 {(() => {
-                    if (settings?.navigation?.bookmark === false) return null;
+                    const realPageCount = (augmentedPages || []).filter((p) => !p?.isTransparentSheet).length;
+                    if (settings?.navigation?.bookmark === false || realPageCount < 4) return null;
                     const bmItems = settings?.navigation?.bookmarkSettings?.items;
                     if (!bmItems || bmItems.length === 0) return null;
                     return bmItems.map((bm, idx) => {

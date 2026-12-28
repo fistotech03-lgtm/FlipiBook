@@ -22,7 +22,7 @@ const ToolbarBtn = ({ icon, label, onClick, isActive, usePopupColors = false, cl
                     e.stopPropagation();
                     if (onClick) onClick(e);
                 }}
-                className={`rounded-full flex items-center justify-center transition-all duration-300 ${isActive ? 'shadow-[0_4px_12px_rgba(0,0,0,0.15)] z-[101]' : 'z-10'} ${isSidebarOpen ? (isTablet ? 'w-[1.7vw] h-[1.7vw]' : 'w-[1.85vw] h-[1.85vw]') : (isTablet ? 'w-[1.9vw] h-[1.9vw]' : 'w-[2.05vw] h-[2.05vw]')} ${className}`}
+                className={`rounded-full flex items-center justify-center transition-all duration-300 ${isActive ? 'shadow-[0_4px_12px_rgba(0,0,0,0.15)] z-[201]' : 'z-[200]'} ${isSidebarOpen ? (isTablet ? 'w-[1.7vw] h-[1.7vw]' : 'w-[1.85vw] h-[1.85vw]') : (isTablet ? 'w-[1.9vw] h-[1.9vw]' : 'w-[2.05vw] h-[2.05vw]')} ${className}`}
                 style={{ backgroundColor: bgColor }}
             >
                 <Icon icon={icon} color={iconColor} style={{ width: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : (isTablet ? '0.95vw' : '1.0vw'), height: isSidebarOpen ? (isTablet ? '0.9vw' : '0.95vw') : (isTablet ? '0.95vw' : '1.0vw') }} />
@@ -393,8 +393,14 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
             if (currentBtn && currentPopup && currentLayout) {
                 const btnRect = currentBtn.getBoundingClientRect();
                 const layoutRect = currentLayout.getBoundingClientRect();
-                const relativeLeft = btnRect.left - layoutRect.left + (btnRect.width / 2);
+                const scaleX = currentLayout.offsetWidth ? layoutRect.width / currentLayout.offsetWidth : 1;
+                const scaleY = currentLayout.offsetHeight ? layoutRect.height / currentLayout.offsetHeight : 1;
+                const relativeLeft = (btnRect.left - layoutRect.left + (btnRect.width / 2)) / scaleX;
+                const btnCenterY = (btnRect.top - layoutRect.top + (btnRect.height / 2)) / scaleY;
+                const popupHeight = currentPopup.offsetHeight || ((layoutRect.width / scaleX) * 0.11);
+                const domeCenterY = (39 / 195) * popupHeight;
                 currentPopup.style.left = `${relativeLeft}px`;
+                currentPopup.style.top = `${btnCenterY - domeCenterY}px`;
             }
             animationFrameId = requestAnimationFrame(syncPosition);
         };
@@ -520,10 +526,13 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
         const svgH = 195;
         const svgW = Math.max(140, Math.round(panelWidthVw * (svgH / 11)));
         const bumpX = svgW / 2;
-        const lx = bumpX - 26.473;
-        const rx = bumpX + 26.473;
+        const cy = 39;
+        const R = 27;
+        const k = 0.55228475 * R;
+        const lx = bumpX - R;
+        const rx = bumpX + R;
 
-        const svgPath = `M0 87C0 75.9543 8.95431 67 20 67H${(lx - 19.854).toFixed(2)}C${(lx - 4.852).toFixed(2)} 67 ${lx.toFixed(2)} 55.434 ${lx.toFixed(2)} 46.538V39.534C${lx.toFixed(2)} 24.73 ${(bumpX - 11.852).toFixed(2)} 12.73 ${bumpX.toFixed(2)} 12.73C${(bumpX + 11.852).toFixed(2)} 12.73 ${rx.toFixed(2)} 24.73 ${rx.toFixed(2)} 39.534V46.538C${(rx + 0.009).toFixed(2)} 61.538 ${(rx + 3.174).toFixed(2)} 66.708 ${(rx + 17.6).toFixed(2)} 67H${(svgW - 20).toFixed(2)}C${(svgW - 8.954).toFixed(2)} 67 ${svgW.toFixed(2)} 75.9543 ${svgW.toFixed(2)} 87V175C${svgW.toFixed(2)} 186.046 ${(svgW - 8.954).toFixed(2)} 195 ${(svgW - 20).toFixed(2)} 195H20C8.9543 195 0 186.046 0 175V87Z`;
+        const svgPath = `M0 87C0 75.9543 8.95431 67 20 67H${(lx - 22).toFixed(2)}C${(lx - 6).toFixed(2)} 67 ${lx.toFixed(2)} 57 ${lx.toFixed(2)} 45V${cy}C${lx.toFixed(2)} ${(cy - k).toFixed(2)} ${(bumpX - k).toFixed(2)} ${cy - R} ${bumpX.toFixed(2)} ${cy - R}C${(bumpX + k).toFixed(2)} ${cy - R} ${rx.toFixed(2)} ${(cy - k).toFixed(2)} ${rx.toFixed(2)} ${cy}V45C${rx.toFixed(2)} 57 ${(rx + 6).toFixed(2)} 67 ${(rx + 22).toFixed(2)} 67H${(svgW - 20).toFixed(2)}C${(svgW - 8.954).toFixed(2)} 67 ${svgW.toFixed(2)} 75.9543 ${svgW.toFixed(2)} 87V175C${svgW.toFixed(2)} 186.046 ${(svgW - 8.954).toFixed(2)} 195 ${(svgW - 20).toFixed(2)} 195H20C8.9543 195 0 186.046 0 175V87Z`;
 
         return {
             pageWidth,
@@ -926,10 +935,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                             className="absolute h-[11vw] z-[45] pointer-events-auto flex flex-col"
                             style={{
                                 width: `${thumbPanelConfig.panelWidthVw}vw`,
-                                top: addTextBelowIcons
-                                    ? (isTablet ? 'calc(5.6vh + 0.5vw)' : 'calc(6.2vh + 0.5vw)')
-                                    : (isTablet ? 'calc(5.6vh + 0.7vw)' : 'calc(6.2vh + 0.7vw)'),
-                                marginTop: '-3.6vw',
+                                top: 'calc(4.1vh - 2.2vw)',
                                 left: popupPositions['thumbnails'] ? `${popupPositions['thumbnails']}px` : '50%',
                                 transform: 'translateX(-50%)'
                             }}
@@ -949,7 +955,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
 
                             {/* Content Layer */}
                             <div
-                                className="relative z-10 w-full h-full flex items-center pt-[4.2vw] pb-[0vw] px-[1vw]"
+                                className="relative z-10 w-full h-full flex items-center pt-[3.9vw] pb-[0.3vw] px-[1vw]"
                                 style={{ 
                                     clipPath: 'url(#thumb-shape-clip)', 
                                     WebkitClipPath: 'url(#thumb-shape-clip)' 

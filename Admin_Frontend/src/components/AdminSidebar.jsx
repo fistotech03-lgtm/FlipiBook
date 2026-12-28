@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { ShieldCheck, UserCog } from 'lucide-react';
+import { ShieldCheck, UserCog, ClipboardList } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
 
 export default function AdminSidebar() {
@@ -28,6 +28,7 @@ export default function AdminSidebar() {
   const canView3DAssets = isSuperAdmin || permissions?.['3d editor assets'] === true;
   const canViewUsers = isSuperAdmin || permissions?.['user management'] === true;
   const canViewUserPricing = isSuperAdmin || permissions?.['user pricing'] === true;
+  const canViewCustomPlanRequests = isSuperAdmin || permissions?.['custom plan requests'] === true;
   const canViewTemplates = isSuperAdmin || permissions?.['template management'] === true;
   const canViewForum = isSuperAdmin || permissions?.['forum & feedback'] === true;
   const canViewTickets = isSuperAdmin || permissions?.['support tickets'] === true;
@@ -77,7 +78,7 @@ export default function AdminSidebar() {
           )}
 
           {/* Divider: Overview -> Platform Modules */}
-          {canViewDashboard && (canView3DAssets || canViewUsers || canViewUserPricing || canViewTemplates) && (
+          {canViewDashboard && (canView3DAssets || canViewUsers || canViewUserPricing || canViewCustomPlanRequests || canViewTemplates) && (
             <div className="my-[0.55vw] border-t border-[#212a3b]" />
           )}
 
@@ -145,6 +146,24 @@ export default function AdminSidebar() {
             </NavLink>
           )}
 
+          {/* Custom Plan Requests */}
+          {canViewCustomPlanRequests && (
+            <NavLink
+              to="/custom-plan-requests"
+              className={({ isActive }) =>
+                `w-full flex items-center gap-[0.75vw] px-[0.85vw] py-[0.55vw] rounded-[0.5vw] transition-all text-[0.875vw] cursor-pointer select-none ${isActive
+                  ? 'bg-[#2c3749] text-white font-medium shadow-xs'
+                  : 'text-gray-300 hover:bg-[#1e2738] hover:text-white font-normal'
+                }`
+              }
+            >
+              <span className="shrink-0">
+                <ClipboardList className="w-[1.15vw] h-[1.15vw]" strokeWidth={1.8} />
+              </span>
+              <span>Custom Plan Requests</span>
+            </NavLink>
+          )}
+
           {/* Template Management */}
           {canViewTemplates && (
             <NavLink
@@ -168,7 +187,7 @@ export default function AdminSidebar() {
           )}
 
           {/* Divider: Platform Modules -> Support */}
-          {(canViewDashboard || canView3DAssets || canViewUsers || canViewUserPricing || canViewTemplates) &&
+          {(canViewDashboard || canView3DAssets || canViewUsers || canViewUserPricing || canViewCustomPlanRequests || canViewTemplates) &&
             (canViewForum || canViewTickets) && (
               <div className="my-[0.55vw] border-t border-[#212a3b]" />
             )}
@@ -220,7 +239,7 @@ export default function AdminSidebar() {
           )}
 
           {/* Divider: Support -> Workspace & Management */}
-          {(canViewDashboard || canView3DAssets || canViewUsers || canViewUserPricing || canViewTemplates || canViewForum || canViewTickets) &&
+          {(canViewDashboard || canView3DAssets || canViewUsers || canViewUserPricing || canViewCustomPlanRequests || canViewTemplates || canViewForum || canViewTickets) &&
             (canViewDesigner || canViewManagement) && (
               <div className="my-[0.55vw] border-t border-[#212a3b]" />
             )}

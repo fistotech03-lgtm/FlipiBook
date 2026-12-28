@@ -141,6 +141,7 @@ const TabletLayout8 = ({
     const [canScrollLeft, setCanScrollLeft] = useState(false);
     const [canScrollRight, setCanScrollRight] = useState(true);
     const [thumbBtnCenterCqw, setThumbBtnCenterCqw] = useState(28.3);
+    const [thumbPanelTopCqw, setThumbPanelTopCqw] = useState(null);
     const scrollRef = useRef(null);
 
     const checkScroll = () => {
@@ -171,6 +172,8 @@ const TabletLayout8 = ({
                 const rootRect = rootEl.getBoundingClientRect();
                 if (rootRect.width > 0) {
                     setThumbBtnCenterCqw(((btnRect.left - rootRect.left + btnRect.width / 2) / rootRect.width) * 100);
+                    const btnCenterYCqw = ((btnRect.top - rootRect.top + btnRect.height / 2) / rootRect.width) * 100;
+                    setThumbPanelTopCqw(btnCenterYCqw - (39 / 195) * 16);
                 }
             }
         };
@@ -297,10 +300,13 @@ const TabletLayout8 = ({
         const svgW = Math.max(140, Math.round(panelWidthCqw * (svgH / 16)));
         const rawBumpX = (thumbBtnCenterCqw - leftCqw) * (svgH / 16);
         const bumpX = Math.max(67, Math.min(svgW - 67, rawBumpX));
-        const lx = bumpX - 26.473;
-        const rx = bumpX + 26.473;
+        const cy = 39;
+        const R = 27;
+        const k = 0.55228475 * R;
+        const lx = bumpX - R;
+        const rx = bumpX + R;
 
-        const svgPath = `M0 87C0 75.9543 8.95431 67 20 67H${(lx - 19.854).toFixed(2)}C${(lx - 4.852).toFixed(2)} 67 ${lx.toFixed(2)} 53.864 ${lx.toFixed(2)} 43.759V35.804C${lx.toFixed(2)} 18.99 ${(bumpX - 11.852).toFixed(2)} 5.36 ${bumpX.toFixed(2)} 5.36C${(bumpX + 11.852).toFixed(2)} 5.36 ${rx.toFixed(2)} 18.99 ${rx.toFixed(2)} 35.804V43.759C${(rx + 0.009).toFixed(2)} 60.797 ${(rx + 3.174).toFixed(2)} 66.668 ${(rx + 17.6).toFixed(2)} 67H${(svgW - 20).toFixed(2)}C${(svgW - 8.954).toFixed(2)} 67 ${svgW.toFixed(2)} 75.9543 ${svgW.toFixed(2)} 87V175C${svgW.toFixed(2)} 186.046 ${(svgW - 8.954).toFixed(2)} 195 ${(svgW - 20).toFixed(2)} 195H20C8.9543 195 0 186.046 0 175V87Z`;
+        const svgPath = `M0 87C0 75.9543 8.95431 67 20 67H${(lx - 22).toFixed(2)}C${(lx - 6).toFixed(2)} 67 ${lx.toFixed(2)} 57 ${lx.toFixed(2)} 45V${cy}C${lx.toFixed(2)} ${(cy - k).toFixed(2)} ${(bumpX - k).toFixed(2)} ${cy - R} ${bumpX.toFixed(2)} ${cy - R}C${(bumpX + k).toFixed(2)} ${cy - R} ${rx.toFixed(2)} ${(cy - k).toFixed(2)} ${rx.toFixed(2)} ${cy}V45C${rx.toFixed(2)} 57 ${(rx + 6).toFixed(2)} 67 ${(rx + 22).toFixed(2)} 67H${(svgW - 20).toFixed(2)}C${(svgW - 8.954).toFixed(2)} 67 ${svgW.toFixed(2)} 75.9543 ${svgW.toFixed(2)} 87V175C${svgW.toFixed(2)} 186.046 ${(svgW - 8.954).toFixed(2)} 195 ${(svgW - 20).toFixed(2)} 195H20C8.9543 195 0 186.046 0 175V87Z`;
 
         return {
             showArrows,
@@ -813,7 +819,7 @@ const TabletLayout8 = ({
                         className="absolute h-[16cqw] z-[150] pointer-events-auto flex flex-col"
                         style={{
                             width: `${tabletThumbConfig.panelWidthCqw}cqw`,
-                            top: '1.9cqh',
+                            top: thumbPanelTopCqw !== null ? `${thumbPanelTopCqw}cqw` : '1.9cqh',
                             left: `${tabletThumbConfig.leftCqw}cqw`,
                         }}
                         onClick={(e) => e.stopPropagation()}

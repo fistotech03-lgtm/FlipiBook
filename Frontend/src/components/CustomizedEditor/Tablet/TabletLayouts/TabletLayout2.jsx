@@ -435,7 +435,7 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
           {/* Sound */}
           {(settings?.audio?.backgroundAudio ?? settings?.audio?.audio ?? settings?.media?.backgroundAudio ?? settings?.media?.audio ?? true) && (
             <button
-              className="hover:text-gray-200 transition-colors relative group flex flex-col items-center justify-center"
+              className="tablet-layout-2-sound-icon-anchor hover:text-gray-200 transition-colors relative group flex flex-col items-center justify-center"
               onClick={(e) => {
                 e.stopPropagation();
                 setShowTOC(false);

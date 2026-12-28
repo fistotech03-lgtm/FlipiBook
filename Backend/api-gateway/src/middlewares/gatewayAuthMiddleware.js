@@ -215,6 +215,7 @@ const isPublicApiRequest = (req) => {
   if (rawPath === '/api/payment/checkout/config' && method === 'GET') return true;
   if (rawPath === '/api/payment/checkout/webhook' && method === 'POST') return true;
   if (rawPath === '/api/payment/plans' && method === 'GET') return true;
+  if (rawPath === '/api/payment/custom-plan-requests' && method === 'POST') return true;
   if (
     /^\/api\/payment\/plans\/[^/]+$/i.test(rawPath) &&
     rawPath !== '/api/payment/plans/seed' &&

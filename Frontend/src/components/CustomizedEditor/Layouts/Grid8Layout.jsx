@@ -367,15 +367,17 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
     // Scroll active thumbnail into view when panel opens
     useEffect(() => {
         if (showThumbnails && thumbScrollRef.current) {
-            const activeEl = thumbScrollRef.current.querySelector(`[data-thumb-index="${currentPage}"]`);
+            const activeSpread = spreads.find(s => s.indices.includes(currentPage));
+            const targetIdx = activeSpread ? activeSpread.indices[0] : currentPage;
+            const activeEl = thumbScrollRef.current.querySelector(`[data-thumb-index="${targetIdx}"]`);
+            checkThumbScroll();
             if (activeEl) {
                 activeEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-                setTimeout(checkThumbScroll, 350);
-            } else {
-                checkThumbScroll();
+                const timer = setTimeout(checkThumbScroll, 350);
+                return () => clearTimeout(timer);
             }
         }
-    }, [showThumbnails, currentPage, checkThumbScroll]);
+    }, [showThumbnails, currentPage, spreads, checkThumbScroll]);
 
     // Ensure perfect alignment of thumbnails popup with its button during sidebar transitions
     useEffect(() => {
@@ -499,6 +501,41 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
 
     const isAnyPopupOpen = Boolean(showTOC || showThumbnails || showGalleryPopup || showProfilePopup || showViewBookmarkPopup || showSoundPopup || showSharePopup || showExportPopup || showTopBookmarkOptions || showTopNotesOptions);
     const toolbarProps = { primaryColor, getLayoutColor, isSidebarOpen, isTablet, addTextBelowIcons, textFont, isAnyPopupOpen };
+
+    const thumbPanelConfig = useMemo(() => {
+        const pageWidth = initialWidth || 400;
+        const pageHeight = initialHeight || 566;
+        const pageRatio = pageWidth / pageHeight;
+        const availableHeightVw = Math.min(pageHeight > pageWidth ? 4.2 : 3.4, 9.6 / (pageRatio * 2));
+        const scaledWidthVw = pageWidth * (availableHeightVw / pageHeight);
+        const totalWidthVw = scaledWidthVw * 2;
+        const cardWidthVw = totalWidthVw + 0.6;
+
+        const showArrows = (pages?.length || 0) > 7;
+        const visibleCount = Math.max(1, Math.min(spreads.length || 1, 4));
+        const gapTotalVw = Math.max(0, visibleCount - 1) * 0.8;
+        const arrowsWidthVw = showArrows ? 4.8 : 0;
+        const panelWidthVw = Math.max(10, visibleCount * cardWidthVw + gapTotalVw + 3.4 + arrowsWidthVw);
+
+        const svgH = 195;
+        const svgW = Math.max(140, Math.round(panelWidthVw * (svgH / 11)));
+        const bumpX = svgW / 2;
+        const lx = bumpX - 26.473;
+        const rx = bumpX + 26.473;
+
+        const svgPath = `M0 87C0 75.9543 8.95431 67 20 67H${(lx - 19.854).toFixed(2)}C${(lx - 4.852).toFixed(2)} 67 ${lx.toFixed(2)} 55.434 ${lx.toFixed(2)} 46.538V39.534C${lx.toFixed(2)} 24.73 ${(bumpX - 11.852).toFixed(2)} 12.73 ${bumpX.toFixed(2)} 12.73C${(bumpX + 11.852).toFixed(2)} 12.73 ${rx.toFixed(2)} 24.73 ${rx.toFixed(2)} 39.534V46.538C${(rx + 0.009).toFixed(2)} 61.538 ${(rx + 3.174).toFixed(2)} 66.708 ${(rx + 17.6).toFixed(2)} 67H${(svgW - 20).toFixed(2)}C${(svgW - 8.954).toFixed(2)} 67 ${svgW.toFixed(2)} 75.9543 ${svgW.toFixed(2)} 87V175C${svgW.toFixed(2)} 186.046 ${(svgW - 8.954).toFixed(2)} 195 ${(svgW - 20).toFixed(2)} 195H20C8.9543 195 0 186.046 0 175V87Z`;
+
+        return {
+            pageWidth,
+            pageHeight,
+            availableHeightVw,
+            showArrows,
+            panelWidthVw,
+            svgW,
+            svgH,
+            svgPath,
+        };
+    }, [initialWidth, initialHeight, pages?.length, spreads.length]);
 
     return (
         <div
@@ -886,26 +923,27 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                         <div
                             key="thumb-panel"
                             id="layout8-thumb-panel"
-                            className="absolute w-[44.8vw] h-[11vw] z-[45] pointer-events-auto flex flex-col"
+                            className="absolute h-[11vw] z-[45] pointer-events-auto flex flex-col"
                             style={{
+                                width: `${thumbPanelConfig.panelWidthVw}vw`,
                                 top: addTextBelowIcons
                                     ? (isTablet ? 'calc(5.6vh + 0.5vw)' : 'calc(6.2vh + 0.5vw)')
                                     : (isTablet ? 'calc(5.6vh + 0.7vw)' : 'calc(6.2vh + 0.7vw)'),
                                 marginTop: '-3.6vw',
                                 left: popupPositions['thumbnails'] ? `${popupPositions['thumbnails']}px` : '50%',
-                                transform: `translateX(-30%)`
+                                transform: 'translateX(-50%)'
                             }}
                             onClick={(e) => e.stopPropagation()}
                         >
                             {/* SVG Background Layer */}
                             <div className="absolute inset-0 z-0 pointer-events-none">
-                                <svg width="100%" height="100%" viewBox="0 0 780 195" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+                                <svg width="100%" height="100%" viewBox={`0 0 ${thumbPanelConfig.svgW} ${thumbPanelConfig.svgH}`} fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
                                     <defs>
                                         <clipPath id="thumb-shape-clip" clipPathUnits="objectBoundingBox">
-                                            <path transform="scale(0.00128205, 0.005128205)" d="M0 87C0 75.9543 8.95431 67 20 67H186.72C201.722 67 206.574 55.434 206.574 46.538V39.534C206.574 24.73 218.426 12.73 233.047 12.73C247.668 12.73 259.52 24.73 259.52 39.534V46.538C259.529 61.538 262.694 66.708 277.12 67H760C771.046 67 780 75.9543 780 87V175C780 186.046 771.046 195 760 195H20C8.9543 195 0 186.046 0 175V87Z" />
+                                            <path transform={`scale(${1 / thumbPanelConfig.svgW}, ${1 / thumbPanelConfig.svgH})`} d={thumbPanelConfig.svgPath} />
                                         </clipPath>
                                     </defs>
-                                    <path d="M0 87C0 75.9543 8.95431 67 20 67H186.72C201.722 67 206.574 55.434 206.574 46.538V39.534C206.574 24.73 218.426 12.73 233.047 12.73C247.668 12.73 259.52 24.73 259.52 39.534V46.538C259.529 61.538 262.694 66.708 277.12 67H760C771.046 67 780 75.9543 780 87V175C780 186.046 771.046 195 760 195H20C8.9543 195 0 186.046 0 175V87Z" fill={getLayoutColor('toc-bg', getLayoutColor('dropdown-bg', primaryColor))} fillOpacity={Number(getLayoutOpacity('toc-bg', getLayoutOpacity('dropdown-bg', 1))) * 0.8}/>
+                                    <path d={thumbPanelConfig.svgPath} fill={getLayoutColor('toc-bg', getLayoutColor('dropdown-bg', primaryColor))} fillOpacity={Number(getLayoutOpacity('toc-bg', getLayoutOpacity('dropdown-bg', 1))) * 0.8}/>
                                 </svg>
                             </div>
 
@@ -918,29 +956,31 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                 }}
                             >
                                 {/* Left Arrow */}
-                                <button
-                                    onClick={() => thumbScrollRef.current?.scrollBy({ left: -400, behavior: 'smooth' })}
-                                    className={`z-10 transition-opacity p-[0.5vw] ${canThumbScrollLeft ? 'opacity-100 hover:opacity-80 cursor-pointer' : 'opacity-40 cursor-default'}`}
-                                    disabled={!canThumbScrollLeft}
-                                    style={{ color: isLightColor(getLayoutColor('dropdown-bg', primaryColor)) ? bodyTextColor : getLayoutColor('dropdown-text', '#FFFFFF') }}
-                                >
-                                    <Icon icon="lucide:arrow-left" className={`${isTablet ? 'w-[1.2vw] h-[1.2vw]' : 'w-[1.4vw] h-[1.4vw]'}`} />
-                                </button>
+                                {thumbPanelConfig.showArrows && (
+                                    <button
+                                        onClick={() => {
+                                            const step = thumbScrollRef.current ? Math.max(200, thumbScrollRef.current.clientWidth * 0.75) : 300;
+                                            thumbScrollRef.current?.scrollBy({ left: -step, behavior: 'smooth' });
+                                        }}
+                                        className={`z-10 transition-opacity p-[0.5vw] ${canThumbScrollLeft ? 'opacity-100 hover:opacity-80 cursor-pointer' : 'opacity-40 cursor-default'}`}
+                                        disabled={!canThumbScrollLeft}
+                                        style={{ color: isLightColor(getLayoutColor('dropdown-bg', primaryColor)) ? bodyTextColor : getLayoutColor('dropdown-text', '#FFFFFF') }}
+                                    >
+                                        <Icon icon="lucide:arrow-left" className={`${isTablet ? 'w-[1.2vw] h-[1.2vw]' : 'w-[1.4vw] h-[1.4vw]'}`} />
+                                    </button>
+                                )}
 
                                 {/* Scrollable thumbnail row - Showing Double Spreads */}
                                 <div
                                     ref={thumbScrollRef}
                                     onScroll={checkThumbScroll}
-                                    className="flex-1 flex gap-[0.8vw] px-[0.5vw] items-center overflow-x-auto h-full py-[0.5vh]"
+                                    className={`flex-1 flex gap-[0.8vw] px-[0.5vw] items-center ${thumbPanelConfig.showArrows ? 'overflow-x-auto' : 'justify-center overflow-hidden'} h-full py-[0.5vh]`}
                                     style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                                 >
                                     {spreads.map((spread, spreadIdx) => {
                                         const isCurrent = spread.indices.includes(currentPage);
                                         const vw = typeof window !== 'undefined' ? window.innerWidth / 100 : 19.2;
-                                        const pageWidth = initialWidth || 400;
-                                        const pageHeight = initialHeight || 566;
-                                        const pageRatio = pageWidth / pageHeight;
-                                        const availableHeightVw = Math.min(pageHeight > pageWidth ? 4.2 : 3.4, 9.6 / (pageRatio * 2));
+                                        const { pageWidth, pageHeight, availableHeightVw } = thumbPanelConfig;
                                         const availableHeightPx = availableHeightVw * vw;
                                         const thumbScale = availableHeightPx / pageHeight;
                                         const scaledWidthPx = pageWidth * thumbScale;
@@ -989,14 +1029,19 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                                 </div>
 
                                 {/* Right Arrow */}
-                                <button
-                                    onClick={() => thumbScrollRef.current?.scrollBy({ left: 400, behavior: 'smooth' })}
-                                    className={`z-10 transition-opacity p-[0.5vw] ${canThumbScrollRight ? 'opacity-100 hover:opacity-80 cursor-pointer' : 'opacity-40 cursor-default'}`}
-                                    disabled={!canThumbScrollRight}
-                                    style={{ color: isLightColor(getLayoutColor('dropdown-bg', primaryColor)) ? bodyTextColor : getLayoutColor('dropdown-text', '#FFFFFF') }}
-                                >
-                                    <Icon icon="lucide:arrow-right" className={`${isTablet ? 'w-[1.2vw] h-[1.2vw]' : 'w-[1.4vw] h-[1.4vw]'}`} />
-                                </button>
+                                {thumbPanelConfig.showArrows && (
+                                    <button
+                                        onClick={() => {
+                                            const step = thumbScrollRef.current ? Math.max(200, thumbScrollRef.current.clientWidth * 0.75) : 300;
+                                            thumbScrollRef.current?.scrollBy({ left: step, behavior: 'smooth' });
+                                        }}
+                                        className={`z-10 transition-opacity p-[0.5vw] ${canThumbScrollRight ? 'opacity-100 hover:opacity-80 cursor-pointer' : 'opacity-40 cursor-default'}`}
+                                        disabled={!canThumbScrollRight}
+                                        style={{ color: isLightColor(getLayoutColor('dropdown-bg', primaryColor)) ? bodyTextColor : getLayoutColor('dropdown-text', '#FFFFFF') }}
+                                    >
+                                        <Icon icon="lucide:arrow-right" className={`${isTablet ? 'w-[1.2vw] h-[1.2vw]' : 'w-[1.4vw] h-[1.4vw]'}`} />
+                                    </button>
+                                )}
                             </div>
                         </div>
                     </>

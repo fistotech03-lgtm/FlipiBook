@@ -842,7 +842,7 @@ const PreviewArea = React.memo(({
     const [mobileIsFlipMuted, setMobileIsFlipMuted] = useState(false);
     const [mobileFlipTrigger, setMobileFlipTrigger] = useState(0);
 
-    const lastSoundLogicalRef = useRef(null);
+    const lastSoundLogicalRef = useRef(targetPage ?? 0);
 
     useEffect(() => {
         setShowAddNotesPopup(false);
@@ -952,6 +952,7 @@ const PreviewArea = React.memo(({
 
         if (targetPage !== currentPage) {
             isExternalJumpRef.current = true;
+            lastSoundLogicalRef.current = targetPage;
             setCurrentPage(targetPage);
             if (externalJumpTimerRef.current) clearTimeout(externalJumpTimerRef.current);
 
@@ -1807,8 +1808,7 @@ const PreviewArea = React.memo(({
         // Instantly initiate smooth centering glide in lockstep with the 3D page flip animation!
         updateCenteringOffset(logicalIndex);
 
-        // Signal flip sound directly via zero-render custom event
-        if (lastSoundLogicalRef.current !== logicalIndex) {
+        if (!isExternalJumpRef.current && lastSoundLogicalRef.current !== logicalIndex) {
             lastSoundLogicalRef.current = logicalIndex;
             window.dispatchEvent(new CustomEvent('flipbook:play-flip-sound'));
         }

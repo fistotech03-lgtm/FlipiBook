@@ -303,17 +303,8 @@ const MobileLayout6 = (props) => {
                     </div>
                 </div>
 
-                <div className="flex items-center gap-3 pointer-events-auto">
-                    {/* Menu Toggle Button */}
-                    <button
-                        className="flex items-center justify-center shrink-0 w-10 h-10 rounded-lg border border-black/10 transition-all active:scale-95 shadow-md backdrop-blur-md"
-                        style={{ backgroundColor: getLayoutColorRgba('toolbar-bg', '85, 85, 85', 0.95), color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}
-                        onClick={() => setIsMenuOpen(!isMenuOpen)}
-                    >
-                        <Icon icon={isMenuOpen ? "lucide:x" : "lucide:menu"} className="w-6 h-6" />
-                    </button>
-
-                    {showSearch ? (
+                {showSearch && (
+                    <div className="flex items-center gap-3 pointer-events-auto">
                         <div className="flex-1 rounded-lg px-3 py-2 flex items-center gap-3 shadow-md backdrop-blur-md relative border border-black/10"
                              style={{ backgroundColor: getLayoutColorRgba('toolbar-bg', '85, 85, 85', 0.95) }}
                         >
@@ -389,9 +380,18 @@ const MobileLayout6 = (props) => {
                                 )}
                             </AnimatePresence>
                         </div>
-                    ) : <div className="flex-1" />}
-                </div>
-                <div className="flex items-center justify-end pointer-events-none">
+                    </div>
+                )}
+                <div className={`flex items-center justify-between gap-3 ${!showSearch ? 'mt-4' : ''} pointer-events-none`}>
+                    {/* Menu Toggle Button */}
+                    <button
+                        className="flex items-center justify-center shrink-0 w-10 h-10 rounded-lg border border-black/10 transition-all active:scale-95 shadow-md backdrop-blur-md pointer-events-auto"
+                        style={{ backgroundColor: getLayoutColorRgba('toolbar-bg', '85, 85, 85', 0.95), color: getLayoutColorRgba('toolbar-text-main', '255, 255, 255', 1) }}
+                        onClick={() => setIsMenuOpen(!isMenuOpen)}
+                    >
+                        <Icon icon={isMenuOpen ? "lucide:x" : "lucide:menu"} className="w-6 h-6" />
+                    </button>
+
                     <MobileZoomPill
                         currentZoom={currentZoom}
                         setCurrentZoom={setCurrentZoom}

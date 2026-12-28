@@ -2386,6 +2386,9 @@ const getPublicBook = async (req, res) => {
         for (const bn of bookNames) {
           if (!bn || typeof bn !== 'string') continue;
           candidateDirs.push(
+            path.join(storageRoot, "clientAssets", uf, "books", f, bn),
+            path.join(storageRoot, "clientAssets", uf, "books", bn),
+            path.join(storageRoot, "clientAssets", uf, f, bn),
             path.join(storageRoot, uf, "books", f, bn),
             path.join(storageRoot, uf, "books", bn),
             path.join(storageRoot, uf, f, bn),
@@ -2397,28 +2400,33 @@ const getPublicBook = async (req, res) => {
       }
     }
 
-    // Scan nested user books subdirectories (matching bookController.getBook)
+    // Scan nested user books subdirectories (matching bookController.getBook, including clientAssets)
     for (const uf of userFolders) {
-      const booksBase = path.join(storageRoot, uf, "books");
-      if (fs.existsSync(booksBase)) {
-        try {
-          const subdirs = fs.readdirSync(booksBase);
-          for (const sd of subdirs) {
-            const fullSd = path.join(booksBase, sd);
-            try {
-              if (fs.statSync(fullSd).isDirectory()) {
-                for (const bn of bookNames) {
-                  const nestedBook = path.join(fullSd, bn);
-                  if (fs.existsSync(nestedBook)) candidateDirs.unshift(nestedBook);
+      const booksBases = [
+        path.join(storageRoot, "clientAssets", uf, "books"),
+        path.join(storageRoot, uf, "books")
+      ];
+      for (const booksBase of booksBases) {
+        if (fs.existsSync(booksBase)) {
+          try {
+            const subdirs = fs.readdirSync(booksBase);
+            for (const sd of subdirs) {
+              const fullSd = path.join(booksBase, sd);
+              try {
+                if (fs.statSync(fullSd).isDirectory()) {
+                  for (const bn of bookNames) {
+                    const nestedBook = path.join(fullSd, bn);
+                    if (fs.existsSync(nestedBook)) candidateDirs.unshift(nestedBook);
+                  }
+                  const sdLower = sd.toLowerCase();
+                  if (bookNames.some((bn) => sdLower === bn.toLowerCase())) {
+                    candidateDirs.unshift(fullSd);
+                  }
                 }
-                const sdLower = sd.toLowerCase();
-                if (bookNames.some((bn) => sdLower === bn.toLowerCase())) {
-                  candidateDirs.unshift(fullSd);
-                }
-              }
-            } catch (_) {}
-          }
-        } catch (_) {}
+              } catch (_) {}
+            }
+          } catch (_) {}
+        }
       }
     }
 
@@ -2439,6 +2447,10 @@ const getPublicBook = async (req, res) => {
     const sanitizedEmail = (book.userEmail || '').replace(/[@.]/g, '_');
     let effectiveUserFolder = book.userID || sanitizedEmail;
     for (const uf of userFolders) {
+      if (fs.existsSync(path.join(storageRoot, 'clientAssets', uf, 'books', primaryFolder, safeBookName))) {
+        effectiveUserFolder = `clientAssets/${uf}`;
+        break;
+      }
       if (fs.existsSync(path.join(storageRoot, uf, 'books', primaryFolder, safeBookName))) {
         effectiveUserFolder = uf;
         break;
@@ -2564,6 +2576,10 @@ const getPublicBook = async (req, res) => {
       if (!manifestData) {
         for (const uf of userFolders) {
           const candManifests = [
+            path.join(storageRoot, 'clientAssets', uf, 'books', primaryFolder, safeBookName, 'manifest.json'),
+            path.join(storageRoot, 'clientAssets', uf, 'books', 'default', safeBookName, 'manifest.json'),
+            path.join(storageRoot, 'clientAssets', uf, 'books', book.v_id, 'manifest.json'),
+            path.join(storageRoot, 'clientAssets', uf, 'books', 'default', book.v_id, 'manifest.json'),
             path.join(storageRoot, uf, 'books', primaryFolder, safeBookName, 'manifest.json'),
             path.join(storageRoot, uf, 'books', 'default', safeBookName, 'manifest.json'),
             path.join(storageRoot, uf, 'books', book.v_id, 'manifest.json'),

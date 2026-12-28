@@ -169,6 +169,38 @@ export const svgGlobalStyles = `
     pointer-events: none !important;
   }
 
+  /* Animated titles stand still while editing; the preview button plays them (titlePlayback.js) */
+  .page-svg-container:not([data-title-playing]) [data-motion-template] * {
+    animation: none !important;
+  }
+
+  /* Editor lines on the page keep the same thickness at every page zoom */
+  .page-svg-container [data-highlight-id] {
+    stroke-width: calc(2px * var(--fbe-inv-zoom, 1)) !important;
+    stroke-dasharray: calc(4px * var(--fbe-inv-zoom, 1)), calc(5px * var(--fbe-inv-zoom, 1)) !important;
+  }
+  .crop-image-edge, .crop-grid { stroke-width: calc(1px * var(--fbe-inv-zoom, 1)); }
+  .crop-frame { stroke-width: calc(1.5px * var(--fbe-inv-zoom, 1)); }
+  .crop-frame-shadow { stroke-width: calc(3.5px * var(--fbe-inv-zoom, 1)); }
+
+  /* Crop of an image grid slot: no slot outline or slot dots, and the grab cursor everywhere on the page */
+  body.shape-adjust-active .smart-sel-handle,
+  body.shape-adjust-active .page-svg-container [data-highlight-id] {
+    display: none !important;
+  }
+  body.shape-adjust-active .page-svg-container svg * {
+    cursor: inherit !important;
+  }
+
+  /* Crop mode: the normal handles stay visible to mark the box, but it can't be resized */
+  body.crop-modal-active .resize-handle.overlay-type-selected:not([id*="-edge-"]):not([id*="rotate"]),
+  body.crop-modal-active .resize-handle.overlay-type-child-selected:not([id*="-edge-"]):not([id*="rotate"]) {
+    display: block !important;
+  }
+  body.crop-modal-active .resize-handle {
+    pointer-events: none !important;
+  }
+
   /* Hide ONLY the specific image that is actively being cropped to prevent ghosting */
   /* Scrollable text: box > .flipbook-text-outer > .flipbook-text-viewport > .flipbook-text-scrollbar.
      Every wrapper must fill the box, otherwise the scroller's height:100% resolves to auto,

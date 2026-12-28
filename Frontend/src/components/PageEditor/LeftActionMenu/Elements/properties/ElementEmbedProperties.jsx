@@ -610,7 +610,9 @@ const ElementEmbedProperties = ({
     const sW = frameGroup.getAttribute('data-stroke-width') || frameGroup.getAttribute('stroke-width') || '1';
     const sCorner = frameGroup.getAttribute('data-line-corner') || (frameGroup.getAttribute('stroke-linecap') === 'round' ? 'Rounded' : 'Square');
 
-    const cleanStrokeCol = sColor === 'none' || sColor === 'transparent' ? '#000000' : sColor;
+    const cleanStrokeCol = sColor === 'none' || sColor === 'transparent'
+      ? (frameGroup.hasAttribute('data-stroke-color') ? 'none' : '#000000')
+      : sColor;
     const cleanStrokeOp = sOp ? Math.round(parseFloat(sOp) * 100) : 100;
     const cleanStrokeW = parseFloat(sW) || 1;
     setStrokeColor(cleanStrokeCol);

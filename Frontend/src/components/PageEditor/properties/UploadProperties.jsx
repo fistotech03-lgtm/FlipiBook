@@ -14,6 +14,7 @@ import ImportViaUrlModal from '../modals/ImportViaUrlModal';
 import MediaGalleryPopup from '../modals/MediaGalleryPopup';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../utils/imageOptimizer';
 import { isSvgFile } from '../utils/svgVectorImport';
+import { probeImage } from '../utils/importUrl';
 
 const UploadProperties = ({ activePageIndex, setActiveMainTool }) => {
   const { user } = useAuth();
@@ -31,14 +32,9 @@ const UploadProperties = ({ activePageIndex, setActiveMainTool }) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Switch to cursor tool instantly
-    if (setActiveMainTool) {
-      setActiveMainTool('select');
-    }
-
     // Limit raw file size to 50MB
     if (file.size > 50 * 1024 * 1024) {
-      alert("File is too large! Please upload assets smaller than 50MB.");
+      toast.error('File is too large! Please upload assets smaller than 50MB.');
       e.target.value = '';
       return;
     }
@@ -57,10 +53,25 @@ const UploadProperties = ({ activePageIndex, setActiveMainTool }) => {
     }
 
     if ((isVideo || isGif) && !user) {
-      alert(`You must be logged in to upload ${isVideo ? 'videos' : 'GIFs'}.`);
+      toast.error(`You must be logged in to upload ${isVideo ? 'videos' : 'GIFs'}.`);
       e.target.value = '';
       return;
     }
+
+    // HEIC, TIFF… count as images but most browsers cannot show them: say so instead of adding a blank box
+    if (!isVideo && !isSvg) {
+      const objectUrl = URL.createObjectURL(file);
+      const size = await probeImage(objectUrl);
+      URL.revokeObjectURL(objectUrl);
+      if (!size) {
+        toast.error("This image can't be shown in the browser. Please use JPG, PNG, WebP, GIF or SVG.");
+        e.target.value = '';
+        return;
+      }
+    }
+
+    // The file is fine: switch to the cursor tool (this closes the upload panel)
+    setActiveMainTool?.('select');
 
     // Inline vector SVG path: insert real vector paths on the page without WebP conversion
     // No size cap: SVGs with embedded JPG/PNG/WebP images are often large but must stay editable

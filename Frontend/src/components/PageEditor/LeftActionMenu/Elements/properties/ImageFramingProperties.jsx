@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Trash2,
   Loader2
@@ -6,78 +6,60 @@ import {
 import Color from '../../../properties/FillStrokeProperties';
 import Effect from '../../../properties/controls/Effect';
 import { DEFAULT_FRAME_IMAGE } from '../utils/imageFramingUtils';
-import { updateShapeMaskTransform, updateShapeMaskFilters, updateShapeMaskOpacity, ensurePatternImageNode, applySvgGradientOrSolid } from '../utils/shapeMaskUtils';
+import { updateShapeMaskTransform, updateShapeMaskFilters, updateShapeMaskOpacity, applySvgGradientOrSolid } from '../utils/shapeMaskUtils';
+import {
+  clearFrameStroke, findSlotPath, getSlotFilters, getSlotId, getSlotPaths, isNoPaint, isSameSlots,
+  prepareSlots, readSlots, setFrameGap, setSlotFill, setSlotRadius, setSlotStroke
+} from '../utils/frameSlotUtils';
 import { parseGradient } from '@shared/color';
 import ImageAdjustmentModal, { AdjustmentIcon } from '../../../modals/ImageAdjustmentModal';
 import { PropertySlider } from '../../../properties/controls/propertiesShared';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../../../utils/imageOptimizer';
 import { createManagedBlobUrl } from '../../../../../utils';
 
-const ImageFramingProperties = ({ selectedElement, selectedLayerId, activePageIndex, updateElementAttribute, selectedElementProps }) => {
-  const [slots, setSlots] = useState([]);
+const NO_FILTERS = { exposure: 0, contrast: 0, saturation: 0, temperature: 0, tint: 0, highlights: 0, shadows: 0 };
+
+const ImageFramingProperties = ({ selectedElement: selectedNode, selectedLayerId, activePageIndex, updateElementAttribute, selectedElementProps }) => {
+  // An undo can replace the frame on the page: always work on the one that is there now
+  const selectedElement = selectedNode?.isConnected ? selectedNode : (document.getElementById(selectedLayerId) || selectedNode);
+  const frameRef = useRef(selectedElement);
+  frameRef.current = selectedElement;
+
+  // What the page shows. Never edited by hand: every change is made on the page and read back.
+  const [slots, setSlots] = useState(() => readSlots(selectedElement));
   const [gap, setGap] = useState(0);
-  const [radius, setRadius] = useState(0);
-  const [framePadding, setFramePadding] = useState(0);
+  const refresh = useCallback(() => {
+    const frame = frameRef.current?.isConnected ? frameRef.current : document.getElementById(selectedLayerId);
+    if (!frame) return;
+    const next = readSlots(frame);
+    setSlots((prev) => (isSameSlots(prev, next) ? prev : next));
+    setGap(parseFloat(frame.getAttribute('data-frame-gap')) || 0);
+  }, [selectedLayerId]);
+
   const [activeSlotId, setActiveSlotId] = useState(null);
-  const [slotRadii, setSlotRadii] = useState({});
-  const [slotRotations, setSlotRotations] = useState({});
-  const [slotOpacities, setSlotOpacities] = useState({});
-  const [slotMeta, setSlotMeta] = useState({});
+  const [hoverSlotId, setHoverSlotId] = useState(null);
+  const [imageDims, setImageDims] = useState({}); // for images saved without their size
   const [showAdjustModal, setShowAdjustModal] = useState(false);
   const [adjustTargetSlotId, setAdjustTargetSlotId] = useState(null);
-  const [slotFilters, setSlotFilters] = useState({});
   const [compressingSlots, setCompressingSlots] = useState({});
   const slotReplaceRefs = useRef({});
-  const activeSlotRef = useRef(null);
 
-  const currentSlotFilters = (adjustTargetSlotId && slotFilters[adjustTargetSlotId]) || {
-    exposure: 0, contrast: 0, saturation: 0, temperature: 0, tint: 0, highlights: 0, shadows: 0
-  };
+  const activeSlot = slots.find((slot) => slot.id === activeSlotId) || null;
+  const shownSlot = activeSlot || slots[0];
+  // Sliders act on the active slot, or on all slots
+  const getEditedPaths = () => (activeSlot ? [findSlotPath(selectedElement, activeSlot.id)].filter(Boolean) : getSlotPaths(selectedElement));
 
-  const handleAdjustmentChange = (key, val) => {
-    if (!adjustTargetSlotId) return;
-    const nextFilters = {
-      ...currentSlotFilters,
-      [key]: val
-    };
-    setSlotFilters(prev => ({
-      ...prev,
-      [adjustTargetSlotId]: nextFilters
-    }));
+  const currentSlotFilters = getSlotFilters(slots.find((slot) => slot.id === adjustTargetSlotId));
 
-    const path = selectedElement?.querySelector(`[data-pattern-id="${adjustTargetSlotId}"], [fill*="${adjustTargetSlotId}"]`);
+  const applyFilters = (filters) => {
+    const path = adjustTargetSlotId && selectedElement ? findSlotPath(selectedElement, adjustTargetSlotId) : null;
     if (!path) return;
-
-    updateShapeMaskFilters({
-      selectedElement: path,
-      selectedLayerId,
-      activePageIndex,
-      filters: nextFilters,
-      updateElementAttribute,
-      doc: selectedElement.ownerDocument || document
-    });
+    updateShapeMaskFilters({ selectedElement: path, filters, doc: selectedElement.ownerDocument || document });
+    refresh();
+    saveSoon(); // one undo step for a whole slider drag
   };
-
-  const handleResetAllAdjustments = () => {
-    if (!adjustTargetSlotId) return;
-    const reset = { exposure: 0, contrast: 0, saturation: 0, temperature: 0, tint: 0, highlights: 0, shadows: 0 };
-    setSlotFilters(prev => ({
-      ...prev,
-      [adjustTargetSlotId]: reset
-    }));
-
-    const path = selectedElement?.querySelector(`[data-pattern-id="${adjustTargetSlotId}"], [fill*="${adjustTargetSlotId}"]`);
-    if (!path) return;
-
-    updateShapeMaskFilters({
-      selectedElement: path,
-      selectedLayerId,
-      activePageIndex,
-      filters: reset,
-      updateElementAttribute,
-      doc: selectedElement.ownerDocument || document
-    });
-  };
+  const handleAdjustmentChange = (key, val) => applyFilters({ ...currentSlotFilters, [key]: val });
+  const handleResetAllAdjustments = () => applyFilters(NO_FILTERS);
 
   const [openSubSection, setOpenSubSection] = useState('color');
   const [activeColorPicker, setActiveColorPicker] = useState(null);
@@ -104,280 +86,121 @@ const ImageFramingProperties = ({ selectedElement, selectedLayerId, activePageIn
     return Array.from(colors).slice(0, 12);
   }, [selectedElementProps, activePageIndex]);
 
-  const frameBgFill = selectedElementProps?.['data-frame-bg-fill'] !== undefined
-    ? selectedElementProps['data-frame-bg-fill']
-    : (selectedElement?.getAttribute('data-frame-bg-fill') || 'none');
+  const frameBgFill = selectedElement?.getAttribute('data-frame-bg-fill') || 'none';
 
-  const frameBgOpacity = selectedElementProps?.['data-frame-bg-opacity'] !== undefined
-    ? parseFloat(selectedElementProps['data-frame-bg-opacity']) * 100
-    : (selectedElement?.hasAttribute('data-frame-bg-opacity') ? parseFloat(selectedElement.getAttribute('data-frame-bg-opacity')) * 100 : 100);
+  const frameBgOpacity = parseFloat(selectedElement?.getAttribute('data-frame-bg-opacity') || '1') * 100;
 
-  const frameStroke = selectedElementProps?.['data-frame-stroke'] !== undefined
-    ? selectedElementProps['data-frame-stroke']
-    : (selectedElement?.getAttribute('data-frame-stroke') || selectedElement?.querySelector('[stroke]:not(.frame-bg-rect):not([stroke="none"])')?.getAttribute('stroke') || 'none');
+  // No active slot: the frame's last border settings, or those of the first slot
+  const firstSlot = slots[0];
+  const frameStrokeAttr = selectedElement?.getAttribute('data-frame-stroke');
+  const readFrame = (name, fallback) => selectedElement?.getAttribute(`data-frame-stroke-${name}`) ?? fallback;
+  const strokeState = activeSlot || (frameStrokeAttr ? {
+    stroke: isNoPaint(frameStrokeAttr) ? 'none' : frameStrokeAttr,
+    strokeOpacity: parseFloat(readFrame('opacity', 1)) * 100,
+    strokeWidth: isNoPaint(frameStrokeAttr) ? 0 : parseFloat(readFrame('width', firstSlot?.strokeWidth || 0)) || 0,
+    strokePosition: readFrame('position', 'Outside'),
+    dash: readFrame('dasharray', 'none'),
+    linecap: readFrame('linecap', 'square'),
+  } : firstSlot) || { stroke: 'none', strokeOpacity: 100, strokeWidth: 0, strokePosition: 'Outside', dash: 'none', linecap: 'square' };
 
-  const frameStrokeOpacity = selectedElementProps?.['data-frame-stroke-opacity'] !== undefined
-    ? parseFloat(selectedElementProps['data-frame-stroke-opacity']) * 100
-    : (selectedElement?.hasAttribute('data-frame-stroke-opacity') ? parseFloat(selectedElement.getAttribute('data-frame-stroke-opacity')) * 100 : 100);
-
-  const frameStrokeWidth = parseFloat(selectedElementProps?.['data-frame-stroke-width'] !== undefined
-    ? selectedElementProps['data-frame-stroke-width']
-    : (selectedElement?.getAttribute('data-frame-stroke-width') || selectedElement?.querySelector('[data-stroke-width]')?.getAttribute('data-stroke-width') || 0));
-
-  const activePath = activeSlotId && selectedElement
-    ? selectedElement.querySelector(`[data-pattern-id="${activeSlotId}"], [fill*="${activeSlotId}"]`)
-    : null;
-  const activePattern = activeSlotId && selectedElement
-    ? (selectedElement.querySelector(`pattern[id="${activeSlotId}"]`) || selectedElement.ownerDocument?.querySelector?.(`pattern[id="${activeSlotId}"]`))
-    : null;
-  const activeBgRect = activePattern?.querySelector?.('rect.mask-bg-fill');
-
-  const resolvedFill = activeSlotId
-    ? (activeBgRect?.getAttribute('fill') || activePath?.getAttribute('data-original-fill') || 'none')
-    : frameBgFill;
-
-  const resolvedFillOpacity = activeSlotId
-    ? (activeBgRect && activeBgRect.hasAttribute('fill-opacity')
-        ? parseFloat(activeBgRect.getAttribute('fill-opacity')) * 100
-        : (activePath && activePath.hasAttribute('data-slot-fill-opacity')
-            ? parseFloat(activePath.getAttribute('data-slot-fill-opacity')) * 100
-            : 100))
-    : frameBgOpacity;
-
-  const resolvedStroke = activeSlotId
-    ? (activePath?.getAttribute('stroke') || 'none')
-    : frameStroke;
-
-  const resolvedStrokeOpacity = activeSlotId && activePath && activePath.hasAttribute('stroke-opacity')
-    ? parseFloat(activePath.getAttribute('stroke-opacity')) * 100
-    : frameStrokeOpacity;
-
-  const resolvedStrokeWidth = activeSlotId && activePath && activePath.hasAttribute('data-stroke-width')
-    ? parseFloat(activePath.getAttribute('data-stroke-width')) || 0
-    : frameStrokeWidth;
-
-  const frameStrokeDasharray = selectedElementProps?.['data-frame-stroke-dasharray'] !== undefined
-    ? selectedElementProps['data-frame-stroke-dasharray']
-    : (selectedElement?.getAttribute('data-frame-stroke-dasharray') || 'none');
-
-  const frameStrokeLinecap = selectedElementProps?.['data-frame-stroke-linecap'] || selectedElement?.getAttribute('data-frame-stroke-linecap') || 'square';
-  const frameStrokePosition = selectedElementProps?.['data-frame-stroke-position'] || selectedElement?.getAttribute('data-frame-stroke-position') || 'Outside';
-
-  const parsedFillGrad = (resolvedFill && typeof resolvedFill === 'string' && resolvedFill.includes('gradient')) ? parseGradient(resolvedFill) : null;
+  const resolvedFill = (activeSlot ? activeSlot.fill : frameBgFill) || 'none';
+  const parsedFillGrad = resolvedFill.includes('gradient') ? parseGradient(resolvedFill) : null;
+  const isDashed = Boolean(strokeState.dash && strokeState.dash !== 'none');
+  const [dashLength, dashGap] = (isDashed ? strokeState.dash : '10,10').split(',').map((v) => parseInt(v, 10));
 
   const backgroundColor = {
     fill: resolvedFill,
-    fillOpacity: resolvedFillOpacity,
-    stroke: resolvedStroke,
-    strokeOpacity: resolvedStrokeOpacity,
-    fillType: parsedFillGrad ? 'gradient' : (resolvedFill.includes('gradient') ? 'gradient' : 'solid'),
+    fillOpacity: activeSlot ? activeSlot.fillOpacity : frameBgOpacity,
+    stroke: strokeState.stroke,
+    strokeOpacity: strokeState.strokeOpacity,
+    fillType: parsedFillGrad ? 'gradient' : 'solid',
     fillGradientType: parsedFillGrad ? parsedFillGrad.type.toLowerCase() : 'linear',
     fillStops: parsedFillGrad ? JSON.stringify(parsedFillGrad.stops.map(s => ({ color: s.color, offset: s.offset, opacity: s.opacity / 100 }))) : undefined,
     fillAngle: parsedFillGrad ? parsedFillGrad.angle || 0 : 0,
     fillRadius: parsedFillGrad ? parsedFillGrad.radius || 100 : 100,
-    strokeType: resolvedStroke.includes('gradient') ? 'gradient' : 'solid',
-    strokeGradientType: 'linear',
-    strokeStops: [],
-    strokeAngle: 0,
-    strokeRadius: 100,
-    strokeWeight: resolvedStrokeWidth,
-    strokeDashStyle: (frameStrokeDasharray && frameStrokeDasharray !== 'none') ? 'Dashed' : 'Solid',
-    strokeDasharrayValue: frameStrokeDasharray,
-    strokeDashLength: parseInt((frameStrokeDasharray === 'none' ? '10,10' : (frameStrokeDasharray || '10,10')).split(',')[0]) || 10,
-    strokeDashGap: parseInt((frameStrokeDasharray === 'none' ? '10,10' : (frameStrokeDasharray || '10,10')).split(',')[1]) || 10,
-    strokeLinecap: (frameStrokeLinecap === 'round' || selectedElementProps?.['stroke-linecap'] === 'round' || selectedElementProps?.['stroke-linejoin'] === 'round') ? 'round' : 'square',
-    strokePosition: frameStrokePosition,
+    strokeType: 'solid',
+    strokeWeight: strokeState.strokeWidth,
+    strokeDashStyle: isDashed ? 'Dashed' : 'Solid',
+    strokeDasharrayValue: strokeState.dash,
+    strokeDashLength: dashLength || 10,
+    strokeDashGap: Number.isFinite(dashGap) ? dashGap : (dashLength || 10),
+    strokeLinecap: strokeState.linecap === 'round' ? 'round' : 'square',
+    strokePosition: strokeState.strokePosition,
   };
+  // One pick can send several updates in a row (colour, then width): each continues from the last
+  const colorRef = useRef(backgroundColor);
+  colorRef.current = backgroundColor;
 
   const handleSetBackgroundColor = (updater) => {
-    const next = typeof updater === 'function' ? updater(backgroundColor) : updater;
     if (!selectedElement) return;
+    const prev = colorRef.current;
+    const next = typeof updater === 'function' ? updater(prev) : updater;
+    colorRef.current = next;
+    const dashOf = (c) => (c.strokeDashStyle === 'Dashed' ? (c.strokeDasharrayValue || `${c.strokeDashLength || 10},${c.strokeDashGap || 10}`) : 'none');
 
-    const fillVal = next.fill !== 'none' && next.fill !== '#' ? next.fill : 'none';
-    const fillOp = next.fillOpacity !== undefined ? (next.fillOpacity / 100).toString() : '1';
-    const strokeVal = next.stroke !== 'none' && next.stroke !== '#' ? next.stroke : 'none';
-    const strokeOp = next.strokeOpacity !== undefined ? (next.strokeOpacity / 100).toString() : '1';
-    const sw = parseFloat(next.strokeWeight !== undefined ? next.strokeWeight : backgroundColor.strokeWeight) || 0;
-    const pos = next.strokePosition || backgroundColor.strokePosition || 'Outside';
-    const dashValue = (next.strokeDashStyle === 'none' || next.strokeDashStyle === 'Solid')
-      ? 'none'
-      : (next.strokeDasharrayValue || `${next.strokeDashLength || 10},${next.strokeDashGap || 10}`);
-    const cap = next.strokeLinecap || backgroundColor.strokeLinecap || 'square';
+    // Only what was edited, so other settings of single slots stay as they are
+    const fill = {};
+    if (prev.fill !== next.fill) fill.fill = isNoPaint(next.fill) ? 'none' : next.fill;
+    if (prev.fillOpacity !== next.fillOpacity) fill.fillOpacity = next.fillOpacity;
+    const stroke = {};
+    if (prev.stroke !== next.stroke) stroke.stroke = isNoPaint(next.stroke) ? 'none' : next.stroke;
+    if (prev.strokeOpacity !== next.strokeOpacity) stroke.strokeOpacity = next.strokeOpacity;
+    if (prev.strokeWeight !== next.strokeWeight) stroke.strokeWidth = parseFloat(next.strokeWeight) || 0;
+    if (prev.strokePosition !== next.strokePosition) stroke.strokePosition = next.strokePosition;
+    if (dashOf(prev) !== dashOf(next)) stroke.dash = dashOf(next);
+    if (prev.strokeLinecap !== next.strokeLinecap) stroke.linecap = next.strokeLinecap;
+    const hasFill = Object.keys(fill).length > 0;
+    const hasStroke = Object.keys(stroke).length > 0;
+    if (!hasFill && !hasStroke) return;
 
-    if (activeSlotId) {
-      // -------------------------------------------------------------
-      // 1. SLOT-SPECIFIC: Target strictly the active slot path & pattern
-      // -------------------------------------------------------------
-      const allPaths = Array.from(selectedElement.querySelectorAll('path, polygon, rect:not(.frame-bg-rect), circle, ellipse'));
-      const targetPaths = allPaths.filter(p => p.dataset.patternId === activeSlotId || p.getAttribute('fill')?.includes(activeSlotId));
-      const pathsToUse = targetPaths.length > 0 ? targetPaths : (activePath ? [activePath] : []);
-
-      pathsToUse.forEach(path => {
-        path.setAttribute('data-original-fill', fillVal);
-        path.setAttribute('data-slot-fill-opacity', fillOp);
-        path.setAttribute('stroke', strokeVal);
-        path.setAttribute('stroke-opacity', strokeOp);
-        path.setAttribute('data-stroke-width', sw.toString());
-        path.setAttribute('data-stroke-position', pos);
-        path.setAttribute('vector-effect', 'non-scaling-stroke');
-        path.setAttribute('stroke-dasharray', dashValue);
-        path.setAttribute('stroke-linecap', cap);
-        path.setAttribute('stroke-linejoin', cap === 'round' ? 'round' : 'miter');
-
-        if (pos === 'Outside') {
-          path.setAttribute('stroke-width', (sw * 2).toString());
-          path.setAttribute('paint-order', 'stroke fill');
-          path.style.paintOrder = 'stroke fill';
-        } else if (pos === 'Inside') {
-          path.setAttribute('stroke-width', (sw * 2).toString());
-          path.setAttribute('paint-order', 'fill stroke');
-          path.style.paintOrder = 'fill stroke';
-        } else {
-          path.setAttribute('stroke-width', sw.toString());
-          path.setAttribute('paint-order', 'normal');
-          path.style.paintOrder = 'normal';
-        }
-
-        const pat = selectedElement.querySelector(`pattern[id="${activeSlotId}"]`) ||
-          selectedElement.ownerDocument?.querySelector?.(`pattern[id="${activeSlotId}"]`) ||
-          document.getElementById(activeSlotId);
-        if (pat) {
-          let bgRect = pat.querySelector('rect.mask-bg-fill');
-          if (!bgRect) {
-            bgRect = (selectedElement.ownerDocument || document).createElementNS('http://www.w3.org/2000/svg', 'rect');
-            bgRect.setAttribute('class', 'mask-bg-fill');
-            pat.insertBefore(bgRect, pat.firstChild);
-          }
-          applySvgGradientOrSolid({
-            targetEl: bgRect,
-            fillVal,
-            fillOp,
-            idPrefix: `grad-${activeSlotId}-bg`,
-            doc: selectedElement.ownerDocument || document,
-            svgRoot: selectedElement.closest('svg') || selectedElement.ownerDocument?.querySelector('svg')
-          });
-        }
+    const base = {
+      stroke: isNoPaint(next.stroke) ? 'none' : next.stroke,
+      strokeOpacity: next.strokeOpacity,
+      strokeWidth: parseFloat(next.strokeWeight) || 0,
+      strokePosition: next.strokePosition,
+      dash: dashOf(next),
+      linecap: next.strokeLinecap,
+    };
+    const paths = getEditedPaths();
+    if (hasFill) paths.forEach((path) => setSlotFill(selectedElement, path, fill));
+    if (hasStroke) {
+      // Older pages have the border on the frame: move it to every slot before removing it there
+      const edited = new Set(paths);
+      getSlotPaths(selectedElement).forEach((path) => {
+        if (edited.has(path)) setSlotStroke(selectedElement, path, stroke, base);
+        else if (selectedElement.hasAttribute('stroke')) setSlotStroke(selectedElement, path, {}, base);
       });
-
-      syncDomChanges();
-      return;
+      clearFrameStroke(selectedElement);
     }
 
-    // -------------------------------------------------------------
-    // 2. GLOBAL FRAME STYLING (No active slot selected)
-    // -------------------------------------------------------------
-    const updates = {};
-    if (backgroundColor.fill !== next.fill) updates['data-frame-bg-fill'] = next.fill;
-    if (backgroundColor.fillOpacity !== next.fillOpacity) updates['data-frame-bg-opacity'] = (next.fillOpacity / 100).toString();
-    if (backgroundColor.stroke !== next.stroke) {
-      updates['data-frame-stroke'] = next.stroke;
-      updates['stroke'] = next.stroke;
-      updates['data-stroke-color'] = next.stroke;
-    }
-    if (backgroundColor.strokeOpacity !== next.strokeOpacity) {
-      updates['data-frame-stroke-opacity'] = (next.strokeOpacity / 100).toString();
-      updates['stroke-opacity'] = (next.strokeOpacity / 100).toString();
-    }
-    if (backgroundColor.strokeWeight !== next.strokeWeight || backgroundColor.strokePosition !== next.strokePosition) {
-      updates['data-frame-stroke-width'] = sw.toString();
-      updates['data-stroke-width'] = sw.toString();
-      updates['data-stroke-position'] = pos;
-      updates['vector-effect'] = 'non-scaling-stroke';
-    }
-    if (backgroundColor.strokeDashStyle !== next.strokeDashStyle || backgroundColor.strokeDashLength !== next.strokeDashLength || backgroundColor.strokeDashGap !== next.strokeDashGap || backgroundColor.strokeDasharrayValue !== next.strokeDasharrayValue) {
-      updates['data-frame-stroke-dasharray'] = dashValue;
-      updates['stroke-dasharray'] = dashValue;
-    }
-    if (backgroundColor.strokeLinecap !== next.strokeLinecap && next.strokeLinecap !== undefined) {
-      updates['data-frame-stroke-linecap'] = next.strokeLinecap;
-      updates['stroke-linecap'] = next.strokeLinecap;
-      updates['stroke-linejoin'] = next.strokeLinecap === 'round' ? 'round' : 'miter';
-    }
-    if (backgroundColor.strokePosition !== next.strokePosition && next.strokePosition !== undefined) {
-      updates['data-frame-stroke-position'] = next.strokePosition;
-    }
-
-    if (Object.keys(updates).length > 0) {
-      Object.entries(updates).forEach(([k, v]) => selectedElement.setAttribute(k, v));
-
-      const allPaths = Array.from(selectedElement.querySelectorAll('path, polygon, rect:not(.frame-bg-rect), circle, ellipse'));
-      allPaths.forEach(path => {
-        path.setAttribute('data-original-fill', fillVal);
-        path.setAttribute('stroke', strokeVal);
-        path.setAttribute('stroke-opacity', strokeOp);
-        path.setAttribute('data-stroke-width', sw.toString());
-        path.setAttribute('data-stroke-position', pos);
-        path.setAttribute('vector-effect', 'non-scaling-stroke');
-        path.setAttribute('stroke-dasharray', dashValue);
-        path.setAttribute('stroke-linecap', cap);
-        path.setAttribute('stroke-linejoin', cap === 'round' ? 'round' : 'miter');
-
-        if (pos === 'Outside') {
-          path.setAttribute('stroke-width', (sw * 2).toString());
-          path.setAttribute('paint-order', 'stroke fill');
-          path.style.paintOrder = 'stroke fill';
-        } else if (pos === 'Inside') {
-          path.setAttribute('stroke-width', (sw * 2).toString());
-          path.setAttribute('paint-order', 'fill stroke');
-          path.style.paintOrder = 'fill stroke';
-        } else {
-          path.setAttribute('stroke-width', sw.toString());
-          path.setAttribute('paint-order', 'normal');
-          path.style.paintOrder = 'normal';
-        }
-
-        const pFill = path.getAttribute('fill') || '';
-        const match = pFill.match(/url\(['"]?#([^)'"]+)['"]?\)/);
-        if (match && match[1]) {
-          const patId = match[1];
-          const pat = selectedElement.querySelector(`pattern[id="${patId}"]`) ||
-            selectedElement.ownerDocument?.querySelector?.(`pattern[id="${patId}"]`) ||
-            document.getElementById(patId);
-          if (pat) {
-            let bgRect = pat.querySelector('rect.mask-bg-fill');
-            if (!bgRect) {
-              bgRect = (selectedElement.ownerDocument || document).createElementNS('http://www.w3.org/2000/svg', 'rect');
-              bgRect.setAttribute('class', 'mask-bg-fill');
-              pat.insertBefore(bgRect, pat.firstChild);
-            }
-            applySvgGradientOrSolid({
-              targetEl: bgRect,
-              fillVal,
-              fillOp,
-              idPrefix: `grad-${patId}-bg`,
-              doc: selectedElement.ownerDocument || document,
-              svgRoot: selectedElement.closest('svg') || selectedElement.ownerDocument?.querySelector('svg')
-            });
-          }
-        }
-      });
-
-      // Handle frame-bg-rect boundary if framePadding > 0
-      const framePaddingVal = parseFloat(selectedElement.getAttribute('data-frame-padding') || 0);
-      let boundary = selectedElement.querySelector('.frame-bg-rect');
-      if (framePaddingVal > 0) {
-        if (!boundary) {
-          updateFramePadding(framePaddingVal, true);
-          boundary = selectedElement.querySelector('.frame-bg-rect');
-        }
-        if (boundary) {
-          applySvgGradientOrSolid({
-            targetEl: boundary,
-            fillVal,
-            fillOp,
-            idPrefix: `grad-${selectedLayerId}-frame-bg`,
-            doc: selectedElement.ownerDocument || document,
-            svgRoot: selectedElement.closest('svg') || selectedElement.ownerDocument?.querySelector('svg')
-          });
-          boundary.setAttribute('stroke', 'none');
-        }
-      } else if (boundary) {
-        boundary.remove();
+    if (!activeSlot) {
+      if (fill.fill !== undefined) selectedElement.setAttribute('data-frame-bg-fill', fill.fill);
+      if (fill.fillOpacity !== undefined) selectedElement.setAttribute('data-frame-bg-opacity', String(fill.fillOpacity / 100));
+      if (hasStroke) {
+        Object.entries({
+          'data-frame-stroke': base.stroke,
+          'data-frame-stroke-opacity': base.strokeOpacity / 100,
+          'data-frame-stroke-width': base.strokeWidth,
+          'data-frame-stroke-position': base.strokePosition,
+          'data-frame-stroke-dasharray': base.dash,
+          'data-frame-stroke-linecap': base.linecap,
+        }).forEach(([name, v]) => selectedElement.setAttribute(name, String(v)));
       }
-
-      syncDomChanges();
-      updateElementAttribute(activePageIndex, selectedLayerId, updates);
+      const boundary = selectedElement.querySelector('.frame-bg-rect');
+      if (boundary && hasFill) {
+        applySvgGradientOrSolid({
+          targetEl: boundary,
+          fillVal: isNoPaint(next.fill) ? 'none' : next.fill,
+          fillOp: (next.fillOpacity / 100).toString(),
+          idPrefix: `grad-${selectedLayerId}-frame-bg`,
+          doc: selectedElement.ownerDocument || document,
+          svgRoot: selectedElement.closest('svg')
+        });
+      }
     }
+
+    refresh();
+    syncDomChanges();
   };
 
   const activeEffects = [];
@@ -427,339 +250,67 @@ const ImageFramingProperties = ({ selectedElement, selectedLayerId, activePageIn
 
   useEffect(() => {
     if (!selectedElement) return;
+    setActiveSlotId(null);
+    setHoverSlotId(null);
 
-    // Clean up any stale boundary rectangle if framePadding is 0
-    const framePaddingVal = parseFloat(selectedElement.getAttribute('data-frame-padding') || 0);
-    const existingBoundary = selectedElement.querySelector('.frame-bg-rect');
-    if (existingBoundary && framePaddingVal <= 0) {
-      existingBoundary.remove();
-      syncDomChanges();
+    // Clean up any stale boundary rectangle
+    if (!(parseFloat(selectedElement.getAttribute('data-frame-padding')) > 0)) {
+      selectedElement.querySelectorAll('.frame-bg-rect').forEach((el) => el.remove());
     }
+    prepareSlots(selectedElement);
+    refresh();
 
-    // Find all paths that use a pattern for fill
-    const paths = Array.from(selectedElement.querySelectorAll('path, polygon, rect, circle, ellipse'));
-    const imageSlots = [];
-    const listeners = [];
-
-    paths.forEach((path, idx) => {
-      const fill = path.getAttribute('fill');
-      if (fill && fill.startsWith('url(#pattern')) {
-        // Extract pattern ID
-        const match = fill.match(/url\(#([^)]+)\)/);
-        if (match && match[1]) {
-          const patternId = match[1];
-
-          // Ensure pattern has mask-bg-fill
-          let pat = selectedElement.querySelector(`pattern[id="${patternId}"]`) ||
-            selectedElement.ownerDocument?.querySelector?.(`pattern[id="${patternId}"]`) ||
-            document.getElementById(patternId);
-
-          if (!pat) {
-            const allPatterns = Array.from(selectedElement.querySelectorAll('pattern'));
-            const unassignedPattern = allPatterns.find(p => !p.id) || allPatterns[idx];
-            if (unassignedPattern) {
-              unassignedPattern.setAttribute('id', patternId);
-              pat = unassignedPattern;
-            }
-          }
-          if (pat) {
-            ensurePatternImageNode(pat, selectedElement, selectedElement.ownerDocument || document);
-
-            let bgRect = pat.querySelector('rect.mask-bg-fill');
-            if (!bgRect) {
-              bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-              bgRect.setAttribute('class', 'mask-bg-fill');
-              bgRect.setAttribute('width', '1');
-              bgRect.setAttribute('height', '1');
-              bgRect.setAttribute('x', '0');
-              bgRect.setAttribute('y', '0');
-              const curFill = selectedElement.getAttribute('data-frame-bg-fill') || 'none';
-              bgRect.setAttribute('fill', curFill !== '#' ? curFill : 'none');
-              const curOp = selectedElement.getAttribute('data-frame-bg-opacity');
-              if (curOp) bgRect.setAttribute('fill-opacity', curOp);
-              pat.insertBefore(bgRect, pat.firstChild);
-            }
-          }
-
-          // We'll update currentImage later via a function that runs initially and on mutations
-          imageSlots.push({
-            id: patternId,
-            path: path,
-            index: idx,
-            currentImage: null
-          });
-
-          // Highlight overlay logic
-          const highlightId = `highlight-${patternId}`;
-
-          const addHighlight = () => {
-            let highlight = selectedElement.querySelector(`[data-highlight-id="${highlightId}"]`);
-            if (!highlight) {
-              highlight = path.cloneNode();
-              highlight.setAttribute('data-highlight-id', highlightId);
-              highlight.setAttribute('pointer-events', 'none');
-              highlight.setAttribute('fill', 'none');
-              highlight.setAttribute('stroke', '#2563eb');
-              highlight.setAttribute('stroke-width', '2');
-              highlight.setAttribute('vector-effect', 'non-scaling-stroke');
-              highlight.setAttribute('stroke-dasharray', '4,5');
-              selectedElement.appendChild(highlight);
-            }
-          };
-
-          const removeHighlight = () => {
-            const highlight = selectedElement.querySelector(`[data-highlight-id="${highlightId}"]`);
-            if (highlight) highlight.remove();
-          };
-
-          path.setAttribute('data-pattern-id', patternId);
-          path.dataset.patternId = patternId;
-
-          // Setup canvas interaction for this slot
-          const handleMouseEnter = () => {
-            if (paths.length === 1) return;
-            addHighlight();
-            path.style.cursor = 'pointer';
-          };
-
-          const handleMouseLeave = () => {
-            if (paths.length === 1) return;
-            if (activeSlotRef.current === patternId) return; // Keep highlight if active
-            removeHighlight();
-            path.style.cursor = '';
-          };
-
-          const handleSingleClick = (e) => {
-            if (paths.length === 1) return;
-            e.stopPropagation();
-            e.preventDefault();
-
-            if (activeSlotRef.current === patternId) {
-              // Deselect
-              activeSlotRef.current = null;
-              setActiveSlotId(null);
-              removeHighlight();
-            } else {
-              // Deselect previous
-              if (activeSlotRef.current) {
-                const prevHighlightId = `highlight-${activeSlotRef.current}`;
-                const prevHighlight = selectedElement.querySelector(`[data-highlight-id="${prevHighlightId}"]`);
-                if (prevHighlight) prevHighlight.remove();
-              }
-              activeSlotRef.current = patternId;
-              setActiveSlotId(patternId);
-              addHighlight(); // Ensure it gets highlighted
-            }
-          };
-
-          path.addEventListener('mouseenter', handleMouseEnter);
-          path.addEventListener('mouseleave', handleMouseLeave);
-          path.addEventListener('click', handleSingleClick);
-
-          listeners.push({ path, handleMouseEnter, handleMouseLeave, handleSingleClick, removeHighlight });
-        }
-      }
+    // Follow every change on the page: undo / redo, crop, resize, other panels
+    let frameId = null;
+    const observer = new MutationObserver(() => {
+      if (frameId === null) frameId = requestAnimationFrame(() => { frameId = null; refresh(); });
     });
+    observer.observe(selectedElement.closest('.page-svg-container') || selectedElement, { childList: true, subtree: true, attributes: true });
 
-    setSlots(imageSlots);
-
-    let svgRoot = selectedElement;
-    while (svgRoot && svgRoot.tagName?.toLowerCase() !== 'svg') {
-      svgRoot = svgRoot.parentElement;
-    }
-
-    const updateSlotsImages = () => {
-      if (!svgRoot) return;
-      setSlots(prevSlots => {
-        let changed = false;
-        const newSlots = prevSlots.map(slot => {
-          const pattern = selectedElement.querySelector(`pattern[id="${slot.id}"]`) ||
-            svgRoot.querySelector(`pattern[id="${slot.id}"]`) ||
-            (selectedElement.ownerDocument || document).getElementById(slot.id);
-          let currentImage = null;
-          if (pattern) {
-            const imgNode = pattern.querySelector('image, img');
-            if (imgNode) {
-              currentImage = imgNode.getAttribute('href') || imgNode.getAttribute('xlink:href');
-            } else {
-              const useNode = pattern.querySelector('use');
-              if (useNode) {
-                const href = useNode.getAttribute('href') || useNode.getAttribute('xlink:href') || '';
-                const targetId = href.replace('#', '');
-                const refImg = svgRoot.querySelector(`image[id="${targetId}"], img[id="${targetId}"]`);
-                if (refImg) {
-                  currentImage = refImg.getAttribute('href') || refImg.getAttribute('xlink:href');
-                }
-              }
-            }
-          }
-          if (slot.currentImage !== currentImage) {
-            changed = true;
-            return { ...slot, currentImage };
-          }
-          return slot;
-        });
-        return changed ? newSlots : prevSlots;
-      });
+    // Slots can be hovered and picked on the canvas
+    const slotAt = (e) => {
+      const paths = getSlotPaths(selectedElement);
+      return paths.length > 1 && paths.includes(e.target) ? getSlotId(e.target) : null;
     };
-
-    updateSlotsImages();
-
-    let observer = null;
-    if (svgRoot) {
-      observer = new MutationObserver(() => {
-        updateSlotsImages();
-      });
-      observer.observe(svgRoot, { childList: true, subtree: true, attributes: true, attributeFilter: ['href', 'xlink:href'] });
-    }
-
-    // Load initial gap and radius from the first valid path
-    const savedGap = parseFloat(selectedElement.getAttribute('data-frame-gap'));
-    if (!isNaN(savedGap)) {
-      setGap(savedGap);
-    } else {
-      setGap(0);
-    }
-    if (paths.length > 0) {
-      const firstPath = paths[0];
-      setRadius(parseFloat(firstPath.getAttribute('rx')) || parseFloat(firstPath.getAttribute('data-rx')) || 0);
-    }
-
-    // Load per-slot radii
-    const initialRadii = {};
-    const initialRotations = {};
-    const initialOpacities = {};
-    paths.forEach(p => {
-       const pId = p.dataset.patternId;
-       if (pId) {
-           initialRadii[pId] = parseFloat(p.getAttribute('rx')) || parseFloat(p.getAttribute('data-rx')) || 0;
-           const pattern = selectedElement.querySelector(`pattern[id="${pId}"]`);
-           if (pattern) {
-               // Check patternTransform (old method) or image rotate (new method)
-               const pt = pattern.getAttribute('patternTransform');
-               let foundRot = false;
-               if (pt) {
-                   const match = pt.match(/rotate\(([-0-9.]+)/);
-                   if (match) {
-                       initialRotations[pId] = parseFloat(match[1]);
-                       foundRot = true;
-                   }
-               }
-               const imgNode = pattern.querySelector('image, img');
-               if (imgNode) {
-                   if (!foundRot) {
-                       const tf = imgNode.getAttribute('transform');
-                       if (tf) {
-                           const match = tf.match(/rotate\(([-0-9.]+)/);
-                           if (match) initialRotations[pId] = parseFloat(match[1]);
-                       }
-                   }
-                   const opAttr = imgNode.getAttribute('opacity') || p.getAttribute('data-slot-opacity') || selectedElement.getAttribute('data-slot-opacity');
-                   if (opAttr !== null && opAttr !== undefined && opAttr !== '') {
-                       const val = parseFloat(opAttr);
-                       initialOpacities[pId] = val <= 1 ? Math.round(val * 100) : Math.round(val);
-                   } else {
-                       initialOpacities[pId] = 100;
-                   }
-               }
-           }
-       }
-    });
-    setSlotRadii(initialRadii);
-    setSlotRotations(initialRotations);
-    setSlotOpacities(initialOpacities);
-
-    const initialFilters = {};
-    paths.forEach(p => {
-      const pId = p.dataset.patternId;
-      if (pId) {
-        initialFilters[pId] = {
-          exposure: parseFloat(p.getAttribute('data-effect-exposure') || '0'),
-          contrast: parseFloat(p.getAttribute('data-effect-contrast') || '0'),
-          saturation: parseFloat(p.getAttribute('data-effect-saturation') || '0'),
-          temperature: parseFloat(p.getAttribute('data-effect-temperature') || '0'),
-          tint: parseFloat(p.getAttribute('data-effect-tint') || '0'),
-          highlights: parseFloat(p.getAttribute('data-effect-highlights') || '0'),
-          shadows: parseFloat(p.getAttribute('data-effect-shadows') || '0')
-        };
-      }
-    });
-    setSlotFilters(initialFilters);
-    
-    setFramePadding(parseFloat(selectedElement.getAttribute('data-frame-padding')) || 0);
+    const onOver = (e) => setHoverSlotId(slotAt(e));
+    const onLeave = () => setHoverSlotId(null);
+    const onClick = (e) => {
+      const id = slotAt(e);
+      if (!id) return;
+      e.stopPropagation();
+      e.preventDefault();
+      setActiveSlotId((prev) => (prev === id ? null : id));
+    };
+    selectedElement.addEventListener('mouseover', onOver);
+    selectedElement.addEventListener('mouseleave', onLeave);
+    selectedElement.addEventListener('click', onClick);
 
     return () => {
-      listeners.forEach(({ path, handleMouseEnter, handleMouseLeave, handleSingleClick, removeHighlight }) => {
-        path.removeEventListener('mouseenter', handleMouseEnter);
-        path.removeEventListener('mouseleave', handleMouseLeave);
-        path.removeEventListener('click', handleSingleClick);
-        removeHighlight();
-      });
-      if (observer) observer.disconnect();
-      activeSlotRef.current = null;
-      setActiveSlotId(null);
+      if (frameId !== null) cancelAnimationFrame(frameId);
+      observer.disconnect();
+      selectedElement.removeEventListener('mouseover', onOver);
+      selectedElement.removeEventListener('mouseleave', onLeave);
+      selectedElement.removeEventListener('click', onClick);
     };
-  }, [selectedElement, selectedLayerId]);
+  }, [selectedElement, selectedLayerId, refresh]);
 
+  // Dashed outline around the hovered and the active slot
   useEffect(() => {
-    slots.forEach(slot => {
-      if (slot.currentImage && !slotMeta[slot.id]) {
-        const isDefault = !slot.currentImage ||
-          slot.currentImage === DEFAULT_FRAME_IMAGE ||
-          slot.currentImage.startsWith('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAASABIAAD') ||
-          slot.currentImage.startsWith('data:image/svg+xml');
-
-        const shapeEl = selectedElement?.querySelector(`[fill="url(#${slot.id})"]`) ||
-          selectedElement?.querySelector(`[data-pattern-id="${slot.id}"]`);
-
-        const isCustom = !isDefault && (
-          shapeEl?.getAttribute('data-mask-enabled') === 'true' ||
-          Boolean(shapeEl?.getAttribute('data-slot-original-url')) ||
-          Boolean(shapeEl?.getAttribute('data-slot-image-name'))
-        );
-
-        if (isCustom) {
-          const savedName = shapeEl?.getAttribute('data-slot-image-name') || 'Image.webp';
-          const savedSize = shapeEl?.getAttribute('data-slot-image-size') || '';
-          const savedMeta = shapeEl?.getAttribute('data-slot-image-meta') || '';
-
-          const img = new window.Image();
-          img.onload = () => {
-            const metaStr = savedMeta 
-              ? `${savedMeta}${savedSize ? ' • ' + savedSize : ''}` 
-              : `${img.width} X ${img.height}${savedSize ? ' • ' + savedSize : ''}`;
-            setSlotMeta(prev => {
-              if (prev[slot.id]) return prev;
-              return {
-                ...prev,
-                [slot.id]: {
-                  name: savedName,
-                  meta: metaStr,
-                  originalUrl: slot.currentImage,
-                  hasUploaded: true
-                }
-              };
-            });
-          };
-          img.src = slot.currentImage;
-        } else {
-          // Default un-uploaded slot: NO fake name, NO fake size
-          setSlotMeta(prev => {
-            if (prev[slot.id]) return prev;
-            return {
-              ...prev,
-              [slot.id]: {
-                name: '',
-                meta: '',
-                originalUrl: DEFAULT_FRAME_IMAGE,
-                hasUploaded: false
-              }
-            };
-          });
-        }
-      }
+    if (!selectedElement || slots.length < 2) return;
+    const outlines = [...new Set([activeSlotId, hoverSlotId])].map((id) => {
+      const path = id && findSlotPath(selectedElement, id);
+      if (!path) return null;
+      const outline = path.cloneNode(false);
+      ['id', 'mask', 'style', 'filter', 'stroke-opacity', 'stroke-linecap', 'data-stroke-position', 'data-stroke-width', 'data-pattern-id'].forEach((name) => outline.removeAttribute(name));
+      Object.entries({
+        'data-highlight-id': `highlight-${id}`, 'pointer-events': 'none', fill: 'none', stroke: '#2563eb', 'stroke-width': '2',
+        'vector-effect': 'non-scaling-stroke', 'stroke-dasharray': '4,5'
+      }).forEach(([name, v]) => outline.setAttribute(name, v));
+      selectedElement.appendChild(outline);
+      return outline;
     });
-  }, [slots, selectedElement]);
+    return () => outlines.forEach((outline) => outline?.remove());
+  }, [selectedElement, activeSlotId, hoverSlotId, slots]);
 
   const processFileForSlot = async (file, slotId, customName = null) => {
     if (!file) return;
@@ -821,20 +372,7 @@ const ImageFramingProperties = ({ selectedElement, selectedLayerId, activePageIn
       // revoked URL comes back as a broken image after Ctrl+Z. Memory stays bounded by the
       // registry's LRU cap (blobUrlRegistry MAX_ACTIVE_BLOB_URLS).
 
-      setSlotMeta(prev => ({
-        ...prev,
-        [slotId]: {
-          name: fileName,
-          meta: `${imgWidth || 300} X ${imgHeight || 300} • ${fileSizeFormatted}`,
-          originalUrl: finalBlobUrl,
-          size: fileSizeFormatted,
-          cropData: null,
-          filters: null,
-          opacity: 100,
-          hasUploaded: true
-        }
-      }));
-      updateSlotImage(slotId, finalBlobUrl, false, fileName, fileSizeFormatted);
+      updateSlotImage(slotId, finalBlobUrl, fileName, fileSizeFormatted);
     } catch (err) {
       console.error('[ImageFramingProperties] Failed to process slot file:', err);
     } finally {
@@ -849,22 +387,6 @@ const ImageFramingProperties = ({ selectedElement, selectedLayerId, activePageIn
   const handleDeleteSlotImage = (slotId) => {
     if (!selectedElement) return;
     // Keep the old blob URL alive — undo restores HTML that still points at it.
-    setSlotMeta(prev => ({
-      ...prev,
-      [slotId]: {
-        name: '',
-        meta: '',
-        originalUrl: DEFAULT_FRAME_IMAGE,
-        cropData: null,
-        filters: null,
-        opacity: 100,
-        hasUploaded: false
-      }
-    }));
-    setSlotOpacities(prev => ({
-      ...prev,
-      [slotId]: 100
-    }));
     updateSlotImage(slotId, DEFAULT_FRAME_IMAGE);
   };
 
@@ -901,288 +423,47 @@ const ImageFramingProperties = ({ selectedElement, selectedLayerId, activePageIn
     }
   };
 
-  const updateGapAndRadius = (newGap, newRadius, skipSync = false) => {
-    if (!selectedElement) return;
+  // Slider moves and typed numbers are saved shortly after the last change
+  const saveTimerRef = useRef(null);
+  const syncRef = useRef(syncDomChanges);
+  syncRef.current = syncDomChanges;
+  const flushSave = useCallback(() => {
+    if (saveTimerRef.current === null) return;
+    clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = null;
+    syncRef.current();
+  }, []);
+  const saveSoon = () => {
+    clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(flushSave, 250);
+  };
+  useEffect(() => () => flushSave(), [selectedElement, flushSave]);
 
-    const paths = Array.from(selectedElement.querySelectorAll('path, polygon, rect, circle, ellipse'))
-      .filter(p => p.hasAttribute('fill') && p.getAttribute('fill').startsWith('url(#pattern'));
-
-    let defs = selectedElement.querySelector('defs');
-    if (!defs) {
-      defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-      selectedElement.insertBefore(defs, selectedElement.firstChild);
-    }
-
-    paths.forEach((path, i) => {
-      let maskId = `gap-mask-${selectedElement.id || 'frame'}-${i}`;
-      let mask = defs.querySelector(`mask[id="${maskId}"]`);
-      if (!mask) {
-        mask = document.createElementNS('http://www.w3.org/2000/svg', 'mask');
-        mask.id = maskId;
-        defs.appendChild(mask);
-      }
-
-      if (newGap > 0) {
-        mask.innerHTML = ''; // clear old mask shapes
-        mask.setAttribute('maskUnits', 'userSpaceOnUse');
-
-        const whiteRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-        // Cover everything so the image is visible
-        whiteRect.setAttribute('x', '-5000');
-        whiteRect.setAttribute('y', '-5000');
-        whiteRect.setAttribute('width', '10000');
-        whiteRect.setAttribute('height', '10000');
-        whiteRect.setAttribute('fill', 'white');
-        mask.appendChild(whiteRect);
-
-        const clone = path.cloneNode(true);
-        clone.setAttribute('fill', 'none'); // MUST be none, otherwise it defaults to black and hides the whole shape!
-        clone.removeAttribute('mask');
-        clone.removeAttribute('id');
-        clone.removeAttribute('data-pattern-id');
-        clone.removeAttribute('transform'); // Remove transform so it evaluates in path's local coordinate system
-        clone.setAttribute('stroke', 'black');
-        clone.setAttribute('stroke-width', newGap);
-        clone.setAttribute('stroke-linejoin', 'round');
-        mask.appendChild(clone);
-        
-        path.setAttribute('mask', `url(#${maskId})`);
-      } else {
-        path.removeAttribute('mask');
-        if (mask) mask.remove();
-      }
-    });
-
-    selectedElement.setAttribute('data-frame-gap', newGap.toString());
-
-    paths.forEach(path => {
-      // Radius translates to rx/ry for rect, or data-rx for shapes
-      if (newRadius > 0) {
-        if (path.tagName.toLowerCase() === 'rect') {
-          path.setAttribute('rx', newRadius);
-          path.setAttribute('ry', newRadius);
-        } else {
-          path.setAttribute('stroke-linejoin', 'round');
-          path.setAttribute('data-rx', newRadius); // Keep track of it
-        }
-      } else {
-        if (path.tagName.toLowerCase() === 'rect') {
-          path.removeAttribute('rx');
-          path.removeAttribute('ry');
-        } else {
-          path.removeAttribute('stroke-linejoin');
-          path.removeAttribute('data-rx');
-        }
-      }
-    });
-
-    setGap(newGap);
-    setRadius(newRadius);
-
-    // Also update all slot radii state to match the global one
-    const newSlotRadii = {};
-    paths.forEach(p => {
-      const pId = p.dataset.patternId;
-      if (pId) newSlotRadii[pId] = newRadius;
-    });
-    setSlotRadii(newSlotRadii);
-
-    const bgRect = selectedElement.querySelector('.frame-bg-rect');
-    if (bgRect) {
-      if (newRadius > 0) {
-        bgRect.setAttribute('rx', newRadius);
-        bgRect.setAttribute('ry', newRadius);
-      } else {
-        bgRect.removeAttribute('rx');
-        bgRect.removeAttribute('ry');
-      }
-    }
-
-    if (!skipSync) {
-      syncDomChanges();
-    }
+  // Runs `apply` with a valid number, and only when the shown value really changes
+  const onSlider = (shown, min, max, apply) => (raw) => {
+    const val = Math.min(max, Math.max(min, parseFloat(raw)));
+    if (!selectedElement || !Number.isFinite(val) || val === shown) return;
+    apply(val);
+    refresh();
+    saveSoon();
   };
 
-  const updateSlotRadius = (patternId, newRadius, skipSync = false) => {
-    if (!selectedElement) return;
+  const changeGap = onSlider(gap, 0, 50, (val) => setFrameGap(selectedElement, val));
 
-    setSlotRadii(prev => ({ ...prev, [patternId]: newRadius }));
+  const changeRadius = onSlider(shownSlot?.radius || 0, 0, 100, (val) => {
+    getEditedPaths().forEach((path) => setSlotRadius(path, val));
+    if (gap > 0) setFrameGap(selectedElement, gap); // the partition follows the corners
+  });
 
-    const paths = Array.from(selectedElement.querySelectorAll('path, polygon, rect, circle, ellipse'));
-    const path = paths.find(p => p.dataset.patternId === patternId);
-    if (path) {
-      if (newRadius > 0) {
-        if (path.tagName.toLowerCase() === 'rect') {
-          path.setAttribute('rx', newRadius);
-          path.setAttribute('ry', newRadius);
-        } else {
-          path.setAttribute('stroke-linejoin', 'round');
-          path.setAttribute('data-rx', newRadius);
-        }
-      } else {
-        if (path.tagName.toLowerCase() === 'rect') {
-          path.removeAttribute('rx');
-          path.removeAttribute('ry');
-        } else {
-          path.removeAttribute('stroke-linejoin');
-          path.removeAttribute('data-rx');
-        }
-      }
+  const changeOpacity = onSlider(shownSlot?.opacity ?? 100, 0, 100, (val) => {
+    getEditedPaths().forEach((path) => updateShapeMaskOpacity({ selectedElement: path, opacity: val }));
+  });
 
-      // Also update highlight clone if it exists
-      const highlightId = `highlight-${patternId}`;
-      const highlight = selectedElement.querySelector(`[data-highlight-id="${highlightId}"]`);
-      if (highlight) {
-        if (newRadius > 0 && highlight.tagName.toLowerCase() === 'rect') {
-          highlight.setAttribute('rx', newRadius);
-          highlight.setAttribute('ry', newRadius);
-        } else if (highlight.tagName.toLowerCase() === 'rect') {
-          highlight.removeAttribute('rx');
-          highlight.removeAttribute('ry');
-        }
-      }
-    }
+  const changeRotation = onSlider(shownSlot?.rotation || 0, -180, 180, (val) => {
+    getEditedPaths().forEach((path) => updateShapeMaskTransform({ selectedElement: path, angle: val }));
+  });
 
-    if (!skipSync) syncDomChanges();
-  };
-
-  const updateFramePadding = (newPadding, skipSync = false) => {
-    if (!selectedElement) return;
-
-    setFramePadding(newPadding);
-    selectedElement.setAttribute('data-frame-padding', newPadding);
-
-    const scaleVal = (100 - newPadding) / 100;
-
-    const paths = Array.from(selectedElement.querySelectorAll('path, polygon, rect, circle, ellipse'))
-      .filter(p => p.hasAttribute('fill') && p.getAttribute('fill').startsWith('url(#pattern'));
-
-    paths.forEach(p => {
-      if (!p.hasAttribute('data-orig-tf')) {
-        p.setAttribute('data-orig-tf', p.getAttribute('transform') || '');
-      }
-    });
-
-    // Find or create boundary rect
-    let boundary = selectedElement.querySelector('.frame-bg-rect');
-    if (!boundary) {
-      // Restore ONLY original transforms to get true full layout bbox
-      paths.forEach(p => {
-        const origTf = p.getAttribute('data-orig-tf');
-        if (origTf) p.setAttribute('transform', origTf);
-        else p.removeAttribute('transform');
-      });
-
-      const bbox = selectedElement.getBBox();
-      boundary = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      boundary.setAttribute('class', 'frame-bg-rect');
-
-      const fillVal = selectedElement.getAttribute('data-frame-bg-fill') || 'none';
-      boundary.setAttribute('fill', fillVal !== '#' ? fillVal : 'none');
-      const bgOp = selectedElement.getAttribute('data-frame-bg-opacity');
-      if (bgOp) boundary.setAttribute('fill-opacity', bgOp);
-
-      const strokeVal = selectedElement.getAttribute('data-frame-stroke') || 'none';
-      boundary.setAttribute('stroke', strokeVal !== '#' ? strokeVal : 'none');
-      const strOp = selectedElement.getAttribute('data-frame-stroke-opacity');
-      if (strOp) boundary.setAttribute('stroke-opacity', strOp);
-      const strW = selectedElement.getAttribute('data-frame-stroke-width');
-      if (strW) boundary.setAttribute('stroke-width', strW);
-      const strDash = selectedElement.getAttribute('data-frame-stroke-dasharray');
-      if (strDash) boundary.setAttribute('stroke-dasharray', strDash);
-      if (radius > 0) {
-        boundary.setAttribute('rx', radius);
-        boundary.setAttribute('ry', radius);
-      }
-
-      boundary.setAttribute('pointer-events', 'none');
-      boundary.setAttribute('x', bbox.x);
-      boundary.setAttribute('y', bbox.y);
-      boundary.setAttribute('width', bbox.width);
-      boundary.setAttribute('height', bbox.height);
-      selectedElement.insertBefore(boundary, selectedElement.firstChild);
-    }
-
-    const frameCx = parseFloat(boundary.getAttribute('x')) + parseFloat(boundary.getAttribute('width')) / 2;
-    const frameCy = parseFloat(boundary.getAttribute('y')) + parseFloat(boundary.getAttribute('height')) / 2;
-
-    const paddingTransform = `translate(${frameCx}, ${frameCy}) scale(${scaleVal}) translate(${-frameCx}, ${-frameCy})`;
-
-    paths.forEach(path => {
-      const origTf = path.getAttribute('data-orig-tf');
-      const finalTransform = origTf ? `${paddingTransform} ${origTf}` : paddingTransform;
-      path.setAttribute('transform', finalTransform);
-
-      const patternId = path.dataset.patternId;
-      if (patternId) {
-        const highlightId = `highlight-${patternId}`;
-        const highlight = selectedElement.querySelector(`[data-highlight-id="${highlightId}"]`);
-        if (highlight) {
-          highlight.setAttribute('transform', finalTransform);
-        }
-      }
-    });
-
-    if (!skipSync) {
-      syncDomChanges();
-    }
-  };
-
-  const updateRotation = (angle, skipSync = false) => {
-    if (!selectedElement) return;
-
-    const paths = Array.from(selectedElement.querySelectorAll('path, polygon, rect, circle, ellipse'))
-      .filter(p => p.hasAttribute('fill') && p.getAttribute('fill').startsWith('url(#pattern'));
-
-    const slotsToUpdate = activeSlotId ? [activeSlotId] : paths.map(p => p.dataset.patternId).filter(Boolean);
-
-    setSlotRotations(prev => {
-      const next = { ...prev };
-      slotsToUpdate.forEach(id => { next[id] = angle; });
-      return next;
-    });
-
-    slotsToUpdate.forEach(patternId => {
-      const path = paths.find(p => p.getAttribute('data-pattern-id') === patternId || p.dataset?.patternId === patternId);
-      if (path) {
-        updateShapeMaskTransform({
-          selectedElement: path,
-          angle: angle
-        });
-      }
-    });
-
-    if (!skipSync) syncDomChanges();
-  };
-
-  const updateOpacity = (opacityVal, skipSync = false) => {
-    if (!selectedElement) return;
-
-    const paths = Array.from(selectedElement.querySelectorAll('path, polygon, rect, circle, ellipse'))
-      .filter(p => p.hasAttribute('fill') && p.getAttribute('fill').startsWith('url(#pattern'));
-
-    const slotsToUpdate = activeSlotId ? [activeSlotId] : paths.map(p => p.dataset.patternId).filter(Boolean);
-    
-    setSlotOpacities(prev => {
-      const next = { ...prev };
-      slotsToUpdate.forEach(id => { next[id] = opacityVal; });
-      return next;
-    });
-
-    slotsToUpdate.forEach(patternId => {
-      const path = paths.find(p => p.getAttribute('data-pattern-id') === patternId || p.dataset?.patternId === patternId);
-      if (path) {
-        updateShapeMaskOpacity({
-          selectedElement: path,
-          opacity: opacityVal
-        });
-      }
-    });
-
-    if (!skipSync) syncDomChanges();
-  };
-
-  const updateSlotImage = (patternId, dataUrl, skipSync = false, fileName = null, fileSize = null) => {
+  const updateSlotImage = (patternId, dataUrl, fileName = null, fileSize = null) => {
     if (!selectedElement) return;
 
     let svgRoot = selectedElement;
@@ -1201,9 +482,7 @@ const ImageFramingProperties = ({ selectedElement, selectedLayerId, activePageIn
 
     if (allPatterns.size === 0) return;
 
-    const shapeEl = selectedElement.querySelector(`[fill="url(#${patternId})"]`) ||
-      selectedElement.querySelector(`[data-pattern-id="${patternId}"]`) ||
-      (svgRoot ? svgRoot.querySelector(`[fill="url(#${patternId})"]`) : null);
+    const shapeEl = findSlotPath(selectedElement, patternId);
     if (!shapeEl) return;
 
     const isDefault = dataUrl === DEFAULT_FRAME_IMAGE || !dataUrl;
@@ -1220,6 +499,9 @@ const ImageFramingProperties = ({ selectedElement, selectedLayerId, activePageIn
         shapeEl.removeAttribute('data-slot-image-size');
         shapeEl.removeAttribute('data-slot-image-meta');
         shapeEl.removeAttribute('data-masked-image-url');
+        // An empty slot starts fresh: the settings belonged to the deleted image
+        shapeEl.removeAttribute('data-slot-opacity');
+        updateShapeMaskFilters({ selectedElement: shapeEl, filters: NO_FILTERS, doc });
       } else {
         shapeEl.setAttribute('data-mask-enabled', 'true');
         shapeEl.setAttribute('data-masked-image-url', dataUrl);
@@ -1275,9 +557,13 @@ const ImageFramingProperties = ({ selectedElement, selectedLayerId, activePageIn
 
         imageNode.setAttribute('href', dataUrl);
         imageNode.setAttribute('xlink:href', dataUrl);
-        imageNode.setAttribute('style', 'image-rendering: auto; image-rendering: smooth;');
+        // Real size of the new image, so it isn't stretched to the shape of the last one
+        imageNode.setAttribute('width', imgW || 600);
+        imageNode.setAttribute('height', imgH || 600);
+        imageNode.style.setProperty('image-rendering', 'auto');
+        if (isDefault) imageNode.removeAttribute('opacity');
 
-        const curOpacity = shapeEl.getAttribute('data-slot-opacity') || selectedElement.getAttribute('data-slot-opacity');
+        const curOpacity = shapeEl.getAttribute('data-slot-opacity');
         if (curOpacity !== null && curOpacity !== undefined && curOpacity !== '') {
           const dec = Math.max(0, Math.min(1, parseFloat(curOpacity) / 100)).toString();
           imageNode.setAttribute('opacity', dec);
@@ -1288,12 +574,12 @@ const ImageFramingProperties = ({ selectedElement, selectedLayerId, activePageIn
         selectedElement: shapeEl,
         panX: 0,
         panY: 0,
-        zoom: 1
+        zoom: 1,
+        ...(isDefault ? { angle: 0 } : {})
       });
 
-      if (!skipSync) {
-        syncDomChanges();
-      }
+      refresh();
+      syncDomChanges();
     };
     img.src = dataUrl;
   };
@@ -1315,49 +601,13 @@ const ImageFramingProperties = ({ selectedElement, selectedLayerId, activePageIn
         <div className="flex flex-col gap-[0.6vw]">
           {slots.map((slot, idx) => {
             const isSelected = activeSlotId === slot.id;
-            const meta = slotMeta[slot.id] || {};
-            const isDefault = !slot.currentImage ||
-              slot.currentImage === DEFAULT_FRAME_IMAGE ||
-              slot.currentImage.startsWith('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAASABIAAD') ||
-              slot.currentImage.startsWith('data:image/svg+xml');
-            const hasUploaded = Boolean(
-              meta.hasUploaded ||
-              (meta.name && meta.name !== 'Image Name .jpg') ||
-              (!isDefault && slot.currentImage)
-            );
+            const hasUploaded = slot.custom;
+            const details = [slot.meta || imageDims[slot.image], slot.size].filter(Boolean).join(' • ');
 
             return (
               <div
                 key={slot.id}
-                onClick={() => {
-                  if (slots.length > 1 && selectedElement) {
-                    selectedElement.querySelectorAll('[data-highlight-id]').forEach(el => el.remove());
-                  }
-
-                  if (activeSlotId === slot.id) {
-                    setActiveSlotId(null);
-                    activeSlotRef.current = null;
-                  } else {
-                    setActiveSlotId(slot.id);
-                    activeSlotRef.current = slot.id;
-
-                    if (slots.length > 1 && selectedElement) {
-                      const highlightId = `highlight-${slot.id}`;
-                      const path = slot.path || selectedElement.querySelector(`[data-pattern-id="${slot.id}"], [fill*="${slot.id}"]`);
-                      if (path) {
-                        const highlight = path.cloneNode();
-                        highlight.setAttribute('data-highlight-id', highlightId);
-                        highlight.setAttribute('pointer-events', 'none');
-                        highlight.setAttribute('fill', 'none');
-                        highlight.setAttribute('stroke', '#2563eb');
-                        highlight.setAttribute('stroke-width', '2');
-                        highlight.setAttribute('vector-effect', 'non-scaling-stroke');
-                        highlight.setAttribute('stroke-dasharray', '4,5');
-                        selectedElement.appendChild(highlight);
-                      }
-                    }
-                  }
-                }}
+                onClick={() => setActiveSlotId((prev) => (prev === slot.id ? null : slot.id))}
                 onDragOver={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
@@ -1381,8 +631,12 @@ const ImageFramingProperties = ({ selectedElement, selectedLayerId, activePageIn
                   title="Click to select image"
                 >
                   <img
-                    src={slot.currentImage || DEFAULT_FRAME_IMAGE}
-                    alt={meta.name || `Slot ${idx + 1}`}
+                    src={slot.image || DEFAULT_FRAME_IMAGE}
+                    alt={slot.name || `Slot ${idx + 1}`}
+                    onLoad={(e) => {
+                      const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+                      if (hasUploaded && !slot.meta && w && !imageDims[slot.image]) setImageDims((prev) => ({ ...prev, [slot.image]: `${w} X ${h}` }));
+                    }}
                     className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
                   />
 
@@ -1422,11 +676,11 @@ const ImageFramingProperties = ({ selectedElement, selectedLayerId, activePageIn
                   <div className="flex flex-col gap-[0.2vw]">
                     {hasUploaded ? (
                       <>
-                        <span className="text-[0.82vw] font-semibold text-gray-900 truncate" title={meta.name}>
-                          {meta.name}
+                        <span className="text-[0.82vw] font-semibold text-gray-900 truncate" title={slot.name}>
+                          {slot.name}
                         </span>
                         <span className="text-[0.75vw] text-gray-500 font-medium truncate">
-                          {compressingSlots[slot.id] ? 'Loading image...' : meta.meta}
+                          {compressingSlots[slot.id] ? 'Loading image...' : details}
                         </span>
                       </>
                     ) : (
@@ -1507,25 +761,19 @@ const ImageFramingProperties = ({ selectedElement, selectedLayerId, activePageIn
           <PropertySlider 
             label="Partition" 
             value={gap} 
-            onChange={(val) => updateGapAndRadius(val, radius, true)} 
-            onPointerUp={syncDomChanges}
+            onChange={changeGap} 
+            onPointerUp={flushSave}
             min={0}
             max={50}
           />
         )}
 
-        {slots.some(s => s.path.tagName.toLowerCase() === 'rect') && (
+        {(activeSlot ? activeSlot.tag === 'rect' : slots.some(s => s.tag === 'rect')) && (
           <PropertySlider 
             label="Corner" 
-            value={activeSlotId ? (slotRadii[activeSlotId] || 0) : radius} 
-            onChange={(val) => {
-              if (activeSlotId) {
-                updateSlotRadius(activeSlotId, val, true);
-              } else {
-                updateGapAndRadius(gap, val, true);
-              }
-            }}
-            onPointerUp={syncDomChanges}
+            value={shownSlot?.radius || 0} 
+            onChange={changeRadius}
+            onPointerUp={flushSave}
             min={0}
             max={100}
           />
@@ -1533,9 +781,9 @@ const ImageFramingProperties = ({ selectedElement, selectedLayerId, activePageIn
 
         <PropertySlider 
           label="Opacity" 
-          value={activeSlotId ? (slotOpacities[activeSlotId] ?? 100) : (Object.values(slotOpacities)[0] ?? 100)} 
-          onChange={(val) => updateOpacity(val, true)} 
-          onPointerUp={syncDomChanges}
+          value={shownSlot?.opacity ?? 100} 
+          onChange={changeOpacity} 
+          onPointerUp={flushSave}
           min={0} 
           max={100} 
           unit="%"
@@ -1543,9 +791,9 @@ const ImageFramingProperties = ({ selectedElement, selectedLayerId, activePageIn
 
         <PropertySlider 
           label="Rotation" 
-          value={activeSlotId ? (slotRotations[activeSlotId] || 0) : (Object.values(slotRotations)[0] || 0)} 
-          onChange={(val) => updateRotation(val, true)} 
-          onPointerUp={syncDomChanges}
+          value={shownSlot?.rotation || 0} 
+          onChange={changeRotation} 
+          onPointerUp={flushSave}
           min={-180} 
           max={180} 
           unit="°"

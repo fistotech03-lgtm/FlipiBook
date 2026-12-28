@@ -1,3 +1,4 @@
+import { isNoneColor } from '@shared/color/utils/noneColor';
 /**
  * svgFilterUtils.js
  * SVG DOM manipulation, layer parsing, gradient definitions, and complex SVG filter pipelines
@@ -466,7 +467,10 @@ export   const syncFilters = (doc, element) => {
     const baseFilterId = `filter-${element.id}`;
     
     // Cache-busting: Remove any existing filters for this element to force a fresh render
-    Array.from(defs.querySelectorAll(`[id^="${baseFilterId}"]`)).forEach(old => old.remove());
+    // (only this element's: "filter-item-1" must not match "filter-item-10")
+    Array.from(defs.querySelectorAll(`[id^="${baseFilterId}"]`))
+      .filter(old => old.id === baseFilterId || /^-[a-z0-9]{1,4}$/.test(old.id.slice(baseFilterId.length)))
+      .forEach(old => old.remove());
 
     const filterId = `${baseFilterId}-${Math.random().toString(36).substr(2, 4)}`;
 
@@ -525,7 +529,7 @@ export   const syncFilters = (doc, element) => {
             const dx = getVal('data-effect-drop-shadow-x', '2');
             const dy = getVal('data-effect-drop-shadow-y', '2');
             const blur = getVal('data-effect-drop-shadow-blur', '4');
-            const opacity = parseFloat(getVal('data-effect-drop-shadow-opacity', '25')) / 100;
+            const opacity = isNoneColor(color) ? 0 : parseFloat(getVal('data-effect-drop-shadow-opacity', '25')) / 100;
 
             const r = parseInt(color.slice(1, 3), 16) || 0;
             const g = parseInt(color.slice(3, 5), 16) || 0;

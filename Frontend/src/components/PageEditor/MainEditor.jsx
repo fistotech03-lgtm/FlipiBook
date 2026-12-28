@@ -13,6 +13,7 @@ import {
 } from './penTool';
 
 import { CropController } from './properties/controls/Crop';
+import SlotCropController from './properties/controls/SlotCrop';
 import { setActiveFontBookId } from '../../utils/storage/dbUtils';
 import { useEntitlements } from '../../store/hooks';
 import { getFeaturePlanAccess } from '../../utils/featureEntitlements';
@@ -52,10 +53,10 @@ import {
 } from './LeftActionMenu';
 import { getTopLevelFrames, hitTest as hitTestExt, isPageRootElement } from './mainEditor/utils/frameHierarchyUtils';
 import { parseLayersFromSVG, sanitizeSvgXml } from './utils/editorUtils';
+import { syncShapeStrokeOverlays } from './utils/shapeStrokeOverlay';
 import { DEFAULT_FRAME_IMAGE } from './LeftActionMenu/Elements/utils/imageFramingUtils';
 import { PageNavigationControls } from './mainEditor/components/PageNavigationControls';
 import { applyTrimViewToSvg, cleanTrimViewFromHtml, isElementCompletelyOutside } from './mainEditor/utils/trimViewUtils';
-import { drawShapeImageAdjustOverlay } from './penTool/penOverlayEngine';
 import { normalizeForeignObjectNamespaces } from './LeftActionMenu/Elements/utils/tableElementUtils';
 import { SHAPE_CURSOR, PENCIL_CURSOR, PEN_CURSOR, TYPE_CURSOR } from './mainEditor/utils/constants';
 import { loadFontsUsedIn } from '../../config/fonts';
@@ -522,8 +523,12 @@ const MainEditor = ({
     // serialize + re-parse of the page (which includes every embedded base64 image)
     tempDiv.appendChild(targetSvg.cloneNode(true));
     tempDiv.querySelectorAll('.slideshow-transition-clone').forEach(el => el.remove());
+    // The outline of the hovered / active image grid slot belongs to the open editor only
+    tempDiv.querySelectorAll('[data-highlight-id]').forEach(el => el.remove());
     tempDiv.querySelectorAll('.custom-video-overlay').forEach(el => el.remove());
     cleanTrimViewFromHtml(tempDiv);
+    tempDiv.querySelectorAll('[data-cropping]').forEach(el => el.removeAttribute('data-cropping'));
+    syncShapeStrokeOverlays(tempDiv.querySelector('svg'));
     tempDiv.querySelectorAll('.video-damage-rect, [class*="damage-rect"], [id="multi-selection-bounds"], [data-is-dummy="true"], rect[fill="rgba(0,0,0,0.001)"]').forEach(el => el.remove());
     try {
       targetSvg.querySelectorAll('.video-damage-rect, [class*="damage-rect"], [id="multi-selection-bounds"], [data-is-dummy="true"], rect[fill="rgba(0,0,0,0.001)"]').forEach(el => el.remove());
@@ -808,6 +813,7 @@ const MainEditor = ({
   const trimMatColor = useMemo(() => {
     if (isPopupEditor) return 'rgba(244, 245, 247, 0.78)';
     const src = canvaColor || '#E6E7E7';
+    if (src === 'none' || src === 'transparent') return 'rgba(255, 255, 255, 0.78)';
     const hexMatch = src.startsWith('#') ? src : (src.match(/#[0-9a-fA-F]{3,6}\b/) || [null])[0];
     if (!hexMatch) {
       const rgbMatch = src.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
@@ -1178,8 +1184,6 @@ const MainEditor = ({
       document.querySelectorAll('[id^="highlight-overlay-html-"] .resize-handle').forEach(h => h.remove());
       if (nodeEditModeRef.current && nodeEditPathRef.current && nodeEditPaperPathRef.current) {
         drawNodeEditOverlay(nodeEditPathRef.current, nodeEditPaperPathRef.current, nodeEditPageIndexRef.current);
-      } else if (window.__shapeImageAdjustTarget) {
-        drawShapeImageAdjustOverlay(window.__shapeImageAdjustTarget, activePageIndex, zoom);
       }
       return;
     }
@@ -1342,10 +1346,16 @@ const getDraggableElement = (target, canvasRoot) => {
       return null;
     }
 
-    // If clicking on a tspan, promote to parent text element first
-    if (current && current.tagName?.toLowerCase() === 'tspan') {
-      current = current.parentElement || current.parentNode;
-    }
+    // If clicking on a part of an SVG text (tspan, text path…), promote to the text element first
+    const svgText = typeof current.closest === 'function' ? current.closest('text') : null;
+    if (svgText && canvasRoot.contains(svgText)) current = svgText;
+
+    // Same for the HTML inside a text box (e.g. the scrolling div): always target the box itself,
+    // so its inner nodes are never given an id or selected on their own
+    const textBox = typeof current.closest === 'function'
+      ? current.closest('foreignObject')
+      : null;
+    if (textBox && canvasRoot.contains(textBox) && !textBox.querySelector('video, iframe, table, canvas, .swiper')) current = textBox;
 
     // Hotspots are single compound elements; if clicking anywhere inside a hotspot group, drag the whole hotspot ONLY in interaction mode!
     const hotspotGroup = current && typeof current.closest === 'function' ? current.closest('[data-is-hotspot="true"], [data-type="hotspot"]') : null;
@@ -1759,11 +1769,11 @@ const getDraggableElement = (target, canvasRoot) => {
     >
       <CropController
         activePageIndex={activePageIndex}
-        zoom={zoom}
         saveModifiedPageHtml={saveModifiedPageHtml}
         drawOverlayHighlight={drawOverlayHighlight}
         getVisualBBox={getVisualBBox}
       />
+      <SlotCropController activePageIndex={activePageIndex} saveModifiedPageHtml={saveModifiedPageHtml} />
       <TopToolbar
         zoom={zoom}
         onZoomIn={handleZoomIn}

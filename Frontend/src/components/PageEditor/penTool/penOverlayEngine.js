@@ -228,37 +228,6 @@ export const renderMaskCropPreview = (pathEl, nodeGroup, svgMatrix, invScale, pa
   nodeGroup.appendChild(ghostGroup);
 };
 
-/**
- * Renders Image Adjust Mode overlay (50% ghost image + 3x3 grid lines) for unflattened shapes
- * WITHOUT rendering any path anchor points, curve handles, or pen edit controls.
- */
-export const drawShapeImageAdjustOverlay = (shapeEl, pageIndex, zoom = 100) => {
-  if (!shapeEl || !hasCustomImageInShape(shapeEl)) return;
-  const overlay = document.getElementById(`highlight-overlay-${pageIndex}`);
-  if (!overlay) return;
-
-  let nodeGroup = overlay.querySelector('#node-edit-overlay-group');
-  if (!nodeGroup) {
-    nodeGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    nodeGroup.setAttribute('id', 'node-edit-overlay-group');
-    overlay.appendChild(nodeGroup);
-  } else {
-    nodeGroup.innerHTML = '';
-  }
-
-  const ctm = shapeEl.getScreenCTM();
-  const overlayCtm = overlay.getScreenCTM();
-  if (!ctm || !overlayCtm) return;
-  const svgMatrix = overlayCtm.inverse().multiply(ctm);
-
-  const overlayScale = Math.hypot(overlayCtm.a, overlayCtm.b) || (zoom / 100) || 1;
-  const invScale = 1 / overlayScale;
-
-  renderMaskCropPreview(shapeEl, nodeGroup, svgMatrix, invScale, pageIndex, {
-    nodeEditImageAdjustRef: { current: true }
-  });
-};
-
 const drawNodeEditOverlayImpl = (
   pathEl,
   paperPath,

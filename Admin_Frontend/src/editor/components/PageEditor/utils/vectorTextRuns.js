@@ -7,6 +7,8 @@
  */
 
 // Shared CSS property mappings matching Vector-Studio RUN_KEYS
+import { readTextStrokeWidth } from './textStroke';
+
 export const RUN_KEYS = [
   'color',
   'fontSize',
@@ -162,7 +164,7 @@ export function parseHtmlToRuns(rootDiv) {
         if (s.backgroundColor) nextStyle.backgroundColor = s.backgroundColor;
         const sColor = s.webkitTextStrokeColor || (s.getPropertyValue && s.getPropertyValue('-webkit-text-stroke-color'));
         if (sColor) nextStyle.strokeColor = sColor;
-        const sWidth = s.webkitTextStrokeWidth || (s.getPropertyValue && s.getPropertyValue('-webkit-text-stroke-width'));
+        const sWidth = readTextStrokeWidth(s);
         if (sWidth) nextStyle.strokeWidth = sWidth;
       }
 
@@ -188,7 +190,7 @@ export function parseHtmlToRuns(rootDiv) {
     if (rootDiv.style.letterSpacing) baseStyle.letterSpacing = rootDiv.style.letterSpacing;
     const baseSColor = rootDiv.style.webkitTextStrokeColor || (rootDiv.style.getPropertyValue && rootDiv.style.getPropertyValue('-webkit-text-stroke-color'));
     if (baseSColor) baseStyle.strokeColor = baseSColor;
-    const baseSWidth = rootDiv.style.webkitTextStrokeWidth || (rootDiv.style.getPropertyValue && rootDiv.style.getPropertyValue('-webkit-text-stroke-width'));
+    const baseSWidth = readTextStrokeWidth(rootDiv.style);
     if (baseSWidth) baseStyle.strokeWidth = baseSWidth;
   }
 

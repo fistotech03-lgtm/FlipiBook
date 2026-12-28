@@ -20,6 +20,7 @@ import {
   renderSmartGuides,
   clearSmartGuides
 } from '../utils/smartGuides';
+import { cloneLayer } from '../../utils/cloneLayer';
 import { convertTextToForeignObject } from '../utils/textConversionUtils';
 import { snapLineEnd, showLineAngleGuide } from '../utils/lineAngleGuide';
 import { findGroupAtPoint, isStrokeOnly, isUserGroup } from '../utils/hitTargetResolver';
@@ -879,16 +880,7 @@ export const useInteractEngine = ({
               const newSelectedIds = new Set();
               const generateId = () => `dup-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
 
-              const cloneElement = (el) => {
-                const clone = el.cloneNode(true);
-                clone.id = generateId();
-                clone.removeAttribute('data-dragging');
-                const elementsWithId = clone.querySelectorAll('[id]');
-                elementsWithId.forEach(child => {
-                  child.id = generateId();
-                });
-                return clone;
-              };
+              const cloneElement = (el) => cloneLayer(el, generateId);
 
               if (dragState.multiDragItems) {
                 for (const item of dragState.multiDragItems) {
@@ -3247,7 +3239,11 @@ export const useInteractEngine = ({
                           gr.setAttribute('width', Math.max(0, cropLocW));
                           gr.setAttribute('height', Math.max(0, cropLocH));
                         }
-                        el.setAttribute('clip-path', `url(#${groupClipId})`);
+                        // The Image panel draws the clip as a path; it adds the corner radius again on its redraw
+                        const boxPath = `M ${cropLocX},${cropLocY} h ${cropLocW} v ${cropLocH} h ${-cropLocW} Z`;
+                        if (!gr) grpClipPath.querySelector('path')?.setAttribute('d', boxPath);
+                        // Image groups are clipped on their content only, so the border around it stays visible
+                        (el.querySelector(':scope > .image-inner-content') || el).setAttribute('clip-path', `url(#${groupClipId})`);
 
                         const imgClipPath = svgRootLive.querySelector(`[id="crop-clip-${el.id}"]`);
                         if (imgClipPath) {
@@ -3257,6 +3253,8 @@ export const useInteractEngine = ({
                             r.setAttribute('y', cropLocY);
                             r.setAttribute('width', Math.max(0, cropLocW));
                             r.setAttribute('height', Math.max(0, cropLocH));
+                          } else {
+                            imgClipPath.querySelector('path')?.setAttribute('d', boxPath);
                           }
                         }
 

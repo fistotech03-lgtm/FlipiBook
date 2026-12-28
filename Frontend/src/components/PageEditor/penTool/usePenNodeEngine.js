@@ -18,7 +18,6 @@ import {
 } from './vectorNodeEngine';
 import {
   drawNodeEditOverlay as drawNodeEditOverlayExt,
-  drawShapeImageAdjustOverlay,
   clearPenToolNodes as clearPenToolNodesExt,
   drawPenToolNodes as drawPenToolNodesExt,
   drawBendingNodes as drawBendingNodesExt,
@@ -539,9 +538,7 @@ export const usePenNodeEngine = ({
             panY: newPanY,
             zoom: startZoom
           });
-          if (nodeEditDragRef.current?.isStandaloneAdjust) {
-            drawShapeImageAdjustOverlay(panPathEl, pageIndex !== undefined ? pageIndex : nodeEditPageIndexRef.current, zoom);
-          } else if (typeof drawNodeEditOverlay === 'function' && paperPath) {
+          if (typeof drawNodeEditOverlay === 'function' && paperPath) {
             drawNodeEditOverlay(panPathEl, paperPath, pageIndex !== undefined ? pageIndex : nodeEditPageIndexRef.current);
           }
           if (suppressClickRef) suppressClickRef.current = true;

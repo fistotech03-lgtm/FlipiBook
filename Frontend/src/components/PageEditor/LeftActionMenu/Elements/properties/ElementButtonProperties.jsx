@@ -19,6 +19,18 @@ import { BUTTON_TEMPLATES } from '../utils/buttonElementUtils';
 import { FONT_FAMILIES } from '../../../../../config/fonts';
 import { HexColorInput } from '@shared/ui';
 
+// Icons are redrawn as 2.5px outlines. A solid icon (the WhatsApp logo) keeps its look by carrying its own
+// paint, in the icon colour. The logo's first point also finds the ones an earlier edit turned into an outline.
+const SOLID_LOGO_START = 'M17.472 14.382';
+const readIconHtml = (svg) => {
+  const html = svg?.innerHTML || '';
+  if (!html.trim() || svg.querySelector('[fill="currentColor"]')) return html;
+  const fill = svg.getAttribute('fill');
+  const stroke = svg.getAttribute('stroke');
+  const isSolid = (fill && fill !== 'none' && (!stroke || stroke === 'none')) || html.includes(SOLID_LOGO_START);
+  return isSolid ? `<g fill="currentColor" stroke="none">${html.trim()}</g>` : html;
+};
+
 const SectionHeader = ({ title }) => (
   <div className="flex items-center gap-[0.8vw]">
     <span className="text-[0.82vw] font-semibold text-gray-900 whitespace-nowrap">{title}</span>
@@ -466,7 +478,7 @@ export const ButtonEditor = ({
       setFontSize(parsedFs);
 
       const tfc = extractColorOrGradient(textEl, 'fill', '#ffffff');
-      setTextFillColor(tfc === 'none' ? '#ffffff' : tfc);
+      setTextFillColor(tfc);
 
       const to = textEl.getAttribute('fill-opacity') || textEl.getAttribute('opacity') || '1';
       let parsedTo = Math.round(parseFloat(to) * 100);
@@ -495,7 +507,7 @@ export const ButtonEditor = ({
     setIconName(savedIconName);
 
     const existingSvg = iconEl?.querySelector('svg');
-    const savedIconHtml = existingSvg ? existingSvg.innerHTML : '';
+    const savedIconHtml = readIconHtml(existingSvg);
     const savedIconViewBox = existingSvg ? (existingSvg.getAttribute('viewBox') || '0 0 24 24') : '0 0 24 24';
     if (savedIconHtml) {
       setIconHtml(savedIconHtml);
@@ -1266,7 +1278,7 @@ export const ButtonEditor = ({
 
       let svgMarkup = '';
       if (currentIconHtml) {
-        svgMarkup = `<svg width="${iconSize}" height="${iconSize}" viewBox="${currentIconViewBox || '0 0 24 24'}" fill="none" stroke="${currentIconColor}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${currentIconHtml}</svg>`;
+        svgMarkup = `<svg width="${iconSize}" height="${iconSize}" viewBox="${currentIconViewBox || '0 0 24 24'}" color="${currentIconColor}" fill="none" stroke="${currentIconColor}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${currentIconHtml}</svg>`;
       } else {
         svgMarkup = `<svg width="${iconSize}" height="${iconSize}" viewBox="0 0 24 24" fill="none" stroke="${currentIconColor}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
       }
@@ -2111,10 +2123,7 @@ export const ButtonEditor = ({
         strokeWidth="2.5"
         strokeLinecap="round"
         strokeLinejoin="round"
-        style={{
-          color: '#ffffff',
-          stroke: '#ffffff'
-        }}
+        style={{ color: '#ffffff', overflow: 'visible' }}
         dangerouslySetInnerHTML={{ __html: cleanIconHtml(iconHtml, '#ffffff') }}
       />
     ) : (

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence, useDragControls } from 'framer-motion';
+import ModalDragArea, { useModalDrag } from '../ModalDragArea';
 import { X, Search, Shapes } from 'lucide-react';
 import { icons } from 'lucide-react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -883,11 +884,13 @@ export const IconsModal = ({
     }
   };
  
+  const { dragAreaRef, dragConstraints, startDrag } = useModalDrag(modalRef, dragControls);
+
   const handleHeaderPointerDown = (e) => {
     if (e.target.closest('button, input, [role="button"], a, select, textarea')) {
       return;
     }
-    dragControls.start(e);
+    startDrag(e);
   };
 
   if (!isOpen) return null;
@@ -901,8 +904,8 @@ export const IconsModal = ({
         left: 'auto',
       }
     : {
-        left: rulerActive ? '6.2vw' : '5vw',
-        top: rulerActive ? '2.2vw' : '1vw',
+        left: `calc(var(--canvas-left) + ${rulerActive ? '6.2vw' : '5vw'})`,
+        top: `calc(var(--canvas-top) + ${rulerActive ? '2.2vw' : '1vw'})`,
         right: 'auto',
       };
  
@@ -911,152 +914,154 @@ export const IconsModal = ({
     : 'absolute z-50 bg-white rounded-[0.75vw] border border-gray-300 shadow-[0_12px_45px_rgba(0,0,0,0.14)] flex flex-col overflow-hidden select-none transition-[left,top] duration-300 ease-in-out';
  
   return (
-    <AnimatePresence>
-      <motion.div
-        ref={modalRef}
-        key="icons-modal"
-        drag
-        dragListener={false}
-        dragControls={dragControls}
-        dragMomentum={false}
-        dragElastic={0}
-        dragConstraints={dragConstraintsRef}
-        initial={{ opacity: 0, scale: 0.96 }}
-        animate={{ opacity: isDraggingIcon ? 0 : 1, scale: isDraggingIcon ? 0.96 : 1 }}
-        exit={{ opacity: 0, scale: 0.96 }}
-        transition={{ duration: isDraggingIcon ? 0.28 : 0.18, ease: 'easeOut' }}
-        data-modal="true"
-        className={`${defaultClasses} ${customClassName}`.trim()}
-        style={{
-          width: '21.5vw',
-          minWidth: '310px',
-          height: '68vh',
-          maxHeight: '640px',
-          ...defaultPosition,
-          ...customStyle,
-          pointerEvents: isDraggingIcon ? 'none' : 'auto',
-        }}
-        onClick={(e) => e.stopPropagation()}
-        onWheel={(e) => e.stopPropagation()}
-      >
-        {/* 3vh Full-Width Sleek Gray Drag Bar */}
-        <div
-          onPointerDown={handleHeaderPointerDown}
-          className="w-full h-[3vh] min-h-[22px] bg-gradient-to-r from-[#E5E7EB] via-[#F3F4F6] to-[#E5E7EB] border-b border-gray-200/80 rounded-t-[0.75vw] flex items-center justify-center cursor-grab active:cursor-grabbing select-none shadow-xs transition-colors hover:brightness-95 flex-shrink-0"
-          style={{ touchAction: 'none' }}
-          title="Drag to move panel"
+    <ModalDragArea ref={dragAreaRef} canvasRef={dragConstraintsRef} zIndex={isRight ? 5000 : undefined}>
+      <AnimatePresence>
+        <motion.div
+          ref={modalRef}
+          key="icons-modal"
+          drag
+          dragListener={false}
+          dragControls={dragControls}
+          dragMomentum={false}
+          dragElastic={0}
+          dragConstraints={dragConstraints}
+          initial={{ opacity: 0, scale: 0.96 }}
+          animate={{ opacity: isDraggingIcon ? 0 : 1, scale: isDraggingIcon ? 0.96 : 1 }}
+          exit={{ opacity: 0, scale: 0.96 }}
+          transition={{ duration: isDraggingIcon ? 0.28 : 0.18, ease: 'easeOut' }}
+          data-modal="true"
+          className={`${defaultClasses} ${customClassName}`.trim()}
+          style={{
+            width: '21.5vw',
+            minWidth: '310px',
+            height: '68vh',
+            maxHeight: '640px',
+            ...defaultPosition,
+            ...customStyle,
+            pointerEvents: isDraggingIcon ? 'none' : 'auto',
+          }}
+          onClick={(e) => e.stopPropagation()}
+          onWheel={(e) => e.stopPropagation()}
         >
-          {/* Subtle Visual Drag Indicator */}
-          <div className="w-[3.5vw] min-w-[36px] h-[0.45vh] min-h-[3px] rounded-full bg-gray-400/80 shadow-xs pointer-events-none" />
-        </div>
-
-        {/* ── Top Header Area ── */}
-        <div
-          onPointerDown={handleHeaderPointerDown}
-          className="px-[0.9vw] pt-[0.8vh] pb-[0.7vh] cursor-grab active:cursor-grabbing select-none"
-          style={{ touchAction: 'none' }}
-        >
-          {/* Title & Close Row */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-[0.45vw]">
-              <Shapes className="w-[1.1vw] h-[1.1vw] text-gray-900" />
-              <div className="flex items-baseline gap-[0.35vw]">
-                <h2 className="text-[1.05vw] font-bold text-gray-900 leading-tight">Icons</h2>
-                <span className="text-[0.6vw] text-gray-400 font-semibold bg-gray-100 px-[0.4vw] py-[0.1vh] rounded-full">
-                  {filteredIcons.length.toLocaleString()}
-                </span>
-              </div>
-            </div>
-
-            <button
-              onClick={onClose}
-              className="w-[1.5vw] h-[1.5vw] rounded-[0.4vw] flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
-              title="Close"
-            >
-              <X size="1vw" />
-            </button>
+          {/* 3vh Full-Width Sleek Gray Drag Bar */}
+          <div
+            onPointerDown={handleHeaderPointerDown}
+            className="w-full h-[3vh] min-h-[22px] bg-gradient-to-r from-[#E5E7EB] via-[#F3F4F6] to-[#E5E7EB] border-b border-gray-200/80 rounded-t-[0.75vw] flex items-center justify-center cursor-grab active:cursor-grabbing select-none shadow-xs transition-colors hover:brightness-95 flex-shrink-0"
+            style={{ touchAction: 'none' }}
+            title="Drag to move panel"
+          >
+            {/* Subtle Visual Drag Indicator */}
+            <div className="w-[3.5vw] min-w-[36px] h-[0.45vh] min-h-[3px] rounded-full bg-gray-400/80 shadow-xs pointer-events-none" />
           </div>
 
-          {/* Search Bar */}
-          <div className="mt-[0.75vh]">
-            <div className="relative flex items-center">
-              <Search size="0.85vw" className="absolute left-[0.65vw] text-gray-400 pointer-events-none" />
-              <input
-                type="text"
-                placeholder="Search icons (e.g. arrow, heart)..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-[2vw] pr-[1.8vw] py-[0.55vh] text-[0.74vw] bg-[#F4F5F6] rounded-[0.45vw] border border-transparent hover:border-gray-200 focus:border-gray-400 focus:bg-white outline-none transition-all text-gray-800 placeholder-gray-400"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-[0.55vw] text-gray-400 hover:text-gray-600 text-[0.65vw] cursor-pointer"
-                  title="Clear search"
-                >
-                  ✕
-                </button>
+          {/* ── Top Header Area ── */}
+          <div
+            onPointerDown={handleHeaderPointerDown}
+            className="px-[0.9vw] pt-[0.8vh] pb-[0.7vh] cursor-grab active:cursor-grabbing select-none"
+            style={{ touchAction: 'none' }}
+          >
+            {/* Title & Close Row */}
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-[0.45vw]">
+                <Shapes className="w-[1.1vw] h-[1.1vw] text-gray-900" />
+                <div className="flex items-baseline gap-[0.35vw]">
+                  <h2 className="text-[1.05vw] font-bold text-gray-900 leading-tight">Icons</h2>
+                  <span className="text-[0.6vw] text-gray-400 font-semibold bg-gray-100 px-[0.4vw] py-[0.1vh] rounded-full">
+                    {filteredIcons.length.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                onClick={onClose}
+                className="w-[1.5vw] h-[1.5vw] rounded-[0.4vw] flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
+                title="Close"
+              >
+                <X size="1vw" />
+              </button>
+            </div>
+
+            {/* Search Bar */}
+            <div className="mt-[0.75vh]">
+              <div className="relative flex items-center">
+                <Search size="0.85vw" className="absolute left-[0.65vw] text-gray-400 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search icons (e.g. arrow, heart)..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-[2vw] pr-[1.8vw] py-[0.55vh] text-[0.74vw] bg-[#F4F5F6] rounded-[0.45vw] border border-transparent hover:border-gray-200 focus:border-gray-400 focus:bg-white outline-none transition-all text-gray-800 placeholder-gray-400"
+                />
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-[0.55vw] text-gray-400 hover:text-gray-600 text-[0.65vw] cursor-pointer"
+                    title="Clear search"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+ 
+          {/* ── Icons Grid Body with Lazy Infinite Scroll ── */}
+          <div
+            data-scrollable="true"
+            onScroll={handleScroll}
+            onWheel={(e) => e.stopPropagation()}
+            className="flex-1 overflow-y-auto custom-scrollbar p-[0.75vw] border-t border-gray-100"
+          >
+            <div className="grid grid-cols-5 gap-[0.45vw]">
+              {displayedIcons.map((item) => {
+                const IconComp = icons[item.key];
+                if (!IconComp && !item.html) return null;
+ 
+                return (
+                  <button
+                    key={item.key}
+                    onClick={() => handleAddIcon(item)}
+                    draggable={true}
+                    onDragStart={(e) => handleDragStart(e, item)}
+                    title={`Click to add or drag to place ${item.name}`}
+                    className="flex flex-col items-center justify-center p-[0.4vw] rounded-[0.45vw] border border-gray-100 hover:border-gray-300 hover:shadow-xs bg-gray-50/50 hover:bg-white transition-all group cursor-grab active:cursor-grabbing aspect-square select-none"
+                  >
+                    {item.html ? (
+                      <InlineSvgIcon
+                        html={item.html}
+                        viewBox={item.viewBox}
+                        className="w-[1.6vw] h-[1.6vw] min-w-[22px] min-h-[22px] text-gray-700 group-hover:text-black group-hover:scale-110 transition-transform pointer-events-none"
+                      />
+                    ) : (
+                      <IconComp
+                        className="w-[1.6vw] h-[1.6vw] min-w-[22px] min-h-[22px] text-gray-700 group-hover:text-black group-hover:scale-110 transition-transform pointer-events-none"
+                        strokeWidth={1.8}
+                      />
+                    )}
+                    <span className="text-[0.52vw] font-medium text-gray-500 group-hover:text-gray-900 mt-[0.3vh] truncate w-full text-center pointer-events-none leading-tight">
+                      {item.name}
+                    </span>
+                  </button>
+                );
+              })}
+ 
+              {displayedIcons.length === 0 && (
+                <div className="col-span-5 py-[4vh] text-center text-gray-400 text-[0.75vw]">
+                  No icons found for "{searchQuery}"
+                </div>
+              )}
+ 
+              {visibleCount < filteredIcons.length && (
+                <div className="col-span-5 py-[1.2vh] text-center text-gray-400 text-[0.62vw] flex items-center justify-center gap-[0.35vw]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-pulse"></span>
+                  Loading more icons... ({visibleCount} of {filteredIcons.length})
+                </div>
               )}
             </div>
           </div>
-        </div>
- 
-        {/* ── Icons Grid Body with Lazy Infinite Scroll ── */}
-        <div
-          data-scrollable="true"
-          onScroll={handleScroll}
-          onWheel={(e) => e.stopPropagation()}
-          className="flex-1 overflow-y-auto custom-scrollbar p-[0.75vw] border-t border-gray-100"
-        >
-          <div className="grid grid-cols-5 gap-[0.45vw]">
-            {displayedIcons.map((item) => {
-              const IconComp = icons[item.key];
-              if (!IconComp && !item.html) return null;
- 
-              return (
-                <button
-                  key={item.key}
-                  onClick={() => handleAddIcon(item)}
-                  draggable={true}
-                  onDragStart={(e) => handleDragStart(e, item)}
-                  title={`Click to add or drag to place ${item.name}`}
-                  className="flex flex-col items-center justify-center p-[0.4vw] rounded-[0.45vw] border border-gray-100 hover:border-gray-300 hover:shadow-xs bg-gray-50/50 hover:bg-white transition-all group cursor-grab active:cursor-grabbing aspect-square select-none"
-                >
-                  {item.html ? (
-                    <InlineSvgIcon
-                      html={item.html}
-                      viewBox={item.viewBox}
-                      className="w-[1.6vw] h-[1.6vw] min-w-[22px] min-h-[22px] text-gray-700 group-hover:text-black group-hover:scale-110 transition-transform pointer-events-none"
-                    />
-                  ) : (
-                    <IconComp
-                      className="w-[1.6vw] h-[1.6vw] min-w-[22px] min-h-[22px] text-gray-700 group-hover:text-black group-hover:scale-110 transition-transform pointer-events-none"
-                      strokeWidth={1.8}
-                    />
-                  )}
-                  <span className="text-[0.52vw] font-medium text-gray-500 group-hover:text-gray-900 mt-[0.3vh] truncate w-full text-center pointer-events-none leading-tight">
-                    {item.name}
-                  </span>
-                </button>
-              );
-            })}
- 
-            {displayedIcons.length === 0 && (
-              <div className="col-span-5 py-[4vh] text-center text-gray-400 text-[0.75vw]">
-                No icons found for "{searchQuery}"
-              </div>
-            )}
- 
-            {visibleCount < filteredIcons.length && (
-              <div className="col-span-5 py-[1.2vh] text-center text-gray-400 text-[0.62vw] flex items-center justify-center gap-[0.35vw]">
-                <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-pulse"></span>
-                Loading more icons... ({visibleCount} of {filteredIcons.length})
-              </div>
-            )}
-          </div>
-        </div>
-      </motion.div>
-    </AnimatePresence>
+        </motion.div>
+      </AnimatePresence>
+    </ModalDragArea>
   );
 };
  

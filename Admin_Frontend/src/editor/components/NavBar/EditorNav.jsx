@@ -252,7 +252,7 @@ const EditorNavbar = ({
 
   return (
     <>
-      <nav
+      <nav data-editor-navbar
         className="bg-white border-b border-gray-200/90 flex items-center justify-between px-[1.25vw] shadow-xs z-[9999] relative select-none"
         style={{ height: "7vh" }}
       >

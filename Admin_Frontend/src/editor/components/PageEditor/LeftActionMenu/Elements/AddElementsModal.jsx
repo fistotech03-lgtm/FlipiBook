@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence, useDragControls } from 'framer-motion';
+import ModalDragArea, { useModalDrag } from '../ModalDragArea';
 import { Icon } from '@iconify/react';
 import { X, Search } from 'lucide-react';
 import { ELEMENT_CATEGORIES, searchElementCatalog, getElementItemById } from './elementCatalog';
@@ -231,200 +232,204 @@ export const AddElementsModal = ({
     return ELEMENT_CATEGORIES.find((c) => c.id === selectedCategory) || ELEMENT_CATEGORIES[0];
   }, [selectedCategory]);
 
+  const { dragAreaRef, dragConstraints, startDrag } = useModalDrag(modalRef, dragControls);
+
   const handleHeaderPointerDown = (e) => {
     // Prevent dragging when clicking interactive controls (search input, close button)
     if (e.target.closest('button, input, textarea, select, a, [role="button"]')) {
       return;
     }
-    dragControls.start(e);
+    startDrag(e);
   };
 
   if (!isOpen) return null;
 
   const defaultPosition = {
-    left: rulerActive ? '6.2vw' : '5vw',
-    top: rulerActive ? '2.2vw' : '1vw',
+    left: `calc(var(--canvas-left) + ${rulerActive ? '6.2vw' : '5vw'})`,
+    top: `calc(var(--canvas-top) + ${rulerActive ? '2.2vw' : '1vw'})`,
     right: 'auto',
   };
 
   const defaultClasses = 'absolute z-50 bg-white rounded-[0.75vw] border border-gray-300 shadow-[0_12px_45px_rgba(0,0,0,0.14)] flex flex-col overflow-hidden select-none transition-[left,top] duration-300 ease-in-out';
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          key="add-elements-modal"
-          ref={modalRef}
-          drag
-          dragListener={false}
-          dragControls={dragControls}
-          dragMomentum={false}
-          dragElastic={0}
-          dragConstraints={dragConstraintsRef}
-          initial={{ opacity: 0, scale: 0.96 }}
-          animate={{
-            opacity: isDraggingElement ? 0 : 1,
-            scale: isDraggingElement ? 0.96 : 1,
-          }}
-          exit={{ opacity: 0, scale: 0.96 }}
-          transition={{
-            duration: isDraggingElement ? 0.28 : 0.18,
-            ease: 'easeOut',
-          }}
-          data-modal="true"
-          className={defaultClasses}
-          style={{
-            width: '28.5vw',
-            minWidth: '420px',
-            height: '68vh',
-            maxHeight: '640px',
-            ...defaultPosition,
-            pointerEvents: isDraggingElement ? 'none' : 'auto',
-          }}
-          onPointerDown={(e) => e.stopPropagation()}
-          onMouseDown={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          onWheel={(e) => e.stopPropagation()}
-        >
-          {/* 3vh Full-Width Sleek Gray Drag Bar */}
-          <div
-            onPointerDown={handleHeaderPointerDown}
-            className="w-full h-[3vh] min-h-[22px] bg-gradient-to-r from-[#E5E7EB] via-[#F3F4F6] to-[#E5E7EB] border-b border-gray-200/80 rounded-t-[0.75vw] flex items-center justify-center cursor-grab active:cursor-grabbing select-none shadow-xs transition-colors hover:brightness-95 flex-shrink-0"
-            style={{ touchAction: 'none' }}
-            title="Drag to move panel"
+    <ModalDragArea ref={dragAreaRef} canvasRef={dragConstraintsRef}>
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            key="add-elements-modal"
+            ref={modalRef}
+            drag
+            dragListener={false}
+            dragControls={dragControls}
+            dragMomentum={false}
+            dragElastic={0}
+            dragConstraints={dragConstraints}
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{
+              opacity: isDraggingElement ? 0 : 1,
+              scale: isDraggingElement ? 0.96 : 1,
+            }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={{
+              duration: isDraggingElement ? 0.28 : 0.18,
+              ease: 'easeOut',
+            }}
+            data-modal="true"
+            className={defaultClasses}
+            style={{
+              width: '28.5vw',
+              minWidth: '420px',
+              height: '68vh',
+              maxHeight: '640px',
+              ...defaultPosition,
+              pointerEvents: isDraggingElement ? 'none' : 'auto',
+            }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            onWheel={(e) => e.stopPropagation()}
           >
-            {/* Subtle Visual Drag Indicator */}
-            <div className="w-[3.5vw] min-w-[36px] h-[0.45vh] min-h-[3px] rounded-full bg-gray-400/80 shadow-xs pointer-events-none" />
-          </div>
-
-          {/* Top Header Area */}
-          <div
-            onPointerDown={handleHeaderPointerDown}
-            className="px-[1.2vw] pt-[0.8vh] pb-[0.8vh] cursor-grab active:cursor-grabbing select-none"
-            style={{ touchAction: 'none' }}
-          >
-            {/* Title & Close Row */}
-            <div className="flex items-start justify-between">
-              <div className="pointer-events-none">
-                <div className="flex items-center gap-[0.45vw]">
-                  <Icon icon="ph:diamonds-four" className="w-[1.2vw] h-[1.2vw] text-gray-900" />
-                  <h2 className="text-[1.18vw] font-bold text-gray-900 leading-tight">Add Elements</h2>
-                </div>
-                <p className="text-[0.7vw] text-gray-400 mt-[0.2vh]">Drag and Drop elements to your page</p>
-              </div>
-
-              <button
-                onClick={onClose}
-                onPointerDown={(e) => e.stopPropagation()}
-                className="w-[1.7vw] h-[1.7vw] rounded-[0.45vw] flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer mt-[-0.2vh] pointer-events-auto"
-                title="Close"
-              >
-                <X size="1.1vw" />
-              </button>
-            </div>
-
-            {/* Search Bar */}
-            <div className="mt-[0.9vh] pointer-events-auto">
-              <div className="relative flex items-center">
-                <Search size="0.95vw" className="absolute left-[0.75vw] text-gray-400" />
-                <input
-                  type="text"
-                  placeholder="Search Elements..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  className="w-full pl-[2.4vw] pr-[0.8vw] py-[0.75vh] text-[0.78vw] bg-[#F4F5F6] rounded-[0.45vw] border border-transparent hover:border-gray-200 focus:border-gray-400 focus:bg-white outline-none transition-all text-gray-800 placeholder-gray-400 cursor-text"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Body: 2 Columns */}
-          <div className="flex-1 min-h-0 flex border-t border-gray-100 mt-[0.2vh] overflow-hidden">
-            {/* Left Categories Sidebar Component */}
-            <CategorySidebarList
-              categories={ELEMENT_CATEGORIES}
-              selectedCategory={selectedCategory}
-              onSelectCategory={setSelectedCategory}
-            />
-
-            {/* Right Elements Grid */}
+            {/* 3vh Full-Width Sleek Gray Drag Bar */}
             <div
-              data-scrollable="true"
-              onWheel={(e) => e.stopPropagation()}
-              className="flex-1 overflow-y-auto p-[0.6vw] flex flex-col [scrollbar-width:none] [&::-webkit-scrollbar]:hidden hover:[scrollbar-width:thin] hover:[&::-webkit-scrollbar]:block custom-scrollbar transition-all duration-200"
+              onPointerDown={handleHeaderPointerDown}
+              className="w-full h-[3vh] min-h-[22px] bg-gradient-to-r from-[#E5E7EB] via-[#F3F4F6] to-[#E5E7EB] border-b border-gray-200/80 rounded-t-[0.75vw] flex items-center justify-center cursor-grab active:cursor-grabbing select-none shadow-xs transition-colors hover:brightness-95 flex-shrink-0"
+              style={{ touchAction: 'none' }}
+              title="Drag to move panel"
             >
-              {groupedBySubtopic ? (
-                <div className="flex flex-col gap-[2vh]">
-                  {groupedBySubtopic.map(({ title, items }) => (
-                    <div key={title} className="flex flex-col">
-                      <div className="flex items-center justify-between mb-[0.6vh]">
-                        <span className="text-[0.74vw] font-bold text-gray-800 tracking-tight">
-                          {title}
-                        </span>
-                        <span className="text-[0.58vw] text-gray-400 font-semibold bg-gray-100 px-[0.35vw] py-[0.1vh] rounded-[0.25vw]">
-                          {items.length}
-                        </span>
-                      </div>
-                      <div className={`grid ${selectedCategory === 'google-maps' ? 'grid-cols-2 gap-x-[0.6vw] gap-y-[1.2vh] p-[0.2vw]' : 'grid-cols-4 gap-x-[0.45vw] gap-y-[0.8vh]'}`}>
-                        {items.map((item) => (
-                          <ElementGridCard key={item.id} item={item} onInsert={handleInsert} />
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="flex flex-col">
-                  <div className="flex items-center justify-between mb-[0.6vh]">
-                    <span className="text-[0.74vw] font-bold text-gray-800 tracking-tight">
-                      {selectedCategory === 'masking' && selectedSubtopic !== 'all' ? selectedSubtopic : activeCategoryObj.name}
-                    </span>
-                    <div className="flex items-center gap-[0.4vw]">
-                      {selectedCategory === 'recent' && displayedElements.length > 0 && (
-                        <button
-                          onClick={handleClearRecent}
-                          className="text-[0.62vw] text-gray-400 hover:text-red-500 font-medium transition-colors cursor-pointer mr-[0.2vw]"
-                          title="Clear recent elements"
-                        >
-                          Clear
-                        </button>
-                      )}
-                      <span className="text-[0.58vw] text-gray-400 font-semibold bg-gray-100 px-[0.35vw] py-[0.1vh] rounded-[0.25vw]">
-                        {displayedElements.length}
-                      </span>
-                    </div>
-                  </div>
-                  <div className={`grid ${selectedCategory === 'google-maps' ? 'grid-cols-2 gap-x-[0.6vw] gap-y-[1.2vh] p-[0.2vw]' : 'grid-cols-4 gap-x-[0.45vw] gap-y-[0.8vh]'}`}>
-                    {displayedElements.map((item) => (
-                      <ElementGridCard key={item.id} item={item} onInsert={handleInsert} />
-                    ))}
-
-                    {displayedElements.length === 0 && (
-                      <div className="col-span-full py-[4vh] flex flex-col items-center justify-center text-center text-gray-400">
-                        {selectedCategory === 'recent' ? (
-                          <>
-                            <Icon icon="lucide:clock" className="w-[1.8vw] h-[1.8vw] text-gray-300 mb-[0.8vh]" />
-                            <p className="text-[0.78vw] font-medium text-gray-500 mb-[0.3vh]">No recent elements yet</p>
-                            <p className="text-[0.68vw] text-gray-400 max-w-[17vw] leading-relaxed">
-                              Elements you click or drag onto your page will appear here for fast access.
-                            </p>
-                          </>
-                        ) : (
-                          <span className="text-[0.75vw]">
-                            No elements found in {selectedSubtopic !== 'all' ? selectedSubtopic : activeCategoryObj.name}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
+              {/* Subtle Visual Drag Indicator */}
+              <div className="w-[3.5vw] min-w-[36px] h-[0.45vh] min-h-[3px] rounded-full bg-gray-400/80 shadow-xs pointer-events-none" />
             </div>
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+
+            {/* Top Header Area */}
+            <div
+              onPointerDown={handleHeaderPointerDown}
+              className="px-[1.2vw] pt-[0.8vh] pb-[0.8vh] cursor-grab active:cursor-grabbing select-none"
+              style={{ touchAction: 'none' }}
+            >
+              {/* Title & Close Row */}
+              <div className="flex items-start justify-between">
+                <div className="pointer-events-none">
+                  <div className="flex items-center gap-[0.45vw]">
+                    <Icon icon="ph:diamonds-four" className="w-[1.2vw] h-[1.2vw] text-gray-900" />
+                    <h2 className="text-[1.18vw] font-bold text-gray-900 leading-tight">Add Elements</h2>
+                  </div>
+                  <p className="text-[0.7vw] text-gray-400 mt-[0.2vh]">Drag and Drop elements to your page</p>
+                </div>
+
+                <button
+                  onClick={onClose}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="w-[1.7vw] h-[1.7vw] rounded-[0.45vw] flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer mt-[-0.2vh] pointer-events-auto"
+                  title="Close"
+                >
+                  <X size="1.1vw" />
+                </button>
+              </div>
+
+              {/* Search Bar */}
+              <div className="mt-[0.9vh] pointer-events-auto">
+                <div className="relative flex items-center">
+                  <Search size="0.95vw" className="absolute left-[0.75vw] text-gray-400" />
+                  <input
+                    type="text"
+                    placeholder="Search Elements..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    className="w-full pl-[2.4vw] pr-[0.8vw] py-[0.75vh] text-[0.78vw] bg-[#F4F5F6] rounded-[0.45vw] border border-transparent hover:border-gray-200 focus:border-gray-400 focus:bg-white outline-none transition-all text-gray-800 placeholder-gray-400 cursor-text"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Body: 2 Columns */}
+            <div className="flex-1 min-h-0 flex border-t border-gray-100 mt-[0.2vh] overflow-hidden">
+              {/* Left Categories Sidebar Component */}
+              <CategorySidebarList
+                categories={ELEMENT_CATEGORIES}
+                selectedCategory={selectedCategory}
+                onSelectCategory={setSelectedCategory}
+              />
+
+              {/* Right Elements Grid */}
+              <div
+                data-scrollable="true"
+                onWheel={(e) => e.stopPropagation()}
+                className="flex-1 overflow-y-auto p-[0.6vw] flex flex-col [scrollbar-width:none] [&::-webkit-scrollbar]:hidden hover:[scrollbar-width:thin] hover:[&::-webkit-scrollbar]:block custom-scrollbar transition-all duration-200"
+              >
+                {groupedBySubtopic ? (
+                  <div className="flex flex-col gap-[2vh]">
+                    {groupedBySubtopic.map(({ title, items }) => (
+                      <div key={title} className="flex flex-col">
+                        <div className="flex items-center justify-between mb-[0.6vh]">
+                          <span className="text-[0.74vw] font-bold text-gray-800 tracking-tight">
+                            {title}
+                          </span>
+                          <span className="text-[0.58vw] text-gray-400 font-semibold bg-gray-100 px-[0.35vw] py-[0.1vh] rounded-[0.25vw]">
+                            {items.length}
+                          </span>
+                        </div>
+                        <div className={`grid ${selectedCategory === 'google-maps' ? 'grid-cols-2 gap-x-[0.6vw] gap-y-[1.2vh] p-[0.2vw]' : 'grid-cols-4 gap-x-[0.45vw] gap-y-[0.8vh]'}`}>
+                          {items.map((item) => (
+                            <ElementGridCard key={item.id} item={item} onInsert={handleInsert} />
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex flex-col">
+                    <div className="flex items-center justify-between mb-[0.6vh]">
+                      <span className="text-[0.74vw] font-bold text-gray-800 tracking-tight">
+                        {selectedCategory === 'masking' && selectedSubtopic !== 'all' ? selectedSubtopic : activeCategoryObj.name}
+                      </span>
+                      <div className="flex items-center gap-[0.4vw]">
+                        {selectedCategory === 'recent' && displayedElements.length > 0 && (
+                          <button
+                            onClick={handleClearRecent}
+                            className="text-[0.62vw] text-gray-400 hover:text-red-500 font-medium transition-colors cursor-pointer mr-[0.2vw]"
+                            title="Clear recent elements"
+                          >
+                            Clear
+                          </button>
+                        )}
+                        <span className="text-[0.58vw] text-gray-400 font-semibold bg-gray-100 px-[0.35vw] py-[0.1vh] rounded-[0.25vw]">
+                          {displayedElements.length}
+                        </span>
+                      </div>
+                    </div>
+                    <div className={`grid ${selectedCategory === 'google-maps' ? 'grid-cols-2 gap-x-[0.6vw] gap-y-[1.2vh] p-[0.2vw]' : 'grid-cols-4 gap-x-[0.45vw] gap-y-[0.8vh]'}`}>
+                      {displayedElements.map((item) => (
+                        <ElementGridCard key={item.id} item={item} onInsert={handleInsert} />
+                      ))}
+
+                      {displayedElements.length === 0 && (
+                        <div className="col-span-full py-[4vh] flex flex-col items-center justify-center text-center text-gray-400">
+                          {selectedCategory === 'recent' ? (
+                            <>
+                              <Icon icon="lucide:clock" className="w-[1.8vw] h-[1.8vw] text-gray-300 mb-[0.8vh]" />
+                              <p className="text-[0.78vw] font-medium text-gray-500 mb-[0.3vh]">No recent elements yet</p>
+                              <p className="text-[0.68vw] text-gray-400 max-w-[17vw] leading-relaxed">
+                                Elements you click or drag onto your page will appear here for fast access.
+                              </p>
+                            </>
+                          ) : (
+                            <span className="text-[0.75vw]">
+                              No elements found in {selectedSubtopic !== 'all' ? selectedSubtopic : activeCategoryObj.name}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </ModalDragArea>
   );
 };
 

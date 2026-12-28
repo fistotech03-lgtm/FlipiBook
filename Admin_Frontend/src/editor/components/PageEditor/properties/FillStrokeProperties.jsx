@@ -12,8 +12,110 @@ import { createOrUpdateSvgPatternGradient } from '@shared/color/utils/colorUtils
 import { ChevronUp, ChevronDown } from 'lucide-react';
 import { handleScrubHelper, ScrubPercentInput } from './controls/propertiesShared';
 import { HexColorInput } from '@shared/ui';
+import { addTextStrokeOf, hasTextStroke } from '../utils/textStroke';
+import { isNoneColor } from '@shared/color/utils/noneColor';
 import { DEFAULT_MEDIA_FILL, isFillableMediaGroup, syncMediaFillLayer } from '../mainEditor/utils/mediaFillLayer';
 export { handleScrubHelper };
+
+/** Fill and stroke of an item as this panel edits them. */
+const readBackgroundFromDOM = (el) => {
+  let fill = el.getAttribute('data-fill-color') || el.getAttribute('fill') || 'transparent';
+  if (fill === 'inherit') {
+    fill = el.getAttribute('data-fill-color') || el.parentElement?.getAttribute('fill') || '#3194FC';
+  }
+  let stroke = el.getAttribute('data-stroke-color') || el.getAttribute('data-original-stroke') || el.getAttribute('stroke') || 'transparent';
+  if (stroke === 'inherit' || stroke === 'none' || stroke === 'transparent' || !el.hasAttribute('stroke')) {
+    const explicit = el.getAttribute('data-stroke-color') || el.getAttribute('data-original-stroke') || el.parentElement?.getAttribute('stroke');
+    if (explicit && explicit !== 'none' && explicit !== 'inherit' && explicit !== 'transparent') stroke = explicit;
+  }
+
+  const strokeArray = el.getAttribute('data-stroke-dasharray') || el.getAttribute('stroke-dasharray') || 'none';
+  let dashLen = 10, dashGap = 10;
+  if (strokeArray !== 'none') {
+    const parts = strokeArray.split(',').map((part) => parseInt(part));
+    dashLen = isNaN(parts[0]) ? 10 : parts[0];
+    dashGap = isNaN(parts[1]) ? dashLen : parts[1];
+  }
+
+  const strokeStops = el.getAttribute('data-stroke-stops') || undefined;
+  return {
+    fill,
+    fillOpacity: parseFloat(el.getAttribute('data-fill-opacity') || el.getAttribute('fill-opacity') || '1') * 100,
+    stroke,
+    strokeOpacity: parseFloat(el.getAttribute('data-stroke-opacity') || el.getAttribute('stroke-opacity') || '1') * 100,
+    strokeWeight: parseFloat(el.getAttribute('data-stroke-width') || el.getAttribute('stroke-width') || '0'),
+    strokeType: strokeStops || stroke.includes('gradient') ? 'gradient' : 'solid',
+    strokeGradientType: el.getAttribute('data-stroke-gradient-type') || undefined,
+    strokeStops,
+    strokeAngle: el.getAttribute('data-stroke-angle') || undefined,
+    strokeRadius: el.getAttribute('data-stroke-radius') || undefined,
+    strokeDashStyle: strokeArray === 'none' ? 'Solid' : 'Dashed',
+    strokeDasharrayValue: strokeArray !== 'none' ? strokeArray : undefined,
+    strokeDashLength: dashLen,
+    strokeDashGap: dashGap,
+    strokePosition: el.getAttribute('data-stroke-position') || 'Inside',
+    strokeLinecap: el.getAttribute('stroke-linecap') || 'butt',
+  };
+};
+
+/** The colours used in a text, each one editable on its own. */
+const TextColorList = ({ label, colors, opacities, editingColor, onEdit, onReplace }) => (
+    <div className="flex flex-col gap-[0.65vw] pt-[0.2vw]">
+      <span className="text-[0.72vw] font-medium text-gray-500">{label}</span>
+      <div className="flex flex-col gap-[0.55vw] max-h-[15.4vw] overflow-y-auto pr-[0.25vw] custom-scrollbar [&::-webkit-scrollbar]:w-[0.25vw] [&::-webkit-scrollbar-thumb]:bg-gray-200 [&::-webkit-scrollbar-thumb]:rounded-full">
+        {colors.map((c) => {
+          const isEditing = editingColor?.toUpperCase() === c.toUpperCase();
+          return (
+            <div key={c} className="flex items-center gap-[0.6vw]">
+              <div
+                className={`w-[3.6vw] h-[2.1vw] rounded-[0.45vw] border shadow-2xs cursor-pointer flex-shrink-0 relative overflow-hidden transition-transform hover:scale-105 ${isEditing ? 'border-[#4D47FF] ring-1 ring-[#4D47FF]/30' : 'border-gray-300'}`}
+                onClick={() => onEdit(isEditing ? null : c)}
+                title={`Change ${c} in this text`}
+              >
+                <div className="w-full h-full" style={{ background: c }} />
+              </div>
+              <div className="flex-1 h-[2.1vw] rounded-[0.45vw] border border-gray-300 bg-white flex items-center justify-between px-[0.75vw] hover:border-gray-400 transition-colors">
+                <input
+                  type="text"
+                  defaultValue={c.toUpperCase()}
+                  key={`${c}-${colors.join(',')}`}
+                  onBlur={(e) => {
+                    const raw = e.target.value.trim();
+                    const finalVal = raw.startsWith('#') ? raw : '#' + raw;
+                    if (/^#[0-9a-fA-F]{6}$/.test(finalVal) && finalVal.toUpperCase() !== c.toUpperCase()) {
+                      const pct = opacities[c] ?? 100;
+                      const clean = finalVal.slice(1).toUpperCase();
+                      const nextCss = pct >= 100
+                        ? `#${clean}`
+                        : `rgba(${parseInt(clean.slice(0, 2), 16)}, ${parseInt(clean.slice(2, 4), 16)}, ${parseInt(clean.slice(4, 6), 16)}, ${pct / 100})`;
+                      onReplace(c, nextCss);
+                    } else {
+                      e.target.value = c.toUpperCase();
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur();
+                  }}
+                  className="text-[0.8vw] font-medium text-gray-800 outline-none bg-transparent flex-1 uppercase"
+                  maxLength={7}
+                />
+                <ScrubPercentInput
+                  value={opacities[c] ?? 100}
+                  onChange={(clamped) => {
+                    const clean = c.replace('#', '');
+                    const nextCss = clamped >= 100
+                      ? `#${clean.toUpperCase()}`
+                      : `rgba(${parseInt(clean.slice(0, 2), 16)}, ${parseInt(clean.slice(2, 4), 16)}, ${parseInt(clean.slice(4, 6), 16)}, ${clamped / 100})`;
+                    onReplace(c, nextCss);
+                  }}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+);
 
 export const ColorField = ({ label, color, opacity, onColorChange, onOpacityChange, onPickerToggle, baseAttr, selectedElementProps }) => (
   <div className="flex items-center gap-[0.4vw] py-[0.4vw]">
@@ -160,6 +262,7 @@ const FillStrokeProperties = ({
   isScrollable = false,
   selectedElementProps = null,
   textElementId = null, // text layer whose character colours the Text Color swatch reads
+  onReplaceTextStroke = null,
   onReplaceTextColor = null
 }) => {
   const containerRef = useRef(null);
@@ -198,111 +301,24 @@ const FillStrokeProperties = ({
   const prevElementRef = useRef(null);
   const isSelectedElementChanged = standaloneMode && selectedElement && selectedElement !== prevElementRef.current;
 
+  const domBackgroundRef = useRef(null);
   if (isSelectedElementChanged) {
     prevElementRef.current = selectedElement;
     const el = selectedElement;
 
-    // Parse Fill
-    let fill = el.getAttribute('data-fill-color') || el.getAttribute('fill') || 'transparent';
-    if (fill === 'inherit') {
-      fill = el.getAttribute('data-fill-color') || el.parentElement?.getAttribute('fill') || '#3194FC';
-    }
-    const fillOpacity = parseFloat(el.getAttribute('data-fill-opacity') || el.getAttribute('fill-opacity') || '1') * 100;
-
-    // Parse Stroke
-    let stroke = el.getAttribute('data-stroke-color') || el.getAttribute('data-original-stroke') || el.getAttribute('stroke') || 'transparent';
-    if (stroke === 'inherit' || stroke === 'none' || stroke === 'transparent' || !el.hasAttribute('stroke')) {
-      const explicit = el.getAttribute('data-stroke-color') || el.getAttribute('data-original-stroke') || el.parentElement?.getAttribute('stroke');
-      if (explicit && explicit !== 'none' && explicit !== 'inherit' && explicit !== 'transparent') stroke = explicit;
-    }
-    const strokeOpacity = parseFloat(el.getAttribute('data-stroke-opacity') || el.getAttribute('stroke-opacity') || '1') * 100;
-    const strokeWeight = parseFloat(el.getAttribute('data-stroke-width') || el.getAttribute('stroke-width') || '0');
-
-    const strokeArray = el.getAttribute('data-stroke-dasharray') || el.getAttribute('stroke-dasharray') || 'none';
-    const dashStyle = strokeArray === 'none' ? 'Solid' : 'Dashed';
-
-    let dashLen = 10, dashGap = 10;
-    if (strokeArray !== 'none' && strokeArray !== '') {
-      const parts = strokeArray.split(',');
-      const parsedLen = parseInt(parts[0]);
-      dashLen = isNaN(parsedLen) ? 10 : parsedLen;
-      const parsedGap = parts.length > 1 ? parseInt(parts[1]) : parsedLen;
-      dashGap = isNaN(parsedGap) ? dashLen : parsedGap;
-    }
-
-    const syncedBg = {
-      fill,
-      fillOpacity,
-      stroke,
-      strokeOpacity,
-      strokeWeight,
-      strokeDashStyle: dashStyle,
-      strokeDasharrayValue: strokeArray !== 'none' ? strokeArray : undefined,
-      strokeDashLength: dashLen,
-      strokeDashGap: dashGap,
-      strokePosition: el.getAttribute('data-stroke-position') || 'Inside',
-      strokeLinecap: el.getAttribute('stroke-linecap') || 'butt'
-    };
-
+    const syncedBg = readBackgroundFromDOM(el);
+    domBackgroundRef.current = syncedBg;
     setInternalBackgroundColor(syncedBg);
   }
 
   // Backup sync for DOM mutation updates on the same element
   useEffect(() => {
     if (!standaloneMode || !selectedElement) return;
-    const el = selectedElement;
-
-    let fill = el.getAttribute('data-fill-color') || el.getAttribute('fill') || 'transparent';
-    if (fill === 'inherit') {
-      fill = el.getAttribute('data-fill-color') || el.parentElement?.getAttribute('fill') || '#3194FC';
-    }
-    const fillOpacity = parseFloat(el.getAttribute('data-fill-opacity') || el.getAttribute('fill-opacity') || '1') * 100;
-    let stroke = el.getAttribute('data-stroke-color') || el.getAttribute('data-original-stroke') || el.getAttribute('stroke') || 'transparent';
-    if (stroke === 'inherit' || stroke === 'none' || stroke === 'transparent' || !el.hasAttribute('stroke')) {
-      const explicit = el.getAttribute('data-stroke-color') || el.getAttribute('data-original-stroke') || el.parentElement?.getAttribute('stroke');
-      if (explicit && explicit !== 'none' && explicit !== 'inherit' && explicit !== 'transparent') stroke = explicit;
-    }
-    const strokeOpacity = parseFloat(el.getAttribute('data-stroke-opacity') || el.getAttribute('stroke-opacity') || '1') * 100;
-    const strokeWeight = parseFloat(el.getAttribute('data-stroke-width') || el.getAttribute('stroke-width') || '0');
-
-    const strokeArray = el.getAttribute('data-stroke-dasharray') || el.getAttribute('stroke-dasharray') || 'none';
-    const dashStyle = strokeArray === 'none' ? 'Solid' : 'Dashed';
-
-    let dashLen = 10, dashGap = 10;
-    if (strokeArray !== 'none' && strokeArray !== '') {
-      const parts = strokeArray.split(',');
-      const parsedLen = parseInt(parts[0]);
-      dashLen = isNaN(parsedLen) ? 10 : parsedLen;
-      const parsedGap = parts.length > 1 ? parseInt(parts[1]) : parsedLen;
-      dashGap = isNaN(parsedGap) ? dashLen : parsedGap;
-    }
-
+    const next = readBackgroundFromDOM(selectedElement);
     setInternalBackgroundColor(prev => {
-      if (
-        prev.fill === fill &&
-        prev.fillOpacity === fillOpacity &&
-        prev.stroke === stroke &&
-        prev.strokeOpacity === strokeOpacity &&
-        prev.strokeWeight === strokeWeight &&
-        prev.strokeDashStyle === dashStyle &&
-        prev.strokeDasharrayValue === strokeArray
-      ) {
-        return prev;
-      }
-      return {
-        fill,
-        fillOpacity,
-        stroke,
-        strokeOpacity,
-        strokeWeight,
-        strokeDashStyle: dashStyle,
-        strokeDasharrayValue: strokeArray !== 'none' ? strokeArray : undefined,
-        strokeDashLength: dashLen,
-        strokeDashGap: dashGap,
-        strokePosition: el.getAttribute('data-stroke-position') || 'Inside',
-        strokeLinecap: el.getAttribute('stroke-linecap') || 'butt',
-        bgStrokeDasharray: strokeArray !== 'none' ? strokeArray : undefined,
-      };
+      if (Object.keys(next).every((key) => prev[key] === next[key])) return prev;
+      domBackgroundRef.current = next;
+      return next;
     });
   }, [selectedElement, standaloneMode]);
 
@@ -312,6 +328,8 @@ const FillStrokeProperties = ({
     if (!standaloneMode || !selectedElement) return;
     // Skip writing to DOM if selectedElement just changed in this render pass
     if (isSelectedElementChanged) return;
+    // Values just read from the item are not a change: writing them back would add an undo step on select
+    if (backgroundColor === domBackgroundRef.current) return;
 
     const applyColorsToDOM = () => {
       const el = selectedElement;
@@ -720,8 +738,12 @@ const FillStrokeProperties = ({
   // ── Text colour readout: the real colours of the characters (selection if any, else all text) ──
   // One colour → show it; several → "Mixed". Keeps the swatch honest after per-selection colouring.
   const [textColors, setTextColors] = useState(null);
+  const [strokeInfo, setStrokeInfo] = useState(null); // same for the stroke: { colors, opacities, width }
+  const [strokeHexDraft, setStrokeHexDraft] = useState(null);
   useEffect(() => {
     const elId = textElementId || selectedElement?.id;
+    setStrokeInfo(null);
+    setStrokeHexDraft(null);
     if (!isText || !elId) { setTextColors(null); return undefined; }
 
     const compute = () => {
@@ -744,6 +766,7 @@ const FillStrokeProperties = ({
       }
       const colors = [];
       const opacities = {};
+      const stroke = { colors: [], opacities: {}, width: 0 };
       // Count <br> as one character, like the text-run offsets (vectorTextRuns) do
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
       let pos = 0;
@@ -756,15 +779,19 @@ const FillStrokeProperties = ({
         if (range && !range.intersectsNode(n)) continue;
         if (offsets && (pos <= offsets.start || startPos >= offsets.end)) continue;
         const compColor = window.getComputedStyle(n.parentElement).color;
-        const hex = cssColorToHex(compColor);
+        if (el.tagName.toLowerCase() === 'foreignobject') addTextStrokeOf(n.parentElement, stroke, cssColorToHex);
+        const hex = isNoneColor(compColor) ? 'transparent' : cssColorToHex(compColor);
         if (!colors.includes(hex)) {
           colors.push(hex);
           const alphaMatch = String(compColor).match(/rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)/i);
-          opacities[hex] = alphaMatch ? Math.round(parseFloat(alphaMatch[1]) * 100) : 100;
+          opacities[hex] = alphaMatch && hex !== 'transparent' ? Math.round(parseFloat(alphaMatch[1]) * 100) : 100;
         }
       }
       setTextColors(prev => (prev && prev.join() === colors.join()) ? prev : (colors.length ? colors : null));
       setTextColorOpacities(opacities);
+      // (nothing stroked: only a selected word says so, a whole box shows its own setting)
+      const nextStroke = stroke.colors.length || ((range || offsets) && el.tagName.toLowerCase() === 'foreignobject') ? stroke : null;
+      setStrokeInfo(prev => (JSON.stringify(prev) === JSON.stringify(nextStroke) ? prev : nextStroke));
     };
     compute();
     let t = null;
@@ -781,15 +808,35 @@ const FillStrokeProperties = ({
       mo?.disconnect();
     };
   }, [isText, textElementId, selectedElement]);
+  const isNoFill = !(isText && textColors) ? isNoneColor(pseudoProps.fill) : (textColors.length === 1 && textColors[0] === 'transparent');
   const isMixedTextColor = isText && textColors && textColors.length > 1;
   const singleTextColor = isText && textColors && textColors.length === 1 ? textColors[0] : null;
   const mixedSwatchBg = isMixedTextColor
     ? `linear-gradient(135deg, ${textColors.map((c, i) => `${c} ${(i / textColors.length) * 100}% ${((i + 1) / textColors.length) * 100}%`).join(', ')})`
     : null;
 
+  const isMixedStroke = strokeInfo?.colors.length > 1;
+  const mixedStrokeBg = isMixedStroke
+    ? `linear-gradient(135deg, ${strokeInfo.colors.map((c, i) => `${c} ${(i / strokeInfo.colors.length) * 100}% ${((i + 1) / strokeInfo.colors.length) * 100}%`).join(', ')})`
+    : null;
+  // Show the stroke the letters really have (e.g. of the selected word), not only the box setting
+  if (strokeInfo && !strokeInfo.colors.length) {
+    pseudoProps.stroke = 'none';
+  } else if (strokeInfo) {
+    if (!pseudoProps.stroke || ['none', '#', 'transparent'].includes(pseudoProps.stroke)) pseudoProps.strokeWidth = strokeInfo.width;
+    pseudoProps.stroke = strokeInfo.colors[0];
+    if (!isMixedStroke) pseudoProps['stroke-opacity'] = strokeInfo.opacities[strokeInfo.colors[0]] / 100;
+  }
+
   const isNoStroke = (v) => !v || v === 'none' || v === '#' || v === 'transparent';
+  // The first stroke of a text starts with Square corners
+  const newStrokeCorner = () => (
+    isText && !hasTextStroke(document.getElementById(textElementId || selectedElement?.id)) ? { strokeLinecap: 'butt' } : {}
+  );
   const updateAttr = (attribute, value) => {
     handleUpdate(undefined, undefined, attribute, value);
+    // Same color as the last one, but maybe for another word: count every pick as a change
+    if (isText && attribute === 'stroke' && setBackgroundColor) setBackgroundColor(p => ({ ...p, ...newStrokeCorner(), strokeTick: (p.strokeTick || 0) + 1 }));
     // Picking a stroke color with no width yet -> start at width 2.5 so the stroke is visible
     if (attribute === 'stroke' && !isNoStroke(value) && !(parseFloat(pseudoProps.strokeWidth) > 0)) {
       handleUpdate(undefined, undefined, 'stroke-width', '2.5');
@@ -798,6 +845,11 @@ const FillStrokeProperties = ({
       handleUpdate(undefined, undefined, 'data-bg-stroke-width', '1');
     }
   };
+
+  // Picker opened from a color list: the letters' colors or their stroke colors
+  const isRunPicker = activeColorPicker === 'text-run' || activeColorPicker === 'stroke-run';
+  const replacePickedRun = activeColorPicker === 'stroke-run' ? onReplaceTextStroke : onReplaceTextColor;
+  const pickedRunOpacities = activeColorPicker === 'stroke-run' ? (strokeInfo?.opacities || {}) : textColorOpacities;
 
   const defaultStops = [
     { color: '#63D0CD', offset: 0, opacity: 1 },
@@ -826,11 +878,11 @@ const FillStrokeProperties = ({
                   <div
                     className="w-full h-full"
                     style={{
-                      opacity: (!isMixedTextColor && !singleTextColor && (pseudoProps.fill === 'none' || pseudoProps.fill === 'transparent' || pseudoProps.fill === '#' || !pseudoProps.fill))
+                      opacity: isNoFill
                         ? 1
                         : (pseudoProps.opacity !== undefined ? pseudoProps.opacity : 1),
-                      background: mixedSwatchBg || singleTextColor || (
-                        (pseudoProps.fill === 'none' || pseudoProps.fill === 'transparent' || pseudoProps.fill === '#' || !pseudoProps.fill)
+                      background: mixedSwatchBg || (!isNoFill && singleTextColor) || (
+                        isNoFill
                           ? 'white'
                           : (pseudoProps.fill.toString().toLowerCase().includes('url(#')
                             ? (pseudoProps && pseudoProps[`fill-stops`]
@@ -840,7 +892,7 @@ const FillStrokeProperties = ({
                       )
                     }}
                   />
-                  {!isMixedTextColor && !singleTextColor && (pseudoProps.fill === 'none' || pseudoProps.fill === 'transparent' || pseudoProps.fill === '#' || !pseudoProps.fill) && (
+                  {isNoFill && (
                     <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[140%] h-[1.5px] bg-red-500 rotate-45" />
                   )}
                 </div>
@@ -852,6 +904,7 @@ const FillStrokeProperties = ({
                     value={(() => {
                       if (fillHexDraft !== null) return fillHexDraft;
                       if (isMixedTextColor) return 'Mixed';
+                      if (isNoFill) return '#';
                       if (singleTextColor) return singleTextColor;
                       let val = pseudoProps.fill;
                       if (!val || val === 'none' || val === 'transparent') return '#';
@@ -905,69 +958,14 @@ const FillStrokeProperties = ({
               </div>
 
               {isMixedTextColor && onReplaceTextColor && (
-                <div className="flex flex-col gap-[0.65vw] pt-[0.2vw]">
-                  <span className="text-[0.72vw] font-medium text-gray-500">Colors in this text</span>
-                  <div className="flex flex-col gap-[0.55vw] max-h-[15.4vw] overflow-y-auto pr-[0.25vw] custom-scrollbar [&::-webkit-scrollbar]:w-[0.25vw] [&::-webkit-scrollbar-thumb]:bg-gray-200 [&::-webkit-scrollbar-thumb]:rounded-full">
-                    {textColors.map((c) => {
-                      const isEditing = activeColorPicker === 'text-run' && editingTextRunColor?.toUpperCase() === c.toUpperCase();
-                      return (
-                        <div key={c} className="flex items-center gap-[0.6vw]">
-                          <div
-                            className={`w-[3.6vw] h-[2.1vw] rounded-[0.45vw] border shadow-2xs cursor-pointer flex-shrink-0 relative overflow-hidden transition-transform hover:scale-105 ${isEditing ? 'border-[#4D47FF] ring-1 ring-[#4D47FF]/30' : 'border-gray-300'}`}
-                            onClick={() => {
-                              if (isEditing) {
-                                setActiveColorPicker(null);
-                                setEditingTextRunColor(null);
-                              } else {
-                                setEditingTextRunColor(c);
-                                setActiveColorPicker('text-run');
-                              }
-                            }}
-                            title={`Change ${c} in this text`}
-                          >
-                            <div className="w-full h-full" style={{ background: c }} />
-                          </div>
-                          <div className="flex-1 h-[2.1vw] rounded-[0.45vw] border border-gray-300 bg-white flex items-center justify-between px-[0.75vw] hover:border-gray-400 transition-colors">
-                            <input
-                              type="text"
-                              defaultValue={c.toUpperCase()}
-                              key={`${c}-${textColors.join(',')}`}
-                              onBlur={(e) => {
-                                const raw = e.target.value.trim();
-                                const finalVal = raw.startsWith('#') ? raw : '#' + raw;
-                                if (/^#[0-9a-fA-F]{6}$/.test(finalVal) && finalVal.toUpperCase() !== c.toUpperCase()) {
-                                  const pct = textColorOpacities[c] ?? 100;
-                                  const clean = finalVal.slice(1).toUpperCase();
-                                  const nextCss = pct >= 100
-                                    ? `#${clean}`
-                                    : `rgba(${parseInt(clean.slice(0, 2), 16)}, ${parseInt(clean.slice(2, 4), 16)}, ${parseInt(clean.slice(4, 6), 16)}, ${pct / 100})`;
-                                  onReplaceTextColor(c, nextCss);
-                                } else {
-                                  e.target.value = c.toUpperCase();
-                                }
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') e.currentTarget.blur();
-                              }}
-                              className="text-[0.8vw] font-medium text-gray-800 outline-none bg-transparent flex-1 uppercase"
-                              maxLength={7}
-                            />
-                            <ScrubPercentInput
-                              value={textColorOpacities[c] ?? 100}
-                              onChange={(clamped) => {
-                                const clean = c.replace('#', '');
-                                const nextCss = clamped >= 100
-                                  ? `#${clean.toUpperCase()}`
-                                  : `rgba(${parseInt(clean.slice(0, 2), 16)}, ${parseInt(clean.slice(2, 4), 16)}, ${parseInt(clean.slice(4, 6), 16)}, ${clamped / 100})`;
-                                onReplaceTextColor(c, nextCss);
-                              }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
+                <TextColorList
+                  label="Colors in this text"
+                  colors={textColors}
+                  opacities={textColorOpacities}
+                  editingColor={activeColorPicker === 'text-run' ? editingTextRunColor : null}
+                  onEdit={(c) => { setEditingTextRunColor(c); setActiveColorPicker(c ? 'text-run' : null); }}
+                  onReplace={onReplaceTextColor}
+                />
               )}
             </div>
           )}
@@ -1084,18 +1082,18 @@ const FillStrokeProperties = ({
               <div
                 className="w-[3.6vw] h-[2.1vw] rounded-[0.45vw] border border-gray-300 shadow-2xs cursor-pointer flex-shrink-0 relative overflow-hidden transition-transform hover:scale-105"
                 onClick={() => setActiveColorPicker(activeColorPicker === 'stroke' ? null : 'stroke')}
-                title="Change stroke color"
+                title={isMixedStroke ? `Mixed colours: ${strokeInfo.colors.join(', ')}` : 'Change stroke color'}
               >
                 <div
                   className="w-full h-full"
                   style={{
-                    background: (pseudoProps.stroke === 'none' || pseudoProps.stroke === 'transparent' || pseudoProps.stroke === '#' || !pseudoProps.stroke)
+                    background: mixedStrokeBg || ((pseudoProps.stroke === 'none' || pseudoProps.stroke === 'transparent' || pseudoProps.stroke === '#' || !pseudoProps.stroke)
                       ? 'white'
                       : (pseudoProps.stroke.toString().toLowerCase().includes('url(#')
                         ? (pseudoProps && pseudoProps[`stroke-stops`]
                           ? `linear-gradient(to right, ${JSON.parse(pseudoProps[`stroke-stops`]).map(s => s.color).join(', ')})`
                           : '#ccc')
-                        : pseudoProps.stroke)
+                        : pseudoProps.stroke))
                   }}
                 />
                 {(pseudoProps.stroke === 'none' || pseudoProps.stroke === 'transparent' || pseudoProps.stroke === '#' || !pseudoProps.stroke) && (
@@ -1108,6 +1106,8 @@ const FillStrokeProperties = ({
                 <input
                   type="text"
                   value={(() => {
+                    if (strokeHexDraft !== null) return strokeHexDraft;
+                    if (isMixedStroke) return 'Mixed';
                     let val = pseudoProps.stroke;
                     if (!val || val === 'none' || val === 'transparent') return '#';
                     if (val.toString().toLowerCase().includes('gradient') || val.toString().toLowerCase().includes('url(#')) return 'Gradient';
@@ -1117,13 +1117,21 @@ const FillStrokeProperties = ({
                     }
                     return val.startsWith('#') ? val.toUpperCase() : '#' + val.toUpperCase();
                   })()}
+                  onFocus={(e) => {
+                    if (!isText) return;
+                    setStrokeHexDraft(e.target.value === 'Mixed' ? '#' : e.target.value);
+                    e.target.select();
+                  }}
+                  onBlur={() => setStrokeHexDraft(null)}
                   onChange={(e) => {
                     const val = e.target.value;
+                    if (isText) setStrokeHexDraft(val);
                     if (val === '' || val === '#') {
                       updateAttr('stroke', 'none');
                     } else {
                       const finalVal = val.startsWith('#') ? val : '#' + val;
-                      updateAttr('stroke', finalVal);
+                      // text: wait for a complete color, so half-typed ones are not applied
+                      if (!isText || /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(finalVal)) updateAttr('stroke', finalVal);
                     }
                   }}
                   className="text-[0.8vw] font-medium text-gray-800 outline-none bg-transparent flex-1 uppercase"
@@ -1135,6 +1143,18 @@ const FillStrokeProperties = ({
                 />
               </div>
             </div>
+
+            {/* the list sits right under the stroke color, like the text colors */}
+              {isMixedStroke && onReplaceTextStroke && (
+                <TextColorList
+                  label="Stroke colors in this text"
+                  colors={strokeInfo.colors}
+                  opacities={strokeInfo.opacities}
+                  editingColor={activeColorPicker === 'stroke-run' ? editingTextRunColor : null}
+                  onEdit={(c) => { setEditingTextRunColor(c); setActiveColorPicker(c ? 'stroke-run' : null); }}
+                  onReplace={onReplaceTextStroke}
+                />
+              )}
 
             {/* Rows 2-4 are disabled until a stroke color is chosen */}
             <div className={`flex flex-col gap-[0.85vw] transition-opacity ${isNoStroke(pseudoProps.stroke) ? 'opacity-40 pointer-events-none select-none' : ''}`}>
@@ -2052,7 +2072,7 @@ const FillStrokeProperties = ({
             <ColorPicker
               key={activeColorPicker}
               color={(() => {
-                if (activeColorPicker === 'text-run') {
+                if (isRunPicker) {
                   return editingTextRunColor || '#000000';
                 }
                 if (activeColorPicker === 'scrollbar') {
@@ -2082,17 +2102,17 @@ const FillStrokeProperties = ({
                 }
                 return pseudoProps[activeColorPicker] || '#000000';
               })()}
-              disableGradient={activeColorPicker === 'stroke' || activeColorPicker === 'bg-stroke' || activeColorPicker === 'scrollbar' || activeColorPicker === 'text-run'}
+              disableGradient={activeColorPicker === 'stroke' || activeColorPicker === 'bg-stroke' || activeColorPicker === 'scrollbar' || isRunPicker}
               onChange={(newVal, isDragging = false) => {
                 isDraggingRef.current = isDragging;
-                if (activeColorPicker === 'text-run') {
-                  if (onReplaceTextColor && editingTextRunColor && newVal && !newVal.includes('gradient')) {
-                    const pct = textColorOpacities[editingTextRunColor] ?? 100;
+                if (isRunPicker) {
+                  if (replacePickedRun && editingTextRunColor && newVal && !newVal.includes('gradient')) {
+                    const pct = pickedRunOpacities[editingTextRunColor] ?? 100;
                     const hex = (cssColorToHex(newVal) || newVal).replace('#', '');
                     const nextCss = pct >= 100 || hex.length < 6
                       ? newVal
                       : `rgba(${parseInt(hex.slice(0, 2), 16)}, ${parseInt(hex.slice(2, 4), 16)}, ${parseInt(hex.slice(4, 6), 16)}, ${pct / 100})`;
-                    onReplaceTextColor(editingTextRunColor, nextCss);
+                    replacePickedRun(editingTextRunColor, nextCss);
                     setEditingTextRunColor(cssColorToHex(newVal) || newVal);
                   }
                   return;
@@ -2137,6 +2157,8 @@ const FillStrokeProperties = ({
                         return {
                           ...p,
                           stroke: newVal,
+                          ...newStrokeCorner(),
+                          strokeTick: (p.strokeTick || 0) + 1,
                           strokeType: 'solid',
                           strokeWeight: (p.strokeWeight === 0 && newVal !== 'transparent' && newVal !== 'none') ? 2.5 : p.strokeWeight
                         };
@@ -2147,8 +2169,8 @@ const FillStrokeProperties = ({
                 }
               }}
               opacity={(() => {
-                if (activeColorPicker === 'text-run') {
-                  return textColorOpacities[editingTextRunColor] ?? 100;
+                if (isRunPicker) {
+                  return pickedRunOpacities[editingTextRunColor] ?? 100;
                 }
                 if (activeColorPicker === 'scrollbar') {
                   const op = backgroundColor?.scrollBarOpacity !== undefined ? backgroundColor.scrollBarOpacity : 100;
@@ -2169,14 +2191,14 @@ const FillStrokeProperties = ({
                 return 100;
               })()}
               onOpacityChange={(newOpacity) => {
-                if (activeColorPicker === 'text-run') {
-                  if (onReplaceTextColor && editingTextRunColor) {
+                if (isRunPicker) {
+                  if (replacePickedRun && editingTextRunColor) {
                     const pct = Math.max(0, Math.min(100, parseFloat(newOpacity) || 0));
                     const clean = editingTextRunColor.replace('#', '');
                     const nextCss = pct >= 100 || clean.length < 6
                       ? `#${clean.toUpperCase()}`
                       : `rgba(${parseInt(clean.slice(0, 2), 16)}, ${parseInt(clean.slice(2, 4), 16)}, ${parseInt(clean.slice(4, 6), 16)}, ${pct / 100})`;
-                    onReplaceTextColor(editingTextRunColor, nextCss);
+                    replacePickedRun(editingTextRunColor, nextCss);
                   }
                   return;
                 }

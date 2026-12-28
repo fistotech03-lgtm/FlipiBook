@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import ColorPicker from '@shared/color';
+import ColorPicker, { swatchBackground } from '@shared/color';
 import { handleScrubHelper } from '@shared/utils/scrubValue';
 import { ChevronLeft, ChevronRight, AlignLeft, AlignCenter, AlignRight, AlignJustify, Bold, Italic, List, ListOrdered, Minus, ChevronDown, PencilLine } from 'lucide-react';
 import { Icon } from '@iconify/react';
@@ -877,7 +877,7 @@ const TooltipCustomization = ({
               <div
                 onClick={(e) => handleColorPickerToggle(e, 'textColor')}
                 className="color-box-trigger w-[2vw] h-[2vw] rounded-[0.4vw] border border-gray-300 shadow-2xs relative cursor-pointer hover:border-[#EC5137] transition-colors"
-                style={{ backgroundColor: settings.textColor }}
+                style={{ background: swatchBackground(settings.textColor) }}
               />
 
               {/* Hex and Opacity input */}
@@ -901,7 +901,7 @@ const TooltipCustomization = ({
               <div
                 onClick={(e) => handleColorPickerToggle(e, 'bgColor')}
                 className="color-box-trigger w-[2vw] h-[2vw] rounded-[0.4vw] border border-gray-300 shadow-2xs relative cursor-pointer hover:border-[#EC5137] transition-colors"
-                style={{ backgroundColor: settings.bgColor }}
+                style={{ background: swatchBackground(settings.bgColor) }}
               />
 
               {/* Hex and Opacity input */}
@@ -932,6 +932,7 @@ const TooltipCustomization = ({
             }}
           />
           <ColorPicker
+            noneValue="transparent"
             color={activeColorPicker === 'textColor' ? settings.textColor : settings.bgColor}
             onChange={(val) => updateSetting(activeColorPicker, val)}
             opacity={100}

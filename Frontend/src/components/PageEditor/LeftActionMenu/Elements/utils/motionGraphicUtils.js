@@ -34,14 +34,14 @@ export const measureTitleTextWidth = (text, fontSize = 16, fontFamily = 'sans-se
   return Math.round(upperText.length * fontSize * charWidthRatio);
 };
 
-export const calculateCyberFrameMetrics = (text, fontSize = 15, fontFamily = 'Roboto, sans-serif') => {
+export const calculateCyberFrameMetrics = (text, fontSize = 15, fontFamily = 'Roboto, sans-serif', ownStyle = null) => {
   const minWidth = 188;
   const maxWidth = 420;
   const height = 56;
   const rx = 14;
   const paddingX = 40;
 
-  const textWidth = measureTitleTextWidth(text || 'ANIMATION', fontSize, fontFamily, '600', '0.094em');
+  const textWidth = measureTitleTextWidth(text || 'ANIMATION', fontSize, fontFamily, ownStyle?.fontWeight || '600', ownStyle?.letterSpacing || '0.094em');
   const desiredWidth = textWidth + paddingX;
   const width = Math.min(maxWidth, Math.max(minWidth, desiredWidth));
 
@@ -664,7 +664,7 @@ export const createYouTubeChannelSvg = ({
       <!-- Centered Flex Container with YouTube Badge + Text -->
       <foreignObject x="0" y="0" width="${width}" height="${height}" style="overflow: visible; pointer-events: none;">
         <div xmlns="http://www.w3.org/1999/xhtml" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; pointer-events: none;">
-          <svg class="yt-logo-box" viewBox="0 0 36 26" width="36" height="26" style="overflow: visible;">
+          <svg xmlns="http://www.w3.org/2000/svg" class="yt-logo-box" viewBox="0 0 36 26" width="36" height="26" style="overflow: visible;">
             <rect 
               x="0" 
               y="0" 
@@ -911,6 +911,31 @@ export const createSwapBarSvg = ({
 //    Thin bars sweep right -> left while spinning (-385deg -> -20deg),
 //    then two lines slide in left -> right.
 // --------------------------------------------------------------------------
+const BAR_SWEEP_BARS = [0, 1, 2, 3, 4];
+
+/** The bars sweep in, stand next to the words as on the editor page, and leave together with them. */
+const barSweepKeyframes = (i, uniqueId, width) => {
+  const s = i * 1.25; // 3-frame stagger in the AE file ~ 1.25% of the loop
+  const shown = `transform: translateX(0) rotate(0deg) scaleY(1); opacity: ${1 - i * 0.12};`;
+  return `@keyframes bs-bar-${i}-${uniqueId} {
+          0%, ${s}% { transform: translateX(${width}px) rotate(-360deg) scaleY(0); opacity: 0; }
+          ${s + 2}% { opacity: ${1 - i * 0.12}; }
+          ${s + 28}% { ${shown} }
+          86% { ${shown} }
+          97%, 100% { transform: translateX(0) rotate(0deg) scaleY(0); opacity: 0; }
+        }`;
+};
+
+/** Titles already on a page still carry the old keyframes, which hid the bars while the words were showing. */
+const refreshBarSweep = (target, width) => {
+  const styleEl = target.querySelector('style');
+  if (!styleEl) return;
+  styleEl.textContent = styleEl.textContent.replace(
+    /@keyframes bs-bar-(\d)-([^\s{]+)\s*\{(?:[^{}]*\{[^}]*\})+\s*\}/g,
+    (_, i, id) => barSweepKeyframes(Number(i), id, width)
+  );
+};
+
 export const createBarSweepSvg = ({
   uniqueId = Date.now(),
   text = 'FLIPIBOOK',
@@ -928,19 +953,9 @@ export const createBarSweepSvg = ({
   const maxW = Math.max(wA, wB) + 56;
   const width = Math.max(minWidth, maxW);
   const ease = 'cubic-bezier(0.22, 1, 0.36, 1)';
-  // 5 staggered bars (3-frame stagger in the AE file ~ 1.25% of the loop)
-  const bars = [0, 1, 2, 3, 4];
-  const barKeyframes = bars.map((i) => {
-    const s = i * 1.25;
-    return `
-        @keyframes bs-bar-${i}-${uniqueId} {
-          0%, ${s}% { transform: translateX(${width}px) rotate(-385deg) scaleY(0); opacity: 0; }
-          ${s + 2}% { opacity: 1; }
-          ${s + 28}% { transform: translateX(0) rotate(-20deg) scaleY(1); opacity: 1; }
-          ${s + 40}% { transform: translateX(0) rotate(-20deg) scaleY(1); opacity: 0; }
-          100% { transform: translateX(0) rotate(-20deg) scaleY(1); opacity: 0; }
-        }`;
-  }).join('');
+  const bars = BAR_SWEEP_BARS;
+  const barKeyframes = bars.map((i) => `
+        ${barSweepKeyframes(i, uniqueId, width)}`).join('');
   const barRules = bars.map((i) =>
     `#typography-${uniqueId} .bs-bar-${i} { animation: bs-bar-${i}-${uniqueId} ${duration}ms infinite ${ease}; animation-play-state: running; opacity: ${1 - i * 0.12}; }`
   ).join('\n        ');
@@ -1068,6 +1083,30 @@ export const createSquareOpenSvg = ({
 //    slides left while a white pill grows out of it, then the label slides in
 //    inside the pill. Loops with a hold + exit.
 // --------------------------------------------------------------------------
+// Sizes for the text of a title. The badge (a rotated square, drawn at `scale`) reaches 33.6 from its
+// centre, so the bar text starts and ends 15 away from the badge tip and the bar end.
+const BADGE = { scale: 0.3, x: 49, y: 45, reach: 33.6, margin: 4, gap: 15 };
+const getSocialBadgeLayout = (textWidth, fontSize) => {
+  const { scale, x, y, reach, margin, gap } = BADGE;
+  const pillLeft = 29 * scale; // hidden behind the badge
+  const startPadding = reach + gap - pillLeft;
+  const pillWidth = Math.max(70, textWidth + startPadding + gap);
+  const pillHeight = Math.max(82 * scale, fontSize * 1.35);
+  const half = Math.max(reach, pillHeight / 2) + margin;
+  return {
+    startPadding,
+    endPadding: gap,
+    pill: { x: 29, y: -pillHeight / 2 / scale, width: pillWidth / scale, height: pillHeight / scale },
+    label: { x: x + pillLeft, y: y - pillHeight / 2, width: pillWidth, height: pillHeight },
+    boundary: { x: x - reach - margin, y: y - half, width: reach + pillLeft + pillWidth + margin * 2, height: half * 2 },
+    moveStart: Math.round((pillWidth / scale) * 0.55),
+    labelSlide: Math.round(textWidth / scale + 100),
+  };
+};
+const setBox = (node, box) => Object.entries(box).forEach(([name, v]) => node?.setAttribute(name, String(Math.round(v * 100) / 100)));
+const boxAttrs = (box) => Object.entries(box).map(([name, v]) => `${name}="${Math.round(v * 100) / 100}"`).join(' ');
+const BADGE_F_TRANSFORM = 'translate(-63.7 -62.7) scale(5.2)';
+
 export const createSocialBadgeSvg = ({
   uniqueId = Date.now(),
   text = 'FACEBOOK',
@@ -1083,32 +1122,22 @@ export const createSocialBadgeSvg = ({
   iconColor = '#FFFFFF',
   iconBgColor = ''
 }) => {
-  const S = 0.3; // scale factor
-  const ox = 49, oy = 45;
+  const { scale: S, x: ox, y: oy } = BADGE;
   const inPct = Math.min(60, (1533 / duration) * 100);
   const p = (f) => +((f / 46) * inPct).toFixed(2);
   const ease = 'cubic-bezier(0.3, 0, 0.3, 1)';
   const activeIconBg = iconBgColor || primaryColor;
   const activeIconColor = iconColor || '#FFFFFF';
 
-  // Measure text to dynamically calculate pill width and total svg boundary width
-  // startPadding: 38px (generous clearance from the diamond icon so text never collides)
-  // endPadding: 32px (right buffer to comfortably clear rounded corner)
+  // The pill follows the text
   const measuredTextW = measureTitleTextWidth(text, fontSize, fontFamily, '500', '0.02em');
-  const startPadding = 38;
-  const endPadding = 32;
-  const desiredPillWidthSvg = Math.max(180, measuredTextW + startPadding + endPadding);
-  const pillW = Math.round(desiredPillWidthSvg / S); // in local unscaled units
-  const width = Math.round(ox + (29 + pillW) * S + 16); // total SVG width
-  const height = 90;
+  const layout = getSocialBadgeLayout(measuredTextW, fontSize);
 
-  // Keyframe calculations:
-  // sb-move: starts at right end of the pill and moves to 0
-  const moveStartX = Math.round(pillW * 0.55);
-  // sb-label: slides in from the left under the pill
-  const labelSlideX = Math.round(measuredTextW / S + 100);
+  // sb-move: starts at the right end of the pill; sb-label: slides in from the left under the pill
+  const moveStartX = layout.moveStart;
+  const labelSlideX = layout.labelSlide;
 
-  let innerIconMarkup = `<path class="sb-f" transform="translate(-60 -62) scale(5.2)" d="M13.4 21v-8.2h2.8l.4-3.2h-3.2V7.6c0-.9.3-1.5 1.6-1.5h1.7V3.2c-.3 0-1.3-.1-2.4-.1-2.4 0-4.1 1.5-4.1 4.2v2.4H7.4v3.2h2.8V21h3.2z" fill="${activeIconColor}" />`;
+  let innerIconMarkup = `<path class="sb-f" transform="${BADGE_F_TRANSFORM}" d="M13.4 21v-8.2h2.8l.4-3.2h-3.2V7.6c0-.9.3-1.5 1.6-1.5h1.7V3.2c-.3 0-1.3-.1-2.4-.1-2.4 0-4.1 1.5-4.1 4.2v2.4H7.4v3.2h2.8V21h3.2z" fill="${activeIconColor}" />`;
   if (iconHtml) {
     innerIconMarkup = `
       <g class="sb-custom-icon" transform="translate(-55 -55)">
@@ -1161,10 +1190,10 @@ export const createSocialBadgeSvg = ({
           animation: sb-label-${uniqueId} ${duration}ms infinite ${ease}; animation-play-state: running;
         }`;
   const body = `
-      <rect class="motion-click-boundary" x="0" y="0" width="${width}" height="${height}" rx="12" ry="12" fill="none" pointer-events="all" />
+      <rect class="motion-click-boundary" ${boxAttrs(layout.boundary)} rx="12" ry="12" fill="none" pointer-events="all" />
       <g transform="translate(${ox} ${oy}) scale(${S})">
         <!-- pill grows horizontally to fit entire label -->
-        <rect class="sb-pill" x="29" y="-31" width="${pillW}" height="82" rx="18" ry="18" />
+        <rect class="sb-pill" ${boxAttrs(layout.pill)} rx="18" ry="18" />
         <!-- badge: 184px rounded square rotated 45deg, with the "f" kept upright -->
         <g class="sb-move"><g class="sb-pop">
           <rect class="sb-badge" x="-92" y="-92" width="184" height="184" rx="44" ry="44" transform="rotate(45)" />
@@ -1172,8 +1201,8 @@ export const createSocialBadgeSvg = ({
         </g></g>
       </g>
       <!-- label clipped to the pill window -->
-      <foreignObject x="${ox + 29 * S}" y="${oy - 31 * S}" width="${pillW * S}" height="${82 * S}" style="pointer-events: none;">
-        <div xmlns="http://www.w3.org/1999/xhtml" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: flex-start; padding-left: ${startPadding}px; padding-right: ${endPadding}px; box-sizing: border-box; overflow: hidden; pointer-events: none;">
+      <foreignObject ${boxAttrs(layout.label)} style="pointer-events: none;">
+        <div xmlns="http://www.w3.org/1999/xhtml" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: flex-start; padding-left: ${layout.startPadding}px; padding-right: ${layout.endPadding}px; box-sizing: border-box; overflow: hidden; pointer-events: none;">
           <span class="motion-text-content sb-label">${text}</span>
         </div>
       </foreignObject>`;
@@ -1421,6 +1450,80 @@ const cssWeightToName = (w) => {
 const cssFontFamily = (ff) => (String(ff).includes(',') ? ff : `'${ff}', sans-serif`);
 const displayFontFamily = (ff) => String(ff || '').split(',')[0].replace(/["']/g, '').trim();
 
+/** The box that places a text line, and how: a row pushes it left / right, a column aligns the item. */
+const getAlignBox = (el, selector) => {
+  const line = el.querySelector(selector);
+  const inColumn = line?.closest('.sq-win');
+  if (inColumn) return { box: inColumn, prop: 'alignSelf' };
+  const view = el.ownerDocument.defaultView;
+  for (let box = line?.parentElement; view && box && el.contains(box); box = box.parentElement) {
+    if (view.getComputedStyle(box).display === 'flex') return { box, prop: 'justifyContent' };
+  }
+  return null;
+};
+const FLEX_ALIGN = { left: 'flex-start', center: 'center', right: 'flex-end' };
+const setAlign = (el, selector, align) => {
+  const found = getAlignBox(el, selector);
+  if (!found) return;
+  const { box, prop } = found;
+  box.style[prop] = FLEX_ALIGN[align];
+  // Keep the text off the border of the framed titles
+  if (prop === 'alignSelf') box.style.margin = '0 8px';
+  else if (el.getAttribute('data-motion-template') === 'box-reveal') {
+    box.style.boxSizing = 'border-box';
+    box.style.padding = '0 14px';
+  }
+};
+const readAlign = (el, selector) => {
+  const found = getAlignBox(el, selector);
+  const v = found && el.ownerDocument.defaultView.getComputedStyle(found.box)[found.prop];
+  return Object.keys(FLEX_ALIGN).find((name) => FLEX_ALIGN[name] === v) || 'center';
+};
+
+// Slide Split draws the title in two halves. A space at the cut would be dropped, so it is kept as nbsp.
+const splitTitle = (text) => {
+  const mid = Math.ceil(text.length / 2);
+  return [text.slice(0, mid).replace(/\s$/, '\u00a0'), text.slice(mid).replace(/^\s/, '\u00a0')];
+};
+
+const toCase = (text, mode) => {
+  if (mode === 'uppercase') return text.toUpperCase();
+  if (mode === 'lowercase') return text.toLowerCase();
+  if (mode === 'capitalize') return text.toLowerCase().replace(/(^|\s)(\S)/g, (m, space, first) => space + first.toUpperCase());
+  return text;
+};
+
+/**
+ * Letter case and underline / strike. The words are written in their case (the typed text stays in
+ * data-text), because some titles split a word into letters or halves, which CSS would treat as words.
+ */
+const applyLineStyle = (el, line) => {
+  const attr = line === 'primary' ? 'data-' : 'data-secondary-';
+  const nodes = el.querySelectorAll(line === 'primary' ? PRIMARY_TEXT_SEL : SECONDARY_TEXT_SEL);
+  const mode = el.getAttribute(`${attr}text-transform`);
+  if (mode) {
+    const text = toCase(el.getAttribute(line === 'primary' ? 'data-text' : 'data-subtext') || '', mode);
+    const chars = el.querySelectorAll('.cyber-char');
+    const halves = el.querySelector('.ss-title-r');
+    nodes.forEach((node) => { node.style.textTransform = 'none'; });
+    if (line === 'primary' && chars.length) {
+      Array.from(text).forEach((char, i) => { if (chars[i]) chars[i].textContent = char === ' ' ? '\u00a0' : char; });
+    } else if (line === 'primary' && halves) {
+      [el.querySelector('.ss-title-l').textContent, halves.textContent] = splitTitle(text);
+    } else {
+      nodes.forEach((node) => { node.textContent = text; });
+    }
+  }
+  const decoration = el.getAttribute(`${attr}text-decoration`);
+  if (decoration) {
+    nodes.forEach((node) => {
+      node.style.textDecoration = decoration;
+      // separate letters don't take the line over from their word
+      node.querySelectorAll('.cyber-char').forEach((char) => { char.style.textDecoration = decoration; });
+    });
+  }
+};
+
 const rgbToHex = (rgb) => {
   const m = String(rgb || '').match(/rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+))?/i);
   if (!m) return null;
@@ -1530,9 +1633,12 @@ export const getMotionGraphicProperties = (el) => {
   const secondaryCs = readComputed(el, SECONDARY_TEXT_SEL);
   const primaryFontFamily = displayFontFamily(el.getAttribute('data-font-family') || primaryCs?.fontFamily) || 'Poppins';
   const primaryFontWeight = el.getAttribute('data-font-weight') || (primaryCs ? cssWeightToName(primaryCs.fontWeight) : 'Semi Bold');
-  const primaryLetterSpacing = el.getAttribute('data-letter-spacing') || 'Auto';
+  const primaryLetterSpacing = Math.round((parseFloat(primaryCs?.letterSpacing) || 0) * 10) / 10;
   const primaryLineHeight = el.getAttribute('data-line-height') || 'Auto';
-  const primaryTextAlign = el.getAttribute('data-text-align') || 'center';
+  const primaryTextAlign = readAlign(el, PRIMARY_TEXT_SEL);
+  const primaryFontStyle = primaryCs?.fontStyle || 'normal';
+  const primaryTextDecoration = el.getAttribute('data-text-decoration') || 'none';
+  const primaryTextTransform = el.getAttribute('data-text-transform') || primaryCs?.textTransform || 'uppercase';
   const primaryIsBold = el.getAttribute('data-is-bold') === 'true' || primaryFontWeight.toLowerCase().includes('bold');
   const primaryIsStrikethrough = el.getAttribute('data-is-strikethrough') === 'true';
   const primaryIsList = el.getAttribute('data-is-list') === 'true';
@@ -1543,9 +1649,12 @@ export const getMotionGraphicProperties = (el) => {
     : (secondaryCs ? Math.round(parseFloat(secondaryCs.fontSize)) : Math.round(primaryFontSize * 0.72)) || 18;
   const secondaryFontFamily = displayFontFamily(el.getAttribute('data-secondary-font-family') || secondaryCs?.fontFamily) || 'Poppins';
   const secondaryFontWeight = el.getAttribute('data-secondary-font-weight') || (secondaryCs ? cssWeightToName(secondaryCs.fontWeight) : 'Regular');
-  const secondaryLetterSpacing = el.getAttribute('data-secondary-letter-spacing') || 'Auto';
+  const secondaryLetterSpacing = Math.round((parseFloat(secondaryCs?.letterSpacing) || 0) * 10) / 10;
   const secondaryLineHeight = el.getAttribute('data-secondary-line-height') || 'Auto';
-  const secondaryTextAlign = el.getAttribute('data-secondary-text-align') || 'center';
+  const secondaryTextAlign = readAlign(el, SECONDARY_TEXT_SEL);
+  const secondaryFontStyle = secondaryCs?.fontStyle || 'normal';
+  const secondaryTextDecoration = el.getAttribute('data-secondary-text-decoration') || 'none';
+  const secondaryTextTransform = el.getAttribute('data-secondary-text-transform') || secondaryCs?.textTransform || 'uppercase';
   const secondaryIsBold = el.getAttribute('data-secondary-is-bold') === 'true' || secondaryFontWeight.toLowerCase().includes('bold');
   const secondaryIsStrikethrough = el.getAttribute('data-secondary-is-strikethrough') === 'true';
   const secondaryIsList = el.getAttribute('data-secondary-is-list') === 'true';
@@ -1592,6 +1701,9 @@ export const getMotionGraphicProperties = (el) => {
     primaryLetterSpacing,
     primaryLineHeight,
     primaryTextAlign,
+    primaryFontStyle,
+    primaryTextDecoration,
+    primaryTextTransform,
     primaryIsBold,
     primaryIsStrikethrough,
     primaryIsList,
@@ -1601,10 +1713,20 @@ export const getMotionGraphicProperties = (el) => {
     secondaryLetterSpacing,
     secondaryLineHeight,
     secondaryTextAlign,
+    secondaryFontStyle,
+    secondaryTextDecoration,
+    secondaryTextTransform,
     secondaryIsBold,
     secondaryIsStrikethrough,
     secondaryIsList
   };
+};
+
+// Width of a title line with the font settings the user gave it (inline styles), else the template's
+const measureLine = (target, line, text, fontSize, fontFamily, fontWeight, letterSpacing) => {
+  const own = target.querySelector(line === 'primary' ? PRIMARY_TEXT_SEL : SECONDARY_TEXT_SEL)?.style;
+  const ownSize = line === 'secondary' ? parseFloat(target.getAttribute('data-secondary-font-size')) : 0;
+  return measureTitleTextWidth(text, ownSize || fontSize, own?.fontFamily || fontFamily, own?.fontWeight || fontWeight, own?.letterSpacing || letterSpacing);
 };
 
 export const applyHybridContainerSizing = (el, updates = {}) => {
@@ -1619,7 +1741,7 @@ export const applyHybridContainerSizing = (el, updates = {}) => {
     const rawFontSize = parseFloat(updates.primaryFontSize || updates.fontSize || target.getAttribute('data-font-size') || 15);
     const curFontFamily = updates.primaryFontFamily || target.getAttribute('data-font-family') || 'Roboto, sans-serif';
 
-    const { width, height, rx, perimeter, effectiveFontSize } = calculateCyberFrameMetrics(curText, rawFontSize, curFontFamily);
+    const { width, height, rx, perimeter, effectiveFontSize } = calculateCyberFrameMetrics(curText, rawFontSize, curFontFamily, target.querySelector('.cyber-text')?.style);
 
     const clickBoundary = target.querySelector('.motion-click-boundary');
     if (clickBoundary) clickBoundary.setAttribute('width', String(width));
@@ -1682,7 +1804,7 @@ export const applyHybridContainerSizing = (el, updates = {}) => {
     const maxWidth = 420;
     const fixedExtraWidth = 80;
 
-    const textWidth = measureTitleTextWidth(newText, rawFontSize, curFontFamily, '900', '0.04em');
+    const textWidth = measureLine(target, 'primary', newText, rawFontSize, curFontFamily, '900', '0.04em');
     const desiredWidth = textWidth + fixedExtraWidth;
     const width = Math.min(maxWidth, Math.max(minWidth, desiredWidth));
 
@@ -1721,8 +1843,8 @@ export const applyHybridContainerSizing = (el, updates = {}) => {
     const maxWidth = 420;
     const paddingX = 30;
 
-    const wA = measureTitleTextWidth(textA, rawFontSize, 'Impact, "Arial Black", sans-serif', '900', '0em');
-    const wB = measureTitleTextWidth(textB, Math.round(rawFontSize * 0.72), 'Arial, sans-serif', '700', '0.08em');
+    const wA = measureLine(target, 'primary', textA, rawFontSize, 'Impact, "Arial Black", sans-serif', '900', '0em');
+    const wB = measureLine(target, 'secondary', textB, Math.round(rawFontSize * 0.72), 'Arial, sans-serif', '700', '0.08em');
     const maxTextW = Math.max(wA, wB);
 
     const desiredWidth = maxTextW + paddingX;
@@ -1781,8 +1903,8 @@ export const applyHybridContainerSizing = (el, updates = {}) => {
     // Template draws the top (primary) line at 72% — unless the user picked a primary size explicitly
     const primaryExplicit = target.getAttribute('data-primary-size-explicit') === 'true';
     const ratioA = primaryExplicit ? 1 : 0.72;
-    const wA = measureTitleTextWidth(textA, Math.round(rawFontSize * ratioA), 'Arial, sans-serif', '400', '0em');
-    const wB = measureTitleTextWidth(textB, rawFontSize, 'Impact, "Arial Black", sans-serif', '400', '0em');
+    const wA = measureLine(target, 'primary', textA, Math.round(rawFontSize * ratioA), 'Arial, sans-serif', '400', '0em');
+    const wB = measureLine(target, 'secondary', textB, rawFontSize, 'Impact, "Arial Black", sans-serif', '400', '0em');
     const maxTextW = Math.max(wA, wB);
 
     const desiredWidth = maxTextW + extraLeft;
@@ -1819,8 +1941,8 @@ export const applyHybridContainerSizing = (el, updates = {}) => {
 
     const minWidth = 240;
     const paddingX = 40;
-    const wA = measureTitleTextWidth(textA, rawFontSize, curFontFamily, '900', '0.01em');
-    const wB = measureTitleTextWidth(textB, Math.round(rawFontSize * 0.5), 'Arial, Helvetica, sans-serif', '400', '0.12em');
+    const wA = measureLine(target, 'primary', textA, rawFontSize, curFontFamily, '900', '0.01em');
+    const wB = measureLine(target, 'secondary', textB, Math.round(rawFontSize * 0.5), 'Arial, Helvetica, sans-serif', '400', '0.12em');
     const width = Math.max(minWidth, Math.max(wA, wB) + paddingX);
 
     const clickBoundary = target.querySelector('.motion-click-boundary');
@@ -1831,9 +1953,7 @@ export const applyHybridContainerSizing = (el, updates = {}) => {
     if (fos[1]) fos[1].setAttribute('width', String(width - 24));
 
     // Update split text
-    const mid = Math.ceil(textA.length / 2);
-    const left = textA.slice(0, mid);
-    const right = textA.slice(mid);
+    const [left, right] = splitTitle(textA);
     const leftEl = target.querySelector('.ss-title-l');
     const rightEl = target.querySelector('.ss-title-r');
     if (leftEl) leftEl.textContent = left;
@@ -1848,8 +1968,8 @@ export const applyHybridContainerSizing = (el, updates = {}) => {
 
     const minWidth = 420;
     const barWidth = 6;
-    const wA = measureTitleTextWidth(textA, rawFontSize, curFontFamily, '500', '0.08em');
-    const wB = measureTitleTextWidth(textB, rawFontSize, curFontFamily, '500', '0.08em');
+    const wA = measureLine(target, 'primary', textA, rawFontSize, curFontFamily, '500', '0.08em');
+    const wB = measureLine(target, 'secondary', textB, rawFontSize, curFontFamily, '500', '0.08em');
     const maxSideW = Math.max(wA, wB) + 30;
     const width = Math.max(minWidth, maxSideW * 2 + barWidth + 20);
     const barX = Math.round((width - barWidth) / 2);
@@ -1876,8 +1996,8 @@ export const applyHybridContainerSizing = (el, updates = {}) => {
     const curFontFamily = updates.primaryFontFamily || target.getAttribute('data-font-family') || '"Arial Black", Impact, sans-serif';
 
     const minWidth = 250;
-    const wA = measureTitleTextWidth(textA, rawFontSize, curFontFamily, '900', '0.02em');
-    const wB = measureTitleTextWidth(textB, Math.round(rawFontSize * 0.8), 'Arial, Helvetica, sans-serif', '400', '0.1em');
+    const wA = measureLine(target, 'primary', textA, rawFontSize, curFontFamily, '900', '0.02em');
+    const wB = measureLine(target, 'secondary', textB, Math.round(rawFontSize * 0.8), 'Arial, Helvetica, sans-serif', '400', '0.1em');
     const width = Math.max(minWidth, Math.max(wA, wB) + 56);
 
     const clickBoundary = target.querySelector('.motion-click-boundary');
@@ -1885,6 +2005,7 @@ export const applyHybridContainerSizing = (el, updates = {}) => {
 
     const fos = target.querySelectorAll('foreignObject');
     fos.forEach((fo) => fo.setAttribute('width', String(width - 48)));
+    refreshBarSweep(target, width);
   } else if (template === 'square-open') {
     const textA = updates.primaryText !== undefined ? updates.primaryText : (target.getAttribute('data-text') || 'FLIPIBOOK');
     const textB = updates.secondaryText !== undefined ? updates.secondaryText : (target.getAttribute('data-subtext') || 'ANIMATION');
@@ -1892,8 +2013,8 @@ export const applyHybridContainerSizing = (el, updates = {}) => {
     const curFontFamily = updates.primaryFontFamily || target.getAttribute('data-font-family') || '"Arial Black", Impact, sans-serif';
 
     const minWidth = 230;
-    const wA = measureTitleTextWidth(textA, rawFontSize, curFontFamily, '900', '0.04em');
-    const wB = measureTitleTextWidth(textB, Math.round(rawFontSize * 0.7), 'Arial, Helvetica, sans-serif', '700', '0.22em');
+    const wA = measureLine(target, 'primary', textA, rawFontSize, curFontFamily, '900', '0.04em');
+    const wB = measureLine(target, 'secondary', textB, Math.round(rawFontSize * 0.7), 'Arial, Helvetica, sans-serif', '700', '0.22em');
     const width = Math.max(minWidth, Math.max(wA, wB) + 36);
 
     const clickBoundary = target.querySelector('.motion-click-boundary');
@@ -1909,59 +2030,33 @@ export const applyHybridContainerSizing = (el, updates = {}) => {
     const rawFontSize = parseFloat(updates.primaryFontSize || target.getAttribute('data-font-size') || 14);
     const curFontFamily = updates.primaryFontFamily || target.getAttribute('data-font-family') || 'Poppins, "Expletus Sans", Arial, sans-serif';
 
-    const S = 0.3;
-    const ox = 49;
-    const startPadding = 38;
-    const endPadding = 32;
     // Measure uppercase since CSS text-transform: uppercase renders uppercase glyphs
-    const measuredTextW = measureTitleTextWidth(curText, rawFontSize, curFontFamily, '500', '0.02em');
-    const desiredPillWidthSvg = Math.max(180, measuredTextW + startPadding + endPadding);
-    const pillW = Math.round(desiredPillWidthSvg / S);
-    const width = Math.round(ox + 29 * S + desiredPillWidthSvg);
+    const measuredTextW = measureLine(target, 'primary', curText, rawFontSize, curFontFamily, '500', '0.02em');
+    const layout = getSocialBadgeLayout(measuredTextW, rawFontSize);
 
-    const clickBoundary = target.querySelector('.motion-click-boundary');
-    if (clickBoundary) clickBoundary.setAttribute('width', String(width));
-
-    const pill = target.querySelector('.sb-pill');
-    if (pill) pill.setAttribute('width', String(pillW));
+    setBox(target.querySelector('.motion-click-boundary'), layout.boundary);
+    setBox(target.querySelector('.sb-pill'), layout.pill);
+    target.querySelector('.sb-f')?.setAttribute('transform', BADGE_F_TRANSFORM);
 
     const fo = target.querySelector('foreignObject');
-    if (fo) {
-      fo.setAttribute('width', String(pillW * S));
-      const div = fo.querySelector('div');
-      if (div) {
-        div.style.paddingLeft = `${startPadding}px`;
-        div.style.paddingRight = `${endPadding}px`;
-      }
+    setBox(fo, layout.label);
+    const div = fo?.querySelector('div');
+    if (div) {
+      div.style.paddingLeft = `${layout.startPadding}px`;
+      div.style.paddingRight = `${layout.endPadding}px`;
     }
 
     const sbLabel = target.querySelector('.sb-label');
-    if (sbLabel) {
-      sbLabel.style.fontSize = `${rawFontSize}px`;
-    }
+    if (sbLabel) sbLabel.style.fontSize = `${rawFontSize}px`;
 
-    // Update style keyframes dynamically for the new pill size
+    // New distances for the new pill size; the timing of the template stays as it is
     const styleEl = target.querySelector('style');
     if (styleEl) {
-      const moveStartX = Math.round(pillW * 0.55);
-      const labelSlideX = Math.round(measuredTextW / S + 100);
-      let css = styleEl.textContent;
-      // Replace sb-move and sb-label keyframe translations
-      css = css.replace(/@keyframes sb-move-([^{]+)\s*\{[\s\S]*?100%[^{]*\{[^}]*\}\s*\}/g, (m, id) => {
-        return `@keyframes sb-move-${id} {
-          0%, 14% { transform: translateX(${moveStartX}px); }
-          23%, 88% { transform: translateX(0); }
-          98%, 100% { transform: translateX(${moveStartX}px); }
-        }`;
-      });
-      css = css.replace(/@keyframes sb-label-([^{]+)\s*\{[\s\S]*?100%[^{]*\{[^}]*\}\s*\}/g, (m, id) => {
-        return `@keyframes sb-label-${id} {
-          0%, 29% { transform: translateX(-${labelSlideX}px); }
-          40%, 82% { transform: translateX(0); }
-          94%, 100% { transform: translateX(-${labelSlideX}px); }
-        }`;
-      });
-      styleEl.textContent = css;
+      const setDistance = (css, name, x) => css.replace(
+        new RegExp(`@keyframes ${name}-[^{]+\\{(?:[^{}]*\\{[^}]*\\})+`),
+        (rule) => rule.replace(/translateX\(-?[\d.]+px\)/g, `translateX(${x}px)`)
+      );
+      styleEl.textContent = setDistance(setDistance(styleEl.textContent, 'sb-move', layout.moveStart), 'sb-label', -layout.labelSlide);
     }
     return;
   }
@@ -2068,7 +2163,7 @@ export const updateMotionGraphicAttributes = (el, updates = {}) => {
           // Restore default Facebook "f"
           const p = (el.ownerDocument || document).createElementNS('http://www.w3.org/2000/svg', 'path');
           p.setAttribute('class', 'sb-f');
-          p.setAttribute('transform', 'translate(-60 -62) scale(5.2)');
+          p.setAttribute('transform', BADGE_F_TRANSFORM);
           p.setAttribute('d', 'M13.4 21v-8.2h2.8l.4-3.2h-3.2V7.6c0-.9.3-1.5 1.6-1.5h1.7V3.2c-.3 0-1.3-.1-2.4-.1-2.4 0-4.1 1.5-4.1 4.2v2.4H7.4v3.2h2.8V21h3.2z');
           p.setAttribute('fill', curIconColor);
           sbPop.appendChild(p);
@@ -2300,10 +2395,7 @@ export const updateMotionGraphicAttributes = (el, updates = {}) => {
 
   if (updates.primaryTextAlign !== undefined) {
     el.setAttribute('data-text-align', updates.primaryTextAlign);
-    const primarySpans = el.querySelectorAll(PRIMARY_TEXT_SEL);
-    primarySpans.forEach((sp) => {
-      sp.style.textAlign = updates.primaryTextAlign;
-    });
+    setAlign(el, PRIMARY_TEXT_SEL, updates.primaryTextAlign);
   }
 
   if (updates.primaryLetterSpacing !== undefined) {
@@ -2366,10 +2458,7 @@ export const updateMotionGraphicAttributes = (el, updates = {}) => {
 
   if (updates.secondaryTextAlign !== undefined) {
     el.setAttribute('data-secondary-text-align', updates.secondaryTextAlign);
-    const secSpans = el.querySelectorAll(SECONDARY_TEXT_SEL);
-    secSpans.forEach((sp) => {
-      sp.style.textAlign = updates.secondaryTextAlign;
-    });
+    setAlign(el, SECONDARY_TEXT_SEL, updates.secondaryTextAlign);
   }
 
   if (updates.secondaryLetterSpacing !== undefined) {
@@ -2406,6 +2495,18 @@ export const updateMotionGraphicAttributes = (el, updates = {}) => {
     });
   }
 
+  [['primary', 'data-', PRIMARY_TEXT_SEL], ['secondary', 'data-secondary-', SECONDARY_TEXT_SEL]].forEach(([line, attr, selector]) => {
+    const fontStyle = updates[`${line}FontStyle`];
+    if (fontStyle !== undefined) {
+      el.setAttribute(`${attr}font-style`, fontStyle);
+      el.querySelectorAll(selector).forEach((sp) => { sp.style.fontStyle = fontStyle; });
+    }
+    if (updates[`${line}TextDecoration`] !== undefined) el.setAttribute(`${attr}text-decoration`, updates[`${line}TextDecoration`]);
+    if (updates[`${line}TextTransform`] !== undefined) el.setAttribute(`${attr}text-transform`, updates[`${line}TextTransform`]);
+  });
+
   // Apply Option 3 hybrid auto-expand + auto-scale sizing for template containers
   applyHybridContainerSizing(el, updates);
+  applyLineStyle(el, 'primary');
+  applyLineStyle(el, 'secondary');
 };

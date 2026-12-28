@@ -29,8 +29,9 @@ const AddBooksModal = ({
   const currentFolderBooks = folders.find(f => f.name === selectedFolder)?.books || [];
   const currentFolderBookIds = new Set(currentFolderBooks.map(b => b.v_id));
 
-  // Available created books (all created books that are not already on this shelf)
+  // Available created books (all non-trashed created books that are not already on this shelf)
   const availableBooks = allCreatedBooks.filter(b => {
+    if (b?.trash || b?.trashedAt || String(b?.folder || '').toLowerCase() === 'trash') return false;
     if (currentFolderBookIds.has(b.v_id)) return false;
     if (!addBookSearch.trim()) return true;
     const query = addBookSearch.toLowerCase();

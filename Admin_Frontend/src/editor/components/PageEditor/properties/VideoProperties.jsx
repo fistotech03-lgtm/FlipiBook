@@ -1,4 +1,5 @@
 // VideoProperties.jsx - Context-sensitive video editing panel
+import { isNoneColor } from '@shared/color/utils/noneColor';
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import axios from "axios";
 import { useParams } from "react-router-dom";
@@ -23,6 +24,7 @@ import { syncGradient, getEmbedVideoUrl } from '../utils/editorUtils';
 import { formatBytes } from './controls/propertiesShared';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../utils/imageOptimizer';
 import { uploadDesignerAsset } from '../../../utils/designerBridge';
+import { useUserEditRef } from '../utils/historyEcho';
 
 const resizeAndCenter = (el, targetW, targetH) => {
   const oldW = parseFloat(el.getAttribute("width") || "0");
@@ -178,12 +180,7 @@ const VideoProperties = ({
   const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
   const [isRadiusLinked, setIsRadiusLinked] = useState(true);
 
-  const hasUserInteractedRef = useRef(false);
-  const lastSelectedLayerIdRef = useRef(selectedLayerId);
-  if (lastSelectedLayerIdRef.current !== selectedLayerId) {
-    lastSelectedLayerIdRef.current = selectedLayerId;
-    hasUserInteractedRef.current = false;
-  }
+  const hasUserInteractedRef = useUserEditRef(selectedLayerId);
 
   const handleAdjustmentChange = (key, val) => {
     hasUserInteractedRef.current = true;
@@ -420,7 +417,7 @@ const VideoProperties = ({
         setRadius(prev => JSON.stringify(prev) === JSON.stringify(parsed) ? prev : parsed);
       } catch { }
     } else {
-      const br = visualTarget.style.borderRadius || "";
+      const br = visualTarget.style.borderRadius || "0";
       if (br) {
         const parts = br.split(' ').map(p => parseInt(p) || 0);
         let nextRadius = null;
@@ -447,6 +444,8 @@ const VideoProperties = ({
           });
         }
       } catch { }
+    } else if (!pendingEffectEditRef.current) {
+      setActiveEffects(prev => (prev.length ? [] : prev));
     }
 
     // Media Specific
@@ -1027,6 +1026,8 @@ const VideoProperties = ({
       const radiusStr = `${radius.tl}px ${radius.tr}px ${radius.br}px ${radius.bl}px`;
 
       target.style.borderRadius = radiusStr;
+      // The controls and the black backdrop live in the wrapper, so it needs the same corners
+      if (videoBox) videoBox.style.borderRadius = radiusStr;
       target.setAttribute('data-radius', JSON.stringify(radius));
       target.style.overflow = 'hidden';
 
@@ -1193,7 +1194,7 @@ const VideoProperties = ({
           else shadowCaster.removeAttribute('rx');
 
           const alpha = Math.round((effSet.opacity / 100) * 255).toString(16).padStart(2, '0');
-          const shadowOnlyFilter = `drop-shadow(${effSet.x}px ${effSet.y}px ${effSet.blur}px ${effSet.color}${alpha})`;
+          const shadowOnlyFilter = `drop-shadow(${effSet.x}px ${effSet.y}px ${effSet.blur}px ${effSet.color}${isNoneColor(effSet.color) ? '' : alpha})`;
 
           const totalBlur = effSet.blur / 2;
 
@@ -1250,7 +1251,7 @@ const VideoProperties = ({
       let innerShadowString = '';
       if (activeEffects.includes('Inner Shadow')) {
         const ds = effectSettings['Inner Shadow'];
-        const alpha = (ds.opacity !== undefined ? ds.opacity : 35) / 100;
+        const alpha = isNoneColor(ds.color || '#000000') ? 0 : (ds.opacity !== undefined ? ds.opacity : 35) / 100;
         const color = ds.color || '#000000';
         let r = 0, g = 0, b = 0;
         if (color.startsWith('#')) {
@@ -1274,7 +1275,7 @@ const VideoProperties = ({
 
         if (activeEffects.includes('Inner Shadow')) {
           const ds = effectSettings['Inner Shadow'];
-          const alpha = (ds.opacity !== undefined ? ds.opacity : 35) / 100;
+          const alpha = isNoneColor(ds.color || '#000000') ? 0 : (ds.opacity !== undefined ? ds.opacity : 35) / 100;
           const color = ds.color || '#000000';
 
           if (!filterId) {
@@ -1385,7 +1386,7 @@ const VideoProperties = ({
           if (!effSet) return;
           if (eff === 'Drop Shadow') {
             const alpha = Math.round((effSet.opacity / 100) * 255).toString(16).padStart(2, '0');
-            boxShadowStr += `${effSet.x}px ${effSet.y}px ${effSet.blur}px ${effSet.spread}px ${effSet.color}${alpha}, `;
+            boxShadowStr += `${effSet.x}px ${effSet.y}px ${effSet.blur}px ${effSet.spread}px ${effSet.color}${isNoneColor(effSet.color) ? '' : alpha}, `;
           }
         });
 
@@ -1646,8 +1647,11 @@ const VideoProperties = ({
       target.style.objectFit = fitCssMap[videoType] || 'contain';
       target.setAttribute('data-object-fit', videoType);
 
-      window.__skipCanvasUpdateForPage = activePageIndex;
-      debouncedUpdate();
+      // Selecting a video only draws it; the page is saved once something is really changed
+      if (hasUserInteractedRef.current) {
+        window.__skipCanvasUpdateForPage = activePageIndex;
+        debouncedUpdate();
+      }
     } catch (e) {
       console.error("Error applying video visuals:", e);
     }

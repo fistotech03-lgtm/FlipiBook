@@ -1,5 +1,7 @@
+import { readTextStrokeWidth } from '../utils/textStroke';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { getVisualBBox, getCanvasBounds } from '../mainEditor/utils/geometryUtils';
+import { getVisualBBox } from '../mainEditor/utils/geometryUtils';
+import { moveElementTo, resizeElementTo } from '../mainEditor/utils/elementFrame';
 import { Icon } from '@iconify/react';
 import { BookColorsContext, extractColorsFromPages } from '@shared/color/context/bookColorsContext';
 import {
@@ -135,6 +137,16 @@ const RightSidebar = ({
   const [isInteractionMenuOpen, setIsInteractionMenuOpen] = useState(false);
   const interactionMenuRef = useRef(null);
 
+  // The selection outline follows once the change is on the canvas
+  const redrawSelection = (el) => {
+    setTimeout(() => {
+      if (typeof window.drawOverlayHighlight === 'function') window.drawOverlayHighlight(el, 'selected');
+      if (el.getAttribute('data-type') === 'table-frame' || el.id?.startsWith('table-')) {
+        window.dispatchEvent(new CustomEvent('sync-table-cell-selection', { detail: { elementId: el.id } }));
+      }
+    }, 50);
+  };
+
   const updatePosition = (val, targetAttr) => {
     if (activeTopTool === 'interaction' || activeTopTool === 'animation') return;
     if (!selectedElementProps) return;
@@ -142,75 +154,10 @@ const RightSidebar = ({
     const el = editorDoc.getElementById(selectedLayerId);
     if (!el) return;
 
-    let newVal = parseFloat(val);
-
-    const transform = el.getAttribute('transform');
-    if (transform && transform.includes('matrix')) {
-      const match = transform.match(/matrix\(([^)]+)\)/);
-      if (match) {
-        const m = match[1].split(/[\s,]+/).map(parseFloat);
-        if (m.length === 6) {
-          const bbox = getVisualBBox(el);
-          const bounds = getCanvasBounds(el, flipbookDimensions?.width, flipbookDimensions?.height);
-          const visW = bbox.width * Math.abs(m[0]);
-          const visH = bbox.height * Math.abs(m[3]);
-
-          if (targetAttr === 'x') {
-            newVal = Math.max(bounds.minX, Math.min(bounds.maxX - visW, newVal));
-            const offsetX = bbox.x * m[0] + (m[0] < 0 ? bbox.width * m[0] : 0);
-            m[4] = newVal - offsetX;
-            const matrixStr = `matrix(${m.join(', ')})`;
-            el.setAttribute('transform', matrixStr);
-            el.setAttribute('data-x', m[4].toString());
-            updateElementAttribute(activePageIndex, selectedLayerId, {
-              'transform': matrixStr,
-              'data-x': m[4].toString()
-            });
-          } else {
-            newVal = Math.max(bounds.minY, Math.min(bounds.maxY - visH, newVal));
-            const offsetY = bbox.y * m[3] + (m[3] < 0 ? bbox.height * m[3] : 0);
-            m[5] = newVal - offsetY;
-            const matrixStr = `matrix(${m.join(', ')})`;
-            el.setAttribute('transform', matrixStr);
-            el.setAttribute('data-y', m[5].toString());
-            updateElementAttribute(activePageIndex, selectedLayerId, {
-              'transform': matrixStr,
-              'data-y': m[5].toString()
-            });
-          }
-          setTimeout(() => {
-            if (typeof window.drawOverlayHighlight === 'function') {
-              window.drawOverlayHighlight(el, 'selected');
-            }
-          }, 50);
-          return;
-        }
-      }
-    }
-
-    if (targetAttr === 'x') {
-      if (selectedElementProps.tagName === 'circle' || selectedElementProps.tagName === 'ellipse') {
-        const radius = parseFloat(selectedElementProps.tagName === 'circle' ? el.getAttribute('r') : el.getAttribute('rx')) || 0;
-        const valStr = (newVal + radius).toString();
-        el.setAttribute('cx', valStr);
-        updateElementAttribute(activePageIndex, selectedLayerId, 'cx', valStr);
-      } else {
-        const valStr = newVal.toString();
-        el.setAttribute('x', valStr);
-        updateElementAttribute(activePageIndex, selectedLayerId, 'x', valStr);
-      }
-    } else {
-      if (selectedElementProps.tagName === 'circle' || selectedElementProps.tagName === 'ellipse') {
-        const radius = parseFloat(selectedElementProps.tagName === 'circle' ? el.getAttribute('r') : el.getAttribute('ry')) || 0;
-        const valStr = (newVal + radius).toString();
-        el.setAttribute('cy', valStr);
-        updateElementAttribute(activePageIndex, selectedLayerId, 'cy', valStr);
-      } else {
-        const valStr = newVal.toString();
-        el.setAttribute('y', valStr);
-        updateElementAttribute(activePageIndex, selectedLayerId, 'y', valStr);
-      }
-    }
+    const attrs = moveElementTo(el, targetAttr, parseFloat(val), flipbookDimensions?.width, flipbookDimensions?.height);
+    if (!attrs || Object.keys(attrs).length === 0) return;
+    updateElementAttribute(activePageIndex, selectedLayerId, attrs);
+    redrawSelection(el);
   };
 
   const convertValue = (mmValue) => {
@@ -242,183 +189,14 @@ const RightSidebar = ({
     const el = editorDoc.getElementById(selectedLayerId);
     if (!el) return;
 
-    let scaleX = 1;
-    let scaleY = 1;
-    let m = [1, 0, 0, 1, 0, 0];
-    let hasMatrix = false;
-
-    const transform = el.getAttribute('transform');
-    if (transform && transform.includes('matrix')) {
-      const match = transform.match(/matrix\(([^)]+)\)/);
-      if (match) {
-        const parsedM = match[1].split(/[\s,]+/).map(parseFloat);
-        if (parsedM.length === 6) {
-          m = parsedM;
-          hasMatrix = true;
-          scaleX = Math.abs(m[0]) || 1;
-          scaleY = Math.abs(m[3]) || 1;
-        }
-      }
+    const result = resizeElementTo(el, targetWidth, targetHeight);
+    if (!result) return;
+    updateElementAttribute(activePageIndex, selectedLayerId, result.attrs);
+    if (result.mode) {
+      window.dispatchEvent(new CustomEvent('text-sizing-mode-changed', { detail: { elementId: el.id, mode: result.mode } }));
     }
-
-    const tag = (selectedElementProps.tagName || el.tagName || '').toLowerCase();
-
-    // Text foreignObject width adjustment: update box width (don't stretch font) and switch auto-width -> auto-height
-    if (
-      tag === 'foreignobject' &&
-      targetWidth !== null &&
-      !isNaN(targetWidth) &&
-      targetWidth > 0 &&
-      targetHeight === null &&
-      (el.getAttribute('data-type') === 'text' || el.firstElementChild?.tagName?.toLowerCase() === 'div')
-    ) {
-      const div = el.firstElementChild;
-      const unscaledW = Math.max(10, targetWidth / scaleX);
-      const currentMode = el.getAttribute('data-sizing-mode') || 'auto-width';
-      const nextMode = currentMode === 'auto-width' ? 'auto-height' : currentMode;
-
-      el.setAttribute('width', unscaledW.toString());
-      const attrsToUpdate = { width: unscaledW.toString() };
-
-      if (div) {
-        if (currentMode === 'auto-width') {
-          el.setAttribute('data-sizing-mode', 'auto-height');
-          el.setAttribute('data-auto-wrap', 'true');
-          div.style.setProperty('white-space', 'pre-wrap', 'important');
-          div.style.setProperty('overflow-wrap', 'break-word', 'important');
-          div.style.setProperty('word-break', 'break-word', 'important');
-          div.style.setProperty('width', '100%', 'important');
-          attrsToUpdate['data-sizing-mode'] = 'auto-height';
-          attrsToUpdate['data-auto-wrap'] = 'true';
-        }
-
-        if (nextMode === 'auto-height') {
-          const oldH = div.style.height;
-          const oldMinH = div.style.minHeight;
-          div.style.setProperty('height', 'auto', 'important');
-          div.style.setProperty('min-height', '0px', 'important');
-          const newH = Math.max(10, div.scrollHeight + 4);
-          div.style.setProperty('height', oldH || '100%', 'important');
-          div.style.setProperty('min-height', oldMinH || '100%', 'important');
-          el.setAttribute('height', newH.toString());
-          attrsToUpdate.height = newH.toString();
-        }
-      }
-
-      updateElementAttribute(activePageIndex, selectedLayerId, attrsToUpdate);
-      if (currentMode === 'auto-width') {
-        window.dispatchEvent(new CustomEvent('text-sizing-mode-changed', {
-          detail: { elementId: el.id, mode: 'auto-height' }
-        }));
-      }
-      window.dispatchEvent(new CustomEvent('force-update-selection-box', { detail: { elementId: el.id } }));
-      return;
-    }
-
-    if (tag === 'line') {
-      const x1 = parseFloat(el.getAttribute('x1')) || 0;
-      const y1 = parseFloat(el.getAttribute('y1')) || 0;
-      const x2 = parseFloat(el.getAttribute('x2')) || 0;
-      const y2 = parseFloat(el.getAttribute('y2')) || 0;
-
-      const attrsToUpdate = {};
-      if (targetWidth !== null && !isNaN(targetWidth) && targetWidth > 0) {
-        const unscaledVal = targetWidth / scaleX;
-        const direction = x2 >= x1 ? 1 : -1;
-        const newX2 = (x1 + direction * unscaledVal).toString();
-        el.setAttribute('x2', newX2);
-        attrsToUpdate.x2 = newX2;
-      }
-      if (targetHeight !== null && !isNaN(targetHeight) && targetHeight > 0) {
-        const unscaledVal = targetHeight / scaleY;
-        const direction = y2 >= y1 ? 1 : -1;
-        const newY2 = (y1 + direction * unscaledVal).toString();
-        el.setAttribute('y2', newY2);
-        attrsToUpdate.y2 = newY2;
-      }
-      if (Object.keys(attrsToUpdate).length > 0) {
-        updateElementAttribute(activePageIndex, selectedLayerId, attrsToUpdate);
-      }
-      return;
-    }
-
-    if (tag === 'ellipse' || (tag === 'circle' && !hasMatrix)) {
-      const attrsToUpdate = {};
-      if (targetWidth !== null && !isNaN(targetWidth) && targetWidth > 0) {
-        const unscaledVal = targetWidth / scaleX;
-        const rx = (unscaledVal / 2).toString();
-        el.setAttribute('rx', rx);
-        attrsToUpdate.rx = rx;
-        if (tag === 'circle' && el.hasAttribute('r')) {
-          el.setAttribute('r', rx);
-          attrsToUpdate.r = rx;
-        }
-      }
-      if (targetHeight !== null && !isNaN(targetHeight) && targetHeight > 0) {
-        const unscaledVal = targetHeight / scaleY;
-        const ry = (unscaledVal / 2).toString();
-        el.setAttribute('ry', ry);
-        attrsToUpdate.ry = ry;
-        if (tag === 'circle' && targetWidth === null && el.hasAttribute('r')) {
-          el.setAttribute('r', ry);
-          attrsToUpdate.r = ry;
-        }
-      }
-      if (Object.keys(attrsToUpdate).length > 0) {
-        updateElementAttribute(activePageIndex, selectedLayerId, attrsToUpdate);
-      }
-      return;
-    }
-
-    if (tag === 'path' || tag === 'polygon' || tag === 'g' || tag === 'rect' || tag === 'image' || tag === 'foreignobject' || tag === 'text' || hasMatrix) {
-      const bbox = getVisualBBox(el);
-      if (bbox.width === 0 || bbox.height === 0) return;
-
-      if (targetWidth !== null && !isNaN(targetWidth) && targetWidth > 0) {
-        const oldWorldX = bbox.x * m[0] + (m[0] < 0 ? bbox.width * m[0] : 0) + m[4];
-        const newM0 = (m[0] >= 0 ? 1 : -1) * (targetWidth / bbox.width);
-        const newM4 = oldWorldX - (bbox.x * newM0 + (newM0 < 0 ? bbox.width * newM0 : 0));
-        m[0] = newM0;
-        m[4] = newM4;
-      }
-
-      if (targetHeight !== null && !isNaN(targetHeight) && targetHeight > 0) {
-        const oldWorldY = bbox.y * m[3] + (m[3] < 0 ? bbox.height * m[3] : 0) + m[5];
-        const newM3 = (m[3] >= 0 ? 1 : -1) * (targetHeight / bbox.height);
-        const newM5 = oldWorldY - (bbox.y * newM3 + (newM3 < 0 ? bbox.height * newM3 : 0));
-        m[3] = newM3;
-        m[5] = newM5;
-      }
-
-      const matrixStr = `matrix(${m.join(', ')})`;
-      el.setAttribute('transform', matrixStr);
-      updateElementAttribute(activePageIndex, selectedLayerId, 'transform', matrixStr);
-
-      setTimeout(() => {
-        if (typeof window.drawOverlayHighlight === 'function') {
-          window.drawOverlayHighlight(el, 'selected');
-        }
-        if (el && (el.getAttribute('data-type') === 'table-frame' || (el.id && el.id.startsWith('table-')))) {
-          window.dispatchEvent(new CustomEvent('sync-table-cell-selection', { detail: { elementId: el.id } }));
-        }
-      }, 50);
-      return;
-    }
-
-    const attrsToUpdate = {};
-    if (targetWidth !== null && !isNaN(targetWidth) && targetWidth > 0) {
-      const finalW = tag === 'circle' ? (targetWidth / 2 / scaleX).toString() : (targetWidth / scaleX).toString();
-      el.setAttribute('width', finalW);
-      attrsToUpdate.width = finalW;
-    }
-    if (targetHeight !== null && !isNaN(targetHeight) && targetHeight > 0) {
-      const finalH = tag === 'circle' ? (targetHeight / 2 / scaleY).toString() : (targetHeight / scaleY).toString();
-      el.setAttribute('height', finalH);
-      attrsToUpdate.height = finalH;
-    }
-    if (Object.keys(attrsToUpdate).length > 0) {
-      updateElementAttribute(activePageIndex, selectedLayerId, attrsToUpdate);
-    }
+    window.dispatchEvent(new CustomEvent('force-update-selection-box', { detail: { elementId: el.id } }));
+    redrawSelection(el);
   };
 
   // Close unit dropdown on click outside
@@ -525,6 +303,12 @@ const RightSidebar = ({
         if (liveEl) {
           el = liveEl;
         }
+      }
+
+      // A part inside a text box (inner div, span, text path…) is edited as the text itself
+      const textOwner = el?.closest?.('text') || el?.closest?.('foreignObject');
+      if (textOwner && textOwner !== el && !textOwner.querySelector('video, iframe, table, canvas, .swiper')) {
+        el = textOwner;
       }
 
       // If the selected element is an internal child of a compound shape/button/audio/media group,
@@ -662,7 +446,7 @@ const RightSidebar = ({
           if (!el.hasAttribute('fill')) fillStyle = comp.color || fillStyle;
           if (!el.hasAttribute('stroke') && comp.webkitTextStrokeColor) strokeStyle = comp.webkitTextStrokeColor;
           if (!el.hasAttribute('stroke-width') && !el.hasAttribute('strokeWidth') && comp.webkitTextStrokeWidth) {
-            strokeWidthStr = parseFloat(comp.webkitTextStrokeWidth).toString();
+            strokeWidthStr = (parseFloat(readTextStrokeWidth(comp)) || 0).toString();
           }
           if (parseFloat(strokeWidthStr) === 0 || isNaN(parseFloat(strokeWidthStr)) || strokeStyle === 'transparent' || strokeStyle === 'rgba(0, 0, 0, 0)') {
             strokeStyle = 'none';
@@ -789,7 +573,8 @@ const RightSidebar = ({
 
         // A real group (Group / Ctrl+G) that merely CONTAINS shapes must show Group Properties
         const isExplicitGroup = lowerTagName === 'g' && (dataType === 'group' || el.getAttribute('data-type') === 'group' || lowerId.startsWith('group-'));
-        const isElementShape = !isExplicitGroup && (el.getAttribute('data-is-element-shape') === 'true' ||
+        const isTextTag = ['text', 'tspan', 'foreignobject'].includes(lowerTagName);
+        const isElementShape = !isExplicitGroup && !isTextTag && (el.getAttribute('data-is-element-shape') === 'true' ||
           el.getAttribute('data-shape-type') !== null ||
           el.getAttribute('data-type') === 'shape' ||
           el.getAttribute('data-type') === 'vector-path' ||
@@ -1037,7 +822,7 @@ const RightSidebar = ({
       {isPopupEditor && (
         <div className="flex-shrink-0 bg-white border-b border-gray-100 px-[1.5vw] flex items-center justify-between" style={{ height: '8.5vh' }}>
           <span className="text-[0.75vw] text-gray-500 font-medium flex items-center gap-[0.2vw]">
-            Click <span className="text-[#22C55E] font-bold text-[0.8vw] mx-[0.1vw]">(âœ“)</span> to apply changes
+            Click <span className="text-[#22C55E] font-bold text-[0.8vw] mx-[0.1vw]">(✓)</span> to apply changes
           </span>
           <div className="flex items-center gap-[0.5vw]">
             <button
@@ -1167,6 +952,7 @@ const RightSidebar = ({
                         />
                       ) : selectedElementProps?.isImage ? (
                         <ImageProperties
+                          key={selectedLayerId}
                           selectedElement={(() => {
                             const editorDoc = document.getElementById('main-flipbook-editor')?.contentDocument || document;
                             return editorDoc.getElementById(selectedLayerId);
@@ -1597,6 +1383,7 @@ const RightSidebar = ({
                         />
                       ) : selectedElementProps?.isVideo ? (
                         <VideoProperties
+                          key={selectedLayerId}
                           selectedElement={(() => {
                             const editorDoc = document.getElementById('main-flipbook-editor')?.contentDocument || document;
                             return editorDoc.getElementById(selectedLayerId);
@@ -1640,6 +1427,7 @@ const RightSidebar = ({
                         />
                       ) : selectedElementProps?.isGif ? (
                         <GifProperties
+                          key={selectedLayerId}
                           selectedElement={(() => {
                             const editorDoc = document.getElementById('main-flipbook-editor')?.contentDocument || document;
                             return editorDoc.getElementById(selectedLayerId);

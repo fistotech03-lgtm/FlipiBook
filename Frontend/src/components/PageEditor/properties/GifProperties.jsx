@@ -1,3 +1,4 @@
+import { isNoneColor } from '@shared/color/utils/noneColor';
 import { useRef, useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { useParams } from "react-router-dom";
@@ -19,6 +20,7 @@ import { syncEditorGifPlayback } from '../utils/gifPlayback';
 import { parseGradient } from '@shared/color';
 import { Slider } from '@shared/ui';
 import { formatBytes } from './controls/propertiesShared';
+import { useUserEditRef } from '../utils/historyEcho';
 
 const GifProperties = ({
   selectedElement,
@@ -85,6 +87,7 @@ const GifProperties = ({
   const isHydrating = useRef(false);
   const onUpdateTimerRef = useRef(null);
   const onUpdateRef = useRef(onUpdate);
+  const hasUserInteractedRef = useUserEditRef(selectedLayerId, () => clearTimeout(onUpdateTimerRef.current));
 
   useEffect(() => {
     onUpdateRef.current = onUpdate;
@@ -192,9 +195,13 @@ const GifProperties = ({
     if (!pendingEffectEditRef.current && selectedElement.hasAttribute('data-active-effects')) {
       const attrVal = selectedElement.getAttribute('data-active-effects');
       setActiveEffects(attrVal ? attrVal.split(',').filter(Boolean) : []);
+    } else if (!pendingEffectEditRef.current) {
+      setActiveEffects([]);
     }
 
-    if (selectedElement.hasAttribute('data-effect-exposure')) {
+    if (!selectedElement.hasAttribute('data-effect-exposure')) {
+      setFilters({ exposure: 0, contrast: 0, saturation: 0, temperature: 0, tint: 0, highlights: 0, shadows: 0 });
+    } else {
       setFilters({
         exposure: parseFloat(selectedElement.getAttribute('data-effect-exposure') || '0'),
         contrast: parseFloat(selectedElement.getAttribute('data-effect-contrast') || '0'),
@@ -1325,45 +1332,12 @@ const GifProperties = ({
               orphans.forEach(o => o.remove());
             }
 
-            const isImageElement = liveElement.tagName?.toLowerCase() === 'image';
-            const defsOwner = isImageElement ? (liveElement.ownerSVGElement || liveElement.parentElement || liveElement) : liveElement;
-
-            if (isImageElement) {
-              const buggyDefs = liveElement.querySelector('defs');
-              if (buggyDefs) buggyDefs.remove();
-            }
-
-            let defs = defsOwner.querySelector('defs');
-            if (!defs) {
-              defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-              defsOwner.insertBefore(defs, defsOwner.firstChild);
-            }
-            const clipId = `clip-${liveElement.id || 'gif'}`;
-            let clip = defs.querySelector(`clipPath[id="${clipId}"]`);
-            if (!clip) {
-              clip = document.createElementNS('http://www.w3.org/2000/svg', 'clipPath');
-              clip.id = clipId;
-              const clipPathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-              clipPathEl.classList.add('svg-gif-clip-path');
-              clip.appendChild(clipPathEl);
-              defs.appendChild(clip);
-            }
-
-            const clipPathEl = clip.querySelector('path');
-            if (clipPathEl) {
-              const innerMaxR = Math.min(bw, bh) / 2;
-              const inner_tl = Math.max(0, Math.min(tl, innerMaxR));
-              const inner_tr = Math.max(0, Math.min(tr, innerMaxR));
-              const inner_br = Math.max(0, Math.min(br, innerMaxR));
-              const inner_bl = Math.max(0, Math.min(bl, innerMaxR));
-              clipPathEl.setAttribute('d', getPathD(bx, by, Math.max(0, bw), Math.max(0, bh), inner_tl, inner_tr, inner_br, inner_bl));
-            }
-
-            if (targetEl) {
-              targetEl.setAttribute('clip-path', `url(#${clip.id})`);
-              targetEl.style.setProperty('clip-path', `url(#${clip.id})`, 'important');
-              targetEl.style.removeProperty('-webkit-clip-path');
-            }
+            // Corners are clipped by the radius clip above. Older pages also carry a clip made for the
+            // stroke, which had the wrong corner size and let slivers of the GIF show outside the border.
+            const oldClipRef = `#clip-${liveElement.id}`;
+            if ((targetEl?.getAttribute('clip-path') || '').includes(`${oldClipRef})`)) targetEl.removeAttribute('clip-path');
+            if ((targetEl?.style.getPropertyValue('clip-path') || '').includes(oldClipRef)) targetEl.style.removeProperty('clip-path');
+            liveElement.querySelectorAll('clipPath').forEach((c) => { if (`#${c.id}` === oldClipRef) c.remove(); });
           }
         } else {
           liveElement.removeAttribute('stroke');
@@ -1414,7 +1388,7 @@ const GifProperties = ({
       let innerShadowString = '';
       if (activeEffects.includes('Inner Shadow')) {
         const ds = effectSettings['Inner Shadow'];
-        const alpha = (ds.opacity !== undefined ? ds.opacity : 35) / 100;
+        const alpha = isNoneColor(ds.color || '#000000') ? 0 : (ds.opacity !== undefined ? ds.opacity : 35) / 100;
         const color = ds.color || '#000000';
         let r = 0, g = 0, b = 0;
         if (color.startsWith('#')) {
@@ -1438,7 +1412,7 @@ const GifProperties = ({
 
         if (activeEffects.includes('Inner Shadow')) {
           const ds = effectSettings['Inner Shadow'];
-          const alpha = (ds.opacity !== undefined ? ds.opacity : 35) / 100;
+          const alpha = isNoneColor(ds.color || '#000000') ? 0 : (ds.opacity !== undefined ? ds.opacity : 35) / 100;
           const color = ds.color || '#000000';
 
           if (!filterId) {
@@ -1730,7 +1704,8 @@ const GifProperties = ({
         if (stroke) { stroke.setAttribute('data-name', 'Stroke'); liveElement.appendChild(stroke); }
       }
 
-      if (onUpdateRef.current) {
+      // Selecting a GIF only draws it; the page is saved once something is really changed
+      if (onUpdateRef.current && hasUserInteractedRef.current) {
         clearTimeout(onUpdateTimerRef.current);
         onUpdateTimerRef.current = setTimeout(() => {
           const serializer = new XMLSerializer();
@@ -1892,7 +1867,11 @@ const GifProperties = ({
   const gifDisplayName = selectedElement?.getAttribute('data-filename') || selectedElement?.getAttribute('data-name') || 'GIF';
 
   return (
-    <div className="relative flex flex-col gap-[1.7vw] w-full max-w-[25vw] pb-[2vw] font-sans select-none text-gray-800">
+    <div
+      className="relative flex flex-col gap-[1.7vw] w-full max-w-[25vw] pb-[2vw] font-sans select-none text-gray-800"
+      onPointerDownCapture={() => { hasUserInteractedRef.current = true; }}
+      onKeyDownCapture={() => { hasUserInteractedRef.current = true; }}
+    >
       <style>{`
         .custom-range-slider { -webkit-appearance: none; width: 100%; background: transparent; position: relative; }
         .custom-range-slider::before { content: ""; position: absolute; top: -0.75vw; bottom: -0.75vw; left: 0; right: 0; cursor: pointer; z-index: 1; }

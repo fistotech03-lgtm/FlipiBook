@@ -232,6 +232,10 @@ export const useCanvasZoomPan = ({
     const el = editorContainerRef.current;
     if (!el) return;
     const isIgnoredTarget = (target) => Boolean(target?.closest?.('.editor-ss-overlay, input, textarea, select, .flipbook-text-scrollbar, [contenteditable="true"], [data-scrollable="true"], [data-modal], [data-modal="true"], .custom-scrollbar, [role="dialog"], .overflow-y-auto, .overflow-auto, .modal-scroll-container'));
+    // Text boxes on the page keep the plain wheel (to scroll their text), but zooming must work over
+    // them too, also while they are scrollable or being edited
+    const isPageText = (target) => Boolean(target?.closest?.('.page-svg-container foreignObject[data-type="text"], .page-svg-container foreignObject[data-sizing-mode]'));
+    const isZoomIgnoredTarget = (target) => isIgnoredTarget(target) && !isPageText(target);
 
     const suppressClicks = () => {
       lastWheelTimeRef.current = Date.now();
@@ -306,10 +310,11 @@ export const useCanvasZoomPan = ({
     };
 
     const handleWheel = (e) => {
-      if (isIgnoredTarget(e.target)) return;
-      if (window.__isAdjustingShapeImage) return;
+      const isZoomGesture = e.ctrlKey || e.metaKey || e.altKey;
+      if (isZoomGesture ? isZoomIgnoredTarget(e.target) : isIgnoredTarget(e.target)) return;
+      if (window.__isAdjustingShapeImage && !isZoomGesture) return;
 
-      if (e.ctrlKey || e.metaKey || e.altKey) {
+      if (isZoomGesture) {
         e.preventDefault();
         e.stopPropagation();
 
@@ -464,7 +469,7 @@ export const useCanvasZoomPan = ({
     const handleGesture = (e) => {
       e.preventDefault();
       if (e.type === 'gesturestart') {
-        pinchStartZoom = isIgnoredTarget(e.target) || window.__isAdjustingShapeImage ? null : (currentZoomRef.current || 100);
+        pinchStartZoom = isZoomIgnoredTarget(e.target) ? null : (currentZoomRef.current || 100);
       }
       if (pinchStartZoom === null) return;
       suppressClicks();

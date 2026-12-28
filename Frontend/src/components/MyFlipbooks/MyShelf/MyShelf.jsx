@@ -366,7 +366,12 @@ const MyShelf = ({
         const actualMyShelf = shelfRes.data?.shelfCustomizations || shelfRes.data?.myShelf || (creatorRes.data?.profile?.myShelf) || (profileData?.myShelf);
         const removedFromShelfSet = new Set(actualMyShelf?.removedFromShelf || []);
 
-        const actualCreatedBooks = rawBooks.filter(b => b.folder !== 'Recent Book' && !removedFromShelfSet.has(b.v_id));
+        const isTrashedBook = (b) =>
+          Boolean(b?.trash || b?.trashedAt || String(b?.folder || '').toLowerCase() === 'trash');
+
+        const actualCreatedBooks = rawBooks.filter(
+          (b) => !isTrashedBook(b) && b.folder !== 'Recent Book' && !removedFromShelfSet.has(b.v_id)
+        );
         setAllCreatedBooks(actualCreatedBooks);
 
         const combinedBooksMap = new Map();
@@ -374,7 +379,7 @@ const MyShelf = ({
           combinedBooksMap.set(b.v_id, b);
         });
         shelfBooks.forEach(b => {
-          if (!removedFromShelfSet.has(b.v_id)) {
+          if (!isTrashedBook(b) && !removedFromShelfSet.has(b.v_id)) {
             if (!combinedBooksMap.has(b.v_id)) {
               combinedBooksMap.set(b.v_id, b);
             } else {

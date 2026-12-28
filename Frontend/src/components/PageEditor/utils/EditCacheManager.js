@@ -165,7 +165,12 @@ export class EditCacheManager {
   batchMeasurement({ forceOverlay = false, onRedrawOverlay = null } = {}) {
     if (!this.session || !this.session.isActive) return;
 
-    const { foTarget, div, sizingMode } = this.session;
+    const { foTarget, div } = this.session;
+    // Read live values: the resize mode or box size can be changed from the panel while editing
+    const sizingMode = foTarget.getAttribute('data-sizing-mode') || 'auto-width';
+    this.session.currentX = parseFloat(foTarget.getAttribute('x')) || 0;
+    this.session.currentW = parseFloat(foTarget.getAttribute('width')) || 0;
+    this.session.currentH = parseFloat(foTarget.getAttribute('height')) || 0;
     const isScrollable = foTarget.getAttribute('data-scrollable') === 'true';
     if (isScrollable) return;
 
@@ -188,8 +193,23 @@ export class EditCacheManager {
       div.style.setProperty('overflow-wrap', 'break-word', 'important');
     }
 
+    // The div fills the box (height: 100%), so its scrollHeight can never be smaller than the box.
+    // Release the height while measuring so the box also shrinks when text is deleted.
+    const hugsHeight = sizingMode !== 'fixed';
+    const prevHeight = [div.style.getPropertyValue('height'), div.style.getPropertyPriority('height')];
+    const prevMinHeight = [div.style.getPropertyValue('min-height'), div.style.getPropertyPriority('min-height')];
+    if (hugsHeight) {
+      div.style.setProperty('height', 'auto', 'important');
+      div.style.setProperty('min-height', '0px', 'important');
+    }
+
     let contentH = div.scrollHeight;
     let contentW = div.scrollWidth;
+
+    if (hugsHeight) {
+      div.style.setProperty('height', ...prevHeight);
+      div.style.setProperty('min-height', ...prevMinHeight);
+    }
 
     // Use Range measurement as ground truth for true rendered text bounds
     try {

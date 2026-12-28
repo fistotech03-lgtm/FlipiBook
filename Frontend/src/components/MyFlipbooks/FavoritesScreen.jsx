@@ -22,9 +22,8 @@ import {
 } from 'lucide-react';
 import { Icon } from '@iconify/react';
 import { CustomScrollbar } from '@shared/ui';
-import FlipbookCard from './FlipbookCard';
-import LazyPreview from './LazyPreview';
-import { getAssetBaseUrl } from '../../utils/assets/assetUtils';
+import ExploreBookCard from '../ExploreBookCard';
+import CreatorProfileModal from '../../pages/CreatorProfileModal';
 
 export default function FavoritesScreen({
     navigate,
@@ -53,34 +52,19 @@ export default function FavoritesScreen({
     setMenuPosition
 }) {
     const [localMenuPosition, setLocalMenuPosition] = useState({ top: 0, left: 0, isDropup: false });
-    // Derive favorite books: strictly show only other creators' books that THIS user has favorited
+    // Derive favorite books (including user's own favorited books)
     const resolvedFavoriteBooks = useMemo(() => {
-        const sourceList = (favoriteBooks && favoriteBooks.length > 0) ? favoriteBooks : books;
+        const hasDedicatedFavorites = Array.isArray(favoriteBooks) && favoriteBooks.length > 0;
+        const sourceList = hasDedicatedFavorites ? favoriteBooks : books;
         if (!sourceList || sourceList.length === 0) return [];
-
-        const currentEmail = (emailId || user?.emailId || user?.email || '').trim().toLowerCase();
-        const currentUid = (user?.userID || user?.userId || user?._id || user?.id || '').toString().trim().toLowerCase();
 
         return sourceList.filter((b) => {
             if (!b || b.trash || b.folder === 'Trash' || b.folder === 'Recent Book' || b.folder === 'Recent') {
                 return false;
             }
-
-            // Exclude user's own books (Favorites are exclusively for saving books by other creators)
-            const bookEmail = (b.userEmail || b.emailId || '').trim().toLowerCase();
-            const bookUid = (b.userID || b.userId || b.userObjectID || '').toString().trim().toLowerCase();
-            const isOwnBook = Boolean(
-                (currentEmail && bookEmail && bookEmail === currentEmail) ||
-                (currentUid && bookUid && bookUid === currentUid)
-            );
-            if (isOwnBook && !b.isOtherUserBook) {
-                return false;
-            }
-
-            // Must be marked as favorite
-            return Boolean(b.isFavorite || b.favorite || b.isFav);
+            return hasDedicatedFavorites ? true : Boolean(b.isFavorite || b.favorite || b.isFav);
         });
-    }, [favoriteBooks, books, emailId, user]);
+    }, [favoriteBooks, books]);
 
     const [selectedIds, setSelectedIds] = useState([]);
     const [searchQuery, setSearchQuery] = useState('');
@@ -92,6 +76,8 @@ export default function FavoritesScreen({
     const [isStatusOpen, setIsStatusOpen] = useState(false);
     const [isSortOpen, setIsSortOpen] = useState(false);
     const [activeMenuBookId, setActiveMenuBookId] = useState(null);
+    const [selectedCreator, setSelectedCreator] = useState(null);
+    const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 
     const folderDropdownRef = useRef(null);
     const statusDropdownRef = useRef(null);
@@ -243,18 +229,6 @@ export default function FavoritesScreen({
                 const title = (book.title || book.realName || book.flipbookName || '').toLowerCase();
                 const query = searchQuery.trim().toLowerCase();
                 if (query && !title.includes(query)) return false;
-
-                if (folderFilter !== 'All Folders') {
-                    if (book.folder !== folderFilter) return false;
-                }
-
-                if (statusFilter !== 'All Status') {
-                    const vis = getVisibilityType(book);
-                    if (statusFilter === 'Public' && vis !== 'public') return false;
-                    if (statusFilter === 'Private' && vis !== 'private') return false;
-                    if (statusFilter === 'Protected' && vis !== 'password') return false;
-                    if (statusFilter === 'Email' && vis !== 'invite') return false;
-                }
                 return true;
             })
             .sort((a, b) => {
@@ -458,7 +432,7 @@ export default function FavoritesScreen({
                     {/* Left Controls: Search, Folder, Status, Sort */}
                     <div className="flex items-center gap-[0.55vw] flex-shrink-0">
                         {/* Search Input */}
-                        <div className="relative w-[12.5vw] flex-shrink-0">
+                        <div className="relative w-[22vw] flex-shrink-0">
                             <Search className="absolute left-[0.9vw] top-1/2 -translate-y-1/2 text-[#ec5137]" size="0.95vw" />
                             <input
                                 type="text"
@@ -469,92 +443,12 @@ export default function FavoritesScreen({
                             />
                         </div>
 
-                        {/* Folder Filter Dropdown */}
-                        <div className="relative flex-shrink-0" ref={folderDropdownRef}>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setIsFolderOpen(!isFolderOpen);
-                                    setIsStatusOpen(false);
-                                    setIsSortOpen(false);
-                                }}
-                                className="flex items-center gap-[0.45vw] px-[0.85vw] py-[0.5vw] bg-white border border-gray-200 rounded-[0.6vw] text-[0.84vw] text-gray-700 hover:bg-gray-50 shadow-sm font-medium cursor-pointer whitespace-nowrap flex-shrink-0"
-                            >
-                                <Folder size="0.9vw" className="text-[#ec5137] flex-shrink-0" />
-                                <span className="whitespace-nowrap">{folderFilter}</span>
-                                <ChevronDown size="0.85vw" className="text-gray-400 ml-[0.2vw] flex-shrink-0" />
-                            </button>
-
-                            {isFolderOpen && (
-                                <div className="absolute top-full left-0 mt-[0.25vw] min-w-[10vw] bg-white border border-gray-200 rounded-[0.6vw] shadow-xl z-50 max-h-[14vw] overflow-y-auto overflow-x-hidden custom-scrollbar">
-                                    {availableFolders.map((opt) => (
-                                        <button
-                                            key={opt}
-                                            type="button"
-                                            onClick={() => {
-                                                setFolderFilter(opt);
-                                                setIsFolderOpen(false);
-                                            }}
-                                            className={`w-full text-left px-[1vw] py-[0.48vw] text-[0.8vw] transition-colors truncate cursor-pointer first:rounded-t-[0.55vw] last:rounded-b-[0.55vw] whitespace-nowrap ${
-                                                folderFilter === opt
-                                                    ? 'bg-[#fff5f3] text-[#ec5137] font-semibold'
-                                                    : 'text-gray-700 hover:bg-[#fff5f3] hover:text-[#ec5137]'
-                                            }`}
-                                        >
-                                            {opt}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Status Dropdown */}
-                        <div className="relative flex-shrink-0" ref={statusDropdownRef}>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setIsStatusOpen(!isStatusOpen);
-                                    setIsFolderOpen(false);
-                                    setIsSortOpen(false);
-                                }}
-                                className="flex items-center gap-[0.45vw] px-[0.85vw] py-[0.5vw] bg-white border border-gray-200 rounded-[0.6vw] text-[0.84vw] text-gray-700 hover:bg-gray-50 shadow-sm font-medium cursor-pointer whitespace-nowrap flex-shrink-0"
-                            >
-                                <Icon icon="lucide:disc" className="w-[0.9vw] h-[0.9vw] text-[#ec5137] flex-shrink-0" />
-                                <span className="whitespace-nowrap">{statusFilter}</span>
-                                <ChevronDown size="0.85vw" className="text-gray-400 ml-[0.2vw] flex-shrink-0" />
-                            </button>
-
-                            {isStatusOpen && (
-                                <div className="absolute top-full left-0 mt-[0.25vw] min-w-[9vw] bg-white border border-gray-200 rounded-[0.6vw] shadow-xl z-50 overflow-hidden">
-                                    {['All Status', 'Public', 'Private', 'Protected', 'Email'].map((opt) => (
-                                        <button
-                                            key={opt}
-                                            type="button"
-                                            onClick={() => {
-                                                setStatusFilter(opt);
-                                                setIsStatusOpen(false);
-                                            }}
-                                            className={`w-full text-left px-[1vw] py-[0.48vw] text-[0.8vw] transition-colors cursor-pointer first:rounded-t-[0.55vw] last:rounded-b-[0.55vw] whitespace-nowrap ${
-                                                statusFilter === opt
-                                                    ? 'bg-[#fff5f3] text-[#ec5137] font-semibold'
-                                                    : 'text-gray-700 hover:bg-[#fff5f3] hover:text-[#ec5137]'
-                                            }`}
-                                        >
-                                            {opt}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-
                         {/* Sort Dropdown */}
                         <div className="relative flex-shrink-0" ref={sortDropdownRef}>
                             <button
                                 type="button"
                                 onClick={() => {
                                     setIsSortOpen(!isSortOpen);
-                                    setIsFolderOpen(false);
-                                    setIsStatusOpen(false);
                                 }}
                                 className="flex items-center gap-[0.45vw] px-[0.85vw] py-[0.5vw] bg-white border border-gray-200 rounded-[0.6vw] text-[0.84vw] text-gray-700 hover:bg-gray-50 shadow-sm font-medium cursor-pointer whitespace-nowrap flex-shrink-0"
                             >
@@ -609,14 +503,6 @@ export default function FavoritesScreen({
                                     <Heart size="0.85vw" className="fill-red-500 text-red-500 flex-shrink-0" />
                                     <span className="whitespace-nowrap">Remove from Favorites ({selectedIds.length})</span>
                                 </button>
-                                <button
-                                    type="button"
-                                    onClick={handleBulkTrashClick}
-                                    className="flex items-center gap-[0.4vw] px-[0.75vw] py-[0.45vw] bg-white text-gray-700 border border-gray-200 rounded-[0.5vw] hover:bg-gray-50 transition-colors shadow-sm text-[0.75vw] font-semibold cursor-pointer whitespace-nowrap flex-shrink-0"
-                                >
-                                    <Trash2 size="0.85vw" className="text-gray-500 flex-shrink-0" />
-                                    <span className="whitespace-nowrap">Move to Trash ({selectedIds.length})</span>
-                                </button>
                             </div>
                         )}
 
@@ -641,50 +527,79 @@ export default function FavoritesScreen({
                 </div>
             </div>
 
-            {/* Favorite Books List */}
+            {/* Favorite Books Grid (Explore Card UI) */}
             {filteredBooks.length > 0 ? (
                 <CustomScrollbar
                     color="#d1d5db"
                     hoverColor="#9ca3af"
                     width="0.35vw"
-                    className="flex-1 pr-[0.3vw] pb-[2vw] z-10 space-y-[0.85vw] min-h-0"
-                    onScroll={() => {
-                        setActiveBookMenu?.(null);
-                        setActiveMenuBookId?.(null);
-                    }}
+                    className="flex-1 pr-[0.3vw] pb-[2vw] z-10 min-h-0"
                 >
-                    {filteredBooks.map((book) => (
-                        <FlipbookCard
-                            key={getBookKey(book)}
-                            book={book}
-                            variant="favorites"
-                            selectedIds={selectedIds}
-                            toggleCardSelection={toggleCardSelection}
-                            editingBookId={editingBookId}
-                            tempBookTitle={tempBookTitle}
-                            setTempBookTitle={setTempBookTitle}
-                            saveBookEdit={saveBookEdit}
-                            handleBookKeyDown={handleBookKeyDown}
-                            onStartEdit={onRenameBook}
-                            onToggleFavorite={onToggleFavorite}
-                            activeFolder={book.folder || 'Favorites'}
-                            emailId={emailId}
-                            backendUrl={backendUrl}
-                            formatDisplayDate={formatDisplayDate}
-                            formatDisplaySize={formatDisplaySize}
-                            renderStatusBadge={renderStatusBadge}
-                            onShareClick={onShareClick}
-                            onDownloadClick={onDownloadClick}
-                            onViewBook={handleViewBook}
-                            onCustomize={handleCustomize}
-                            onOpenEditor={handleOpenEditor}
-                            navigate={navigate}
-                            books={books}
-                            activeBookMenu={activeBookMenu || activeMenuBookId}
-                            setActiveBookMenu={setActiveBookMenu || setActiveMenuBookId}
-                            setMenuPosition={setMenuPosition || setLocalMenuPosition}
-                        />
-                    ))}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-4 gap-[1.5vw]">
+                        {filteredBooks.map((book) => {
+                            const vId = book.v_id || book.id || book._id;
+                            const shareId =
+                                book.Visibility?.shareId ||
+                                book.Customized_Settings?.Visibility?.shareId ||
+                                book.shareId ||
+                                book.share?.shareId ||
+                                vId;
+                            return (
+                                <ExploreBookCard
+                                    key={getBookKey(book)}
+                                    v_id={vId}
+                                    shareId={shareId}
+                                    access={getVisibilityType(book)}
+                                    rawBook={book}
+                                    authorPicture={
+                                        book.authorPicture ||
+                                        book.userPicture ||
+                                        book.author?.picture ||
+                                        book.picture ||
+                                        (book.userEmail && emailId && book.userEmail.toLowerCase() === emailId.toLowerCase() ? user?.picture : null) ||
+                                        null
+                                    }
+                                    authorBgColor={
+                                        book.authorBgColor ||
+                                        book.userAvatarBgColor ||
+                                        book.avatarBgColor ||
+                                        (book.userEmail && emailId && book.userEmail.toLowerCase() === emailId.toLowerCase() ? user?.avatarBgColor : undefined)
+                                    }
+                                    bookName={
+                                        book.flipbookName ||
+                                        book.title ||
+                                        book.realName ||
+                                        'Flipbook'
+                                    }
+                                    authorName={
+                                        book.authorName ||
+                                        book.userName ||
+                                        book.creatorName ||
+                                        book.author?.name ||
+                                        (book.userEmail && emailId && book.userEmail.toLowerCase() === emailId.toLowerCase() ? user?.name : '') ||
+                                        (book.userEmail ? book.userEmail.split('@')[0] : 'Creator')
+                                    }
+                                    location={book.location || book.userLocation || book.author?.location || ''}
+                                    pages={
+                                        Array.isArray(book.pages)
+                                            ? book.pages
+                                            : book.pagesCount || book.pages || 0
+                                    }
+                                    views={book.views || book.viewsCount || 0}
+                                    rating={book.rating || book.averageRating || 0}
+                                    onShare={onShareClick}
+                                    onDownload={onDownloadClick}
+                                    onProfileClick={(creator) => {
+                                        setSelectedCreator(creator);
+                                        setIsProfileModalOpen(true);
+                                    }}
+                                    onToggleFavorite={onToggleFavorite}
+                                    isFavorited={true}
+                                    showFavoriteButton={false}
+                                />
+                            );
+                        })}
+                    </div>
                 </CustomScrollbar>
             ) : (
                 /* Empty Favorites State */
@@ -699,81 +614,14 @@ export default function FavoritesScreen({
                 </div>
             )}
 
-            {/* Fallback Fixed Portal for More Menu (when global menu isn't attached) */}
-            {activeMenuBookId && !setActiveBookMenu && (() => {
-                const activeBook = filteredBooks.find((b) => (b.id || b._id || b.v_id) === activeMenuBookId);
-                if (!activeBook) return null;
-                return (
-                    <>
-                        <div
-                            className="fixed inset-0 z-[100]"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                setActiveMenuBookId(null);
-                            }}
-                        />
-                        <div
-                            className="fixed z-[101] w-[12vw] min-w-[165px] bg-white rounded-[0.75vw] shadow-xl border border-gray-500 overflow-hidden animate-in fade-in zoom-in-95 duration-100"
-                            style={{
-                                top: localMenuPosition.top,
-                                left: localMenuPosition.left,
-                                transform: localMenuPosition.isDropup ? 'translate(-100%, -100%)' : 'translate(-100%, 0)'
-                            }}
-                        >
-                            <button
-                                type="button"
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    setActiveMenuBookId(null);
-                                    onShareClick?.(activeBook);
-                                }}
-                                className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-gray-700 hover:bg-black hover:text-white transition-colors border-b border-gray-100 group cursor-pointer"
-                            >
-                                <Share2 size="0.9vw" className="group-hover:text-white" />
-                                <span>Share</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    setActiveMenuBookId(null);
-                                    onDownloadClick?.(activeBook);
-                                }}
-                                className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-gray-700 hover:bg-black hover:text-white transition-colors border-b border-gray-100 group cursor-pointer"
-                            >
-                                <Download size="0.9vw" className="group-hover:text-white" />
-                                <span>Download</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    setActiveMenuBookId(null);
-                                    if (onToggleFavorite) onToggleFavorite(activeBook);
-                                }}
-                                className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-gray-600 hover:bg-black hover:text-white transition-colors border-b border-gray-50 group cursor-pointer"
-                            >
-                                <Heart size="0.9vw" className="text-red-500 fill-red-500" />
-                                <span>Remove from Favorites</span>
-                            </button>
-                            {onTrashBook && (
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        setActiveMenuBookId(null);
-                                        onTrashBook(activeBook);
-                                    }}
-                                    className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-red-500 hover:bg-red-500 hover:text-white transition-colors group cursor-pointer"
-                                >
-                                    <Trash2 size="0.9vw" className="group-hover:text-white" />
-                                    <span>Move to trash</span>
-                                </button>
-                            )}
-                        </div>
-                    </>
-                );
-            })()}
+            {/* Creator Profile Modal */}
+            <CreatorProfileModal
+                isOpen={isProfileModalOpen}
+                onClose={() => setIsProfileModalOpen(false)}
+                creator={selectedCreator}
+                favoriteBookIds={resolvedFavoriteBooks.map((b) => b.v_id || b.id || b._id).filter(Boolean)}
+                onToggleFavorite={onToggleFavorite}
+            />
         </div>
     );
 }

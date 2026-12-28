@@ -744,4 +744,27 @@ export const buildCornerRadiusPath = (x, y, w, h, tl, tr, br, bl) => {
   return d;
 };
 
+/**
+ * Diamond with rounded corners (top, right, bottom, left radius) that fills the given box.
+ */
+export const buildDiamondPath = (x, y, w, h, top, right, bottom, left) => {
+  const points = [
+    { x: x + w / 2, y, r: top },
+    { x: x + w, y: y + h / 2, r: right },
+    { x: x + w / 2, y: y + h, r: bottom },
+    { x, y: y + h / 2, r: left }
+  ];
+  const f = (n) => n.toFixed(2);
+  return points.map((p, i) => {
+    const prev = points[(i + 3) % 4];
+    const next = points[(i + 1) % 4];
+    const side = Math.hypot(next.x - p.x, next.y - p.y) || 1; // all four sides are equal
+    const cut = Math.max(0, Math.min(p.r || 0, side / 2)) / side;
+    const start = `${i === 0 ? 'M' : 'L'} ${f(p.x + (prev.x - p.x) * cut)} ${f(p.y + (prev.y - p.y) * cut)}`;
+    return cut > 0
+      ? `${start} Q ${f(p.x)} ${f(p.y)} ${f(p.x + (next.x - p.x) * cut)} ${f(p.y + (next.y - p.y) * cut)}`
+      : start;
+  }).join(' ') + ' Z';
+};
+
 export default SHAPES_DATA;

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '@iconify/react';
-import ColorPicker from '@shared/color';
+import ColorPicker, { swatchBackground } from '@shared/color';
 import { PRESETS, generateHotspotSVG, generateButtonSVG, generateSvgGradient } from './hotspotSvgUtils';
 import { handleScrubHelper } from '@shared/utils/scrubValue';
 import { HexColorInput } from '@shared/ui';
@@ -761,7 +761,7 @@ const HotspotCustomizationPopup = ({ isOpen, onClose, initialData, onSave }) => 
                         <div className="flex items-center gap-[0.8vw] ml-[0.5vw] flex-1">
                           <div 
                             className="w-[1.8vw] h-[1.8vw] rounded-[0.3vw] border border-gray-200 cursor-pointer shadow-sm flex-shrink-0"
-                            style={{ background: btnIconColor }}
+                            style={{ background: swatchBackground(btnIconColor) }}
                             onClick={() => setActiveColorPicker(activeColorPicker === 'btnIcon' ? null : 'btnIcon')}
                           ></div>
                           <div className="flex-1 bg-white border border-gray-200 rounded-[0.3vw] h-[1.8vw] flex items-center justify-between px-[0.5vw] min-w-0">
@@ -780,7 +780,7 @@ const HotspotCustomizationPopup = ({ isOpen, onClose, initialData, onSave }) => 
                           <div className="absolute top-[-11vw] left-[8vw] z-50">
                             <div className="fixed inset-0" onClick={(e) => { e.stopPropagation(); setActiveColorPicker(null); }} />
                             <div className="relative">
-                              <ColorPicker color={btnIconColor} onChange={setBtnIconColor} opacity={100} onOpacityChange={() => {}} onClose={() => setActiveColorPicker(null)} disableGradient={true} />
+                              <ColorPicker noneValue="transparent" color={btnIconColor} onChange={setBtnIconColor} opacity={100} onOpacityChange={() => {}} onClose={() => setActiveColorPicker(null)} disableGradient={true} />
                             </div>
                           </div>
                         )}
@@ -818,7 +818,7 @@ const HotspotCustomizationPopup = ({ isOpen, onClose, initialData, onSave }) => 
                     <div className="flex items-center gap-[0.8vw] ml-[0.5vw] flex-1">
                       <div 
                         className="w-[1.8vw] h-[1.8vw] rounded-[0.3vw] border border-gray-200 cursor-pointer shadow-sm flex-shrink-0"
-                        style={{ background: applyOpacity(iconColor, iconOpacity) }}
+                        style={{ background: swatchBackground(applyOpacity(iconColor, iconOpacity)) }}
                         onClick={() => setActiveColorPicker(activeColorPicker === 'icon' ? null : 'icon')}
                       ></div>
                       <div className="flex-1 bg-white border border-gray-200 rounded-[0.3vw] h-[1.8vw] flex items-center justify-between px-[0.5vw] min-w-0">
@@ -840,7 +840,7 @@ const HotspotCustomizationPopup = ({ isOpen, onClose, initialData, onSave }) => 
                       <div className="absolute top-[-11vw] left-[8vw] z-50">
                         <div className="fixed inset-0" onClick={(e) => { e.stopPropagation(); setActiveColorPicker(null); }} />
                         <div className="relative">
-                          <ColorPicker color={iconColor} onChange={setIconColor} opacity={iconOpacity} onOpacityChange={setIconOpacity} onClose={() => setActiveColorPicker(null)} disableGradient={true} />
+                          <ColorPicker noneValue="transparent" color={iconColor} onChange={setIconColor} opacity={iconOpacity} onOpacityChange={setIconOpacity} onClose={() => setActiveColorPicker(null)} disableGradient={true} />
                         </div>
                       </div>
                     )}
@@ -852,7 +852,7 @@ const HotspotCustomizationPopup = ({ isOpen, onClose, initialData, onSave }) => 
                     <div className="flex items-center gap-[0.8vw] ml-[0.5vw] flex-1">
                       <div 
                         className="w-[1.8vw] h-[1.8vw] rounded-[0.3vw] border border-gray-200 cursor-pointer shadow-sm flex-shrink-0"
-                        style={{ background: applyOpacity(bgColor, bgOpacity) }}
+                        style={{ background: swatchBackground(applyOpacity(bgColor, bgOpacity)) }}
                         onClick={() => setActiveColorPicker(activeColorPicker === 'bg' ? null : 'bg')}
                       ></div>
                       <div className="flex-1 bg-white border border-gray-200 rounded-[0.3vw] h-[1.8vw] flex items-center justify-between px-[0.5vw] min-w-0">
@@ -874,7 +874,7 @@ const HotspotCustomizationPopup = ({ isOpen, onClose, initialData, onSave }) => 
                       <div className="absolute top-[-15vw] left-[8vw] z-50">
                         <div className="fixed inset-0" onClick={(e) => { e.stopPropagation(); setActiveColorPicker(null); }} />
                         <div className="relative">
-                          <ColorPicker color={bgColor} onChange={setBgColor} opacity={bgOpacity} onOpacityChange={setBgOpacity} onClose={() => setActiveColorPicker(null)} disableGradient={true} />
+                          <ColorPicker noneValue="transparent" color={bgColor} onChange={setBgColor} opacity={bgOpacity} onOpacityChange={setBgOpacity} onClose={() => setActiveColorPicker(null)} disableGradient={true} />
                         </div>
                       </div>
                     )}
@@ -912,7 +912,7 @@ const HotspotCustomizationPopup = ({ isOpen, onClose, initialData, onSave }) => 
                     <div className="flex items-center gap-[0.8vw] ml-[0.5vw] flex-1">
                       <div 
                         className="w-[1.8vw] h-[1.8vw] rounded-[0.3vw] border border-gray-200 cursor-pointer shadow-sm flex-shrink-0"
-                        style={{ background: applyOpacity(iconColor, iconOpacity) }}
+                        style={{ background: swatchBackground(applyOpacity(iconColor, iconOpacity)) }}
                         onClick={() => setActiveColorPicker(activeColorPicker === 'icon' ? null : 'icon')}
                       ></div>
                       <div className="flex-1 bg-white border border-gray-200 rounded-[0.3vw] h-[1.8vw] flex items-center justify-between px-[0.5vw] min-w-0">
@@ -934,7 +934,7 @@ const HotspotCustomizationPopup = ({ isOpen, onClose, initialData, onSave }) => 
                       <div className="absolute top-[-11vw] left-[8vw] z-50">
                         <div className="fixed inset-0" onClick={(e) => { e.stopPropagation(); setActiveColorPicker(null); }} />
                         <div className="relative">
-                          <ColorPicker color={iconColor} onChange={setIconColor} opacity={iconOpacity} onOpacityChange={setIconOpacity} onClose={() => setActiveColorPicker(null)} />
+                          <ColorPicker noneValue="transparent" color={iconColor} onChange={setIconColor} opacity={iconOpacity} onOpacityChange={setIconOpacity} onClose={() => setActiveColorPicker(null)} />
                         </div>
                       </div>
                     )}
@@ -946,7 +946,7 @@ const HotspotCustomizationPopup = ({ isOpen, onClose, initialData, onSave }) => 
                     <div className="flex items-center gap-[0.8vw] ml-[0.5vw] flex-1">
                       <div 
                         className="w-[1.8vw] h-[1.8vw] rounded-[0.3vw] border border-gray-200 cursor-pointer shadow-sm flex-shrink-0"
-                        style={{ background: applyOpacity(bgColor, bgOpacity) }}
+                        style={{ background: swatchBackground(applyOpacity(bgColor, bgOpacity)) }}
                         onClick={() => setActiveColorPicker(activeColorPicker === 'bg' ? null : 'bg')}
                       ></div>
                       <div className="flex-1 bg-white border border-gray-200 rounded-[0.3vw] h-[1.8vw] flex items-center justify-between px-[0.5vw] min-w-0">
@@ -968,7 +968,7 @@ const HotspotCustomizationPopup = ({ isOpen, onClose, initialData, onSave }) => 
                       <div className="absolute top-[-15vw] left-[8vw] z-50">
                         <div className="fixed inset-0" onClick={(e) => { e.stopPropagation(); setActiveColorPicker(null); }} />
                         <div className="relative">
-                          <ColorPicker color={bgColor} onChange={setBgColor} opacity={bgOpacity} onOpacityChange={setBgOpacity} onClose={() => setActiveColorPicker(null)} />
+                          <ColorPicker noneValue="transparent" color={bgColor} onChange={setBgColor} opacity={bgOpacity} onOpacityChange={setBgOpacity} onClose={() => setActiveColorPicker(null)} />
                         </div>
                       </div>
                     )}

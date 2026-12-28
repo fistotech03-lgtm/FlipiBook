@@ -1,7 +1,9 @@
+import { isNoneColor } from '@shared/color/utils/noneColor';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
 import { resolveUploadsPath, getSupabaseBaseUrl } from '../../../utils/assets/assetUtils';
 import { getSvgImageEl, syncGradient } from '../utils/editorUtils';
+import { useUserEditRef } from '../utils/historyEcho';
 import {
   ChevronDown,
 } from 'lucide-react';
@@ -15,6 +17,82 @@ import ImageAdjustmentModal, { AdjustmentIcon } from '../modals/ImageAdjustmentM
 import { useAuth } from '../../../store/hooks';
 import { formatBytes } from './controls/propertiesShared';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../utils/imageOptimizer';
+
+// Turn a cropped image back into a plain one that fills the visible (cropped) box
+const leaveCropBox = (liveElTmp) => {
+  const svgRoot = liveElTmp.ownerSVGElement;
+  const clipEl = svgRoot?.querySelector(`[id="crop-group-clip-${liveElTmp.id}"], [id="crop-clip-${liveElTmp.id}"]`);
+  let croppedX = null, croppedY = null, croppedW = null, croppedH = null;
+
+  if (clipEl && clipEl.firstElementChild) {
+    const r = clipEl.firstElementChild;
+    croppedX = parseFloat(r.getAttribute('x'));
+    croppedY = parseFloat(r.getAttribute('y'));
+    croppedW = parseFloat(r.getAttribute('width'));
+    croppedH = parseFloat(r.getAttribute('height'));
+  }
+
+  if (!croppedW || !croppedH || isNaN(croppedW) || isNaN(croppedH)) {
+    const origW = parseFloat(liveElTmp.getAttribute('data-crop-orig-w') || '100');
+    const origH = parseFloat(liveElTmp.getAttribute('data-crop-orig-h') || '100');
+    const origX = parseFloat(liveElTmp.getAttribute('data-crop-orig-x') || '0');
+    const origY = parseFloat(liveElTmp.getAttribute('data-crop-orig-y') || '0');
+    const cropStr = liveElTmp.getAttribute('data-crop-data');
+    if (cropStr) {
+      try {
+        const cd = JSON.parse(cropStr);
+        croppedX = origX + (origW * (cd.left || 0)) / 100;
+        croppedY = origY + (origH * (cd.top || 0)) / 100;
+        croppedW = origW * (cd.width || 100) / 100;
+        croppedH = origH * (cd.height || 100) / 100;
+      } catch { }
+    }
+  }
+
+  const imgEl = getSvgImageEl(liveElTmp) || liveElTmp.querySelector('image, video');
+  if (croppedW > 0 && croppedH > 0) {
+    if (imgEl) {
+      imgEl.removeAttribute('transform');
+      imgEl.style.removeProperty('transform');
+      imgEl.style.removeProperty('transform-origin');
+      imgEl.style.removeProperty('transform-box');
+      imgEl.setAttribute('x', croppedX);
+      imgEl.setAttribute('y', croppedY);
+      imgEl.setAttribute('width', croppedW);
+      imgEl.setAttribute('height', croppedH);
+    }
+    if (typeof liveElTmp.setAttribute === 'function' && liveElTmp.tagName?.toLowerCase() !== 'g') {
+      liveElTmp.setAttribute('x', croppedX);
+      liveElTmp.setAttribute('y', croppedY);
+      liveElTmp.setAttribute('width', croppedW);
+      liveElTmp.setAttribute('height', croppedH);
+    }
+
+    const innerGroup = liveElTmp.querySelector('.image-inner-content, .svg-crop-wrapper');
+    if (innerGroup) {
+      innerGroup.removeAttribute('transform');
+      innerGroup.style.removeProperty('transform');
+    }
+
+    liveElTmp.setAttribute('data-crop-orig-x', croppedX);
+    liveElTmp.setAttribute('data-crop-orig-y', croppedY);
+    liveElTmp.setAttribute('data-crop-orig-w', croppedW);
+    liveElTmp.setAttribute('data-crop-orig-h', croppedH);
+  }
+
+  liveElTmp.style.removeProperty('clip-path');
+  liveElTmp.style.removeProperty('-webkit-clip-path');
+  liveElTmp.removeAttribute('clip-path');
+  liveElTmp.removeAttribute('data-crop-data');
+  liveElTmp.removeAttribute('data-effect-crop-inset');
+  liveElTmp.removeAttribute('data-directional-crop');
+  if (svgRoot) {
+    const clip1 = svgRoot.querySelector(`[id="crop-clip-${liveElTmp.id}"]`);
+    if (clip1) clip1.remove();
+    const clip2 = svgRoot.querySelector(`[id="crop-group-clip-${liveElTmp.id}"]`);
+    if (clip2) clip2.remove();
+  }
+};
 
 const ImageProperties = ({
   selectedElement,
@@ -48,12 +126,7 @@ const ImageProperties = ({
   const onUpdateTimerRef = useRef(null);
   const onUpdateRef = useRef(onUpdate);
   const applyVisualsRef = useRef(null);
-  const hasUserInteractedRef = useRef(false);
-  const lastSelectedLayerIdRef = useRef(selectedLayerId);
-  if (lastSelectedLayerIdRef.current !== selectedLayerId) {
-    lastSelectedLayerIdRef.current = selectedLayerId;
-    hasUserInteractedRef.current = false;
-  }
+  const hasUserInteractedRef = useUserEditRef(selectedLayerId, () => clearTimeout(onUpdateTimerRef.current));
 
   // Sync the ref on every render
   useEffect(() => {
@@ -324,8 +397,13 @@ const ImageProperties = ({
         // (like Fill or Crop), dimensions, effects, etc. on the new replaced image.
         liveElement.removeAttribute('data-original-src');
         liveElement.removeAttribute('data-cropped-src');
+        // A cropped image keeps its visible box; the new picture is fitted into it.
+        if (isSvgImage && liveElement.getAttribute('data-object-fit') === 'Crop') leaveCropBox(liveElement);
         liveElement.removeAttribute('data-effect-crop-inset');
         liveElement.removeAttribute('data-crop-data');
+        liveElement.setAttribute('data-object-fit', 'Fit');
+        if (isSvgImage) targetImg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+        hasUserInteractedRef.current = true;
         setImageType('Fit');
         stateRef.current.imageType = 'Fit';
 
@@ -394,6 +472,7 @@ const ImageProperties = ({
       imgObj.onload = () => {
         processUpload(imgObj.naturalWidth, imgObj.naturalHeight);
       };
+      imgObj.onerror = () => console.error('[ImageProperties] This image file could not be read.');
       imgObj.src = imageUrl;
     }
     e.target.value = '';
@@ -781,9 +860,11 @@ const ImageProperties = ({
           liveElement.removeAttribute('transform');
         }
 
-        // Stroke and fill are read from the group, so take along what the panel just set on the image
+        // The group becomes the selected element: it takes over everything that was set on the image
+        // (stroke, fill, crop, interactions, animations). Only the source info stays with the image.
+        const KEEP_ON_IMAGE = ['data-name', 'data-type', 'data-selected', 'data-overlay-retries', 'data-relative-src', 'data-flipbook-path'];
         Array.from(liveElement.attributes)
-          .filter(({ name }) => /^(data-)?(stroke|fill)(-|$)/.test(name))
+          .filter(({ name }) => /^(data-|(stroke|fill)(-|$))/.test(name) && !KEEP_ON_IMAGE.includes(name))
           .forEach(({ name, value }) => {
             newGroup.setAttribute(name, value);
             liveElement.removeAttribute(name);
@@ -797,6 +878,11 @@ const ImageProperties = ({
       } else if (!insideDefsOrPattern) {
         liveElement.setAttribute("data-is-image-group", "true");
       }
+    }
+
+    // The group holds the crop; a second copy on the image would win for the border and shadows
+    if (svgImageEl && svgImageEl !== liveElement && liveElement.getAttribute('data-crop-data')) {
+      svgImageEl.removeAttribute('data-crop-data');
     }
 
     // Helper: get current src
@@ -842,7 +928,11 @@ const ImageProperties = ({
       strokeDasharrayValue: strokeArray,
       strokePosition: liveElement.getAttribute('data-stroke-position') || 'Outside',
       strokeLinecap: liveElement.getAttribute('stroke-linecap') || 'butt',
-      strokeType: liveElement.getAttribute('data-stroke-type') || 'solid'
+      strokeType: liveElement.getAttribute('data-stroke-type') || 'solid',
+      strokeGradientType: liveElement.getAttribute('data-stroke-gradient-type') || undefined,
+      strokeStops: liveElement.getAttribute('data-stroke-stops') || undefined,
+      strokeAngle: liveElement.getAttribute('data-stroke-angle') || undefined,
+      strokeRadius: liveElement.getAttribute('data-stroke-radius') || undefined
     };
 
     isUpdatingDOM.current = true;
@@ -1556,19 +1646,9 @@ const ImageProperties = ({
               // Apply crop bounds directly in liveElement's local coordinate space.
               // No parent CTM conversion is needed because the clip-path is evaluated 
               // in the local space of the element it's applied to.
-              // The stroke layer lives inside this clipped group: grow the clip by the part of the
-              // stroke that sits outside the crop box, otherwise Outside/Center strokes vanish.
-              const hasStroke = backgroundColor.stroke && backgroundColor.stroke !== 'transparent' && backgroundColor.stroke !== 'none';
-              const sw = hasStroke ? (parseFloat(backgroundColor.strokeWeight) || 0) : 0;
-              const sPos = backgroundColor.strokePosition || 'Outside';
-              const strokeOut = sPos === 'Inside' ? 0 : (sPos === 'Center' ? sw / 2 : sw);
-              const groupD = getPathD(
-                clipX - strokeOut, clipY - strokeOut,
-                Math.max(0, clipW + strokeOut * 2), Math.max(0, clipH + strokeOut * 2),
-                (radius.tl || 0) + (radius.tl ? strokeOut : 0), (radius.tr || 0) + (radius.tr ? strokeOut : 0),
-                (radius.br || 0) + (radius.br ? strokeOut : 0), (radius.bl || 0) + (radius.bl ? strokeOut : 0)
-              );
-              groupClipRect.setAttribute('d', groupD);
+              // The clip ends up on the inner content group (see the layer reordering below); the stroke
+              // is drawn outside of it, so the clip is exactly the crop box.
+              groupClipRect.setAttribute('d', d);
               liveElement.setAttribute('clip-path', `url(#${groupClipId})`);
               liveElement.style.removeProperty('clip-path');
             }
@@ -1737,6 +1817,8 @@ const ImageProperties = ({
             liveElement.setAttribute('data-effect-radius-tr', radius.tr.toString());
             liveElement.setAttribute('data-effect-radius-br', radius.br.toString());
             liveElement.setAttribute('data-effect-radius-bl', radius.bl.toString());
+          } else {
+            ['tl', 'tr', 'br', 'bl'].forEach((k) => liveElement.removeAttribute(`data-effect-radius-${k}`));
           }
         } else {
           // FALLBACK: When not cropping, clear crop transforms and check for Radius
@@ -1937,8 +2019,8 @@ const ImageProperties = ({
               liveElement.removeAttribute('data-effect-radius-br');
               liveElement.removeAttribute('data-effect-radius-bl');
             }
-          } else if (anyR) {
-            // Radius logic for uncropped images
+          } else if (anyR || forceClip) {
+            // Radius logic for uncropped images (a clipped blur needs the box clip even without radius)
             const clipVal = `inset(0% 0% 0% 0% round ${radius.tl}px ${radius.tr}px ${radius.br}px ${radius.bl}px)`;
 
             if (liveElement.tagName?.toLowerCase() === 'rect') {
@@ -2092,7 +2174,7 @@ const ImageProperties = ({
       let shadowString = '';
       if (activeEffects.includes('Inner Shadow')) {
         const ds = effectSettings['Inner Shadow'];
-        const alpha = (ds.opacity !== undefined ? ds.opacity : 35) / 100;
+        const alpha = isNoneColor(ds.color || '#000000') ? 0 : (ds.opacity !== undefined ? ds.opacity : 35) / 100;
         const color = ds.color || '#000000';
         let r = 0, g = 0, b = 0;
         if (color.startsWith('#')) {
@@ -2130,7 +2212,7 @@ const ImageProperties = ({
 
         if (activeEffects.includes('Inner Shadow')) {
           const ds = effectSettings['Inner Shadow'];
-          const alpha = (ds.opacity !== undefined ? ds.opacity : 35) / 100;
+          const alpha = isNoneColor(ds.color || '#000000') ? 0 : (ds.opacity !== undefined ? ds.opacity : 35) / 100;
           const color = ds.color || '#000000';
 
           if (!filterId) {
@@ -2872,56 +2954,15 @@ const ImageProperties = ({
 
           // Removed the drop shadow filter from stroke overlay to prevent hollow double-shadows over the image
 
-          // Add clipPath to clip the image to prevent sharp corners from bleeding
-          const defsOwner = isImageElement ? (liveElement.ownerSVGElement || liveElement.parentElement || liveElement) : liveElement;
-
-          let defs = defsOwner.querySelector('defs');
-          if (!defs) {
-            defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-            defsOwner.insertBefore(defs, defsOwner.firstChild);
-          }
-          const clipId = `clip-${liveElement.id || Date.now()}`;
-          let clip = defs.querySelector(`clipPath[id="${clipId}"]`);
-          if (!clip) {
-            clip = document.createElementNS('http://www.w3.org/2000/svg', 'clipPath');
-            clip.id = clipId;
-            const clipPathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            clipPathEl.classList.add('svg-image-clip-path');
-            clip.appendChild(clipPathEl);
-            defs.appendChild(clip);
-          }
-
-          const clipPathEl = clip.querySelector('path');
-          if (clipPathEl) {
-            const innerMaxR = Math.min(bw, bh) / 2;
-            const inner_tl = Math.max(0, Math.min(tl, innerMaxR));
-            const inner_tr = Math.max(0, Math.min(tr, innerMaxR));
-            const inner_br = Math.max(0, Math.min(br, innerMaxR));
-            const inner_bl = Math.max(0, Math.min(bl, innerMaxR));
-
-            let clipBx = bx;
-            let clipBy = by;
-            if (targetElForStroke && targetElForStroke.tagName?.toLowerCase() === 'svg') {
-              clipBx = 0;
-              clipBy = 0;
-            }
-            clipPathEl.setAttribute('d', getPathD(clipBx, clipBy, Math.max(0, bw), Math.max(0, bh), inner_tl, inner_tr, inner_br, inner_bl));
-          }
-
-          if (targetElForStroke) {
-            let innerGroupForClip = liveElement.querySelector('.image-inner-content');
-            if (innerGroupForClip && targetElForStroke === liveElement) {
-              innerGroupForClip.setAttribute('clip-path', `url(#${clip.id})`);
-              innerGroupForClip.style.setProperty('clip-path', `url(#${clip.id})`, 'important');
-              innerGroupForClip.style.removeProperty('-webkit-clip-path');
-              targetElForStroke.removeAttribute('clip-path');
-              targetElForStroke.style.removeProperty('clip-path');
-            } else {
-              targetElForStroke.setAttribute('clip-path', `url(#${clip.id})`);
-              targetElForStroke.style.setProperty('clip-path', `url(#${clip.id})`, 'important');
-              targetElForStroke.style.removeProperty('-webkit-clip-path');
-            }
-          }
+          // Corners are clipped by the image itself (radius) or by the crop box. Older pages also carry a
+          // clip made for the stroke: it had the wrong corner size and moved along with a panned image.
+          const oldClipRef = `#clip-${liveElement.id}`;
+          [svgImageEl, liveElement.querySelector('.image-inner-content')].forEach((node) => {
+            if (!node) return;
+            if ((node.getAttribute('clip-path') || '').includes(`${oldClipRef})`)) node.removeAttribute('clip-path');
+            if ((node.style.getPropertyValue('clip-path') || '').includes(oldClipRef)) node.style.removeProperty('clip-path');
+          });
+          liveElement.querySelectorAll('clipPath').forEach((c) => { if (`#${c.id}` === oldClipRef) c.remove(); });
         }
 
         if (!isSvgEl) {
@@ -2985,6 +3026,13 @@ const ImageProperties = ({
           innerGroup.classList.add('image-inner-content');
           innerGroup.setAttribute('data-name', 'Image Content');
           liveElement.appendChild(innerGroup);
+        }
+
+        // A crop clip left over after leaving Crop would point at a removed clipPath
+        if (effectiveImageType !== 'Crop' && liveElement.getAttribute('data-object-fit') !== 'Crop' &&
+          `${innerGroup.getAttribute('clip-path') || ''}${innerGroup.style.getPropertyValue('clip-path')}`.includes('crop-')) {
+          innerGroup.removeAttribute('clip-path');
+          innerGroup.style.removeProperty('clip-path');
         }
 
         // Apply clip paths that might be stuck on liveElement to innerGroup
@@ -3212,6 +3260,9 @@ const ImageProperties = ({
                                       if (url) {
                                         const tempImg = new window.Image();
                                         tempImg.onload = () => {
+                                          // By now the image may have been wrapped in its group: the crop belongs to the group
+                                          const holder = imgEl.closest('[data-is-image-group="true"]') || liveEl;
+                                          if (!holder.isConnected || holder.getAttribute('data-object-fit') !== 'Crop') return;
                                           const nw = tempImg.naturalWidth;
                                           const nh = tempImg.naturalHeight;
                                           if (nw > 0 && nh > 0) {
@@ -3233,10 +3284,10 @@ const ImageProperties = ({
                                             const offX = (scaledW - boxW) / 2;
                                             const offY = (scaledH - boxH) / 2;
 
-                                            liveEl.setAttribute('data-crop-orig-w', scaledW);
-                                            liveEl.setAttribute('data-crop-orig-h', scaledH);
-                                            liveEl.setAttribute('data-crop-orig-x', parseFloat(origX) - offX);
-                                            liveEl.setAttribute('data-crop-orig-y', parseFloat(origY) - offY);
+                                            holder.setAttribute('data-crop-orig-w', scaledW);
+                                            holder.setAttribute('data-crop-orig-h', scaledH);
+                                            holder.setAttribute('data-crop-orig-x', parseFloat(origX) - offX);
+                                            holder.setAttribute('data-crop-orig-y', parseFloat(origY) - offY);
 
                                             imgEl.setAttribute('width', scaledW);
                                             imgEl.setAttribute('height', scaledH);
@@ -3251,11 +3302,12 @@ const ImageProperties = ({
                                             imgEl.setAttribute('preserveAspectRatio', 'none');
                                             imgEl.style.setProperty('object-fit', 'fill', 'important');
 
-                                            liveEl.setAttribute('data-crop-data', JSON.stringify({
+                                            holder.setAttribute('data-crop-data', JSON.stringify({
                                               left: leftPct, top: topPct, width: widthPct, height: heightPct, offX: 0, offY: 0, scale: 1
                                             }));
 
-                                            window.dispatchEvent(new CustomEvent('force-crop-update', { detail: { id: liveEl.id } }));
+                                            // Redraw the clip, border and shadows for the new image box and save
+                                            applyVisualsRef.current?.();
                                           }
                                         };
                                         tempImg.src = url;
@@ -3290,78 +3342,7 @@ const ImageProperties = ({
                                   ? pageContainerTmp.querySelector(`[id="${selectedLayerId}"]`)
                                   : selectedElement;
                                 if (liveElTmp) {
-                                  const svgRoot = liveElTmp.ownerSVGElement;
-                                  const clipEl = svgRoot?.querySelector(`[id="crop-group-clip-${liveElTmp.id}"], [id="crop-clip-${liveElTmp.id}"]`);
-                                  let croppedX = null, croppedY = null, croppedW = null, croppedH = null;
-
-                                  if (clipEl && clipEl.firstElementChild) {
-                                    const r = clipEl.firstElementChild;
-                                    croppedX = parseFloat(r.getAttribute('x'));
-                                    croppedY = parseFloat(r.getAttribute('y'));
-                                    croppedW = parseFloat(r.getAttribute('width'));
-                                    croppedH = parseFloat(r.getAttribute('height'));
-                                  }
-
-                                  if (!croppedW || !croppedH || isNaN(croppedW) || isNaN(croppedH)) {
-                                    const origW = parseFloat(liveElTmp.getAttribute('data-crop-orig-w') || '100');
-                                    const origH = parseFloat(liveElTmp.getAttribute('data-crop-orig-h') || '100');
-                                    const origX = parseFloat(liveElTmp.getAttribute('data-crop-orig-x') || '0');
-                                    const origY = parseFloat(liveElTmp.getAttribute('data-crop-orig-y') || '0');
-                                    const cropStr = liveElTmp.getAttribute('data-crop-data');
-                                    if (cropStr) {
-                                      try {
-                                        const cd = JSON.parse(cropStr);
-                                        croppedX = origX + (origW * (cd.left || 0)) / 100;
-                                        croppedY = origY + (origH * (cd.top || 0)) / 100;
-                                        croppedW = origW * (cd.width || 100) / 100;
-                                        croppedH = origH * (cd.height || 100) / 100;
-                                      } catch { }
-                                    }
-                                  }
-
-                                  const imgEl = getSvgImageEl(liveElTmp) || liveElTmp.querySelector('image, video');
-                                  if (croppedW > 0 && croppedH > 0) {
-                                    if (imgEl) {
-                                      imgEl.removeAttribute('transform');
-                                      imgEl.style.removeProperty('transform');
-                                      imgEl.style.removeProperty('transform-origin');
-                                      imgEl.style.removeProperty('transform-box');
-                                      imgEl.setAttribute('x', croppedX);
-                                      imgEl.setAttribute('y', croppedY);
-                                      imgEl.setAttribute('width', croppedW);
-                                      imgEl.setAttribute('height', croppedH);
-                                    }
-                                    if (typeof liveElTmp.setAttribute === 'function' && liveElTmp.tagName?.toLowerCase() !== 'g') {
-                                      liveElTmp.setAttribute('x', croppedX);
-                                      liveElTmp.setAttribute('y', croppedY);
-                                      liveElTmp.setAttribute('width', croppedW);
-                                      liveElTmp.setAttribute('height', croppedH);
-                                    }
-
-                                    const innerGroup = liveElTmp.querySelector('.image-inner-content, .svg-crop-wrapper');
-                                    if (innerGroup) {
-                                      innerGroup.removeAttribute('transform');
-                                      innerGroup.style.removeProperty('transform');
-                                    }
-
-                                    liveElTmp.setAttribute('data-crop-orig-x', croppedX);
-                                    liveElTmp.setAttribute('data-crop-orig-y', croppedY);
-                                    liveElTmp.setAttribute('data-crop-orig-w', croppedW);
-                                    liveElTmp.setAttribute('data-crop-orig-h', croppedH);
-                                  }
-
-                                  liveElTmp.style.removeProperty('clip-path');
-                                  liveElTmp.style.removeProperty('-webkit-clip-path');
-                                  liveElTmp.removeAttribute('clip-path');
-                                  liveElTmp.removeAttribute('data-crop-data');
-                                  liveElTmp.removeAttribute('data-effect-crop-inset');
-                                  liveElTmp.removeAttribute('data-directional-crop');
-                                  if (svgRoot) {
-                                    const clip1 = svgRoot.querySelector(`[id="crop-clip-${liveElTmp.id}"]`);
-                                    if (clip1) clip1.remove();
-                                    const clip2 = svgRoot.querySelector(`[id="crop-group-clip-${liveElTmp.id}"]`);
-                                    if (clip2) clip2.remove();
-                                  }
+                                  leaveCropBox(liveElTmp);
                                 }
                               }
 

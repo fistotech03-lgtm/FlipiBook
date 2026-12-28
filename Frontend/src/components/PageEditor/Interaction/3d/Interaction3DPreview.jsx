@@ -4,7 +4,7 @@ import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import { OrbitControls, useGLTF, Environment, ContactShadows, Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { CustomQRCode } from './Model3DEditor';
-import ColorPicker from '@shared/color';
+import ColorPicker, { swatchBackground } from '@shared/color';
 import Hotspot3DOverlay from '../../../ThreedEditor/Components/Hotspot3DOverlay';
 import axios from 'axios';
 import { resolveUploadsPath } from '../../../../utils/assets/assetUtils';
@@ -1061,7 +1061,7 @@ const Model3DPreviewModal = (props) => {
           <div className="flex items-center pb-[0.5vw] min-w-[15vw] relative">
             {customBg && (
               <div className="flex items-center gap-[0.8vw] pointer-events-auto cursor-pointer" onClick={() => setShowBgColorPicker(true)}>
-                <div className="w-[2vw] h-[2vw] rounded-[0.4vw] shadow-sm border border-gray-200" style={{ backgroundColor: bgType === 'Solid' ? bgColor : '#ffffff' }}></div>
+                <div className="w-[2vw] h-[2vw] rounded-[0.4vw] shadow-sm border border-gray-200" style={{ background: bgType === 'Solid' ? swatchBackground(bgColor) : '#ffffff' }}></div>
                 <span className={`text-[0.9vw] font-medium ${isDarkBg ? 'text-gray-200' : 'text-gray-400'}`}>Click to Adjust BG color</span>
               </div>
             )}
@@ -1070,6 +1070,7 @@ const Model3DPreviewModal = (props) => {
                  <div className="fixed inset-0 z-[55] cursor-default pointer-events-auto" onClick={(e) => { e.stopPropagation(); setShowBgColorPicker(false); }} />
                  <div className="absolute bottom-[calc(100%+0.5vw)] left-[0vw] z-[60] pointer-events-auto">
                      <ColorPicker 
+                         noneValue="transparent"
                          color={bgColor} 
                          onChange={handleSetBgColor} 
                          hidePalette={true}

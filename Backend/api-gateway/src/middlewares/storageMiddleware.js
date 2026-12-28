@@ -33,7 +33,7 @@ const sendStaticFile = async (res, filePath) => {
   const real = await fs.promises.realpath(filePath).catch(() => null);
   if (!real || !real.startsWith(resolvedStorageRoot + path.sep)) return res.sendStatus(404);
   const relative = bookPath(path.relative(resolvedStorageRoot, real).split(path.sep).join('/'));
-  if (!relative || /(^|\/)(?:temp[^/]*|tmp|backups?|quarantine|staging|chunks)(?:\/|$)/i.test(relative) ||
+  if (!relative || /(^|\/)(?:temp(?:[-_.\d][^/]*)?|tmp|backups?|quarantine|staging|chunks)(?:\/|$)/i.test(relative) ||
       /\.(?:part|tmp|env|pem|key|sh|js|mjs|php|html?|exe|bat|cmd|sqlite|log)$/i.test(relative)) return res.sendStatus(404);
   const parts = relative.split('/');
   const bookIndex = parts.findIndex(p => /^(books|flipbooks)$/i.test(p));

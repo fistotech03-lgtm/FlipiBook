@@ -46,6 +46,7 @@ const createRateLimiter = ({
   max = 10,
   message = 'Too many requests. Please try again later.',
   scopeAccount = false,
+  identify = null,
   failClosedWhenRedisDown = String(process.env.RATE_LIMIT_FAIL_CLOSED || 'false').toLowerCase() === 'true',
   redisOverride = null
 } = {}) => {
@@ -64,7 +65,7 @@ const createRateLimiter = ({
 
   return async (req, res, next) => {
     const scope = `${req.baseUrl || ''}${req.path || ''}` || 'auth';
-    const identifier = buildIdentifier(req, scopeAccount);
+    const identifier = identify ? identify(req) : buildIdentifier(req, scopeAccount);
     const key = rateLimitKey(scope, identifier);
     const redis = redisOverride || getRedis();
     const canUseRedis = Boolean(redisOverride || (isAvailable() && redis));
@@ -139,6 +140,17 @@ const createRateLimiter = ({
 module.exports = {
   ATOMIC_FIXED_WINDOW_LUA,
   createRateLimiter,
+  // A shared office IP may have many editors open. Each verified session gets
+  // its own refresh budget. Missing/invalid cookies still share an IP limit.
+  refreshLimiter: createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 15,
+    identify(req) {
+      const token = req.cookies?.refreshToken;
+      const claims = token && require('../utils/jwtHelper').verifyRefreshToken(token);
+      return claims?.sessionId ? 'session:' + claims.sessionId : 'ip:' + resolveClientIp(req);
+    }
+  }),
   authLimiter: createRateLimiter({
     windowMs: 15 * 60 * 1000,
     max: 15,

@@ -467,7 +467,7 @@ describe('FlipiBook Reliability, Recovery & Upload Assembly v3 Suite', () => {
       qReplica.setCollectionOverride(jobCol);
 
       const uploadId = `up_test_${crypto.randomBytes(4).toString('hex')}`;
-      const chunk0 = Buffer.from('PART0-HEADER-BYTES-');
+      const chunk0 = Buffer.from('%PDF-1.7\nPART0-HEADER-BYTES-');
       const chunk1 = Buffer.from('PART1-MIDDLE-BYTES-');
       const chunk2 = Buffer.from('PART2-FOOTER-BYTES');
       const expectedTotal = Buffer.concat([chunk0, chunk1, chunk2]);

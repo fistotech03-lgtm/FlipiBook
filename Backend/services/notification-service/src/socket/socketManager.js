@@ -21,7 +21,9 @@ const parseCookies = (cookieHeader = '') => {
   return cookies;
 };
 
-const resolveSocketUser = (socket) => {
+const { resolveDirectSession } = require('../../../../shared/middlewares/createServiceAuthMiddleware');
+
+const resolveSocketUser = async (socket) => {
   const cookies = parseCookies(socket.handshake.headers?.cookie || '');
   const authHeader = socket.handshake.headers?.authorization || '';
   const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : null;
@@ -30,13 +32,9 @@ const resolveSocketUser = (socket) => {
     cookies.accessToken ||
     socket.handshake.auth?.token ||
     bearerToken;
-  const refreshToken = cookies.refreshToken;
-
-  let decoded = token ? verifyToken(token) : null;
-  if ((!decoded || (!decoded.emailId && !decoded.email)) && refreshToken) {
-    decoded = verifyToken(refreshToken);
-  }
-  return decoded;
+  const decoded = token && verifyToken(token);
+  if (!decoded?.sessionId || !decoded.userId || !decoded.exp) return null;
+  return resolveDirectSession(decoded);
 };
 
 const initSocket = (httpServer, isAllowedOrigin) => {
@@ -48,8 +46,8 @@ const initSocket = (httpServer, isAllowedOrigin) => {
     }
   });
 
-  ioInstance.use((socket, next) => {
-    const decoded = resolveSocketUser(socket);
+  ioInstance.use(async (socket, next) => {
+    const decoded = await resolveSocketUser(socket).catch(() => null);
     const email = String(decoded?.emailId || decoded?.email || '').trim().toLowerCase();
     if (!email) {
       return next(new Error('Unauthorized'));
@@ -60,6 +58,12 @@ const initSocket = (httpServer, isAllowedOrigin) => {
   });
 
   ioInstance.on('connection', (socket) => {
+    const expiry = setTimeout(() => socket.disconnect(true), Math.max(0, socket.user.exp * 1000 - Date.now()));
+    const recheck = setInterval(async () => {
+      const current = await resolveSocketUser(socket).catch(() => null);
+      if (current?.emailId?.toLowerCase() !== socket.userEmail) socket.disconnect(true);
+    }, 60000);
+    socket.once('disconnect', () => { clearInterval(recheck); clearTimeout(expiry); });
     if (socket.userEmail) {
       socket.join(`user:${socket.userEmail}`);
     }

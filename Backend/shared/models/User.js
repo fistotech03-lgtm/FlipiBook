@@ -3,6 +3,7 @@ const crypto = require('crypto');
 
 const userSchema = new mongoose.Schema(
   {
+    googleSubject: { type: String, select: false, unique: true, sparse: true },
     emailId: {
       type: String,
       required: true,

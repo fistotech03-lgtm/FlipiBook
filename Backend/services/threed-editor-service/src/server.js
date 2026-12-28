@@ -59,8 +59,7 @@ const storageRoot = getStorageRoot();
 const hdriRoot = getHdriRoot();
 const texturesRoot = getTexturesRoot();
 
-app.use('/storage', express.static(storageRoot));
-app.use('/uploads', express.static(storageRoot));
+// Customer files are served through the gateway's storage access checks.
 if (hdriRoot) {
   app.use('/hdri', express.static(hdriRoot));
 }

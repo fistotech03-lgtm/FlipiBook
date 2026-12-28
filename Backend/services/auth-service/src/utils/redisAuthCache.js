@@ -1,3 +1,4 @@
+const { publishSessionRevocation } = require("../services/sessionRotationService");
 const { REVOCATION_TTL_SEC } = require("./jwtHelper");
 const { getRedis, isAvailable } = require("../../../../shared/redisClient");
 const { revokedSessionKey, legacyRevokedSessionKey } = require("../../../../shared/redisKeys");

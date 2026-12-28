@@ -721,7 +721,7 @@ export const useCustomizedEditorData = ({
                 let fpContent = fp.content || fp.html || '';
                 // Safety: If payload is raw binary WebP (starts with RIFF), convert it to clean SVG pointing to the image URL
                 if (fpContent && fpContent.startsWith('RIFF')) {
-                  const webpUrl = fp.imageUrl || `/storage/${fp.userId || 'FLIPI0001'}/books/${v_id}/pages/webp_page/${pNum}.webp`;
+                  const webpUrl = fp.imageUrl || `/storage/clientAssets/${fp.userId || 'FLIPI0001'}/books/${v_id}/pages/webp_page/${pNum}.webp`;
                   fpContent = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 210 297" width="100%" height="100%" style="overflow: visible"><g id="g-page-${pNum}" data-name="Page ${pNum}"><image id="img-page-${pNum}" x="0" y="0" width="210" height="297" href="${webpUrl}" xlink:href="${webpUrl}" preserveAspectRatio="none" style="image-rendering: -webkit-optimize-contrast; image-rendering: high-quality;" /></g></svg>`;
                 }
                 const isFpReal = fpContent && 

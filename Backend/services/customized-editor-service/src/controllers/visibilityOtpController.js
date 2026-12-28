@@ -41,7 +41,8 @@ async function sendVisibilityOtp(req, res) {
     } catch (error) {
       // An existing challenge inside the cooldown conflicts with the unique _id.
       if (error.code !== 11000) throw error;
-      return res.status(429).json({ success: false, message: 'Please wait before requesting another OTP' });
+      res.setHeader('Retry-After', '23');
+      return res.status(429).json({ success: false, code: 'VISIBILITY_OTP_COOLDOWN', message: 'Please wait before requesting another OTP' });
     }
     try {
       await sendEmail('editor', { type: 'visibility', to: owner.email, otp });

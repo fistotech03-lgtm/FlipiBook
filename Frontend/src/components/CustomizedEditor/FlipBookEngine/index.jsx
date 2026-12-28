@@ -455,6 +455,59 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
     });
   }, [currentPage, pages, singlePage, leftIdx, rightIdx]);
 
+  const markStaticBgLoaded = (staticBgEl, imgEl) => {
+    if (!staticBgEl) return;
+    const loader = staticBgEl.querySelector(".fbe-page-loader");
+    if (loader) loader.style.display = "none";
+    staticBgEl.setAttribute("data-loaded", "true");
+    staticBgEl.removeAttribute("data-placeholder");
+    staticBgEl.removeAttribute("data-loading");
+    staticBgEl.removeAttribute("data-unloaded");
+    if (imgEl) {
+      imgEl.style.display = "block";
+      imgEl.style.opacity = "1";
+    }
+  };
+
+  const attachStaticImgHandlers = (staticBgEl, imgEl, texture) => {
+    if (!staticBgEl || !imgEl) return;
+    const baseSrc = (texture || imgEl.getAttribute("src") || "").split("?")[0];
+    let retries = Number(imgEl.dataset.fbeRetries || "0");
+
+    const onLoad = () => {
+      markStaticBgLoaded(staticBgEl, imgEl);
+    };
+    const onError = () => {
+      if (retries < 2 && baseSrc && !baseSrc.startsWith("data:") && !baseSrc.startsWith("blob:")) {
+        retries += 1;
+        imgEl.dataset.fbeRetries = String(retries);
+        setTimeout(() => {
+          if (!staticBgEl.isConnected && !staticBgElementsMapRef.current.has(Number(staticBgEl.closest?.("[data-page-num]")?.getAttribute?.("data-page-num")))) return;
+          imgEl.style.display = "block";
+          imgEl.src = `${baseSrc}${baseSrc.includes("?") ? "&" : "?"}_r=${Date.now()}`;
+        }, retries * 350);
+        return;
+      }
+      const loader = staticBgEl.querySelector(".fbe-page-loader");
+      if (loader) loader.style.display = "none";
+      staticBgEl.setAttribute("data-loaded", "true");
+      staticBgEl.removeAttribute("data-placeholder");
+      staticBgEl.removeAttribute("data-loading");
+      imgEl.style.display = "none";
+    };
+
+    imgEl.onload = onLoad;
+    imgEl.onerror = onError;
+
+    if (imgEl.complete) {
+      if (imgEl.naturalWidth > 0) {
+        onLoad();
+      } else {
+        onError();
+      }
+    }
+  };
+
   /* ── High-Performance Texture Renderer for 60fps GPU Turns ─────────── */
   const applyPageVisual = useCallback(
     (staticBgEl, rawContent, pageNum) => {
@@ -530,12 +583,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
             const isImgLoaded =
               existingImg.complete && existingImg.naturalWidth > 0;
             if (isImgLoaded) {
-              staticBgEl.setAttribute("data-loaded", "true");
-              staticBgEl.removeAttribute("data-placeholder");
-              staticBgEl.removeAttribute("data-loading");
-              const loader = staticBgEl.querySelector(".fbe-page-loader");
-              if (loader) loader.style.display = "none";
-              existingImg.style.opacity = "1";
+              markStaticBgLoaded(staticBgEl, existingImg);
 
               const cleanSvg =
                 rawContent && !isSkeleton ? cleanStaticHtml(rawContent) : "";
@@ -559,6 +607,20 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
               applyWatermarkToContainer(staticBgEl, watermarkSettingsRef.current);
               return;
             }
+            if (existingImg.complete && existingImg.naturalWidth === 0) {
+              // Previously failed/aborted (e.g. before reader cookie arrived): show spinner & retry cleanly
+              existingImg.dataset.fbeRetries = "0";
+              existingImg.style.display = "block";
+              existingImg.style.opacity = "0";
+              const loader = staticBgEl.querySelector(".fbe-page-loader");
+              if (loader) loader.style.display = "flex";
+              staticBgEl.setAttribute("data-loading", "true");
+              attachStaticImgHandlers(staticBgEl, existingImg, texture);
+              const baseUrl = (texture || "").split("?")[0];
+              if (baseUrl) existingImg.src = `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}_r=${Date.now()}`;
+              return;
+            }
+            attachStaticImgHandlers(staticBgEl, existingImg, texture);
             return;
           }
 
@@ -621,8 +683,6 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
                 </div>
                 <img 
                     src="${texture}" 
-                    onload="const p=this.parentElement;if(p){const l=p.querySelector('.fbe-page-loader');if(l)l.style.display='none';p.setAttribute('data-loaded','true');p.removeAttribute('data-placeholder');p.removeAttribute('data-loading');}this.style.opacity='1';" 
-                    onerror="const p=this.parentElement;if(p){const l=p.querySelector('.fbe-page-loader');if(l)l.style.display='none';p.setAttribute('data-loaded','true');p.removeAttribute('data-placeholder');p.removeAttribute('data-loading');}this.style.display='none';" 
                     style="position:absolute;inset:0;width:100%;height:100%;object-fit:fill;display:block;pointer-events:none;user-select:none;-webkit-user-drag:none;z-index:1;opacity:0;"
                     alt="Page ${pageNum}" 
                     decoding="async" 
@@ -632,18 +692,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
         const insertedVectorBg = staticBgEl.querySelector(".fbe-vector-bg");
         if (insertedVectorBg) insertedVectorBg.__fbeSvg = cleanSvg;
         const newlyInsertedImg = staticBgEl.querySelector("img");
-        if (
-          newlyInsertedImg &&
-          newlyInsertedImg.complete &&
-          newlyInsertedImg.naturalWidth > 0
-        ) {
-          const loader = staticBgEl.querySelector(".fbe-page-loader");
-          if (loader) loader.style.display = "none";
-          staticBgEl.setAttribute("data-loaded", "true");
-          staticBgEl.removeAttribute("data-placeholder");
-          staticBgEl.removeAttribute("data-loading");
-          newlyInsertedImg.style.opacity = "1";
-        }
+        attachStaticImgHandlers(staticBgEl, newlyInsertedImg, texture);
         applyWatermarkToContainer(staticBgEl, watermarkSettingsRef.current);
         return;
       }
@@ -891,13 +940,13 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
       const isAlreadyLoaded =
         staticBg.getAttribute("data-loaded") === "true" &&
         !staticBg.getAttribute("data-placeholder");
-      if (
-        isAlreadyLoaded ||
-        (existingImg &&
-          (existingImg.complete ||
-            staticBg.getAttribute("data-loaded") === "true"))
-      )
+      if (existingImg && existingImg.complete && existingImg.naturalWidth > 0) {
+        markStaticBgLoaded(staticBg, existingImg);
         return;
+      }
+      if (isAlreadyLoaded && !existingImg) {
+        return;
+      }
 
       const memPage = augmentedPages[pageIdx];
       const memContent = memPage?.html || memPage?.content || "";
@@ -1945,10 +1994,11 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
         const isPlaceholderDom =
           staticBg.getAttribute("data-placeholder") === "true" ||
           staticBg.getAttribute("data-loading") === "true";
+        const isHiddenCold = staticBg.style.display === "none";
         if (
           isNearCurrent ||
           staticBg.getAttribute("data-loaded") === "true" ||
-          (isPlaceholderDom && hasRealCurrentContent)
+          (!isHiddenCold && isPlaceholderDom && hasRealCurrentContent)
         ) {
           renderedContentMapRef.current.set(pageNum, contentSig);
           applyPageVisual(staticBg, currentContent || textureUrl, pageNum);

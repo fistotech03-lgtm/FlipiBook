@@ -66,12 +66,13 @@ const getLoginLogs = async (req, res) => {
     }
 
     const { userQueries } = await getUserIdentityQueries(req.user);
-    const query = userQueries.length > 0 ? { $or: userQueries } : {};
+    if (!userQueries.length) return res.status(401).json({ success: false, message: "User identity unknown" });
+    const query = { $or: userQueries };
 
     const logs = await LoginLog.find(query)
       .sort({ loginTime: -1 })
       .limit(Math.min(Math.max(1, Number(limit) || 50), 100))
-      .select("-__v");
+      .select("sessionId browser operatingSystem deviceType location ipAddress loginTime logoutTime lastActiveAt status eventType loginMethod");
 
     return res.status(200).json({
       success: true,
@@ -727,7 +728,7 @@ const checkInternalSessionStatus = async (req, res) => {
 
     const sessionDoc = await LoginLog.findOne(sessionQuery)
       .read("primary")
-      .select("sessionId status isRevoked absoluteExpiresAt userId userObjectId revokedReason")
+      .select("sessionId status isRevoked absoluteExpiresAt userId userObjectId emailId revokedReason")
       .lean();
 
     const now = new Date();
@@ -748,6 +749,9 @@ const checkInternalSessionStatus = async (req, res) => {
     return res.status(200).json({
       active: true,
       sessionId: sessionDoc.sessionId,
+      userId: sessionDoc.userId,
+      objectId: sessionDoc.userObjectId,
+      email: sessionDoc.emailId,
     });
   } catch (error) {
     console.error("[Internal Session Status Error]:", error.message);

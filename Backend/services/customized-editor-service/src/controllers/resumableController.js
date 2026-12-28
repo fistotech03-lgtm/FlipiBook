@@ -21,43 +21,33 @@ const storageRoot = process.env.STORAGE_PATH
   ? path.resolve(process.env.STORAGE_PATH)
   : path.resolve(__dirname, '../../../../storage');
 
-/**
- * Resolves the authoritative owner folder ID (e.g. FLIPI0004) from authenticated
- * JWT / Gateway headers / MongoDB before falling back to client-supplied userId.
- */
-async function resolveAuthoritativeUserId(req, fallbackUserId, bookId = null) {
-  const { objectId, customUserId, emailId } = getAuthUser(req);
-
-  if (customUserId) return customUserId;
-
-  const gatewayUserId = String(req.headers['x-user-id'] || '').trim();
-  if (gatewayUserId && !/^[0-9a-fA-F]{24}$/.test(gatewayUserId)) {
-    return gatewayUserId;
+// The upload namespace always comes from the verified session.
+async function resolveAuthoritativeUserId(req) {
+  const { objectId, customUserId } = getAuthUser(req);
+  if (customUserId && /^[\w-]+$/.test(customUserId)) return customUserId;
+  if (objectId) {
+    const user = await mongoose.connection.db.collection('users').findOne({ _id: objectId }, { projection: { userID: 1 } });
+    if (user?.userID && /^[\w-]+$/.test(user.userID)) return user.userID;
   }
+  throw Object.assign(new Error('Authentication required'), { statusCode: 401 });
+}
 
-  const gatewayEmail = String(req.headers['x-user-email'] || emailId || '').trim().toLowerCase();
-  const gatewayObjectId =
-    objectId ||
-    (mongoose.Types.ObjectId.isValid(req.headers['x-user-object-id'])
-      ? new mongoose.Types.ObjectId(req.headers['x-user-object-id'])
-      : null);
+// Share only in-flight reads. The owner is checked independently for each response.
+const jobReads = new Map();
+const progressFields = ['jobId', 'uploadId', 'bookId', 'folderName', 'bookName', 'fileName', 'fileSize', 'title',
+  'totalPages', 'availablePages', 'initialPagesReady', 'progress', 'stage', 'status', 'pages', 'completedPages',
+  'createdAt', 'updatedAt', 'manifest', 'result', 'attempt', 'maxAttempts', 'retryAt', 'deduplicated'];
+function publicProgress(job) {
+  const info = Object.fromEntries(progressFields.filter(key => key in job).map(key => [key, job[key]]));
+  if (job.error || job.lastError) info.error = 'Extraction could not finish. Please check the document or retry.';
+  return info;
+}
 
-  if (mongoose.connection && mongoose.connection.db) {
-    try {
-      if (gatewayObjectId || gatewayEmail) {
-        const query = gatewayObjectId ? { _id: gatewayObjectId } : { emailId: gatewayEmail };
-        const userDoc = await mongoose.connection.db.collection('users').findOne(query, { projection: { userID: 1 } });
-        if (userDoc?.userID) return String(userDoc.userID).trim();
-      }
-      if (bookId) {
-        const bookDoc = await mongoose.connection.db.collection('flipbooks').findOne({ v_id: bookId }, { projection: { userID: 1 } });
-        if (bookDoc?.userID) return String(bookDoc.userID).trim();
-      }
-    } catch (_) {}
+function readJob(jobId) {
+  if (!jobReads.has(jobId)) {
+    jobReads.set(jobId, queueManager.getJob(jobId).finally(() => jobReads.delete(jobId)));
   }
-
-  const cleanedFallback = fallbackUserId ? String(fallbackUserId).trim() : '';
-  return cleanedFallback || 'FLIPI0001';
+  return jobReads.get(jobId);
 }
 
 /**
@@ -73,7 +63,6 @@ exports.uploadDocument = async (req, res) => {
     }
 
     const {
-      userId: bodyUserId,
       bookId = nanoid(16),
       title,
       folderName,
@@ -81,7 +70,7 @@ exports.uploadDocument = async (req, res) => {
       jobId: clientJobId,
       operationId
     } = req.body;
-    const userId = await resolveAuthoritativeUserId(req, bodyUserId, bookId);
+    const userId = await resolveAuthoritativeUserId(req);
 
     const originalName = file.originalname || 'document.pdf';
     // file.path is already written directly to disk by multer diskStorage (0MB RAM heap allocation)
@@ -107,6 +96,7 @@ exports.uploadDocument = async (req, res) => {
       fileSize
     });
 
+    res.setHeader('Retry-After', '3');
     return res.status(202).json({
       success: true,
       isComplete: true,
@@ -146,14 +136,13 @@ exports.uploadChunk = async (req, res) => {
       chunkSize,
       totalSize,
       fileName,
-      userId: bodyUserId,
       bookId = nanoid(16),
       title,
       folderName,
       bookName,
       jobId: clientJobId
     } = req.body;
-    const userId = await resolveAuthoritativeUserId(req, bodyUserId, bookId);
+    const userId = await resolveAuthoritativeUserId(req);
 
     const parsedIndex = parseInt(chunkIndex, 10) || 0;
     const parsedTotal = parseInt(totalChunks, 10) || 1;
@@ -177,6 +166,7 @@ exports.uploadChunk = async (req, res) => {
     });
 
     if (result.isComplete) {
+      res.setHeader('Retry-After', '3');
       return res.status(202).json({
         success: true,
         isComplete: true,
@@ -227,7 +217,7 @@ exports.uploadChunkBinary = async (req, res) => {
     const totalSize = parseInt(req.headers['x-total-size'], 10) || 0;
     const fileName = decodeURIComponent(req.headers['x-file-name'] || 'document.pdf');
     const bookId = req.headers['x-book-id'] || nanoid(16);
-    const userId = await resolveAuthoritativeUserId(req, req.headers['x-user-id'], bookId);
+    const userId = await resolveAuthoritativeUserId(req);
     const title = decodeURIComponent(req.headers['x-title'] || fileName);
     const folderName = req.headers['x-folder-name'] ? decodeURIComponent(req.headers['x-folder-name']) : 'default';
     const bookName = req.headers['x-book-name'] ? decodeURIComponent(req.headers['x-book-name']) : (title || fileName);
@@ -259,6 +249,13 @@ exports.uploadChunkBinary = async (req, res) => {
 
     req.on('data', (chunk) => {
       writtenBytes += chunk.length;
+      if (writtenBytes > chunkSize && !requestAborted) {
+        requestAborted = true;
+        req.unpipe(fileStream);
+        fileStream.destroy();
+        fs.promises.unlink(tmpPartPath).catch(() => {});
+        if (!res.headersSent) res.status(413).json({ success: false, message: 'Chunk too large' });
+      }
     });
 
     req.on('aborted', () => {
@@ -307,6 +304,7 @@ exports.uploadChunkBinary = async (req, res) => {
 
         if (!res.headersSent) {
           if (result.isComplete) {
+            res.setHeader('Retry-After', '3');
             return res.status(202).json({
               success: true,
               isComplete: true,
@@ -360,7 +358,7 @@ exports.uploadChunkBinary = async (req, res) => {
 
 exports.getUploadStatus = async (req, res) => {
   try {
-    const userId = await resolveAuthoritativeUserId(req, null, req.query?.bookId || null);
+    const userId = await resolveAuthoritativeUserId(req);
     const status = await getUploadSessionStatus(req.params.uploadId, userId);
     if (!status) {
       return res.status(404).json({ success: false, message: 'Upload session not found or expired' });
@@ -377,7 +375,7 @@ exports.getUploadStatus = async (req, res) => {
 
 exports.cancelUpload = async (req, res) => {
   try {
-    const userId = await resolveAuthoritativeUserId(req, null, null);
+    const userId = await resolveAuthoritativeUserId(req);
     const result = await cancelUploadSession(req.params.uploadId, userId);
     if (!result) {
       return res.status(404).json({ success: false, message: 'Upload session not found' });
@@ -394,12 +392,12 @@ exports.cancelUpload = async (req, res) => {
 
 exports.cancelExtractionJob = async (req, res) => {
   try {
-    const userId = await resolveAuthoritativeUserId(req, null, null);
+    const userId = await resolveAuthoritativeUserId(req);
     const cancelled = await queueManager.cancelJob(req.params.jobId, userId);
     if (!cancelled) {
       return res.status(404).json({ success: false, message: 'Job not found or already finished' });
     }
-    return res.json({ success: true, job: cancelled });
+    return res.json({ success: true, job: publicProgress(cancelled) });
   } catch (err) {
     return res.status(err?.statusCode || 500).json({ success: false, message: err.message });
   }
@@ -407,12 +405,12 @@ exports.cancelExtractionJob = async (req, res) => {
 
 exports.retryExtractionJob = async (req, res) => {
   try {
-    const userId = await resolveAuthoritativeUserId(req, null, null);
+    const userId = await resolveAuthoritativeUserId(req);
     const retried = await queueManager.retryJob(req.params.jobId, userId);
     if (!retried) {
       return res.status(404).json({ success: false, message: 'Failed job not found for manual retry' });
     }
-    return res.json({ success: true, job: retried });
+    return res.json({ success: true, job: publicProgress(retried) });
   } catch (err) {
     return res.status(err?.statusCode || 500).json({ success: false, message: err.message });
   }
@@ -424,13 +422,13 @@ exports.retryExtractionJob = async (req, res) => {
  */
 exports.extractStream = async (req, res) => {
   const { jobId } = req.params;
-  const job = await queueManager.getJob(jobId);
+  const job = await readJob(jobId);
 
   if (!job) {
     return res.status(404).json({ success: false, message: 'Job not found' });
   }
-  const requesterId = await resolveAuthoritativeUserId(req, null, null).catch(() => null);
-  if (req.user && job.ownerId && requesterId && String(job.ownerId) !== String(requesterId)) {
+  const requesterId = await resolveAuthoritativeUserId(req).catch(() => null);
+  if (!requesterId || !job.ownerId || String(job.ownerId) !== String(requesterId)) {
     return res.status(403).json({ success: false, message: 'Forbidden' });
   }
 
@@ -441,7 +439,7 @@ exports.extractStream = async (req, res) => {
   res.flushHeaders?.();
 
   // Send initial state immediately
-  res.write(`data: ${JSON.stringify(job)}\n\n`);
+  res.write(`data: ${JSON.stringify(publicProgress(job))}\n\n`);
 
   if (job.status === 'completed' || job.status === 'failed') {
     return res.end();
@@ -463,11 +461,11 @@ exports.extractStream = async (req, res) => {
   };
 
   const updateListener = (updatedJob) => {
-    if (res.writableEnded) {
+    if (res.writableEnded || (updatedJob.ownerId && updatedJob.ownerId !== requesterId)) {
       cleanup();
       return;
     }
-    res.write(`data: ${JSON.stringify(updatedJob)}\n\n`);
+    res.write(`data: ${JSON.stringify(publicProgress(updatedJob))}\n\n`);
     if (updatedJob.status === 'completed' || updatedJob.status === 'failed') {
       cleanup();
       res.end();
@@ -487,24 +485,47 @@ exports.extractStream = async (req, res) => {
  */
 exports.getJobStatus = async (req, res) => {
   const { jobId } = req.params;
-  const job = await queueManager.getJob(jobId);
+  const job = await readJob(jobId);
   if (!job) {
     return res.status(404).json({ success: false, message: 'Job not found' });
   }
-  const requesterId = await resolveAuthoritativeUserId(req, null, null).catch(() => null);
-  if (req.user && job.ownerId && requesterId && String(job.ownerId) !== String(requesterId)) {
+  const requesterId = await resolveAuthoritativeUserId(req).catch(() => null);
+  if (!requesterId || !job.ownerId || String(job.ownerId) !== String(requesterId)) {
     return res.status(403).json({ success: false, message: 'Forbidden' });
   }
-  return res.json({ success: true, job });
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Retry-After', '3');
+  return res.json({ success: true, job: publicProgress(job) });
 };
+
+const CLIENT_ASSETS_DIR = 'clientAssets';
+const DEFAULT_BOOKS_FOLDER = 'My flipibooks';
+
+function normalizeBookFolderName(rawFolder) {
+  let val = Array.isArray(rawFolder) ? rawFolder.flat(Infinity).find(Boolean) : rawFolder;
+  if (!val || typeof val !== 'string') return DEFAULT_BOOKS_FOLDER;
+  const trimmed = val.trim();
+  const lower = trimmed.toLowerCase();
+  if (
+    !trimmed ||
+    lower === 'default' ||
+    lower === 'fol_default' ||
+    lower === 'my flipbooks' ||
+    lower === 'my flipibooks' ||
+    lower === 'my_flipbooks'
+  ) {
+    return DEFAULT_BOOKS_FOLDER;
+  }
+  return trimmed;
+}
 
 /**
  * Resolves the physical directory structure for a flipbook:
- * Stored at: /storage/:userId/books/:folderName/:bookName/
- * With pages at: /storage/:userId/books/:folderName/:bookName/pages/
- * And webp images at: /storage/:userId/books/:folderName/:bookName/pages/webp_page/
+ * Stored at: /storage/clientAssets/:userId/books/:folderName/:bookName/
+ * With pages at: /storage/clientAssets/:userId/books/:folderName/:bookName/pages/
+ * And webp images at: /storage/clientAssets/:userId/books/:folderName/:bookName/pages/webp_page/
  */
-async function resolveBookStoragePath({ userId = 'FLIPI0001', bookId, folderName, bookName }) {
+async function resolveBookStoragePath({ userId, bookId, folderName, bookName }) {
   let fName = folderName;
   let bName = bookName;
 
@@ -513,28 +534,25 @@ async function resolveBookStoragePath({ userId = 'FLIPI0001', bookId, folderName
     try {
       const mongoose = require('mongoose');
       if (mongoose.connection && mongoose.connection.db) {
-        const bookDoc = await mongoose.connection.db.collection('flipbooks').findOne({ v_id: bookId });
+        const bookDoc = await mongoose.connection.db.collection('flipbooks').findOne({ v_id: bookId, userID: userId });
         if (bookDoc) {
           if (!bName) bName = bookDoc.flipbookName || bookDoc.realName || bookDoc.title;
           if (!fName) {
-            const rawF = bookDoc.folder || bookDoc.folderName;
-            if (!rawF || rawF === 'default' || rawF === 'fol_default' || String(rawF).toLowerCase() === 'my flipbooks') {
-              fName = 'default';
-            } else {
-              fName = rawF;
+            let rawF = bookDoc.folder || bookDoc.folderName;
+            if ((!rawF || (Array.isArray(rawF) && rawF.length === 0)) && bookDoc.folder_id && bookDoc.folder_id !== 'fol_default' && bookDoc.folder_id !== 'default') {
+              const ufDoc = await mongoose.connection.db.collection('userfolders').findOne({ userID: userId });
+              const matched = ufDoc?.folders?.find(f => f && (f.fol_v_id === bookDoc.folder_id || String(f._id) === String(bookDoc.folder_id)));
+              if (matched?.name) rawF = matched.name;
             }
+            fName = normalizeBookFolderName(rawF);
           }
         }
       }
     } catch (_) {}
   }
 
-  // 2. Normalize folder: "My Flipbooks" or empty/fol_default maps to "default"
-  if (!fName || String(fName).trim().toLowerCase() === 'my flipbooks' || fName === 'fol_default') {
-    fName = 'default';
-  } else {
-    fName = String(fName).trim();
-  }
+  // 2. Normalize folder: "My Flipbooks" / "default" / empty / "fol_default" maps to "My flipibooks"
+  fName = normalizeBookFolderName(fName);
 
   // 3. Fallback for bookName if completely unknown
   if (!bName) {
@@ -543,10 +561,13 @@ async function resolveBookStoragePath({ userId = 'FLIPI0001', bookId, folderName
     bName = String(bName).trim();
   }
 
-  const bookDir = path.join(storageRoot, userId, 'books', fName, bName);
+  if ([userId, bookId, fName, bName].some(s => typeof s !== 'string' || !s || /^[.]+$|[/\\\0]/.test(s))) {
+    throw Object.assign(new Error('Invalid book path'), { statusCode: 400 });
+  }
+  const bookDir = path.join(storageRoot, CLIENT_ASSETS_DIR, userId, 'books', fName, bName);
   const pagesDir = path.join(bookDir, 'pages');
   const webpPagesDir = path.join(pagesDir, 'webp_page');
-  const baseUrl = `/storage/${userId}/books/${fName}/${bName}/pages/webp_page/`;
+  const baseUrl = `/storage/${CLIENT_ASSETS_DIR}/${userId}/books/${fName}/${bName}/pages/webp_page/`;
 
   return {
     folderName: fName,
@@ -564,6 +585,7 @@ async function resolveBookStoragePath({ userId = 'FLIPI0001', bookId, folderName
  */
 exports.getBookManifest = async (req, res) => {
   const { userId, bookId } = req.params;
+  if (userId !== await resolveAuthoritativeUserId(req)) return res.status(403).json({ success: false, message: 'Forbidden' });
   const { folderName, bookName } = req.query;
 
   let manifestPath = null;
@@ -574,28 +596,13 @@ exports.getBookManifest = async (req, res) => {
     manifestPath = directPath;
   } else {
     const candidatePaths = [
+      path.join(storageRoot, CLIENT_ASSETS_DIR, userId, 'books', DEFAULT_BOOKS_FOLDER, bookId, 'manifest.json'),
+      path.join(storageRoot, CLIENT_ASSETS_DIR, userId, 'books', 'default', bookId, 'manifest.json'),
+      path.join(storageRoot, CLIENT_ASSETS_DIR, userId, 'books', bookId, 'manifest.json'),
+      path.join(storageRoot, userId, 'books', resolved.folderName, resolved.bookName, 'manifest.json'),
       path.join(storageRoot, userId, 'books', 'default', bookId, 'manifest.json'),
       path.join(storageRoot, userId, 'books', bookId, 'manifest.json')
     ];
-    try {
-      const booksBase = path.join(storageRoot, userId, 'books');
-      if (fs.existsSync(booksBase)) {
-        const subdirs = fs.readdirSync(booksBase);
-        for (const sd of subdirs) {
-          const subPath = path.join(booksBase, sd);
-          if (fs.statSync(subPath).isDirectory()) {
-            const m1 = path.join(subPath, 'manifest.json');
-            if (fs.existsSync(m1)) candidatePaths.push(m1);
-            const nested = fs.readdirSync(subPath);
-            for (const nd of nested) {
-              const m2 = path.join(subPath, nd, 'manifest.json');
-              if (fs.existsSync(m2)) candidatePaths.push(m2);
-            }
-          }
-        }
-      }
-    } catch (_) {}
-
     for (const cp of candidatePaths) {
       if (fs.existsSync(cp)) {
         manifestPath = cp;
@@ -611,7 +618,7 @@ exports.getBookManifest = async (req, res) => {
   try {
     const raw = await fs.promises.readFile(manifestPath, 'utf8');
     res.setHeader('Content-Type', 'application/json');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cache-Control', 'private, no-store');
     return res.send(raw);
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -630,7 +637,6 @@ exports.uploadPageImage = async (req, res) => {
       return res.status(400).json({ success: false, message: 'No image file provided' });
     }
     const {
-      userId: bodyUserId,
       bookId,
       pageNumber,
       width,
@@ -639,11 +645,11 @@ exports.uploadPageImage = async (req, res) => {
       bookName
     } = req.body;
 
-    if (!bookId || !pageNumber) {
+    if (!bookId || !Number.isSafeInteger(Number(pageNumber)) || Number(pageNumber) < 1) {
       return res.status(400).json({ success: false, message: 'Missing bookId or pageNumber' });
     }
 
-    const userId = await resolveAuthoritativeUserId(req, bodyUserId, bookId);
+    const userId = await resolveAuthoritativeUserId(req);
 
     const { webpPagesDir, baseUrl } = await resolveBookStoragePath({
       userId,
@@ -693,7 +699,6 @@ exports.uploadPageImage = async (req, res) => {
 exports.finalizeEdgeBook = async (req, res) => {
   try {
     const {
-      userId: bodyUserId,
       bookId,
       totalPages,
       width = 210,
@@ -703,11 +708,11 @@ exports.finalizeEdgeBook = async (req, res) => {
       bookName
     } = req.body;
 
-    if (!bookId || !totalPages) {
+    if (!bookId || !Number.isSafeInteger(Number(totalPages)) || Number(totalPages) < 1 || Number(totalPages) > 100000) {
       return res.status(400).json({ success: false, message: 'Missing bookId or totalPages' });
     }
 
-    const userId = await resolveAuthoritativeUserId(req, bodyUserId, bookId);
+    const userId = await resolveAuthoritativeUserId(req);
 
     const { folderName: resFolder, bookName: resBook, bookDir, webpPagesDir, baseUrl } = await resolveBookStoragePath({
       userId,
@@ -720,6 +725,9 @@ exports.finalizeEdgeBook = async (req, res) => {
     await fs.promises.mkdir(webpPagesDir, { recursive: true });
 
     const total = Number(totalPages);
+    const { enforcePageCountQuota } = require('../../../../shared/middlewares/entitlementGuard');
+    const quota = await enforcePageCountQuota(req, total);
+    if (!quota.allowed) return res.status(quota.status).json(quota.body);
     const pages = Array.from({ length: total }, (_, i) => ({
       pageNumber: i + 1,
       image: `${i + 1}.webp`,

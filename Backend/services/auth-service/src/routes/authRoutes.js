@@ -24,7 +24,7 @@ const {
   sendDeviceLogoutOtp
 } = require('../controllers/authController');
 
-const { authLimiter, otpLimiter, otpVerifyLimiter } = require('../middlewares/rateLimiter');
+const { authLimiter, refreshLimiter, otpLimiter, otpVerifyLimiter } = require('../middlewares/rateLimiter');
 const { authenticateUser } = require('../middlewares/authMiddleware');
 const { createCsrfMiddleware } = require('../../../../shared/middlewares/csrfMiddleware');
 
@@ -61,7 +61,7 @@ router.post('/logout', logout);
 // Explicit Refresh & Read-Only Session Endpoints
 router.get('/csrf', issueCsrfToken);
 router.get('/verify', verifySession);
-router.post('/refresh', authLimiter, refreshSession);
+router.post('/refresh', refreshLimiter, refreshSession);
 
 // Gateway Internal Authoritative Session Status Check (HMAC / Internal Secret protected)
 router.get('/internal/session-status/:sessionId', checkInternalSessionStatus);

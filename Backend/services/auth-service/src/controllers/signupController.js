@@ -189,6 +189,13 @@ const verifySignupOtp = async (req, res) => {
         .json({ success: false, message: "Invalid verification code" });
     }
 
+    const consumed = await SignupOtp.deleteOne({
+      _id: pendingSignup._id, otp: pendingSignup.otp, expiresAt: { $gt: new Date() }
+    });
+    if (consumed.deletedCount !== 1) {
+      return res.status(400).json({ success: false, message: "Invalid or expired code" });
+    }
+
     // Create user
     const user = new User({
       name: pendingSignup.name || "",
@@ -207,8 +214,6 @@ const verifySignupOtp = async (req, res) => {
       console.warn("[Workspace Creation Warning]:", wsErr.message);
     }
 
-    // Clean up pending OTP record
-    await SignupOtp.deleteOne({ _id: pendingSignup._id });
 
     // Capture Device, IP & Create Login Log
     const ipAddress = getClientIp(req);
@@ -220,7 +225,7 @@ const verifySignupOtp = async (req, res) => {
     const location = resolveLocation(req, ipAddress);
     const clientDeviceId = resolveClientDeviceId(req, browser);
 
-    const { token } = await issueLoginSession({
+    await issueLoginSession({
       req,
       res,
       user,
@@ -239,7 +244,6 @@ const verifySignupOtp = async (req, res) => {
     return res.status(201).json({
       success: true,
       message: "Account verified and created successfully",
-      token,
       user: {
         userID: user.userID || "",
         name: user.name,

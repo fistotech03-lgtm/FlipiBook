@@ -209,7 +209,7 @@ const login = async (req, res) => {
         status: "ACTIVE"
       }).select("sessionId");
       for (const s of stale) {
-        if (s.sessionId) markSessionRevokedInRedis(s.sessionId);
+        if (s.sessionId) await markSessionRevokedInRedis(s.sessionId);
       }
       await LoginLog.updateMany(
         {
@@ -314,11 +314,14 @@ const googleLogin = async (req, res) => {
 
     // Strictly trust Google's verified email
     const cleanEmail = googleProfile.email.trim().toLowerCase();
-    const verifiedName = googleProfile.name || req.body.name || "";
-    const verifiedPicture = googleProfile.picture || req.body.picture || "";
+    const verifiedName = googleProfile.name || "";
+    const verifiedPicture = googleProfile.picture || "";
 
-    let user = await User.findOne({ emailId: cleanEmail });
+    let user = await User.findOne({ emailId: cleanEmail }).select('+googleSubject');
     const isNewUser = !user;
+    if (user?.googleSubject && user.googleSubject !== googleProfile.sub) {
+      return res.status(401).json({ success: false, message: 'Google account does not match this user' });
+    }
 
     // From an explicit Sign Up flow: never log into an existing account
     if (mode === "signup" && user) {
@@ -333,6 +336,7 @@ const googleLogin = async (req, res) => {
       // Unified Google login/signup: create account automatically on first sign-in
       user = new User({
         name: verifiedName,
+        googleSubject: googleProfile.sub,
         emailId: cleanEmail,
         password: "",
         picture: verifiedPicture,
@@ -358,6 +362,12 @@ const googleLogin = async (req, res) => {
       user.pictureCrop = null; // framing belonged to the previous image
       if (verifiedName && !user.name) user.name = verifiedName;
       await user.save();
+    }
+
+    if (!isNewUser && !user.googleSubject) {
+      const linked = await User.updateOne({ _id: user._id, $or: [{ googleSubject: null }, { googleSubject: googleProfile.sub }] },
+        { $set: { googleSubject: googleProfile.sub } });
+      if (!linked.matchedCount) return res.status(401).json({ success: false, message: 'Google account mismatch' });
     }
 
     // Log the Google Sign-in event with device tracking
@@ -404,7 +414,7 @@ const googleLogin = async (req, res) => {
         status: "ACTIVE"
       }).select("sessionId");
       for (const s of stale) {
-        if (s.sessionId) markSessionRevokedInRedis(s.sessionId);
+        if (s.sessionId) await markSessionRevokedInRedis(s.sessionId);
       }
       await LoginLog.updateMany(
         {
@@ -470,6 +480,16 @@ const googleLogin = async (req, res) => {
       },
     });
   } catch (error) {
+    if (error?.code === "GOOGLE_CLIENT_NOT_CONFIGURED" || error?.code === "GOOGLE_VERIFICATION_UNAVAILABLE") {
+      console.error("[Google Login]", error.code);
+      return res.status(503).json({
+        success: false,
+        code: error.code,
+        message: error.code === "GOOGLE_CLIENT_NOT_CONFIGURED"
+          ? "Google sign-in is not configured on this server."
+          : "Google sign-in is temporarily unavailable. Please try again shortly.",
+      });
+    }
     console.error("[Google Login Error]:", error);
     const statusCode = error?.statusCode === 503 ? 503 : 500;
     return res

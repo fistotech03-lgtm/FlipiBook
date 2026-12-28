@@ -527,7 +527,7 @@ const BackgroundSection = ({
       fit: nextFit,
       cropData: null,
       reactBitType: null,
-      opacity: 100,
+      imageOpacity: 100,
       imageAdjustments: resetAdj
     });
 
@@ -716,7 +716,7 @@ const BackgroundSection = ({
       video: localVideoUrl,
       fit: backgroundSettings.fit || 'Fill',
       reactBitType: null,
-      opacity: 100,
+      videoOpacity: 100,
       videoAdjustments: resetAdj
     };
     delete nextVideoBg.adjustments;
@@ -984,7 +984,7 @@ const BackgroundSection = ({
 
 
   const handleColorSelect = (color) => {
-    onUpdateBackground({ ...backgroundSettings, style: 'Solid', color });
+    onUpdateBackground({ ...backgroundSettings, style: 'Solid', color, opacity: 100 });
   };
 
   const handleAdjustmentChange = (key, value) => {
@@ -1047,8 +1047,7 @@ const BackgroundSection = ({
       style: 'Video',
       video: finalVideoUrl,
       fit: 'Fill',
-      color: '#000000',
-      opacity: 100,
+      videoOpacity: 100,
       videoAdjustments: resetAdj
     };
     delete newBgSettings.adjustments;
@@ -1093,7 +1092,7 @@ const BackgroundSection = ({
       image: finalImageUrl,
       fit: 'Fill',
       cropData: null,
-      opacity: 100,
+      imageOpacity: 100,
       imageAdjustments: resetAdj
     };
     delete newBgSettings.adjustments;
@@ -1326,7 +1325,7 @@ const BackgroundSection = ({
                     const alphaHex = nextOpacityPct < 100
                       ? Math.round((nextOpacityPct / 100) * 255).toString(16).padStart(2, '0').toUpperCase()
                       : '';
-                    onUpdateBackground({ ...backgroundSettings, style: 'Solid', color: cleanHex + alphaHex });
+                    onUpdateBackground({ ...backgroundSettings, style: 'Solid', color: cleanHex + alphaHex, opacity: 100 });
                   };
 
                   return (
@@ -1341,7 +1340,7 @@ const BackgroundSection = ({
                             setShowColorPicker((prev) => !prev);
                           }}
                           className="w-[3.6vw] h-[2vw] rounded-[0.4vw] border border-gray-300 shadow-2xs cursor-pointer flex-shrink-0 relative overflow-hidden transition-transform hover:scale-105"
-                          style={{ backgroundColor: colorStr || '#FFFFFF' }}
+                          style={{ backgroundColor: hexValue || '#FFFFFF' }}
                           title="Fill Color"
                         />
                         <div className="flex-1 h-[2vw] rounded-[0.4vw] border border-gray-300 bg-white flex items-center justify-between px-[0.7vw] hover:border-gray-400 transition-colors">
@@ -1378,7 +1377,7 @@ const BackgroundSection = ({
                     <button
                       key={i}
                       onClick={() => handleColorSelect(color)}
-                      className={`aspect-square rounded-[0.5vw] border shadow-sm transition-all hover:scale-110 ${(backgroundSettings?.color || '').toLowerCase() === (color || '').toLowerCase() ? 'border-[#3E4491] border-[0.125vw] ring-[0.125vw] ring-indigo-100 scale-105' : 'border-gray-200 hover:border-gray-300'}`}
+                      className={`aspect-square rounded-[0.5vw] border shadow-sm transition-all hover:scale-110 ${(backgroundSettings?.color || '').slice(0, 7).toLowerCase() === (color || '').slice(0, 7).toLowerCase() ? 'border-[#3E4491] border-[0.125vw] ring-[0.125vw] ring-indigo-100 scale-105' : 'border-gray-200 hover:border-gray-300'}`}
                       style={{ backgroundColor: color }}
                     />
                   ))}
@@ -2057,9 +2056,12 @@ const BackgroundSection = ({
           {/* Opacity Slider and Adjustments - Show only if active media sub-tab has data */}
           {bgStyle === 'Media' && (mediaSubTab === 'Image' ? !!backgroundSettings.image : !!backgroundSettings.video) ? (
             <>
-              {/* Media Backdrop Fill Color (independent from Solid/Gradient tabs) */}
+              {/* Media Backdrop Fill Color (independent per Image / Video and independent from Solid/Gradient tabs) */}
               {(() => {
-                const mediaColorStr = backgroundSettings.mediaBgColor || '#FFFFFF';
+                const mediaFillKey = mediaSubTab === 'Video' ? 'videoBgColor' : 'imageBgColor';
+                const mediaColorStr = mediaSubTab === 'Video'
+                  ? (backgroundSettings.videoBgColor || '#FFFFFF')
+                  : (backgroundSettings.imageBgColor ?? backgroundSettings.mediaBgColor ?? '#FFFFFF');
                 const hexValue = (mediaColorStr.length === 9 ? mediaColorStr.slice(0, 7) : mediaColorStr).toUpperCase();
                 const opacityPct = mediaColorStr.length === 9
                   ? Math.round((parseInt(mediaColorStr.slice(7, 9), 16) / 255) * 100)
@@ -2069,7 +2071,7 @@ const BackgroundSection = ({
                   const alphaHex = nextOpacityPct < 100
                     ? Math.round((nextOpacityPct / 100) * 255).toString(16).padStart(2, '0').toUpperCase()
                     : '';
-                  onUpdateBackground({ ...backgroundSettings, mediaBgColor: cleanHex + alphaHex });
+                  onUpdateBackground({ ...backgroundSettings, [mediaFillKey]: cleanHex + alphaHex });
                 };
 
                 return (
@@ -2109,21 +2111,29 @@ const BackgroundSection = ({
                 );
               })()}
 
-              <div className="flex items-center gap-[1vw] py-[0.5vw] mt-[-0.5vw]">
-                <span className="text-[0.75vw] font-semibold text-gray-700 whitespace-nowrap">Opacity :</span>
-                <div className="flex-1 flex items-center h-[1.5vw]">
-                  <ElementSlider
-                    min={0}
-                    max={100}
-                    value={backgroundSettings.opacity ?? 100}
-                    onChange={(val) => onUpdateBackground({ ...backgroundSettings, opacity: parseInt(val) || 0 })}
-                    className="w-full"
-                  />
-                </div>
-                <div className="px-[0.6vw] py-[0.3vw] bg-white border border-gray-200 rounded-[0.4vw] text-[0.75vw] font-semibold text-gray-700 min-w-[3vw] text-center shadow-sm">
-                  {backgroundSettings.opacity ?? 100}%
-                </div>
-              </div>
+              {(() => {
+                const mediaOpacityKey = mediaSubTab === 'Video' ? 'videoOpacity' : 'imageOpacity';
+                const mediaOpacityVal = mediaSubTab === 'Video'
+                  ? (backgroundSettings.videoOpacity ?? 100)
+                  : (backgroundSettings.imageOpacity ?? backgroundSettings.opacity ?? 100);
+                return (
+                  <div className="flex items-center gap-[1vw] py-[0.5vw] mt-[-0.5vw]">
+                    <span className="text-[0.75vw] font-semibold text-gray-700 whitespace-nowrap">Opacity :</span>
+                    <div className="flex-1 flex items-center h-[1.5vw]">
+                      <ElementSlider
+                        min={0}
+                        max={100}
+                        value={mediaOpacityVal}
+                        onChange={(val) => onUpdateBackground({ ...backgroundSettings, [mediaOpacityKey]: parseInt(val, 10) || 0 })}
+                        className="w-full"
+                      />
+                    </div>
+                    <div className="px-[0.6vw] py-[0.3vw] bg-white border border-gray-200 rounded-[0.4vw] text-[0.75vw] font-semibold text-gray-700 min-w-[3vw] text-center shadow-sm">
+                      {mediaOpacityVal}%
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Dynamic Color Toggle */}
               <div className="flex items-center justify-between gap-[1vw] py-[0.5vw] mt-[0.2vw] mb-[0.2vw]">
@@ -2351,7 +2361,10 @@ const BackgroundSection = ({
           }}
         >
           {(() => {
-            const mediaColorStr = backgroundSettings.mediaBgColor || '#FFFFFF';
+            const mediaFillKey = mediaSubTab === 'Video' ? 'videoBgColor' : 'imageBgColor';
+            const mediaColorStr = mediaSubTab === 'Video'
+              ? (backgroundSettings.videoBgColor || '#FFFFFF')
+              : (backgroundSettings.imageBgColor ?? backgroundSettings.mediaBgColor ?? '#FFFFFF');
             const hexOnly = mediaColorStr.length === 9 ? mediaColorStr.slice(0, 7) : mediaColorStr;
             const currentOpacity = mediaColorStr.length === 9
               ? Math.round((parseInt(mediaColorStr.slice(7, 9), 16) / 255) * 100)
@@ -2365,13 +2378,13 @@ const BackgroundSection = ({
                 opacity={currentOpacity}
                 onChange={(color) => {
                   const clean = (color || '#FFFFFF').slice(0, 7).toUpperCase();
-                  onUpdateBackground({ ...backgroundSettings, mediaBgColor: clean + alphaSuffix });
+                  onUpdateBackground({ ...backgroundSettings, [mediaFillKey]: clean + alphaSuffix });
                 }}
                 onOpacityChange={(newOpacity) => {
                   const nextAlpha = newOpacity < 100
                     ? Math.round((newOpacity / 100) * 255).toString(16).padStart(2, '0').toUpperCase()
                     : '';
-                  onUpdateBackground({ ...backgroundSettings, mediaBgColor: hexOnly.toUpperCase() + nextAlpha });
+                  onUpdateBackground({ ...backgroundSettings, [mediaFillKey]: hexOnly.toUpperCase() + nextAlpha });
                 }}
                 onClose={() => setShowMediaColorPicker(false)}
                 disableGradient={true}
@@ -2487,7 +2500,7 @@ const BackgroundSection = ({
                     fit: backgroundSettings.fit || 'Cover',
                     cropData: null,
                     reactBitType: null,
-                    opacity: 100,
+                    imageOpacity: 100,
                     imageAdjustments: resetAdj
                   });
                   setShowGallery(false);

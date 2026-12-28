@@ -1013,6 +1013,7 @@ export const updateShapeMaskTransform = ({
     if (!bgRect) {
       bgRect = (doc || document).createElementNS('http://www.w3.org/2000/svg', 'rect');
       bgRect.setAttribute('class', 'mask-bg-fill');
+      bgRect.setAttribute('fill', 'none');
       pattern.insertBefore(bgRect, pattern.firstChild);
     }
     bgRect.setAttribute('x', String(padX));
@@ -1125,6 +1126,7 @@ export const updateShapeMaskFilters = ({
   const filterStr = buildAdjustmentFilterString(filters);
 
   // 1. Apply to pattern <image>
+  let onImage = false;
   const fill = target.getAttribute('fill') || '';
   const match = fill.match(/url\(['"]?#([^)'"]+)['"]?\)/);
   if (match && match[1]) {
@@ -1140,14 +1142,15 @@ export const updateShapeMaskFilters = ({
           imgNode.style.removeProperty('filter');
         }
         imgNode.removeAttribute('filter');
+        onImage = true;
       }
     }
   }
 
-  // 2. Apply directly to target and selectedElement (this ensures visual filter on pattern fill)
+  // 2. A shape without a pattern image gets it directly. Never both: the effect would be doubled.
   const existingSvgFilter = target.getAttribute('filter') || selectedElement?.getAttribute('filter') || '';
-  let combinedFilter = filterStr;
-  if (existingSvgFilter && existingSvgFilter.startsWith('url(')) {
+  let combinedFilter = onImage ? '' : filterStr;
+  if (!onImage && existingSvgFilter && existingSvgFilter.startsWith('url(')) {
     combinedFilter = combinedFilter ? `${combinedFilter} ${existingSvgFilter}` : existingSvgFilter;
   }
 

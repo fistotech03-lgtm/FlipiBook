@@ -229,6 +229,7 @@ const publishSessionRevokedEvent = (sessionId) => {
 
 const resolveRealtimeResource = (reqPath = '') => {
   const p = String(reqPath).toLowerCase();
+  if (p.startsWith('/api/payment/custom-plan-requests')) return 'custom_plan_request';
   if (p.startsWith('/api/payment/plans') || p.startsWith('/api/payment/subscription')) return 'plan';
   if (p.startsWith('/api/templates')) return 'template';
   if (p.startsWith('/api/3d-models') || p.startsWith('/api/textures') || p.startsWith('/api/presets')) return 'assets3d';

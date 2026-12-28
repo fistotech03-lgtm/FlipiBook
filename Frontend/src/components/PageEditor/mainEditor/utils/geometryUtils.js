@@ -41,7 +41,7 @@ export const invalidateVisualBBox = (el) => {
 // so resizing within the same frame (e.g. auto-width text growing while typing) never reuses an old box.
 const geometrySignature = (el) => {
   const g = (n) => el.getAttribute?.(n) || '';
-  return `${g('x')}|${g('y')}|${g('width')}|${g('height')}|${g('transform')}|${g('d')}|${g('points')}|${g('r')}|${g('rx')}|${g('ry')}|${el.childElementCount || 0}`;
+  return `${g('x')}|${g('y')}|${g('width')}|${g('height')}|${g('transform')}|${g('d')}|${g('points')}|${g('r')}|${g('rx')}|${g('ry')}|${g('cx')}|${g('cy')}|${g('x1')}|${g('y1')}|${g('x2')}|${g('y2')}|${el.childElementCount || 0}`;
 };
 
 export const getVisualBBox = (el) => {

@@ -4,7 +4,10 @@ import Effect from './controls/Effect';
 import { handleScrubHelper } from '@shared/utils/scrubValue';
 import { applyStyleToActiveTextSelection, safeSerializeSvg } from '../utils/editorUtils';
 import { applyStyleToCharacterRange, getSelectionCharacterOffsets, setSelectionCharacterOffsets, parseHtmlToRuns, runsToHtml } from '../utils/vectorTextRuns';
+import { getTextDiv, detectListType, applyListType, restoreOriginalCase, syncCapitalizedText, fitTextBox } from '../utils/textBlockEdits';
+import { textStrokeCap, readTextStrokeWidth, writeTextStrokeWidth, renderTextStroke, mirrorTextStroke } from '../utils/textStroke';
 import { createOrUpdateSvgPatternGradient, cssColorToHex } from '@shared/color/utils/colorUtils';
+import { isNoneColor, toCssColor } from '@shared/color/utils/noneColor';
 
 import { Icon } from '@iconify/react';
 import {
@@ -176,6 +179,8 @@ const SVG_ATTR_MAP = {
   strokeLinecap: 'stroke-linecap',
   strokeLinejoin: 'stroke-linejoin'
 };
+
+const toCssName = (prop) => prop.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
 
 // Converts textAlign CSS values to SVG text-anchor values
 const TEXT_ALIGN_TO_ANCHOR = {
@@ -366,7 +371,7 @@ const syncTextEffect = (doc, element) => {
           const dx = getVal('data-effect-drop-shadow-x', '2');
           const dy = getVal('data-effect-drop-shadow-y', '2');
           const blur = getVal('data-effect-drop-shadow-blur', '4');
-          const opacity = parseFloat(getVal('data-effect-drop-shadow-opacity', '25')) / 100;
+          const opacity = isNoneColor(color) ? 0 : parseFloat(getVal('data-effect-drop-shadow-opacity', '25')) / 100;
 
           const r = parseInt(color.slice(1, 3), 16) || 0;
           const g = parseInt(color.slice(3, 5), 16) || 0;
@@ -749,6 +754,7 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
     strokeStops: selectedElementProps?.['stroke-stops'],
     strokeAngle: parseFloat(selectedElementProps?.['stroke-angle'] || 0),
     strokeRadius: parseFloat(selectedElementProps?.['stroke-radius'] || 100),
+    strokeLinecap: textStrokeCap(document.getElementById(selectedLayerId)),
     strokeDasharrayValue: selectedElementProps?.strokeDasharray,
     strokeDashLength: parseInt((selectedElementProps?.strokeDasharray || '10,10').split(',')[0]) || 10,
     strokeDashGap: parseInt((selectedElementProps?.strokeDasharray || '10,10').split(',')[1] || (selectedElementProps?.strokeDasharray || '10,10').split(',')[0]) || 10,
@@ -775,7 +781,7 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
     return {
       'Drop Shadow': { color: p['data-effect-drop-shadow-color'] || '#000000', opacity: parseFloat(p['data-effect-drop-shadow-opacity'] || 35), x: parseFloat(p['data-effect-drop-shadow-x'] || 2), y: parseFloat(p['data-effect-drop-shadow-y'] || 2), blur: parseFloat(p['data-effect-drop-shadow-blur'] || 4), spread: 0 },
       'Inner Shadow': { color: p['data-effect-inner-shadow-color'] || '#FFFFFF', opacity: parseFloat(p['data-effect-inner-shadow-opacity'] || 100), x: parseFloat(p['data-effect-inner-shadow-x'] || 2), y: parseFloat(p['data-effect-inner-shadow-y'] || 2), blur: parseFloat(p['data-effect-inner-shadow-blur'] || 1), spread: 0 },
-      'Blur': { blur: parseFloat(p['data-effect-blur-value'] || 0.3), spread: 0, clipContent: p['data-effect-blur-clip'] === 'true' }
+      'Blur': { blur: parseFloat(p['data-effect-blur-value'] || 0.3), spread: 0, clipContent: false }
     };
   });
 
@@ -792,9 +798,11 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
   // Debounce ref to prevent excessive calls to updateElementAttributeLocal
   const updateTimeoutRef = useRef(null);
   const prevBgRef = useRef(null);
+  const pendingPrevBgRef = useRef(null); // values before the changes still waiting to be applied
 
   useEffect(() => {
     prevBgRef.current = null;
+    pendingPrevBgRef.current = null;
     setBackgroundColor({
       fill: selectedElementProps?.fill || '#000000',
       fillOpacity: parseFloat(selectedElementProps?.opacity || 1) * 100,
@@ -819,7 +827,8 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
       strokeStops: selectedElementProps?.['stroke-stops'],
       strokeAngle: parseFloat(selectedElementProps?.['stroke-angle'] || 0),
       strokeRadius: parseFloat(selectedElementProps?.['stroke-radius'] || 100),
-      strokeDasharrayValue: selectedElementProps?.strokeDasharray,
+      strokeLinecap: textStrokeCap(document.getElementById(selectedLayerId)),
+    strokeDasharrayValue: selectedElementProps?.strokeDasharray,
       strokeDashLength: parseInt((selectedElementProps?.strokeDasharray || '10,10').split(',')[0]) || 10,
       strokeDashGap: parseInt((selectedElementProps?.strokeDasharray || '10,10').split(',')[1] || (selectedElementProps?.strokeDasharray || '10,10').split(',')[0]) || 10,
     });
@@ -840,7 +849,7 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
     setEffectSettings({
       'Drop Shadow': { color: selectedElementProps?.['data-effect-drop-shadow-color'] || '#000000', opacity: parseFloat(selectedElementProps?.['data-effect-drop-shadow-opacity'] || 35), x: parseFloat(selectedElementProps?.['data-effect-drop-shadow-x'] || 2), y: parseFloat(selectedElementProps?.['data-effect-drop-shadow-y'] || 2), blur: parseFloat(selectedElementProps?.['data-effect-drop-shadow-blur'] || 4), spread: 0 },
       'Inner Shadow': { color: selectedElementProps?.['data-effect-inner-shadow-color'] || '#FFFFFF', opacity: parseFloat(selectedElementProps?.['data-effect-inner-shadow-opacity'] || 100), x: parseFloat(selectedElementProps?.['data-effect-inner-shadow-x'] || 2), y: parseFloat(selectedElementProps?.['data-effect-inner-shadow-y'] || 2), blur: parseFloat(selectedElementProps?.['data-effect-inner-shadow-blur'] || 1), spread: 0 },
-      'Blur': { blur: parseFloat(selectedElementProps?.['data-effect-blur-value'] || 0.3), spread: 0, clipContent: selectedElementProps?.['data-effect-blur-clip'] === 'true' }
+      'Blur': { blur: parseFloat(selectedElementProps?.['data-effect-blur-value'] || 0.3), spread: 0, clipContent: false }
     });
   }, [selectedLayerId, activePageIndex]);
 
@@ -850,22 +859,29 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
       prevBgRef.current = { ...backgroundColor };
       return;
     }
-    const prev = prevBgRef.current;
+    // Compare with the values before the first waiting change: a second render within the delay
+    // restarts the timer, and comparing with that render only would drop the first change
+    const prev = pendingPrevBgRef.current?.id === selectedLayerId ? pendingPrevBgRef.current.bg : prevBgRef.current;
+    pendingPrevBgRef.current = { id: selectedLayerId, bg: prev };
     prevBgRef.current = { ...backgroundColor };
 
     if (updateTimeoutRef.current) clearTimeout(updateTimeoutRef.current);
     updateTimeoutRef.current = setTimeout(() => {
+      pendingPrevBgRef.current = null;
       const fillChanged = prev.fill !== backgroundColor.fill || prev.fillOpacity !== backgroundColor.fillOpacity || prev.fillType !== backgroundColor.fillType || prev.fillStops !== backgroundColor.fillStops;
-      const strokeChanged = prev.stroke !== backgroundColor.stroke || prev.strokeOpacity !== backgroundColor.strokeOpacity || prev.strokeWeight !== backgroundColor.strokeWeight || prev.strokeType !== backgroundColor.strokeType || prev.strokeStops !== backgroundColor.strokeStops;
+      const strokePicked = prev.stroke !== backgroundColor.stroke || prev.strokeTick !== backgroundColor.strokeTick;
+      const strokeChanged = strokePicked || prev.stroke !== backgroundColor.stroke || prev.strokeOpacity !== backgroundColor.strokeOpacity || prev.strokeWeight !== backgroundColor.strokeWeight || prev.strokeType !== backgroundColor.strokeType || prev.strokeStops !== backgroundColor.strokeStops;
 
       // Solid colour (or solid colour opacity) picked while part of the text is selected → colour ONLY that selection
       const onlySolidColorOrOpacityChanged =
         (prev.fill !== backgroundColor.fill || prev.fillOpacity !== backgroundColor.fillOpacity) &&
         prev.fillType === backgroundColor.fillType &&
         prev.fillStops === backgroundColor.fillStops;
-      const isSolidColor = typeof backgroundColor.fill === 'string' && /^#|^rgb/i.test(backgroundColor.fill) &&
+      const isNoFill = isNoneColor(backgroundColor.fill);
+      const isSolidColor = isNoFill || typeof backgroundColor.fill === 'string' && /^#|^rgb/i.test(backgroundColor.fill) &&
         !/gradient|url\(/i.test(backgroundColor.fill);
       const effectiveSolidCss = (() => {
+        if (isNoFill) return 'transparent';
         if (!isSolidColor) return backgroundColor.fill;
         const pct = backgroundColor.fillOpacity !== undefined ? backgroundColor.fillOpacity : 100;
         if (pct >= 100) return backgroundColor.fill;
@@ -930,11 +946,13 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
       }
 
       if (strokeChanged) {
-        if (prev.stroke !== backgroundColor.stroke || prev.strokeOpacity !== backgroundColor.strokeOpacity) {
+        // Stroke on a selected word: the word takes the panel's values, not the ones of the whole box
+        window.__textStrokePaint = { elementId: selectedLayerId, stroke: backgroundColor.stroke, opacity: (backgroundColor.strokeOpacity / 100).toString() };
+        if (strokePicked || prev.strokeOpacity !== backgroundColor.strokeOpacity) {
           updateElementAttributeLocal(activePageIndex, selectedLayerId, 'stroke', backgroundColor.stroke);
           updateElementAttributeLocal(activePageIndex, selectedLayerId, 'stroke-opacity', (backgroundColor.strokeOpacity / 100).toString());
         }
-        if (prev.strokeWeight !== backgroundColor.strokeWeight) {
+        if (prev.strokeWeight !== backgroundColor.strokeWeight || (strokePicked && backgroundColor.strokeWeight > 0)) {
           updateElementAttributeLocal(activePageIndex, selectedLayerId, 'strokeWidth', backgroundColor.strokeWeight.toString());
         }
         if (backgroundColor.strokeType === 'gradient' || backgroundColor.strokeStops) {
@@ -950,9 +968,10 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
 
       const dashVal = backgroundColor.strokeDashStyle === 'Dashed' ? (backgroundColor.strokeDasharrayValue || `${backgroundColor.strokeDashLength || 10},${backgroundColor.strokeDashGap || 10}`) : 'none';
       updateElementAttributeLocal(activePageIndex, selectedLayerId, 'strokeDasharray', dashVal);
-      updateElementAttributeLocal(activePageIndex, selectedLayerId, 'data-stroke-position', backgroundColor.strokePosition || 'Outside');
+      updateElementAttributeLocal(activePageIndex, selectedLayerId, 'data-stroke-position', 'Outside');
 
       const linecap = backgroundColor.strokeLinecap || 'butt';
+      updateElementAttributeLocal(activePageIndex, selectedLayerId, 'data-stroke-corner', linecap === 'round' ? 'round' : 'square');
       updateElementAttributeLocal(activePageIndex, selectedLayerId, 'strokeLinecap', linecap);
       updateElementAttributeLocal(activePageIndex, selectedLayerId, 'strokeLinejoin', linecap === 'round' ? 'round' : 'miter');
 
@@ -1000,18 +1019,21 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
     }, 50);
   }, [backgroundColor, radius, isRadiusLinked, activeEffects, effectSettings, activePageIndex, selectedLayerId]);
 
-  const handleReplaceTextColor = useCallback((oldColor, newColor) => {
+  // runKey: 'color' (letters) or 'strokeColor' (their stroke)
+  const replaceRunColor = useCallback((runKey, oldColor, newColor) => {
     if (!selectedLayerId || !oldColor || !newColor) return;
     const el = document.getElementById(selectedLayerId);
     if (!el) return;
     const root = el.querySelector?.('[contenteditable="true"]') || el.querySelector?.('.flipbook-text-scrollbar') || el.firstElementChild;
     if (!root) return;
 
-    const targetHex = cssColorToHex(oldColor);
+    const runHex = (c) => (isNoneColor(c) ? 'TRANSPARENT' : cssColorToHex(c));
+    const targetHex = runHex(oldColor);
+    newColor = toCssColor(newColor);
     const chars = parseHtmlToRuns(root);
     if (!chars.length) return;
 
-    const baseColorHex = cssColorToHex(window.getComputedStyle(root).color || '#000000');
+    const baseColorHex = runHex(window.getComputedStyle(root).color || '#000000');
     const baseStyle = {};
     if (root.style) {
       if (root.style.color) baseStyle.color = root.style.color;
@@ -1026,9 +1048,9 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
 
     let changed = false;
     chars.forEach((item) => {
-      const itemHex = cssColorToHex(item.style.color || baseColorHex);
+      const itemHex = runKey === 'color' ? runHex(item.style.color || baseColorHex) : (item.style.strokeColor && runHex(item.style.strokeColor));
       if (itemHex === targetHex) {
-        item.style.color = newColor;
+        item.style[runKey] = newColor;
         changed = true;
       }
     });
@@ -1043,10 +1065,13 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
       ? `<span data-runs-wrapper="true" style="display: block; width: 100%;">${newHtml}</span>`
       : newHtml;
 
+    renderTextStroke(el);
     updateElementAttributeLocal(activePageIndex, selectedLayerId, 'innerHTML', root.innerHTML, true);
     window.dispatchEvent(new CustomEvent('force-update-selection-box', { detail: { elementId: el.id } }));
     window.dispatchEvent(new CustomEvent('fbe-text-color-refresh'));
   }, [selectedLayerId, activePageIndex, updateElementAttributeLocal]);
+  const handleReplaceTextColor = useCallback((from, to) => replaceRunColor('color', from, to), [replaceRunColor]);
+  const handleReplaceTextStroke = useCallback((from, to) => replaceRunColor('strokeColor', from, to), [replaceRunColor]);
 
   return (
     <div className="flex flex-col gap-[1.7vw]">
@@ -1075,12 +1100,17 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
         setShowDetailedPicker={setShowDetailedPicker}
         isText={true}
         textElementId={selectedLayerId}
+        // Browsers can only draw a text stroke around the letters; dashes work on imported SVG text only
+        hideAlignment={true}
+        hideDash={!['text', 'tspan'].includes(document.getElementById(selectedLayerId)?.tagName?.toLowerCase())}
         sizingMode={sizingMode}
         isScrollable={isScrollable}
         onReplaceTextColor={handleReplaceTextColor}
+        onReplaceTextStroke={handleReplaceTextStroke}
       />
       <Effect
         noAccordion={true}
+        hideClipContent={true}
         openSubSection={openSubSection}
         setOpenSubSection={setOpenSubSection}
         activeEffects={activeEffects}
@@ -1112,6 +1142,8 @@ const TextProperties = ({
   // DSA (Direct State Access) debounced commit refs
   const pendingCommitRef = useRef(null);
   const commitTimerRef = useRef(null);
+  const committedFontSizeRef = useRef(null); // size shown when the field was focused / last applied
+  const pendingFontFitRef = useRef(null); // box to re-measure once its new font has loaded
 
   // Refs
   const [activePanel, setActivePanel] = useState(null);
@@ -1202,7 +1234,10 @@ const TextProperties = ({
 
   const selectedLayerId = useMemo(() => {
     if (!selectedElement) return null;
-    const elWithId = selectedElement.id ? selectedElement : selectedElement.closest('[id]');
+    // Settings (sizing mode, scrollable…) live on the text box itself. Its inner div can carry an id
+    // of its own, and reading that one would show the defaults instead of the applied values.
+    const textBox = selectedElement.closest('foreignObject[id]');
+    const elWithId = textBox || (selectedElement.id ? selectedElement : selectedElement.closest('[id]'));
     return elWithId?.id;
   }, [selectedElement]);
 
@@ -1335,7 +1370,7 @@ const TextProperties = ({
       if (!el.hasAttribute('fill')) fillStyle = comp.color || fillStyle;
       if (!el.hasAttribute('stroke') && comp.webkitTextStrokeColor) strokeStyle = comp.webkitTextStrokeColor;
       if (!el.hasAttribute('stroke-width') && !el.hasAttribute('strokeWidth') && comp.webkitTextStrokeWidth) {
-        strokeWidthStr = parseFloat(comp.webkitTextStrokeWidth).toString();
+        strokeWidthStr = (parseFloat(readTextStrokeWidth(comp)) || 0).toString();
       }
       if (parseFloat(strokeWidthStr) === 0 || isNaN(parseFloat(strokeWidthStr)) || strokeStyle === 'transparent' || strokeStyle === 'rgba(0, 0, 0, 0)') {
         strokeStyle = 'none';
@@ -1373,6 +1408,8 @@ const TextProperties = ({
     const liveEl = document.getElementById(elId);
     let appliedToTextSelection = false; // style went to the selected characters only
     const styleProp = STYLE_MAP[attribute];
+    // Text colour is a CSS colour: "none" is not one, "transparent" is
+    if (attribute === 'fill') value = toCssColor(value);
     let finalVal = value;
     if (attribute === 'fontSize') {
       const ptVal = parsePtValue(value);
@@ -1425,7 +1462,7 @@ const TextProperties = ({
             outerDiv.style.setProperty(cssVar, value, 'important');
             const bgFill = liveEl.getAttribute('data-bg-fill');
             const bgFillOpacity = liveEl.getAttribute('data-bg-fill-opacity') !== null ? liveEl.getAttribute('data-bg-fill-opacity') : '1';
-            if (bgFill && bgFill !== 'none' && bgFill !== 'transparent') {
+            if (!isNoneColor(bgFill)) {
               let c = bgFill.replace('#', '');
               if (c.length === 3) c = c.split('').map(x => x + x).join('');
               const num = parseInt(c, 16);
@@ -1437,6 +1474,9 @@ const TextProperties = ({
                 const clampedOp = isNaN(op) ? 1 : (op > 1 ? op / 100 : op);
                 outerDiv.style.setProperty('background-color', `rgba(${r}, ${g}, ${b}, ${clampedOp})`, 'important');
               }
+            } else if (attribute === 'data-bg-fill') {
+              outerDiv.style.setProperty('background-color', 'transparent', 'important');
+              outerDiv.style.setProperty('background-image', 'none', 'important');
             }
             const bgStroke = liveEl.getAttribute('data-bg-stroke');
             const bgStrokeWidth = liveEl.getAttribute('data-bg-stroke-width') || '0';
@@ -1477,8 +1517,9 @@ const TextProperties = ({
                   runVal = finalVal;
                 } else if (attribute === 'stroke' || attribute === 'stroke-opacity') {
                   runAttr = 'strokeColor';
-                  const s = attribute === 'stroke' ? finalVal : (liveEl.getAttribute('stroke') || 'none');
-                  const op = attribute === 'stroke-opacity' ? finalVal : (liveEl.getAttribute('stroke-opacity') || '1');
+                  const paint = window.__textStrokePaint?.elementId === elId ? window.__textStrokePaint : null;
+                  const s = attribute === 'stroke' ? finalVal : (paint?.stroke || liveEl.getAttribute('stroke') || 'none');
+                  const op = attribute === 'stroke-opacity' ? finalVal : (paint?.opacity || liveEl.getAttribute('stroke-opacity') || '1');
                   runVal = getStrokeColorWithOpacity(s, op);
                 } else if (attribute === 'strokeWidth') {
                   runAttr = 'strokeWidth';
@@ -1506,8 +1547,8 @@ const TextProperties = ({
                 if (styleProp === 'stroke') liveEl.setAttribute('stroke', finalVal);
                 else liveEl.setAttribute('stroke-opacity', finalVal);
               } else if (styleProp === 'strokeWidth') {
-                liveEl.firstElementChild.style.setProperty('-webkit-text-stroke-width', `${finalVal}px`, 'important');
-                Array.from(liveEl.firstElementChild.querySelectorAll('*')).forEach(child => child.style.setProperty('-webkit-text-stroke-width', `${finalVal}px`, 'important'));
+                writeTextStrokeWidth(liveEl.firstElementChild, `${finalVal}px`);
+                Array.from(liveEl.firstElementChild.querySelectorAll('*')).forEach(child => writeTextStrokeWidth(child, `${finalVal}px`));
                 liveEl.setAttribute('stroke-width', finalVal);
               } else {
                 const liveProp = styleProp === 'fill' ? 'color' : styleProp;
@@ -1559,37 +1600,7 @@ const TextProperties = ({
             // General Auto-resize for layout-affecting properties
             const layoutProps = ['fontSize', 'lineHeight', 'letterSpacing', 'fontFamily', 'fontWeight', 'textAlign', 'textTransform'];
             if (layoutProps.includes(attribute) && liveEl.getAttribute('data-scrollable') !== 'true') {
-              const div = liveEl.firstElementChild;
-              const mode = liveEl.getAttribute('data-sizing-mode');
-
-              if (mode === 'auto-width') {
-                div.style.setProperty('width', 'max-content', 'important');
-                const contentW = div.scrollWidth;
-                const foW = parseFloat(liveEl.getAttribute('width')) || 0;
-                if (Math.abs(contentW - foW) > 2) {
-                  // keep the box anchored according to its alignment
-                  const newW = contentW + 4;
-                  const oldX = parseFloat(liveEl.getAttribute('x')) || 0;
-                  const align = div.style.textAlign || liveEl.getAttribute('data-text-align') || 'left';
-                  if (align === 'center') liveEl.setAttribute('x', oldX - (newW - foW) / 2);
-                  else if (align === 'right' || align === 'end') liveEl.setAttribute('x', oldX - (newW - foW));
-                  liveEl.setAttribute('width', newW);
-                }
-                div.style.setProperty('width', '100%', 'important');
-              }
-
-              // Fixed boxes keep their size; auto modes grow/shrink height to the content
-              if (mode !== 'fixed') {
-                div.style.setProperty('height', 'auto', 'important');
-                div.style.setProperty('min-height', '0px', 'important');
-                const contentH = div.scrollHeight;
-                const foH = parseFloat(liveEl.getAttribute('height')) || 0;
-                div.style.setProperty('height', '100%', 'important');
-                div.style.setProperty('min-height', '100%', 'important');
-                if (Math.abs(contentH - foH) > 2) {
-                  liveEl.setAttribute('height', contentH + 4);
-                }
-              }
+              fitTextBox(liveEl);
               window.dispatchEvent(new CustomEvent('force-update-selection-box', { detail: { elementId: liveEl.id } }));
             }
           }
@@ -1770,7 +1781,7 @@ const TextProperties = ({
           liveEl.firstElementChild.style.borderRadius = `${value}px`;
         }
 
-        if (attribute === 'stroke' || attribute === 'strokeWidth' || attribute === 'stroke-width' || attribute === 'stroke-opacity') {
+        if (!appliedToTextSelection && (attribute === 'stroke' || attribute === 'strokeWidth' || attribute === 'stroke-width' || attribute === 'stroke-opacity')) {
           const isScrollable = liveEl.tagName.toLowerCase() === 'foreignobject' || isCurrentlyScrollable;
           if (isScrollable && liveEl.firstElementChild) {
             const s = attribute === 'stroke' ? value : (liveEl.getAttribute('stroke') || 'none');
@@ -1778,13 +1789,15 @@ const TextProperties = ({
             const sw = (attribute === 'strokeWidth' || attribute === 'stroke-width') ? value : (liveEl.getAttribute('strokeWidth') || liveEl.getAttribute('stroke-width') || '0');
             const applyColor = getStrokeColorWithOpacity(s, op);
             liveEl.firstElementChild.style.setProperty('-webkit-text-stroke-color', applyColor, 'important');
-            liveEl.firstElementChild.style.setProperty('-webkit-text-stroke-width', `${sw}px`, 'important');
+            writeTextStrokeWidth(liveEl.firstElementChild, `${sw}px`);
             // Remove border just in case it was applied before
             // liveEl.firstElementChild.style.border = 'none';
           }
         }
       }
     }
+
+    if (liveEl?.tagName.toLowerCase() === 'foreignobject') renderTextStroke(liveEl);
 
     if (appliedToTextSelection) return;
 
@@ -1907,30 +1920,11 @@ const TextProperties = ({
       if (element) {
         // Sync text from DOM first
         if (liveEl) {
-          const latestContent = getDeepContent(liveEl);
           const tag = element.tagName.toLowerCase();
           if (tag === 'text') {
-            // Preserve original tspan x/y so text doesn't drift
-            const origFirstTspan = element.querySelector('tspan');
-            const origTspanX = origFirstTspan ? origFirstTspan.getAttribute('x') : null;
-            const origTspanY = origFirstTspan ? origFirstTspan.getAttribute('y') : null;
-            const origTspanDy = origFirstTspan ? origFirstTspan.getAttribute('dy') : null;
-            element.innerHTML = '';
-            const lines = latestContent.split('\n');
-            const x = origTspanX !== null ? origTspanX : (element.getAttribute('x') || '0');
-            const lh = element.getAttribute('data-line-height') || '1.2';
-            lines.forEach((line, i) => {
-              const tspan = doc.createElementNS('http://www.w3.org/2000/svg', 'tspan');
-              tspan.textContent = line.replace(/ +$/, match => '\u00A0'.repeat(match.length)) || '\u00A0';
-              tspan.setAttribute('x', x);
-              if (i === 0) {
-                if (origTspanY !== null) tspan.setAttribute('y', origTspanY);
-                if (origTspanDy !== null) tspan.setAttribute('dy', origTspanDy);
-              } else {
-                tspan.setAttribute('dy', `${parseFloat(lh).toFixed(2)}em`);
-              }
-              element.appendChild(tspan);
-            });
+            // Copy the live lines as they are: keeps line spacing and per-word formatting
+            element.textContent = '';
+            Array.from(liveEl.childNodes).forEach(child => element.appendChild(doc.importNode(child, true)));
           } else if (tag === 'foreignobject' && element.firstElementChild) {
             // Safely parse the live HTML using an HTML parser, then import nodes to the XML Virtual DOM
             const liveTarget = liveEl.querySelector('.flipbook-text-scrollbar') || liveEl.firstElementChild;
@@ -2217,7 +2211,7 @@ const TextProperties = ({
               targetDiv.style.setProperty('overflow-y', 'visible', 'important');
               targetDiv.classList.remove('flipbook-text-scrollbar');
               targetDiv.style.setProperty('height', '100%', 'important');
-              targetDiv.style.setProperty('width', mode === 'fixed' ? '100%' : 'calc(100% + 4px)', 'important');
+              targetDiv.style.setProperty('width', '100%', 'important');
               targetDiv.style.setProperty('overflow-x', 'visible', 'important');
               if (mode !== 'fixed') {
                 targetDiv.style.setProperty('display', 'block', 'important'); // keep styled runs inline
@@ -2272,7 +2266,7 @@ const TextProperties = ({
                 targetDiv.style.setProperty('overflow-x', 'visible', 'important');
                 targetDiv.classList.remove('flipbook-text-scrollbar');
                 targetDiv.style.setProperty('height', '100%', 'important');
-                targetDiv.style.setProperty('width', mode === 'fixed' ? '100%' : 'calc(100% + 4px)', 'important');
+                targetDiv.style.setProperty('width', '100%', 'important');
                 if (mode !== 'fixed') {
                   targetDiv.style.setProperty('display', 'block', 'important'); // keep styled runs inline
                   targetDiv.style.removeProperty('flex-direction');
@@ -2294,7 +2288,7 @@ const TextProperties = ({
                 const op = styleProp === 'stroke-opacity' ? value : (element.getAttribute('stroke-opacity') || '1');
                 element.firstElementChild.style.setProperty('-webkit-text-stroke-color', getStrokeColorWithOpacity(s, op), 'important');
               } else if (styleProp === 'strokeWidth') {
-                element.firstElementChild.style.setProperty('-webkit-text-stroke-width', `${value}px`, 'important');
+                writeTextStrokeWidth(element.firstElementChild, `${value}px`);
               } else {
                 const cssPropName = finalProp.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
                 let commitVal = finalVal;
@@ -2345,6 +2339,18 @@ const TextProperties = ({
             if (attribute === 'lineHeight') {
               element.setAttribute('data-line-height', value);
             }
+            if (attribute === 'textAlign') {
+              // Same values the live box gets, so the alignment is identical after reload
+              element.setAttribute('data-text-align', value);
+              const alignDiv = element.firstElementChild;
+              if (alignDiv && value === 'justify') {
+                alignDiv.style.setProperty('text-align-last', 'left');
+                alignDiv.style.setProperty('text-justify', 'inter-word');
+              } else if (alignDiv) {
+                alignDiv.style.removeProperty('text-align-last');
+                alignDiv.style.removeProperty('text-justify');
+              }
+            }
 
             // Layout-affecting styles may have resized the live box: mirror its geometry
             if (tag === 'foreignobject' && liveEl && liveEl.getAttribute('data-scrollable') !== 'true') {
@@ -2361,7 +2367,7 @@ const TextProperties = ({
                   const op = styleProp === 'stroke-opacity' ? value : (liveEl.getAttribute('stroke-opacity') || '1');
                   liveEl.firstElementChild.style.setProperty('-webkit-text-stroke-color', getStrokeColorWithOpacity(s, op), 'important');
                 } else if (styleProp === 'strokeWidth') {
-                  liveEl.firstElementChild.style.setProperty('-webkit-text-stroke-width', `${value}px`, 'important');
+                  writeTextStrokeWidth(liveEl.firstElementChild, `${value}px`);
                 } else {
                   const cssPropName = finalProp.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
                   let commitVal = finalVal;
@@ -2426,7 +2432,7 @@ const TextProperties = ({
               element.setAttribute(attrName, value);
               element.style.setProperty(attrName, value, 'important');
             } else {
-              element.style.setProperty(styleProp, finalVal, 'important');
+              element.style.setProperty(toCssName(styleProp), finalVal, 'important');
             }
             // Use SVG attribute name (e.g., font-size, font-family, text-anchor)
             const svgAttrName = SVG_ATTR_MAP[attribute] || attribute;
@@ -2466,7 +2472,7 @@ const TextProperties = ({
                   child.setAttribute(attrName, value);
                   child.style.setProperty(attrName, value, 'important');
                 } else {
-                  child.style.setProperty(styleProp, finalVal, 'important');
+                  child.style.setProperty(toCssName(styleProp), finalVal, 'important');
                   if (attribute === 'textAlign') {
                     child.setAttribute('text-anchor', svgAttrVal);
                     const syncedX = liveEl?.getAttribute('x');
@@ -2613,6 +2619,8 @@ const TextProperties = ({
           element.setAttribute('height', liveEl.getAttribute('height'));
           element.setAttribute('x', liveEl.getAttribute('x'));
           element.setAttribute('y', liveEl.getAttribute('y'));
+          renderTextStroke(liveEl);
+          mirrorTextStroke(liveEl, element);
         }
 
         const newHtml = safeSerializeSvg(doc) || page.html;
@@ -2626,7 +2634,15 @@ const TextProperties = ({
     });
     };
 
-    pendingCommitRef.current = { pageIdx, elId, attribute, value, skipLiveUpdate, flush: executeCommit };
+    // Changes made within the debounce window are queued: a different property must not replace
+    // the previous one, otherwise the first change is never saved.
+    const tasks = pendingCommitRef.current?.tasks || new Map();
+    const isContent = attribute === 'innerText' || attribute === 'innerHTML';
+    const taskKey = `${pageIdx}|${elId}|${isContent ? 'content' : attribute}`;
+    tasks.delete(taskKey);
+    tasks.set(taskKey, executeCommit);
+    const flush = () => tasks.forEach(run => run());
+    pendingCommitRef.current = { tasks, flush };
     if (commitTimerRef.current) {
       clearTimeout(commitTimerRef.current);
       commitTimerRef.current = null;
@@ -2634,11 +2650,12 @@ const TextProperties = ({
 
     if (immediate) {
       pendingCommitRef.current = null;
-      executeCommit();
+      flush();
     } else {
       commitTimerRef.current = setTimeout(() => {
+        commitTimerRef.current = null;
         pendingCommitRef.current = null;
-        executeCommit();
+        flush();
       }, 120);
     }
   };
@@ -2654,8 +2671,12 @@ const TextProperties = ({
       setFontFamily(cleanFf);
       loadGoogleFont(cleanFf);
       saveLastUsedFontFamily(cleanFf);
+      pendingFontFitRef.current = { elId: selectedLayerId, until: Date.now() + 15000 };
     }
-    if (property === 'fontSize') setFontSize(parsePtValue(value));
+    if (property === 'fontSize') {
+      setFontSize(parsePtValue(value));
+      committedFontSizeRef.current = parsePtValue(value);
+    }
     if (property === 'fontWeight') {
       const twWeight = normalizeToTailwindWeight(value);
       setFontWeight(twWeight);
@@ -2677,7 +2698,7 @@ const TextProperties = ({
         if (el && el.tagName.toLowerCase() === 'text') {
           el.setAttribute('data-line-height', numVal.toString());
           const tspans = Array.from(el.querySelectorAll('tspan'));
-          const fsPx = parseFloat(el.getAttribute('font-size') || el.style?.fontSize || window.getComputedStyle(el).fontSize) || 14;
+          const fsPx = parseFloat(window.getComputedStyle(el).fontSize) || 14; // attribute may be in pt
           const stepY = fsPx * numVal;
           let y0 = parseFloat(tspans[0]?.getAttribute('y'));
           if (isNaN(y0)) y0 = parseFloat(el.getAttribute('y')) || 0;
@@ -2772,100 +2793,29 @@ const TextProperties = ({
     }
     if (property === 'textTransform') {
       setTextTransform(value);
-      if (value === 'capitalize') {
-        const newText = textContent.toLowerCase();
-        if (newText !== textContent) {
-          setTextContent(newText);
-          const el = document.getElementById(selectedLayerId);
-          if (el) {
-            if (el.tagName.toLowerCase() === 'foreignobject' && el.firstElementChild) {
-              const targetDiv = el.querySelector('.flipbook-text-scrollbar') || el.firstElementChild;
-              targetDiv.innerHTML = newText.replace(/\n/g, '<br/>');
-            } else if (el.tagName.toLowerCase() === 'text') {
-              updateElementAttributeLocal(activePageIndex, selectedLayerId, 'innerText', newText);
-            }
-          }
-          if (selectedLayerId && el?.tagName.toLowerCase() !== 'text') {
-            updateElementAttributeLocal(activePageIndex, selectedLayerId, 'innerText', newText);
-          }
-        }
-      }
     }
 
     if (property === 'listStyleType') {
       setListStyleType(value);
 
-      let latestText = textContent;
-      const el = document.getElementById(selectedLayerId);
-      if (el) {
-        const svgRoot = el.ownerSVGElement || el.closest('svg');
-        const overlay = svgRoot?.querySelector('foreignObject[data-editing="true"] [contenteditable]');
-        if (overlay) {
-          latestText = overlay.innerText || overlay.textContent || latestText;
-        } else if (el.tagName.toLowerCase() === 'foreignobject' && el.firstElementChild) {
-          const targetDiv = el.querySelector('.flipbook-text-scrollbar') || el.firstElementChild;
-          latestText = targetDiv.innerText || targetDiv.textContent || latestText;
-        } else if (el.tagName.toLowerCase() === 'text') {
-          const tspans = Array.from(el.querySelectorAll('tspan'));
-          if (tspans.length > 0) {
-            let res = '';
-            let lastY = null;
-            tspans.forEach((t, i) => {
-              const y = t.getAttribute('y');
-              const dy = t.getAttribute('dy');
-              if (i > 0 && (dy || (y !== null && lastY !== null && Math.abs(parseFloat(y) - parseFloat(lastY)) > 2))) {
-                res += '\n';
-              }
-              if (y !== null) lastY = y;
-              res += t.textContent;
-            });
-            latestText = res || latestText;
-          } else {
-            latestText = el.textContent || latestText;
-          }
-        }
-      }
+      const el = selectedLayerId ? document.getElementById(selectedLayerId) : null;
+      if (!el) return;
+      const isSvgText = el.tagName.toLowerCase() === 'text';
+      const root = isSvgText ? el : getTextDiv(el);
+      if (!root) return;
 
-      // Transform text content to list
-      let rawLines = latestText.split('\n').map(l => l.trim());
-      let counter = 1;
-      let lines = rawLines.map((line) => {
-        if (!line) return '';
-        if (value === 'disc') {
-          if (line.startsWith('• ')) return line;
-          if (line.match(/^\d+\. /)) return line.replace(/^\d+\. /, '• ');
-          return '• ' + line;
-        } else if (value === 'decimal') {
-          const prefix = `${counter++}. `;
-          if (line.startsWith('• ')) return line.replace('• ', prefix);
-          if (line.match(/^\d+\. /)) return line.replace(/^\d+\. /, prefix);
-          return prefix + line;
-        } else if (value === 'none') {
-          return line.replace(/^(• |\d+\. )/, '');
-        }
-        return line;
-      });
-      const newText = lines.join('\n');
-      setTextContent(newText);
+      // Only the prefixes change, so colors and other formatting inside the text are kept
+      restoreOriginalCase(el, root);
+      applyListType(root, value);
+      const savedCase = syncCapitalizedText(el, root);
+      setTextContent(getDeepContent(el));
 
-      // Live DOM Update for instant feedback
-      if (el) {
-        if (el.tagName.toLowerCase() === 'foreignobject' && el.firstElementChild) {
-          const targetDiv = el.querySelector('.flipbook-text-scrollbar') || el.firstElementChild;
-          targetDiv.innerHTML = newText.replace(/\n/g, '<br/>');
-        } else if (el.tagName.toLowerCase() === 'text') {
-          // Triggering a local update will rebuild tspans
-          updateElementAttributeLocal(activePageIndex, selectedLayerId, 'innerText', newText);
-        }
+      if (!isSvgText) {
+        updateElementAttributeLocal(activePageIndex, selectedLayerId, 'innerHTML', root.innerHTML, true);
       }
-
-      if (selectedLayerId && el?.tagName.toLowerCase() !== 'text') {
-        updateElementAttributeLocal(activePageIndex, selectedLayerId, 'innerText', newText);
-      }
-
-      if (el) {
-        window.dispatchEvent(new CustomEvent('force-update-selection-box', { detail: { elementId: el.id } }));
-      }
+      // (for SVG text this also saves the lines, which are copied from the canvas)
+      updateElementAttributeLocal(activePageIndex, selectedLayerId, 'data-case-original', savedCase);
+      window.dispatchEvent(new CustomEvent('force-update-selection-box', { detail: { elementId: el.id } }));
       return;
     }
 
@@ -2914,8 +2864,17 @@ const TextProperties = ({
         selectionApplied = applyStyleToActiveTextSelection(selectedLayerId, runProp, runVal);
       }
 
+      // Letter case: runs once the new style is on the text
+      const syncLetterCase = () => {
+        if (property !== 'textTransform' || !el) return;
+        const root = el.tagName.toLowerCase() === 'text' ? el : getTextDiv(el);
+        if (!root) return;
+        updateElementAttributeLocal(activePageIndex, selectedLayerId, 'data-case-original', syncCapitalizedText(el, root));
+      };
+
       if (selectionApplied) {
         if (el) {
+          syncLetterCase();
           const liveTarget = el.querySelector('.flipbook-text-scrollbar') || el.firstElementChild;
           if (liveTarget) {
             updateElementAttributeLocal(activePageIndex, selectedLayerId, 'innerHTML', liveTarget.innerHTML, true);
@@ -2993,6 +2952,7 @@ const TextProperties = ({
               }
             } else {
               // SVG text element — set both CSS style and SVG presentation attribute
+              const oldFontPx = property === 'fontSize' ? parseFloat(window.getComputedStyle(el).fontSize) : 0;
               el.style[styleProp] = finalVal;
               const svgAttrName = SVG_ATTR_MAP[property] || property;
               if (property === 'fontFamily') {
@@ -3002,7 +2962,17 @@ const TextProperties = ({
               } else if (property === 'fontSize') {
                 const ptVal = parsePtValue(adjustedValue);
                 el.setAttribute('font-size', `${ptVal}pt`);
-                el.style.fontSize = `${ptVal}pt`;
+                el.style.setProperty('font-size', `${ptVal}pt`, 'important');
+                // Lines have fixed y positions: move them with the size so they don't overlap
+                const lineTspans = Array.from(el.querySelectorAll('tspan[y]'));
+                const ratio = parseFloat(window.getComputedStyle(el).fontSize) / oldFontPx;
+                const firstY = parseFloat(lineTspans[0]?.getAttribute('y'));
+                if (isFinite(ratio) && ratio > 0 && !isNaN(firstY)) {
+                  lineTspans.forEach(t => {
+                    const y = parseFloat(t.getAttribute('y'));
+                    if (!isNaN(y)) t.setAttribute('y', (firstY + (y - firstY) * ratio).toFixed(2));
+                  });
+                }
               } else if (property === 'textAlign') {
                 const anchorVal = TEXT_ALIGN_TO_ANCHOR[value] || 'start';
                 let nextX = null;
@@ -3067,6 +3037,7 @@ const TextProperties = ({
               overlay.style[styleProp] = finalVal;
             }
 
+            syncLetterCase();
             window.dispatchEvent(new CustomEvent('force-update-selection-box', { detail: { elementId: el.id } }));
           }
         }
@@ -3194,7 +3165,7 @@ const TextProperties = ({
 
   const getDeepStyle = useCallback((el, prop) => {
     if (!el) return '';
-    const targetEl = el.tagName.toLowerCase() === 'foreignobject' && el.firstElementChild ? el.firstElementChild : el;
+    const targetEl = getTextDiv(el) || el;
     const style = window.getComputedStyle(targetEl);
     let val = style[prop];
 
@@ -3238,8 +3209,7 @@ const TextProperties = ({
         }
         if (!isNaN(y1) && !isNaN(y2)) {
           const dyPx = Math.abs(y2 - y1);
-          const fontSizeStr = el.getAttribute('font-size') || el.style.fontSize;
-          const fontSize = parseFloat(fontSizeStr) || 16;
+          const fontSize = parseFloat(window.getComputedStyle(el).fontSize) || 16; // attribute may be in pt
           return parseFloat((dyPx / fontSize).toFixed(2));
         }
       } else if (tspans.length === 1) {
@@ -3247,7 +3217,7 @@ const TextProperties = ({
       }
     }
 
-    const targetEl = el.tagName.toLowerCase() === 'foreignobject' && el.firstElementChild ? el.firstElementChild : el;
+    const targetEl = getTextDiv(el) || el;
 
     const computed = window.getComputedStyle(targetEl);
     const fontSize = parseFloat(computed.fontSize);
@@ -3338,9 +3308,10 @@ const TextProperties = ({
       // Update text content with diffing to prevent re-render thrashing
       const content = getDeepContent(el);
       setTextContent(prev => prev === content ? prev : content);
+      setListStyleType(detectListType(content));
 
       // Reflect active character or element style
-      const targetEl = el.tagName.toLowerCase() === 'foreignobject' && el.firstElementChild ? el.firstElementChild : el;
+      const targetEl = getTextDiv(el) || el;
       let activeStyleTarget = targetEl;
       if (window.__savedTextSelection && window.__savedTextSelection.elementId === el.id) {
         const sel = window.getSelection();
@@ -3355,9 +3326,9 @@ const TextProperties = ({
       const firstTspanEl = el.querySelector('tspan');
       const tspanStyle = firstTspanEl ? window.getComputedStyle(firstTspanEl) : null;
 
-      const ff = el.getAttribute('font-family') || (el.tagName.toLowerCase() === 'foreignobject' && el.firstElementChild ? el.firstElementChild.style.fontFamily : '') || getDeepStyle(el, 'fontFamily') || style.fontFamily;
+      const ff = el.getAttribute('font-family') || (getTextDiv(el)?.style.fontFamily || '') || getDeepStyle(el, 'fontFamily') || style.fontFamily;
       // foreignObject text: the inner div holds the live size (the element attribute can be stale)
-      const fs = (el.tagName.toLowerCase() === 'foreignobject' && el.firstElementChild ? el.firstElementChild.style.fontSize : '') || el.getAttribute('font-size') || getDeepStyle(el, 'fontSize') || style.fontSize;
+      const fs = (getTextDiv(el)?.style.fontSize || '') || el.getAttribute('font-size') || getDeepStyle(el, 'fontSize') || style.fontSize;
 
       if (ff) {
         const cleanFf = ff.replace(/['"]/g, '').split(',')[0].trim();
@@ -3368,7 +3339,7 @@ const TextProperties = ({
       }
       if (fs) {
         let fontSizeVal;
-        const innerDiv = el.tagName.toLowerCase() === 'foreignobject' ? el.firstElementChild : null;
+        const innerDiv = getTextDiv(el);
         let childTextFs = '';
         if (innerDiv && activeStyleTarget === targetEl) {
           const walker = document.createTreeWalker(innerDiv, NodeFilter.SHOW_TEXT);
@@ -3406,7 +3377,7 @@ const TextProperties = ({
         }
       }
 
-      const innerDivEl = el.tagName.toLowerCase() === 'foreignobject' ? el.firstElementChild : null;
+      const innerDivEl = getTextDiv(el);
       const rawWeight = el.getAttribute('data-font-weight') || (innerDivEl && (innerDivEl.getAttribute('data-font-weight') || innerDivEl.style.fontWeight)) || el.getAttribute('font-weight') || style.fontWeight || (tspanStyle ? tspanStyle.fontWeight : null);
       const normalizedWeight = normalizeToTailwindWeight(rawWeight);
       if (normalizedWeight) {
@@ -3432,7 +3403,7 @@ const TextProperties = ({
         if (ancestorWithAnchor) rawAnchor = ancestorWithAnchor.getAttribute('text-anchor');
       }
 
-      const rawAlign = el.style?.textAlign || el.getAttribute('text-align') || (el.tagName.toLowerCase() === 'foreignobject' && el.firstElementChild ? el.firstElementChild.style?.textAlign : null);
+      const rawAlign = el.style?.textAlign || el.getAttribute('text-align') || (getTextDiv(el)?.style?.textAlign || null);
       let alignVal = 'left';
       if (dataAlign && ['left', 'center', 'right', 'justify'].includes(dataAlign)) {
         alignVal = dataAlign;
@@ -3532,11 +3503,25 @@ const TextProperties = ({
       }
     };
 
+    // A newly picked font is applied before its file has loaded, so the box was measured with the
+    // fallback font: measure again when it arrives.
+    const handleFontsLoaded = () => {
+      const pending = pendingFontFitRef.current;
+      if (!pending || pending.elId !== selectedLayerId || Date.now() > pending.until) return;
+      const box = document.getElementById(selectedLayerId);
+      if (!box || !box.hasAttribute('data-sizing-mode') || !fitTextBox(box)) return;
+      window.dispatchEvent(new CustomEvent('force-update-selection-box', { detail: { elementId: box.id } }));
+      // Saves the new geometry too
+      updateElementAttributeLocal(activePageIndex, selectedLayerId, 'data-sizing-mode', box.getAttribute('data-sizing-mode'));
+    };
+
+    document.fonts?.addEventListener?.('loadingdone', handleFontsLoaded);
     document.addEventListener('selectionchange', handleSelectionChange);
     window.addEventListener('text-sizing-mode-changed', handleSizingModeChanged);
 
     return () => {
       if (selectionTimeout) clearTimeout(selectionTimeout);
+      document.fonts?.removeEventListener?.('loadingdone', handleFontsLoaded);
       document.removeEventListener('selectionchange', handleSelectionChange);
       window.removeEventListener('text-sizing-mode-changed', handleSizingModeChanged);
       observer?.__cancelSync?.();
@@ -3712,9 +3697,8 @@ const TextProperties = ({
                     return;
                   }
                   if (e.key === 'Enter') {
-                    const val = parsePtValue(e.target.value);
-                    if (!isNaN(val)) {
-                      setFontSize(val);
+                    const val = Math.round(parseFloat(e.target.value) * 10) / 10;
+                    if (val > 0) {
                       updateStyle('fontSize', `${val}pt`);
                       setShowFontSizeDropdown(false);
                     }
@@ -3722,14 +3706,16 @@ const TextProperties = ({
                   }
                 }}
                 onBlur={(e) => {
-                  const val = parsePtValue(e.target.value);
-                  if (!isNaN(val)) {
-                    setFontSize(val);
-                    updateStyle('fontSize', `${val}pt`);
-                  }
+                  // Leaving the field unchanged must not flatten text that has several sizes;
+                  // an empty / invalid value goes back to the current size
+                  const val = Math.round(parseFloat(e.target.value) * 10) / 10;
+                  const current = committedFontSizeRef.current;
+                  if (!(val > 0)) setFontSize(current ?? 12);
+                  else if (val !== current) updateStyle('fontSize', `${val}pt`);
                 }}
                 onFocus={(e) => {
                   const input = e.target;
+                  committedFontSizeRef.current = parsePtValue(input.value);
                   input.select();
                   requestAnimationFrame(() => input.select());
                   setShowFontSizeDropdown(true);

@@ -1403,7 +1403,7 @@ const ShelfDetailView = ({
 
           {listDropdown === 'status' && (
             <div className="absolute z-50 w-full mt-[0.3vw] bg-white border border-gray-100 rounded-[0.45vw] shadow-xl py-[0.25vw] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-              {['All Status', 'Published - Public', 'Published - Private', 'Unpublished - Public', 'Unpublished - Private'].map((status) => (
+              {['All Status', 'Published - Public', 'Published - Private'].map((status) => (
                 <div
                   key={status}
                   className={`px-[0.8vw] py-[0.4vw] text-[0.8vw] font-medium cursor-pointer hover:bg-gray-50 transition-colors ${selectedStatus === status ? 'bg-gray-50 text-[#FF5733] font-semibold' : 'text-gray-700'}`}

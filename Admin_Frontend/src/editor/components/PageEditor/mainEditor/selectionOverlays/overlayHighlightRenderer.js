@@ -299,7 +299,8 @@ export const createOverlayHighlightRenderer = ({
       const zoomScale = zoom / 100;
       const isNonRectPath = tagLower === 'path' && el.hasAttribute('d') && el.getAttribute('data-shape-type') !== 'rectangle' && el.getAttribute('data-name') !== 'Overlay' && el.getAttribute('data-type') !== 'background';
       const innerVectorPaths = (tagLower === 'g' && !(el.getAttribute('data-type') === 'group' && el.id?.startsWith('group-')))
-        ? Array.from(el.querySelectorAll('path')).filter((p) => p.getAttribute('d') && p.getAttribute('data-shape-type') !== 'rectangle')
+        ? Array.from(el.querySelectorAll('path')).filter((p) => p.getAttribute('d') && !p.closest('[data-motion-template], [data-is-element-button]') && // the icon of a title or button
+           p.getAttribute('data-shape-type') !== 'rectangle')
         : [];
       const singleInnerPath = innerVectorPaths.length === 1 ? innerVectorPaths[0] : null;
       const vectorTarget = singleInnerPath || el;

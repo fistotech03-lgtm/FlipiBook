@@ -19,7 +19,6 @@ import { resolveGroupTarget, findGroupAtPoint, isStrokeOnly } from '../utils/hit
 import editCacheManager from '../../utils/EditCacheManager';
 import { updateShapeMaskTransform } from '../../LeftActionMenu/Elements/utils/shapeMaskUtils';
 import { getLastUsedFontFamilySync, hydrateLastUsedFontFamily } from '../../../../utils/storage/dbUtils';
-import { drawShapeImageAdjustOverlay } from '../../penTool/penOverlayEngine';
 import { hasCustomImageInShape } from '../../LeftActionMenu/Elements/utils/imageFramingUtils';
 import { findByIdIn } from '../../utils/findById';
 import { buildSpatialGrid, querySpatialGrid } from '../utils/spatialGrid';
@@ -326,24 +325,18 @@ export const useCanvasPointerEvents = ({
   };
 
   const shapeImageAdjustTargetRef = useRef(null);
-  const shapeImageAdjustPageIndexRef = useRef(null);
 
   const exitShapeImageAdjust = useCallback(() => {
     if (!shapeImageAdjustTargetRef.current && !window.__isAdjustingShapeImage) return;
     const target = shapeImageAdjustTargetRef.current;
     shapeImageAdjustTargetRef.current = null;
-    shapeImageAdjustPageIndexRef.current = null;
     window.__isAdjustingShapeImage = false;
-    window.__shapeImageAdjustTarget = null;
-    window.__shapeImageAdjustGhostRect = null;
     document.body.classList.remove('shape-adjust-active');
     if (target) {
       target.removeAttribute('data-image-adjust-active');
       target.parentElement?.removeAttribute('data-image-adjust-active');
     }
-    document.querySelectorAll('[id^="highlight-overlay-"] #node-edit-overlay-group').forEach(g => {
-      g.innerHTML = '';
-    });
+    window.dispatchEvent(new CustomEvent('shape-crop-mode', { detail: null }));
   }, []);
 
   const startShapeImageAdjust = useCallback((targetEl, pageIndex) => {
@@ -359,19 +352,13 @@ export const useCanvasPointerEvents = ({
       exitNodeEditMode();
     }
     shapeImageAdjustTargetRef.current = shapeEl;
-    shapeImageAdjustPageIndexRef.current = pageIndex;
     window.__isAdjustingShapeImage = true;
-    window.__shapeImageAdjustTarget = shapeEl;
     document.body.classList.add('shape-adjust-active');
-    shapeEl.setAttribute('data-image-adjust-active', 'true');
-    if (targetEl !== shapeEl) {
-      targetEl.setAttribute('data-image-adjust-active', 'true');
-    }
     // Clean up normal selection box and handles immediately
     document.querySelectorAll('[id^="highlight-overlay-html-"] .resize-handle').forEach(h => h.remove());
     document.querySelectorAll('.selection-overlay-layer polygon, .selection-overlay-layer g.overlay-type-selected').forEach(el => el.remove());
-    drawShapeImageAdjustOverlay(shapeEl, pageIndex, zoom);
-  }, [zoom, exitNodeEditMode, exitShapeImageAdjust]);
+    window.dispatchEvent(new CustomEvent('shape-crop-mode', { detail: { target: shapeEl, pageIndex } }));
+  }, [exitNodeEditMode, exitShapeImageAdjust]);
 
   // ── Screen-space marquee box (unscaled, pixel-snapped like smart guides) ──
   const getScreenMarqueeBox = () => {
@@ -508,47 +495,6 @@ export const useCanvasPointerEvents = ({
         return false;
       }
     };
-
-    // ── STANDALONE SHAPE IMAGE ADJUST MODE (Unflattened masked shapes) ────────
-    if (shapeImageAdjustTargetRef.current) {
-      const target = shapeImageAdjustTargetRef.current;
-      if (!hasCustomImageInShape(target)) {
-        exitShapeImageAdjust();
-        return;
-      }
-      const rect = target.getBoundingClientRect();
-      const ghostRect = window.__shapeImageAdjustGhostRect;
-      const isInsideShape = (
-        e.clientX >= rect.left && e.clientX <= rect.right &&
-        e.clientY >= rect.top && e.clientY <= rect.bottom
-      );
-      const isInsideGhost = Boolean(ghostRect && (
-        e.clientX >= ghostRect.left && e.clientX <= ghostRect.right &&
-        e.clientY >= ghostRect.top && e.clientY <= ghostRect.bottom
-      ));
-
-      if (isInsideShape || isInsideGhost) {
-        const pIdx = shapeImageAdjustPageIndexRef.current !== null ? shapeImageAdjustPageIndexRef.current : activePageIndex;
-        nodeEditDragRef.current = {
-          mode: 'image-pan',
-          pathEl: target,
-          startClientX: e.clientX,
-          startClientY: e.clientY,
-          startPanX: parseFloat(target.getAttribute('data-slot-pan-x') || '0'),
-          startPanY: parseFloat(target.getAttribute('data-slot-pan-y') || '0'),
-          startZoom: parseFloat(target.getAttribute('data-slot-zoom') || '1'),
-          bbox: rect,
-          scale: zoom / 100,
-          pageIndex: pIdx,
-          isStandaloneAdjust: true
-        };
-        suppressClickRef.current = true;
-        e.stopPropagation();
-        return;
-      } else {
-        exitShapeImageAdjust();
-      }
-    }
 
     // ── NODE EDIT MODE: Handle node, handle, and line segment dragging ──────────
     if (nodeEditModeRef.current && nodeEditPathRef.current && activeMainTool !== 'pen') {
@@ -1586,7 +1532,7 @@ export const useCanvasPointerEvents = ({
       const { mode, segIdx, handleSide, pathEl, paperPath, startPt, startPoints, curveIndex, startHandle1, startHandle2 } = nodeEditDragRef.current;
 
       if (mode === 'image-pan') {
-        const { pathEl: panPathEl, startClientX, startClientY, startPanX, startPanY, startZoom, bbox, scale, isStandaloneAdjust } = nodeEditDragRef.current;
+        const { pathEl: panPathEl, startClientX, startClientY, startPanX, startPanY, startZoom, bbox, scale } = nodeEditDragRef.current;
         const currentScale = scale || (zoom / 100) || 1;
         const dxPx = (e.clientX - startClientX) / currentScale;
         const dyPx = (e.clientY - startClientY) / currentScale;
@@ -1603,10 +1549,7 @@ export const useCanvasPointerEvents = ({
           panY: newPanY,
           zoom: startZoom
         });
-        if (isStandaloneAdjust || shapeImageAdjustTargetRef.current) {
-          const pIdx = shapeImageAdjustPageIndexRef.current !== null ? shapeImageAdjustPageIndexRef.current : activePageIndex;
-          drawShapeImageAdjustOverlay(panPathEl, pIdx, zoom);
-        } else if (typeof drawNodeEditOverlay === 'function' && nodeEditPaperPathRef?.current) {
+        if (typeof drawNodeEditOverlay === 'function' && nodeEditPaperPathRef?.current) {
           drawNodeEditOverlay(panPathEl, nodeEditPaperPathRef.current, nodeEditPageIndexRef?.current !== null ? nodeEditPageIndexRef.current : activePageIndex);
         }
         suppressClickRef.current = true;
@@ -2526,9 +2469,8 @@ export const useCanvasPointerEvents = ({
   // ── Wheel-to-zoom on masked shape while in node edit mode ──────────────────
   useEffect(() => {
     const handleShapeMaskWheel = (e) => {
-      const isStandalone = Boolean(shapeImageAdjustTargetRef.current);
-      if (!nodeEditModeRef.current && !isStandalone) return;
-      const rawEl = isStandalone ? shapeImageAdjustTargetRef.current : nodeEditPathRef.current;
+      if (!nodeEditModeRef.current) return;
+      const rawEl = nodeEditPathRef.current;
       const pathEl = (rawEl?.id ? document.getElementById(rawEl.id) : null) || rawEl;
       if (!pathEl) return;
       const hasImageMask = Boolean(
@@ -2553,7 +2495,7 @@ export const useCanvasPointerEvents = ({
       if (!isOverShape && !isOverGhost) return;
 
       // Only zoom image when image adjust mode is active
-      const isAdjustActive = isStandalone || Boolean(pathEl.getAttribute('data-image-adjust-active') === 'true' || nodeEditImageAdjustRef?.current === true);
+      const isAdjustActive = Boolean(pathEl.getAttribute('data-image-adjust-active') === 'true' || nodeEditImageAdjustRef?.current === true);
       if (!isAdjustActive) return;
 
       e.preventDefault();
@@ -2573,10 +2515,7 @@ export const useCanvasPointerEvents = ({
           }
         }
       });
-      if (isStandalone) {
-        const pIdx = shapeImageAdjustPageIndexRef.current !== null ? shapeImageAdjustPageIndexRef.current : activePageIndex;
-        drawShapeImageAdjustOverlay(pathEl, pIdx, zoom);
-      } else if (typeof drawNodeEditOverlay === 'function' && nodeEditPaperPathRef?.current) {
+      if (typeof drawNodeEditOverlay === 'function' && nodeEditPaperPathRef?.current) {
         drawNodeEditOverlay(pathEl, nodeEditPaperPathRef.current, nodeEditPageIndexRef?.current !== null ? nodeEditPageIndexRef.current : activePageIndex);
       }
     };

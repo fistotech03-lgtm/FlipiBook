@@ -60,7 +60,11 @@ export const startAdminLive = (userKey) => {
       if (data?.resource === 'connected') {
         retries = 0;
         publish({ resource: 'resync' }); // fetch what was missed while there was no connection
-      } else if (data?.resource === 'designer_template' || data?.resource === 'admin_notifications') {
+      } else if (
+        data?.resource === 'designer_template' ||
+        data?.resource === 'admin_notifications' ||
+        data?.resource === 'custom_plan_request'
+      ) {
         publish(data);
       }
     };

@@ -1312,7 +1312,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                 )}
 
                 {/* Book Viewer Container */}
-                <div className={`flex-1 flex items-center justify-center overflow-hidden ${isFullscreen ? 'p-0' : 'p-[2vw] pr-[5vw]'} select-none`}
+                <div className={`flex-1 flex items-center justify-center overflow-visible ${isFullscreen ? 'p-0' : 'pl-[2vw] pr-[5vw] pb-[2vh]'} select-none`}
                     onMouseMove={(e) => {
                         if (!isFullscreen) return;
                         const rect = e.currentTarget.getBoundingClientRect();
@@ -1330,8 +1330,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
                         style={{
                             translate: `${localOffset}px 0`, transform: `scale(1)`,
                             transition: 'translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.6s ease-in-out',
-                            transformOrigin: 'center center',
-                            filter: 'drop-shadow(0 2vw 4vw rgba(0,0,0,0.1))'
+                            transformOrigin: 'center center'
                         }}
                     >
                         {modifiedChildren}

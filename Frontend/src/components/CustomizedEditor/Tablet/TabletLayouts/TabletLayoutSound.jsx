@@ -264,7 +264,7 @@ const TabletLayoutSound = ({
     if (isLayout2) {
         return (
             <div
-                className="absolute top-[9%] left-[41cqw] pointer-events-auto z-50 backdrop-blur-xl border border-white/50 p-1 rounded-xl shadow-[0_8px_30px_rgba(0,0,0,0.25)] animate-in fade-in slide-in-from-top-4 duration-200"
+                className="relative pointer-events-auto z-50 backdrop-blur-xl border border-white/50 p-1 rounded-xl shadow-[0_8px_30px_rgba(0,0,0,0.25)] animate-in fade-in slide-in-from-top-4 duration-200"
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="rounded-lg bg-white overflow-hidden">

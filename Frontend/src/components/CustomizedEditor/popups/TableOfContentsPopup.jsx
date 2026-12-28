@@ -395,13 +395,13 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                         placeholder="Search..."
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
-                                        className="w-full rounded-full border pl-2.5 pr-6 py-1 text-[10px] placeholder:text-current placeholder:opacity-50 outline-none italic font-medium transition-colors"
-                                        style={{ backgroundColor: getTocTextAlpha(0.12), borderColor: getTocTextAlpha(0.22), color: popupTextColor }}
+                                        className="w-full rounded-full border pl-2.5 pr-6 py-1 text-[10px] placeholder:text-current placeholder:opacity-65 outline-none italic font-medium transition-colors"
+                                        style={{ backgroundColor: getTocTextAlpha(0.24), borderColor: getTocTextAlpha(0.35), color: popupTextColor }}
                                     />
                                     <Icon
                                         icon="lucide:search"
                                         className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 pointer-events-none"
-                                        style={{ color: popupTextColor, opacity: 0.6 }}
+                                        style={{ color: popupTextColor, opacity: 0.7 }}
                                     />
                                 </div>
                             )}
@@ -510,13 +510,13 @@ const TableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage, setti
                                             placeholder="Search..."
                                             value={searchQuery}
                                             onChange={(e) => setSearchQuery(e.target.value)}
-                                            className="w-full rounded-full border pl-[1.2vw] pr-[2.5vw] py-[0.6vw] text-[0.85vw] placeholder:text-current placeholder:opacity-40 outline-none backdrop-blur-md italic font-medium shadow-inner transition-colors"
-                                            style={{ backgroundColor: getTocTextAlpha(0.12), borderColor: getTocTextAlpha(0.22), color: getLayoutColor('toc-text', '#FFFFFF'), opacity: getLayoutOpacity('toc-text', '1') }}
+                                            className="w-full rounded-full border pl-[1.2vw] pr-[2.5vw] py-[0.6vw] text-[0.85vw] placeholder:text-current placeholder:opacity-65 outline-none backdrop-blur-md italic font-medium shadow-inner transition-colors"
+                                            style={{ backgroundColor: getTocTextAlpha(0.24), borderColor: getTocTextAlpha(0.35), color: getLayoutColor('toc-text', '#FFFFFF'), opacity: getLayoutOpacity('toc-text', '1') }}
                                         />
                                         <Icon
                                             icon="lucide:search"
                                             className="absolute right-[1.5vw] top-1/2 -translate-y-1/2 w-[0.9vw] h-[0.9vw] transition-colors"
-                                            style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: `calc(${getLayoutOpacity('toc-text', '1')} * 0.5)` }}
+                                            style={{ color: getLayoutColor('toc-text', '#FFFFFF'), opacity: `calc(${getLayoutOpacity('toc-text', '1')} * 0.7)` }}
                                         />
                                     </div>
                                 )}

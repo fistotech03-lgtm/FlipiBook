@@ -5,6 +5,8 @@
  * hierarchical reordering, delete, copy, cut, paste, and duplicate.
  */
 import { safeSerializeSvg } from '../utils/editorUtils';
+import { relinkClone } from '../utils/cloneLayer';
+import { syncShapeStrokeOverlays } from '../utils/shapeStrokeOverlay';
 import pageCacheManager from '../utils/PageCacheManager';
 
 export const useLayerOperations = ({
@@ -644,6 +646,7 @@ export const useLayerOperations = ({
 
         const snippetDoc = parser.parseFromString(svgSnippet, 'image/svg+xml');
         const newElement = doc.importNode(snippetDoc.documentElement, true);
+        const copiedNodes = [newElement, ...newElement.querySelectorAll('[id]')].map(node => [node, node.getAttribute('id')]);
         newElement.setAttribute('id', newLayer.id);
 
         // Only offset when pasting/duplicating on the same page; preserve exact position across different pages
@@ -672,6 +675,7 @@ export const useLayerOperations = ({
         newElement.querySelectorAll('[id]').forEach((child, idx) => {
           child.setAttribute('id', `${childIdPrefix}-${idx}`);
         });
+        relinkClone(newElement, new Map(copiedNodes.filter(([, old]) => old).map(([node, old]) => [old, node.getAttribute('id')])), svgRoot);
 
         let pasted = false;
         if (selectedLayerId) {
@@ -802,6 +806,7 @@ export const useLayerOperations = ({
         }
       });
 
+      syncShapeStrokeOverlays(svgRoot);
       const newHtml = safeSerializeSvg(doc) || page.html;
       updated[pageIndex] = { ...page, layers: newLayers, html: newHtml };
       return updated;

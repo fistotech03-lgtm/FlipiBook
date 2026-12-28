@@ -298,6 +298,7 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
     } else {
       try {
         const response = await fetch(selectedAsset.url);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const blob = await response.blob();
         const mimeType = blob.type || (selectedAsset.type === 'video' ? 'video/mp4' : 'image/png');
         const ext = mimeType.split('/')[1] || 'png';
@@ -306,7 +307,7 @@ const MediaGalleryPopup = ({ isOpen, onClose, anchorRef, onFileSelect, initialGa
         onClose();
       } catch (err) {
         console.error('Error fetching file for page insert:', err);
-        onClose();
+        toast.error("Couldn't load this file. Please try again.");
       }
     }
   };

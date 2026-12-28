@@ -21,7 +21,7 @@ import { PremiumDropdown } from '@shared/ui';
 import NavIconStylesPopup, { NavIconRenderer } from '../popups/NavIconStylesPopup';
 import DotStylesPopup, { DotRenderer } from '../popups/DotStylesPopup';
 import { saveToDB, getFromDB } from '../../../../../utils/storage/dbUtils';
-import ColorPicker from '@shared/color';
+import ColorPicker, { swatchBackground } from '@shared/color';
 import { ScrubPercentInput } from '../../../properties/controls/propertiesShared';
 import { ElementToggle, ElementSlider, ElementDropdown } from '@shared/ui';
 import { update3FrameSlideshow, RingBuffer } from '../utils/slideshowElementUtils';
@@ -1862,7 +1862,7 @@ const SlideshowEditor = ({ selectedElement, activePageIndex, onUpdate, isOpen, o
               <div className="flex items-center gap-[0.4vw] mt-[0.1vw]">
                 <div
                   className="w-[2vw] h-[2vw] rounded-[0.4vw] cursor-pointer shadow-2xs border border-gray-300 shrink-0 hover:scale-105 transition-transform"
-                  style={{ background: slideshowSettings.navIconColor || '#ffffff' }}
+                  style={{ background: swatchBackground(slideshowSettings.navIconColor || '#ffffff') }}
                   onClick={() => setShowNavColorPicker(true)}
                   title="Choose Icon Color"
                 />
@@ -1976,7 +1976,7 @@ const SlideshowEditor = ({ selectedElement, activePageIndex, onUpdate, isOpen, o
               <div className="flex items-center gap-[0.4vw] mt-[0.1vw]">
                 <div
                   className="w-[2vw] h-[2vw] rounded-[0.4vw] cursor-pointer shadow-2xs border border-gray-300 shrink-0 hover:scale-105 transition-transform"
-                  style={{ background: slideshowSettings.dotColor || '#4D47FF' }}
+                  style={{ background: swatchBackground(slideshowSettings.dotColor || '#4D47FF') }}
                   onClick={() => setShowDotColorPicker(true)}
                   title="Choose Dot Color"
                 />
@@ -2054,6 +2054,7 @@ const SlideshowEditor = ({ selectedElement, activePageIndex, onUpdate, isOpen, o
             <div className="fixed inset-0" onClick={() => setShowDotColorPicker(false)} />
             <ColorPicker
               color={slideshowSettings.dotColor || '#000000'}
+              noneValue="transparent"
               onChange={(val) => updateSetting('dotColor', val)}
               opacity={slideshowSettings.dotOpacity ?? 100}
               onOpacityChange={(val) => updateSetting('dotOpacity', val)}
@@ -2072,6 +2073,7 @@ const SlideshowEditor = ({ selectedElement, activePageIndex, onUpdate, isOpen, o
             <div className="fixed inset-0" onClick={() => setShowNavColorPicker(false)} />
             <ColorPicker
               color={slideshowSettings.navIconColor || '#000000'}
+              noneValue="transparent"
               onChange={(val) => updateSetting('navIconColor', val)}
               opacity={slideshowSettings.navIconOpacity ?? 100}
               onOpacityChange={(val) => updateSetting('navIconOpacity', val)}

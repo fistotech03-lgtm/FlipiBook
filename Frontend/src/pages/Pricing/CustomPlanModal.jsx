@@ -1,6 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Icon } from '@iconify/react';
+import { useAuth } from '../../store/hooks';
+import { paymentApi } from '../../api/paymentApi';
+import { apiFetch } from '../../utils/auth/tokenRefreshCoordinator';
 
 const FEATURES = [
   {
@@ -32,37 +35,161 @@ const CUSTOMIZE_OPTIONS = [
   'Other Requirements'
 ];
 
-const DESIGN_CATEGORIES = [
-  'FLIP_USER001',
+const DEFAULT_DESIGN_CATEGORIES = [
   'Business & Corporate',
   'Education & Publishing',
   'E-commerce & Catalogs',
-  'Agency & Design Studio'
+  'Agency & Design Studio',
+  'Design & Creative',
+  'Marketing & Advertising',
+  'Other'
 ];
 
-const BASE_PLANS = ['Basic', 'Silver', 'Gold', 'Platinum'];
+const BASE_PLANS = ['Bronze', 'Silver', 'Gold', 'Diamond'];
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+const getBackendBaseUrl = () => {
+  let backendUrl = (import.meta.env.VITE_BACKEND_URL || '').trim().replace(/\/+$/, '');
+  if (
+    typeof window !== 'undefined' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1'
+  ) {
+    if (backendUrl.includes('localhost') || backendUrl.includes('127.0.0.1')) {
+      backendUrl = '';
+    }
+  }
+  return backendUrl;
+};
+
+const createInitialFormState = (defaultPlan = BASE_PLANS[0]) => ({
+  designCategory: DEFAULT_DESIGN_CATEGORIES[0],
+  fullName: '',
+  email: '',
+  contactNumber: '',
+  company: '',
+  preferredPlan: defaultPlan,
+  customizations: [],
+  notes: '',
+  agreed: false
+});
 
 const CustomPlanModal = ({ isOpen, onClose, plans = [] }) => {
-  const [formData, setFormData] = useState({
-    designCategory: DESIGN_CATEGORIES[0],
-    fullName: '',
-    email: '',
-    contactNumber: '',
-    company: '',
-    preferredPlan: BASE_PLANS[0],
-    customizations: [],
-    notes: '',
-    agreed: false
-  });
-  const [submitted, setSubmitted] = useState(false);
+  const { user, isAuthenticated } = useAuth();
 
-  const planOptions =
-    plans.length > 0 ? plans.map((p) => p.name).filter(Boolean) : BASE_PLANS;
+  const planOptions = useMemo(() => {
+    const names = plans.map((p) => p?.name).filter(Boolean);
+    return names.length > 0 ? names : BASE_PLANS;
+  }, [plans]);
+
+  const [formData, setFormData] = useState(() => createInitialFormState(planOptions[0]));
+  const [profileCategory, setProfileCategory] = useState('');
+  const [isLoadingProfile, setIsLoadingProfile] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [submittedRequest, setSubmittedRequest] = useState(null);
+
+  const designCategoryOptions = useMemo(() => {
+    if (profileCategory && !DEFAULT_DESIGN_CATEGORIES.includes(profileCategory)) {
+      return [profileCategory, ...DEFAULT_DESIGN_CATEGORIES];
+    }
+    return DEFAULT_DESIGN_CATEGORIES;
+  }, [profileCategory]);
+
+  // Pre-fill Personal Information and Preferred Base Plan when modal opens
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const matchedUserPlan =
+      planOptions.find(
+        (name) => name.toLowerCase() === String(user?.plan || '').trim().toLowerCase()
+      ) || planOptions[0];
+
+    const seedEmail = (user?.emailId || user?.email || '').trim();
+    const seedName = (user?.displayName || user?.name || '').trim();
+    const seedPhone = (user?.mobile || user?.contact1 || '').trim();
+    const seedCompany = (user?.companyName || user?.businessName || user?.agencyName || '').trim();
+    const seedCategory = (user?.industryType || '').trim();
+
+    if (seedCategory) {
+      setProfileCategory(seedCategory);
+    }
+
+    setFormData({
+      ...createInitialFormState(matchedUserPlan),
+      ...(seedCategory ? { designCategory: seedCategory } : {}),
+      fullName: seedName,
+      email: seedEmail,
+      contactNumber: seedPhone,
+      company: seedCompany,
+      preferredPlan: matchedUserPlan
+    });
+    setSubmitError('');
+    setSubmittedRequest(null);
+
+    if (!isAuthenticated) return;
+
+    let cancelled = false;
+    const loadProfile = async () => {
+      setIsLoadingProfile(true);
+      try {
+        const backendUrl = getBackendBaseUrl();
+        const query = seedEmail ? `?emailId=${encodeURIComponent(seedEmail)}` : '';
+        const res = await apiFetch(
+          `${backendUrl}/api/profile${query}`,
+          { credentials: 'include' },
+          { backendUrl }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        const profile = data?.profile || (data?.emailId ? data : null);
+        if (!profile || cancelled) return;
+
+        const profileName = (profile.displayName || profile.name || '').trim();
+        const profileEmail = (profile.emailId || '').trim();
+        const profilePhone = (profile.mobile || profile.contact1 || '').trim();
+        const profileCompany = (
+          profile.companyName ||
+          profile.businessName ||
+          profile.agencyName ||
+          ''
+        ).trim();
+        const industry = (profile.industryType || '').trim();
+
+        if (industry) {
+          setProfileCategory(industry);
+        }
+
+        setFormData((prev) => ({
+          ...prev,
+          designCategory:
+            industry && prev.designCategory === DEFAULT_DESIGN_CATEGORIES[0]
+              ? industry
+              : prev.designCategory,
+          fullName: prev.fullName || profileName,
+          email: prev.email || profileEmail,
+          contactNumber: prev.contactNumber || profilePhone,
+          company: prev.company || profileCompany
+        }));
+      } catch (err) {
+        console.warn('[CustomPlanModal] Unable to preload profile:', err?.message || err);
+      } finally {
+        if (!cancelled) {
+          setIsLoadingProfile(false);
+        }
+      }
+    };
+
+    loadProfile();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, isAuthenticated, user, planOptions]);
 
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !isSubmitting) onClose();
     };
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -71,13 +198,15 @@ const CustomPlanModal = ({ isOpen, onClose, plans = [] }) => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, isSubmitting, onClose]);
 
   const handleChange = (field) => (e) => {
+    setSubmitError('');
     setFormData((prev) => ({ ...prev, [field]: e.target.value }));
   };
 
   const toggleCustomization = (option) => {
+    setSubmitError('');
     setFormData((prev) => {
       const exists = prev.customizations.includes(option);
       return {
@@ -89,13 +218,80 @@ const CustomPlanModal = ({ isOpen, onClose, plans = [] }) => {
     });
   };
 
-  const handleSubmit = (e) => {
+  const validateForm = () => {
+    if (!formData.designCategory.trim()) {
+      return 'Please select a design category.';
+    }
+    if (formData.fullName.trim().length < 2) {
+      return 'Please enter your full name.';
+    }
+    if (!EMAIL_REGEX.test(formData.email.trim())) {
+      return 'Please enter a valid email address.';
+    }
+    const digits = formData.contactNumber.replace(/\D/g, '').length;
+    if (digits < 7 || digits > 15) {
+      return 'Please enter a valid contact number (7 to 15 digits).';
+    }
+    if (!formData.preferredPlan.trim()) {
+      return 'Please select a preferred base plan.';
+    }
+    if (formData.customizations.length === 0) {
+      return 'Please select at least one option you would like to customize.';
+    }
+    if (!formData.agreed) {
+      return 'Please agree to be contacted regarding your custom plan request.';
+    }
+    return '';
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setSubmitted(true);
+    if (isSubmitting) return;
+
+    const validationError = validateForm();
+    if (validationError) {
+      setSubmitError(validationError);
+      return;
+    }
+
+    setIsSubmitting(true);
+    setSubmitError('');
+
+    try {
+      const payload = {
+        designCategory: formData.designCategory.trim(),
+        fullName: formData.fullName.trim(),
+        email: formData.email.trim().toLowerCase(),
+        contactNumber: formData.contactNumber.trim(),
+        company: formData.company.trim(),
+        preferredPlan: formData.preferredPlan.trim(),
+        customizations: formData.customizations,
+        notes: formData.notes.trim(),
+        agreed: formData.agreed
+      };
+
+      const res = await paymentApi.submitCustomPlanRequest(payload);
+      if (!res?.data?.success) {
+        throw new Error(res?.data?.message || 'Unable to submit custom plan request.');
+      }
+
+      setSubmittedRequest(res.data.request || { requestId: null });
+    } catch (err) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Something went wrong while submitting your request. Please try again.';
+      setSubmitError(msg);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleClose = () => {
-    setSubmitted(false);
+    if (isSubmitting) return;
+    setSubmittedRequest(null);
+    setSubmitError('');
+    setFormData(createInitialFormState(planOptions[0]));
     onClose();
   };
 
@@ -189,7 +385,7 @@ const CustomPlanModal = ({ isOpen, onClose, plans = [] }) => {
 
             {/* Right Column: Scrollable Form Card */}
             <div className="w-full md:w-[56%] bg-white border border-gray-200/90 rounded-[14px] p-5 sm:p-6 md:max-h-[calc(88vh-4rem)] md:overflow-y-auto custom-plan-scroll">
-              {submitted ? (
+              {submittedRequest ? (
                 <div className="h-full min-h-[360px] flex flex-col items-center justify-center text-center px-4 py-8">
                   <div className="w-12 h-12 rounded-full bg-[#ec5137]/10 text-[#ec5137] flex items-center justify-center mb-4">
                     <Icon icon="lucide:check-circle-2" className="w-6 h-6" />
@@ -197,10 +393,15 @@ const CustomPlanModal = ({ isOpen, onClose, plans = [] }) => {
                   <h3 className="text-[20px] font-bold text-[#2b2d34]">
                     Request Submitted
                   </h3>
-                  <p className="text-[12.5px] text-gray-500 mt-2 max-w-[280px] leading-relaxed">
+                  <p className="text-[12.5px] text-gray-500 mt-2 max-w-[300px] leading-relaxed">
                     Thank you for reaching out. Our team will review your custom
                     plan requirements and get back to you shortly.
                   </p>
+                  {submittedRequest.requestId && (
+                    <span className="mt-3 inline-flex items-center px-3 py-1 rounded-full bg-gray-100 text-gray-700 text-[11.5px] font-mono">
+                      Reference ID: {submittedRequest.requestId}
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={handleClose}
@@ -210,12 +411,18 @@ const CustomPlanModal = ({ isOpen, onClose, plans = [] }) => {
                   </button>
                 </div>
               ) : (
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form onSubmit={handleSubmit} noValidate className="space-y-4">
                   {/* Card Header */}
-                  <div className="pb-2.5 border-b border-gray-100">
+                  <div className="pb-2.5 border-b border-gray-100 flex items-center justify-between gap-2">
                     <h3 className="text-[22px] sm:text-[24px] font-extrabold tracking-tight text-[#2b2d34] leading-tight">
                       Request a <span className="text-[#ec5137]">Custom Plan</span>
                     </h3>
+                    {isLoadingProfile && (
+                      <span className="inline-flex items-center gap-1 text-[11px] text-gray-400">
+                        <Icon icon="lucide:loader-2" className="w-3 h-3 animate-spin" />
+                        Syncing profile
+                      </span>
+                    )}
                   </div>
 
                   {/* Personal Information */}
@@ -235,7 +442,7 @@ const CustomPlanModal = ({ isOpen, onClose, plans = [] }) => {
                           onChange={handleChange('designCategory')}
                           className="w-full appearance-none rounded-[7px] border border-gray-200 bg-white px-3 py-2 pr-8 text-[12px] text-gray-700 focus:outline-none focus:border-[#ec5137] focus:ring-1 focus:ring-[#ec5137]/20 transition-colors cursor-pointer"
                         >
-                          {DESIGN_CATEGORIES.map((cat) => (
+                          {designCategoryOptions.map((cat) => (
                             <option key={cat} value={cat}>
                               {cat}
                             </option>
@@ -255,9 +462,10 @@ const CustomPlanModal = ({ isOpen, onClose, plans = [] }) => {
                       </label>
                       <input
                         type="text"
+                        required
                         value={formData.fullName}
                         onChange={handleChange('fullName')}
-                        placeholder="Naveen"
+                        placeholder="Enter your full name"
                         className="w-full rounded-[7px] border border-gray-200 bg-white px-3 py-2 text-[12px] text-gray-700 placeholder:text-gray-400 focus:outline-none focus:border-[#ec5137] focus:ring-1 focus:ring-[#ec5137]/20 transition-colors"
                       />
                     </div>
@@ -269,9 +477,10 @@ const CustomPlanModal = ({ isOpen, onClose, plans = [] }) => {
                       </label>
                       <input
                         type="email"
+                        required
                         value={formData.email}
                         onChange={handleChange('email')}
-                        placeholder="fisto04@gmail.com"
+                        placeholder="name@company.com"
                         className="w-full rounded-[7px] border border-gray-200 bg-white px-3 py-2 text-[12px] text-gray-700 placeholder:text-gray-400 focus:outline-none focus:border-[#ec5137] focus:ring-1 focus:ring-[#ec5137]/20 transition-colors"
                       />
                     </div>
@@ -283,9 +492,10 @@ const CustomPlanModal = ({ isOpen, onClose, plans = [] }) => {
                       </label>
                       <input
                         type="tel"
+                        required
                         value={formData.contactNumber}
                         onChange={handleChange('contactNumber')}
-                        placeholder="1234567890"
+                        placeholder="Enter your contact number"
                         className="w-full rounded-[7px] border border-gray-200 bg-white px-3 py-2 text-[12px] text-gray-700 placeholder:text-gray-400 focus:outline-none focus:border-[#ec5137] focus:ring-1 focus:ring-[#ec5137]/20 transition-colors"
                       />
                     </div>
@@ -299,7 +509,7 @@ const CustomPlanModal = ({ isOpen, onClose, plans = [] }) => {
                         type="text"
                         value={formData.company}
                         onChange={handleChange('company')}
-                        placeholder="FIST-O Tech PVT LMT"
+                        placeholder="Company or organization name"
                         className="w-full rounded-[7px] border border-gray-200 bg-white px-3 py-2 text-[12px] text-gray-700 placeholder:text-gray-400 focus:outline-none focus:border-[#ec5137] focus:ring-1 focus:ring-[#ec5137]/20 transition-colors"
                       />
                     </div>
@@ -383,7 +593,7 @@ const CustomPlanModal = ({ isOpen, onClose, plans = [] }) => {
                         rows={3}
                         value={formData.notes}
                         onChange={handleChange('notes')}
-                        placeholder="Other Requirements"
+                        placeholder="Describe any specific volume, storage, or feature needs"
                         className="w-full rounded-[7px] border border-gray-200 bg-white px-3 py-2 text-[12px] text-gray-700 placeholder:text-gray-400 focus:outline-none focus:border-[#ec5137] focus:ring-1 focus:ring-[#ec5137]/20 transition-colors resize-none"
                       />
                     </div>
@@ -392,9 +602,10 @@ const CustomPlanModal = ({ isOpen, onClose, plans = [] }) => {
                   {/* Agreement Checkbox */}
                   <button
                     type="button"
-                    onClick={() =>
-                      setFormData((prev) => ({ ...prev, agreed: !prev.agreed }))
-                    }
+                    onClick={() => {
+                      setSubmitError('');
+                      setFormData((prev) => ({ ...prev, agreed: !prev.agreed }));
+                    }}
                     className="w-full flex items-center gap-2.5 text-left text-[11.5px] text-gray-500 hover:text-gray-700 transition-colors cursor-pointer pt-1"
                   >
                     <span
@@ -416,14 +627,36 @@ const CustomPlanModal = ({ isOpen, onClose, plans = [] }) => {
                     </span>
                   </button>
 
+                  {submitError && (
+                    <div
+                      role="alert"
+                      className="rounded-[7px] border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-700 flex items-start gap-2"
+                    >
+                      <Icon icon="lucide:alert-circle" className="w-4 h-4 shrink-0 mt-0.5 text-red-500" />
+                      <span>{submitError}</span>
+                    </div>
+                  )}
+
                   {/* Submit Button */}
                   <div className="pt-1 space-y-2.5">
                     <button
                       type="submit"
-                      className="w-full py-2.5 rounded-[8px] bg-[#ec5137] hover:bg-[#d94229] text-white text-[13px] font-semibold shadow-sm transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                      disabled={isSubmitting}
+                      className={`w-full py-2.5 rounded-[8px] bg-[#ec5137] hover:bg-[#d94229] text-white text-[13px] font-semibold shadow-sm transition-colors flex items-center justify-center gap-1.5 ${
+                        isSubmitting ? 'opacity-70 cursor-wait' : 'cursor-pointer'
+                      }`}
                     >
-                      <span>Submit Custom Plan Request</span>
-                      <Icon icon="lucide:arrow-right" className="w-3.5 h-3.5" />
+                      {isSubmitting ? (
+                        <>
+                          <Icon icon="lucide:loader-2" className="w-3.5 h-3.5 animate-spin" />
+                          <span>Submitting Request...</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>Submit Custom Plan Request</span>
+                          <Icon icon="lucide:arrow-right" className="w-3.5 h-3.5" />
+                        </>
+                      )}
                     </button>
                     <p className="text-center text-[11px] text-gray-400 underline underline-offset-2">
                       No payment is required to submit a request.

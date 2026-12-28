@@ -761,6 +761,15 @@ function FlipbookCard({
               <div className="flex items-center gap-[0.5vw] pt-[0.1vw]">
                 {renderStatusBadge(book)}
                 {renderBookTypeBadge(book)}
+                {Boolean(book?.isPublished) && (
+                  <span
+                    className="inline-flex items-center gap-[0.25vw] px-[0.55vw] py-[0.12vw] rounded-full text-[0.62vw] font-semibold bg-[#FFF5F3] text-[#EA543A] border border-[#EA543A]/25"
+                    title="Published to Explore"
+                  >
+                    <Icon icon="lucide:check-circle-2" className="w-[0.62vw] h-[0.62vw]" />
+                    <span>Published</span>
+                  </span>
+                )}
                 {isOverPlanLimit && (
                   <span className="inline-flex items-center gap-[0.25vw] px-[0.45vw] py-[0.1vw] rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[0.65vw] font-semibold">
                     <Icon icon="solar:crown-bold" className="w-[0.7vw] h-[0.7vw] text-[#F59E0B]" />

@@ -3,7 +3,11 @@ import { createPortal } from 'react-dom';
 import Effect from './controls/Effect';
 import ColorPicker from '@shared/color';
 import { Slider } from '@shared/ui';
-import { ScrubPercentInput, normalizeHex, getIntAttr, getFloatAttr } from './controls/propertiesShared';
+import { cloneLayer } from '../utils/cloneLayer';
+import { groupLayers, ungroupLayer, readLayerOpacity, writeLayerOpacity } from '../utils/layerGroup';
+import { readLayerColors, writeLayerColor } from '../utils/layerColors';
+import { syncTextStrokes } from '../utils/textStroke';
+import { ScrubPercentInput, getIntAttr, getFloatAttr } from './controls/propertiesShared';
 
 export default function GroupProperties({
   selectedElement,
@@ -42,53 +46,24 @@ export default function GroupProperties({
     return [];
   };
 
-  // Helper to extract unique fill, stroke, text & background colors from child elements
+  // Unique fill, stroke, text & background colors of the selection. Each entry remembers what it colors,
+  // so editing one never picks up another that happens to have the same value for a moment.
   const extractGroupColors = () => {
     const nodes = getSelectedNodes();
     if (nodes.length === 0) return;
-    const colorMap = new Map();
+    setColors(readLayerColors(nodes));
+  };
 
-    const scanNode = (node) => {
-      if (node.nodeType !== 1) return;
+  const saveColors = () => {
+    const svg = document.querySelector(`.page-svg-container[data-page-index="${activePageIndex}"] svg`);
+    if (svg) syncTextStrokes(svg);
+    if (onUpdate) onUpdate();
+  };
 
-      const tag = node.tagName?.toLowerCase();
-      if (tag === 'style' || tag === 'defs' || tag === 'clippath') return;
-
-      const fill = node.getAttribute('fill') || node.style?.fill || node.getAttribute('data-fill-color') || node.getAttribute('data-bg-fill') || node.style?.backgroundColor;
-      const stroke = node.getAttribute('stroke') || node.style?.stroke || node.style?.webkitTextStrokeColor || node.getAttribute('data-stroke-color') || node.getAttribute('data-bg-stroke');
-      const textColor = node.style?.color || node.getAttribute('color');
-
-      const fillOpacity = node.getAttribute('fill-opacity') || node.style?.fillOpacity || '1';
-      const strokeOpacity = node.getAttribute('stroke-opacity') || node.style?.strokeOpacity || '1';
-
-      if (fill) {
-        const hex = normalizeHex(fill);
-        if (hex && !colorMap.has(hex)) {
-          const alpha = Math.round(parseFloat(fillOpacity) * 100);
-          colorMap.set(hex, { hex, opacity: isNaN(alpha) ? 100 : alpha, targetAttr: 'fill' });
-        }
-      }
-
-      if (stroke) {
-        const hex = normalizeHex(stroke);
-        if (hex && !colorMap.has(hex)) {
-          const alpha = Math.round(parseFloat(strokeOpacity) * 100);
-          colorMap.set(hex, { hex, opacity: isNaN(alpha) ? 100 : alpha, targetAttr: 'stroke' });
-        }
-      }
-
-      if (textColor) {
-        const hex = normalizeHex(textColor);
-        if (hex && !colorMap.has(hex)) {
-          colorMap.set(hex, { hex, opacity: 100, targetAttr: 'color' });
-        }
-      }
-
-      Array.from(node.children).forEach(scanNode);
-    };
-
-    nodes.forEach(scanNode);
-    setColors(Array.from(colorMap.values()));
+  // The page may have been drawn again (undo, save) since the colors were read
+  const liveTargets = (entry) => {
+    if (entry.targets.every(t => t.node.isConnected)) return entry.targets;
+    return readLayerColors(getSelectedNodes()).find(c => c.hex === entry.hex)?.targets || [];
   };
 
   // 1. Synchronize state from selected element(s)
@@ -98,9 +73,7 @@ export default function GroupProperties({
 
     // Opacity: take average or first node opacity
     const firstNode = nodes[0];
-    const opAttr = firstNode.getAttribute('opacity') || firstNode.style?.opacity || '1';
-    const parsedOp = Math.round(parseFloat(opAttr) * 100);
-    setOpacity(isNaN(parsedOp) ? 100 : parsedOp);
+    setOpacity(Math.round(readLayerOpacity(firstNode) * 100));
 
     // Extract colors across all selected elements recursively
     extractGroupColors();
@@ -113,110 +86,33 @@ export default function GroupProperties({
     const nodes = getSelectedNodes();
     if (nodes.length === 0) return;
 
-    const decimalOp = (valNum / 100).toFixed(2);
-    nodes.forEach(node => {
-      node.setAttribute('opacity', decimalOp);
-    });
+    nodes.forEach(node => writeLayerOpacity(node, valNum / 100));
 
     if (onUpdate) onUpdate();
   };
 
   // 3. Handle Color Replace across selected element(s)
-  const handleColorChange = (oldHex, newHex) => {
-    const nodes = getSelectedNodes();
-    if (nodes.length === 0 || !newHex) return;
-    const normNewHex = normalizeHex(newHex) || newHex.toLowerCase();
-    const normOldHex = normalizeHex(oldHex) || oldHex.toLowerCase();
-
-    const replaceColorsInNode = (node) => {
-      if (node.nodeType !== 1) return;
-
-      const fill = node.getAttribute('fill') || node.style?.fill || node.getAttribute('data-fill-color');
-      const bgFill = node.getAttribute('data-bg-fill') || node.style?.backgroundColor;
-      const stroke = node.getAttribute('stroke') || node.style?.stroke || node.style?.webkitTextStrokeColor || node.getAttribute('data-stroke-color') || node.getAttribute('data-bg-stroke');
-      const textColor = node.style?.color || node.getAttribute('color');
-
-      if (fill && normalizeHex(fill) === normOldHex) {
-        node.setAttribute('fill', normNewHex);
-        if (node.style?.fill) node.style.fill = normNewHex;
-        if (node.getAttribute('data-fill-color')) node.setAttribute('data-fill-color', normNewHex);
-        if (node.getAttribute('data-original-fill')) node.setAttribute('data-original-fill', normNewHex);
-      }
-
-      if (bgFill && normalizeHex(bgFill) === normOldHex) {
-        node.setAttribute('data-bg-fill', normNewHex);
-        if (node.style?.backgroundColor) {
-          node.style.setProperty('background-color', normNewHex, 'important');
-        }
-        const textOuters = node.querySelectorAll ? node.querySelectorAll('.flipbook-text-outer, .flipbook-text-scrollbar, div') : [];
-        textOuters.forEach(div => {
-          if (div.style) {
-            div.style.setProperty('background-color', normNewHex, 'important');
-            div.style.setProperty('--bg-fill', normNewHex, 'important');
-          }
-        });
-      }
-
-      if (stroke && normalizeHex(stroke) === normOldHex) {
-        node.setAttribute('stroke', normNewHex);
-        if (node.style?.stroke) node.style.stroke = normNewHex;
-        if (node.style?.webkitTextStrokeColor) {
-          node.style.webkitTextStrokeColor = normNewHex;
-          node.style.setProperty('-webkit-text-stroke-color', normNewHex, 'important');
-        }
-        if (node.getAttribute('data-stroke-color')) node.setAttribute('data-stroke-color', normNewHex);
-        if (node.getAttribute('data-bg-stroke')) node.setAttribute('data-bg-stroke', normNewHex);
-      }
-
-      if (textColor && normalizeHex(textColor) === normOldHex) {
-        node.style.color = normNewHex;
-        node.style.setProperty('color', normNewHex, 'important');
-        if (node.getAttribute('color')) node.setAttribute('color', normNewHex);
-      }
-
-      Array.from(node.children).forEach(replaceColorsInNode);
-    };
-
-    nodes.forEach(replaceColorsInNode);
-
-    // Keep colors state array updated to maintain matching hex during active color picker dragging/clicking
-    setColors(prev => prev.map(c => normalizeHex(c.hex) === normOldHex ? { ...c, hex: normNewHex } : c));
-
-    if (onUpdate) onUpdate();
+  const handleColorChange = (index, newHex) => {
+    const entry = colors[index];
+    if (!entry || !newHex) return;
+    const hex = newHex.toLowerCase();
+    const targets = liveTargets(entry);
+    setColors(prev => prev.map((c, i) => (i === index ? { ...c, hex, targets } : c)));
+    // Half-typed values are only shown in the field
+    if (hex !== 'none' && !/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(hex)) return;
+    targets.forEach(t => writeLayerColor(t, hex, entry.opacity));
+    saveColors();
   };
 
   // 4. Handle Color Opacity Change across selected element(s)
-  const handleColorOpacityChange = (targetHex, newOpacityVal) => {
-    const nodes = getSelectedNodes();
-    if (nodes.length === 0) return;
-    const decimalOp = (parseFloat(newOpacityVal) / 100).toFixed(2);
-    const normTargetHex = normalizeHex(targetHex) || targetHex.toLowerCase();
-
-    const updateOpacityInNode = (node) => {
-      if (node.nodeType !== 1) return;
-
-      const fill = node.getAttribute('fill') || node.style?.fill || node.getAttribute('data-fill-color');
-      const stroke = node.getAttribute('stroke') || node.style?.stroke || node.getAttribute('data-stroke-color');
-      const textColor = node.style?.color || node.getAttribute('color');
-
-      if ((fill && normalizeHex(fill) === normTargetHex) || (textColor && normalizeHex(textColor) === normTargetHex)) {
-        node.setAttribute('fill-opacity', decimalOp);
-        if (node.style?.fillOpacity) node.style.fillOpacity = decimalOp;
-      }
-
-      if (stroke && normalizeHex(stroke) === normTargetHex) {
-        node.setAttribute('stroke-opacity', decimalOp);
-        if (node.style?.strokeOpacity) node.style.strokeOpacity = decimalOp;
-      }
-
-      Array.from(node.children).forEach(updateOpacityInNode);
-    };
-
-    nodes.forEach(updateOpacityInNode);
-
-    setColors(prev => prev.map(c => normalizeHex(c.hex) === normTargetHex ? { ...c, opacity: parseFloat(newOpacityVal) } : c));
-
-    if (onUpdate) onUpdate();
+  const handleColorOpacityChange = (index, newOpacityVal) => {
+    const entry = colors[index];
+    const opacityVal = parseFloat(newOpacityVal);
+    if (!entry || isNaN(opacityVal)) return;
+    const targets = liveTargets(entry);
+    setColors(prev => prev.map((c, i) => (i === index ? { ...c, opacity: opacityVal, targets } : c)));
+    targets.forEach(t => writeLayerColor(t, entry.hex, opacityVal));
+    saveColors();
   };
 
   // Open ColorPicker Modal
@@ -242,26 +138,7 @@ export default function GroupProperties({
     const pageSvg = (pageContainer && (pageContainer.querySelector('[id^="canvas-content-"] svg') || pageContainer.querySelector('svg'))) ||
       (() => { let n = targetNode, last = null; while (n) { if (n.tagName?.toLowerCase() === 'svg') last = n; n = n.parentElement; } return last; })();
 
-    const children = Array.from(targetNode.childNodes);
-    const groupTransform = targetNode.getAttribute('transform') || '';
-    const newIds = new Set();
-
-    children.forEach(child => {
-      if (child.nodeType === 1) {
-        if (groupTransform && groupTransform !== 'matrix(1 0 0 1 0 0)') {
-          const childTransform = child.getAttribute('transform') || '';
-          if (childTransform) {
-            child.setAttribute('transform', `${groupTransform} ${childTransform}`);
-          } else {
-            child.setAttribute('transform', groupTransform);
-          }
-        }
-        parent.insertBefore(child, targetNode);
-        if (child.id) newIds.add(child.id);
-      }
-    });
-
-    parent.removeChild(targetNode);
+    const newIds = new Set(ungroupLayer(targetNode));
 
     // Save the page explicitly (overlay helpers stripped) before the selection changes
     if (onUpdate && pageSvg) {
@@ -288,21 +165,9 @@ export default function GroupProperties({
     const parent = targetNode.parentNode;
     if (!parent) return;
 
-    const clone = targetNode.cloneNode(true);
     const timeStamp = Date.now();
-    clone.id = `group-${timeStamp}`;
-
     let count = 0;
-    const updateIds = (node) => {
-      if (node.nodeType !== 1) return;
-      if (node.id) {
-        count++;
-        const baseName = node.tagName.toLowerCase();
-        node.id = `${baseName}-${timeStamp}-${count}`;
-      }
-      Array.from(node.children).forEach(updateIds);
-    };
-    updateIds(clone);
+    const clone = cloneLayer(targetNode, (old, isRoot) => (isRoot ? `group-${timeStamp}` : `group-${timeStamp}-item-${++count}`));
 
     const matrix = targetNode.transform?.baseVal?.consolidate()?.matrix || new DOMMatrix(targetNode.getAttribute('transform') || '');
     const nextMatrix = new DOMMatrix().translate(15, 15).multiply(matrix);
@@ -338,20 +203,8 @@ export default function GroupProperties({
     const nodes = getSelectedNodes();
     if (nodes.length < 2) return;
 
-    const parent = nodes[0].parentNode;
-    if (!parent) return;
-
-    const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    const groupTime = Date.now();
-    group.id = `group-${groupTime}`;
-    group.setAttribute('data-type', 'group');
-    group.setAttribute('data-name', 'Group');
-
-    parent.insertBefore(group, nodes[0]);
-
-    nodes.forEach(node => {
-      group.appendChild(node);
-    });
+    const group = groupLayers(nodes);
+    if (!group) return;
 
     if (setSelectedLayerId) setSelectedLayerId(group.id);
     if (setMultiSelectedIds) setMultiSelectedIds(new Set([group.id]));
@@ -371,19 +224,8 @@ export default function GroupProperties({
       const parent = node.parentNode;
       if (!parent) return;
 
-      const clone = node.cloneNode(true);
       let count = 0;
-      const updateIds = (n) => {
-        if (n.nodeType !== 1) return;
-        if (n.id) {
-          count++;
-          const baseName = n.tagName.toLowerCase();
-          n.id = `${baseName}-${timeStamp}-${index}-${count}`;
-        }
-        Array.from(n.children).forEach(updateIds);
-      };
-      clone.id = `${node.tagName.toLowerCase()}-${timeStamp}-${index}`;
-      updateIds(clone);
+      const clone = cloneLayer(node, () => `${node.tagName.toLowerCase()}-${timeStamp}-${index}-${count++}`);
 
       const matrix = node.transform?.baseVal?.consolidate()?.matrix || new DOMMatrix(node.getAttribute('transform') || '');
       const nextMatrix = new DOMMatrix().translate(15, 15).multiply(matrix);
@@ -861,19 +703,14 @@ export default function GroupProperties({
                     })()}
                     onChange={(e) => {
                       const val = e.target.value;
-                      if (val === '' || val === '#') {
-                        handleColorChange(cItem.hex, 'none');
-                      } else {
-                        const finalVal = val.startsWith('#') ? val : '#' + val;
-                        handleColorChange(cItem.hex, finalVal);
-                      }
+                      handleColorChange(index, val === '' || val === '#' ? 'none' : `#${val.replace(/#/g, '')}`);
                     }}
                     className="text-[0.8vw] font-medium text-gray-800 outline-none bg-transparent flex-1 uppercase"
                     maxLength={8}
                   />
                   <ScrubPercentInput
                     value={cItem.opacity}
-                    onChange={(clamped) => handleColorOpacityChange(cItem.hex, clamped)}
+                    onChange={(clamped) => handleColorOpacityChange(index, clamped)}
                     title="Drag horizontally on % to adjust opacity"
                   />
                 </div>
@@ -914,13 +751,13 @@ export default function GroupProperties({
               colorsOnPage={colors.map(c => c.hex)}
               onChange={(newVal) => {
                 if (colors[activeColorIndex]) {
-                  handleColorChange(colors[activeColorIndex].hex, newVal);
+                  handleColorChange(activeColorIndex, newVal);
                 }
               }}
               opacity={colors[activeColorIndex].opacity}
               onOpacityChange={(newOp) => {
                 if (colors[activeColorIndex]) {
-                  handleColorOpacityChange(colors[activeColorIndex].hex, newOp);
+                  handleColorOpacityChange(activeColorIndex, newOp);
                 }
               }}
               onClose={() => setActiveColorIndex(null)}

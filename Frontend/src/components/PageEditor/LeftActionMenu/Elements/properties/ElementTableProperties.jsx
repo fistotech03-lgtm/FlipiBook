@@ -35,7 +35,7 @@ import ExcelJS from 'exceljs';
 import { TableMatrix } from '../helpers/TableMatrix';
 import { normalizeForeignObjectNamespaces } from '../utils/tableElementUtils';
 import Color from '../../../properties/FillStrokeProperties';
-import ColorPicker from '@shared/color';
+import ColorPicker, { isNoneColor, toCssColor, swatchBackground } from '@shared/color';
 import { PropertySlider, handleScrubHelper, ScrubPercentInput } from '../../../properties/controls/propertiesShared';
 import {
   fontFamilies,
@@ -1632,7 +1632,7 @@ const ElementTableProperties = ({
 
     const rawColor = td.style.color || compStyle?.color || tableEl?.getAttribute('data-font-color') || '#000000';
     const parsedTextColor = parseRgbaColor(rawColor, '#000000');
-    setCellColor(parsedTextColor.hex);
+    setCellColor(isNoneColor(rawColor) ? 'transparent' : parsedTextColor.hex);
 
     const rawWeight = td.style.fontWeight || compStyle?.fontWeight || '';
     const normWeight = normalizeToTailwindWeight(rawWeight);
@@ -2017,6 +2017,11 @@ const ElementTableProperties = ({
     const padX = parseInt(el.getAttribute('data-padding-x') || '8', 10);
     const padY = parseInt(el.getAttribute('data-padding-y') || '6', 10);
 
+    // Whole-table text colour: as the cells show it
+    const textColor = el.querySelector('td, th')?.style.color || el.getAttribute('data-font-color') || '#000000';
+    setCellColor(isNoneColor(textColor) ? 'transparent' : parseRgbaColor(textColor, '#000000').hex);
+    setCellOpacity(parseInt(el.getAttribute('data-font-opacity') || '100', 10));
+
     setBorderStyle(prev => prev !== bStyle ? bStyle : prev);
     setThemeColor(prev => prev !== tColor ? tColor : prev);
     setThemeOpacity(prev => prev !== tOpacity ? tOpacity : prev);
@@ -2199,7 +2204,7 @@ const ElementTableProperties = ({
 
   // Text Color handler for cells
   const handleSetCellTextColor = useCallback((newColor) => {
-    const colorStr = typeof newColor === 'string' ? newColor : (newColor?.hex || newColor?.rgb || '#000000');
+    const colorStr = toCssColor(typeof newColor === 'string' ? newColor : (newColor?.hex || newColor?.rgb || '#000000'));
     setCellColor(colorStr);
     const el = getTargetElement();
     if (!el) return;
@@ -3646,7 +3651,7 @@ const ElementTableProperties = ({
               <span className="text-[0.65vw] font-bold text-gray-700">Text:</span>
               <div
                 className="w-[1vw] h-[1vw] rounded-[0.2vw] border border-gray-300 shadow-2xs"
-                style={{ backgroundColor: cellColor }}
+                style={{ background: swatchBackground(cellColor) }}
               />
             </div>
             {selectedCellKeys.size > 1 && (

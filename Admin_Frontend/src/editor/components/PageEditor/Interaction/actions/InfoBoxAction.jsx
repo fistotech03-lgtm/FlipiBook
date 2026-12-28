@@ -1,5 +1,5 @@
 import { useState } from "react";
-import ColorPicker from "@shared/color";
+import ColorPicker, { swatchBackground } from "@shared/color";
 import { Icon } from "@iconify/react";
 import { createPortal } from "react-dom";
 import { fontFamilies } from "../../../../utils/pageEditor/constants";
@@ -430,8 +430,8 @@ const InfoBoxAction = ({
                   data-dropdown-trigger="true"
                   className="w-[2vw] h-[2vw] rounded-[0.4vw] border border-gray-300 cursor-pointer"
                   style={{
-                    backgroundColor:
-                      infoData.textColor,
+                    background:
+                      swatchBackground(infoData.textColor),
                   }}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -493,6 +493,7 @@ const InfoBoxAction = ({
                       }
                     >
                       <ColorPicker
+                        noneValue="transparent"
                         color={infoData.textColor}
                         onChange={(color) =>
                           handleInfoChange(
@@ -535,8 +536,8 @@ const InfoBoxAction = ({
                   data-dropdown-trigger="true"
                   className="w-[2vw] h-[2vw] rounded-[0.4vw] border border-gray-300 cursor-pointer"
                   style={{
-                    backgroundColor:
-                      infoData.bgColor,
+                    background:
+                      swatchBackground(infoData.bgColor),
                   }}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -598,6 +599,7 @@ const InfoBoxAction = ({
                       }
                     >
                       <ColorPicker
+                        noneValue="transparent"
                         color={infoData.bgColor}
                         onChange={(color) =>
                           handleInfoChange(

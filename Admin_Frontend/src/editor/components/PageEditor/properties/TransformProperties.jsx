@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Lock, Unlock } from 'lucide-react';
 import { Icon } from '@iconify/react';
-import { getVisualBBox } from '../mainEditor/utils/geometryUtils';
+import { readElementFrame, readElementAngle } from '../mainEditor/utils/elementFrame';
 import { handleScrubHelper } from './FillStrokeProperties';
 
-export const DimensionInput = ({ targetId, targetAttr, value, readOnly, onChange, className }) => {
+export const DimensionInput = ({ targetId, targetAttr, value, readOnly, onChange, onEditStart, onEditEnd, className }) => {
   const [localVal, setLocalVal] = useState('');
   const [isEditing, setIsEditing] = useState(false);
   const [liveVal, setLiveVal] = useState(null);
@@ -21,42 +21,7 @@ export const DimensionInput = ({ targetId, targetAttr, value, readOnly, onChange
       const el = editorDoc.getElementById(targetId);
       if (el && typeof el.getBBox === 'function') {
         try {
-          let bbox;
-          if (el.getAttribute('data-is-hotspot') === 'true') {
-            bbox = { x: 0, y: 0, width: 52, height: 52 };
-          } else {
-            bbox = getVisualBBox(el);
-          }
-          let rawVal = 0;
-          let m = [1, 0, 0, 1, 0, 0];
-          const transform = el.getAttribute('transform');
-          if (transform) {
-            try {
-              const domM = new DOMMatrix(transform);
-              m = [domM.a, domM.b, domM.c, domM.d, domM.e, domM.f];
-            } catch {
-              if (transform.includes('matrix')) {
-                const match = transform.match(/matrix\(([^)]+)\)/);
-                if (match) {
-                  const parsedM = match[1].split(/[\s,]+/).map(parseFloat);
-                  if (parsedM.length === 6) m = parsedM;
-                }
-              }
-            }
-          }
-
-          if (targetAttr === 'width') rawVal = bbox.width * Math.abs(m[0]);
-          else if (targetAttr === 'height') rawVal = bbox.height * Math.abs(m[3]);
-          else if (targetAttr === 'x') rawVal = bbox.x * m[0] + (m[0] < 0 ? bbox.width * m[0] : 0) + m[4];
-          else if (targetAttr === 'y') rawVal = bbox.y * m[3] + (m[3] < 0 ? bbox.height * m[3] : 0) + m[5];
-
-          if (el.tagName === 'circle' && (!transform || !transform.includes('matrix'))) {
-            const r = parseFloat(el.getAttribute('r')) || 0;
-            if (targetAttr === 'width' || targetAttr === 'height') rawVal = r * 2;
-            else if (targetAttr === 'x') rawVal = (parseFloat(el.getAttribute('cx')) || 0) - r;
-            else if (targetAttr === 'y') rawVal = (parseFloat(el.getAttribute('cy')) || 0) - r;
-          }
-
+          const rawVal = readElementFrame(el)[targetAttr];
           const finalLiveVal = Number(rawVal.toFixed(1)).toString();
           setLiveVal((prev) => (prev !== finalLiveVal ? finalLiveVal : prev));
         } catch { /* ignore */ }
@@ -117,13 +82,15 @@ export const DimensionInput = ({ targetId, targetAttr, value, readOnly, onChange
         if (readOnly) return;
         setIsEditing(true);
         setLocalVal(displayValue);
+        onEditStart?.();
       }}
       onBlur={() => {
         if (readOnly) return;
         setIsEditing(false);
-        if (localVal !== '' && localVal !== (liveVal !== null ? liveVal : value).toString()) {
+        if (!isNaN(parseFloat(localVal)) && localVal !== (liveVal !== null ? liveVal : value).toString()) {
           onChange(localVal);
         }
+        onEditEnd?.();
       }}
       onChange={(e) => {
         if (readOnly) return;
@@ -155,19 +122,8 @@ const TransformProperties = ({
   const [localRotation, setLocalRotation] = useState(0);
   const [isEditingRotation, setIsEditingRotation] = useState(false);
   const [isScrubbingRotate, setIsScrubbingRotate] = useState(false);
-  const dragStartPos = useRef({ x: 0, y: 0 });
-  const dragStartAngle = useRef(0);
-  const hasRotatedMoved = useRef(false);
-
-  // Sync aspect locked state with DOM element attribute
-  useEffect(() => {
-    if (!selectedLayerId) return;
-    const editorDoc = document.getElementById('main-flipbook-editor')?.contentDocument || document;
-    const el = editorDoc.getElementById(selectedLayerId);
-    if (el) {
-      setIsAspectLocked(el.getAttribute('data-aspect-locked') === 'true');
-    }
-  }, [selectedLayerId]);
+  const rotationTypedRef = useRef(false);
+  const typingRatioRef = useRef(null); // height / width when W or H got focus, so typing never drifts the ratio
 
   const handleToggleAspectLock = () => {
     if (isDimensionDisabled) return;
@@ -185,59 +141,11 @@ const TransformProperties = ({
     onToggleAspectLock?.(next);
   };
 
-  // Helper to extract rotation from DOM element matrix (or drawn angle for <line>)
-  const getElementRotation = (el) => {
-    if (!el) return 0;
-    try {
-      const transform = el.getAttribute('transform');
-      let domM = new DOMMatrix();
-      let m = [1, 0, 0, 1, 0, 0];
-      if (transform) {
-        try {
-          domM = new DOMMatrix(transform);
-          m = [domM.a, domM.b, domM.c, domM.d, domM.e, domM.f];
-        } catch {
-          const match = transform.match(/matrix\(([^)]+)\)/);
-          if (match) {
-            const parsed = match[1].split(/[\s,]+/).map(parseFloat);
-            if (parsed.length === 6) {
-              m = parsed;
-              domM = new DOMMatrix(parsed);
-            }
-          }
-        }
-      }
-
-      if (el.tagName?.toLowerCase() === 'line') {
-        const x1 = parseFloat(el.getAttribute('x1'));
-        const y1 = parseFloat(el.getAttribute('y1'));
-        const x2 = parseFloat(el.getAttribute('x2'));
-        const y2 = parseFloat(el.getAttribute('y2'));
-        if (![x1, y1, x2, y2].some(isNaN) && (x1 !== x2 || y1 !== y2)) {
-          const p1 = new DOMPoint(x1, y1).matrixTransform(domM);
-          const p2 = new DOMPoint(x2, y2).matrixTransform(domM);
-          const lineAngle = Math.round(Math.atan2(p2.y - p1.y, p2.x - p1.x) * (180 / Math.PI));
-          return ((lineAngle % 360) + 360) % 360;
-        }
-      }
-
-      if (transform) {
-        const isFlipH = el.getAttribute('data-flip-h') === 'true';
-        const isFlipV = el.getAttribute('data-flip-v') === 'true';
-        let angle = Math.round(Math.atan2(m[1], m[0]) * (180 / Math.PI));
-        if (isFlipH && !isFlipV) {
-          angle = Math.round(Math.atan2(-m[1], -m[0]) * (180 / Math.PI));
-        }
-        return ((angle % 360) + 360) % 360;
-      }
-    } catch { /* ignore */ }
-    return 0;
-  };
-
-  // Poll live rotation from the selected DOM element
+  // Poll live rotation and aspect lock from the selected DOM element
   useEffect(() => {
     if (!selectedLayerId || isDimensionDisabled) {
       setLiveRotation(0);
+      setIsAspectLocked(false);
       return;
     }
 
@@ -246,7 +154,8 @@ const TransformProperties = ({
       const editorDoc = document.getElementById('main-flipbook-editor')?.contentDocument || document;
       const el = editorDoc.getElementById(selectedLayerId);
       if (el) {
-        const rot = getElementRotation(el);
+        const rot = readElementAngle(el);
+        setIsAspectLocked(el.getAttribute('data-aspect-locked') === 'true');
         if (!isEditingRotation && !isScrubbingRotate) {
           setLiveRotation(rot);
         }
@@ -257,171 +166,46 @@ const TransformProperties = ({
     return () => cancelAnimationFrame(frameId);
   }, [selectedLayerId, isDimensionDisabled, isEditingRotation, isScrubbingRotate]);
 
-  // Helper to get live visual position
-  const getLivePosition = () => {
+  const getLiveFrame = () => {
     const editorDoc = document.getElementById('main-flipbook-editor')?.contentDocument || document;
-    const el = editorDoc.getElementById(selectedLayerId);
-    if (el) {
-      try {
-        const bbox = getVisualBBox(el);
-        const transform = el.getAttribute('transform');
-        let m = [1, 0, 0, 1, 0, 0];
-        if (transform && transform.includes('matrix')) {
-          const match = transform.match(/matrix\(([^)]+)\)/);
-          if (match) {
-            const parsed = match[1].split(/[\s,]+/).map(parseFloat);
-            if (parsed.length === 6) m = parsed;
-          }
-        }
-        const x = bbox.x * m[0] + (m[0] < 0 ? bbox.width * m[0] : 0) + m[4];
-        const y = bbox.y * m[3] + (m[3] < 0 ? bbox.height * m[3] : 0) + m[5];
-        return { x, y };
-      } catch { /* ignore */ }
-    }
+    const frame = readElementFrame(editorDoc.getElementById(selectedLayerId));
+    if (frame) return { x: frame.x, y: frame.y, w: frame.width, h: frame.height };
     return {
       x: parseFloat(selectedElementProps?.x) || 0,
       y: parseFloat(selectedElementProps?.y) || 0,
+      w: parseFloat(selectedElementProps?.w) || 0,
+      h: parseFloat(selectedElementProps?.h) || 0,
     };
   };
 
-  // Helper to get live visual dimensions
-  const getLiveDimensions = () => {
-    const editorDoc = document.getElementById('main-flipbook-editor')?.contentDocument || document;
-    const el = editorDoc.getElementById(selectedLayerId);
-    if (el) {
-      try {
-        const bbox = getVisualBBox(el);
-        const transform = el.getAttribute('transform');
-        let m = [1, 0, 0, 1, 0, 0];
-        if (transform && transform.includes('matrix')) {
-          const match = transform.match(/matrix\(([^)]+)\)/);
-          if (match) {
-            const parsed = match[1].split(/[\s,]+/).map(parseFloat);
-            if (parsed.length === 6) m = parsed;
-          }
-        }
-        const w = bbox.width * Math.abs(m[0]);
-        const h = bbox.height * Math.abs(m[3]);
-        return {
-          w: w > 0 ? w : (parseFloat(selectedElementProps?.w) || flipbookDimensions?.width || 100),
-          h: h > 0 ? h : (parseFloat(selectedElementProps?.h) || flipbookDimensions?.height || 100),
-        };
-      } catch { /* ignore */ }
-    }
-    return {
-      w: parseFloat(selectedElementProps?.w) || flipbookDimensions?.width || 100,
-      h: parseFloat(selectedElementProps?.h) || flipbookDimensions?.height || 100,
-    };
+  const getLiveRatio = () => {
+    const { w, h } = getLiveFrame();
+    return w > 0 && h > 0 ? h / w : null;
   };
-
-  // Increments / Decrements for Position X & Y
-  const handleDecrementX = () => {
-    if (isDimensionDisabled) return;
-    const { x } = getLivePosition();
-    updatePosition((x - 1).toString(), 'x');
-  };
-
-  const handleIncrementX = () => {
-    if (isDimensionDisabled) return;
-    const { x } = getLivePosition();
-    updatePosition((x + 1).toString(), 'x');
-  };
-
-  const handleDecrementY = () => {
-    if (isDimensionDisabled) return;
-    const { y } = getLivePosition();
-    updatePosition((y - 1).toString(), 'y');
-  };
-
-  const handleIncrementY = () => {
-    if (isDimensionDisabled) return;
-    const { y } = getLivePosition();
-    updatePosition((y + 1).toString(), 'y');
-  };
+  const handleSizeEditStart = () => { typingRatioRef.current = getLiveRatio(); };
+  const handleSizeEditEnd = () => { typingRatioRef.current = null; };
 
   // Dimension changes with aspect ratio lock support
-  const handleWidthChange = (val) => {
+  const handleWidthChange = (val, lockedRatio) => {
     const newW = parseFloat(val);
     if (isNaN(newW) || newW <= 0) return;
-    if (isAspectLocked) {
-      const { w, h } = getLiveDimensions();
-      if (w > 0 && h > 0) {
-        const ratio = h / w;
-        const newH = Number((newW * ratio).toFixed(1));
-        updateDimensionWithScale({ width: newW, height: newH });
-        return;
-      }
-    }
-    updateDimensionWithScale(newW.toString(), 'width');
+    const ratio = isAspectLocked ? (lockedRatio || typingRatioRef.current || getLiveRatio()) : null;
+    if (ratio) updateDimensionWithScale({ width: newW, height: newW * ratio });
+    else updateDimensionWithScale(newW.toString(), 'width');
   };
 
-  const handleHeightChange = (val) => {
+  const handleHeightChange = (val, lockedRatio) => {
     const newH = parseFloat(val);
     if (isNaN(newH) || newH <= 0) return;
-    if (isAspectLocked) {
-      const { w, h } = getLiveDimensions();
-      if (w > 0 && h > 0) {
-        const ratio = w / h;
-        const newW = Number((newH * ratio).toFixed(1));
-        updateDimensionWithScale({ width: newW, height: newH });
-        return;
-      }
-    }
-    updateDimensionWithScale(newH.toString(), 'height');
-  };
-
-  const handleDecrementW = () => {
-    if (isDimensionDisabled) return;
-    const { w, h } = getLiveDimensions();
-    const newW = Math.max(1, Number((w - 1).toFixed(1)));
-    if (isAspectLocked && w > 0 && h > 0) {
-      const newH = Number(((newW / w) * h).toFixed(1));
-      updateDimensionWithScale({ width: newW, height: newH });
-    } else {
-      updateDimensionWithScale(newW.toString(), 'width');
-    }
-  };
-
-  const handleIncrementW = () => {
-    if (isDimensionDisabled) return;
-    const { w, h } = getLiveDimensions();
-    const newW = Number((w + 1).toFixed(1));
-    if (isAspectLocked && w > 0 && h > 0) {
-      const newH = Number(((newW / w) * h).toFixed(1));
-      updateDimensionWithScale({ width: newW, height: newH });
-    } else {
-      updateDimensionWithScale(newW.toString(), 'width');
-    }
-  };
-
-  const handleDecrementH = () => {
-    if (isDimensionDisabled) return;
-    const { w, h } = getLiveDimensions();
-    const newH = Math.max(1, Number((h - 1).toFixed(1)));
-    if (isAspectLocked && w > 0 && h > 0) {
-      const newW = Number(((newH / h) * w).toFixed(1));
-      updateDimensionWithScale({ width: newW, height: newH });
-    } else {
-      updateDimensionWithScale(newH.toString(), 'height');
-    }
-  };
-
-  const handleIncrementH = () => {
-    if (isDimensionDisabled) return;
-    const { w, h } = getLiveDimensions();
-    const newH = Number((h + 1).toFixed(1));
-    if (isAspectLocked && w > 0 && h > 0) {
-      const newW = Number(((newH / h) * w).toFixed(1));
-      updateDimensionWithScale({ width: newW, height: newH });
-    } else {
-      updateDimensionWithScale(newH.toString(), 'height');
-    }
+    const ratio = isAspectLocked ? (lockedRatio || typingRatioRef.current || getLiveRatio()) : null;
+    if (ratio) updateDimensionWithScale({ width: newH / ratio, height: newH });
+    else updateDimensionWithScale(newH.toString(), 'height');
   };
 
   // Pointer scrub sliders for X, Y, Width, and Height (referencing CornerRadius scrub in Image properties)
   const handleScrubX = (e) => {
     if (isDimensionDisabled || e.target.tagName === 'INPUT') return;
-    const { x } = getLivePosition();
+    const { x } = getLiveFrame();
     handleScrubHelper(e, x, (newVal) => {
       const val = Number(parseFloat(newVal).toFixed(1));
       updatePosition(val.toString(), 'x');
@@ -430,7 +214,7 @@ const TransformProperties = ({
 
   const handleScrubY = (e) => {
     if (isDimensionDisabled || e.target.tagName === 'INPUT') return;
-    const { y } = getLivePosition();
+    const { y } = getLiveFrame();
     handleScrubHelper(e, y, (newVal) => {
       const val = Number(parseFloat(newVal).toFixed(1));
       updatePosition(val.toString(), 'y');
@@ -439,29 +223,19 @@ const TransformProperties = ({
 
   const handleScrubW = (e) => {
     if (isDimensionDisabled || e.target.tagName === 'INPUT') return;
-    const { w, h } = getLiveDimensions();
+    const { w } = getLiveFrame();
+    const ratio = getLiveRatio();
     handleScrubHelper(e, w, (newVal) => {
-      const newW = Math.max(1, Number(parseFloat(newVal).toFixed(1)));
-      if (isAspectLocked && w > 0 && h > 0) {
-        const newH = Math.max(1, Number(((newW / w) * h).toFixed(1)));
-        updateDimensionWithScale({ width: newW, height: newH });
-      } else {
-        updateDimensionWithScale(newW.toString(), 'width');
-      }
+      handleWidthChange(Math.max(1, Number(parseFloat(newVal).toFixed(1))), ratio);
     }, 4);
   };
 
   const handleScrubH = (e) => {
     if (isDimensionDisabled || e.target.tagName === 'INPUT') return;
-    const { w, h } = getLiveDimensions();
+    const { h } = getLiveFrame();
+    const ratio = getLiveRatio();
     handleScrubHelper(e, h, (newVal) => {
-      const newH = Math.max(1, Number(parseFloat(newVal).toFixed(1)));
-      if (isAspectLocked && w > 0 && h > 0) {
-        const newW = Math.max(1, Number(((newH / h) * w).toFixed(1)));
-        updateDimensionWithScale({ width: newW, height: newH });
-      } else {
-        updateDimensionWithScale(newH.toString(), 'height');
-      }
+      handleHeightChange(Math.max(1, Number(parseFloat(newVal).toFixed(1))), ratio);
     }, 4);
   };
 
@@ -478,8 +252,10 @@ const TransformProperties = ({
 
   const handleRotationBlur = () => {
     setIsEditingRotation(false);
-    let val = parseInt(localRotation);
-    if (isNaN(val)) val = 0;
+    if (!rotationTypedRef.current) return; // only looked at: leave the angle (and history) alone
+    rotationTypedRef.current = false;
+    let val = parseFloat(localRotation);
+    if (isNaN(val)) val = liveRotation || 0;
     const wrappedVal = ((val % 360) + 360) % 360;
     setLiveRotation(wrappedVal);
     setLocalRotation(wrappedVal);
@@ -626,7 +402,9 @@ const TransformProperties = ({
                 }`}
                 value={convertValue(selectedElementProps?.w || flipbookDimensions?.width)}
                 readOnly={isDimensionDisabled}
-                onChange={handleWidthChange}
+                onChange={(val) => handleWidthChange(val)}
+                onEditStart={handleSizeEditStart}
+                onEditEnd={handleSizeEditEnd}
               />
             </div>
 
@@ -668,7 +446,9 @@ const TransformProperties = ({
                 }`}
                 value={convertValue(selectedElementProps?.h || flipbookDimensions?.height)}
                 readOnly={isDimensionDisabled}
-                onChange={handleHeightChange}
+                onChange={(val) => handleHeightChange(val)}
+                onEditStart={handleSizeEditStart}
+                onEditEnd={handleSizeEditEnd}
               />
             </div>
           </div>
@@ -704,6 +484,7 @@ const TransformProperties = ({
                 onChange={(e) => {
                   if (isDimensionDisabled) return;
                   const val = e.target.value.replace(/[^0-9.-]/g, '');
+                  rotationTypedRef.current = true;
                   setLocalRotation(val);
                   if (val !== '' && val !== '-' && !val.endsWith('.') && !isNaN(parseFloat(val))) {
                     const num = parseFloat(val);
@@ -713,10 +494,7 @@ const TransformProperties = ({
                   }
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    handleRotationBlur();
-                    e.target.blur();
-                  }
+                  if (e.key === 'Enter') e.target.blur();
                 }}
                 className={`w-full min-w-0 text-right font-medium text-[0.8vw] bg-transparent outline-none ${
                   isDimensionDisabled ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 cursor-text'

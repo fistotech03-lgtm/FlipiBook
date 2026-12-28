@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, AlertCircle, Loader2, X, Copy, Check } from 'lucide-react';
 import { Icon } from '@iconify/react';
-import ColorPicker from '@shared/color';
+import ColorPicker, { toCssColor } from '@shared/color';
 import { DEFAULT_MAP_DATA, MAP_TEMPLATES, generateOverlayHtml, escapeXml } from '../utils/mapElementUtils';
 import { ElementToggle, ElementDropdown, ElementSlider } from '@shared/ui';
 import { ScrubPercentInput } from '../../../properties/controls/propertiesShared';
@@ -907,7 +907,8 @@ const ElementMapProperties = ({ selectedElement, onUpdate, updateElementAttribut
   };
 
   // Handle Button Color Change
-  const handleButtonColorChange = (newColor) => {
+  const handleButtonColorChange = (picked) => {
+    const newColor = toCssColor(picked);
     setButtonColor(newColor);
     updateMapData({ buttonColor: newColor });
   };

@@ -609,12 +609,6 @@ export default function CreatorProfileModal({
             return;
         }
 
-        const authorEmail = (raw?.userEmail || raw?.emailId || creator?.email || creator?.emailId || targetEmail || '').trim().toLowerCase();
-        if (authorEmail && authorEmail === currentUserEmail) {
-            toast?.error?.("You cannot favorite your own book.");
-            return;
-        }
-
         const isFav = favoriteBookIds.includes(targetVId);
         const next = !isFav;
 

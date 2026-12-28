@@ -8,10 +8,14 @@ import { parseLayersFromSVG, syncGradient, syncFilters } from './svgFilterUtils'
 import { applySvgGradientOrSolid } from '../LeftActionMenu/Elements/utils/shapeMaskUtils';
 import { normalizeForeignObjectNamespaces } from '../LeftActionMenu/Elements/utils/tableElementUtils';
 import { safeSerializeSvg } from '../utils/editorUtils';
+import { isHistoryEcho } from '../utils/historyEcho';
+import { syncShapeStrokeOverlays } from '../utils/shapeStrokeOverlay';
 
 import { applyIconPaint, neutralizeIconHitBox } from '../utils/iconPaint';
 export const useElementAttributeSync = ({ setPages, saveToHistory }) => {
     const updateElementAttribute = (pageIndex, elementId, attribute, value) => {
+    // A panel re-saving the page by itself right after an undo / redo is not an edit
+    if (attribute === '__dom_sync__' && isHistoryEcho()) return;
     saveToHistory(undefined, undefined, undefined, undefined, {
       coalesceKey: `attr:${pageIndex}:${elementId || 'page'}`
     });
@@ -19,7 +23,8 @@ export const useElementAttributeSync = ({ setPages, saveToHistory }) => {
     const isDomSync = attribute === '__dom_sync__' || (typeof attribute === 'object' && attribute !== null && Boolean(attribute.__dom_sync__));
     if (isDomSync) {
       const rawSync = attribute === '__dom_sync__' ? value : attribute.__dom_sync__;
-      const syncValue = normalizeForeignObjectNamespaces(rawSync);
+      // The crop-mode marker belongs to the open editor only
+      const syncValue = normalizeForeignObjectNamespaces(typeof rawSync === 'string' ? rawSync.replace(/ data-cropping="true"/g, '') : rawSync);
       const safeParseSVG = (htmlStr) => {
         let safeStr = normalizeForeignObjectNamespaces(htmlStr);
         if (!safeStr.includes('xmlns:xlink=')) {
@@ -39,15 +44,20 @@ export const useElementAttributeSync = ({ setPages, saveToHistory }) => {
         if (!page) return updated;
 
         let newLayers = page.layers;
+        let html = syncValue;
         if (syncValue) {
           const doc = safeParseSVG(syncValue);
           const svgEl = doc.querySelector('svg');
           if (svgEl) {
             newLayers = parseLayersFromSVG(svgEl);
+            if (doc.documentElement === svgEl && svgEl.querySelector('[data-stroke-position]')) {
+              syncShapeStrokeOverlays(svgEl);
+              html = normalizeForeignObjectNamespaces(safeSerializeSvg(doc)) || syncValue;
+            }
           }
         }
 
-        updated[pageIndex] = { ...page, html: syncValue, layers: newLayers };
+        updated[pageIndex] = { ...page, html, layers: newLayers };
         return updated;
       });
       return;
@@ -79,6 +89,8 @@ export const useElementAttributeSync = ({ setPages, saveToHistory }) => {
           if (val === null || val === 'none' || val === '#') {
             if (attr === 'fill' || attr === 'stroke') {
               element.setAttribute(attr, 'none');
+              // the outline layer remembers the colour here; no stroke means nothing to remember
+              if (attr === 'stroke') element.removeAttribute('data-original-stroke');
             } else {
               element.removeAttribute(attr);
             }
@@ -100,6 +112,11 @@ export const useElementAttributeSync = ({ setPages, saveToHistory }) => {
                 element.innerHTML = val;
               }
             } else {
+              // Text boxes keep wrapping / sizing rules on their inner block
+              if (attr === 'innerStyle') {
+                element.firstElementChild?.setAttribute('style', val);
+                return;
+              }
               element.setAttribute(attr, val);
 
               if (element.tagName.toLowerCase() === 'g') {
@@ -159,7 +176,7 @@ export const useElementAttributeSync = ({ setPages, saveToHistory }) => {
               applyIconPaint(element, attr, val);
             }
             if (attr === 'stroke-width' && val !== '0' && (element.getAttribute('stroke') === 'none' || !element.getAttribute('stroke'))) {
-              const existingStroke = element.getAttribute('data-stroke-color');
+              const existingStroke = element.getAttribute('data-original-stroke') || element.getAttribute('data-stroke-color');
               element.setAttribute('stroke', (existingStroke && existingStroke !== 'none' && existingStroke !== '#') ? existingStroke : '#000000');
             }
           }
@@ -505,6 +522,8 @@ export const useElementAttributeSync = ({ setPages, saveToHistory }) => {
         if (hasEffectRelated) {
           syncFilters(doc, element);
         }
+
+        syncShapeStrokeOverlays(doc.querySelector('svg'));
 
         const rawSvg = safeSerializeSvg(doc) || (typeof XMLSerializer !== 'undefined' ? new XMLSerializer().serializeToString(doc.documentElement) : '');
         const newHtml = normalizeForeignObjectNamespaces(rawSvg) || page.html;

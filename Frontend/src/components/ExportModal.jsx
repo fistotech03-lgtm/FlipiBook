@@ -15,7 +15,7 @@ import { getFeaturePlanAccess } from '../utils/featureEntitlements';
 import { prepareExportSvg } from './PageEditor/utils/exportPageRenderer';
 import { analyticsApi } from '../api/analyticsApi';
 import { TemplatePreview, COVER_TEMPLATES, detectFlipbookOrientation } from './FlipbookInfoModal';
-import { HexColorInput } from '@shared/ui';
+import { HexColorInput, ToggleSwitch } from '@shared/ui';
 
 
 const SCRIBBLE_ICONS = {
@@ -2549,7 +2549,7 @@ const ExportModal = ({
                         <div className="relative ml-[1vw]" style={{ visibility: exportType === 'entire' ? 'visible' : 'hidden' }}>
                           <button
                             onClick={() => setIsOptionsMenuOpen(!isOptionsMenuOpen)}
-                            className={`w-[1.8vw] h-[1.8vw] flex items-center justify-center rounded-[0.4vw] transition-colors cursor-pointer border shadow-sm ${isOptionsMenuOpen ? 'bg-[#4A3AFF] border-[#4A3AFF] text-white' : 'text-gray-400 hover:bg-gray-50 border-gray-100'}`}
+                            className={`w-[1.8vw] h-[1.8vw] flex items-center justify-center rounded-[0.4vw] transition-colors cursor-pointer border shadow-sm ${isOptionsMenuOpen ? 'bg-[#EA543A] border-[#EA543A] text-white' : 'text-gray-400 hover:bg-gray-50 border-gray-100'}`}
                           >
                             <Icon icon="bi:three-dots-vertical" className="w-[0.9vw] h-[0.9vw]" />
                           </button>
@@ -2570,7 +2570,7 @@ const ExportModal = ({
 
                       {isLoadingPages ? (
                         <div className="flex-1 flex flex-col items-center justify-center p-[2vw]">
-                          <div className="animate-spin rounded-full h-[2vw] w-[2vw] border-[0.2vw] border-[#4A3AFF]/20 border-t-[#4A3AFF] mb-[1vw]" />
+                          <div className="animate-spin rounded-full h-[2vw] w-[2vw] border-[0.2vw] border-[#EA543A]/20 border-t-[#EA543A] mb-[1vw]" />
                           <p className="text-gray-400 text-[0.8vw] font-medium animate-pulse">Loading previews...</p>
                         </div>
                       ) : exportType === 'selected' ? (
@@ -2584,9 +2584,9 @@ const ExportModal = ({
                                 <div key={pNum} className="flex flex-col gap-[0.5vw] w-[45%] max-w-[16vw]">
                                   <div
                                     style={{ aspectRatio: pageAspectRatio }}
-                                    className={`bg-gray-50 rounded-[0.5vw] border-2 border-[#4A3AFF] shadow-md relative overflow-hidden flex items-center justify-center`}
+                                    className={`bg-gray-50 rounded-[0.5vw] border-2 border-[#EA543A] shadow-md relative overflow-hidden flex items-center justify-center`}
                                   >
-                                    <div className="absolute top-[0.5vw] right-[0.5vw] w-[1.2vw] h-[1.2vw] rounded-[0.3vw] border-2 bg-[#4A3AFF] border-[#4A3AFF] text-white flex items-center justify-center z-10 shadow-sm">
+                                    <div className="absolute top-[0.5vw] right-[0.5vw] w-[1.2vw] h-[1.2vw] rounded-[0.3vw] border-2 bg-[#EA543A] border-[#EA543A] text-white flex items-center justify-center z-10 shadow-sm">
                                       <Check size="0.8vw" strokeWidth={4} />
                                     </div>
                                     {/* Actual Page Preview */}
@@ -2624,10 +2624,10 @@ const ExportModal = ({
                                   <div
                                     onClick={() => togglePage(pageId)}
                                     style={{ aspectRatio: pageAspectRatio }}
-                                    className={`bg-gray-50 rounded-[0.5vw] border-2 transition-all cursor-pointer relative overflow-hidden flex items-center justify-center ${isSelected ? 'border-[#4A3AFF] shadow-md' : 'border-gray-200 group-hover:border-gray-300'}`}
+                                    className={`bg-gray-50 rounded-[0.5vw] border-2 transition-all cursor-pointer relative overflow-hidden flex items-center justify-center ${isSelected ? 'border-[#EA543A] shadow-md' : 'border-gray-200 group-hover:border-gray-300'}`}
                                   >
                                     {/* Checkbox */}
-                                    <div className={`absolute top-[0.5vw] right-[0.5vw] w-[1.2vw] h-[1.2vw] rounded-[0.3vw] border-2 flex items-center justify-center z-10 transition-all ${isSelected ? 'bg-[#4A3AFF] border-[#4A3AFF] text-white shadow-sm' : 'bg-white/80 border-gray-300 text-transparent'}`}><Check size="0.8vw" strokeWidth={4} /></div>
+                                    <div className={`absolute top-[0.5vw] right-[0.5vw] w-[1.2vw] h-[1.2vw] rounded-[0.3vw] border-2 flex items-center justify-center z-10 transition-all ${isSelected ? 'bg-[#EA543A] border-[#EA543A] text-white shadow-sm' : 'bg-white/80 border-gray-300 text-transparent'}`}><Check size="0.8vw" strokeWidth={4} /></div>
                                     {/* Actual Page SVG */}
                                     {modalPages[i]?.html ? (
                                       <div
@@ -2756,12 +2756,12 @@ const ExportModal = ({
                         <div className="flex flex-col gap-[0.6vw]">
                           <h4 className="text-[0.8vw] font-bold text-gray-800 flex items-center gap-[0.5vw]">Export Type<div className="flex-1 h-[1px] bg-gray-100"></div></h4>
                           <div className="flex flex-col gap-[0.6vw]">
-                            <label className="flex items-center gap-[0.7vw] cursor-pointer group"><input type="radio" name="exportType" className="w-[1vw] h-[1vw] accent-[#4A3AFF] cursor-pointer" checked={exportType === 'entire'} onChange={() => { setExportType('entire'); setSelectedPages(new Set(Array.from({ length: modalPages.length }, (_, i) => i + 1))); }} /><span className={`text-[0.8vw] font-semibold transition-colors ${exportType === 'entire' ? 'text-gray-900' : 'text-gray-500'}`}>Export Entire Book</span></label>
+                            <label className="flex items-center gap-[0.7vw] cursor-pointer group"><input type="radio" name="exportType" className="w-[1vw] h-[1vw] accent-[#EA543A] cursor-pointer" checked={exportType === 'entire'} onChange={() => { setExportType('entire'); setSelectedPages(new Set(Array.from({ length: modalPages.length }, (_, i) => i + 1))); }} /><span className={`text-[0.8vw] font-semibold transition-colors ${exportType === 'entire' ? 'text-gray-900' : 'text-gray-500'}`}>Export Entire Book</span></label>
                             <label className={`flex items-center gap-[0.7vw] group ${isFromMyFlipbooks ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`} title={isFromMyFlipbooks ? 'Current page context is not available when exporting from the book list.' : ''}>
                               <input
                                 type="radio"
                                 name="exportType"
-                                className={`w-[1vw] h-[1vw] accent-[#4A3AFF] ${isFromMyFlipbooks ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                                className={`w-[1vw] h-[1vw] accent-[#EA543A] ${isFromMyFlipbooks ? 'cursor-not-allowed' : 'cursor-pointer'}`}
                                 checked={exportType === 'selected'}
                                 onChange={() => {
                                   if (!isFromMyFlipbooks) {
@@ -2788,7 +2788,10 @@ const ExportModal = ({
                             <div className="flex items-center justify-between gap-[0.5vw]">
                               <div className="flex items-center gap-[0.6vw] flex-shrink-0"><div className="w-[2.2vw] h-[2.2vw] bg-gray-50 rounded-[0.4vw] flex items-center justify-center border border-gray-100 shadow-sm overflow-hidden"><div className="w-full h-full bg-orange-100 flex items-center justify-center"><ImageIcon size="1vw" className="text-orange-400" /></div></div><div className="flex flex-col gap-[0.2vw]"><span className="text-[0.8vw] font-semibold text-gray-700 leading-tight">Include Cover Image</span><span className="text-[0.55vw] text-gray-400">Customize • Other Setup • Cover Image</span></div></div>
                               <div className="flex-1 h-[1px] border-b border-dashed border-gray-200"></div>
-                              <button onClick={() => setIncludeCover(!includeCover)} className={`flex-shrink-0 w-[2vw] h-[1.1vw] rounded-full p-[0.2vw] transition-all duration-300 cursor-pointer shadow-inner ${includeCover ? 'bg-[#4A3AFF]' : 'bg-gray-200'}`}><div className={`w-[0.7vw] h-[0.7vw] bg-white rounded-full transition-all duration-300 shadow-md ${includeCover ? 'translate-x-[0.9vw]' : 'translate-x-0'}`} /></button>
+                              <ToggleSwitch
+                                checked={includeCover}
+                                onChange={() => setIncludeCover(!includeCover)}
+                              />
                             </div>
                             {/* Include Poster Image option hidden (poster export disabled) */}
                           </div>
@@ -2799,15 +2802,15 @@ const ExportModal = ({
                         <div className="flex flex-col gap-[0.6vw]">
                           <h4 className="text-[0.8vw] font-bold text-gray-800 flex items-center gap-[0.5vw]">Poster Details<div className="flex-1 h-[1px] bg-gray-100"></div></h4>
                           <div className="relative group">
-                            <input type="text" value={posterName} onChange={(e) => setPosterName(e.target.value)} className="w-full px-[1vw] py-[0.8vw] border border-gray-200 rounded-[0.7vw] text-[0.8vw] font-medium text-gray-700 focus:outline-none focus:border-[#4A3AFF] transition-colors pr-[2.5vw] bg-white shadow-sm" placeholder="Name of the Poster" />
+                            <input type="text" value={posterName} onChange={(e) => setPosterName(e.target.value)} className="w-full px-[1vw] py-[0.8vw] border border-gray-200 rounded-[0.7vw] text-[0.8vw] font-medium text-gray-700 focus:outline-none focus:border-[#EA543A] transition-colors pr-[2.5vw] bg-white shadow-sm" placeholder="Name of the Poster" />
                             <Edit2 size="0.9vw" className="absolute right-[1vw] top-1/2 -translate-y-1/2 text-gray-400" />
                           </div>
                         </div>
                         <div className="flex flex-col gap-[0.6vw]">
                           <h4 className="text-[0.8vw] font-bold text-gray-800 flex items-center gap-[0.5vw]">Poster Dimension<div className="flex-1 h-[1px] bg-gray-100"></div></h4>
                           <div className="flex items-center gap-[1.5vw]">
-                            <div className="flex items-center gap-[0.6vw]"><span className="text-[0.8vw] font-medium text-gray-500">W :</span><input type="number" value={posterWidth} onChange={(e) => setPosterWidth(e.target.value)} className="w-[5vw] px-[0.8vw] py-[0.6vw] border border-gray-200 rounded-[0.5vw] text-[0.8vw] font-bold text-gray-700 focus:outline-none focus:border-[#4A3AFF] transition-colors bg-white shadow-sm" /></div>
-                            <div className="flex items-center gap-[0.6vw]"><span className="text-[0.8vw] font-medium text-gray-500">H :</span><input type="number" value={posterHeight} onChange={(e) => setPosterHeight(e.target.value)} className="w-[5vw] px-[0.8vw] py-[0.6vw] border border-gray-200 rounded-[0.5vw] text-[0.8vw] font-bold text-gray-700 focus:outline-none focus:border-[#4A3AFF] transition-colors bg-white shadow-sm" /></div>
+                            <div className="flex items-center gap-[0.6vw]"><span className="text-[0.8vw] font-medium text-gray-500">W :</span><input type="number" value={posterWidth} onChange={(e) => setPosterWidth(e.target.value)} className="w-[5vw] px-[0.8vw] py-[0.6vw] border border-gray-200 rounded-[0.5vw] text-[0.8vw] font-bold text-gray-700 focus:outline-none focus:border-[#EA543A] transition-colors bg-white shadow-sm" /></div>
+                            <div className="flex items-center gap-[0.6vw]"><span className="text-[0.8vw] font-medium text-gray-500">H :</span><input type="number" value={posterHeight} onChange={(e) => setPosterHeight(e.target.value)} className="w-[5vw] px-[0.8vw] py-[0.6vw] border border-gray-200 rounded-[0.5vw] text-[0.8vw] font-bold text-gray-700 focus:outline-none focus:border-[#EA543A] transition-colors bg-white shadow-sm" /></div>
                           </div>
                         </div>
                       </>
@@ -2854,8 +2857,8 @@ const ExportModal = ({
                               }}
                               className={`relative flex flex-col items-center justify-center py-[0.5vw] rounded-[0.5vw] border transition-all cursor-pointer ${
                                 quality === opt.name
-                                  ? 'bg-black text-white border-black shadow-md'
-                                  : 'bg-white text-gray-400 border-gray-100 hover:border-gray-200 shadow-sm'
+                                  ? 'bg-[#EA543A] text-white border-[#EA543A] shadow-md'
+                                  : 'bg-white text-gray-500 border-gray-200 hover:border-[#EA543A]/40 shadow-sm'
                               }`}
                             >
                               {isQualityLocked && (
@@ -2865,7 +2868,7 @@ const ExportModal = ({
                                 />
                               )}
                               <span className="text-[0.65vw] font-semibold">{opt.name}</span>
-                              <span className={`text-[0.5vw] ${quality === opt.name ? 'text-gray-300' : 'text-gray-400'}`}>
+                              <span className={`text-[0.5vw] ${quality === opt.name ? 'text-white/85' : 'text-gray-400'}`}>
                                 ({opt.res})
                               </span>
                             </button>
@@ -2896,8 +2899,8 @@ const ExportModal = ({
                               }}
                               className={`py-[0.5vw] rounded-[0.5vw] border transition-all cursor-pointer font-semibold text-[0.7vw] inline-flex items-center justify-center gap-[0.2vw] ${
                                 format === fmt
-                                  ? 'bg-black text-white border-black shadow-md'
-                                  : 'bg-white text-gray-400 border-gray-100 hover:border-gray-200 shadow-sm'
+                                  ? 'bg-[#EA543A] text-white border-[#EA543A] shadow-md'
+                                  : 'bg-white text-gray-500 border-gray-200 hover:border-[#EA543A]/40 shadow-sm'
                               }`}
                             >
                               <span>{fmt}</span>
@@ -2944,12 +2947,12 @@ const ExportModal = ({
                         </div>
                       )}
                       {activeTab === 'flipbook' && (
-                        <div className="bg-[#EEF2FF] rounded-[0.6vw] border border-indigo-100 overflow-hidden flex items-center shadow-sm p-[0.45vw] px-[0.6vw]">
+                        <div className="bg-[#FFF5F3] rounded-[0.6vw] border border-[#EA543A]/20 overflow-hidden flex items-center shadow-sm p-[0.45vw] px-[0.6vw]">
                           <div className="flex items-center gap-[0.5vw]">
-                            <div className="w-[1.4vw] h-[1.4vw] bg-white rounded-[0.3vw] flex items-center justify-center text-[#4A3AFF] shadow-sm">
+                            <div className="w-[1.4vw] h-[1.4vw] bg-white rounded-[0.3vw] flex items-center justify-center text-[#EA543A] shadow-sm">
                               <FileText size="0.8vw" />
                             </div>
-                            <span className="text-[0.68vw] font-bold text-[#373d8a]">
+                            <span className="text-[0.68vw] font-bold text-[#9A3412]">
                               Total Pages - {exportType === 'selected' ? (selectedPages.size || 1) : selectedPages.size}
                             </span>
                           </div>
@@ -2975,7 +2978,7 @@ const ExportModal = ({
                             else handleDownloadPoster();
                           }}
                           disabled={isDownloading || isLoadingPages || (activeTab === 'flipbook' && selectedPages.size === 0 && exportType !== 'selected')}
-                          className="flex-[2] flex items-center justify-center gap-[0.5vw] px-[1.2vw] py-[0.6vw] rounded-[0.5vw] bg-black text-white font-bold text-[0.75vw] hover:bg-gray-900 shadow-[0_4px_15px_rgba(0,0,0,0.15)] hover:shadow-[0_6px_20px_rgba(0,0,0,0.2)] transition-all cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100"
+                          className="flex-[2] flex items-center justify-center gap-[0.5vw] px-[1.2vw] py-[0.6vw] rounded-[0.5vw] bg-[#EA543A] text-white font-bold text-[0.75vw] hover:bg-[#d9442a] shadow-[0_4px_15px_rgba(234,84,58,0.25)] hover:shadow-[0_6px_20px_rgba(234,84,58,0.35)] transition-all cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100"
                         >
                           {isDownloading
                             ? <><span className="animate-spin inline-block w-[0.9vw] h-[0.9vw] border-[0.15vw] border-white/30 border-t-white rounded-full" />Exporting…</>
@@ -3214,7 +3217,7 @@ const ExportModal = ({
                                       </div>
                                       <button
                                         onClick={() => setActiveTextEditor(activeTextEditor === 'text1' ? null : 'text1')}
-                                        className={`p-[0.4vw] rounded-[0.4vw] transition-colors cursor-pointer ${activeTextEditor === 'text1' ? 'bg-[#4A3AFF] text-white hover:bg-blue-700 shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
+                                        className={`p-[0.4vw] rounded-[0.4vw] transition-colors cursor-pointer ${activeTextEditor === 'text1' ? 'bg-[#EA543A] text-white hover:bg-blue-700 shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
                                       >
                                         <Sliders size="1vw" />
                                       </button>
@@ -3234,7 +3237,7 @@ const ExportModal = ({
                                       </div>
                                       <button
                                         onClick={() => setActiveTextEditor(activeTextEditor === 'text2' ? null : 'text2')}
-                                        className={`p-[0.4vw] rounded-[0.4vw] transition-colors cursor-pointer ${activeTextEditor === 'text2' ? 'bg-[#4A3AFF] text-white hover:bg-blue-700 shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
+                                        className={`p-[0.4vw] rounded-[0.4vw] transition-colors cursor-pointer ${activeTextEditor === 'text2' ? 'bg-[#EA543A] text-white hover:bg-blue-700 shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
                                       >
                                         <Sliders size="1vw" />
                                       </button>
@@ -3271,7 +3274,7 @@ const ExportModal = ({
                                                       setPosterBgType(type);
                                                       setShowPosterBgTypeDropdown(false);
                                                     }}
-                                                    className={`w-full text-left px-[0.6vw] py-[0.4vw] text-[0.7vw] font-semibold transition-all hover:bg-gray-50 flex items-center justify-between cursor-pointer ${posterBgType === type ? 'text-[#4A3AFF]' : 'text-gray-500 hover:text-gray-700'}`}
+                                                    className={`w-full text-left px-[0.6vw] py-[0.4vw] text-[0.7vw] font-semibold transition-all hover:bg-gray-50 flex items-center justify-between cursor-pointer ${posterBgType === type ? 'text-[#EA543A]' : 'text-gray-500 hover:text-gray-700'}`}
                                                   >
                                                     {type}
                                                     {posterBgType === type && <Icon icon="lucide:check" className="w-[0.7vw] h-[0.7vw]" />}
@@ -3303,7 +3306,7 @@ const ExportModal = ({
                                                         setPosterBgFit(fit);
                                                         setShowPosterBgFitDropdown(false);
                                                       }}
-                                                      className={`w-full text-left px-[0.6vw] py-[0.4vw] text-[0.7vw] font-semibold transition-all hover:bg-gray-50 flex items-center justify-between cursor-pointer ${posterBgFit === fit ? 'text-[#4A3AFF]' : 'text-gray-500 hover:text-gray-700'}`}
+                                                      className={`w-full text-left px-[0.6vw] py-[0.4vw] text-[0.7vw] font-semibold transition-all hover:bg-gray-50 flex items-center justify-between cursor-pointer ${posterBgFit === fit ? 'text-[#EA543A]' : 'text-gray-500 hover:text-gray-700'}`}
                                                     >
                                                       {fit}
                                                       {posterBgFit === fit && <Icon icon="lucide:check" className="w-[0.7vw] h-[0.7vw]" />}
@@ -3339,8 +3342,8 @@ const ExportModal = ({
                                               </div>
                                             ) : (
                                               <div className="flex flex-col items-center pointer-events-none">
-                                                <Upload size="1.2vw" className="text-gray-400 group-hover:text-[#4A3AFF] transition-colors" />
-                                                <p className="text-[0.6vw] font-medium text-gray-500 mt-[0.3vw]">Drag & Drop or <span className="text-[#4A3AFF]">Upload</span></p>
+                                                <Upload size="1.2vw" className="text-gray-400 group-hover:text-[#EA543A] transition-colors" />
+                                                <p className="text-[0.6vw] font-medium text-gray-500 mt-[0.3vw]">Drag & Drop or <span className="text-[#EA543A]">Upload</span></p>
                                                 <p className="text-[0.5vw] text-gray-400 mt-[0.1vw]">Supported File Format : JPG, PNG</p>
                                               </div>
                                             )}
@@ -3355,7 +3358,7 @@ const ExportModal = ({
                                                 max="100"
                                                 value={posterBgOpacity}
                                                 onChange={(e) => setPosterBgOpacity(e.target.value)}
-                                                className="flex-1 h-[0.25vw] bg-gray-200 rounded-full appearance-none cursor-pointer accent-[#4A3AFF] hover:accent-[#3b2fd9] transition-all"
+                                                className="flex-1 h-[0.25vw] bg-gray-200 rounded-full appearance-none cursor-pointer accent-[#EA543A] hover:accent-[#3b2fd9] transition-all"
                                               />
                                               <span className="text-[0.75vw] font-bold text-gray-500 w-[2.5vw] text-right">{posterBgOpacity}%</span>
                                             </div>
@@ -3418,7 +3421,7 @@ const ExportModal = ({
                                       ) : (
                                         <>
                                           <Upload size="0.9vw" className="text-gray-400 group-hover:text-gray-600 transition-colors" />
-                                          <p className="text-[0.55vw] font-medium text-gray-500">Drag & Drop or <span className="text-[#4A3AFF]">Upload</span></p>
+                                          <p className="text-[0.55vw] font-medium text-gray-500">Drag & Drop or <span className="text-[#EA543A]">Upload</span></p>
                                         </>
                                       )}
                                     </label>
@@ -3464,7 +3467,7 @@ const ExportModal = ({
                                               max={slider.max}
                                               value={slider.value}
                                               onChange={(e) => slider.setter(parseInt(e.target.value))}
-                                              className="w-full h-[0.2vw] bg-gray-200 rounded-full appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-[0.8vw] [&::-webkit-slider-thumb]:h-[0.8vw] [&::-webkit-slider-thumb]:bg-[#4A3AFF] [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:shadow-sm [&::-moz-range-thumb]:w-[0.8vw] [&::-moz-range-thumb]:h-[0.8vw] [&::-moz-range-thumb]:bg-[#4A3AFF] [&::-moz-range-thumb]:border-none [&::-moz-range-thumb]:rounded-full"
+                                              className="w-full h-[0.2vw] bg-gray-200 rounded-full appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-[0.8vw] [&::-webkit-slider-thumb]:h-[0.8vw] [&::-webkit-slider-thumb]:bg-[#EA543A] [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:shadow-sm [&::-moz-range-thumb]:w-[0.8vw] [&::-moz-range-thumb]:h-[0.8vw] [&::-moz-range-thumb]:bg-[#EA543A] [&::-moz-range-thumb]:border-none [&::-moz-range-thumb]:rounded-full"
                                             />
                                           </div>
                                           <span className="text-[0.7vw] font-bold text-gray-700 w-[1.8vw] text-right">{slider.value}{slider.unit}</span>
@@ -3483,7 +3486,7 @@ const ExportModal = ({
                                         <span className="text-[0.7vw] font-bold text-gray-700">ON / OFF Icons in Poster</span>
                                         <button
                                           onClick={() => setShowSocialIcons(!showSocialIcons)}
-                                          className={`w-[1.8vw] h-[0.9vw] rounded-full transition-colors relative cursor-pointer ${showSocialIcons ? 'bg-[#4A3AFF]' : 'bg-gray-200'}`}
+                                          className={`w-[1.8vw] h-[0.9vw] rounded-full transition-colors relative cursor-pointer ${showSocialIcons ? 'bg-[#EA543A]' : 'bg-gray-200'}`}
                                         >
                                           <div className={`absolute top-[0.1vw] w-[0.7vw] h-[0.7vw] bg-white rounded-full transition-all ${showSocialIcons ? 'left-[1vw]' : 'left-[0.1vw]'}`} />
                                         </button>
@@ -3534,7 +3537,7 @@ const ExportModal = ({
                                       <div className="max-h-[8vw] overflow-y-auto custom-scrollbar p-[0.5vw] grid grid-cols-2 gap-[0.4vw]">
                                         {['Instagram', 'Facebook', 'WhatsApp', 'Telegram', 'LinkedIn', 'X', 'Pinterest', 'YouTube'].map((platform) => (
                                           <label key={platform} className="flex items-center gap-[0.4vw] cursor-pointer group">
-                                            <div className={`w-[0.8vw] h-[0.8vw] rounded-[0.2vw] border-[0.12vw] flex items-center justify-center transition-all ${selectedSocialIcons.includes(platform) ? 'bg-[#4A3AFF] border-[#4A3AFF] text-white' : 'border-gray-300 group-hover:border-gray-400'}`}>
+                                            <div className={`w-[0.8vw] h-[0.8vw] rounded-[0.2vw] border-[0.12vw] flex items-center justify-center transition-all ${selectedSocialIcons.includes(platform) ? 'bg-[#EA543A] border-[#EA543A] text-white' : 'border-gray-300 group-hover:border-gray-400'}`}>
                                               {selectedSocialIcons.includes(platform) && <Check size="0.5vw" strokeWidth={5} />}
                                             </div>
                                             <input
@@ -3999,14 +4002,14 @@ const ExportModal = ({
                   ].map((theme) => (
                     <div
                       key={theme.id}
-                      className={`group cursor-pointer bg-white border rounded-[0.8vw] p-[0.6vw] shadow-sm hover:shadow-md transition-all flex flex-col gap-[0.6vw] relative ${socialTheme === theme.id ? 'border-[#4A3AFF] ring-1 ring-[#4A3AFF]/30' : 'border-gray-200 hover:border-[#4A3AFF]/30'}`}
+                      className={`group cursor-pointer bg-white border rounded-[0.8vw] p-[0.6vw] shadow-sm hover:shadow-md transition-all flex flex-col gap-[0.6vw] relative ${socialTheme === theme.id ? 'border-[#EA543A] ring-1 ring-[#EA543A]/30' : 'border-gray-200 hover:border-[#EA543A]/30'}`}
                       onClick={() => {
                         setSocialTheme(theme.id);
                         setShowThemeModal(false);
                       }}
                     >
                       {socialTheme === theme.id && (
-                        <div className="absolute top-[0.4vw] right-[0.4vw] bg-[#4A3AFF] text-white rounded-full p-[0.1vw]">
+                        <div className="absolute top-[0.4vw] right-[0.4vw] bg-[#EA543A] text-white rounded-full p-[0.1vw]">
                           <Check size="0.6vw" />
                         </div>
                       )}

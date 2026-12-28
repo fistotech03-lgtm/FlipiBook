@@ -16,7 +16,7 @@ import {
 import ReplaceMediaModal from '../modals/ReplaceMediaModal';
 import ImageAdjustmentModal, { AdjustmentIcon } from '../modals/ImageAdjustmentModal';
 import { DEFAULT_FRAME_IMAGE } from '../LeftActionMenu/Elements/utils/imageFramingUtils';
-import { getShapeCornerDefaults, buildCornerRadiusPath } from '../LeftActionMenu/Elements/utils/shapeElementUtils';
+import { getShapeCornerDefaults, buildCornerRadiusPath, buildDiamondPath } from '../LeftActionMenu/Elements/utils/shapeElementUtils';
 import {
   getShapeMaskState,
   applyShapeImageMask,
@@ -626,9 +626,30 @@ const ShapeProperties = ({
               updates['d'] = d;
             }
           } else {
-            const newPathData = buildCornerRadiusPath(x, y, w, h, next.tl || 0, next.tr || 0, next.br || 0, next.bl || 0);
+            // The drawn shape tells its real size, also after a resize
+            let box = { x, y, width: w, height: h };
+            try {
+              const drawn = target.getBBox();
+              if (drawn.width > 0 && drawn.height > 0) box = drawn;
+            } catch { /* not rendered */ }
+            if (isDiamondShape) {
+              // Rounded tips are shorter than the box: remember the full box, scaled if resized since
+              const saved = (target.getAttribute('data-diamond-box') || '').split(' ').map(Number);
+              if (saved.length === 8 && saved[6] > 0 && saved[7] > 0) {
+                const sx = box.width / saved[6];
+                const sy = box.height / saved[7];
+                box = { x: box.x + (saved[0] - saved[4]) * sx, y: box.y + (saved[1] - saved[5]) * sy, width: saved[2] * sx, height: saved[3] * sy };
+              }
+            }
+            const newPathData = (isDiamondShape ? buildDiamondPath : buildCornerRadiusPath)(
+              box.x, box.y, box.width, box.height, next.tl || 0, next.tr || 0, next.br || 0, next.bl || 0
+            );
             target.setAttribute('d', newPathData);
             updates['d'] = newPathData;
+            if (isDiamondShape) {
+              const drawn = target.getBBox();
+              target.setAttribute('data-diamond-box', [box.x, box.y, box.width, box.height, drawn.x, drawn.y, drawn.width, drawn.height].map(n => +n.toFixed(3)).join(' '));
+            }
           }
         }
 
@@ -1101,6 +1122,7 @@ const ShapeProperties = ({
         }
         if (v === 'none' && (k === 'fill' || k === 'stroke')) {
           liveEl.setAttribute(k, 'none');
+          if (k === 'stroke') liveEl.removeAttribute('data-original-stroke');
         } else {
           liveEl.setAttribute(k, v);
           if (k === 'paint-order') liveEl.style.paintOrder = v;

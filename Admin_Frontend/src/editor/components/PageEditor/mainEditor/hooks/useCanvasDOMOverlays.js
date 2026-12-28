@@ -1,3 +1,6 @@
+import { syncShapeStrokeOverlays } from '../../utils/shapeStrokeOverlay';
+import { updateShapeMaskTransform } from '../../LeftActionMenu/Elements/utils/shapeMaskUtils';
+import { syncTextStrokes } from '../../utils/textStroke';
 import { useEffect, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { NavIconRenderer } from '../../LeftActionMenu/Elements/popups/NavIconStylesPopup';
@@ -137,221 +140,16 @@ export const useCanvasDOMOverlays = ({ activePageIndex = 0 }) => {
       const svg = container.querySelector('svg');
       if (!svg) return;
 
+      // Text strokes (also cleans up strokes saved before, and after undo or typing)
+      syncTextStrokes(svg);
+
       let defs = svg.querySelector('defs');
       if (!defs) {
         defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
         svg.insertBefore(defs, svg.firstChild);
       }
 
-      // Self-heal: a stroke overlay whose target is gone or is now a plain <line> (pen path converted
-      // to a line) is stale — remove it and give the line its stroke back.
-      svg.querySelectorAll('.svg-shape-stroke-overlay[data-target]').forEach((ov) => {
-        const tid = ov.getAttribute('data-target');
-        let target = null;
-        try { target = svg.querySelector(`[id="${CSS.escape(tid)}"]`); } catch { target = null; }
-        if (target && !(target.tagName.toLowerCase() === 'line' && !target.hasAttribute('data-stroke-position'))) return;
-        ov.remove();
-        if (target) {
-          const stroke = target.getAttribute('data-original-stroke') || target.getAttribute('data-stroke-color') || '#000000';
-          if (!target.getAttribute('stroke') || target.getAttribute('stroke') === 'none') target.setAttribute('stroke', stroke);
-          target.removeAttribute('data-original-stroke');
-          const w = parseFloat(target.getAttribute('data-stroke-width'));
-          if (w > 0) target.setAttribute('stroke-width', String(w));
-          target.removeAttribute('mask');
-        }
-      });
-
-      const shapes = svg.querySelectorAll('[data-stroke-position="Outside"], [data-stroke-position="Inside"], [data-stroke-position="Center"]');
-      shapes.forEach(el => {
-        const tag = el.tagName.toLowerCase();
-        const pos = el.getAttribute('data-stroke-position') || 'Inside';
-
-        // Images, GIFs and videos draw their stroke on their own overlay. A stroke on the group would also be
-        // inherited by the fill behind the media and by the video control icons (also cleans up saved pages).
-        const mediaGroup = el.closest('[data-is-image-group="true"], [data-is-gif-group="true"], [data-is-video-group="true"]');
-        if (mediaGroup && ((el === mediaGroup && tag === 'g') || tag === 'image' || tag === 'foreignobject')) {
-          el.parentNode?.querySelector(`.svg-shape-stroke-overlay[data-target="${el.id}"]`)?.remove();
-          ['stroke', 'stroke-width', 'vector-effect'].forEach((attr) => el.removeAttribute(attr));
-          return;
-        }
-
-        // Open paths (pen / pencil without Z) have no inside → native stroke at the real width
-        const isOpenPath = tag === 'path' && !/z/i.test(el.getAttribute('d') || '');
-        const isLineOrOpen = tag === 'line' || tag === 'polyline' || isOpenPath || el.getAttribute('data-is-icon-shape') === 'true' || el.getAttribute('data-shape-type') === 'line';
-        const isMaskedShape = Boolean(
-          el.getAttribute('data-mask-enabled') === 'true' ||
-          el.getAttribute('data-masked-image-url') ||
-          (el.getAttribute('fill') && el.getAttribute('fill').includes('url(#pattern-')) ||
-          el.closest?.('[data-mask-enabled="true"]') !== null ||
-          el.closest?.('[fill*="url(#pattern-"]') !== null
-        );
-
-        if (pos === 'Center' || isLineOrOpen || isMaskedShape) {
-          // Center stroke, open strokes (line/polyline/icon), and masked shapes keep native stroke directly on the element
-          const origStroke = el.getAttribute('data-original-stroke') || el.getAttribute('data-stroke-color');
-          if (origStroke && origStroke !== 'none' && (!el.getAttribute('stroke') || el.getAttribute('stroke') === 'none')) {
-            el.setAttribute('stroke', origStroke);
-          }
-          el.removeAttribute('data-original-stroke');
-          const origSw = parseFloat(el.getAttribute('data-stroke-width') || el.getAttribute('stroke-width') || '0');
-          if (origSw > 0) {
-            el.setAttribute('stroke-width', origSw.toString());
-            el.setAttribute('paint-order', 'normal');
-            el.style.paintOrder = 'normal';
-            if (!isLineOrOpen) {
-              el.setAttribute('vector-effect', 'non-scaling-stroke');
-            }
-          }
-          const existingOverlay = el.parentNode?.querySelector(`.svg-shape-stroke-overlay[data-target="${el.id}"]`);
-          if (existingOverlay) existingOverlay.remove();
-          const safeId = (el.id || '').replace(/[^a-zA-Z0-9-_]/g, '_');
-          defs?.querySelector(`mask[id="mask-shape-${safeId}"]`)?.remove();
-          defs?.querySelector(`clipPath[id="clip-shape-${safeId}"]`)?.remove();
-          return;
-        }
-
-        // Skip elements that manage their own stroke offsets (Images, Videos, and their dedicated overlays)
-        if (
-          el.tagName.toLowerCase() === 'image' ||
-          el.tagName.toLowerCase() === 'foreignobject' ||
-          el.tagName.toLowerCase() === 'g' ||
-          el.classList.contains('svg-image-stroke-overlay') ||
-          el.classList.contains('svg-video-stroke-overlay')
-        ) {
-          const existingOverlay = el.parentNode?.querySelector(`.svg-shape-stroke-overlay[data-target="${el.id}"]`);
-          if (existingOverlay) existingOverlay.remove();
-          return;
-        }
-        const sw = parseFloat(el.getAttribute('data-stroke-width') || '0');
-        if (sw <= 0) {
-          const existingOverlay = el.parentNode?.querySelector(`.svg-shape-stroke-overlay[data-target="${el.id}"]`);
-          if (existingOverlay) existingOverlay.remove();
-          return;
-        }
-
-        // Hide original stroke and capture its color
-        const currentStroke = el.getAttribute('stroke');
-        if (currentStroke && currentStroke !== 'none') {
-          el.setAttribute('data-original-stroke', currentStroke);
-          el.setAttribute('stroke', 'none');
-        }
-        if (el.hasAttribute('stroke-width')) {
-          el.removeAttribute('stroke-width');
-        }
-        el.setAttribute('paint-order', 'normal');
-        el.style.paintOrder = 'normal';
-
-        if (!el.id) {
-          el.id = `shape-${Date.now().toString(36)}-${Math.random().toString(36).substr(2, 5)}`;
-        }
-        const safeElId = (el.id || 'unknown').replace(/[^a-zA-Z0-9-_]/g, '_');
-
-        let overlay = el.parentNode?.querySelector(`.svg-shape-stroke-overlay[data-target="${el.id}"]`);
-        if (!overlay) {
-          overlay = document.createElementNS('http://www.w3.org/2000/svg', el.tagName);
-          overlay.classList.add('svg-shape-stroke-overlay');
-          overlay.setAttribute('data-target', el.id);
-          overlay.style.pointerEvents = 'none';
-          if (pos === 'Inside') {
-            el.parentNode.insertBefore(overlay, el.nextSibling);
-          } else {
-            el.parentNode.insertBefore(overlay, el);
-          }
-        } else if (pos === 'Inside' && overlay.previousElementSibling !== el) {
-          el.parentNode.insertBefore(overlay, el.nextSibling);
-        } else if (pos === 'Outside' && overlay.nextElementSibling !== el) {
-          el.parentNode.insertBefore(overlay, el);
-        }
-
-        if (pos === 'Inside') {
-          let clip = defs.querySelector(`clipPath[id="clip-shape-${safeElId}"]`);
-          if (!clip) {
-            clip = document.createElementNS('http://www.w3.org/2000/svg', 'clipPath');
-            clip.id = `clip-shape-${safeElId}`;
-            const clipShape = document.createElementNS('http://www.w3.org/2000/svg', el.tagName);
-            clip.appendChild(clipShape);
-            defs.appendChild(clip);
-          }
-          overlay.setAttribute('clip-path', `url(#clip-shape-${safeElId})`);
-          overlay.removeAttribute('mask');
-        } else {
-          let mask = defs.querySelector(`mask[id="mask-shape-${safeElId}"]`);
-          if (!mask) {
-            mask = document.createElementNS('http://www.w3.org/2000/svg', 'mask');
-            mask.id = `mask-shape-${safeElId}`;
-            mask.setAttribute('maskUnits', 'userSpaceOnUse');
-            mask.setAttribute('x', '-10000');
-            mask.setAttribute('y', '-10000');
-            mask.setAttribute('width', '20000');
-            mask.setAttribute('height', '20000');
-            const maskBg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-            maskBg.setAttribute('x', '-10000');
-            maskBg.setAttribute('y', '-10000');
-            maskBg.setAttribute('width', '20000');
-            maskBg.setAttribute('height', '20000');
-            maskBg.setAttribute('fill', 'white');
-            const maskShape = document.createElementNS('http://www.w3.org/2000/svg', el.tagName);
-            maskShape.setAttribute('fill', 'black');
-            maskShape.setAttribute('stroke', 'none');
-            mask.appendChild(maskBg);
-            mask.appendChild(maskShape);
-            defs.appendChild(mask);
-          }
-          overlay.setAttribute('mask', `url(#mask-shape-${safeElId})`);
-          overlay.removeAttribute('clip-path');
-        }
-
-        // Sync visual attributes
-        overlay.setAttribute('stroke', el.getAttribute('data-original-stroke') || el.getAttribute('data-stroke-color') || '#000');
-        overlay.setAttribute('stroke-width', (sw * 2).toString());
-        overlay.setAttribute('fill', 'none');
-        overlay.setAttribute('stroke-opacity', el.getAttribute('data-stroke-opacity') || el.getAttribute('stroke-opacity') || '1');
-        overlay.setAttribute('vector-effect', 'non-scaling-stroke');
-
-        const dashArray = el.getAttribute('data-stroke-dasharray') || el.getAttribute('stroke-dasharray');
-        if (dashArray && dashArray !== 'none') overlay.setAttribute('stroke-dasharray', dashArray);
-        else overlay.removeAttribute('stroke-dasharray');
-
-        overlay.setAttribute('stroke-linecap', el.getAttribute('stroke-linecap') || 'butt');
-        overlay.setAttribute('stroke-linejoin', (el.getAttribute('stroke-linecap') || 'butt') === 'round' ? 'round' : 'miter');
-
-        // Sync geometry
-        const attrsToSync = ['x', 'y', 'width', 'height', 'd', 'cx', 'cy', 'r', 'rx', 'ry', 'points'];
-        const refShape = pos === 'Inside' ? defs.querySelector(`clipPath[id="clip-shape-${safeElId}"]`)?.firstChild : defs.querySelector(`mask[id="mask-shape-${safeElId}"]`)?.lastChild;
-
-        attrsToSync.forEach(attr => {
-          const val = el.getAttribute(attr);
-          if (val !== null) {
-            overlay.setAttribute(attr, val);
-            if (refShape) refShape.setAttribute(attr, val);
-          } else {
-            overlay.removeAttribute(attr);
-            if (refShape) refShape.removeAttribute(attr);
-          }
-        });
-
-        // ONLY copy transform to the overlay, NOT to the clip/mask shapes (which use userSpaceOnUse coordinate system).
-        // Heal shapes saved while the resize code still copied it onto the clip/mask shape.
-        if (refShape) {
-          if (refShape.hasAttribute('transform')) refShape.removeAttribute('transform');
-          if (refShape.style && (refShape.style.transform || refShape.style.translate || refShape.style.scale || refShape.style.rotate)) {
-            refShape.style.transform = '';
-            refShape.style.translate = '';
-            refShape.style.scale = '';
-            refShape.style.rotate = '';
-          }
-        }
-        const transformAttr = el.getAttribute('transform');
-        if (transformAttr !== null) overlay.setAttribute('transform', transformAttr);
-        else overlay.removeAttribute('transform');
-
-        overlay.style.transform = el.style.transform;
-        overlay.style.translate = el.style.translate;
-        overlay.style.scale = el.style.scale;
-        overlay.style.rotate = el.style.rotate;
-        // Do NOT copy style.transform to refShape, because the mask/clip automatically operates
-        // in the user coordinate space of the overlay. Applying it again causes double-transform bugs.
-      });
+      syncShapeStrokeOverlays(svg);
 
       // Sync video / iframe elements inside foreignObjects
       svg.querySelectorAll('foreignObject iframe').forEach(iframe => {
@@ -396,7 +194,7 @@ export const useCanvasDOMOverlays = ({ activePageIndex = 0 }) => {
         const shapeId = shapeEl.id;
         if (!shapeId) return;
         const imgEl = svg.querySelector(`[id="masked-img-${shapeId}"]`);
-        const clipPath = defs?.querySelector(`clipPath[id="clip-shape-${shapeId}"]`);
+        const clipPath = svg.querySelector(`clipPath[id="clip-shape-${shapeId}"]`);
         if (imgEl && clipPath) {
           const clipShape = clipPath.firstElementChild;
           if (clipShape) {
@@ -427,34 +225,6 @@ export const useCanvasDOMOverlays = ({ activePageIndex = 0 }) => {
           }
         }
       });
-
-      // Cleanup orphan overlays and restore native Center stroke when switched back to Center
-      svg.querySelectorAll('.svg-shape-stroke-overlay').forEach(overlay => {
-        const targetId = overlay.getAttribute('data-target');
-        const target = svg.querySelector(`[id="${targetId}"]`);
-        const targetPos = target?.getAttribute('data-stroke-position');
-        const targetSw = parseFloat(target?.getAttribute('data-stroke-width') || '0');
-        if (!target || targetPos === 'Center' || targetSw <= 0) {
-          if (target) {
-            const origStroke = target.getAttribute('data-original-stroke') || target.getAttribute('data-stroke-color');
-            if (origStroke && origStroke !== 'none' && target.getAttribute('stroke') === 'none') {
-              target.setAttribute('stroke', origStroke);
-            }
-            target.removeAttribute('data-original-stroke');
-            if (targetPos === 'Center' && targetSw > 0) {
-              target.setAttribute('stroke-width', targetSw.toString());
-              target.setAttribute('paint-order', 'normal');
-              target.style.paintOrder = 'normal';
-            }
-          }
-          overlay.remove();
-          const safeId = (targetId || '').replace(/[^a-zA-Z0-9-_]/g, '_');
-          const mask = defs?.querySelector(`mask[id="mask-shape-${safeId}"]`);
-          if (mask) mask.remove();
-          const clip = defs?.querySelector(`clipPath[id="clip-shape-${safeId}"]`);
-          if (clip) clip.remove();
-        }
-      });
     };
 
     const interval = setInterval(syncOverlays, 100);
@@ -479,13 +249,14 @@ export const useCanvasDOMOverlays = ({ activePageIndex = 0 }) => {
           ? svg.querySelector(`clipPath[id="clip-shape-${safeId}"]`)?.firstChild
           : svg.querySelector(`mask[id="mask-shape-${safeId}"]`)?.lastChild)
         : null;
+      const border = overlay.firstElementChild || overlay; // in a group when it carries the effect
       GEOMETRY_ATTRS.forEach((attr) => {
         const val = el.getAttribute(attr);
         if (val !== null) {
-          if (overlay.getAttribute(attr) !== val) overlay.setAttribute(attr, val);
+          if (border.getAttribute(attr) !== val) border.setAttribute(attr, val);
           if (refShape && refShape.getAttribute(attr) !== val) refShape.setAttribute(attr, val);
         } else {
-          overlay.removeAttribute(attr);
+          border.removeAttribute(attr);
           if (refShape) refShape.removeAttribute(attr);
         }
       });
@@ -510,6 +281,18 @@ export const useCanvasDOMOverlays = ({ activePageIndex = 0 }) => {
       overlay.style.rotate = el.style.rotate;
     };
 
+    // An image used as a mask is sized to the shape: refit it when the shape is resized or moved
+    const refitMaskImage = (el) => {
+      if (!el.getAttribute?.('data-masked-image-url') || !/url\(["']?#pattern-/.test(el.getAttribute('fill') || '')) return;
+      if (!el.hasAttribute('data-slot-base-w') || typeof el.getBBox !== 'function') return;
+      let b;
+      try { b = el.getBBox(); } catch { return; }
+      if (!(b.width > 0 && b.height > 0)) return;
+      const same = [['x', b.x], ['y', b.y], ['w', b.width], ['h', b.height]]
+        .every(([k, v]) => Math.abs(parseFloat(el.getAttribute(`data-slot-base-${k}`)) - v) < 0.01);
+      if (!same) updateShapeMaskTransform({ selectedElement: el });
+    };
+
     let geomObserver = null;
     const container = document.querySelector(`.page-svg-container[data-page-index="${activePageIndex}"]`);
     if (container && typeof MutationObserver !== 'undefined') {
@@ -521,6 +304,7 @@ export const useCanvasDOMOverlays = ({ activePageIndex = 0 }) => {
           seen.add(el);
           if (el.classList?.contains('svg-shape-stroke-overlay')) continue; // our own writes
           mirrorToOverlay(el);
+          refitMaskImage(el);
         }
       });
       geomObserver.observe(container, {

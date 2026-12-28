@@ -36,7 +36,8 @@ export {
 
 export default function ColorPicker({
   color,
-  onChange,
+  onChange: onChangeProp,
+  noneValue = 'none', // what "no colour" is reported as ('transparent' where the colour goes into CSS)
   opacity,
   onOpacityChange,
   onClose,
@@ -55,6 +56,10 @@ export default function ColorPicker({
   ...props
 }) {
   const instanceId = useId();
+  const onChange = useCallback((value, ...rest) => {
+    const isNone = typeof value === 'string' && /^\s*(none|#)?\s*$/i.test(value);
+    onChangeProp?.(isNone ? noneValue : value, ...rest);
+  }, [onChangeProp, noneValue]);
   const bookColors = useBookColors();
   const normalizedColor = useMemo(() => normalizeColorForMatch(color), [color]);
   const [view, setView] = useState(hidePalette ? "custom" : initialView); // "palette" or "custom"

@@ -94,7 +94,6 @@ const ShelvesOverview = ({
               } else {
                 setSelectedFolder(folder.name);
                 setActiveShelfStyle(styleId);
-                setSelectedWallTheme(null);
                 setCurrentView('shelf_detail');
               }
             }}

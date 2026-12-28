@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import ColorPicker, { parseGradient, generateGradientString } from '@shared/color';
+import ColorPicker, { parseGradient, generateGradientString, cssColorToHex, isNoneColor, swatchBackground as swatchBg } from '@shared/color';
 import { ScrubPercentInput } from './controls/propertiesShared';
 import { HexColorInput } from '@shared/ui';
 
@@ -28,10 +28,10 @@ export const getDocumentInfo = (w, h) => {
   }
 
   let orientationName = 'Portrait';
-  if (roundedW > roundedH) {
-    orientationName = 'Landscape';
-  } else if (roundedW === roundedH) {
+  if (Math.abs(roundedW - roundedH) <= 3) {
     orientationName = 'Square';
+  } else if (roundedW > roundedH) {
+    orientationName = 'Landscape';
   }
 
   return {
@@ -41,17 +41,13 @@ export const getDocumentInfo = (w, h) => {
   };
 };
 
-const resolveOverlayElement = (overlay, pages, activePageIndex) => {
+// Only the background tag is parsed: a whole page can be several MB, and strict parsing of it
+// gave up (white swatch) on anything like &nbsp; in a text box.
+const resolveOverlayElement = (overlay, html) => {
   if (overlay) return overlay;
-  if (!pages || !pages[activePageIndex]) return null;
-  try {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(pages[activePageIndex]?.html || '', 'image/svg+xml');
-    return doc.querySelector('[data-name="Overlay"]');
-  } catch (e) {
-    console.error('Error parsing overlay in PageProperties', e);
-    return null;
-  }
+  const tag = (html || '').match(/<[a-z]+\b(?=[^>]*\bdata-name=["']Overlay["'])[^>]*>/i)?.[0];
+  if (!tag) return null;
+  return new DOMParser().parseFromString(`<svg>${tag}</svg>`, 'text/html').querySelector('[data-name="Overlay"]');
 };
 
 const buildOverlayBackgroundString = (effectiveOverlay) => {
@@ -83,9 +79,9 @@ const extractPageColors = (pages, activePageIndex) => {
   const colors = new Set();
   const currentPage = pages?.[activePageIndex];
   if (currentPage?.html) {
-    const hexMatches = currentPage.html.match(/#[0-9A-Fa-f]{6}\b/g) || [];
+    const hexMatches = currentPage.html.match(/(?<![&(])#[0-9A-Fa-f]{6}\b/g) || [];
     hexMatches.forEach((c) => colors.add(c.toUpperCase()));
-    const hex3Matches = currentPage.html.match(/#[0-9A-Fa-f]{3}\b/g) || [];
+    const hex3Matches = currentPage.html.match(/(?<![&(])#[0-9A-Fa-f]{3}\b/g) || [];
     hex3Matches.forEach((c) => colors.add(c.toUpperCase()));
   }
   if (typeof document !== 'undefined') {
@@ -150,7 +146,7 @@ const ColorPropertyRow = ({
           type="button"
           onClick={onTogglePicker}
           className="w-[3.6vw] h-[2vw] rounded-[0.4vw] border border-gray-300 shadow-2xs cursor-pointer flex-shrink-0 relative overflow-hidden transition-transform hover:scale-105"
-          style={{ background: swatchBackground }}
+          style={{ background: swatchBg(swatchBackground) }}
           title={title}
         />
         <div className="flex-1 h-[2vw] rounded-[0.4vw] border border-gray-300 bg-white flex items-center justify-between px-[0.7vw] hover:border-gray-400 transition-colors">
@@ -163,6 +159,7 @@ const ColorPropertyRow = ({
             </span>
           ) : (
             <HexColorInput
+              allowEmpty
               type="text"
               value={hexValue}
               onChange={onHexChange}
@@ -228,7 +225,8 @@ const PageProperties = ({
     setCanvaColorHex(canvaColor);
   }, [canvaColor]);
 
-  const effectiveOverlay = resolveOverlayElement(overlay, pages, activePageIndex);
+  const pageHtml = pages?.[activePageIndex]?.html;
+  const effectiveOverlay = useMemo(() => resolveOverlayElement(overlay, pageHtml), [overlay, pageHtml]);
   const currentBg = effectiveOverlay?.getAttribute('fill') || '#FFFFFF';
   const fillType = effectiveOverlay?.getAttribute('fill-type') || 'solid';
   const rawOpacity = effectiveOverlay?.getAttribute('fill-opacity');
@@ -237,13 +235,17 @@ const PageProperties = ({
   const currentBgStr = buildOverlayBackgroundString(effectiveOverlay);
   const isPageGradient = fillType === 'gradient' || currentBgStr.includes('gradient') || currentBg.toLowerCase().includes('url(#');
 
-  const [pageColorHex, setPageColorHex] = useState(currentBg.startsWith('#') ? currentBg : '#FFFFFF');
+  // Always the colour of the page being shown, whatever way it is written (white, rgb(…), #abc)
+  const pageHexOf = (fill) => {
+    if (isNoneColor(fill)) return '#';
+    const hex = cssColorToHex(fill);
+    return /^#[0-9A-F]{6}$/i.test(hex) ? hex : '#FFFFFF';
+  };
+  const [pageColorHex, setPageColorHex] = useState(() => pageHexOf(currentBg));
 
   useEffect(() => {
-    if (currentBg.startsWith('#')) {
-      setPageColorHex(currentBg);
-    }
-  }, [currentBg]);
+    setPageColorHex(pageHexOf(currentBg));
+  }, [currentBg, activePageIndex]);
 
   const handlePageColorChange = (newVal) => {
     if (newVal.includes('gradient')) {
@@ -267,7 +269,7 @@ const PageProperties = ({
         'fill-type': 'solid',
         'fill': newVal
       });
-      if (newVal.startsWith('#')) setPageColorHex(newVal);
+      setPageColorHex(isNoneColor(newVal) ? '#' : pageHexOf(newVal));
     }
   };
 
@@ -280,12 +282,14 @@ const PageProperties = ({
   const handlePageHexInput = (e) => {
     const val = e.target.value;
     setPageColorHex(val);
+    if (isNoneColor(val)) handlePageColorChange('none');
     if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
       handlePageColorChange(val);
     }
   };
 
-  const handleCanvaColorChange = (newColor) => {
+  const handleCanvaColorChange = (picked) => {
+    const newColor = isNoneColor(picked) ? 'transparent' : picked;
     setCanvaColor(newColor);
     setCanvaColorHex(newColor);
     localStorage.setItem('editor_canva_color', newColor);
@@ -305,6 +309,7 @@ const PageProperties = ({
   const handleCanvaHexInput = (e) => {
     const val = e.target.value;
     setCanvaColorHex(val);
+    if (isNoneColor(val)) handleCanvaColorChange(val);
     if (/^#[0-9A-Fa-f]{6}$/.test(val) || /^#[0-9A-Fa-f]{3}$/.test(val)) {
       handleCanvaColorChange(val);
     }
@@ -345,7 +350,7 @@ const PageProperties = ({
         <ColorPropertyRow
           label="Canvas Color"
           swatchBackground={getCanvaSwatchBackground(canvaColor, canvaOpacity)}
-          hexValue={canvaColorHex}
+          hexValue={isNoneColor(canvaColorHex) ? '#' : canvaColorHex}
           isGradient={canvaColor.includes('gradient')}
           opacity={canvaOpacity}
           isPickerOpen={isCanvaColorPickerOpen}
@@ -360,7 +365,7 @@ const PageProperties = ({
           pickerColor={canvaColor}
           colorsOnPage={pageColors}
           disableGradient={true}
-          title="Change canva color"
+          title="Change canvas color"
         />
       </div>
 

@@ -26,6 +26,7 @@ const SUPER_ADMIN_CONFIG = {
     { '3D Editor Assets': 1 },
     { 'User Management': 1 },
     { 'User Pricing': 1 },
+    { 'Custom Plan Requests': 1 },
     { 'Template Management': 1 },
     { 'Forum & Feedback': 1 },
     { 'Support Tickets': 1 },

@@ -171,7 +171,7 @@ const MobileLayout8 = (props) => {
     const [showTopNotesOptions, setShowTopNotesOptions] = useState(false);
     const dotBtnRef = useRef(null);
     const portraitRootRef = useRef(null);
-    const [thumbAnchorPos, setThumbAnchorPos] = useState({ panelTop: 138, domeLeft: 40 });
+    const [thumbAnchorPos, setThumbAnchorPos] = useState({ panelTop: 138, domeLeft: 40, panelLeft: 11, panelWidth: 306, cardBoxW: 64, cardBoxH: 46, gapPx: 12 });
     const [profileAnchorPos, setProfileAnchorPos] = useState({ top: 105, left: 85 });
 
 
@@ -197,6 +197,8 @@ const MobileLayout8 = (props) => {
         }
         return result;
     }, [pages]);
+
+    const showThumbArrows = (pages?.length || 0) > 7;
 
     const checkScroll = () => {
         if (scrollRef.current) {
@@ -241,10 +243,34 @@ const MobileLayout8 = (props) => {
                 const btnRect = thumbBtn.getBoundingClientRect();
                 const btnBottom = (btnRect.bottom - rootRect.top) / scaleY;
                 const btnCenterX = (btnRect.left - rootRect.left + btnRect.width / 2) / scaleX;
-                const barLeft = 11;
+                const maxPanelWidth = Math.max(120, rootWidth - 24);
+                const visibleCount = Math.max(1, Math.min(spreads.length || 1, 4));
+                let cardBoxW = 64;
+                let gapPx = 12;
+
+                if (!showThumbArrows && visibleCount === 4) {
+                    const neededForDefault = visibleCount * (cardBoxW + 8) + (visibleCount - 1) * gapPx + 18;
+                    if (neededForDefault > maxPanelWidth) {
+                        gapPx = 8;
+                        cardBoxW = Math.max(46, Math.floor((maxPanelWidth - 18 - (visibleCount - 1) * gapPx) / visibleCount) - 8);
+                    }
+                }
+                const cardBoxH = Math.round(cardBoxW * (46 / 64));
+                const panelWidth = showThumbArrows
+                    ? maxPanelWidth
+                    : Math.min(maxPanelWidth, Math.max(112, visibleCount * (cardBoxW + 8) + Math.max(0, visibleCount - 1) * gapPx + 18));
+                const idealLeft = btnCenterX - panelWidth / 2;
+                const panelLeft = Math.max(11, Math.min(rootWidth - 13 - panelWidth, idealLeft));
+                const domeLeft = Math.max(8, Math.min(panelWidth - 82 - 8, btnCenterX - panelLeft - 41));
+
                 setThumbAnchorPos({
                     panelTop: Math.round(btnBottom + 4),
-                    domeLeft: Math.max(0, btnCenterX - barLeft - 42),
+                    domeLeft,
+                    panelLeft,
+                    panelWidth,
+                    cardBoxW,
+                    cardBoxH,
+                    gapPx,
                 });
             }
 
@@ -271,7 +297,7 @@ const MobileLayout8 = (props) => {
             if (ro) ro.disconnect();
             window.removeEventListener('resize', syncMobileLayout8Popups);
         };
-    }, [isLandscape, showThumbnailBar, showProfilePopup, settings]);
+    }, [isLandscape, showThumbnailBar, showProfilePopup, settings, showThumbArrows, spreads.length]);
 
     const scroll = (direction) => {
         if (scrollRef.current) {
@@ -358,17 +384,19 @@ const MobileLayout8 = (props) => {
                 {showThumbnailBar && isLandscape && (
                     <>
                         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-[100] bg-black/5" onClick={() => setShowThumbnailBar(false)} />
-                        <motion.div initial={{ opacity: 0, y: 50 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 50 }} className="absolute bottom-10 left-0 right-0 z-[110] px-1 pointer-events-auto">
+                        <motion.div initial={{ opacity: 0, y: 50 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 50 }} className="absolute bottom-10 left-2 right-2 z-[110] flex justify-center pointer-events-none">
                             <div
-                                className="rounded-xl overflow-hidden flex items-center h-[55px] relative px-0.5 shadow-[0_8px_20px_rgba(0,0,0,0.3)] border backdrop-blur-md"
+                                className={`rounded-xl overflow-hidden flex items-center h-[55px] relative px-0.5 shadow-[0_8px_20px_rgba(0,0,0,0.3)] border backdrop-blur-md pointer-events-auto ${showThumbArrows ? 'w-full max-w-[306px]' : 'w-fit max-w-full'}`}
                                 style={{
                                     backgroundColor: getLayoutColorRgba('thumbnail-outer-v2', '87, 92, 156', '0.8'),
                                     borderColor: 'rgba(255,255,255,0.2)'
                                 }}
                                 onClick={(e) => e.stopPropagation()}
                             >
-                                <button className={`shrink-0 w-6 h-full flex items-center justify-center text-white transition-opacity ${!canScrollLeft ? 'opacity-20 cursor-default' : 'opacity-100'}`} onClick={() => scroll('left')}><Icon icon="lucide:chevron-left" className="w-4 h-4" /></button>
-                                <div ref={scrollRef} onScroll={checkScroll} className="flex-1 flex overflow-x-auto no-scrollbar gap-1.5 px-1 items-center h-full scroll-smooth">
+                                {showThumbArrows && (
+                                    <button className={`shrink-0 w-6 h-full flex items-center justify-center text-white transition-opacity ${!canScrollLeft ? 'opacity-20 cursor-default' : 'opacity-100'}`} disabled={!canScrollLeft} onClick={() => scroll('left')}><Icon icon="lucide:chevron-left" className="w-4 h-4" /></button>
+                                )}
+                                <div ref={scrollRef} onScroll={checkScroll} className={`flex-1 flex ${showThumbArrows ? 'overflow-x-auto' : 'justify-center overflow-hidden'} no-scrollbar gap-1.5 px-1 items-center h-full scroll-smooth`}>
                                     {spreads.map((spread, idx) => {
                                         const isSelected = spread.indices.includes(currentPage);
                                         let boxWidth = 48;
@@ -413,7 +441,9 @@ const MobileLayout8 = (props) => {
                                         );
                                     })}
                                 </div>
-                                <button className={`shrink-0 w-6 h-full flex items-center justify-center text-white transition-opacity ${!canScrollRight ? 'opacity-20 cursor-default' : 'opacity-100'}`} onClick={() => scroll('right')}><Icon icon="lucide:chevron-right" className="w-4 h-4" /></button>
+                                {showThumbArrows && (
+                                    <button className={`shrink-0 w-6 h-full flex items-center justify-center text-white transition-opacity ${!canScrollRight ? 'opacity-20 cursor-default' : 'opacity-100'}`} disabled={!canScrollRight} onClick={() => scroll('right')}><Icon icon="lucide:chevron-right" className="w-4 h-4" /></button>
+                                )}
                             </div>
                         </motion.div>
                     </>
@@ -1048,8 +1078,12 @@ const MobileLayout8 = (props) => {
                             initial={{ opacity: 0, y: -20 }}
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, y: -20 }}
-                            className="absolute left-[11px] right-[13px] z-[110] pointer-events-auto"
-                            style={{ top: `${thumbAnchorPos.panelTop}px` }}
+                            className="absolute z-[110] pointer-events-auto"
+                            style={{
+                                top: `${thumbAnchorPos.panelTop}px`,
+                                left: `${thumbAnchorPos.panelLeft}px`,
+                                width: `${thumbAnchorPos.panelWidth}px`
+                            }}
                             onClick={(e) => e.stopPropagation()}
                         >
                             {/* Unified Semi-Transparent Background (Dome + Box) to prevent dark overlap seam */}
@@ -1080,19 +1114,26 @@ const MobileLayout8 = (props) => {
                                 className="w-full h-[100px] rounded-[20px] flex items-center relative px-1"
                             >
                                 {/* Left Arrow */}
-                                <button
-                                    onClick={() => scrollRef.current?.scrollBy({ left: -200, behavior: 'smooth' })}
-                                    className="p-1.5 hover:scale-110 transition-transform"
-                                    style={{ color: getLayoutColor('dropdown-text', '#FFFFFF') }}
-                                >
-                                    <Icon icon="lucide:chevron-left" className="w-6 h-6 stroke-[3px]" />
-                                </button>
+                                {showThumbArrows && (
+                                    <button
+                                        onClick={() => {
+                                            const step = scrollRef.current ? Math.max(150, scrollRef.current.clientWidth * 0.75) : 200;
+                                            scrollRef.current?.scrollBy({ left: -step, behavior: 'smooth' });
+                                        }}
+                                        disabled={!canScrollLeft}
+                                        className={`p-1.5 transition-all ${canScrollLeft ? 'hover:scale-110 opacity-100 cursor-pointer' : 'opacity-35 cursor-default'}`}
+                                        style={{ color: getLayoutColor('dropdown-text', '#FFFFFF') }}
+                                    >
+                                        <Icon icon="lucide:chevron-left" className="w-6 h-6 stroke-[3px]" />
+                                    </button>
+                                )}
 
                                 {/* Scrollable thumbnail row */}
                                 <div
                                     ref={scrollRef}
                                     onScroll={checkScroll}
-                                    className="flex-1 flex gap-3 px-1 items-center overflow-x-auto no-scrollbar h-full py-2 scroll-smooth"
+                                    className={`flex-1 flex px-1 items-center ${showThumbArrows ? 'overflow-x-auto' : 'justify-center overflow-hidden'} no-scrollbar h-full py-2 scroll-smooth`}
+                                    style={{ gap: `${thumbAnchorPos.gapPx}px` }}
                                 >
                                     {spreads.map((spread, idx) => (
                                             <div
@@ -1101,13 +1142,16 @@ const MobileLayout8 = (props) => {
                                                 className="thumbnail-item shrink-0 flex flex-col items-center gap-1.5 p-1 rounded-xl transition-all duration-300 hover:bg-white/10 cursor-pointer"
                                                 onClick={() => onPageClick(spread.indices[0])}
                                             >
-                                                <div className="bg-white rounded-lg overflow-hidden shadow-md flex gap-[1px]" style={{ width: '64px', height: '46px' }}>
+                                                <div
+                                                    className="bg-white rounded-lg overflow-hidden shadow-md flex gap-[1px]"
+                                                    style={{ width: `${thumbAnchorPos.cardBoxW}px`, height: `${thumbAnchorPos.cardBoxH}px` }}
+                                                >
                                                     {spreads[idx]?.pages?.map((page, pIdx) => (
                                                         <div key={pIdx} className="flex-1 h-full overflow-hidden">
                                                             <PageThumbnail
                                                                 html={page.html || page.content}
                                                                 index={spread.indices[pIdx]}
-                                                                scale={0.08}
+                                                                scale={0.08 * (thumbAnchorPos.cardBoxW / 64)}
                                                             />
                                                         </div>
                                                     ))}
@@ -1120,13 +1164,19 @@ const MobileLayout8 = (props) => {
                                 </div>
 
                                 {/* Right Arrow */}
-                                <button
-                                    onClick={() => scrollRef.current?.scrollBy({ left: 200, behavior: 'smooth' })}
-                                    className="p-1.5 hover:scale-110 transition-transform"
-                                    style={{ color: getLayoutColor('dropdown-text', '#FFFFFF') }}
-                                >
-                                    <Icon icon="lucide:chevron-right" className="w-6 h-6 stroke-[3px]" />
-                                </button>
+                                {showThumbArrows && (
+                                    <button
+                                        onClick={() => {
+                                            const step = scrollRef.current ? Math.max(150, scrollRef.current.clientWidth * 0.75) : 200;
+                                            scrollRef.current?.scrollBy({ left: step, behavior: 'smooth' });
+                                        }}
+                                        disabled={!canScrollRight}
+                                        className={`p-1.5 transition-all ${canScrollRight ? 'hover:scale-110 opacity-100 cursor-pointer' : 'opacity-35 cursor-default'}`}
+                                        style={{ color: getLayoutColor('dropdown-text', '#FFFFFF') }}
+                                    >
+                                        <Icon icon="lucide:chevron-right" className="w-6 h-6 stroke-[3px]" />
+                                    </button>
+                                )}
                             </div>
                         </motion.div>
                     </div>

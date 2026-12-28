@@ -156,7 +156,7 @@ const PlantLightShelf = ({
                           top: cfg.tier0.shelfTop,
                           left: '8.8%',
                           width: '14.0%',
-                          transform: 'translateY(-62%)'
+                          transform: 'translateY(-58.5%)'
                         }}
                       >
                         <img
@@ -315,8 +315,96 @@ const PlantLightShelf = ({
                       <img
                         src={plantLightBase}
                         alt="Plant-Light Shelf Base"
-                        className="w-full h-auto block object-cover"
+                        className="w-full h-auto block object-cover relative z-0"
                       />
+
+                      {/* Right Side Bottom Corner: lamp.png (Warm Mushroom Table Lamp on Credenza) */}
+                      {decors.lamp !== false && (
+                        <div
+                          className="absolute pointer-events-none z-20 transition-all duration-300"
+                          style={{
+                            right: '4.5%',
+                            bottom: '86%',
+                            width: '10.5%',
+                            filter: 'none'
+                          }}
+                        >
+                          {/* Light inside the lamp dome & warm ambient glow */}
+                          {decors.lights && (
+                            <>
+                              {/* 1. Large ambient wall glow behind the lamp */}
+                              <div
+                                className="absolute pointer-events-none -translate-x-1/2 -translate-y-1/2 rounded-full transition-all duration-300 -z-10"
+                                style={{
+                                  left: '50%',
+                                  top: '35%',
+                                  width: '250%',
+                                  height: '250%',
+                                  background: selectedLightTheme === 'light1'
+                                    ? 'radial-gradient(circle, rgba(254, 240, 138, 0.45) 0%, rgba(251, 191, 36, 0.22) 35%, rgba(217, 119, 6, 0.05) 60%, transparent 80%)'
+                                    : selectedLightTheme === 'light2'
+                                    ? 'radial-gradient(circle, rgba(255, 255, 255, 0.50) 0%, rgba(248, 250, 252, 0.24) 35%, rgba(226, 232, 240, 0.05) 60%, transparent 80%)'
+                                    : 'radial-gradient(circle, rgba(186, 230, 253, 0.40) 0%, rgba(147, 197, 253, 0.18) 35%, rgba(191, 219, 254, 0.05) 60%, transparent 80%)',
+                                  filter: 'blur(20px)',
+                                  mixBlendMode: 'screen'
+                                }}
+                              />
+
+                              {/* 2. Downward pool of light on credenza top under the lamp */}
+                              <div
+                                className="absolute pointer-events-none -translate-x-1/2 transition-all duration-300 -z-10"
+                                style={{
+                                  left: '50%',
+                                  top: '42%',
+                                  width: '240%',
+                                  height: '130%',
+                                  background: selectedLightTheme === 'light1'
+                                    ? 'radial-gradient(ellipse 65% 45% at 50% 10%, rgba(254, 240, 138, 0.65) 0%, rgba(251, 191, 36, 0.30) 40%, transparent 75%)'
+                                    : selectedLightTheme === 'light2'
+                                    ? 'radial-gradient(ellipse 65% 45% at 50% 10%, rgba(255, 255, 255, 0.70) 0%, rgba(241, 245, 249, 0.32) 40%, transparent 75%)'
+                                    : 'radial-gradient(ellipse 65% 45% at 50% 10%, rgba(240, 249, 255, 0.65) 0%, rgba(186, 230, 253, 0.28) 40%, transparent 75%)',
+                                  filter: 'blur(10px)',
+                                  mixBlendMode: 'screen'
+                                }}
+                              />
+
+                              {/* 3. Direct light inside the mushroom lamp dome */}
+                              <div
+                                className="absolute pointer-events-none transition-all duration-300 z-30"
+                                style={{
+                                  left: '5%',
+                                  top: '2%',
+                                  width: '90%',
+                                  height: '48%',
+                                  borderRadius: '50% 50% 20% 20% / 78% 78% 22% 22%',
+                                  background: selectedLightTheme === 'light1'
+                                    ? 'radial-gradient(ellipse 75% 65% at 50% 60%, rgba(255, 255, 240, 0.98) 0%, rgba(254, 240, 138, 0.85) 45%, rgba(251, 191, 36, 0.50) 75%, transparent 100%)'
+                                    : selectedLightTheme === 'light2'
+                                    ? 'radial-gradient(ellipse 75% 65% at 50% 60%, rgba(255, 255, 255, 1) 0%, rgba(248, 250, 252, 0.90) 45%, rgba(203, 213, 225, 0.40) 75%, transparent 100%)'
+                                    : 'radial-gradient(ellipse 75% 65% at 50% 60%, rgba(240, 249, 255, 1) 0%, rgba(186, 230, 253, 0.68) 45%, rgba(147, 197, 253, 0.25) 75%, transparent 100%)',
+                                  mixBlendMode: 'screen',
+                                  filter: 'blur(3px)'
+                                }}
+                              />
+                            </>
+                          )}
+
+                          <img
+                            src={plantLightLamp}
+                            alt="Lamp"
+                            className="w-full h-auto block drop-shadow-md relative z-10 transition-all duration-300"
+                            style={{
+                              filter: decors.lights
+                                ? (selectedLightTheme === 'light1'
+                                    ? 'brightness(1.08) contrast(1.02)'
+                                    : selectedLightTheme === 'light2'
+                                    ? 'brightness(1.15) contrast(1.02)'
+                                    : 'brightness(1.05) contrast(1.02)')
+                                : 'none'
+                            }}
+                          />
+                        </div>
+                      )}
                     </div>
 
                     {/* Left Side Bottom Corner: leaf.png (Tropical Leaves in Foreground) */}
@@ -333,94 +421,6 @@ const PlantLightShelf = ({
                           src={plantLightLeaf}
                           alt="Bottom Left Leaf"
                           className="w-full h-auto block"
-                        />
-                      </div>
-                    )}
-
-                    {/* Right Side Bottom Corner: lamp.png (Warm Mushroom Table Lamp on Credenza) */}
-                    {decors.lamp !== false && (
-                      <div
-                        className="absolute pointer-events-none z-20 transition-all duration-300"
-                        style={{
-                          right: '3.0%',
-                          bottom: '6.5%',
-                          width: '10.5%',
-                          filter: 'none'
-                        }}
-                      >
-                        {/* Light inside the lamp dome & warm ambient glow */}
-                        {decors.lights && (
-                          <>
-                            {/* 1. Large ambient wall glow behind the lamp */}
-                            <div
-                              className="absolute pointer-events-none -translate-x-1/2 -translate-y-1/2 rounded-full transition-all duration-300 -z-10"
-                              style={{
-                                left: '50%',
-                                top: '35%',
-                                width: '250%',
-                                height: '250%',
-                                background: selectedLightTheme === 'light1'
-                                  ? 'radial-gradient(circle, rgba(254, 240, 138, 0.45) 0%, rgba(251, 191, 36, 0.22) 35%, rgba(217, 119, 6, 0.05) 60%, transparent 80%)'
-                                  : selectedLightTheme === 'light2'
-                                  ? 'radial-gradient(circle, rgba(255, 255, 255, 0.50) 0%, rgba(248, 250, 252, 0.24) 35%, rgba(226, 232, 240, 0.05) 60%, transparent 80%)'
-                                  : 'radial-gradient(circle, rgba(186, 230, 253, 0.40) 0%, rgba(147, 197, 253, 0.18) 35%, rgba(191, 219, 254, 0.05) 60%, transparent 80%)',
-                                filter: 'blur(20px)',
-                                mixBlendMode: 'screen'
-                              }}
-                            />
-
-                            {/* 2. Downward pool of light on credenza top under the lamp */}
-                            <div
-                              className="absolute pointer-events-none -translate-x-1/2 transition-all duration-300 -z-10"
-                              style={{
-                                left: '50%',
-                                top: '42%',
-                                width: '240%',
-                                height: '130%',
-                                background: selectedLightTheme === 'light1'
-                                  ? 'radial-gradient(ellipse 65% 45% at 50% 10%, rgba(254, 240, 138, 0.65) 0%, rgba(251, 191, 36, 0.30) 40%, transparent 75%)'
-                                  : selectedLightTheme === 'light2'
-                                  ? 'radial-gradient(ellipse 65% 45% at 50% 10%, rgba(255, 255, 255, 0.70) 0%, rgba(241, 245, 249, 0.32) 40%, transparent 75%)'
-                                  : 'radial-gradient(ellipse 65% 45% at 50% 10%, rgba(240, 249, 255, 0.65) 0%, rgba(186, 230, 253, 0.28) 40%, transparent 75%)',
-                                filter: 'blur(10px)',
-                                mixBlendMode: 'screen'
-                              }}
-                            />
-
-                            {/* 3. Direct light inside the mushroom lamp dome */}
-                            <div
-                              className="absolute pointer-events-none transition-all duration-300 z-30"
-                              style={{
-                                left: '5%',
-                                top: '2%',
-                                width: '90%',
-                                height: '48%',
-                                borderRadius: '50% 50% 20% 20% / 78% 78% 22% 22%',
-                                background: selectedLightTheme === 'light1'
-                                  ? 'radial-gradient(ellipse 75% 65% at 50% 60%, rgba(255, 255, 240, 0.98) 0%, rgba(254, 240, 138, 0.85) 45%, rgba(251, 191, 36, 0.50) 75%, transparent 100%)'
-                                  : selectedLightTheme === 'light2'
-                                  ? 'radial-gradient(ellipse 75% 65% at 50% 60%, rgba(255, 255, 255, 1) 0%, rgba(248, 250, 252, 0.90) 45%, rgba(203, 213, 225, 0.40) 75%, transparent 100%)'
-                                  : 'radial-gradient(ellipse 75% 65% at 50% 60%, rgba(240, 249, 255, 1) 0%, rgba(186, 230, 253, 0.68) 45%, rgba(147, 197, 253, 0.25) 75%, transparent 100%)',
-                                mixBlendMode: 'screen',
-                                filter: 'blur(3px)'
-                              }}
-                            />
-                          </>
-                        )}
-
-                        <img
-                          src={plantLightLamp}
-                          alt="Lamp"
-                          className="w-full h-auto block drop-shadow-md relative z-10 transition-all duration-300"
-                          style={{
-                            filter: decors.lights
-                              ? (selectedLightTheme === 'light1'
-                                  ? 'brightness(1.08) contrast(1.02)'
-                                  : selectedLightTheme === 'light2'
-                                  ? 'brightness(1.15) contrast(1.02)'
-                                  : 'brightness(1.05) contrast(1.02)')
-                              : 'none'
-                          }}
                         />
                       </div>
                     )}

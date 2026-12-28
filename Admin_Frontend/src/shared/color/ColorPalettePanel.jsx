@@ -231,6 +231,7 @@ export default function ColorPalettePanel({
                     </div>
                     <div className="flex-1 h-[2vw] border border-gray-300 rounded-[0.45vw] shadow-2xs flex items-center px-[0.6vw] justify-between bg-white hover:border-gray-400 focus-within:border-[#4D47FF] transition-colors min-w-0">
                       <HexColorInput
+                        allowEmpty
                         type="text"
                         value={(!normalizedColor || normalizedColor === 'none') ? 'NONE' : (normalizedColor.startsWith('#') ? normalizedColor.toUpperCase() : color.toUpperCase())}
                         onChange={(e) => onChange(e.target.value)}

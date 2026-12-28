@@ -7,6 +7,7 @@
 import { useState, useRef } from 'react';
 import { encodeSnapshot, decodeSnapshot, isSnapshotEncoded } from '../utils/historyDelta';
 import { runWhenIdle } from '../utils/editorPerf';
+import { markHistoryApplied } from '../utils/historyEcho';
 
 const MAX_HISTORY = 50;
 const AUTO_COALESCE_MS = 250;
@@ -155,6 +156,7 @@ export const useHistoryManager = ({
 
   const applySnapshot = (targetSnap) => {
     window.__isApplyingHistory = true;
+    markHistoryApplied();
     const targetPages = Array.isArray(targetSnap) ? targetSnap : targetSnap.pages;
     const targetLayerId = Array.isArray(targetSnap) ? null : targetSnap.selectedLayerId;
     const targetPageIndex = Array.isArray(targetSnap) ? activePageIndexRef.current : targetSnap.activePageIndex;

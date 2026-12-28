@@ -589,8 +589,7 @@ const formatBook = (doc, settingsDoc = null, currentUserId = null, folderMap = n
     )
   );
 
-  // A user can NEVER favorite their own book.
-  const isFav = isOwner ? false : Boolean(doc._isFavoritedByMe);
+  const isFav = Boolean(doc._isFavoritedByMe);
 
   const extractedPagesSize = Array.isArray(doc.pages)
     ? doc.pages.reduce((acc, p) => acc + (Number(p?.size) || 0), 0)
@@ -979,6 +978,38 @@ exports.getFavoriteBooks = async (req, res) => {
       customUserId || null
     ].filter(Boolean);
 
+    // Batch-fetch creator profiles from User collection so Favorites displays actual author name, avatar, and location
+    const ownerObjectIds = [];
+    const ownerUserIds = [];
+    const ownerEmails = [];
+    for (const d of favDocs) {
+      if (d.userObjectID && mongoose.Types.ObjectId.isValid(d.userObjectID)) {
+        ownerObjectIds.push(d.userObjectID);
+      }
+      if (d.userID) ownerUserIds.push(String(d.userID));
+      const em = String(d.userEmail || d.emailId || "").trim().toLowerCase();
+      if (em) ownerEmails.push(em);
+    }
+    const ownerOr = [];
+    if (ownerObjectIds.length > 0) ownerOr.push({ _id: { $in: ownerObjectIds } });
+    if (ownerUserIds.length > 0) ownerOr.push({ userID: { $in: ownerUserIds } }, { userId: { $in: ownerUserIds } });
+    if (ownerEmails.length > 0) ownerOr.push({ emailId: { $in: ownerEmails } }, { email: { $in: ownerEmails } });
+
+    const ownerMap = new Map();
+    if (ownerOr.length > 0) {
+      const ownerUsers = await User.find({ $or: ownerOr })
+        .select("name firstName lastName emailId email userID userId picture avatarBgColor location")
+        .lean()
+        .catch(() => []);
+      for (const u of ownerUsers) {
+        if (u._id) ownerMap.set(String(u._id), u);
+        if (u.userID) ownerMap.set(String(u.userID), u);
+        if (u.userId) ownerMap.set(String(u.userId), u);
+        if (u.emailId) ownerMap.set(String(u.emailId).trim().toLowerCase(), u);
+        if (u.email) ownerMap.set(String(u.email).trim().toLowerCase(), u);
+      }
+    }
+
     const docByVId = new Map();
     for (const d of favDocs) {
       if (d.v_id) docByVId.set(d.v_id, d);
@@ -996,8 +1027,26 @@ exports.getFavoriteBooks = async (req, res) => {
       })
       .map((doc) => {
         const base = formatBook({ ...doc, _isFavoritedByMe: true }, favSettingsMap.get(doc.v_id) || favSettingsMap.get(doc.book_v_id) || {}, userTokens, null, null);
+        const owner =
+          (doc.userObjectID && ownerMap.get(String(doc.userObjectID))) ||
+          (doc.userID && ownerMap.get(String(doc.userID))) ||
+          ownerMap.get(String(doc.userEmail || doc.emailId || "").trim().toLowerCase()) ||
+          null;
+        const resolvedAuthorName =
+          owner?.name ||
+          [owner?.firstName, owner?.lastName].filter(Boolean).join(" ").trim() ||
+          doc.authorName ||
+          base.authorName ||
+          (owner?.emailId || owner?.email || doc.userEmail || doc.emailId || "").split("@")[0] ||
+          "Creator";
+
         return {
           ...base,
+          userEmail: base.userEmail || doc.userEmail || doc.emailId || owner?.emailId || owner?.email || "",
+          authorName: resolvedAuthorName,
+          authorPicture: owner?.picture || base.authorPicture || "",
+          authorBgColor: owner?.avatarBgColor || base.authorBgColor || "",
+          location: owner?.location || base.location || "",
           folder: "Favorites",
           folderName: "Favorites",
           actualFolder: "Favorites",
@@ -1060,21 +1109,6 @@ exports.toggleFavorite = async (req, res) => {
       return res
         .status(404)
         .json({ success: false, message: "Flipbook not found" });
-    }
-
-    // Enforce rule: A user CANNOT favorite their own book!
-    const bookEmail = (targetBook.userEmail || targetBook.emailId || '').trim().toLowerCase();
-    const isOwner = Boolean(
-      (objectId && targetBook.userObjectID && targetBook.userObjectID.toString() === objectId.toString()) ||
-      (customUserId && targetBook.userID && targetBook.userID === customUserId) ||
-      (userEmail && bookEmail && bookEmail === userEmail)
-    );
-
-    if (isOwner) {
-      return res.status(400).json({
-        success: false,
-        message: "You cannot favorite your own book. Favorites are only for saving books by other customers.",
-      });
     }
 
     const isFav = Boolean(isFavorite);

@@ -1,4 +1,5 @@
 import { useEffect, useCallback } from 'react';
+import { getVideoPageEmbed, isDirectVideoFile } from '../../utils/importUrl';
 import { createTableElementNode } from '../../LeftActionMenu/Elements/utils/tableElementUtils';
 import { fitTableToContent } from '../../LeftActionMenu/Elements/properties/ElementTableProperties';
 import { escapeTableCell } from '../../utils/clipboardTable';
@@ -738,43 +739,11 @@ export const useCanvasAssetInsertion = ({
       if (!svg) return;
 
       const rawUrl = originalUrl || videoUrl || '';
-      const lowerRaw = rawUrl.toLowerCase();
-      const isYouTube = lowerRaw.includes('youtube.com') || lowerRaw.includes('youtu.be') || (videoUrl && videoUrl.includes('youtube.com/embed'));
-      const isVimeo = lowerRaw.includes('vimeo.com') || (videoUrl && videoUrl.includes('vimeo.com/video'));
-      const isDailymotion = lowerRaw.includes('dailymotion') || lowerRaw.includes('dai.ly');
-      const isLoom = lowerRaw.includes('loom.com');
-      const isWistia = lowerRaw.includes('wistia.com');
-      const isGoogleDrive = lowerRaw.includes('drive.google.com');
-
       const isLocalFile = Boolean(file) || (typeof videoUrl === 'string' && videoUrl.startsWith('blob:'));
-      const isIframe = !isLocalFile && (isYouTube || isVimeo || isDailymotion || isLoom || isWistia || isGoogleDrive || (videoUrl && (videoUrl.includes('embed') || videoUrl.includes('player') || videoUrl.includes('preview'))));
-
-      let finalEmbedUrl = videoUrl;
-      if (isYouTube) {
-        let videoId = '';
-        if (rawUrl.includes('youtu.be/')) videoId = rawUrl.split('youtu.be/')[1]?.split('?')[0]?.split('&')[0];
-        else if (rawUrl.includes('watch?v=')) videoId = rawUrl.split('v=')[1]?.split('&')[0];
-        else if (rawUrl.includes('shorts/')) videoId = rawUrl.split('shorts/')[1]?.split('?')[0]?.split('&')[0];
-        else if (rawUrl.includes('embed/')) videoId = rawUrl.split('embed/')[1]?.split('?')[0]?.split('&')[0];
-        if (videoId) finalEmbedUrl = `https://www.youtube.com/embed/${videoId}?enablejsapi=1`;
-      } else if (isVimeo) {
-        let videoId = rawUrl.split('vimeo.com/')[1]?.split('?')[0]?.split('/')[0];
-        if (videoId && !isNaN(videoId)) finalEmbedUrl = `https://player.vimeo.com/video/${videoId}`;
-      } else if (isDailymotion) {
-        let videoId = '';
-        if (rawUrl.includes('dai.ly/')) videoId = rawUrl.split('dai.ly/')[1]?.split('?')[0];
-        else if (rawUrl.includes('video/')) videoId = rawUrl.split('video/')[1]?.split('?')[0];
-        if (videoId) finalEmbedUrl = `https://www.dailymotion.com/embed/video/${videoId}`;
-      } else if (isLoom) {
-        let videoId = rawUrl.split('loom.com/share/')[1]?.split('?')[0];
-        if (videoId) finalEmbedUrl = `https://www.loom.com/embed/${videoId}`;
-      } else if (isWistia) {
-        let videoId = rawUrl.split('wistia.com/medias/')[1]?.split('?')[0];
-        if (videoId) finalEmbedUrl = `https://fast.wistia.net/embed/iframe/${videoId}`;
-      } else if (isGoogleDrive) {
-        const match = rawUrl.match(/\/d\/([^/]+)/);
-        if (match && match[1]) finalEmbedUrl = `https://drive.google.com/file/d/${match[1]}/preview`;
-      }
+      const pageEmbed = isLocalFile ? null : (getVideoPageEmbed(rawUrl) || getVideoPageEmbed(videoUrl));
+      const isIframe = !isLocalFile && !isDirectVideoFile(rawUrl) &&
+        (Boolean(pageEmbed) || /embed|player|preview/.test(videoUrl || ''));
+      const finalEmbedUrl = pageEmbed?.embedUrl || videoUrl;
 
       // 1. Resolve true page dimensions from viewBox and background Overlay
       let pageX = 0, pageY = 0, pageW = baseWidth || 210, pageH = baseHeight || 297;
@@ -803,13 +772,15 @@ export const useCanvasAssetInsertion = ({
         }
       }
 
-      // 2. Proportional initial dimensions (fit nicely in page at 16:9 ratio)
+      // 2. Proportional initial dimensions (the video's own shape when known, else 16:9)
+      const { videoWidth, videoHeight, isPortrait } = e.detail;
+      const initialAspect = videoWidth > 0 && videoHeight > 0 ? videoWidth / videoHeight : (isPortrait ? 9 / 16 : 16 / 9);
       const targetInitialW = Math.min(pageW * 0.65, 150);
       let displayWidth = targetInitialW;
-      let displayHeight = displayWidth * (9 / 16);
+      let displayHeight = displayWidth / initialAspect;
       if (displayHeight > pageH * 0.6) {
         displayHeight = pageH * 0.6;
-        displayWidth = displayHeight * (16 / 9);
+        displayWidth = displayHeight * initialAspect;
       }
 
       const dropPoint = e.detail?.dropPoint;

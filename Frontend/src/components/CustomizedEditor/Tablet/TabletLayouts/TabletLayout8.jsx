@@ -140,6 +140,8 @@ const TabletLayout8 = ({
     }, [currentPage]);
     const [canScrollLeft, setCanScrollLeft] = useState(false);
     const [canScrollRight, setCanScrollRight] = useState(true);
+    const [thumbBtnCenterCqw, setThumbBtnCenterCqw] = useState(28.3);
+    const [thumbPanelTopCqw, setThumbPanelTopCqw] = useState(null);
     const scrollRef = useRef(null);
 
     const checkScroll = () => {
@@ -152,13 +154,44 @@ const TabletLayout8 = ({
 
     useEffect(() => {
         checkScroll();
+        const timer = setTimeout(checkScroll, 80);
         window.addEventListener('resize', checkScroll);
-        return () => window.removeEventListener('resize', checkScroll);
-    }, [pages]);
+        return () => {
+            clearTimeout(timer);
+            window.removeEventListener('resize', checkScroll);
+        };
+    }, [pages, showThumbnailBar]);
+
+    useEffect(() => {
+        if (!showThumbnailBar) return;
+        const syncThumbCenter = () => {
+            const btnEl = document.getElementById('layout8-tablet-thumbnails-btn');
+            const rootEl = tabletContainerRef.current;
+            if (btnEl && rootEl) {
+                const btnRect = btnEl.getBoundingClientRect();
+                const rootRect = rootEl.getBoundingClientRect();
+                if (rootRect.width > 0) {
+                    setThumbBtnCenterCqw(((btnRect.left - rootRect.left + btnRect.width / 2) / rootRect.width) * 100);
+                    const btnCenterYCqw = ((btnRect.top - rootRect.top + btnRect.height / 2) / rootRect.width) * 100;
+                    setThumbPanelTopCqw(btnCenterYCqw - (39 / 195) * 16);
+                }
+            }
+        };
+        syncThumbCenter();
+        const rootEl = tabletContainerRef.current;
+        const ro = rootEl && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncThumbCenter) : null;
+        if (ro && rootEl) ro.observe(rootEl);
+        window.addEventListener('resize', syncThumbCenter);
+        return () => {
+            if (ro) ro.disconnect();
+            window.removeEventListener('resize', syncThumbCenter);
+        };
+    }, [showThumbnailBar, settings, tabletContainerRef]);
 
     const scroll = (direction) => {
         if (scrollRef.current) {
-            const scrollAmount = direction === 'left' ? -300 : 300;
+            const step = Math.max(200, scrollRef.current.clientWidth * 0.75);
+            const scrollAmount = direction === 'left' ? -step : step;
             scrollRef.current.scrollBy({ left: scrollAmount, behavior: 'smooth' });
             setTimeout(checkScroll, 350);
         }
@@ -248,6 +281,42 @@ const TabletLayout8 = ({
     const addTextBelowIcons = settings?.toolbar?.addTextBelowIcons ?? false;
     const isAnyPopupOpen = Boolean(showTOC || showThumbnailBar || showGalleryPopup || showProfilePopup || showSoundPopup || showExportPopup || isShareOpen);
     const textFont = settings?.navigation?.addTextToIconsSettings?.font || settings?.addTextToIconsSettings?.font || settings?.toolbar?.textProperties?.font || 'Arial';
+
+    const tabletThumbConfig = useMemo(() => {
+        const { singleWidthCqw } = getSpreadMetrics({
+            baseHeightCqw: isLandscapeBook ? 4.8 : 5.5,
+            maxSpreadWidthCqw: 12.5,
+            pagesInSpread: 2
+        });
+        const cardWidthCqw = singleWidthCqw * 2 + 0.6;
+        const showArrows = (pages?.length || 0) > 7;
+        const visibleCount = Math.max(1, Math.min(spreads.length || 1, 4));
+        const gapTotalCqw = Math.max(0, visibleCount - 1) * 1.2;
+        const arrowsWidthCqw = showArrows ? 5.2 : 0;
+        const panelWidthCqw = Math.max(14, visibleCount * cardWidthCqw + gapTotalCqw + 5.0 + arrowsWidthCqw);
+
+        const leftCqw = Math.max(2, Math.min(98 - panelWidthCqw, thumbBtnCenterCqw - panelWidthCqw / 2));
+        const svgH = 195;
+        const svgW = Math.max(140, Math.round(panelWidthCqw * (svgH / 16)));
+        const rawBumpX = (thumbBtnCenterCqw - leftCqw) * (svgH / 16);
+        const bumpX = Math.max(67, Math.min(svgW - 67, rawBumpX));
+        const cy = 39;
+        const R = 27;
+        const k = 0.55228475 * R;
+        const lx = bumpX - R;
+        const rx = bumpX + R;
+
+        const svgPath = `M0 87C0 75.9543 8.95431 67 20 67H${(lx - 22).toFixed(2)}C${(lx - 6).toFixed(2)} 67 ${lx.toFixed(2)} 57 ${lx.toFixed(2)} 45V${cy}C${lx.toFixed(2)} ${(cy - k).toFixed(2)} ${(bumpX - k).toFixed(2)} ${cy - R} ${bumpX.toFixed(2)} ${cy - R}C${(bumpX + k).toFixed(2)} ${cy - R} ${rx.toFixed(2)} ${(cy - k).toFixed(2)} ${rx.toFixed(2)} ${cy}V45C${rx.toFixed(2)} 57 ${(rx + 6).toFixed(2)} 67 ${(rx + 22).toFixed(2)} 67H${(svgW - 20).toFixed(2)}C${(svgW - 8.954).toFixed(2)} 67 ${svgW.toFixed(2)} 75.9543 ${svgW.toFixed(2)} 87V175C${svgW.toFixed(2)} 186.046 ${(svgW - 8.954).toFixed(2)} 195 ${(svgW - 20).toFixed(2)} 195H20C8.9543 195 0 186.046 0 175V87Z`;
+
+        return {
+            showArrows,
+            panelWidthCqw,
+            leftCqw,
+            svgW,
+            svgH,
+            svgPath,
+        };
+    }, [getSpreadMetrics, isLandscapeBook, pages?.length, spreads.length, thumbBtnCenterCqw]);
 
     return (
         <div ref={tabletContainerRef} className="flex flex-col w-full h-full min-h-0 overflow-hidden font-sans relative" style={{ ...backgroundStyle, backgroundColor: 'transparent', containerType: 'size' }}>
@@ -747,23 +816,23 @@ const TabletLayout8 = ({
                     />
                     <div
                         id="layout8-thumb-panel"
-                        className="absolute w-[68cqw] h-[16cqw] z-[150] pointer-events-auto flex flex-col"
+                        className="absolute h-[16cqw] z-[150] pointer-events-auto flex flex-col"
                         style={{
-                            top: '1.9cqh',
-                            left: '45.0%',
-                            transform: 'translateX(-55.0%)'
+                            width: `${tabletThumbConfig.panelWidthCqw}cqw`,
+                            top: thumbPanelTopCqw !== null ? `${thumbPanelTopCqw}cqw` : '1.9cqh',
+                            left: `${tabletThumbConfig.leftCqw}cqw`,
                         }}
                         onClick={(e) => e.stopPropagation()}
                     >
                         {/* SVG Background Layer */}
                         <div className="absolute inset-0 z-0 pointer-events-none drop-shadow-2xl">
-                            <svg width="100%" height="100%" viewBox="0 0 780 195" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+                            <svg width="100%" height="100%" viewBox={`0 0 ${tabletThumbConfig.svgW} ${tabletThumbConfig.svgH}`} fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
                                 <defs>
                                     <clipPath id="tablet-thumb-shape-clip" clipPathUnits="objectBoundingBox">
-                                        <path transform="scale(0.00128205, 0.005128205)" d="M0 87C0 75.9543 8.95431 67 20 67H191.22C206.222 67 211.074 53.864 211.074 43.759V35.804C211.074 18.99 222.926 5.36 237.547 5.36C252.168 5.36 264.02 18.99 264.02 35.804V43.759C264.029 60.797 267.194 66.668 281.62 67H760C771.046 67 780 75.9543 780 87V175C780 186.046 771.046 195 760 195H20C8.9543 195 0 186.046 0 175V87Z" />
+                                        <path transform={`scale(${1 / tabletThumbConfig.svgW}, ${1 / tabletThumbConfig.svgH})`} d={tabletThumbConfig.svgPath} />
                                     </clipPath>
                                 </defs>
-                                <path d="M0 87C0 75.9543 8.95431 67 20 67H191.22C206.222 67 211.074 53.864 211.074 43.759V35.804C211.074 18.99 222.926 5.36 237.547 5.36C252.168 5.36 264.02 18.99 264.02 35.804V43.759C264.029 60.797 267.194 66.668 281.62 67H760C771.046 67 780 75.9543 780 87V175C780 186.046 771.046 195 760 195H20C8.9543 195 0 186.046 0 175V87Z" fill={thumbBgFill} fillOpacity={thumbBgOpacity} />
+                                <path d={tabletThumbConfig.svgPath} fill={thumbBgFill} fillOpacity={thumbBgOpacity} />
                             </svg>
                         </div>
 
@@ -776,20 +845,22 @@ const TabletLayout8 = ({
                             }}
                         >
                             {/* Left Arrow */}
-                            <button
-                                onClick={() => scroll('left')}
-                                className={`z-10 transition-opacity p-[0.5cqw] ${canScrollLeft ? 'opacity-100 hover:opacity-80 cursor-pointer' : 'opacity-40 cursor-default'}`}
-                                disabled={!canScrollLeft}
-                                style={{ color: thumbArrowColor }}
-                            >
-                                <Icon icon="lucide:arrow-left" className="w-[1.6cqw] h-[1.6cqw]" />
-                            </button>
+                            {tabletThumbConfig.showArrows && (
+                                <button
+                                    onClick={() => scroll('left')}
+                                    className={`z-10 transition-opacity p-[0.5cqw] ${canScrollLeft ? 'opacity-100 hover:opacity-80 cursor-pointer' : 'opacity-40 cursor-default'}`}
+                                    disabled={!canScrollLeft}
+                                    style={{ color: thumbArrowColor }}
+                                >
+                                    <Icon icon="lucide:arrow-left" className="w-[1.6cqw] h-[1.6cqw]" />
+                                </button>
+                            )}
 
                             {/* Scrollable thumbnail row - Showing Double Spreads */}
                             <div
                                 ref={scrollRef}
                                 onScroll={checkScroll}
-                                className="flex-1 flex gap-[1.2cqw] px-[0.8cqw] items-center overflow-x-auto h-full"
+                                className={`flex-1 flex gap-[1.2cqw] px-[0.8cqw] items-center ${tabletThumbConfig.showArrows ? 'overflow-x-auto' : 'justify-center overflow-hidden'} h-full`}
                                 style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                             >
                                 {spreads.map((spread, idx) => {
@@ -848,14 +919,16 @@ const TabletLayout8 = ({
                             </div>
 
                             {/* Right Arrow */}
-                            <button
-                                onClick={() => scroll('right')}
-                                className={`z-10 transition-opacity p-[0.5cqw] ${canScrollRight ? 'opacity-100 hover:opacity-80 cursor-pointer' : 'opacity-40 cursor-default'}`}
-                                disabled={!canScrollRight}
-                                style={{ color: thumbArrowColor }}
-                            >
-                                <Icon icon="lucide:arrow-right" className="w-[1.6cqw] h-[1.6cqw]" />
-                            </button>
+                            {tabletThumbConfig.showArrows && (
+                                <button
+                                    onClick={() => scroll('right')}
+                                    className={`z-10 transition-opacity p-[0.5cqw] ${canScrollRight ? 'opacity-100 hover:opacity-80 cursor-pointer' : 'opacity-40 cursor-default'}`}
+                                    disabled={!canScrollRight}
+                                    style={{ color: thumbArrowColor }}
+                                >
+                                    <Icon icon="lucide:arrow-right" className="w-[1.6cqw] h-[1.6cqw]" />
+                                </button>
+                            )}
                         </div>
                     </div>
                 </>

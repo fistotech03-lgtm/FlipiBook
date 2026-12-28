@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChevronUp, Trash2, Plus, X, Pipette, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Icon } from '@iconify/react';
 import { handleScrubHelper } from '../FillStrokeProperties';
-import ColorPicker from '@shared/color';
+import ColorPicker, { isNoneColor, swatchBackground } from '@shared/color';
 import { ElementToggle, Slider } from '@shared/ui';
 
 import { createScreenEyeDropper, canPickScreenColor } from '../../../../utils/screenColorPicker';
@@ -77,6 +77,7 @@ const Effect = ({
   activeColorPicker, setActiveColorPicker,
   showDetailedPicker, setShowDetailedPicker,
   hideBlur = false,
+  hideClipContent = false,
   hideInnerShadow = false,
   hideHeader = false,
   setPickerPosition: externalSetPickerPosition,
@@ -190,6 +191,8 @@ const Effect = ({
   };
 
   const updateAttr = (attribute, value) => {
+    // "none" would drop the setting and bring the black default back
+    if (attribute.startsWith('data-effect-') && attribute.endsWith('-color') && isNoneColor(value)) value = 'transparent';
     handleUpdate(undefined, undefined, attribute, value);
     if (value === 'false' && attribute.startsWith('data-effect-')) {
       const effectId = attribute.replace('data-effect-', '');
@@ -459,7 +462,7 @@ const Effect = ({
                   <div
                     className={`w-[3.6vw] h-[2.1vw] rounded-[0.45vw] border shadow-2xs cursor-pointer flex-shrink-0 relative overflow-hidden transition-transform hover:scale-105 ${activeColorPicker === `data-effect-${activeEffectPopupId}-color` ? 'border-gray-800 ring-1 ring-gray-800' : 'border-gray-300'}`}
                     style={{
-                      backgroundColor: pseudoProps[`data-effect-${activeEffectPopupId}-color`] || '#000000'
+                      background: swatchBackground(pseudoProps[`data-effect-${activeEffectPopupId}-color`] || '#000000')
                     }}
                     onClick={(e) => {
                       const rect = e.currentTarget.getBoundingClientRect();
@@ -474,7 +477,7 @@ const Effect = ({
                   <div className={`flex-1 h-[2.1vw] rounded-[0.45vw] border bg-white flex items-center justify-between px-[0.75vw] transition-colors shadow-2xs ${activeColorPicker === `data-effect-${activeEffectPopupId}-color` ? 'border-gray-800' : 'border-gray-300 hover:border-gray-400'}`}>
                     <input
                       type="text"
-                      value={(pseudoProps[`data-effect-${activeEffectPopupId}-color`] || '#000000').toUpperCase()}
+                      value={isNoneColor(pseudoProps[`data-effect-${activeEffectPopupId}-color`] || '#000000') ? '#' : (pseudoProps[`data-effect-${activeEffectPopupId}-color`] || '#000000').toUpperCase()}
                       onChange={(e) => updateAttr(`data-effect-${activeEffectPopupId}-color`, e.target.value)}
                       className="text-[0.8vw] font-medium text-gray-800 outline-none bg-transparent flex-1 uppercase"
                     />
@@ -682,6 +685,7 @@ const Effect = ({
                   );
                 })}
 
+                {!hideClipContent && (<>
                 <div className="h-px bg-gray-200 my-[0.4vw]"></div>
                 <div className={`flex items-center justify-between transition-opacity ${parseFloat(pseudoProps['data-effect-blur-value'] || 0) === 0 ? 'opacity-50 pointer-events-none' : ''}`}>
                   <span className="text-[0.78vw] font-medium text-gray-700">Clip Content</span>
@@ -693,6 +697,7 @@ const Effect = ({
                     }}
                   />
                 </div>
+                </>)}
               </div>
             )}
           </div>

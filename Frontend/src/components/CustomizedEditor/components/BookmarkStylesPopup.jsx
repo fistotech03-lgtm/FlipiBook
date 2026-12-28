@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo  } from 'react';
 import { useSelector } from 'react-redux';
 import { createPortal } from 'react-dom';
 import { Icon } from '@iconify/react';
-import { PremiumDropdown } from '@shared/ui';
+import { PremiumDropdown, useToast } from '@shared/ui';
 import { Trash2 } from 'lucide-react';
 import { FONT_FAMILIES } from '../../../config/fonts';
 
@@ -72,6 +72,9 @@ const BookmarkShape = ({ styleId, color, width, height, textClass, vertical = fa
 );
 
 const BookmarkStylesPopup = ({ _onClose, settings = {}, onUpdate, pages = [], bookAppearanceSettings }) => {
+    const toast = useToast();
+    const visiblePageCount = (pages || []).filter((p) => !p?.isHidden).length;
+    const canUseBookmark = visiblePageCount >= 4;
     const updateSectionField = (section, subSection, field, value) => {
         if (!onUpdate) return;
         onUpdate(prev => ({
@@ -315,9 +318,19 @@ const BookmarkStylesPopup = ({ _onClose, settings = {}, onUpdate, pages = [], bo
                                     </div>
                                 ))}
                             </div>
-                            <div className="pr-[0.5vw] mt-[1vw]">
+                            <div className="pr-[0.5vw] mt-[1vw] space-y-[0.5vw]">
+                                {!canUseBookmark && (
+                                    <div className="flex items-center gap-[0.4vw] px-[0.65vw] py-[0.5vw] rounded-[0.4vw] bg-amber-50 border border-amber-200 text-amber-800 text-[0.7vw] font-medium">
+                                        <Icon icon="lucide:alert-circle" className="w-[0.9vw] h-[0.9vw] shrink-0 text-amber-600" />
+                                        <span>At least 4 pages are required to add a bookmark.</span>
+                                    </div>
+                                )}
                                 <button 
                                     onClick={() => {
+                                        if (!canUseBookmark) {
+                                            toast?.warning?.('At least 4 pages are required to add a bookmark.', { title: 'Bookmark' });
+                                            return;
+                                        }
                                         updateSectionField('navigation', 'bookmarkSettings', 'items', [...items, { title: '', page: 'Page-1' }]);
                                     }}
                                     className="w-full flex items-center justify-center gap-[0.4vw] h-[2.5vw] border border-gray-200 bg-white rounded-[0.4vw] text-[0.75vw] text-gray-600 font-medium hover:bg-gray-50 transition-colors shadow-sm"

@@ -389,6 +389,8 @@ export const extractAudioColors = (el) => {
     bg = layerFill;
   }
 
+  if (!bg && (savedFillColor === 'none' || savedFillColor === 'transparent')) bg = 'none'; // picked as no colour
+
   // If not extracted from layerFill, fall back to saved data-fill-color
   if (!bg && savedFillColor && savedFillColor !== 'none') {
     if (savedFillColor.startsWith('url(#')) {

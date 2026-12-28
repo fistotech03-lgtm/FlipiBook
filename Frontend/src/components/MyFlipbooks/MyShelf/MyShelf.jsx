@@ -366,7 +366,14 @@ const MyShelf = ({
         const actualMyShelf = shelfRes.data?.shelfCustomizations || shelfRes.data?.myShelf || (creatorRes.data?.profile?.myShelf) || (profileData?.myShelf);
         const removedFromShelfSet = new Set(actualMyShelf?.removedFromShelf || []);
 
-        const actualCreatedBooks = rawBooks.filter(b => b.folder !== 'Recent Book' && !removedFromShelfSet.has(b.v_id));
+        const isTrashedBook = (b) =>
+          Boolean(b?.trash || b?.trashedAt || String(b?.folder || '').toLowerCase() === 'trash');
+        const isPublishedBook = (b) =>
+          b?.isPublished === true || b?.isPublished === 'true';
+
+        const actualCreatedBooks = rawBooks.filter(
+          (b) => !isTrashedBook(b) && isPublishedBook(b) && b.folder !== 'Recent Book' && !removedFromShelfSet.has(b.v_id)
+        );
         setAllCreatedBooks(actualCreatedBooks);
 
         const combinedBooksMap = new Map();
@@ -374,7 +381,7 @@ const MyShelf = ({
           combinedBooksMap.set(b.v_id, b);
         });
         shelfBooks.forEach(b => {
-          if (!removedFromShelfSet.has(b.v_id)) {
+          if (!isTrashedBook(b) && isPublishedBook(b) && !removedFromShelfSet.has(b.v_id)) {
             if (!combinedBooksMap.has(b.v_id)) {
               combinedBooksMap.set(b.v_id, b);
             } else {
@@ -759,40 +766,39 @@ const MyShelf = ({
       setDecors(prev => ({ ...prev, lights: true }));
     }
 
-    if (saved) {
-      if (saved.selectedWallTheme !== undefined) setSelectedWallTheme(saved.selectedWallTheme);
-      if (saved.selectedLightTheme) setSelectedLightTheme(saved.selectedLightTheme);
-      if (saved.showLightSwitch !== undefined) setShowLightSwitch(saved.showLightSwitch);
-      if (saved.lightOpacity !== undefined) setLightOpacity(saved.lightOpacity);
-      if (saved.decors) {
-        setDecors(prev => ({
-          ...prev,
-          ...saved.decors,
-          lights: lightTypeToApply ? lightTypeToApply === 'Turn on' : (saved.lights !== undefined ? saved.lights : true)
-        }));
-      }
-      if (saved.logo) setShelfLogo(saved.logo);
-      if (saved.logoFixType) setLogoFixType(saved.logoFixType);
-      if (saved.logoOpacity !== undefined) setLogoOpacity(saved.logoOpacity);
-    } else if (currentFolder) {
-      if (currentFolder.selectedWallTheme !== undefined) setSelectedWallTheme(currentFolder.selectedWallTheme);
-      if (currentFolder.selectedLightTheme) setSelectedLightTheme(currentFolder.selectedLightTheme);
-      if (currentFolder.showLightSwitch !== undefined) setShowLightSwitch(currentFolder.showLightSwitch);
-      if (currentFolder.lightOpacity !== undefined) setLightOpacity(currentFolder.lightOpacity);
-      if (currentFolder.decors) {
-        setDecors(prev => ({
-          ...prev,
-          ...currentFolder.decors,
-          lights: lightTypeToApply ? lightTypeToApply === 'Turn on' : (currentFolder.lights !== undefined ? currentFolder.lights : true)
-        }));
-      }
-      if (currentFolder.logo) setShelfLogo(currentFolder.logo);
-      if (currentFolder.logoFixType) setLogoFixType(currentFolder.logoFixType);
-      if (currentFolder.logoOpacity !== undefined) setLogoOpacity(currentFolder.logoOpacity);
+    const wallTheme = saved?.selectedWallTheme !== undefined ? saved.selectedWallTheme : currentFolder?.selectedWallTheme;
+    setSelectedWallTheme(wallTheme !== undefined ? wallTheme : null);
+
+    const lightTheme = saved?.selectedLightTheme !== undefined ? saved.selectedLightTheme : currentFolder?.selectedLightTheme;
+    if (lightTheme !== undefined) setSelectedLightTheme(lightTheme);
+
+    const lightSwitch = saved?.showLightSwitch !== undefined ? saved.showLightSwitch : currentFolder?.showLightSwitch;
+    if (lightSwitch !== undefined) setShowLightSwitch(lightSwitch);
+
+    const opacity = saved?.lightOpacity !== undefined ? saved.lightOpacity : currentFolder?.lightOpacity;
+    if (opacity !== undefined) setLightOpacity(opacity);
+
+    const mergedDecors = saved?.decors || currentFolder?.decors;
+    if (mergedDecors) {
+      const lightsFlag = saved?.lights !== undefined ? saved.lights : currentFolder?.lights;
+      setDecors(prev => ({
+        ...prev,
+        ...mergedDecors,
+        lights: lightTypeToApply ? lightTypeToApply === 'Turn on' : (lightsFlag !== undefined ? lightsFlag : true)
+      }));
     }
 
+    const logoVal = saved?.logo !== undefined ? saved.logo : currentFolder?.logo;
+    if (logoVal !== undefined) setShelfLogo(logoVal);
+
+    const logoFix = saved?.logoFixType !== undefined ? saved.logoFixType : currentFolder?.logoFixType;
+    if (logoFix !== undefined) setLogoFixType(logoFix);
+
+    const logoOp = saved?.logoOpacity !== undefined ? saved.logoOpacity : currentFolder?.logoOpacity;
+    if (logoOp !== undefined) setLogoOpacity(logoOp);
+
     setHasUnsavedChanges(false);
-  }, [folders, selectedFolder]);
+  }, [folders, selectedFolder, currentView]);
 
   const handleSaveShelfName = async () => {
     const trimmed = editingShelfNameValue.trim();
@@ -853,7 +859,6 @@ const MyShelf = ({
     if (styleId) {
       setActiveShelfStyle(styleId);
     }
-    setSelectedWallTheme(null);
     setCurrentView('shelf_detail');
     loadingTimerRef.current = setTimeout(() => {
       setIsShelfLoading(false);
@@ -1181,16 +1186,15 @@ const MyShelf = ({
   const filteredBooks = activeFolderGlobal
     ? activeFolderGlobal.books.filter(b => {
       if (!b) return true;
+      const isPublished = b.rawBook?.isPublished === true || b.rawBook?.isPublished === 'true';
+      if (!isPublished) return false;
       if (selectedStatus === 'All Status') return true;
 
       const isPublic = String(b.access).toLowerCase() === 'public';
       const isPrivate = String(b.access).toLowerCase() === 'private';
-      const isPublished = b.rawBook?.isPublished === true || b.rawBook?.isPublished === 'true';
 
-      if (selectedStatus === 'Published - Public' && isPublished && isPublic) return true;
-      if (selectedStatus === 'Published - Private' && isPublished && isPrivate) return true;
-      if (selectedStatus === 'Unpublished - Public' && !isPublished && isPublic) return true;
-      if (selectedStatus === 'Unpublished - Private' && !isPublished && isPrivate) return true;
+      if (selectedStatus === 'Published - Public' && isPublic) return true;
+      if (selectedStatus === 'Published - Private' && isPrivate) return true;
 
       if (selectedStatus === 'Private' && isPrivate) return true;
       if (selectedStatus === 'Public' && isPublic) return true;

@@ -17,7 +17,9 @@ import {
   updateMotionGraphicAttributes
 } from '../utils/motionGraphicUtils';
 import { ScrubPercentInput } from '../../../properties/controls/propertiesShared';
-import { FONT_FAMILIES } from '../../../../../config/fonts';
+import { playTitle, stopTitle } from '../utils/titlePlayback';
+import TitleTextPopup from './TitleTextPopup';
+import { loadFont } from '../../../../../config/fonts';
 import { HexColorInput } from '@shared/ui';
 
 const SectionHeader = ({ title, rightElement }) => (
@@ -131,146 +133,23 @@ const ColorBoxRow = ({
 const pxToPt = (px) => Math.round((parseFloat(px) || 0) * 0.75 * 10) / 10;
 const ptToPx = (pt) => Math.round((parseFloat(pt) || 0) * (4 / 3) * 100) / 100;
 
-const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 64];
+// Font settings of both text lines as the popup shows them
+const readTypography = (p) => Object.fromEntries(['primary', 'secondary'].map((line) => [line, {
+  fontFamily: p[`${line}FontFamily`] || 'Poppins',
+  fontSize: pxToPt(p[`${line}FontSize`] || (line === 'primary' ? 24 : 18)),
+  fontWeight: p[`${line}FontWeight`] || 'Regular',
+  letterSpacing: p[`${line}LetterSpacing`] || 0,
+  textAlign: p[`${line}TextAlign`] || 'center',
+  fontStyle: p[`${line}FontStyle`] || 'normal',
+  textDecoration: p[`${line}TextDecoration`] || 'none',
+  textTransform: p[`${line}TextTransform`] || 'uppercase',
+}]));
 
-const FONT_WEIGHTS = ['Thin', 'Light', 'Regular', 'Medium', 'Semi Bold', 'Bold', 'Extra Bold', 'Black'];
-
-/**
- * TextPropertyInlinePopup
- * Exactly matches the card in the reference image:
- * Header: "Text Property" with close "X" icon.
- * Row 1: [FontFamily dropdown (e.g. Poppins)] [FontSize dropdown (e.g. 24)]
- * Row 2: [FontWeight dropdown (e.g. Semi Bold)] [Auto <-> (spacing)] [Auto ^v (line height)]
- * Row 3: [Align button] [Bold B button] [Dash / Strikethrough button] [List button]
- */
-const TextPropertyInlinePopup = ({
-  targetType = 'primary', // 'primary' | 'secondary'
-  fontFamily = 'Poppins',
-  fontSize = 24,
-  fontWeight = 'Semi Bold',
-  letterSpacing = 'Auto',
-  lineHeight = 'Auto',
-  textAlign = 'center',
-  isBold = false,
-  isStrikethrough = false,
-  isList = false,
-  onClose,
-  onUpdate
-}) => {
-  const [openDropdown, setOpenDropdown] = useState(null); // 'family' | 'size' | 'weight' | null
-
-  return (
-    <div className="w-full bg-white border border-gray-300 rounded-[0.6vw] p-[0.8vw] shadow-md flex flex-col gap-[0.6vw] animate-in fade-in zoom-in-95 duration-150 relative z-20">
-      {/* Title + Close */}
-      <div className="flex items-center justify-between pb-[0.1vw]">
-        <span className="text-[0.85vw] font-bold text-gray-900 tracking-tight">Text Property</span>
-        <button
-          type="button"
-          onClick={onClose}
-          className="text-gray-400 hover:text-gray-700 transition-colors p-[0.1vw] cursor-pointer"
-        >
-          <X size="0.85vw" strokeWidth={2.2} />
-        </button>
-      </div>
-
-      {/* Row 1: Font Family (Full Width) */}
-      <div className="w-full">
-        {/* Font Family Dropdown */}
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setOpenDropdown(openDropdown === 'family' ? null : 'family')}
-            className="w-full h-[2.1vw] flex items-center justify-between border border-gray-300 rounded-[0.45vw] px-[0.7vw] bg-white hover:border-gray-400 transition-all text-gray-800 shadow-2xs"
-          >
-            <span className="text-[0.8vw] font-medium truncate" style={{ fontFamily }}>
-              {fontFamily}
-            </span>
-            <ChevronDown size="0.75vw" className="text-gray-400 flex-shrink-0 ml-[0.3vw]" />
-          </button>
-          {openDropdown === 'family' && (
-            <div className="absolute top-[2.4vw] left-0 right-0 bg-white border border-gray-200 rounded-[0.45vw] shadow-xl z-50 py-[0.3vw] max-h-[11vw] overflow-y-auto custom-scrollbar">
-              {FONT_FAMILIES.map((ff) => (
-                <div
-                  key={ff}
-                  onClick={() => {
-                    onUpdate({ fontFamily: ff });
-                    setOpenDropdown(null);
-                  }}
-                  className={`px-[0.7vw] py-[0.35vw] text-[0.78vw] cursor-pointer hover:bg-gray-50 transition-colors ${fontFamily === ff ? 'bg-indigo-50 font-bold text-indigo-600' : 'text-gray-700'
-                    }`}
-                  style={{ fontFamily: ff }}
-                >
-                  {ff}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Row 2: Font Weight + Font Size */}
-      <div className="grid grid-cols-[1.5fr_1fr] gap-[0.5vw]">
-        {/* Font Weight Dropdown */}
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setOpenDropdown(openDropdown === 'weight' ? null : 'weight')}
-            className="w-full h-[2.1vw] flex items-center justify-between border border-gray-300 rounded-[0.45vw] px-[0.7vw] bg-white hover:border-gray-400 transition-all text-gray-800 shadow-2xs"
-          >
-            <span className="text-[0.8vw] font-medium truncate">{fontWeight}</span>
-            <ChevronDown size="0.75vw" className="text-gray-400 flex-shrink-0 ml-[0.3vw]" />
-          </button>
-          {openDropdown === 'weight' && (
-            <div className="absolute top-[2.4vw] left-0 right-0 bg-white border border-gray-200 rounded-[0.45vw] shadow-xl z-50 py-[0.3vw] max-h-[10vw] overflow-y-auto custom-scrollbar">
-              {FONT_WEIGHTS.map((fw) => (
-                <div
-                  key={fw}
-                  onClick={() => {
-                    onUpdate({ fontWeight: fw, isBold: fw.toLowerCase().includes('bold') });
-                    setOpenDropdown(null);
-                  }}
-                  className={`px-[0.7vw] py-[0.35vw] text-[0.78vw] cursor-pointer hover:bg-gray-50 transition-colors ${fontWeight === fw ? 'bg-indigo-50 font-bold text-indigo-600' : 'text-gray-700'
-                    }`}
-                >
-                  {fw}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Font Size Dropdown */}
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setOpenDropdown(openDropdown === 'size' ? null : 'size')}
-            className="w-full h-[2.1vw] flex items-center justify-between border border-gray-300 rounded-[0.45vw] px-[0.7vw] bg-white hover:border-gray-400 transition-all text-gray-800 shadow-2xs"
-          >
-            <span className="text-[0.8vw] font-medium">{fontSize} pt</span>
-            <ChevronDown size="0.75vw" className="text-gray-400 flex-shrink-0 ml-[0.3vw]" />
-          </button>
-          {openDropdown === 'size' && (
-            <div className="absolute top-[2.4vw] left-0 right-0 bg-white border border-gray-200 rounded-[0.45vw] shadow-xl z-50 py-[0.3vw] max-h-[11vw] overflow-y-auto custom-scrollbar">
-              {FONT_SIZES.map((sz) => (
-                <div
-                  key={sz}
-                  onClick={() => {
-                    onUpdate({ fontSize: sz });
-                    setOpenDropdown(null);
-                  }}
-                  className={`px-[0.7vw] py-[0.35vw] text-[0.78vw] cursor-pointer hover:bg-gray-50 transition-colors ${fontSize === sz ? 'bg-indigo-50 font-bold text-indigo-600' : 'text-gray-700'
-                    }`}
-                >
-                  {sz} pt
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
+// The same settings as attributes of the title: { fontSize: 18 } → { primaryFontSize: 24 }
+const toTitleUpdates = (line, patch) => Object.fromEntries(Object.entries(patch).map(([key, v]) => [
+  `${line}${key[0].toUpperCase()}${key.slice(1)}`,
+  key === 'fontSize' ? ptToPx(v) : (key === 'letterSpacing' ? `${v}px` : v)
+]));
 
 const ElementTitlesProperties = ({
   selectedElement,
@@ -319,26 +198,7 @@ const ElementTitlesProperties = ({
   const [activeColorPicker, setActiveColorPicker] = useState(null);
   const [activeTextSettings, setActiveTextSettings] = useState(null); // 'primary' | 'secondary' | null
 
-  // Typography settings states for primary & secondary
-  const [primaryFontSize, setPrimaryFontSize] = useState(pxToPt(initialProps.primaryFontSize || 24));
-  const [primaryFontFamily, setPrimaryFontFamily] = useState(initialProps.primaryFontFamily || 'Poppins');
-  const [primaryFontWeight, setPrimaryFontWeight] = useState(initialProps.primaryFontWeight || 'Semi Bold');
-  const [primaryLetterSpacing, setPrimaryLetterSpacing] = useState(initialProps.primaryLetterSpacing || 'Auto');
-  const [primaryLineHeight, setPrimaryLineHeight] = useState(initialProps.primaryLineHeight || 'Auto');
-  const [primaryTextAlign, setPrimaryTextAlign] = useState(initialProps.primaryTextAlign || 'center');
-  const [primaryIsBold, setPrimaryIsBold] = useState(initialProps.primaryIsBold || false);
-  const [primaryIsStrikethrough, setPrimaryIsStrikethrough] = useState(initialProps.primaryIsStrikethrough || false);
-  const [primaryIsList, setPrimaryIsList] = useState(initialProps.primaryIsList || false);
-
-  const [secondaryFontSize, setSecondaryFontSize] = useState(pxToPt(initialProps.secondaryFontSize || 18));
-  const [secondaryFontFamily, setSecondaryFontFamily] = useState(initialProps.secondaryFontFamily || 'Poppins');
-  const [secondaryFontWeight, setSecondaryFontWeight] = useState(initialProps.secondaryFontWeight || 'Semi Bold');
-  const [secondaryLetterSpacing, setSecondaryLetterSpacing] = useState(initialProps.secondaryLetterSpacing || 'Auto');
-  const [secondaryLineHeight, setSecondaryLineHeight] = useState(initialProps.secondaryLineHeight || 'Auto');
-  const [secondaryTextAlign, setSecondaryTextAlign] = useState(initialProps.secondaryTextAlign || 'center');
-  const [secondaryIsBold, setSecondaryIsBold] = useState(initialProps.secondaryIsBold || false);
-  const [secondaryIsStrikethrough, setSecondaryIsStrikethrough] = useState(initialProps.secondaryIsStrikethrough || false);
-  const [secondaryIsList, setSecondaryIsList] = useState(initialProps.secondaryIsList || false);
+  const [typography, setTypography] = useState(() => readTypography(initialProps)); // { primary, secondary }
 
   const loadedKeyRef = useRef(null);
   const currentKey = `${selectedLayerId}-${selectedElement?.id || ''}`;
@@ -364,25 +224,7 @@ const ElementTitlesProperties = ({
       setIconColor(p.iconColor || '#FFFFFF');
       setIconBgColor(p.iconBgColor || (currentTemplate === 'youtube-channel' ? '#FF0024' : '#0E34A8'));
 
-      setPrimaryFontSize(pxToPt(p.primaryFontSize || 24));
-      setPrimaryFontFamily(p.primaryFontFamily || 'Poppins');
-      setPrimaryFontWeight(p.primaryFontWeight || 'Semi Bold');
-      setPrimaryLetterSpacing(p.primaryLetterSpacing || 'Auto');
-      setPrimaryLineHeight(p.primaryLineHeight || 'Auto');
-      setPrimaryTextAlign(p.primaryTextAlign || 'center');
-      setPrimaryIsBold(p.primaryIsBold || false);
-      setPrimaryIsStrikethrough(p.primaryIsStrikethrough || false);
-      setPrimaryIsList(p.primaryIsList || false);
-
-      setSecondaryFontSize(pxToPt(p.secondaryFontSize || 18));
-      setSecondaryFontFamily(p.secondaryFontFamily || 'Poppins');
-      setSecondaryFontWeight(p.secondaryFontWeight || 'Semi Bold');
-      setSecondaryLetterSpacing(p.secondaryLetterSpacing || 'Auto');
-      setSecondaryLineHeight(p.secondaryLineHeight || 'Auto');
-      setSecondaryTextAlign(p.secondaryTextAlign || 'center');
-      setSecondaryIsBold(p.secondaryIsBold || false);
-      setSecondaryIsStrikethrough(p.secondaryIsStrikethrough || false);
-      setSecondaryIsList(p.secondaryIsList || false);
+      setTypography(readTypography(p));
     }
   }, [selectedElement, selectedLayerId, currentKey]);
 
@@ -555,72 +397,64 @@ const ElementTitlesProperties = ({
     );
   };
 
-  const previewTimeoutRef = useRef(null);
-
-  useEffect(() => {
-    return () => {
-      if (previewTimeoutRef.current) {
-        clearTimeout(previewTimeoutRef.current);
-      }
-    };
-  }, []);
-
+  // Titles stand still on the page; this plays the title with its own setting (Once, Twice ...)
   const triggerPreviewAnimation = () => {
-    const targetEl = effectiveElement || selectedElement;
+    const targetEl = resolveTargetElement() || effectiveElement;
     if (!targetEl) return;
-
-    if (previewTimeoutRef.current) {
-      clearTimeout(previewTimeoutRef.current);
-    }
-
-    const styles = targetEl.querySelectorAll('style');
-    if (!styles.length) return;
-
-    // Save the original css content of each style tag
-    const originalStyles = Array.from(styles).map((st) => ({
-      el: st,
-      originalText: st.textContent
-    }));
-
-    // Calculate maximum duration to know when to restore the configured loop count
-    let maxDurationMs = 2500;
-    originalStyles.forEach(({ originalText }) => {
-      const match = originalText.match(/animation:\s*([a-zA-Z0-9_-]+)\s+([0-9.]+)ms/);
-      if (match && match[2]) {
-        const dur = parseFloat(match[2]);
-        if (!isNaN(dur) && dur > maxDurationMs) {
-          maxDurationMs = dur;
-        }
-      }
-    });
-
-    // Temporarily replace animation count to run only 1 time for the preview
-    styles.forEach((st) => {
-      let previewText = st.textContent.replace(
-        /(animation:\s*[^;]+?)(\s+(?:infinite|[0-9]+))(\s+cubic-bezier|\s+ease|\s+linear|\s*;)/gi,
-        '$1 1$3'
-      );
-      if (previewText.includes('animation-iteration-count:')) {
-        previewText = previewText.replace(/animation-iteration-count:\s*[^;]+;/gi, 'animation-iteration-count: 1;');
-      }
-      // Force animation restart
-      st.textContent = '';
-      void st.offsetHeight;
-      st.textContent = previewText;
-    });
-
+    // An older preview could leave the title on "one run" although it is set to more
+    updateMotionGraphicAttributes(targetEl, { animation });
+    playTitle(targetEl);
     window.dispatchEvent(new CustomEvent('force-update-selection-box'));
-
-    // After running once (+ buffer), restore the original animation setting (e.g. Infinite / Twice) without disrupting editor state
-    previewTimeoutRef.current = setTimeout(() => {
-      originalStyles.forEach(({ el, originalText }) => {
-        if (el && el.isConnected) {
-          el.textContent = originalText;
-        }
-      });
-      window.dispatchEvent(new CustomEvent('force-update-selection-box'));
-    }, maxDurationMs + 200);
   };
+  useEffect(() => stopTitle, [selectedLayerId]);
+
+  // Hovering an option in a font list shows it on the page without saving it
+  const hoverRef = useRef(null); // { el, attrs, nodes } as they were before
+  const endTypographyPreview = () => {
+    const before = hoverRef.current;
+    if (!before) return;
+    hoverRef.current = null;
+    Array.from(before.el.attributes).forEach(({ name }) => { if (!(name in before.attrs)) before.el.removeAttribute(name); });
+    Object.entries(before.attrs).forEach(([name, v]) => before.el.setAttribute(name, v));
+    before.el.replaceChildren(...before.nodes);
+    window.dispatchEvent(new CustomEvent('force-update-selection-box'));
+  };
+  const previewTypography = (line, patch) => {
+    endTypographyPreview();
+    const el = patch ? resolveTargetElement() : null;
+    if (!el) return;
+    if (patch.fontFamily) loadFont(patch.fontFamily);
+    hoverRef.current = {
+      el,
+      attrs: Object.fromEntries(Array.from(el.attributes, ({ name, value }) => [name, value])),
+      nodes: Array.from(el.childNodes, (node) => node.cloneNode(true)),
+    };
+    updateMotionGraphicAttributes(el, toTitleUpdates(line, patch));
+    window.dispatchEvent(new CustomEvent('force-update-selection-box'));
+  };
+  const endPreviewRef = useRef(endTypographyPreview);
+  endPreviewRef.current = endTypographyPreview;
+  useEffect(() => () => endPreviewRef.current(), [selectedLayerId, activeTextSettings]);
+
+  const updateTypography = (line, patch) => {
+    endTypographyPreview();
+    setTypography((prev) => ({ ...prev, [line]: { ...prev[line], ...patch } }));
+    syncUpdates(toTitleUpdates(line, patch));
+    if (!patch.fontFamily) return;
+    // The box is sized to the text, so size it again once the new font is really there
+    loadFont(patch.fontFamily);
+    const id = selectedLayerId;
+    const font = `16px '${patch.fontFamily}'`;
+    if (document.fonts.check(font)) return;
+    document.fonts.load(font).then(() => {
+      if (activeLayerRef.current === id) syncUpdates(toTitleUpdates(line, patch));
+    }).catch(() => { });
+  };
+  const activeLayerRef = useRef(selectedLayerId);
+  useEffect(() => {
+    activeLayerRef.current = selectedLayerId;
+    return () => { activeLayerRef.current = null; };
+  }, [selectedLayerId]);
 
   const [isAnimationDropdownOpen, setIsAnimationDropdownOpen] = useState(false);
   const animationDropdownRef = useRef(null);
@@ -852,40 +686,11 @@ const ElementTitlesProperties = ({
           {/* Inline Text Property Card below Primary Text input box */}
           {activeTextSettings === 'primary' && (
             <div className="mt-[0.2vw]">
-              <TextPropertyInlinePopup
-                targetType="primary"
-                fontFamily={primaryFontFamily}
-                fontSize={primaryFontSize}
-                fontWeight={primaryFontWeight}
-                letterSpacing={primaryLetterSpacing}
-                lineHeight={primaryLineHeight}
-                textAlign={primaryTextAlign}
-                isBold={primaryIsBold}
-                isStrikethrough={primaryIsStrikethrough}
-                isList={primaryIsList}
+              <TitleTextPopup
+                value={typography.primary}
+                onUpdate={(patch) => updateTypography('primary', patch)}
+                onPreview={(patch) => previewTypography('primary', patch)}
                 onClose={() => setActiveTextSettings(null)}
-                onUpdate={(updates) => {
-                  if (updates.fontFamily !== undefined) setPrimaryFontFamily(updates.fontFamily);
-                  if (updates.fontSize !== undefined) setPrimaryFontSize(updates.fontSize);
-                  if (updates.fontWeight !== undefined) setPrimaryFontWeight(updates.fontWeight);
-                  if (updates.letterSpacing !== undefined) setPrimaryLetterSpacing(updates.letterSpacing);
-                  if (updates.lineHeight !== undefined) setPrimaryLineHeight(updates.lineHeight);
-                  if (updates.textAlign !== undefined) setPrimaryTextAlign(updates.textAlign);
-                  if (updates.isBold !== undefined) setPrimaryIsBold(updates.isBold);
-                  if (updates.isStrikethrough !== undefined) setPrimaryIsStrikethrough(updates.isStrikethrough);
-                  if (updates.isList !== undefined) setPrimaryIsList(updates.isList);
-
-                  syncUpdates({
-                    ...(updates.fontFamily !== undefined ? { primaryFontFamily: updates.fontFamily } : {}),
-                    ...(updates.fontSize !== undefined ? { primaryFontSize: ptToPx(updates.fontSize) } : {}),
-                    ...(updates.fontWeight !== undefined ? { primaryFontWeight: updates.fontWeight } : {}),
-                    ...(updates.letterSpacing !== undefined ? { primaryLetterSpacing: updates.letterSpacing } : {}),
-                    ...(updates.lineHeight !== undefined ? { primaryLineHeight: updates.lineHeight } : {}),
-                    ...(updates.textAlign !== undefined ? { primaryTextAlign: updates.textAlign } : {}),
-                    ...(updates.isBold !== undefined ? { primaryIsBold: updates.isBold } : {}),
-                    ...(updates.isStrikethrough !== undefined ? { primaryIsStrikethrough: updates.isStrikethrough } : {})
-                  });
-                }}
               />
             </div>
           )}
@@ -938,40 +743,11 @@ const ElementTitlesProperties = ({
             {/* Inline Text Property Card below Secondary Text input box */}
             {activeTextSettings === 'secondary' && (
               <div className="mt-[0.2vw]">
-                <TextPropertyInlinePopup
-                  targetType="secondary"
-                  fontFamily={secondaryFontFamily}
-                  fontSize={secondaryFontSize}
-                  fontWeight={secondaryFontWeight}
-                  letterSpacing={secondaryLetterSpacing}
-                  lineHeight={secondaryLineHeight}
-                  textAlign={secondaryTextAlign}
-                  isBold={secondaryIsBold}
-                  isStrikethrough={secondaryIsStrikethrough}
-                  isList={secondaryIsList}
+                <TitleTextPopup
+                  value={typography.secondary}
+                  onUpdate={(patch) => updateTypography('secondary', patch)}
+                  onPreview={(patch) => previewTypography('secondary', patch)}
                   onClose={() => setActiveTextSettings(null)}
-                  onUpdate={(updates) => {
-                    if (updates.fontFamily !== undefined) setSecondaryFontFamily(updates.fontFamily);
-                    if (updates.fontSize !== undefined) setSecondaryFontSize(updates.fontSize);
-                    if (updates.fontWeight !== undefined) setSecondaryFontWeight(updates.fontWeight);
-                    if (updates.letterSpacing !== undefined) setSecondaryLetterSpacing(updates.letterSpacing);
-                    if (updates.lineHeight !== undefined) setSecondaryLineHeight(updates.lineHeight);
-                    if (updates.textAlign !== undefined) setSecondaryTextAlign(updates.textAlign);
-                    if (updates.isBold !== undefined) setSecondaryIsBold(updates.isBold);
-                    if (updates.isStrikethrough !== undefined) setSecondaryIsStrikethrough(updates.isStrikethrough);
-                    if (updates.isList !== undefined) setSecondaryIsList(updates.isList);
-
-                    syncUpdates({
-                      ...(updates.fontFamily !== undefined ? { secondaryFontFamily: updates.fontFamily } : {}),
-                      ...(updates.fontSize !== undefined ? { secondaryFontSize: ptToPx(updates.fontSize) } : {}),
-                      ...(updates.fontWeight !== undefined ? { secondaryFontWeight: updates.fontWeight } : {}),
-                      ...(updates.letterSpacing !== undefined ? { secondaryLetterSpacing: updates.letterSpacing } : {}),
-                      ...(updates.lineHeight !== undefined ? { secondaryLineHeight: updates.lineHeight } : {}),
-                      ...(updates.textAlign !== undefined ? { secondaryTextAlign: updates.textAlign } : {}),
-                      ...(updates.isBold !== undefined ? { secondaryIsBold: updates.isBold } : {}),
-                      ...(updates.isStrikethrough !== undefined ? { secondaryIsStrikethrough: updates.isStrikethrough } : {})
-                    });
-                  }}
                 />
               </div>
             )}

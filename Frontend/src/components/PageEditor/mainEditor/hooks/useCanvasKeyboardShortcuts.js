@@ -10,6 +10,8 @@ import {
 } from '../../penTool';
 import { getElementMatrix, matrixToTransform } from '../utils/geometryUtils';
 import { getTopLevelFrames, getDirectChildFrames, isPageRootElement, getAllSelectablePageElements } from '../utils/frameHierarchyUtils';
+import { cloneLayer } from '../../utils/cloneLayer';
+import { groupLayers, ungroupLayer } from '../../utils/layerGroup';
 import { updateShapeMaskTransform, applySvgGradientOrSolid } from '../../LeftActionMenu/Elements/utils/shapeMaskUtils';
 import { findByIdIn } from '../../utils/findById';
 
@@ -333,16 +335,7 @@ export const useCanvasKeyboardShortcuts = ({
         const newIds = [];
 
         elements.forEach((el) => {
-          const clone = el.cloneNode(true);
-          clone.id = genId();
-          clone.removeAttribute('data-dragging');
-          clone.removeAttribute('data-selected');
-          clone.removeAttribute('data-child-selected');
-          clone.removeAttribute('data-hovered');
-          clone.removeAttribute('data-child-hovered');
-          clone.querySelectorAll('[id]').forEach((child) => {
-            child.id = genId();
-          });
+          const clone = cloneLayer(el, genId, svg);
 
           let localDx = rootDx;
           let localDy = rootDy;
@@ -407,17 +400,7 @@ export const useCanvasKeyboardShortcuts = ({
           // GROUP
           const elements = ids.map(id => findByIdIn(svg, id)).filter(Boolean);
           if (elements.length > 0) {
-            const parent = elements[0].parentNode;
-            const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-            group.id = 'group-' + Date.now();
-            group.setAttribute('data-name', 'Group');
-            group.setAttribute('data-type', 'group');
-
-            parent.insertBefore(group, elements[elements.length - 1].nextSibling);
-
-            elements.forEach(el => {
-              group.appendChild(el);
-            });
+            const group = groupLayers(elements);
 
             if (updatePageHtml) updatePageHtml(activePageIndex, svg.outerHTML);
 
@@ -448,39 +431,7 @@ export const useCanvasKeyboardShortcuts = ({
           });
 
           groupsToUngroup.forEach(el => {
-            const parent = el.parentNode;
-            const children = Array.from(el.childNodes);
-
-            const groupTransform = el.getAttribute('transform') || '';
-            const inheritableAttrs = ['fill', 'stroke', 'stroke-width', 'opacity', 'font-family', 'font-size', 'font-weight', 'color', 'letter-spacing', 'stroke-linecap', 'stroke-linejoin'];
-            const inheritedStyles = {};
-            inheritableAttrs.forEach(attr => {
-              if (el.hasAttribute(attr)) inheritedStyles[attr] = el.getAttribute(attr);
-            });
-
-            children.forEach((child, idx) => {
-              if (child.nodeType === 1) {
-                if (!child.id) {
-                  child.id = `ungrouped-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 4)}`;
-                }
-
-                if (groupTransform) {
-                  const childTransform = child.getAttribute('transform') || '';
-                  child.setAttribute('transform', `${groupTransform} ${childTransform}`.trim());
-                }
-
-                Object.entries(inheritedStyles).forEach(([attr, val]) => {
-                  if (!child.hasAttribute(attr)) {
-                    child.setAttribute(attr, val);
-                  }
-                });
-
-                parent.insertBefore(child, el);
-                if (child.id) newSelectedIds.add(child.id);
-              }
-            });
-
-            parent.removeChild(el);
+            ungroupLayer(el).forEach(id => newSelectedIds.add(id));
             hasChanges = true;
           });
 

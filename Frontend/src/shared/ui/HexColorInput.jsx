@@ -47,6 +47,7 @@ const formatDisplay = (value, withHash) => {
     return withHash ? `#${valid}` : valid;
   }
   if (!str || str === '#') return withHash ? '#' : '';
+  if (/^transparent$/i.test(str)) return 'NONE';
   return str;
 };
 

@@ -259,10 +259,10 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                                         placeholder="Search..."
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
-                                        className="w-full min-w-0 rounded-full border pl-[1.2cqw] pr-[2.5cqw] py-[0.5cqw] text-[1.1cqw] placeholder:text-current placeholder:opacity-40 outline-none backdrop-blur-md italic font-medium shadow-inner transition-colors"
+                                        className="w-full min-w-0 rounded-full border pl-[1.2cqw] pr-[2.5cqw] py-[0.5cqw] text-[1.1cqw] placeholder:text-current placeholder:opacity-65 outline-none backdrop-blur-md italic font-medium shadow-inner transition-colors"
                                         style={{
-                                            backgroundColor: getLayoutColorAlpha('toc-text', '255, 255, 255', 0.12),
-                                            borderColor: getLayoutColorAlpha('toc-text', '255, 255, 255', 0.22),
+                                            backgroundColor: getLayoutColorAlpha('toc-text', '255, 255, 255', 0.24),
+                                            borderColor: getLayoutColorAlpha('toc-text', '255, 255, 255', 0.35),
                                             color: textColor,
                                             opacity: textOpacity
                                         }}
@@ -270,7 +270,7 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                                     <Icon
                                         icon="lucide:search"
                                         className="absolute right-[1.2cqw] top-1/2 -translate-y-1/2 w-[1.1cqw] h-[1.1cqw] pointer-events-none"
-                                        style={{ color: textColor, opacity: `calc(${textOpacity} * 0.5)` }}
+                                        style={{ color: textColor, opacity: `calc(${textOpacity} * 0.7)` }}
                                     />
                                 </div>
                             )}
@@ -471,14 +471,14 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
         <div
             className={(isLayout2 || isLayout3 || isLayout4 || isLayout5 || isLayout6)
                 ? "absolute inset-0 pointer-events-none"
-                : "absolute inset-0 z-[1000] pointer-events-auto flex items-end justify-start pb-[8cqw] pl-[2cqw]"}
+                : "absolute inset-0 z-[1000] pointer-events-none"}
             style={(isLayout2 || isLayout3 || isLayout4 || isLayout5 || isLayout6) ? { zIndex: 1000 } : { zIndex: 1000 }}
         >
 
 
             {/* Click outside to close */}
             <div
-                className={`absolute inset-0 ${(isLayout2 || isLayout3 || isLayout4 || isLayout5 || isLayout6) ? 'pointer-events-auto' : ''}`}
+                className="absolute inset-0 pointer-events-auto"
                 onClick={(e) => { e.stopPropagation(); onClose(); }}
             />
 
@@ -491,19 +491,24 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                             : isLayout3
                                 ? "absolute top-[10%] left-[30cqw] w-[22cqw] max-h-[32cqw] rounded-[1cqw] shadow-[0_1cqw_3cqw_rgba(0,0,0,0.15)] overflow-hidden flex flex-col pointer-events-auto p-[1.5cqw]"
                                 : isLayout2
-                                    ? "absolute top-[9%] left-[20cqw] w-[25cqw] max-h-[34cqw] rounded-[1cqw] shadow-[0_2cqw_5cqw_rgba(0,0,0,0.3)] overflow-hidden flex flex-col pointer-events-auto p-[1.5cqw] border-[4px] border-white/80"
-                                    : "relative w-[26cqw] max-h-[34cqw] rounded-[1.5cqw] shadow-[0_1cqw_4cqw_rgba(0,0,0,0.2)] overflow-hidden flex flex-col z-10"
+                                    ? "absolute top-[9%] left-[20cqw] backdrop-blur-xl border border-white/50 p-1 rounded-xl shadow-[0_8px_30px_rgba(0,0,0,0.25)] pointer-events-auto animate-in fade-in slide-in-from-top-4 duration-200 z-10"
+                                    : "absolute bottom-[calc(8%+1.5cqw)] left-[2cqw] w-[26cqw] max-h-[34cqw] rounded-[1.5cqw] shadow-[0_1cqw_4cqw_rgba(0,0,0,0.2)] overflow-hidden flex flex-col pointer-events-auto z-10"
                 }
                 style={isLayout5
                     ? { backgroundColor: '#FFFFFF' }
                     : (isLayout3 || isLayout4 || isLayout6)
                         ? { backgroundColor: isLayout6 ? getLayoutColorAlpha('toc-bg', '85, 85, 85', 0.6) : getLayoutColor('toc-bg', '#FFFFFF') }
                         : isLayout2
-                            ? { backgroundColor: 'rgba(var(--toc-bg-rgb, 98, 95, 162), 0.95)', backdropFilter: 'blur(12px)' }
-                            : { backgroundColor: getLayoutColorRgba('toc-bg', '87, 92, 156', 0.8), backdropFilter: 'blur(10px)', border: '1px solid rgba(255, 255, 255, 0.15)' }
+                            ? undefined
+                            : { backgroundColor: getLayoutColorRgba('dropdown-bg', '87, 92, 156', 0.8), backdropFilter: 'blur(12px)', border: '1px solid rgba(255, 255, 255, 0.2)' }
                 }
                 onClick={(e) => e.stopPropagation()}
             >
+                <div className={isLayout2 ? "rounded-lg bg-white overflow-hidden" : "contents"}>
+                <div
+                    className={isLayout2 ? "rounded-lg w-[25cqw] max-h-[34cqw] p-[1.5cqw] flex flex-col" : "contents"}
+                    style={isLayout2 ? { backgroundColor: 'rgba(var(--toc-bg-rgb, 87, 92, 156), calc(0.2 + var(--toc-bg-opacity, 1) * 0.8))' } : undefined}
+                >
                 {isLayout5 && (
                     <div
                         className="absolute inset-0 rounded-[1.2cqw] z-0 pointer-events-none"
@@ -658,6 +663,8 @@ const TabletTableOfContentsPopup = ({ onClose, onNavigate: onNavigateEditorPage,
                             </span>
                         </div>
                     )}
+                </div>
+                </div>
                 </div>
             </div>
         </div>

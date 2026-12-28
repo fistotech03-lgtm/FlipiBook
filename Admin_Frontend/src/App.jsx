@@ -11,6 +11,7 @@ import DashboardPage from './pages/DashboardPage';
 import UserManagementPage from './pages/UserManagement/UserManagementPage';
 import UserDetailPage from './pages/UserManagement/User/UserDetailPage';
 import UserPricingPage from './pages/UserPricing/UserPricingPage';
+import CustomPlanRequestsPage from './pages/UserPricing/CustomPlanRequestsPage';
 import TemplateManagementPage from './pages/TemplateManagement/TemplateManagementPage';
 import TemplateDetails from './pages/TemplateManagement/TemplateDetails';
 import ManagementPage from './pages/Management/ManagementPage';
@@ -110,6 +111,14 @@ function ProtectedLayout() {
             element={
               <PermissionRoute moduleKey="user pricing" adminUser={adminUser}>
                 <UserPricingPage />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="/custom-plan-requests"
+            element={
+              <PermissionRoute moduleKey="custom plan requests" adminUser={adminUser}>
+                <CustomPlanRequestsPage />
               </PermissionRoute>
             }
           />

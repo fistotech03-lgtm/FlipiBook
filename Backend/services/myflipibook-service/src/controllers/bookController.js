@@ -5273,6 +5273,7 @@ exports.translateCloneBook = async (req, res) => {
 
     let wsBookDir = path.join(
       storageRoot,
+      CLIENT_ASSETS_DIR,
       userFolders[0] || "default",
       "books",
       folder,
@@ -5289,19 +5290,26 @@ exports.translateCloneBook = async (req, res) => {
       }
     };
 
+    const getBookCandidateDirs = (uf, variant) => [
+      path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books", folder, variant),
+      path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books", DEFAULT_BOOKS_FOLDER, variant),
+      path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books", "default", variant),
+      path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books", "My_Flipbooks", variant),
+      path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books", variant),
+      path.join(storageRoot, uf, "books", folder, variant),
+      path.join(storageRoot, uf, "books", DEFAULT_BOOKS_FOLDER, variant),
+      path.join(storageRoot, uf, "books", "default", variant),
+      path.join(storageRoot, uf, "books", "My_Flipbooks", variant),
+      path.join(storageRoot, uf, "books", variant),
+      path.join(storageRoot, uf, folder, variant),
+      path.join(storageRoot, uf, variant),
+    ];
+
     // First pass: prefer directories that actually contain .svg files in pages/
     for (const uf of userFolders) {
       if (foundDir) break;
       for (const variant of dirVariants) {
-        const candidates = [
-          path.join(storageRoot, uf, "books", folder, variant),
-          path.join(storageRoot, uf, "books", "default", variant),
-          path.join(storageRoot, uf, "books", "My_Flipbooks", variant),
-          path.join(storageRoot, uf, "books", variant),
-          path.join(storageRoot, uf, folder, variant),
-          path.join(storageRoot, uf, variant),
-        ];
-        for (const cand of candidates) {
+        for (const cand of getBookCandidateDirs(uf, variant)) {
           if (hasSvgFilesInDir(cand)) {
             wsBookDir = cand;
             foundDir = true;
@@ -5315,8 +5323,9 @@ exports.translateCloneBook = async (req, res) => {
     if (!foundDir) {
       for (const uf of userFolders) {
         if (foundDir) break;
-        const booksBase = path.join(storageRoot, uf, "books");
-        if (fs.existsSync(booksBase)) {
+        for (const booksBase of [path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books"), path.join(storageRoot, uf, "books")]) {
+          if (foundDir) break;
+          if (!fs.existsSync(booksBase)) continue;
           try {
             for (const sd of fs.readdirSync(booksBase)) {
               const fullSd = path.join(booksBase, sd);
@@ -5337,14 +5346,17 @@ exports.translateCloneBook = async (req, res) => {
     }
     // Cross-user fallback matching getBook (e.g., local book saved under another FLIPI user folder)
     if (!foundDir && fs.existsSync(storageRoot)) {
-      try {
-        for (const td of fs.readdirSync(storageRoot)) {
+      const scanBooksRoot = (baseRoot) => {
+        if (!fs.existsSync(baseRoot)) return;
+        for (const td of fs.readdirSync(baseRoot)) {
           if (foundDir) break;
-          const booksBase = path.join(storageRoot, td, "books");
+          if (td === CLIENT_ASSETS_DIR) continue;
+          const booksBase = path.join(baseRoot, td, "books");
           if (!fs.existsSync(booksBase)) continue;
           for (const variant of dirVariants) {
             const directCands = [
               path.join(booksBase, folder, variant),
+              path.join(booksBase, DEFAULT_BOOKS_FOLDER, variant),
               path.join(booksBase, "default", variant),
               path.join(booksBase, "My_Flipbooks", variant),
               path.join(booksBase, variant),
@@ -5359,22 +5371,18 @@ exports.translateCloneBook = async (req, res) => {
             if (foundDir) break;
           }
         }
+      };
+      try {
+        scanBooksRoot(path.join(storageRoot, CLIENT_ASSETS_DIR));
+        if (!foundDir) scanBooksRoot(storageRoot);
       } catch (_) {}
     }
-    // Final pass fallback: directory exists with pages/ subfolder even without .svg match yet
+    // Final pass fallback: directory exists even without .svg match yet
     if (!foundDir) {
       for (const uf of userFolders) {
         if (foundDir) break;
         for (const variant of dirVariants) {
-          const candidates = [
-            path.join(storageRoot, uf, "books", folder, variant),
-            path.join(storageRoot, uf, "books", "default", variant),
-            path.join(storageRoot, uf, "books", "My_Flipbooks", variant),
-            path.join(storageRoot, uf, "books", variant),
-            path.join(storageRoot, uf, folder, variant),
-            path.join(storageRoot, uf, variant),
-          ];
-          for (const cand of candidates) {
+          for (const cand of getBookCandidateDirs(uf, variant)) {
             if (fs.existsSync(cand)) {
               wsBookDir = cand;
               foundDir = true;

@@ -24,6 +24,7 @@ module.exports = {
   RecentElement: require('./RecentElement'),
   UserSubscription: require('./UserSubscription'),
   PaymentTransaction: require('./PaymentTransaction'),
-  SubscriptionEvent: require('./SubscriptionEvent')
+  SubscriptionEvent: require('./SubscriptionEvent'),
+  CustomPlanRequest: require('./CustomPlanRequest')
 };
 

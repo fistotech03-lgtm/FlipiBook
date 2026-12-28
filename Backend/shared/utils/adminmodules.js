@@ -26,6 +26,10 @@ const ADMIN_MODULES = Object.freeze([
     description: 'Subscription plans, pricing tiers, and feature limits'
   },
   {
+    name: 'Custom Plan Requests',
+    description: 'Review, manage, and respond to custom subscription plan requests'
+  },
+  {
     name: 'Template Management',
     description: 'Document templates and design presets'
   },

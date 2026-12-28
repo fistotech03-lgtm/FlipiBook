@@ -485,7 +485,7 @@ const TabletLayout4 = ({
                     return (
                     <div className="flex items-center justify-end w-[25cqw]">
                         <div
-                            className="flex items-center rounded-[0.8cqw] overflow-hidden border"
+                            className="flex items-center rounded-[0.55cqw] overflow-hidden border"
                             style={{
                                 backgroundColor: getLayoutColor('search-bg-v2', '#E5E7EB'),
                                 color: getLayoutColor('search-text-v1', '#555555'),
@@ -494,22 +494,22 @@ const TabletLayout4 = ({
                         >
                             <button 
                                 onClick={() => handleZoomOut ? handleZoomOut() : setCurrentZoom?.(Math.max(0.5, Math.round(((currentZoom || 1) - 0.1) * 100) / 100))} 
-                                className="p-[0.5cqw] transition-colors hover:opacity-80 relative group"
+                                className="px-[0.55cqw] py-[0.35cqw] transition-colors hover:opacity-80 relative group"
                             >
-                                <Icon icon="lucide:zoom-out" className="w-[2cqw] h-[2cqw]" />
+                                <Icon icon="lucide:zoom-out" className="w-[1.4cqw] h-[1.4cqw]" />
                                 <div className="absolute bottom-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
                                     Zoom Out
                                     <div className="absolute top-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-t-[0.4cqw] border-l-[0.4cqw] border-r-[0.4cqw]" style={{ borderTopColor: 'rgba(10, 10, 12, 0.65)' }} />
                                 </div>
                             </button>
-                            <span className="text-[1.8cqw] font-medium px-[1cqw]">
+                            <span className="text-[1.2cqw] font-medium px-[0.6cqw]">
                                 {Math.round((currentZoom || 1) * 100)}%
                             </span>
                             <button 
                                 onClick={() => handleZoomIn ? handleZoomIn() : setCurrentZoom?.(Math.min(effectiveMaxZoom, Math.round(((currentZoom || 1) + 0.1) * 100) / 100))}
-                                className="p-[0.5cqw] transition-colors hover:opacity-80 relative group"
+                                className="px-[0.55cqw] py-[0.35cqw] transition-colors hover:opacity-80 relative group"
                             >
-                                <Icon icon="lucide:zoom-in" className="w-[2cqw] h-[2cqw]" />
+                                <Icon icon="lucide:zoom-in" className="w-[1.4cqw] h-[1.4cqw]" />
                                 <div className="absolute bottom-[calc(100%+0.8cqw)] left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap pointer-events-none z-[9999]" style={{ background: 'rgba(10, 10, 12, 0.65)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255, 255, 255, 0.15)', color: '#ffffff', padding: '0.3cqw 0.8cqw', borderRadius: '0.4cqw', fontSize: '0.85cqw', fontWeight: 600, boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)' }}>
                                     Zoom In
                                     <div className="absolute top-[100%] left-1/2 -translate-x-1/2 w-0 h-0 border-solid border-l-transparent border-r-transparent border-t-[0.4cqw] border-l-[0.4cqw] border-r-[0.4cqw]" style={{ borderTopColor: 'rgba(10, 10, 12, 0.65)' }} />
@@ -517,7 +517,7 @@ const TabletLayout4 = ({
                             </button>
                             <button 
                                 onClick={() => resetZoom ? resetZoom() : setCurrentZoom?.(1)}
-                                className="px-[1cqw] py-[0.5cqh] text-[1.6cqw] transition-colors font-medium relative group"
+                                className="px-[0.75cqw] py-[0.35cqw] text-[1.15cqw] transition-colors font-medium relative group"
                                 style={{ borderLeft: `1px solid ${getLayoutColorAlpha('search-text-v1', '85,85,85', 0.2)}` }}
                             >
                                 Reset

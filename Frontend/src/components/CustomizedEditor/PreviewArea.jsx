@@ -842,7 +842,7 @@ const PreviewArea = React.memo(({
     const [mobileIsFlipMuted, setMobileIsFlipMuted] = useState(false);
     const [mobileFlipTrigger, setMobileFlipTrigger] = useState(0);
 
-    const lastSoundLogicalRef = useRef(null);
+    const lastSoundLogicalRef = useRef(targetPage ?? 0);
 
     useEffect(() => {
         setShowAddNotesPopup(false);
@@ -886,20 +886,23 @@ const PreviewArea = React.memo(({
         };
 
         let finalPages = [];
-        const pushTransparentSheet = (sheet, sheetKeyIndex, logicalIdx) => {
-            const sImgScale = sheet.scale !== undefined ? sheet.scale / 100 : 1;
-            const sImgRotate = sheet.rotate !== undefined ? sheet.rotate : 0;
-            const sImgOpacity = sheet.opacity !== undefined ? sheet.opacity / 100 : 1;
-            const sOffsetX = sheet.offsetX || 0;
-            const sOffsetY = sheet.offsetY || 0;
-            const buildHtml = (mirrored) => sheet.image
-                ? `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:${sImgOpacity};transform:translate(${mirrored ? -sOffsetX : sOffsetX}%, ${sOffsetY}%) scale(${sImgScale}) rotate(${sImgRotate}deg)${mirrored ? ' scaleX(-1)' : ''};"><div style="width:80%;height:80%;background-image:url('${sheet.image}');background-size:contain;background-position:center;background-repeat:no-repeat;"></div></div>`
+        const pushTransparentSheet = (sheet, sheetKeyIndex, logicalIdx, matchedPageLabel) => {
+            const effectiveSheet = (matchedPageLabel && sheet.pageConfigs?.[matchedPageLabel])
+                ? { ...sheet, ...sheet.pageConfigs[matchedPageLabel] }
+                : sheet;
+            const sImgScale = effectiveSheet.scale !== undefined ? effectiveSheet.scale / 100 : 1;
+            const sImgRotate = effectiveSheet.rotate !== undefined ? effectiveSheet.rotate : 0;
+            const sImgOpacity = effectiveSheet.opacity !== undefined ? effectiveSheet.opacity / 100 : 1;
+            const sOffsetX = effectiveSheet.offsetX || 0;
+            const sOffsetY = effectiveSheet.offsetY || 0;
+            const buildHtml = (mirrored) => effectiveSheet.image
+                ? `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:${sImgOpacity};transform:translate(${mirrored ? -sOffsetX : sOffsetX}%, ${sOffsetY}%) scale(${sImgScale}) rotate(${sImgRotate}deg)${mirrored ? ' scaleX(-1)' : ''};"><div style="width:80%;height:80%;background-image:url('${effectiveSheet.image}');background-size:contain;background-position:center;background-repeat:no-repeat;"></div></div>`
                 : '';
             const htmlFront = buildHtml(false);
             finalPages.push({
                 id: `ts-${sheet.id}-${sheetKeyIndex}-front`,
                 isTransparentSheet: true,
-                sheetData: sheet,
+                sheetData: effectiveSheet,
                 content: htmlFront,
                 html: htmlFront,
                 logicalPageIndex: logicalIdx
@@ -909,7 +912,7 @@ const PreviewArea = React.memo(({
                 finalPages.push({
                     id: `ts-${sheet.id}-${sheetKeyIndex}-back`,
                     isTransparentSheet: true,
-                    sheetData: sheet,
+                    sheetData: effectiveSheet,
                     content: htmlBack,
                     html: htmlBack,
                     logicalPageIndex: logicalIdx
@@ -922,7 +925,7 @@ const PreviewArea = React.memo(({
             // If set to 'Page 1', insert the transparent sheet before Page 1
             if (index === 0) {
                 const sheetPage1 = transparentSheets.find(s => sheetMatchesPage(s, 'Page 1'));
-                if (sheetPage1) pushTransparentSheet(sheetPage1, 0, logicalIndexCounter);
+                if (sheetPage1) pushTransparentSheet(sheetPage1, 0, logicalIndexCounter, 'Page 1');
             }
 
             finalPages.push({ ...page, isTransparentSheet: false, logicalPageIndex: logicalIndexCounter });
@@ -931,13 +934,16 @@ const PreviewArea = React.memo(({
             // "Page 2-3" means after Page 2 (index 1), before Page 3 (index 2).
             // For even-count books (e.g. "Page 6" / "Page 10"), attach the sheet after the last page
             // so the transparent sheet is the final page itself (1 sheet in Mobile, 2 sides in Desktop/Tablet).
+            const gapLabel = `Page ${index + 1}-${index + 2}`;
+            const endPageLabel = `Page ${index + 1}`;
             const sheetForThisGap = transparentSheets.find(
                 s =>
-                    sheetMatchesPage(s, `Page ${index + 1}-${index + 2}`) ||
-                    (index === basePages.length - 1 && index % 2 === 1 && sheetMatchesPage(s, `Page ${index + 1}`))
+                    sheetMatchesPage(s, gapLabel) ||
+                    (index === basePages.length - 1 && index % 2 === 1 && sheetMatchesPage(s, endPageLabel))
             );
             if (sheetForThisGap) {
-                pushTransparentSheet(sheetForThisGap, index, Math.max(0, logicalIndexCounter - 1));
+                const matchedLabel = sheetMatchesPage(sheetForThisGap, gapLabel) ? gapLabel : endPageLabel;
+                pushTransparentSheet(sheetForThisGap, index, Math.max(0, logicalIndexCounter - 1), matchedLabel);
             }
         });
         return finalPages;
@@ -952,6 +958,7 @@ const PreviewArea = React.memo(({
 
         if (targetPage !== currentPage) {
             isExternalJumpRef.current = true;
+            lastSoundLogicalRef.current = targetPage;
             setCurrentPage(targetPage);
             if (externalJumpTimerRef.current) clearTimeout(externalJumpTimerRef.current);
 
@@ -1686,14 +1693,20 @@ const PreviewArea = React.memo(({
         // Helper to mix hex and opacity
         const hexToRgba = (hex, opacity = 100) => {
             if (!hex) return `rgba(218, 219, 232, ${opacity / 100})`;
-            let c = hex.substring(1).split('');
+            let c = hex.startsWith('#') ? hex.substring(1).split('') : hex.split('');
             if (c.length === 3) c = [c[0], c[0], c[1], c[1], c[2], c[2]];
+            if (c.length === 8) {
+                const rgbVal = parseInt(c.slice(0, 6).join(''), 16);
+                const hexAlpha = parseInt(c.slice(6, 8).join(''), 16) / 255;
+                const combinedAlpha = hexAlpha * (opacity / 100);
+                return `rgba(${(rgbVal >> 16) & 255}, ${(rgbVal >> 8) & 255}, ${rgbVal & 255}, ${combinedAlpha})`;
+            }
             if (c.length !== 6) return hex; // Give up on malformed hex
             const val = parseInt(c.join(''), 16);
             return `rgba(${(val >> 16) & 255}, ${(val >> 8) & 255}, ${val & 255}, ${opacity / 100})`;
         };
 
-        const opacity = (backgroundSettings?.opacity ?? 100) / 100;
+        const opacity = (backgroundSettings?.imageOpacity ?? backgroundSettings?.opacity ?? 100) / 100;
 
         let finalColor = backgroundSettings?.color || '#D9D9D9';
         if (finalColor.toUpperCase() === '#DADBE8' || finalColor.toUpperCase() === '#E2E4F0') {
@@ -1701,7 +1714,7 @@ const PreviewArea = React.memo(({
         }
 
         if (backgroundSettings?.style === 'Gradient') {
-            return { background: backgroundSettings.gradient, opacity };
+            return { background: backgroundSettings.gradient };
         } else if (backgroundSettings?.style === 'Image' && backgroundSettings.image) {
             const filterStr = buildBgFilter(backgroundSettings.imageAdjustments || backgroundSettings.adjustments || {});
 
@@ -1740,7 +1753,7 @@ const PreviewArea = React.memo(({
                 ...cropStyle
             };
         }
-        return { backgroundColor: hexToRgba(finalColor, backgroundSettings?.opacity ?? 100) };
+        return { backgroundColor: hexToRgba(finalColor, 100) };
     }, [backgroundSettings]);
 
     const {
@@ -1807,8 +1820,7 @@ const PreviewArea = React.memo(({
         // Instantly initiate smooth centering glide in lockstep with the 3D page flip animation!
         updateCenteringOffset(logicalIndex);
 
-        // Signal flip sound directly via zero-render custom event
-        if (lastSoundLogicalRef.current !== logicalIndex) {
+        if (!isExternalJumpRef.current && lastSoundLogicalRef.current !== logicalIndex) {
             lastSoundLogicalRef.current = logicalIndex;
             window.dispatchEvent(new CustomEvent('flipbook:play-flip-sound'));
         }
@@ -2737,7 +2749,11 @@ const PreviewArea = React.memo(({
             {isMediaBackdropActive && (
                 <div
                     className="absolute inset-0 z-0 pointer-events-none"
-                    style={{ backgroundColor: backgroundSettings.mediaBgColor || '#FFFFFF' }}
+                    style={{
+                        backgroundColor: backgroundSettings?.style === 'Video'
+                            ? (backgroundSettings?.videoBgColor || '#FFFFFF')
+                            : (backgroundSettings?.imageBgColor ?? backgroundSettings?.mediaBgColor ?? '#FFFFFF')
+                    }}
                 />
             )}
             {backgroundSettings?.style !== 'Video' && (
@@ -2752,7 +2768,7 @@ const PreviewArea = React.memo(({
                 </div>
             )}
             {backgroundSettings?.style === 'Video' && (backgroundSettings.video || backgroundSettings.media || backgroundSettings.image) && (
-                <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden" style={{ opacity: (backgroundSettings?.opacity ?? 100) / 100 }}>
+                <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden" style={{ opacity: (backgroundSettings?.videoOpacity ?? 100) / 100 }}>
                     <video
                         src={backgroundSettings.video || backgroundSettings.media || backgroundSettings.image}
                         autoPlay

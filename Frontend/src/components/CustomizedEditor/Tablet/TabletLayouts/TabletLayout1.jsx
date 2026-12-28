@@ -836,7 +836,7 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
                 {/* Right Icons */}
                 <div className="flex items-center gap-[1.2cqw]">
                     {(settings?.media?.backgroundAudio ?? settings?.media?.audio ?? true) && (
-                        <div className="relative">
+                        <div className="relative tablet-layout-1-sound-icon-anchor">
                             <TabletToolbarBtn
                                 icon="solar:music-notes-bold"
                                 iconClass="w-[1.6cqw] h-[1.6cqw]"

@@ -701,7 +701,7 @@ const MobileLayout2 = (props) => {
                                     if (setShowThumbnailBar) setShowThumbnailBar(false);
                                 }
                             }}
-                            active={showTOC}
+                            active={false}
                             className="!p-1.5"
                         />
                     )}

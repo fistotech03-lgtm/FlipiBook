@@ -717,13 +717,19 @@ const MobileLayout1 = (props) => {
                 {/* Row 2: Search Bar and Menu */}
                 <div className={`px-5 ${settings?.interaction?.search !== false && !isPdfProject ? 'pt-1 pb-3' : 'pt-0 pb-2'} flex items-center justify-end gap-3`}>
                     {settings?.interaction?.search !== false && !isPdfProject && (
-                    <div className="flex-1 rounded-full h-9 px-4 flex items-center gap-2 relative" style={{ backgroundColor: resolveColor('toolbar-search-bg', 'rgba(255,255,255,0.1)') }}>
-                        <Icon icon="ph:magnifying-glass" className="w-[18px] h-[18px]" style={{ color: resolveColor('toolbar-search-icon', '#FFFFFF') }} />
+                    <div
+                        className="flex-1 rounded-full h-9 px-4 flex items-center gap-2 relative border"
+                        style={{
+                            backgroundColor: resolveColorAlpha('toolbar-text-main', '255, 255, 255', 0.08),
+                            borderColor: resolveColorAlpha('toolbar-text-main', '255, 255, 255', 0.4)
+                        }}
+                    >
+                        <Icon icon="ph:magnifying-glass" className="w-[18px] h-[18px] opacity-80" style={{ color: resolveColor('toolbar-text-main', '#FFFFFF') }} />
                         <input
                             type="text" autoComplete="off" spellCheck="false" autoCorrect="off"
                             placeholder="Quick Search.."
-                            className="bg-transparent placeholder-current text-[13px] outline-none w-full font-medium"
-                            style={{ color: resolveColor('toolbar-search-text', '#FFFFFF') }}
+                            className="bg-transparent placeholder:text-current placeholder:opacity-80 text-[13px] outline-none w-full font-medium"
+                            style={{ color: resolveColor('toolbar-text-main', '#FFFFFF') }}
                             value={localSearchQuery}
                             onChange={(e) => {
                                 const val = e.target.value;
@@ -813,26 +819,31 @@ const MobileLayout1 = (props) => {
                     {/* Zoom/Reset Box */}
                     {(settings?.viewing?.zoom ?? true) && (
                     <div className="absolute top-3 right-2.5 z-[70] flex items-center gap-2 px-2 py-1.5 rounded-lg backdrop-blur-md border border-white/10"
-                        style={{ backgroundColor: resolveColorAlpha('toolbar-bg', '87, 92, 156', 0.45) }}>
+                        style={{ backgroundColor: resolveColorAlpha('toolbar-bg', '87, 92, 156', 0.45), color: resolveColor('toolbar-text-main', '#FFFFFF') }}>
                         <button
                             onClick={() => handleZoomOut?.()}
-                            className="text-white/90 hover:text-white active:scale-90 transition-all flex items-center justify-center"
+                            className="opacity-90 hover:opacity-100 active:scale-90 transition-all flex items-center justify-center"
+                            style={{ color: resolveColor('toolbar-text-main', '#FFFFFF') }}
                         >
                             <Icon icon="material-symbols-light:zoom-out" className="w-[18px] h-[18px]" />
                         </button>
-                        <span className="text-white text-[10px] font-bold min-w-[24px] text-center">
+                        <span className="text-[10px] font-bold min-w-[24px] text-center" style={{ color: resolveColor('toolbar-text-main', '#FFFFFF') }}>
                             {Math.round((currentZoom || 1) * 100)}%
                         </span>
                         <button
                             onClick={() => handleZoomIn?.()}
-                            className="text-white/90 hover:text-white active:scale-90 transition-all flex items-center justify-center"
+                            className="opacity-90 hover:opacity-100 active:scale-90 transition-all flex items-center justify-center"
+                            style={{ color: resolveColor('toolbar-text-main', '#FFFFFF') }}
                         >
                             <Icon icon="material-symbols-light:zoom-in" className="w-[18px] h-[18px]" />
                         </button>
                         <button
                             onClick={() => resetZoom ? resetZoom() : setCurrentZoom?.(1)}
-                            className="bg-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-[4px] active:scale-95 transition-all ml-0.5"
-                            style={{ color: resolveColor('toolbar-bg', '#575C9C') }}
+                            className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-[4px] active:scale-95 transition-all ml-0.5"
+                            style={{
+                                backgroundColor: resolveColor('toolbar-text-main', '#FFFFFF'),
+                                color: resolveColor('toolbar-bg', '#575C9C')
+                            }}
                         >
                             Reset
                         </button>

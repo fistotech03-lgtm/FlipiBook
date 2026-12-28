@@ -50,7 +50,13 @@ export const paymentApi = {
   toggleAutoRenew: (autoRenew) =>
     api.post('/api/payment/subscription/toggle-auto-renew', { autoRenew }),
   cancelSubscription: (payload = {}) =>
-    api.post('/api/payment/subscription/cancel', payload)
+    api.post('/api/payment/subscription/cancel', payload),
+
+  // Custom Plan Requests
+  submitCustomPlanRequest: (payload) =>
+    api.post('/api/payment/custom-plan-requests', payload),
+  getMyCustomPlanRequests: () =>
+    api.get('/api/payment/custom-plan-requests/my')
 };
 
 export default paymentApi;

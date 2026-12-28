@@ -2400,7 +2400,7 @@ const getPublicBook = async (req, res) => {
       }
     }
 
-    // Scan nested user books subdirectories (matching bookController.getBook)
+    // Scan nested user books subdirectories (matching bookController.getBook, including clientAssets)
     for (const uf of userFolders) {
       for (const booksBase of [path.join(storageRoot, "clientAssets", uf, "books"), path.join(storageRoot, uf, "books")]) {
         if (fs.existsSync(booksBase)) {

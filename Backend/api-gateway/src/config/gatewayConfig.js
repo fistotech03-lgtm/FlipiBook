@@ -73,7 +73,7 @@ const securityHeadersMiddleware = (req, res, next) => {
 const corsMiddleware = cors({
   origin: (origin, callback) => callback(null, isAllowedOrigin(origin)),
   credentials: true,
-  exposedHeaders: ['Content-Length', 'Content-Range', 'ETag', 'Accept-Ranges']
+  exposedHeaders: ['Content-Length', 'Content-Range', 'ETag', 'Accept-Ranges', 'Retry-After', 'X-FlipiBook-Rate-Limit-Source']
 });
 
 module.exports = {

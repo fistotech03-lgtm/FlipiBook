@@ -164,6 +164,8 @@ const setAuthCookies = (
 
   // 2. HttpOnly Refresh Token cookie (scoped strictly to /api/auth so it never travels to other services)
   if (refreshToken) {
+    // Retire the previous gateway's root-scoped cookie at the next rotation.
+    res.clearCookie?.("refreshToken", baseCookieOptions);
     res.cookie("refreshToken", refreshToken, {
       ...baseCookieOptions,
       path: "/api/auth",

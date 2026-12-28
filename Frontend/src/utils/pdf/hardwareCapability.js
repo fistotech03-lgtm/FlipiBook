@@ -42,11 +42,11 @@ if (typeof window !== 'undefined' && import.meta.env?.DEV) {
 }
 
 /**
- * Calculates estimated memory for a given file size and page count:
+ * Calculates estimated active working memory for O(1) streaming edge extraction:
  * - Raw binary buffer: fileMb
- * - PDF.js parse & decompressed objects: fileMb * 3
- * - V8 generational GC buffer & page canvases: estimatedPages * 2.5MB
- * - UI & React cushion: 300MB
+ * - PDF.js parsed stream & active page resources: fileMb * 1.5
+ * - Single active retina canvas & WebP blob buffer: ~35MB (freed immediately per page)
+ * - UI & React cushion: 150MB
  *
  * @param {object} params
  * @param {number} [params.fileSizeBytes=0]
@@ -55,8 +55,10 @@ if (typeof window !== 'undefined' && import.meta.env?.DEV) {
  */
 export function estimateJobMemoryMb({ fileSizeBytes = 0, pageCount = 0 } = {}) {
   const fileMb = (fileSizeBytes || 0) / (1024 * 1024);
-  const estimatedPages = pageCount > 0 ? pageCount : Math.max(1, Math.round(fileMb * 2));
-  const estimatedJobMb = Math.round((fileMb * 3) + (estimatedPages * 2.5) + 300);
+  // Pages are rendered one-by-one and immediately cleaned up (O(1) sliding window),
+  // so total pageCount only adds negligible metadata overhead.
+  const pageMetaMb = pageCount > 0 ? Math.min(40, pageCount * 0.05) : 0;
+  const estimatedJobMb = Math.round((fileMb * 2.5) + pageMetaMb + 185);
   return Math.max(150, estimatedJobMb);
 }
 
@@ -72,6 +74,22 @@ export function canAllocateSafely(mb = 32) {
     view[0] = 1; // Force OS page commitment
     return true;
   } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * Checks synchronously whether canvas.toDataURL('image/webp') actually produces WebP
+ * (Safari/older browsers can silently fall back to PNG, which the server rejects for .webp uploads).
+ */
+export function canEncodeWebp() {
+  if (typeof document === 'undefined') return true;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 2;
+    canvas.height = 2;
+    return canvas.toDataURL('image/webp').startsWith('data:image/webp');
+  } catch (_) {
     return false;
   }
 }
@@ -125,39 +143,48 @@ export function getHardwareProfile({ fileSizeBytes = 0, pageCount = 0 } = {}) {
     new URLSearchParams(window.location.search).get('force_vps') === 'true'
   );
 
-  // Micro-allocation probe: must be able to commit 32 MB right now
+  // Micro-allocation & WebP canvas encoding probes (<1ms)
   const canAllocate32Mb = canAllocateSafely(32);
+  const webpOk = canEncodeWebp();
 
-  // ── STRICT 1.5x SAFETY MULTIPLIER GATE ────────────────────────────────────
-  const SAFETY_MULTIPLIER = 1.5;
+  // ── REALISTIC O(1) STREAMING SAFETY GATE ──────────────────────────────────
+  const SAFETY_MULTIPLIER = 1.35;
+  const MAX_EDGE_WITHOUT_HEAP_API_MB = 100;
+  const fileMb = (fileSizeBytes || 0) / (1024 * 1024);
   const estimatedJobMb = estimateJobMemoryMb({ fileSizeBytes, pageCount });
-  const requiredHeadroomMb = Math.max(750, Math.round(estimatedJobMb * SAFETY_MULTIPLIER));
+  const requiredHeadroomMb = Math.max(450, Math.round(estimatedJobMb * SAFETY_MULTIPLIER));
 
   const capacityUsagePct = (heapHeadroomMb !== null && heapHeadroomMb > 0)
     ? Math.round((estimatedJobMb / heapHeadroomMb) * 100)
     : null;
 
-  // Conditions for 100% verified edge processing:
-  const heapOk = !isForceVps && heapHeadroomMb !== null && heapHeadroomMb >= requiredHeadroomMb;
-  const deviceRamOk = deviceMemoryGb >= 4;
-  const coresOk = cores >= 2;
+  // When browser exposes performance.memory / deviceMemory / hardwareConcurrency, enforce them;
+  // when a browser omits those privacy-restricted APIs (Safari/Firefox/HTTP), allow edge up to 100MB if allocation probe succeeds.
+  const heapOk = !isForceVps && (
+    heapHeadroomMb !== null
+      ? heapHeadroomMb >= requiredHeadroomMb
+      : (!isSimulatedLow && fileMb <= MAX_EDGE_WITHOUT_HEAP_API_MB)
+  );
+  const deviceRamOk = deviceMemoryGb === 0 || deviceMemoryGb >= 4;
+  const coresOk = cores === 0 || cores >= 2;
   const allocOk = canAllocate32Mb;
 
-  if (!heapOk || !deviceRamOk || !coresOk || !allocOk) {
+  if (!heapOk || !deviceRamOk || !coresOk || !allocOk || !webpOk) {
     const reasons = [];
     if (isForceVps) reasons.push('forced via test flag (__FORCE_VPS__)');
     if (isSimulatedLow) reasons.push('simulated low memory (__SIMULATE_LOW_MEMORY__)');
+    if (!webpOk) reasons.push('browser canvas WebP encoding unsupported');
     if (!heapOk && !isForceVps && !isSimulatedLow) {
       if (heapHeadroomMb === null) {
-        reasons.push('heap headroom unknown (non-Chromium -> cannot verify memory safety)');
+        reasons.push(`file ${fileMb.toFixed(1)}MB > ${MAX_EDGE_WITHOUT_HEAP_API_MB}MB limit when heap API is unavailable`);
       } else {
         reasons.push(
-          `headroom ${heapHeadroomMb}MB < ${requiredHeadroomMb}MB required (job needs ${estimatedJobMb}MB x 1.5 buffer, load would be ${capacityUsagePct}% > 60% safe limit)`
+          `headroom ${heapHeadroomMb}MB < ${requiredHeadroomMb}MB required (job needs ${estimatedJobMb}MB x 1.35 buffer, load would be ${capacityUsagePct}%)`
         );
       }
     }
-    if (!deviceRamOk) reasons.push(`device RAM ${deviceMemoryGb}GB < 4GB required`);
-    if (!coresOk) reasons.push(`CPU cores ${cores} < 2 required`);
+    if (deviceMemoryGb > 0 && !deviceRamOk) reasons.push(`device RAM ${deviceMemoryGb}GB < 4GB required`);
+    if (cores > 0 && !coresOk) reasons.push(`CPU cores ${cores} < 2 required`);
     if (!allocOk) reasons.push('32MB allocation probe failed (OOM risk)');
 
     return {

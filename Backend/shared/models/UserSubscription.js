@@ -100,6 +100,7 @@ const userSubscriptionSchema = new mongoose.Schema(
       type: String,
       default: ''
     },
+    appliedPayments: { type: [mongoose.Schema.Types.ObjectId], select: false, default: undefined },
     lastTransactionRef: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'paymentTransaction',

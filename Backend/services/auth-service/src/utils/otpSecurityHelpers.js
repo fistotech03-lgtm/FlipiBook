@@ -1,4 +1,7 @@
 const crypto = require("crypto");
+const SignupOtp = require("../models/signupOtp");
+const { OAuth2Client } = require("google-auth-library");
+const googleClient = new OAuth2Client();
 const User = require("../../../../shared/models/User");
 const { sendOtpEmail, sendSignupOtpEmail } = require("./emailService");
 
@@ -57,61 +60,45 @@ const safeCompare = (a, b) => {
   return crypto.timingSafeEqual(bufA, bufB);
 };
 
-/**
- * Check if an IP address is a private, loopback, or internal Docker bridge address
- */
-
-const verifyGoogleIdentity = async ({ accessToken, credential }) => {
+// Verify both Google sign-in flows against this application's registered client ID.
+const verifyGoogleIdentity = async ({ accessToken, credential }, client = googleClient) => {
+  const audience = process.env.GOOGLE_CLIENT_ID?.trim() || process.env.VITE_GOOGLE_CLIENT_ID?.trim();
+  if (!audience) {
+    throw Object.assign(new Error("Missing Google client ID"), { code: "GOOGLE_CLIENT_NOT_CONFIGURED" });
+  }
+  const unavailable = () => Object.assign(new Error("Google verification unavailable"), {
+    code: "GOOGLE_VERIFICATION_UNAVAILABLE"
+  });
   try {
-    // 1. Verify via Google OAuth2 access token
-    if (accessToken) {
-      const gRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (gRes.ok) {
-        const data = await gRes.json();
-        if (data?.email && (data.email_verified === true || data.email_verified === "true")) {
-          return {
-            email: data.email,
-            name: data.name || "",
-            picture: data.picture || "",
-            sub: data.sub,
-          };
-        }
-      }
-    }
-
-    // 2. Verify via Google ID token (credential)
+    let data;
     if (credential) {
-      const gRes = await fetch(
-        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`
-      );
-      if (gRes.ok) {
-        const data = await gRes.json();
-        if (data?.email && (data.email_verified === true || data.email_verified === "true")) {
-          return {
-            email: data.email,
-            name: data.name || "",
-            picture: data.picture || "",
-            sub: data.sub,
-          };
-        }
-      }
+      const ticket = await client.verifyIdToken({ idToken: credential, audience });
+      data = ticket.getPayload();
+      if (data?.aud !== audience) return null;
+    } else if (accessToken) {
+      const info = await client.getTokenInfo(accessToken);
+      if ((info.azp || info.issued_to || info.aud || info.audience) !== audience ||
+          !(info.expiry_date > Date.now())) return null;
+      const response = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+        headers: { Authorization: "Bearer " + accessToken }, signal: AbortSignal.timeout(6000)
+      });
+      if (response.status === 429 || response.status >= 500) throw unavailable();
+      if (!response.ok) return null;
+      data = await response.json();
+      if (info.sub && data.sub !== info.sub) return null;
     }
-
-    return null;
-  } catch (err) {
-    console.error("[Google Verification Error]:", err.message);
+    if (!data?.sub || !data.email || ![true, "true"].includes(data.email_verified)) return null;
+    return { email: data.email, name: data.name || "", picture: data.picture || "", sub: data.sub };
+  } catch (error) {
+    const status = error?.response?.status;
+    if (error?.code === "GOOGLE_VERIFICATION_UNAVAILABLE" || status === 429 || status >= 500 ||
+        (accessToken && !credential && !status)) {
+      // Provider errors may contain request headers. Never log or forward the original error.
+      throw unavailable();
+    }
     return null;
   }
 };
-
-
-/**
- * Helper to determine if current connection is HTTPS / Secure
- * If the connection is plain HTTP (e.g. preview sslip.io or localhost), cookies must NOT have secure=true
- * otherwise modern browsers will reject and drop the cookie.
- */
 
 module.exports = {
   hashToken,

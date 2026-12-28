@@ -34,10 +34,6 @@ const getAuthUser = (req) => {
   const emailId = (
     user.emailId ||
     user.email ||
-    req.query?.emailId ||
-    req.body?.emailId ||
-    req.query?.userEmail ||
-    req.body?.userEmail ||
     ''
   ).toString().trim().toLowerCase();
 

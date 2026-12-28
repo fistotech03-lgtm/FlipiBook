@@ -365,31 +365,52 @@ async function processExtractionJob(job) {
       throw missingErr;
     }
 
+    const CLIENT_ASSETS_DIR = 'clientAssets';
+    const DEFAULT_BOOKS_FOLDER = 'My flipibooks';
+    const normalizeFolder = (rawVal) => {
+      const val = Array.isArray(rawVal) ? rawVal.flat(Infinity).find(Boolean) : rawVal;
+      if (!val || typeof val !== 'string') return DEFAULT_BOOKS_FOLDER;
+      const trimmed = val.trim();
+      const lower = trimmed.toLowerCase();
+      if (!trimmed || lower === 'default' || lower === 'fol_default' || lower === 'my flipbooks' || lower === 'my flipibooks' || lower === 'my_flipbooks') {
+        return DEFAULT_BOOKS_FOLDER;
+      }
+      return trimmed;
+    };
+
     let fName = folderName;
     let bName = bookName;
     if (!fName || !bName) {
       try {
         const mongoose = require('mongoose');
         if (mongoose.connection && mongoose.connection.db) {
-          const bookDoc = await mongoose.connection.db.collection('flipbooks').findOne({ v_id: bookId });
+          const bookDoc = await mongoose.connection.db.collection('flipbooks').findOne({ v_id: bookId, userID: userId });
           if (bookDoc) {
             if (!bName) bName = bookDoc.flipbookName || bookDoc.realName || bookDoc.title;
             if (!fName) {
-              const rawF = bookDoc.folder || bookDoc.folderName;
-              fName = (!rawF || rawF === 'default' || rawF === 'fol_default' || String(rawF).toLowerCase() === 'my flipbooks') ? 'default' : rawF;
+              let rawF = bookDoc.folder || bookDoc.folderName;
+              if ((!rawF || (Array.isArray(rawF) && rawF.length === 0)) && bookDoc.folder_id && bookDoc.folder_id !== 'fol_default' && bookDoc.folder_id !== 'default') {
+                const ufDoc = await mongoose.connection.db.collection('userfolders').findOne({ userID: userId });
+                const matched = ufDoc?.folders?.find(f => f && (f.fol_v_id === bookDoc.folder_id || String(f._id) === String(bookDoc.folder_id)));
+                if (matched?.name) rawF = matched.name;
+              }
+              fName = normalizeFolder(rawF);
             }
           }
         }
       } catch (_) {}
     }
-    if (!fName || String(fName).trim().toLowerCase() === 'my flipbooks' || fName === 'fol_default') fName = 'default';
+    fName = normalizeFolder(fName);
     if (!bName) bName = bookId;
 
-    const bookDir = path.join(storageRoot, userId, 'books', fName, bName);
+    if ([userId, bookId, fName, bName].some(s => typeof s !== 'string' || !s || /^[.]+$|[/\\\0]/.test(s))) {
+      throw Object.assign(new Error('Invalid document path'), { retryable: false });
+    }
+    const bookDir = path.join(storageRoot, CLIENT_ASSETS_DIR, userId, 'books', fName, bName);
     const pagesDir = path.join(bookDir, 'pages');
     const webpPagesDir = path.join(pagesDir, 'webp_page');
     await fs.promises.mkdir(webpPagesDir, { recursive: true });
-    const baseUrl = `/storage/${userId}/books/${fName}/${bName}/pages/webp_page/`;
+    const baseUrl = `/storage/${CLIENT_ASSETS_DIR}/${userId}/books/${fName}/${bName}/pages/webp_page/`;
 
     const mupdf = await getMuPdf();
     const pdfBytes = await fs.promises.readFile(filePath);
@@ -402,6 +423,11 @@ async function processExtractionJob(job) {
       throw emptyErr;
     }
 
+    const { enforcePageCountQuota } = require('../../../../shared/middlewares/entitlementGuard');
+    const quota = await enforcePageCountQuota({ user: { userID: userId } }, totalPages);
+    if (!quota.allowed) {
+      throw Object.assign(new Error(quota.body.message), { retryable: false });
+    }
     const firstPage = doc.loadPage(0);
     const firstBounds = firstPage.getBounds();
     const ptToMm = 25.4 / 72;
@@ -561,7 +587,7 @@ async function processExtractionJob(job) {
                   };
                 });
                 await mongoose.connection.db.collection('flipbooks').updateOne(
-                  { v_id: bookId },
+                  { v_id: bookId, userID: userId },
                   { $set: { pages: currentPagesFormatted, pagesCount: totalPages } }
                 );
               }
@@ -630,8 +656,10 @@ async function processExtractionJob(job) {
         };
       });
 
+      // Update existing flipbooks doc if already created; for brand-new uploads the frontend
+      // calls /api/flipbook/save immediately after extraction completes, so matchedCount === 0 is expected.
       const dbRes = await mongoose.connection.db.collection('flipbooks').updateOne(
-        { v_id: bookId },
+        { v_id: bookId, userID: userId },
         {
           $set: {
             pages: formattedDbPages,
@@ -642,8 +670,8 @@ async function processExtractionJob(job) {
           }
         }
       );
-      if (!dbRes) {
-        throw new Error('Failed updating flipbooks metadata in MongoDB');
+      if (!dbRes || !dbRes.matchedCount) {
+        console.log(`[Extraction Job ${jobId}] Flipbook ${bookId} not yet in MongoDB; manifest & WebP pages saved on disk for post-extraction save.`);
       }
     }
 

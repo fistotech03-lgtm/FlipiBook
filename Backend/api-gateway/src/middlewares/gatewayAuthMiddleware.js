@@ -61,6 +61,19 @@ const buildSignedInternalHeaders = (identity, req = null) => {
 
 // Fetches the user's subscription guard state from Redis cache (15s TTL) or payment-services.
 // Keyed strictly by stable internal objectId when available so admin & payment invalidations match.
+// Parallel page saves and chunk uploads share pending reads only. Never cache an
+// affirmative session decision after the read finishes or combine editor writes.
+const sessionReads = new Map();
+const planReads = new Map();
+function sharePending(reads, key, read) {
+  if (!key) return read();
+  if (!reads.has(key)) {
+    const pending = Promise.resolve().then(read).finally(() => reads.delete(key));
+    reads.set(key, pending);
+  }
+  return reads.get(key);
+}
+
 const fetchSubscriptionGuard = async (identity, req) => {
   const canonicalId = identity.objectId || identity.userId || identity.email;
   const cacheKey = canonicalId ? subGuardKey(canonicalId) : null;
@@ -188,6 +201,7 @@ const checkAuthoritativeSession = async (sessionId) => {
     const data = await resp.json();
     return {
       active: Boolean(data?.active),
+      userId: data?.userId, objectId: data?.objectId, email: data?.email,
       reason: data?.reason || null
     };
   } catch {
@@ -203,6 +217,7 @@ const isPublicApiRequest = (req) => {
   const rawPath = req.path || req.originalUrl?.split('?')[0] || '';
 
   if (method === 'OPTIONS') return true;
+  if (method === 'POST' && /^\/api\/(flipbook|customized-editor)\/public\/get\/[^/]+$/i.test(rawPath)) return true;
   if (!rawPath.startsWith('/api/')) return true;
 
   // Never treat internal endpoints as public
@@ -332,21 +347,23 @@ const resolveGatewayIdentity = async (req) => {
     };
   }
 
-  if (!isAdminSession && decoded.sessionId) {
+  let authStatus;
+  if (!isAdminSession && !decoded.sessionId) return { authenticated: false };
+  if (!isAdminSession) {
     if (await isSessionRevokedInRedis(decoded.sessionId)) {
       return { authenticated: false, revoked: true };
     }
-    const authStatus = await checkAuthoritativeSession(decoded.sessionId);
+    authStatus = await sharePending(sessionReads, decoded.sessionId, () => checkAuthoritativeSession(decoded.sessionId));
     if (authStatus.unavailable) {
       return { authenticated: false, unavailable: true };
     }
-    if (!authStatus.active) {
+    if (!authStatus.active || (authStatus.userId && ![authStatus.userId, authStatus.objectId].includes(decoded.userID || decoded.userId))) {
       return { authenticated: false, revoked: true };
     }
   }
 
-  const rawObjectId = decoded.id || decoded._id || null;
-  const email = (decoded.emailId || decoded.email || '').toString().trim().toLowerCase() || null;
+  const rawObjectId = authStatus?.objectId || decoded.id || decoded._id || null;
+  const email = (authStatus?.email || decoded.emailId || decoded.email || '').toString().trim().toLowerCase() || null;
 
   return {
     authenticated: true,
@@ -410,7 +427,7 @@ const gatewayAuthMiddleware = async (req, res, next) => {
         (requiresActivePlanForWrite(req) || !rawPath.startsWith('/api/payment/'));
 
       if (shouldCheckGuard) {
-        const guard = await fetchSubscriptionGuard(identity, req);
+        const guard = await sharePending(planReads, identity.sessionId, () => fetchSubscriptionGuard(identity, req));
         if (!guard) {
           if (requiresActivePlanForWrite(req)) {
             return res.status(503).json({

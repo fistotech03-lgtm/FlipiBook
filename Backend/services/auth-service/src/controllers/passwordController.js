@@ -186,14 +186,13 @@ const setPasswordWithOtp = async (req, res) => {
     }
 
     const salt = await bcrypt.genSalt(10);
-    user.password = await bcrypt.hash(password, salt);
-
-    user.otp = {
-      code: null,
-      expiresAt: null,
-    };
-
-    await user.save();
+    const nextHash = await bcrypt.hash(password, salt);
+    const updated = await User.findOneAndUpdate(
+      { _id: user._id, "otp.code": user.otp.code, "otp.expiresAt": { $gt: new Date() } },
+      { $set: { password: nextHash }, $unset: { otp: "" } },
+      { returnDocument: "after" }
+    );
+    if (!updated) return res.status(400).json({ success: false, message: "Invalid or expired OTP" });
 
     // Revoke all refresh tokens on password change
     await RefreshToken.updateMany(
@@ -205,7 +204,7 @@ const setPasswordWithOtp = async (req, res) => {
     try {
       const activeSessions = await LoginLog.find({ userObjectId: user._id, status: "ACTIVE" }).select("sessionId");
       for (const s of activeSessions) {
-        if (s.sessionId) markSessionRevokedInRedis(s.sessionId);
+        if (s.sessionId) await markSessionRevokedInRedis(s.sessionId);
       }
       await LoginLog.updateMany(
         { userObjectId: user._id, status: "ACTIVE" },
@@ -289,15 +288,13 @@ const resetPassword = async (req, res) => {
 
     // Hash new password
     const salt = await bcrypt.genSalt(10);
-    user.password = await bcrypt.hash(newPassword, salt);
-
-    // Clear OTP
-    user.otp = {
-      code: null,
-      expiresAt: null,
-    };
-
-    await user.save();
+    const nextHash = await bcrypt.hash(newPassword, salt);
+    const updated = await User.findOneAndUpdate(
+      { _id: user._id, "otp.code": user.otp.code, "otp.expiresAt": { $gt: new Date() } },
+      { $set: { password: nextHash }, $unset: { otp: "" } },
+      { returnDocument: "after" }
+    );
+    if (!updated) return res.status(400).json({ success: false, message: "Invalid or expired OTP" });
 
     // Revoke all refresh tokens on password change
     await RefreshToken.updateMany(
@@ -309,7 +306,7 @@ const resetPassword = async (req, res) => {
     try {
       const activeSessions = await LoginLog.find({ userObjectId: user._id, status: "ACTIVE" }).select("sessionId");
       for (const s of activeSessions) {
-        if (s.sessionId) markSessionRevokedInRedis(s.sessionId);
+        if (s.sessionId) await markSessionRevokedInRedis(s.sessionId);
       }
       await LoginLog.updateMany(
         { userObjectId: user._id, status: "ACTIVE" },

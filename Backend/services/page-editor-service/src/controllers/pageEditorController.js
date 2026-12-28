@@ -1,3 +1,4 @@
+const { ownedBook } = require('../../../../shared/utils/bookAccess');
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
@@ -276,6 +277,7 @@ const getPixabayKey = () => {
   return pixabayKeyCache;
 };
 const pixabayCache = new Map();
+const pixabayPending = new Map();
 const PIXABAY_TTL = 24 * 60 * 60 * 1000;
 let pixabayRateLimitedUntil = 0;
 
@@ -352,7 +354,9 @@ const searchPixabay = async (req, res) => {
       if (fallback) {
         return res.status(200).json({ ...fallback, rateLimited: true, stale: true });
       }
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil((pixabayRateLimitedUntil - Date.now()) / 1000))));
       return res.status(429).json({
+        code: 'IMAGE_SEARCH_BUSY',
         success: false,
         rateLimited: true,
         hits: [],
@@ -367,7 +371,7 @@ const searchPixabay = async (req, res) => {
       orientation: pixabayOrientation, safesearch: 'true', order: q ? 'popular' : 'latest',
     });
 
-    const body = await new Promise((resolve, reject) => {
+    if (!pixabayPending.has(cacheKey)) pixabayPending.set(cacheKey, new Promise((resolve, reject) => {
       https.get(`https://pixabay.com/api/?${params.toString()}`, (resp) => {
         let d = '';
         resp.setEncoding('utf8');
@@ -377,7 +381,7 @@ const searchPixabay = async (req, res) => {
             resolve(d);
           } else if (resp.statusCode === 429) {
             const retryAfter = parseInt(resp.headers['retry-after'], 10) || 60;
-            pixabayRateLimitedUntil = Date.now() + (Math.min(retryAfter, 120) * 1000);
+            pixabayRateLimitedUntil = Date.now() + (Math.max(1, retryAfter) * 1000);
             const err = new Error('Pixabay 429');
             err.statusCode = 429;
             reject(err);
@@ -387,8 +391,8 @@ const searchPixabay = async (req, res) => {
         });
         resp.on('error', reject);
       }).on('error', reject).setTimeout(10000, function onTimeout() { this.destroy(new Error('timeout')); });
-    });
-
+    }).finally(() => pixabayPending.delete(cacheKey)));
+    const body = await pixabayPending.get(cacheKey);
     const json = JSON.parse(body);
     let rawHits = rankByRelevance(json.hits || [], q);
     if (orientation === 'square') {
@@ -425,7 +429,9 @@ const searchPixabay = async (req, res) => {
       if (fallback) {
         return res.status(200).json({ ...fallback, rateLimited: true, stale: true });
       }
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil((pixabayRateLimitedUntil - Date.now()) / 1000))));
       return res.status(429).json({
+        code: 'IMAGE_SEARCH_BUSY',
         success: false,
         rateLimited: true,
         hits: [],
@@ -445,7 +451,7 @@ const getPageData = async (req, res) => {
   try {
     const { emailId: authEmail, objectId, customUserId } = getAuthUser(req);
     const { v_id, emailId: reqEmail } = req.query;
-    const emailId = authEmail || reqEmail;
+    const emailId = authEmail;
 
     if (!v_id) {
       return res.status(400).json({
@@ -454,7 +460,7 @@ const getPageData = async (req, res) => {
       });
     }
 
-    const doc = await Flipbook.findOne({ v_id });
+    const doc = await Flipbook.findOne(ownedBook(req, { v_id }));
     if (!doc) {
       return res.status(404).json({
         success: false,
@@ -553,8 +559,6 @@ const resolveRecentUserId = (req) =>
     req.user?.userID ||
     req.user?.userId ||
     req.user?.id ||
-    req.body?.userID ||
-    req.query?.userID ||
     ''
   ).trim();
 

@@ -31,7 +31,7 @@ export async function uploadAndExtractDocument({
   bookId,
   userId = 'FLIPI0001',
   title,
-  folderName = 'default',
+  folderName = 'My flipibooks',
   bookName = null,
   backendUrl = '',
   onProgress,
@@ -118,7 +118,7 @@ export async function uploadAndExtractDocument({
         jobId: clientJobId,
         ownerId: userId,
         bookId: resolvedBookId,
-        folderName: folderName || 'default',
+        folderName: folderName || 'My flipibooks',
         bookName: bookName || title || file.name,
         title: title || file.name,
         fileName: file.name,
@@ -159,7 +159,7 @@ export async function uploadAndExtractDocument({
               xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
               xhr.setRequestHeader('X-User-Id', userId);
               xhr.setRequestHeader('X-Book-Id', resolvedBookId);
-              xhr.setRequestHeader('X-Folder-Name', encodeURIComponent(folderName || 'default'));
+              xhr.setRequestHeader('X-Folder-Name', encodeURIComponent(folderName || 'My flipibooks'));
               xhr.setRequestHeader('X-Book-Name', encodeURIComponent(bookName || title || file.name));
               xhr.setRequestHeader('X-Title', encodeURIComponent(title || file.name));
               xhr.setRequestHeader('X-Job-Id', clientJobId);
@@ -319,7 +319,7 @@ export async function uploadAndExtractDocument({
                 jobId: resData?.jobId || clientJobId,
                 ownerId: userId,
                 bookId: resolvedBookId,
-                folderName: folderName || 'default',
+                folderName: folderName || 'My flipibooks',
                 bookName: bookName || title || file.name,
                 title: title || file.name,
                 fileName: file.name,

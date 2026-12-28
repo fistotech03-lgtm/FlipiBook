@@ -1,3 +1,4 @@
+const { checkUpload } = require('../../../../shared/utils/uploadValidation');
 const express = require('express');
 const router = express.Router();
 const pdfEditorController = require('../controllers/pdfEditorController');
@@ -26,6 +27,7 @@ router.post(
   '/convert-office-to-pdf',
   authenticateUser,
   pdfUpload.single('document'),
+  checkUpload('document'),
   pdfEditorController.convertOfficeToPdfHandler
 );
 
@@ -34,6 +36,7 @@ router.post(
   '/inspect-document',
   authenticateUser,
   pdfUpload.single('document'),
+  checkUpload('document'),
   pdfEditorController.inspectDocumentHandler
 );
 
@@ -42,6 +45,7 @@ router.post(
   '/convert-pdf-inkscape',
   authenticateUser,
   pdfUpload.any(),
+  checkUpload('document'),
   pdfEditorController.convertPdfInkscapeHandler
 );
 
@@ -50,6 +54,7 @@ router.post(
   '/convert',
   authenticateUser,
   pdfUpload.any(),
+  checkUpload('document'),
   pdfEditorController.convertPdfInkscapeHandler
 );
 

@@ -1,3 +1,4 @@
+const { ownedBook } = require('../../../../shared/utils/bookAccess');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -46,7 +47,7 @@ const savePage = async (req, res) => {
   try {
     const { emailId: authEmail } = getAuthUser(req);
     const { emailId: reqEmail, v_id, pageName, content, pageNumber, keepBase64: reqKeepBase64 } = req.body;
-    const emailId = authEmail || reqEmail;
+    const emailId = authEmail;
 
     if (!v_id || !pageName || content === undefined) {
       return res.status(400).json({
@@ -56,7 +57,7 @@ const savePage = async (req, res) => {
     }
 
     // Locate the flipbook document
-    const doc = await Flipbook.findOne({ $or: [{ book_v_id: v_id }, { v_id }] });
+    const doc = await Flipbook.findOne(ownedBook(req, { v_id }));
     if (!doc) {
       return res.status(404).json({ success: false, message: 'Flipbook not found' });
     }
@@ -210,7 +211,7 @@ const savePage = async (req, res) => {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         await Flipbook.updateOne(
-          { _id: doc._id },
+          { ...ownedBook(req, { v_id: doc.v_id }), _id: doc._id },
           {
             $set: {
               pages: doc.pages,
@@ -266,7 +267,7 @@ const savePagesBatch = async (req, res) => {
   try {
     const { emailId: authEmail } = getAuthUser(req);
     const { emailId: reqEmail, v_id, pages, keepBase64 = true, fileSize } = req.body;
-    const emailId = authEmail || reqEmail;
+    const emailId = authEmail;
 
     if (!v_id || !Array.isArray(pages) || pages.length === 0) {
       return res.status(400).json({
@@ -275,7 +276,7 @@ const savePagesBatch = async (req, res) => {
       });
     }
 
-    const doc = await Flipbook.findOne({ $or: [{ book_v_id: v_id }, { v_id }] });
+    const doc = await Flipbook.findOne(ownedBook(req, { v_id }));
     if (!doc) {
       return res.status(404).json({ success: false, message: 'Flipbook not found' });
     }
@@ -555,7 +556,7 @@ const savePagesBatch = async (req, res) => {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         await Flipbook.updateOne(
-          { _id: doc._id },
+          { ...ownedBook(req, { v_id: doc.v_id }), _id: doc._id },
           {
             $set: {
               pages: doc.pages,
@@ -609,19 +610,19 @@ const getPage = async (req, res) => {
   try {
     const { emailId: authEmail } = getAuthUser(req);
     const { emailId: reqEmail, v_id, pageIndex, pageName, fileName, folderName, bookName } = req.query;
-    const emailId = authEmail || reqEmail;
+    const emailId = authEmail;
 
     let dbDoc = null;
     if (v_id) {
-      dbDoc = await Flipbook.findOne({ v_id });
+      dbDoc = await Flipbook.findOne(ownedBook(req, { v_id }));
     }
 
-    if (!dbDoc && (!emailId || !bookName)) {
+    if (!dbDoc && !bookName) {
       return res.status(400).json({ success: false, message: 'Missing fields: v_id or emailId & bookName required' });
     }
 
-    if (!dbDoc && emailId && bookName) {
-      dbDoc = await Flipbook.findOne({ userEmail: emailId, flipbookName: bookName });
+    if (!dbDoc && !v_id && bookName) {
+      dbDoc = await Flipbook.findOne(ownedBook(req, { flipbookName: bookName }));
     }
 
     if (!dbDoc) {
@@ -711,7 +712,7 @@ const renamePage = async (req, res) => {
   try {
     const { emailId: authEmail } = getAuthUser(req);
     const { v_id, pageId, pageNumber, oldPageName, newPageName, emailId: reqEmail } = req.body;
-    const emailId = authEmail || reqEmail;
+    const emailId = authEmail;
 
     if (!v_id || !newPageName || !newPageName.trim()) {
       return res.status(400).json({
@@ -722,7 +723,7 @@ const renamePage = async (req, res) => {
 
     const trimmedNewName = newPageName.trim();
 
-    const doc = await Flipbook.findOne({ v_id });
+    const doc = await Flipbook.findOne(ownedBook(req, { v_id }));
     if (!doc) {
       return res.status(404).json({ success: false, message: 'Flipbook not found' });
     }
@@ -840,7 +841,7 @@ const renamePage = async (req, res) => {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         await Flipbook.updateOne(
-          { _id: doc._id },
+          { ...ownedBook(req, { v_id: doc.v_id }), _id: doc._id },
           {
             $set: {
               pages: doc.pages,
@@ -895,7 +896,7 @@ const deletePage = async (req, res) => {
   try {
     const { emailId: authEmail } = getAuthUser(req);
     const { v_id, pageId, pageNumber, fileName, oldPageName, emailId: reqEmail } = req.body;
-    const emailId = authEmail || reqEmail;
+    const emailId = authEmail;
 
     if (!v_id) {
       return res.status(400).json({
@@ -904,7 +905,7 @@ const deletePage = async (req, res) => {
       });
     }
 
-    const doc = await Flipbook.findOne({ v_id });
+    const doc = await Flipbook.findOne(ownedBook(req, { v_id }));
     if (!doc) {
       return res.status(404).json({ success: false, message: 'Flipbook not found' });
     }
@@ -996,7 +997,7 @@ const deletePage = async (req, res) => {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         await Flipbook.updateOne(
-          { _id: doc._id },
+          { ...ownedBook(req, { v_id: doc.v_id }), _id: doc._id },
           {
             $set: {
               pages: doc.pages,
@@ -1050,13 +1051,15 @@ const inlineSvgs = async (req, res) => {
   try {
     const { emailId: authEmail } = getAuthUser(req);
     const { emailId: reqEmail, v_id, folderName, flipbookName } = req.body;
-    const emailId = authEmail || reqEmail;
+    const emailId = authEmail;
 
+    const owned = await Flipbook.findOne(ownedBook(req, v_id ? { v_id } : { flipbookName }));
+    if (!owned) return res.status(404).json({ success: false, message: 'Flipbook not found' });
     const { doc, bookDir } = await resolveFlipbookPaths({
-      v_id,
+      v_id: owned.v_id,
       emailId,
-      folderName,
-      flipbookName
+      folderName: owned.folderName,
+      flipbookName: owned.flipbookName
     });
 
     if (!doc) {

@@ -1,3 +1,4 @@
+const { checkUpload } = require('../../../../shared/utils/uploadValidation');
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
@@ -26,7 +27,7 @@ router.get('/get-models', threedModelController.getModels);
 // Chunked and Direct Uploads
 router.post('/upload-chunk', upload.single('chunk'), threedModelController.uploadChunk);
 router.post('/cancel-upload', threedModelController.cancelUpload);
-router.post('/convert-model', upload.single('model'), threedModelController.convertModel);
+router.post('/convert-model', upload.single('model'), checkUpload('model'), threedModelController.convertModel);
 
 // Save Settings, Hotspots and Sessions
 router.post('/save-settings', threedModelController.saveSettings);

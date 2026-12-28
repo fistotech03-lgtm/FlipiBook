@@ -9,7 +9,7 @@ const warnOnce = (key, message) => {
   console.warn(message);
 };
 
-const isProduction = () => String(process.env.NODE_ENV || '').toLowerCase() === 'production';
+const  isProduction = () => String(process.env.NODE_ENV || '').toLowerCase() === 'production';
 
 // HTTP is available for local development and explicitly enabled, isolated previews.
 const requiresHttps = () => isProduction() && process.env.ALLOW_HTTP_PREVIEW !== 'true';

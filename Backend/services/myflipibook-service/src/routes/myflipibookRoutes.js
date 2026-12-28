@@ -5,9 +5,9 @@ const { requireFeature, requireComparisonFeature } = require('../../../../shared
 const folderController = require('../controllers/folderController');
 const bookController = require('../controllers/bookController');
 
-// Public / Optional-auth routes (accessible for preview and public share view)
-router.get('/preview/:v_id', optionalAuth, bookController.previewBook);
-router.get('/get', optionalAuth, bookController.getBook);
+// Editor previews require ownership. Public shares use the reader routes.
+router.get('/preview/:v_id', authenticateUser, bookController.previewBook);
+router.get('/get', authenticateUser, bookController.getBook);
 
 // All other flipbook, gallery, publish, and folder routes require authentication
 router.use(authenticateUser);

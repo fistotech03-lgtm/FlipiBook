@@ -1,3 +1,4 @@
+const { parseUserAgent } = require("./deviceParser");
 const crypto = require("crypto");
 const mongoose = require("mongoose");
 const User = require("../../../../shared/models/User");

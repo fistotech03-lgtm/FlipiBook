@@ -15,7 +15,7 @@ const getAuthUser = (req) => {
   let rawId = null;
 
   // Search candidate keys that might hold a 24-char hex ObjectId
-  const candidates = [user.id, user._id, user.userObjectID];
+  const candidates = [user.id, user._id, user.userObjectID, user.userId];
   for (const cand of candidates) {
     if (cand && typeof cand === 'string' && /^[0-9a-fA-F]{24}$/.test(cand)) {
       objectId = new mongoose.Types.ObjectId(cand);
@@ -31,7 +31,7 @@ const getAuthUser = (req) => {
   // Custom user sequence identifier (e.g. 'FLIP001', 'FLIPI0001')
   const customUserId = (
     user.userID ||
-    user.userId ||
+    (String(user.userId) !== rawId ? user.userId : '') ||
     ''
   ).toString().trim();
 
@@ -39,10 +39,6 @@ const getAuthUser = (req) => {
   const emailId = (
     user.emailId ||
     user.email ||
-    req.query?.emailId ||
-    req.body?.emailId ||
-    req.query?.userEmail ||
-    req.body?.userEmail ||
     ''
   ).toString().trim().toLowerCase();
 
@@ -114,12 +110,6 @@ const resolveAuthUser = async (req) => {
 
       if (conds.length > 0) {
         let u = await User.findOne({ $or: conds }).select('_id userID emailId').lean();
-        if (!u && auth.emailId) {
-          u = await User.create({
-            emailId: auth.emailId,
-            userID: auth.customUserId || `FLIPI${Date.now()}`
-          }).catch(() => null);
-        }
         if (u) {
           auth.objectId = u._id;
           auth.rawId = u._id.toString();

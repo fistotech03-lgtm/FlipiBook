@@ -77,7 +77,7 @@ const paymentTransactionSchema = new mongoose.Schema(
     },
     idempotencyKey: {
       type: String,
-      default: null,
+      default: undefined,
       index: { unique: true, sparse: true }
     },
     gatewayOrderId: {

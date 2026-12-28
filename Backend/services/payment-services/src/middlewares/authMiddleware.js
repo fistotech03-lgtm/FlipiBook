@@ -4,7 +4,7 @@ const AdminUser = require('../../../../shared/models/AdminUser');
 const { verifyToken } = require('../utils/jwtHelper');
 const { verifyAdminToken, attachTrustedGatewayIdentity } = require('../../../../shared/utils/jwtContract');
 const { verifyGatewayIdentityHeaders } = require('../../../../shared/utils/securityConfig');
-const { isSessionRevokedInRedis } = require('../../../../shared/middlewares/createServiceAuthMiddleware');
+const { resolveDirectSession, isSessionRevokedInRedis } = require('../../../../shared/middlewares/createServiceAuthMiddleware');
 
 /**
  * Defense-in-depth user authentication middleware for payment-services:
@@ -26,10 +26,10 @@ const authenticateUser = async (req, res, next) => {
         (req.headers.authorization?.startsWith('Bearer ')
           ? req.headers.authorization.split(' ')[1]
           : null);
-      decoded = verifyToken(token);
+      decoded = await resolveDirectSession(verifyToken(token));
     }
 
-    if (!decoded || (!decoded.userId && !decoded.id && !decoded._id && !decoded.emailId && !decoded.email && !decoded.sub)) {
+    if (!decoded || !decoded.sessionId || (!decoded.userId && !decoded.id && !decoded._id && !decoded.emailId && !decoded.email && !decoded.sub)) {
       return res.status(401).json({
         success: false,
         message: 'Authentication required. Please sign in to access payment services.'

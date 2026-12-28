@@ -5,12 +5,7 @@ const bookInfoService = require('../services/bookInfoService');
 /**
  * Controller for managing Flipbook Information and Cover Picture
  */
-const getAuthUser = (req) => {
-  return {
-    customUserId: req.user?.customUserId || req.user?.userID || req.body?.userID || null,
-    emailId: req.user?.emailId || req.user?.email || req.body?.emailId || null
-  };
-};
+const { getAuthUser } = require('../utils/userHelper');
 
 /**
  * POST /book-info or /save-book-info
@@ -23,7 +18,7 @@ const saveBookInfo = async (req, res) => {
     return res.status(200).json(result);
   } catch (error) {
     console.error('[BookInfoController] Error saving book info:', error);
-    const status = error.message.includes('required') ? 400 : 500;
+    const status = error.message.includes('not found') ? 404 : error.message.includes('required') ? 400 : 500;
     return res.status(status).json({
       success: false,
       message: error.message || 'Failed to save book information and cover picture'
@@ -41,7 +36,7 @@ const getBookInfo = async (req, res) => {
     if (!v_id) {
       return res.status(400).json({ success: false, message: 'v_id is required' });
     }
-    const result = await bookInfoService.getBookInfo(v_id);
+    const result = await bookInfoService.getBookInfo(v_id, getAuthUser(req));
     return res.status(200).json(result);
   } catch (error) {
     console.error('[BookInfoController] Error fetching book info:', error);

@@ -64,8 +64,6 @@ const getAuthUser = (req) => {
   const emailId = (
     user.emailId ||
     user.email ||
-    req.query?.emailId ||
-    req.body?.emailId ||
     ''
   ).toString().trim().toLowerCase();
 
@@ -193,7 +191,10 @@ const activateSubscriptionForUser = async ({
   }
 
   const previousSub = await UserSubscription.findOne(query).lean();
-  const freeTarget = isPlanFree(plan);
+  const freeTarget = plan.billingCycle === 'free' && Number(plan.price) === 0 && Number(plan.tier) === 1;
+  if (!freeTarget && (!transactionRef || !['monthly', 'yearly'].includes(billingCycle))) {
+    throw new Error('A verified purchase is required for paid access');
+  }
   const cycle = freeTarget
     ? 'free'
     : normalizeBillingCycle(billingCycle, plan.billingCycle || 'monthly');
@@ -234,11 +235,19 @@ const activateSubscriptionForUser = async ({
     setFields.paymentGateway = gatewayInfo;
   }
 
+  const target = buildUserQuery({ userObjectID, userID, emailId });
+  // Persist the receipt and the entitlement in one document write, even on standalone MongoDB.
   const subscription = await UserSubscription.findOneAndUpdate(
-    buildUserQuery({ userObjectID, userID, emailId }),
-    { $set: setFields },
-    { returnDocument: 'after', upsert: true }
+    transactionRef && previousSub ? { _id: previousSub._id, appliedPayments: { $ne: transactionRef }, lastTransactionRef: { $ne: transactionRef } } : target,
+    { $set: setFields, ...(transactionRef ? { $addToSet: { appliedPayments: transactionRef } } : {}) },
+    { returnDocument: 'after', upsert: !previousSub || !transactionRef }
   );
+  if (!subscription) {
+    const applied = await UserSubscription.findOne({ _id: previousSub._id, $or: [{ appliedPayments: transactionRef }, { lastTransactionRef: transactionRef }] });
+    if (!applied) throw new Error('Subscription changed during payment');
+    await clearSubscriptionGuardCache({ userObjectID, userID, emailId });
+    return applied;
+  }
 
   // Sync User collection summary
   await syncUserPlanSummary({
@@ -541,7 +550,7 @@ const subscribePlan = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Plan not found' });
     }
 
-    if (Number(plan.price) > 0) {
+    if (plan.billingCycle !== 'free' || Number(plan.price) !== 0 || Number(plan.tier) !== 1) {
       return res.status(400).json({
         success: false,
         code: 'PAYMENT_REQUIRED',

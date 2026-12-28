@@ -1,3 +1,6 @@
+const { ownedBook } = require('../../../../shared/utils/bookAccess');
+const { editorSettings } = require('../../../../shared/utils/viewerSettings');
+const bookScope = (auth, v_id) => ownedBook({ user: { userID: auth?.customUserId, _id: auth?.objectId } }, { v_id });
 const mongoose = global.mongoose || require('mongoose');
 const CustomizedSettings = require('../../../../shared/models/CustomizedSettings');
 const Flipbook = require('../../../../shared/models/Flipbook');
@@ -38,25 +41,11 @@ class BookInfoService {
     }
 
     // 1. Fetch Flipbook and existing CustomizedSettings
-    let flipbook = await Flipbook.findOne({ v_id: resolvedVId });
-    let existingSettings = await CustomizedSettings.findOne({ v_id: resolvedVId });
-
-    // Determine target user identity
-    const targetUserID =
-      authUser.customUserId ||
-      authUser.userID ||
-      params.userID ||
-      flipbook?.userID ||
-      existingSettings?.userID ||
-      'default_user';
-
-    const targetEmail =
-      authUser.emailId ||
-      authUser.email ||
-      params.emailId ||
-      flipbook?.userEmail ||
-      existingSettings?.userEmail ||
-      '';
+    const flipbook = await Flipbook.findOne(bookScope(authUser, resolvedVId));
+    if (!flipbook || !flipbook.userID) throw new Error('Book not found');
+    const targetUserID = flipbook.userID;
+    const existingSettings = await CustomizedSettings.findOne({ v_id: resolvedVId, userID: targetUserID });
+    const targetEmail = authUser.emailId || existingSettings?.userEmail || '';
 
     const defaults = getDefaultSettings();
     const existingObj = existingSettings
@@ -102,16 +91,8 @@ class BookInfoService {
       coverPicture: effectiveCoverPicture
     };
 
-    // 6. Handle Visibility if provided
-    let updatedVisibility = existingObj.Visibility || defaults.Visibility;
-    if (visibility) {
-      const accessVal = typeof visibility === 'string' ? visibility.toLowerCase() : (visibility.access || visibility.type || 'public');
-      updatedVisibility = {
-        ...updatedVisibility,
-        access: accessVal,
-        type: accessVal
-      };
-    }
+    // Access changes are handled through the plan-checked visibility settings endpoint.
+    const updatedVisibility = existingObj.Visibility || defaults.Visibility;
 
     // 7. Prepare update payload for CustomizedSettings
     const updatePayload = {
@@ -123,8 +104,8 @@ class BookInfoService {
         FlipbookInfo: updatedFlipbookInfo,
         otherSetup: updatedOtherSetup,
         coverPicture: effectiveCoverPicture,
-        Visibility: updatedVisibility
       },
+      $setOnInsert: { Visibility: updatedVisibility },
       $unset: {
         userId: 1,
         appearance: 1,
@@ -135,14 +116,14 @@ class BookInfoService {
     let updatedSettings;
     try {
       updatedSettings = await CustomizedSettings.findOneAndUpdate(
-        { v_id: resolvedVId },
+        { v_id: resolvedVId, userID: targetUserID },
         updatePayload,
         { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
       );
     } catch (upsertErr) {
       if (upsertErr.code === 11000) {
         updatedSettings = await CustomizedSettings.findOneAndUpdate(
-          { v_id: resolvedVId },
+          { v_id: resolvedVId, userID: targetUserID },
           updatePayload,
           { returnDocument: 'after' }
         );
@@ -169,25 +150,9 @@ class BookInfoService {
       flipbookUpdates.thumbnail = thumbnailUrl;
     }
 
-    // Note: Do not automatically mark the book as published when saving book info or cover picture.
-    // Publication status is explicitly controlled by the Publish / Unpublish actions in the PublishModal.
-    if (params.isPublished !== undefined) {
-      flipbookUpdates.isPublished = Boolean(params.isPublished);
-    }
-
-    try {
-      if (flipbook) {
-        Object.assign(flipbook, flipbookUpdates);
-        await flipbook.save();
-      } else {
-        await Flipbook.updateOne(
-          { v_id: resolvedVId },
-          { $set: flipbookUpdates }
-        );
-      }
-    } catch (fbErr) {
-      console.warn('[BookInfoService] Failed to sync with Flipbook model:', fbErr.message);
-    }
+    // Publishing uses the dedicated entitlement-checked endpoint.
+    Object.assign(flipbook, flipbookUpdates);
+    await flipbook.save();
 
     const calculatedTotalPages = totalPages || flipbook?.pages?.length || 0;
 
@@ -206,7 +171,7 @@ class BookInfoService {
         coverPicture: effectiveCoverPicture,
         thumbnail: effectiveCoverPicture?.url || flipbook?.thumbnail || '',
         FlipbookInfo: updatedFlipbookInfo,
-        settings: updatedSettings
+        settings: editorSettings(updatedSettings)
       }
     };
   }
@@ -216,17 +181,17 @@ class BookInfoService {
    * @param {String} v_id Flipbook unique identifier
    * @returns {Object} Book info details
    */
-  async getBookInfo(v_id) {
+  async getBookInfo(v_id, authUser) {
     if (!v_id) {
       throw new Error('v_id is required');
     }
 
     const [flipbook, settingsDoc] = await Promise.all([
-      Flipbook.findOne({ v_id }).lean(),
-      CustomizedSettings.findOne({ v_id }).lean()
+      Flipbook.findOne(bookScope(authUser, v_id)).lean(),
+      CustomizedSettings.findOne({ v_id, userID: authUser?.customUserId }).lean()
     ]);
 
-    if (!flipbook && !settingsDoc) {
+    if (!flipbook) {
       throw new Error('Flipbook not found');
     }
 
@@ -250,7 +215,7 @@ class BookInfoService {
         coverPicture,
         thumbnail: coverPicture?.url || flipbook?.thumbnail || '',
         FlipbookInfo: fbInfo,
-        settings: settingsDoc
+        settings: editorSettings(settingsDoc)
       }
     };
   }

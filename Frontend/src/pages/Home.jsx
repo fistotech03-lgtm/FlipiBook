@@ -7,6 +7,7 @@ import CreateFlipbookModal from '../components/CreateFlipbookModal';
 import { AlertModal } from '@shared/ui';
 import Footer from './Footer';
 import { convertPdfWithInkscape, generatePdfPageSvg, getOfficeDocType, svgToDataUrl } from '../utils/pdf/pdfUtils';
+import { getHardwareProfile } from '../utils/pdf/hardwareCapability';
 import { useDocumentUpload } from '../context/DocumentUploadContext';
 
 // Modular Sections
@@ -100,18 +101,30 @@ export default function Home() {
     const initialDocType = firstFile._docType || getOfficeDocType(firstFile.name);
     const initialDocLabel = initialDocType === 'word' ? 'Word document' : initialDocType === 'powerpoint' ? 'PowerPoint presentation' : 'file';
     const initialPageCount = firstFile._pageCount || 1;
+    const totalFilesBytes = files.reduce((acc, f) => acc + (f.size || 0), 0);
+    const sessionId = `up_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const initialProfile = initialDocType === 'pdf'
+      ? getHardwareProfile({ fileSizeBytes: firstFile.size || 0, pageCount: initialPageCount })
+      : { mode: 'edge' };
+    const isInitialEdge = initialProfile.mode === 'edge';
 
     setProcessingProgress({
+      sessionId,
       current: 0,
       total: initialPageCount,
       fileIndex: 0,
       totalFiles: files.length,
       pageCount: initialPageCount,
-      message: files.length > 1
-        ? `Uploading queued ${initialDocLabel} 1 of ${files.length} (${firstFile.name})...`
-        : `Uploading ${initialDocLabel}: ${firstFile.name}...`,
+      loadedBytes: isInitialEdge ? totalFilesBytes : 0,
+      totalBytes: totalFilesBytes,
+      message: isInitialEdge
+        ? `Extracting pages from ${firstFile.name}...`
+        : (files.length > 1
+          ? `Uploading queued ${initialDocLabel} 1 of ${files.length} (${firstFile.name})...`
+          : `Uploading ${initialDocLabel}: ${firstFile.name}...`),
       fileName: firstFile.name,
-      stage: 'uploading'
+      stage: isInitialEdge ? 'extracting' : 'uploading',
+      engine: initialProfile.mode
     });
 
     try {
@@ -144,26 +157,42 @@ export default function Home() {
         const docLabel = docType === 'word' ? 'Word document' : docType === 'powerpoint' ? 'PowerPoint presentation' : 'file';
         const detectedCount = file._pageCount || 1;
 
-        setProcessingProgress({
+        const fileProfile = docType === 'pdf'
+          ? getHardwareProfile({ fileSizeBytes: file.size || 0, pageCount: detectedCount })
+          : { mode: 'edge' };
+        const isFileEdge = fileProfile.mode === 'edge';
+
+        setProcessingProgress(prev => ({
+          ...(prev || {}),
+          sessionId,
           current: 0,
           total: detectedCount,
           fileIndex,
           totalFiles: files.length,
           pageCount: detectedCount,
-          message: files.length > 1
-            ? `Uploading queued ${docLabel} ${fileIndex + 1} of ${files.length} (${file.name})...`
-            : `Uploading ${docLabel}: ${file.name}...`,
+          loadedBytes: isFileEdge ? (file.size || 0) : 0,
+          totalBytes: file.size || totalFilesBytes,
+          message: isFileEdge
+            ? `Extracting pages from ${file.name}...`
+            : (files.length > 1
+              ? `Uploading queued ${docLabel} ${fileIndex + 1} of ${files.length} (${file.name})...`
+              : `Uploading ${docLabel}: ${file.name}...`),
           fileName: file.name,
-          stage: 'uploading'
-        });
+          stage: isFileEdge ? 'extracting' : 'uploading',
+          engine: fileProfile.mode
+        }));
         const startPageForFile = allImages.length + 1;
         const images = await convertPdfWithInkscape(file, remainingPages, backendUrl, (currOrObj, total, pct, stage, msg) => {
-          let current, pageCount, percent, message, currentStage;
+          let current, pageCount, percent, message, currentStage, loadedBytes, totalBytes, engine, isFallback;
           if (typeof currOrObj === 'object' && currOrObj !== null) {
             percent = currOrObj.percent ?? currOrObj.pct;
             current = currOrObj.current ?? currOrObj.curr;
             pageCount = currOrObj.total ?? currOrObj.pageCount ?? file._pageCount;
             currentStage = currOrObj.stage || 'converting';
+            loadedBytes = currOrObj.loadedBytes;
+            totalBytes = currOrObj.totalBytes;
+            engine = currOrObj.engine;
+            isFallback = Boolean(currOrObj.isFallback);
             message = currOrObj.message || (percent !== undefined ? `Converting ${docLabel} (${percent}%)...` : `Converting ${docLabel}...`);
           } else {
             current = currOrObj;
@@ -183,16 +212,20 @@ export default function Home() {
             const resolvedCurrent = (current !== undefined && current !== null) ? Number(current) : (prev?.current || 0);
             return {
               ...(prev || {}),
+              sessionId: isFallback ? `${sessionId}_vps_${fileIndex}` : sessionId,
               current: Math.min(resolvedPageCount, resolvedCurrent),
               total: resolvedPageCount,
               pageCount: resolvedPageCount,
+              loadedBytes: loadedBytes !== undefined ? loadedBytes : (currentStage === 'uploading' ? (prev?.loadedBytes || 0) : (file.size || prev?.totalBytes || 0)),
+              totalBytes: totalBytes || file.size || prev?.totalBytes || 0,
               percent: percent !== undefined ? percent : prev?.percent,
               message: message || prev?.message,
               fileName: file.name,
-              stage: currentStage || prev?.stage || 'converting'
+              stage: currentStage || prev?.stage || 'converting',
+              engine: engine || prev?.engine || 'edge'
             };
           });
-        }, null, assignedBookId, resolvedUserId, startPageForFile, 'default', uniqueName);
+        }, null, assignedBookId, resolvedUserId, startPageForFile, 'My flipibooks', uniqueName, fileProfile.mode);
         if (isUploadCancelledRef.current) return;
         allImages = [...allImages, ...images];
       }

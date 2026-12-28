@@ -7,16 +7,13 @@ const { stripUntrustedIdentityHeaders } = require('../../../shared/utils/securit
 
 // Forward original client IP headers and verified gateway identity headers downstream
 const forwardClientContext = (proxyReq, req) => {
-  const clientIp =
-    req.headers['cf-connecting-ip'] ||
-    req.headers['x-real-ip'] ||
-    (req.headers['x-forwarded-for'] ? req.headers['x-forwarded-for'].split(',')[0].trim() : null) ||
-    req.socket?.remoteAddress ||
-    req.ip;
-
+  // Express resolves req.ip through the configured trusted proxy chain.
+  const clientIp = req.ip || req.socket?.remoteAddress;
+  proxyReq.removeHeader('cf-connecting-ip');
   if (clientIp) {
     proxyReq.setHeader('x-client-ip', clientIp);
     proxyReq.setHeader('x-real-ip', clientIp);
+    proxyReq.setHeader('x-forwarded-for', clientIp);
   }
 
   injectGatewayAuthHeaders(proxyReq, req);
@@ -29,14 +26,14 @@ const createServiceProxy = ({ target, serviceName, unavailableMessage, timeout, 
     changeOrigin: true,
     xfwd: true,
     cookieDomainRewrite: '',
-    cookiePathRewrite: '/',
+    // Preserve the auth service's refresh cookie path.
     on: {
       proxyReq: forwardClientContext,
       error: (err, req, res) => {
         if (ignoreAbortErrors && (req.aborted || err.code === 'ECONNRESET' || err.message === 'socket hang up')) {
           return;
         }
-        console.error(`[API Gateway] Proxy error to ${serviceName} (${req.originalUrl}):`, err.message);
+        console.error(`[API Gateway] Proxy error to ${serviceName} (${req.originalUrl.split('?')[0]}):`, err.message);
         if (!res.headersSent) {
           res.status(502).json({ success: false, message: unavailableMessage });
         }
@@ -44,9 +41,13 @@ const createServiceProxy = ({ target, serviceName, unavailableMessage, timeout, 
     }
   };
 
-  if (onProxyRes) {
-    config.on.proxyRes = onProxyRes;
-  }
+  config.on.proxyRes = (proxyRes, req, res) => {
+    if (proxyRes.statusCode === 429) {
+      proxyRes.headers['x-flipibook-rate-limit-source'] = serviceName;
+      proxyRes.headers['cache-control'] = 'no-store';
+    }
+    return onProxyRes?.(proxyRes, req, res);
+  };
   if (timeout) {
     config.timeout = timeout;
     config.proxyTimeout = timeout;
@@ -128,6 +129,10 @@ const mountProtectedProxies = (app) => {
 
     if (isPdfConversionRoute(req.path) || isPdfConversionRoute(req.originalUrl)) return pdfConversionProxy(req, res, next);
     if (isPageEditorRoute(req.path) || isPageEditorRoute(req.originalUrl)) return pageEditorProxy(req, res, next);
+    if (req.path === '/api/myflipibook/update-settings') {
+      req.url = req.url.replace('/api/myflipibook/', '/api/customized-editor/');
+      return customizedEditorProxy(req, res, next);
+    }
     if (isCustomizedEditorRoute(req.path) || isCustomizedEditorRoute(req.originalUrl)) return customizedEditorProxy(req, res, next);
     next();
   });
@@ -320,7 +325,8 @@ const mountProtectedProxies = (app) => {
     target: SERVICES.NOTIFICATION,
     pathFilter: '/socket.io',
     changeOrigin: true,
-    ws: true,
+    // server.js validates transport before invoking .upgrade() explicitly.
+    ws: false,
     xfwd: true,
     cookieDomainRewrite: '',
     cookiePathRewrite: '/'

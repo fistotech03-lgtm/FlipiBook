@@ -31,12 +31,20 @@ const extractAccessToken = (req) => {
   );
 };
 
-/**
- * Create strict authentication middlewares shared across microservices:
- * - Trusts API Gateway headers ONLY when HMAC signature (`x-gateway-sig` + `x-gateway-ts`) verifies.
- * - Verifies RS256 access tokens directly via jwtContract (never accepts refresh tokens on protected routes).
- * - Checks Redis session revocation markers when available.
- */
+// Signed gateway requests have already passed this check. Direct customer
+// requests must also have an active session, even when Redis is unavailable.
+async function resolveDirectSession(decoded) {
+  if (!decoded?.sessionId || !decoded.userId || await isSessionRevokedInRedis(decoded.sessionId)) return null;
+  const LoginLog = require('../../services/auth-service/src/models/loginLog');
+  const session = await LoginLog.findOne({
+    sessionId: decoded.sessionId, userId: decoded.userId, status: 'ACTIVE',
+    isRevoked: { $ne: true }, absoluteExpiresAt: { $gt: new Date() }
+  }).read('primary').select('userId userObjectId emailId').lean();
+  if (!session) return null;
+  return { ...decoded, id: String(session.userObjectId || ''), _id: session.userObjectId,
+    userID: session.userId, emailId: session.emailId };
+}
+
 const createServiceAuthMiddleware = ({
   serviceName = 'FlipiBook Service',
   unauthMessage = null,
@@ -62,8 +70,9 @@ const createServiceAuthMiddleware = ({
 
     // 2. Direct RS256 access token verification (rejects refresh tokens & unsigned/invalid JWTs)
     const decoded = parseAuthToken(req);
-    if (decoded && (decoded.userId || decoded.id || decoded._id || decoded.emailId || decoded.sub)) {
-      if (decoded.sessionId && (await isSessionRevokedInRedis(decoded.sessionId))) {
+    if (decoded && decoded.sessionId && (decoded.userId || decoded.id || decoded._id || decoded.emailId || decoded.sub)) {
+      const verified = await resolveDirectSession(decoded).catch(() => null);
+      if (!verified) {
         return res.status(401).json({
           success: false,
           code: 'SESSION_REVOKED',
@@ -71,7 +80,7 @@ const createServiceAuthMiddleware = ({
         });
       }
 
-      req.user = decoded;
+      req.user = verified;
       if (resolveUser) {
         try {
           await resolveUser(req);
@@ -109,9 +118,10 @@ const createServiceAuthMiddleware = ({
     }
 
     const decoded = parseAuthToken(req);
-    if (decoded && (decoded.userId || decoded.id || decoded._id || decoded.emailId || decoded.sub)) {
-      if (!decoded.sessionId || !(await isSessionRevokedInRedis(decoded.sessionId))) {
-        req.user = decoded;
+    if (decoded && decoded.sessionId && (decoded.userId || decoded.id || decoded._id || decoded.emailId || decoded.sub)) {
+      const verified = await resolveDirectSession(decoded).catch(() => null);
+      if (verified) {
+        req.user = verified;
         if (resolveUser) {
           try {
             await resolveUser(req);
@@ -132,6 +142,7 @@ const createServiceAuthMiddleware = ({
 };
 
 module.exports = {
+  resolveDirectSession,
   createServiceAuthMiddleware,
   isSessionRevokedInRedis,
   extractAccessToken

@@ -8,6 +8,7 @@ import { Icon } from '@iconify/react';
 import { AlertModal } from '@shared/ui';
 import CreateBookLayout from '../Layouts/CreateBookLayout';
 import { convertPdfToImages, convertPdfWithInkscape, getPdfPageCount, getDocumentDetails, generatePdfPageSvg, generateSkeletonPageSvg, getOfficeDocType, svgToDataUrl } from '../utils/pdf/pdfUtils';
+import { getHardwareProfile } from '../utils/pdf/hardwareCapability';
 import StorageLimitModal from '../components/StorageLimitModal';
 import UpgradeModal from '../components/UpgradeModal';
 import LegacyFormatModal from '../components/LegacyFormatModal';
@@ -622,6 +623,12 @@ export default function MyFlipbooks() {
 
         const initialDocType = firstFile._docType || getOfficeDocType(firstFile.name);
         const initialDocLabel = initialDocType === 'word' ? 'Word document' : initialDocType === 'powerpoint' ? 'PowerPoint presentation' : 'file';
+        // Decide Client Edge vs Cloud VPS synchronously (<2ms) BEFORE showing loader so UI never starts in one mode and resets to 0
+        const maxFileSizeBytes = Math.max(...files.map(f => f.size || 0), 0);
+        const initialProfile = initialDocType === 'pdf'
+            ? getHardwareProfile({ fileSizeBytes: maxFileSizeBytes, pageCount: totalPagesAllFiles })
+            : { mode: 'edge' };
+        const isInitialEdge = initialProfile.mode === 'edge';
 
         setProcessingProgress({
             sessionId,
@@ -630,13 +637,14 @@ export default function MyFlipbooks() {
             fileIndex: 0,
             totalFiles: files.length,
             pageCount: totalPagesAllFiles,
-            loadedBytes: 0,
+            loadedBytes: isInitialEdge ? totalPdfSize : 0,
             totalBytes: totalPdfSize,
-            message: files.length > 1
-                ? `Preparing ${files.length} documents...`
-                : `Uploading ${firstFile.name}...`,
+            message: isInitialEdge
+                ? (files.length > 1 ? `Preparing ${files.length} documents...` : `Extracting pages from ${firstFile.name}...`)
+                : (files.length > 1 ? `Uploading ${files.length} documents...` : `Uploading ${firstFile.name}...`),
             fileName: files.length > 1 ? `${firstFile.name} (1 of ${files.length})` : firstFile.name,
-            stage: 'uploading'
+            stage: isInitialEdge ? 'extracting' : 'uploading',
+            engine: initialProfile.mode
         });
 
         // Validate page count limit against plan's maxPagesPerBook BEFORE storage/upload
@@ -682,7 +690,7 @@ export default function MyFlipbooks() {
             const rawTargetFolderVId = matchedFolder?.fol_v_id || matchedFolder?.id || 'default';
             const parsedFolderVId = String(rawTargetFolderVId).replace(/^fol_/, '');
             const targetFolderVId = (parsedFolderVId && parsedFolderVId.trim()) ? parsedFolderVId.trim() : 'default';
-            const physicalFolder = (targetFolder === 'My Flipbooks' || targetFolder.toLowerCase() === 'default' || targetFolder.toLowerCase() === 'fol_default') ? 'default' : (matchedFolder?.name || targetFolder);
+            const physicalFolder = (targetFolder === 'My Flipbooks' || targetFolder.toLowerCase() === 'my flipibooks' || targetFolder.toLowerCase() === 'default' || targetFolder.toLowerCase() === 'fol_default') ? 'My flipibooks' : (matchedFolder?.name || targetFolder);
 
             const now = new Date();
             const timeString = now.toISOString().replace(/[-:T.]/g, '').slice(0, 14);
@@ -721,7 +729,7 @@ export default function MyFlipbooks() {
                     if (isUploadCancelledRef.current || signal.aborted) {
                         return;
                     }
-                    let current, pageCount, percent, message, currentStage, loadedBytes, totalBytes, engine;
+                    let current, pageCount, percent, message, currentStage, loadedBytes, totalBytes, engine, isFallback;
                     if (typeof currOrObj === 'object' && currOrObj !== null) {
                         percent = currOrObj.percent ?? currOrObj.pct;
                         current = currOrObj.current ?? currOrObj.curr;
@@ -730,11 +738,14 @@ export default function MyFlipbooks() {
                         loadedBytes = currOrObj.loadedBytes;
                         totalBytes = currOrObj.totalBytes;
                         engine = currOrObj.engine;
+                        isFallback = Boolean(currOrObj.isFallback);
+                        message = currOrObj.message;
                     } else {
                         current = currOrObj;
                         pageCount = (total !== undefined && total > 0) ? total : file._pageCount;
                         percent = pct;
                         currentStage = stage || 'converting';
+                        message = msg;
                     }
 
                     const fileLoaded = (loadedBytes !== undefined && loadedBytes !== null && currentStage === 'uploading') 
@@ -762,7 +773,7 @@ export default function MyFlipbooks() {
 
                         return {
                             ...(prev || {}),
-                            sessionId,
+                            sessionId: isFallback ? `${sessionId}_vps_${fileIndex}` : sessionId,
                             current: Math.min(resolvedTotal, overallCurrent),
                             total: resolvedTotal,
                             pageCount: resolvedTotal,
@@ -772,10 +783,11 @@ export default function MyFlipbooks() {
                             totalFiles: files.length,
                             fileName: files.length > 1 ? `${file.name} (${fileIndex + 1}/${files.length})` : file.name,
                             stage: currentStage || prev?.stage || 'converting',
-                            engine: engine || prev?.engine || 'edge'
+                            engine: engine || prev?.engine || 'edge',
+                            ...(message ? { message } : {})
                         };
                     });
-                }, signal, assignedBookId, resolvedUserId, startPageForFile, physicalFolder, uniqueName);
+                }, signal, assignedBookId, resolvedUserId, startPageForFile, physicalFolder, uniqueName, initialProfile.mode);
 
                 if (isUploadCancelledRef.current || signal.aborted) return;
 
@@ -999,7 +1011,7 @@ export default function MyFlipbooks() {
             });
             const v_id = createRes.data?.v_id || cryptoVId;
             createdFlipbookVIdRef.current = v_id;
-            saveAllPagesToIDB(v_id, allPages).catch(e => console.warn('[MyFlipbooks] saveAllPagesToIDB error:', e));
+            await saveAllPagesToIDB(v_id, allPages).catch(e => console.warn('[MyFlipbooks] saveAllPagesToIDB error:', e));
 
             if (isUploadCancelledRef.current) {
                 flipbookApi.deleteBook(v_id).catch(() => {});

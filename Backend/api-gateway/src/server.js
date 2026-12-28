@@ -5,7 +5,10 @@ require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 require('dotenv').config({ path: path.resolve(process.cwd(), '.env') });
 
 const express = require('express');
-const { PORT, SERVICES, isAllowedOrigin, securityHeadersMiddleware, corsMiddleware } = require('./config/gatewayConfig');
+const {
+  PORT, SERVICES, isAllowedOrigin, securityHeadersMiddleware, corsMiddleware,
+  requireSecureTransport, transportAllowed
+} = require('./config/gatewayConfig');
 const { gatewayAuthMiddleware } = require('./middlewares/gatewayAuthMiddleware');
 const { mountStorageRoutes } = require('./middlewares/storageMiddleware');
 const { mountRealtimeSync, closeAllRealtimeClients } = require('./middlewares/realtimeSync');
@@ -20,7 +23,8 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 'loopback, linklocal, uniquelocal');
 
- // 1. Security headers & CORS
+// 1. Security headers & CORS
+app.use(requireSecureTransport);
 app.use(securityHeadersMiddleware);
 app.use(corsMiddleware);
 
@@ -73,6 +77,9 @@ const server = app.listen(PORT, '0.0.0.0', () => {
 });
 
 server.on('upgrade', (req, socket, head) => {
+  if (!transportAllowed(req, app.get('trust proxy fn'))) {
+    return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+  }
   if (req.url && req.url.startsWith('/socket.io')) {
     socketProxy.upgrade(req, socket, head);
   }

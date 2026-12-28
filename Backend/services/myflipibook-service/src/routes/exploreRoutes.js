@@ -1,3 +1,9 @@
+const { viewerSettings, publicFields } = require('../../../../shared/utils/viewerSettings');
+
+function listingFields(book) {
+  const { pages, viewers, collectedLeads, settings, Customized_Settings, bookRating, _id, ...summary } = book;
+  return { ...publicFields(summary), _id };
+}
 const express = require('express');
 const mongoose = require('mongoose');
 const Flipbook = require('../../../../shared/models/Flipbook');
@@ -184,9 +190,8 @@ router.get('/published', async (req, res) => {
       } = book;
 
       return {
-        ...publicBookFields,
-        userEmail: resolvedEmail || book.userEmail || '',
-        Customized_Settings: cs,
+        ...listingFields(publicBookFields),
+        Customized_Settings: viewerSettings(cs),
         orientation: rawOrient,
         isLandscape,
         has3D,
@@ -393,9 +398,8 @@ router.get('/creator', async (req, res) => {
       }
 
       return {
-        ...book,
-        userEmail: normalizedEmail,
-        Customized_Settings: cs,
+        ...listingFields(book),
+        Customized_Settings: viewerSettings(cs),
         orientation: rawOrient,
         isLandscape,
         authorName: profile.displayName || profile.name || user?.displayName || user?.name || normalizedEmail.split('@')[0],

@@ -162,6 +162,12 @@ test('public lead submissions use the stored form, ignore forged notification se
       leadNotification: { primaryRecipient: 'sales@example.org', subject: 'New {flipbookName}' }
     }
   });
+  const guard = require('../shared/middlewares/entitlementGuard');
+  const ownerPlan = { features: { leadForm: true }, flags: {} };
+  t.mock.method(guard, 'resolveEntitlementsForRequest', async ({ user }) => {
+    assert.equal(user.userID, 'F1');
+    return ownerPlan;
+  });
   const book = { v_id: settings.v_id, userID: 'F1', flipbookName: 'Book', isPublished: true };
   const { promise: releasing, resolve: release } = Promise.withResolvers();
   const { promise: submitted, resolve: received } = Promise.withResolvers();
@@ -197,6 +203,10 @@ test('public lead submissions use the stored form, ignore forged notification se
   release();
   assert.deepEqual(mail.map(message => message.to), ['sales@example.org', 'real@example.org']);
   assert.equal(mail[0].subject, 'New Book');
+  ownerPlan.features.leadForm = false;
+  const denied = await submitLead({ body: { v_id: book.v_id, leadData: { Contact: 'other@example.org' } }, headers: {} }, response());
+  assert.equal(denied.code, 403);
+  assert.equal(Lead.create.mock.callCount(), 1);
 });
 
 test('visibility verification checks ownership, expires challenges, and consumes a delivered code only once', async t => {

@@ -517,24 +517,6 @@ const CreateFlipbookModal = ({
     setIsSubmitting(true);
 
     try {
-      // Validate actual storage space before starting flipbook creation
-      const totalBytes = uploadedFiles.reduce((sum, f) => sum + (f.file.size || 0), 0);
-      const validation = await validateStorageBeforeUpload(emailId, totalBytes, storage);
-      if (validation.exceeds) {
-        setIsSubmitting(false);
-        if (onStorageExceeded) {
-          onStorageExceeded({
-            isOpen: true,
-            storage: { used: validation.used, total: validation.total },
-            requiredSize: totalBytes,
-            isFull: validation.isFull
-          });
-        } else {
-          toast.error('Storage limit exceeded. No more space available. Please upgrade your plan.');
-        }
-        return;
-      }
-
       onUpload(uploadedFiles.map(f => {
         f.file._pageCount = f.pages;
         f.file._docWidth = f.width;

@@ -82,6 +82,10 @@ const TRANSITIONS = new Map([
 
 const OWNER_ACTIONS = new Set([A.SUBMIT, A.REVOKE, A.MARK_CORRECTION]);
 const SUPER_ADMIN_ACTIONS = new Set([A.SUPER_APPROVE, A.REJECT, A.PUBLISH, A.UNPUBLISH, A.REOPEN]);
+// The first review is the Admin's: a Super Admin can only watch it
+const ADMIN_ONLY_ACTIONS = new Set([A.ADMIN_APPROVE, A.SEND_CORRECTIONS]);
+// The Super Admin's turn starts when the Admin has approved
+const SUPER_ADMIN_STATES = new Set([S.ADMIN_APPROVED, S.APPROVED, S.PUBLISHED]);
 
 const ACTION_LABELS = {
   [A.SUBMIT]: 'submitted for review',
@@ -116,17 +120,37 @@ const isTemplateOwner = (template, actor) =>
   isSameText(template?.createdBy?.userId, actor?.userId) ||
   isSameText(template?.createdBy?.email, actor?.email);
 
+/** A draft that was never submitted (or was taken back) is visible to its designer only. */
+const canViewTemplate = (template, actor) =>
+  getTemplateState(template) !== S.DRAFT || isTemplateOwner(template, actor);
+
+/** Name, category and description: the designer, and the Super Admin once it is their turn. */
+const canEditDetails = ({ template, actor, isSuperAdmin = false }) =>
+  isTemplateOwner(template, actor) ||
+  (isSuperAdmin && SUPER_ADMIN_STATES.has(getTemplateState(template)));
+
+const canDeleteTemplate = ({ template, actor, isSuperAdmin = false, isReviewer = false }) => {
+  const state = getTemplateState(template);
+  if (isTemplateOwner(template, actor) && (state === S.DRAFT || state === S.REJECTED)) return true;
+  if (isSuperAdmin) return SUPER_ADMIN_STATES.has(state);
+  return isReviewer && state !== S.DRAFT;
+};
+
 /**
  * @returns {null | { code: number, message: string }} null when the action is allowed
  */
 const checkTransition = ({ template, action, actor, isSuperAdmin = false, expectedVersion }) => {
-  if (!isSuperAdmin) {
-    if (SUPER_ADMIN_ACTIONS.has(action)) {
-      return { code: 403, message: 'Only Super Admin can do this.' };
-    }
-    if (OWNER_ACTIONS.has(action) && !isTemplateOwner(template, actor)) {
-      return { code: 403, message: 'You can only do this on your own template.' };
-    }
+  if (!isSuperAdmin && SUPER_ADMIN_ACTIONS.has(action)) {
+    return { code: 403, message: 'Only Super Admin can do this.' };
+  }
+  if (isSuperAdmin && ADMIN_ONLY_ACTIONS.has(action)) {
+    return {
+      code: 403,
+      message: 'This is done by the Admin. You can review the template after the Admin approves it.'
+    };
+  }
+  if (OWNER_ACTIONS.has(action) && !isTemplateOwner(template, actor)) {
+    return { code: 403, message: 'You can only do this on your own template.' };
   }
 
   if (Number.isInteger(expectedVersion) && expectedVersion !== (Number(template?.version) || 0)) {
@@ -242,6 +266,9 @@ module.exports = {
   getTemplateState,
   getNextState,
   isTemplateOwner,
+  canViewTemplate,
+  canEditDetails,
+  canDeleteTemplate,
   checkTransition,
   versionFilter,
   findUnseenCorrections,

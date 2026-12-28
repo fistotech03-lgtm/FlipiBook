@@ -1,3 +1,4 @@
+const { ownedBook } = require('../../../../shared/utils/bookAccess');
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
@@ -1504,6 +1505,7 @@ exports.duplicateBook = async (req, res) => {
     }
 
     const query = { ...userQuery };
+    if (typeof (v_id || bookName) !== 'string') return res.status(400).json({ success: false, message: 'Invalid book identifier' });
     if (v_id) query.v_id = v_id;
     else query.flipbookName = bookName;
 
@@ -1580,21 +1582,11 @@ exports.deleteBookPermanently = async (req, res) => {
     }
 
     const query = { ...userQuery };
+    if (typeof (v_id || bookName) !== 'string') return res.status(400).json({ success: false, message: 'Invalid book identifier' });
     if (v_id) query.v_id = v_id;
     else query.flipbookName = bookName;
 
     let book = await Flipbook.findOne(query);
-    if (!book && v_id) {
-      book = await Flipbook.findOne({ v_id });
-      if (
-        book &&
-        emailId &&
-        book.userEmail &&
-        book.userEmail.toLowerCase() !== emailId.toLowerCase()
-      ) {
-        book = null;
-      }
-    }
     if (!book) {
       return res
         .status(404)
@@ -1622,7 +1614,7 @@ exports.deleteBookPermanently = async (req, res) => {
 
     // Execute database deletions concurrently in parallel
     const dbOps = [
-      Flipbook.deleteOne({ _id: book._id }),
+      Flipbook.deleteOne({ ...userQuery, _id: book._id }),
       FlipbookAsset.deleteMany({ flipbook_v_id: book.v_id }).catch(() => {}),
       InteractionThreedModel.deleteMany({
         $or: [
@@ -1728,15 +1720,13 @@ exports.publishBook = async (req, res) => {
       return res.status(400).json({ success: false, message: "Missing book identifier" });
     }
 
-    const query = userQuery ? { ...userQuery } : {};
+    if (!userQuery) return res.status(401).json({ success: false, message: 'Authentication required' });
+    const query = { ...userQuery };
+    if (typeof (v_id || bookName) !== 'string') return res.status(400).json({ success: false, message: 'Invalid book identifier' });
     if (v_id) query.v_id = v_id;
     else if (bookName) query.flipbookName = bookName;
 
     let book = await Flipbook.findOne(query);
-    if (!book && v_id) {
-      book = await Flipbook.findOne({ v_id });
-    }
-
     if (!book) {
       return res.status(404).json({ success: false, message: "Flipbook not found" });
     }
@@ -2079,12 +2069,10 @@ exports.saveBook = async (req, res) => {
 
     let book = null;
     if (providedVId) {
-      book = await Flipbook.findOne({ ...userQuery, v_id: providedVId });
-      if (!book) {
-        // Fallback: check by v_id or book_v_id alone to avoid duplicate key collision
-        book = await Flipbook.findOne({
-          $or: [{ v_id: providedVId }, { book_v_id: providedVId }]
-        });
+      if (typeof providedVId !== 'string') return res.status(400).json({ success: false, message: 'Invalid book identifier' });
+      book = await Flipbook.findOne(ownedBook(req, { v_id: providedVId }));
+      if (!book && await Flipbook.exists({ $or: [{ v_id: providedVId }, { book_v_id: providedVId }] })) {
+        return res.status(404).json({ success: false, message: 'Flipbook not found' });
       }
     }
 
@@ -2410,9 +2398,7 @@ exports.saveBook = async (req, res) => {
       } catch (createErr) {
         if (createErr.code === 11000 || createErr.message?.includes("E11000 duplicate key")) {
           console.warn(`[Book Controller] Duplicate key error on v_id ${resolvedVId}. Resolving with update...`);
-          book = await Flipbook.findOne({
-            $or: [{ v_id: resolvedVId }, { book_v_id: resolvedVId }]
-          });
+          book = await Flipbook.findOne(ownedBook(req, { v_id: resolvedVId }));
           if (book) {
             book.flipbookName = finalFlipbookName;
             if (bookFolderId) book.folder_id = bookFolderId;
@@ -2515,35 +2501,50 @@ exports.saveBook = async (req, res) => {
 
       initFlipbookStorage(wsBookDir);
 
-      // Self-healing: if an edge-extracted stray directory exists under books/:v_id, migrate its WebP pages into wsBookDir/pages/webp_page/
+      // Self-healing: if an edge-extracted or legacy stray directory exists under books/:v_id or outside clientAssets / under default, migrate its WebP pages & manifest into wsBookDir
       try {
-        const strayVIdDir = path.join(storageRoot, CLIENT_ASSETS_DIR, userFolder, "books", resolvedVId);
-        if (fs.existsSync(strayVIdDir) && strayVIdDir !== wsBookDir) {
-          const strayPagesDir = path.join(strayVIdDir, "pages");
-          const targetWebpDir = path.join(wsBookDir, "pages", "webp_page");
-          if (!fs.existsSync(targetWebpDir)) {
-            fs.mkdirSync(targetWebpDir, { recursive: true });
-          }
-          if (fs.existsSync(strayPagesDir)) {
-            const strayFiles = fs.readdirSync(strayPagesDir);
+        const targetWebpDir = path.join(wsBookDir, "pages", "webp_page");
+        if (!fs.existsSync(targetWebpDir)) {
+          fs.mkdirSync(targetWebpDir, { recursive: true });
+        }
+        const strayBookDirs = Array.from(new Set([
+          path.join(storageRoot, CLIENT_ASSETS_DIR, userFolder, "books", resolvedVId),
+          path.join(storageRoot, CLIENT_ASSETS_DIR, userFolder, "books", "default", finalFlipbookName),
+          path.join(storageRoot, CLIENT_ASSETS_DIR, userFolder, "books", "default", resolvedVId),
+          path.join(storageRoot, userFolder, "books", targetSubfolder, finalFlipbookName),
+          path.join(storageRoot, userFolder, "books", "default", finalFlipbookName),
+          path.join(storageRoot, userFolder, "books", resolvedVId),
+          path.join(storageRoot, userFolder, "books", "default", resolvedVId),
+        ].filter(d => d && path.resolve(d) !== path.resolve(wsBookDir))));
+
+        for (const strayDir of strayBookDirs) {
+          if (!fs.existsSync(strayDir)) continue;
+          const strayWebpDir = path.join(strayDir, "pages", "webp_page");
+          const strayPagesDir = path.join(strayDir, "pages");
+          for (const srcPagesDir of [strayWebpDir, strayPagesDir]) {
+            if (!fs.existsSync(srcPagesDir)) continue;
+            const strayFiles = fs.readdirSync(srcPagesDir);
             for (const sf of strayFiles) {
-              const srcF = path.join(strayPagesDir, sf);
+              if (srcPagesDir === strayPagesDir && !/\.(?:webp)$/i.test(sf) && !/_text\.json$/i.test(sf)) {
+                continue;
+              }
+              const srcF = path.join(srcPagesDir, sf);
               const destF = path.join(targetWebpDir, sf);
               if (fs.statSync(srcF).isFile() && !fs.existsSync(destF)) {
                 fs.copyFileSync(srcF, destF);
               }
             }
           }
-          const strayManifest = path.join(strayVIdDir, "manifest.json");
+          const strayManifest = path.join(strayDir, "manifest.json");
           const targetManifest = path.join(wsBookDir, "manifest.json");
           if (fs.existsSync(strayManifest) && !fs.existsSync(targetManifest)) {
             fs.copyFileSync(strayManifest, targetManifest);
           }
-          fs.rmSync(strayVIdDir, { recursive: true, force: true });
-          console.log(`[Book Controller] Successfully migrated & cleaned up stray book folder: ${strayVIdDir}`);
+          fs.rmSync(strayDir, { recursive: true, force: true });
+          console.log(`[Book Controller] Successfully migrated & cleaned up stray book folder: ${strayDir}`);
         }
       } catch (strayErr) {
-        console.warn('[Book Controller] Warning during stray v_id folder migration:', strayErr.message);
+        console.warn('[Book Controller] Warning during stray folder migration:', strayErr.message);
       }
 
       // Self-healing: clean up any duplicate/stray book directories (e.g. books/fol_* or redundant folder)
@@ -2895,6 +2896,16 @@ exports.saveBook = async (req, res) => {
     } catch (_) {}
 
     const formattedBook = formatBook(book, null, null, folderMap, reverseFolderMap);
+    try {
+      const { grantReader } = require('../../../../shared/utils/readerGrant');
+      const userFolderGrant = book.userID || (objectId ? String(objectId) : (emailId ? emailId.replace(/[@.]/g, '_') : null));
+      const grantSubfolder = resolvedPhysical || (await resolvePhysicalFolderForBook({ book, userQuery, userFolderDoc }));
+      if (userFolderGrant && grantSubfolder && finalFlipbookName) {
+        const grantBaseUrl = `/storage/${CLIENT_ASSETS_DIR}/${userFolderGrant}/books/${grantSubfolder}/${finalFlipbookName}/`;
+        const grantOwners = Array.from(new Set([book.userID, userFolderGrant, customUserId, objectId ? String(objectId) : null].filter(Boolean)));
+        grantReader(req, res, grantBaseUrl, grantOwners);
+      }
+    } catch (_) {}
     res.status(200).json({
       success: true,
       message: "Flipbook saved successfully",
@@ -3373,11 +3384,6 @@ exports.getBook = async (req, res) => {
     if (userQuery) {
       book = await Flipbook.findOne(filter);
     }
-    if (!book && v_id) {
-      // Only allow non-owner fallback for explicitly published public books
-      book = await Flipbook.findOne({ v_id, isPublished: true, visibility: 'public' });
-    }
-
     if (!book) {
       return res
         .status(404)
@@ -3731,6 +3737,7 @@ exports.getBook = async (req, res) => {
       formattedMeta.Customized_Settings.Visibility.shareId = resolvedShareId;
     }
 
+    formattedMeta.Customized_Settings = require('../../../../shared/utils/viewerSettings').editorSettings(formattedMeta.Customized_Settings);
     res.status(200).json({
       success: true,
       meta: formattedMeta,
@@ -3754,120 +3761,9 @@ exports.getBook = async (req, res) => {
  * POST /api/flipbook/update-settings
  * Update flipbook settings, share, and metadata
  */
-exports.updateSettings = async (req, res) => {
-  try {
-    const userQuery = getFlipbookUserQuery(req);
-    const {
-      v_id,
-      bookName,
-      share,
-      Customized_Settings,
-      settings,
-      width,
-      height,
-      orientation,
-    } = req.body;
-
-    const query = {};
-    if (v_id) query.v_id = v_id;
-    else if (bookName) query.flipbookName = bookName;
-    else {
-      return res
-        .status(400)
-        .json({ success: false, message: "Missing v_id or bookName" });
-    }
-
-    if (!userQuery) {
-      return res.status(401).json({ success: false, message: "Authentication required" });
-    }
-    Object.assign(query, userQuery);
-
-    const book = await Flipbook.findOne(query);
-    if (!book) {
-      return res
-        .status(404)
-        .json({ success: false, message: "Flipbook not found" });
-    }
-
-    let currentSettings = {};
-    try {
-      if (mongoose.connection && mongoose.connection.db) {
-        currentSettings =
-          (await mongoose.connection.db
-            .collection("customizedsettings")
-            .findOne({ v_id: book.v_id })) || {};
-      }
-    } catch (e) {}
-
-    const rawCustomized = Customized_Settings || {};
-    const rawSettings = settings || {};
-    const newSettings = {
-      ...currentSettings,
-      ...(Customized_Settings || {}),
-      ...(settings || {}),
-    };
-    if (rawSettings.background && !newSettings.Background) newSettings.Background = rawSettings.background;
-    if (rawSettings.appearance && !newSettings.BookAppearance) newSettings.BookAppearance = rawSettings.appearance;
-    if (rawSettings.menuBar && !newSettings.MenuBar) newSettings.MenuBar = rawSettings.menuBar;
-    if (rawSettings.visibility && !newSettings.Visibility) newSettings.Visibility = rawSettings.visibility;
-    if (rawSettings.leadForm && !newSettings.leadForm) newSettings.leadForm = rawSettings.leadForm;
-
-    if (width) {
-      newSettings.FlipbookInfo = { ...(newSettings.FlipbookInfo || {}), width };
-    }
-    if (height) {
-      newSettings.FlipbookInfo = { ...(newSettings.FlipbookInfo || {}), height };
-    }
-    if (orientation) {
-      newSettings.FlipbookInfo = { ...(newSettings.FlipbookInfo || {}), orientation };
-    }
-
-    // Purge duplicate legacy keys
-    delete newSettings.appearance;
-    delete newSettings.background;
-    delete newSettings.menuBar;
-    delete newSettings.visibility;
-    delete newSettings.layout;
-    delete newSettings.layoutColors;
-    delete newSettings.share;
-    delete newSettings.settings;
-    delete newSettings.leadform;
-
-    try {
-      if (mongoose.connection && mongoose.connection.db) {
-        await mongoose.connection.db.collection("customizedsettings").updateOne(
-          { v_id: book.v_id },
-          {
-            $set: {
-              v_id: book.v_id,
-              userID: book.userID,
-              userEmail: book.userEmail,
-              flipbookName: book.flipbookName,
-              ...newSettings,
-            },
-          },
-          { upsert: true }
-        );
-      }
-    } catch (e) {
-      console.warn("[Book Controller] Failed to update customizedsettings:", e.message);
-    }
-
-    book.lastUpdated = new Date();
-    await book.save();
-
-    res.status(200).json({
-      success: true,
-      message: "Settings updated successfully",
-      settings: newSettings,
-    });
-  } catch (err) {
-    console.error("[Book Controller] Error updating settings:", err);
-    res
-      .status(500)
-      .json({ success: false, message: "Server error updating settings" });
-  }
-};
+// Keep the legacy service URL on the same owner, feature and credential checks.
+exports.updateSettings = (req, res) =>
+  require('../../../customized-editor-service/src/controllers/customizedEditorController').updateSettings(req, res);
 
 /**
  * GET /api/flipbook/preview/:v_id
@@ -3877,13 +3773,13 @@ exports.previewBook = async (req, res) => {
   try {
     await resolveAuthUser(req);
     const v_id = req.params?.v_id;
-    const reqEmail = req.query?.emailId || req.user?.emailId;
-    let book = await Flipbook.findOne({ v_id });
+    const reqEmail = req.user?.emailId;
+    let book = await Flipbook.findOne(ownedBook(req, { v_id }));
     if (!book && mongoose.Types.ObjectId.isValid(v_id)) {
-      book = await Flipbook.findById(v_id);
+      book = await Flipbook.findOne(ownedBook(req, { _id: v_id }));
     }
     if (!book) {
-      book = await Flipbook.findOne({ flipbookName: v_id });
+      book = await Flipbook.findOne(ownedBook(req, { flipbookName: v_id }));
     }
     if (!book) {
       return res
@@ -4173,7 +4069,7 @@ exports.getGalleryAssets = async (req, res) => {
   try {
     const { objectId, customUserId, emailId: authEmail } = await resolveAuthUser(req);
     const { emailId: reqEmail, type, currentUrl, currentFileName } = req.query;
-    const emailId = authEmail || reqEmail;
+    const emailId = authEmail;
 
     if (!emailId) {
       return res
@@ -4443,7 +4339,7 @@ exports.useGalleryAsset = async (req, res) => {
       assetType: reqAssetType,
     } = req.body;
 
-    const emailId = authEmail || reqEmail;
+    const emailId = authEmail;
     if (!emailId || !galleryUrl) {
       return res
         .status(400)
@@ -4461,7 +4357,8 @@ exports.useGalleryAsset = async (req, res) => {
         .trim() || "Untitled_Document";
 
     if (v_id) {
-      dbDoc = await Flipbook.findOne({ v_id });
+      dbDoc = await Flipbook.findOne(ownedBook(req, { v_id }));
+      if (!dbDoc) return res.status(404).json({ success: false, message: 'Flipbook not found' });
       if (dbDoc) {
         if (dbDoc.flipbookName)
           safeFlipbookName =
@@ -4700,7 +4597,7 @@ exports.renamePage = async (req, res) => {
       newPageName,
       emailId: reqEmail,
     } = req.body;
-    const emailId = authEmail || reqEmail;
+    const emailId = authEmail;
 
     if (!v_id || !newPageName || !newPageName.trim()) {
       return res.status(400).json({
@@ -4710,7 +4607,7 @@ exports.renamePage = async (req, res) => {
     }
 
     const trimmedNewName = newPageName.trim();
-    const book = await Flipbook.findOne({ v_id });
+    const book = await Flipbook.findOne(ownedBook(req, { v_id }));
     if (!book) {
       return res
         .status(404)
@@ -4928,7 +4825,7 @@ exports.deletePage = async (req, res) => {
       oldPageName,
       emailId: reqEmail,
     } = req.body;
-    const emailId = authEmail || reqEmail;
+    const emailId = authEmail;
 
     if (!v_id) {
       return res.status(400).json({
@@ -4937,7 +4834,7 @@ exports.deletePage = async (req, res) => {
       });
     }
 
-    const book = await Flipbook.findOne({ v_id });
+    const book = await Flipbook.findOne(ownedBook(req, { v_id }));
     if (!book) {
       return res
         .status(404)
@@ -5270,20 +5167,9 @@ exports.translateCloneBook = async (req, res) => {
       return res.status(400).json({ success: false, message: "Missing book identifier (v_id)" });
     }
 
-    let existing = await Flipbook.findOne({
-      ...userQuery,
-      $or: [{ v_id }, { book_v_id: v_id }]
-    });
+    let existing = await Flipbook.findOne(ownedBook(req, { v_id }));
     if (!existing && mongoose.Types.ObjectId.isValid(v_id)) {
-      existing = await Flipbook.findOne({
-        ...userQuery,
-        _id: v_id
-      });
-    }
-    if (!existing) {
-      existing = await Flipbook.findOne({
-        $or: [{ v_id }, { book_v_id: v_id }]
-      });
+      existing = await Flipbook.findOne(ownedBook(req, { _id: v_id }));
     }
     if (!existing) {
       return res.status(404).json({ success: false, message: "Original flipbook not found" });
@@ -5353,6 +5239,7 @@ exports.translateCloneBook = async (req, res) => {
 
     let wsBookDir = path.join(
       storageRoot,
+      CLIENT_ASSETS_DIR,
       userFolders[0] || "default",
       "books",
       folder,
@@ -5369,19 +5256,26 @@ exports.translateCloneBook = async (req, res) => {
       }
     };
 
+    const getBookCandidateDirs = (uf, variant) => [
+      path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books", folder, variant),
+      path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books", DEFAULT_BOOKS_FOLDER, variant),
+      path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books", "default", variant),
+      path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books", "My_Flipbooks", variant),
+      path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books", variant),
+      path.join(storageRoot, uf, "books", folder, variant),
+      path.join(storageRoot, uf, "books", DEFAULT_BOOKS_FOLDER, variant),
+      path.join(storageRoot, uf, "books", "default", variant),
+      path.join(storageRoot, uf, "books", "My_Flipbooks", variant),
+      path.join(storageRoot, uf, "books", variant),
+      path.join(storageRoot, uf, folder, variant),
+      path.join(storageRoot, uf, variant),
+    ];
+
     // First pass: prefer directories that actually contain .svg files in pages/
     for (const uf of userFolders) {
       if (foundDir) break;
       for (const variant of dirVariants) {
-        const candidates = [
-          path.join(storageRoot, uf, "books", folder, variant),
-          path.join(storageRoot, uf, "books", "default", variant),
-          path.join(storageRoot, uf, "books", "My_Flipbooks", variant),
-          path.join(storageRoot, uf, "books", variant),
-          path.join(storageRoot, uf, folder, variant),
-          path.join(storageRoot, uf, variant),
-        ];
-        for (const cand of candidates) {
+        for (const cand of getBookCandidateDirs(uf, variant)) {
           if (hasSvgFilesInDir(cand)) {
             wsBookDir = cand;
             foundDir = true;
@@ -5395,8 +5289,9 @@ exports.translateCloneBook = async (req, res) => {
     if (!foundDir) {
       for (const uf of userFolders) {
         if (foundDir) break;
-        const booksBase = path.join(storageRoot, uf, "books");
-        if (fs.existsSync(booksBase)) {
+        for (const booksBase of [path.join(storageRoot, CLIENT_ASSETS_DIR, uf, "books"), path.join(storageRoot, uf, "books")]) {
+          if (foundDir) break;
+          if (!fs.existsSync(booksBase)) continue;
           try {
             for (const sd of fs.readdirSync(booksBase)) {
               const fullSd = path.join(booksBase, sd);
@@ -5417,14 +5312,17 @@ exports.translateCloneBook = async (req, res) => {
     }
     // Cross-user fallback matching getBook (e.g., local book saved under another FLIPI user folder)
     if (!foundDir && fs.existsSync(storageRoot)) {
-      try {
-        for (const td of fs.readdirSync(storageRoot)) {
+      const scanBooksRoot = (baseRoot) => {
+        if (!fs.existsSync(baseRoot)) return;
+        for (const td of fs.readdirSync(baseRoot)) {
           if (foundDir) break;
-          const booksBase = path.join(storageRoot, td, "books");
+          if (td === CLIENT_ASSETS_DIR) continue;
+          const booksBase = path.join(baseRoot, td, "books");
           if (!fs.existsSync(booksBase)) continue;
           for (const variant of dirVariants) {
             const directCands = [
               path.join(booksBase, folder, variant),
+              path.join(booksBase, DEFAULT_BOOKS_FOLDER, variant),
               path.join(booksBase, "default", variant),
               path.join(booksBase, "My_Flipbooks", variant),
               path.join(booksBase, variant),
@@ -5439,22 +5337,18 @@ exports.translateCloneBook = async (req, res) => {
             if (foundDir) break;
           }
         }
+      };
+      try {
+        scanBooksRoot(path.join(storageRoot, CLIENT_ASSETS_DIR));
+        if (!foundDir) scanBooksRoot(storageRoot);
       } catch (_) {}
     }
-    // Final pass fallback: directory exists with pages/ subfolder even without .svg match yet
+    // Final pass fallback: directory exists even without .svg match yet
     if (!foundDir) {
       for (const uf of userFolders) {
         if (foundDir) break;
         for (const variant of dirVariants) {
-          const candidates = [
-            path.join(storageRoot, uf, "books", folder, variant),
-            path.join(storageRoot, uf, "books", "default", variant),
-            path.join(storageRoot, uf, "books", "My_Flipbooks", variant),
-            path.join(storageRoot, uf, "books", variant),
-            path.join(storageRoot, uf, folder, variant),
-            path.join(storageRoot, uf, variant),
-          ];
-          for (const cand of candidates) {
+          for (const cand of getBookCandidateDirs(uf, variant)) {
             if (fs.existsSync(cand)) {
               wsBookDir = cand;
               foundDir = true;
@@ -6001,7 +5895,7 @@ exports.getTranslationStatus = async (req, res) => {
 
     const { customUserId, emailId, objectId } = await resolveAuthUser(req).catch(() => ({}));
     const reqOwner = customUserId || (objectId ? String(objectId) : null) || emailId;
-    if (req.user && job.ownerId && reqOwner && String(job.ownerId) !== String(reqOwner)) {
+    if (!reqOwner || !job.ownerId || String(job.ownerId) !== String(reqOwner)) {
       return res.status(403).json({ success: false, message: "Forbidden" });
     }
 

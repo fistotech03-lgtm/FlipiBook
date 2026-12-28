@@ -115,6 +115,10 @@ const authenticateUser = async (req, res, next) => {
         dbUser = await User.findOne({ emailId: String(decoded.emailId).toLowerCase() })
           .select('_id userID emailId isActive isDeleted')
           .lean();
+      } else if (decoded.userId) {
+        dbUser = await User.findOne({ userID: decoded.userId })
+          .select('_id userID emailId isActive isDeleted')
+          .lean();
       }
       if (!dbUser || dbUser.isDeleted || dbUser.isActive === false) {
         return res.status(401).json({

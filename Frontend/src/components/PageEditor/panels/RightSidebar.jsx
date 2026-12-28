@@ -463,6 +463,14 @@ const RightSidebar = ({
     '#fef2f2', '#fee2e2', '#fecaca', '#fca5a5', '#f87171', '#ef4444', '#dc2626', '#b91c1c'
   ];
 
+  // selectedElementProps reads the live canvas, which is only patched after this render
+  // commits. Read it again once the new page HTML is on the canvas, otherwise the panel
+  // stays one change behind (e.g. an effect needs a second click to turn on or off).
+  const [canvasVersion, setCanvasVersion] = useState(0);
+  useEffect(() => {
+    setCanvasVersion((v) => v + 1);
+  }, [pages[activePageIndex]?.html]);
+
   const selectedElementProps = useMemo(() => {
     if (!selectedLayerId) return null;
 
@@ -927,7 +935,7 @@ const RightSidebar = ({
       }
     }
     return null;
-  }, [selectedLayerId, activePageIndex, pages[activePageIndex]?.html]);
+  }, [selectedLayerId, activePageIndex, pages[activePageIndex]?.html, canvasVersion]);
 
   const selectedTextElement = useMemo(() => {
     if (!selectedLayerId) return null;

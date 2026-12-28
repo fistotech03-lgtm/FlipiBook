@@ -610,7 +610,7 @@ export const CanvasViewport = ({
                                     } else if (data.type === 'pixabay' && data.url) {
                                       insertPixabayImage({ url: data.url, name: data.name, pageIndex: displayIndex, dropPoint, targetShapeId })
                                         .catch((err) => console.warn('[CanvasViewport] Pixabay insert failed:', err));
-                                    } else if (data.type === 'image' || data.type === 'upload' || data.url) {
+                                    } else if (data.type === 'image' || data.type === 'upload' || (data.url && data.type !== 'gif' && data.type !== 'video')) {
                                       window.dispatchEvent(new CustomEvent('add-image-to-editor', {
                                         detail: {
                                           pageIndex: displayIndex,

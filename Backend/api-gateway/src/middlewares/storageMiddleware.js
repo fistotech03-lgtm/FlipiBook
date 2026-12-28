@@ -1,6 +1,6 @@
 const path = require('path');
 const fs = require('fs');
-const express = require('express');
+const { canRead, bookPath } = require('../../../shared/utils/readerGrant');
 const { resolveGatewayIdentity } = require('./gatewayAuthMiddleware');
 
 // Root directory for user uploads and generated flipbook assets
@@ -28,11 +28,32 @@ const isDirAsync = async (dirPath) => {
   return Boolean(stat && stat.isDirectory());
 };
 
-// Send a static file with 1-day cache and CORS/range headers (strictly same-origin/same-site via cors())
-const sendStaticFile = (res, filePath) => {
+// Check the actual resolved file, including legacy aliases and fallback candidates.
+const sendStaticFile = async (res, filePath) => {
+  const real = await fs.promises.realpath(filePath).catch(() => null);
+  if (!real || !real.startsWith(resolvedStorageRoot + path.sep)) return res.sendStatus(404);
+  const relative = bookPath(path.relative(resolvedStorageRoot, real).split(path.sep).join('/'));
+  if (!relative || /(^|\/)(?:temp(?:[-_.\d][^/]*)?|tmp|backups?|quarantine|staging|chunks)(?:\/|$)/i.test(relative) ||
+      /\.(?:part|tmp|env|pem|key|sh|js|mjs|php|html?|exe|bat|cmd|sqlite|log)$/i.test(relative)) return res.sendStatus(404);
+  const parts = relative.split('/');
+  const bookIndex = parts.findIndex(p => /^(books|flipbooks)$/i.test(p));
+  const owner = bookIndex === 0 ? parts[1] : parts[0];
+  const publicProfile = /^[^/]+\/userdetails\/(?:profile|company_logo)\/[^/]+\.(?:png|webp|jpe?g|gif|avif|svg)$/i.test(relative);
+  const scoped = !publicProfile && (bookIndex >= 0 || /^gallery$/i.test(parts[1]) ||
+    /^(?:FLIPI[\w-]+|[a-f\d]{24}|[a-f\d-]{36})$/i.test(owner));
+  if (scoped && !canRead(res.req, relative)) {
+    const identity = await resolveGatewayIdentity(res.req);
+    if (identity?.unavailable) return res.sendStatus(503);
+    if (!identity?.authenticated || ![identity.userId, identity.objectId, identity.email?.replace(/[@.]/g, '_')].includes(owner)) {
+      return res.sendStatus(404);
+    }
+  }
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'");
+  res.setHeader('Cache-Control', scoped ? 'private, no-store' : 'public, max-age=86400');
   const allowedOrigin = res.getHeader('Access-Control-Allow-Origin');
-  return res.sendFile(filePath, {
-    maxAge: '1d',
+  return res.sendFile(real, {
+    cacheControl: false,
     headers: {
       ...(allowedOrigin ? { 'Access-Control-Allow-Origin': allowedOrigin } : {}),
       'Access-Control-Expose-Headers': 'Content-Length, Content-Range, ETag, Accept-Ranges'
@@ -42,7 +63,9 @@ const sendStaticFile = (res, filePath) => {
 
 // Resolve /storage and /uploads requests strictly within the owning user's folder (never across other users)
 const storageStaticMiddleware = async (req, res, next) => {
-  const relPath = decodeURIComponent(req.path.replace(/^\/+/, ''));
+  let relPath;
+  try { relPath = decodeURIComponent(req.path.replace(/^\/+/, '')); } catch { return res.sendStatus(400); }
+  if (!bookPath(relPath)) return res.sendStatus(404);
 
   // Normalize legacy casing, environment prefixes, and renamed folders
   const baseRelPaths = [
@@ -60,12 +83,21 @@ const storageStaticMiddleware = async (req, res, next) => {
     candidateRelPaths.push(p);
     if (!/^clientAssets[/\\]/i.test(p)) {
       candidateRelPaths.push(`clientAssets/${p}`);
+    } else {
+      candidateRelPaths.push(p.replace(/^clientAssets[/\\]/i, ''));
     }
     if (p.includes('/default/')) {
       const renamed = p.replace(/\/default\//g, '/My flipibooks/');
       candidateRelPaths.push(renamed);
       if (!/^clientAssets[/\\]/i.test(renamed)) {
         candidateRelPaths.push(`clientAssets/${renamed}`);
+      }
+    }
+    if (p.includes('/My flipibooks/')) {
+      const legacyRenamed = p.replace(/\/My flipibooks\//g, '/default/');
+      candidateRelPaths.push(legacyRenamed);
+      if (/^clientAssets[/\\]/i.test(legacyRenamed)) {
+        candidateRelPaths.push(legacyRenamed.replace(/^clientAssets[/\\]/i, ''));
       }
     }
   }
@@ -128,22 +160,34 @@ const storageStaticMiddleware = async (req, res, next) => {
         safeJoinStorage(scopedUserFolder, 'books', 'default', bookId, 'pages')
       ].filter(Boolean);
 
-      let targetPagesDir = null;
+      // First check if the requested file already exists in any candidate directory (avoids getting stuck on an empty directory)
       for (const pDir of candidatePagesDirs) {
-        if (await isDirAsync(pDir)) {
-          targetPagesDir = pDir;
-          break;
+        const directFile = path.join(pDir, fileName);
+        if (await isFileAsync(directFile)) {
+          return sendStaticFile(res, directFile);
         }
       }
 
-      if (targetPagesDir) {
-        const targetFilePath = path.join(targetPagesDir, fileName);
+      const existingPagesDirs = [];
+      for (const pDir of candidatePagesDirs) {
+        if (await isDirAsync(pDir)) {
+          existingPagesDirs.push(pDir);
+        }
+      }
+
+      if (existingPagesDirs.length > 0) {
         const startTime = Date.now();
         while (Date.now() - startTime < 1500) {
-          if (await isFileAsync(targetFilePath)) return sendStaticFile(res, targetFilePath);
+          for (const pDir of existingPagesDirs) {
+            const candidateFile = path.join(pDir, fileName);
+            if (await isFileAsync(candidateFile)) return sendStaticFile(res, candidateFile);
+          }
           await new Promise(r => setTimeout(r, 150));
         }
-        if (await isFileAsync(targetFilePath)) return sendStaticFile(res, targetFilePath);
+        for (const pDir of existingPagesDirs) {
+          const candidateFile = path.join(pDir, fileName);
+          if (await isFileAsync(candidateFile)) return sendStaticFile(res, candidateFile);
+        }
 
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         return res.status(404).json({ error: 'Page asset still generating', pageNum, inProgress: true });
@@ -154,6 +198,8 @@ const storageStaticMiddleware = async (req, res, next) => {
   // 4. Scoped fallback scan for relative ../assets/ requests inside the user's own books folder only
   const assetMatch = strippedRel.match(/assets[/\\](Image|video|gif|audio|3D_Model|download)[/\\]([^/\\]+)$/i);
   if (assetMatch) {
+    const identity = await resolveGatewayIdentity(req);
+    if (!identity?.authenticated || identity.userId !== scopedUserFolder) return next();
     const assetFile = assetMatch[2].toLowerCase();
     const scanForFileAsync = async (dir, depth = 0) => {
       if (depth > 6) return null;
@@ -186,20 +232,8 @@ const storageStaticMiddleware = async (req, res, next) => {
   next();
 };
 
-// Shared express.static options with range headers (CORS origin strictly controlled by cors() middleware)
-const staticConfig = {
-  maxAge: '1d',
-  setHeaders: (res) => {
-    res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, ETag, Accept-Ranges');
-  }
-};
-
 const mountStorageRoutes = (app) => {
-  app.use('/storage', storageStaticMiddleware);
-  app.use('/storage', express.static(storageRoot, staticConfig));
-  app.use('/uploads', storageStaticMiddleware);
-  app.use('/uploads', express.static(storageRoot, staticConfig));
-
+  app.use(['/storage', '/uploads'], storageStaticMiddleware);
   app.use(['/storage', '/uploads'], (req, res) => {
     res.status(404).json({ success: false, message: `Asset not found: ${req.path}` });
   });

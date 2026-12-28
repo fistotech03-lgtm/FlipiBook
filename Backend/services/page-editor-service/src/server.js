@@ -6,7 +6,6 @@ const express = require('express');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const connectDB = require('./config/db');
-const { getStorageRoot } = require('./utils/storageHelper');
 const pageEditorRoutes = require('./routes/pageEditorRoutes');
 const templateRoutes = require('./routes/templateRoutes');
 
@@ -52,10 +51,7 @@ app.use(cookieParser());
 app.use(express.json({ limit: '100mb' }));
 app.use(express.urlencoded({ extended: true, limit: '100mb' }));
 
-// Static file serving for storage/assets (and legacy /uploads)
-const staticCacheOptions = { maxAge: '7d', etag: true, lastModified: true };
-app.use('/storage', express.static(getStorageRoot(), staticCacheOptions));
-app.use('/uploads', express.static(getStorageRoot(), staticCacheOptions));
+// Customer files are served through the gateway's storage access checks.
 
 // Health check endpoint
 app.get('/health', (req, res) => {

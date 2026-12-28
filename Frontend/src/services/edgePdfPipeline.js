@@ -50,18 +50,32 @@ async function ensureWorkerConfigured() {
         const scriptText = await response.text();
         if (scriptText && scriptText.length > 1000) {
           const blob = new Blob([scriptText], { type: 'application/javascript' });
-          configuredWorkerSrc = URL.createObjectURL(blob);
-          pdfjsLib.GlobalWorkerOptions.workerSrc = configuredWorkerSrc;
-          return configuredWorkerSrc;
+          const blobUrl = URL.createObjectURL(blob);
+          // Verify module worker creation isn't blocked by CSP before committing to blob URL
+          try {
+            const probe = new Worker(blobUrl, { type: 'module' });
+            probe.terminate();
+            configuredWorkerSrc = blobUrl;
+            pdfjsLib.GlobalWorkerOptions.workerSrc = configuredWorkerSrc;
+            return configuredWorkerSrc;
+          } catch (workerErr) {
+            URL.revokeObjectURL(blobUrl);
+            console.warn('[EdgePipeline] Blob module worker blocked, using direct worker path:', workerErr?.message);
+          }
         }
       }
     } catch (e) {
       console.warn('[EdgePipeline] Blob worker creation fallback to direct path:', e);
     }
 
+    configuredWorkerSrc = DEFAULT_WORKER_PATH;
     pdfjsLib.GlobalWorkerOptions.workerSrc = DEFAULT_WORKER_PATH;
     return DEFAULT_WORKER_PATH;
-  })();
+  })().catch(() => {
+    workerInitPromise = null;
+    pdfjsLib.GlobalWorkerOptions.workerSrc = DEFAULT_WORKER_PATH;
+    return DEFAULT_WORKER_PATH;
+  });
 
   return workerInitPromise;
 }
@@ -85,8 +99,9 @@ export async function extractPdfDocument({
   bookId = null,
   signal = null,
   startPageNumber = 1,
-  folderName = 'default',
-  bookName = null
+  folderName = 'My flipibooks',
+  bookName = null,
+  preferredMode = null
 }) {
   if (signal?.aborted) {
     const abortErr = new Error('Upload cancelled');
@@ -94,13 +109,16 @@ export async function extractPdfDocument({
     throw abortErr;
   }
 
-  const resolvedFolder = (folderName && String(folderName).toLowerCase() !== 'my flipbooks' && folderName !== 'fol_default') ? folderName : 'default';
+  const normalizedFolderLower = String(folderName || '').trim().toLowerCase();
+  const resolvedFolder = (folderName && !['my flipbooks', 'my flipibooks', 'my_flipbooks', 'default', 'fol_default'].includes(normalizedFolderLower)) ? String(folderName).trim() : 'My flipibooks';
   const resolvedBookName = bookName || bookId || ((typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID().replace(/-/g, '').slice(0, 16) : Math.random().toString(36).substring(2, 10));
   const allowAutoLinkDetection = canAutoDetectPdfLinks(store.getState()?.subscription);
-  // ── STRICT HARDWARE GATE ─────────────────────────────────────────────────
-  // Profile the client device with the 1.5x Safety Multiplier for this file.
-  // Any capability gap or memory load > 60% → strictly route to VPS immediately.
-  const profile = getHardwareProfile({ fileSizeBytes: file.size });
+  // ── HARDWARE & MEMORY GATE ───────────────────────────────────────────────
+  // Profile the client device synchronously (<2ms) using file size + known page count.
+  const computedProfile = getHardwareProfile({ fileSizeBytes: file.size, pageCount: file._pageCount || 0 });
+  const profile = preferredMode === 'vps' && computedProfile.mode === 'edge'
+    ? { ...computedProfile, mode: 'vps', reason: 'pre-selected server extraction' }
+    : computedProfile;
 
   if (import.meta.env?.DEV) {
     console.groupCollapsed(`[EdgePipeline] Hardware Profiler Decision: ${profile.mode.toUpperCase()}`);
@@ -122,15 +140,14 @@ export async function extractPdfDocument({
   }
 
   if (profile.mode !== 'edge') {
-    // Less than 100% verified → strictly route to VPS
     if (onProgress && !signal?.aborted) {
       onProgress({
         stage: 'uploading',
         engine: 'vps',
         percent: 0,
         current: 0,
-        total: 0,
-        pageCount: 0,
+        total: file._pageCount || 0,
+        pageCount: file._pageCount || 0,
         loadedBytes: 0,
         totalBytes: file.size,
         message: `Cloud VPS Engine active (${profile.reason})`
@@ -143,10 +160,24 @@ export async function extractPdfDocument({
   try {
     return await extractOnEdgeNative(file, { onProgress, signal, userId, bookId, backendUrl, startPageNumber, folderName: resolvedFolder, bookName: resolvedBookName });
   } catch (edgeError) {
-    if (edgeError?.name === 'AbortError' || signal?.aborted) {
+    if (edgeError?.name === 'AbortError' || signal?.aborted || edgeError?.noVpsFallback) {
       throw edgeError;
     }
     console.warn('[EdgePipeline] Edge error, falling back to VPS:', edgeError);
+    if (onProgress && !signal?.aborted) {
+      onProgress({
+        stage: 'uploading',
+        engine: 'vps',
+        isFallback: true,
+        percent: 0,
+        current: 0,
+        total: file._pageCount || 0,
+        pageCount: file._pageCount || 0,
+        loadedBytes: 0,
+        totalBytes: file.size,
+        message: 'Switching to Cloud Server for processing...'
+      });
+    }
     return await extractViaVpsFallback(file, { onProgress, backendUrl, userId, bookId, signal, startPageNumber, folderName: resolvedFolder, bookName: resolvedBookName });
   }
 }
@@ -154,7 +185,7 @@ export async function extractPdfDocument({
 /**
  * Native Edge Extraction with Full Font Engine, Real-Time Server Sync & 60 FPS Cooperative Scheduling
  */
-async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI0001', bookId = null, backendUrl = '', startPageNumber = 1, folderName = 'default', bookName = null }) {
+async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI0001', bookId = null, backendUrl = '', startPageNumber = 1, folderName = 'My flipibooks', bookName = null }) {
   if (signal?.aborted) {
     const abortErr = new Error('Upload cancelled');
     abortErr.name = 'AbortError';
@@ -163,7 +194,8 @@ async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI00
   const resolvedBookId = bookId || ((typeof crypto !== 'undefined' && crypto.randomUUID)
     ? crypto.randomUUID().replace(/-/g, '').slice(0, 16)
     : Math.random().toString(36).substring(2, 10) + Math.random().toString(36).substring(2, 10));
-  const resolvedFolder = (folderName && String(folderName).toLowerCase() !== 'my flipbooks' && folderName !== 'fol_default') ? folderName : 'default';
+  const normalizedFolderLower = String(folderName || '').trim().toLowerCase();
+  const resolvedFolder = (folderName && !['my flipbooks', 'my flipibooks', 'my_flipbooks', 'default', 'fol_default'].includes(normalizedFolderLower)) ? String(folderName).trim() : 'My flipibooks';
   const resolvedBookName = bookName || resolvedBookId;
 
   const arrayBuffer = await file.arrayBuffer();
@@ -286,12 +318,15 @@ async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI00
         0.82
       );
     });
+    if (!blob || blob.type !== 'image/webp') {
+      throw new Error(`Browser WebP encoding unavailable (got ${blob?.type || 'null'})`);
+    }
 
     // Native blob URL for instantaneous in-memory rendering fallback
     const blobUrl = URL.createObjectURL(blob);
 
-    // Stream-upload WebP blob to backend disk storage inside pages/webp_page/
-    let serverWebpUrl = `/storage/${userId}/books/${resolvedFolder}/${resolvedBookName}/pages/webp_page/${currentGlobalPageNum}.webp`;
+    // Stream-upload WebP blob to backend disk storage inside clientAssets/.../pages/webp_page/
+    let serverWebpUrl = `/storage/clientAssets/${userId}/books/${resolvedFolder}/${resolvedBookName}/pages/webp_page/${currentGlobalPageNum}.webp`;
     const formData = new FormData();
     formData.append('file', blob, `${currentGlobalPageNum}.webp`);
     formData.append('userId', userId);
@@ -305,7 +340,7 @@ async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI00
     const uploadUrl = `${backendUrl || ''}/api/customized-editor/upload-page-image`;
     let uploadedOk = false;
     let lastUploadErr = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const upRes = await apiFetch(uploadUrl, {
           method: 'POST',
@@ -322,18 +357,28 @@ async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI00
           break;
         }
         const errText = await upRes.text().catch(() => '');
-        lastUploadErr = new Error(`HTTP ${upRes.status}: ${errText || upRes.statusText}`);
-        // Do not retry auth errors unnecessarily
-        if (upRes.status === 401 || upRes.status === 403) break;
+        let parsedMsg = '';
+        try { parsedMsg = JSON.parse(errText)?.message || ''; } catch (_) {}
+        lastUploadErr = new Error(parsedMsg || `HTTP ${upRes.status}: ${errText || upRes.statusText}`);
+        // Do not retry or fall back to VPS on deterministic auth/quota/validation errors
+        if (upRes.status === 400 || upRes.status === 401 || upRes.status === 403 || upRes.status === 413) {
+          lastUploadErr.noVpsFallback = true;
+          break;
+        }
       } catch (upErr) {
         if (upErr.name === 'AbortError' || signal?.aborted) throw upErr;
         lastUploadErr = upErr;
       }
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+      }
     }
     if (!uploadedOk) {
-      throw new Error(
+      const err = new Error(
         `[EdgePipeline] Failed to save page ${currentGlobalPageNum} WebP to storage: ${lastUploadErr?.message || 'Unknown upload error'}`
       );
+      if (lastUploadErr?.noVpsFallback) err.noVpsFallback = true;
+      throw err;
     }
 
     // Extract external PDF links & plain-text URLs only when plan allows autoLinkDetection
@@ -381,26 +426,49 @@ async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI00
     }
   }
 
-  // Finalize manifest.json on disk (fail explicitly if finalization fails so UI doesn't declare false success)
-  const finRes = await apiFetch(`${backendUrl || ''}/api/customized-editor/finalize-edge-book`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify({
-      userId,
-      bookId: resolvedBookId,
-      folderName: resolvedFolder,
-      bookName: resolvedBookName,
-      totalPages,
-      width: firstWidthMm,
-      height: firstHeightMm,
-      aspectRatio: parseFloat((firstWidthMm / firstHeightMm).toFixed(4))
-    }),
-    signal
-  }, { backendUrl: backendUrl || '' });
-  if (!finRes.ok) {
-    const errText = await finRes.text().catch(() => '');
-    throw new Error(`[EdgePipeline] Finalize manifest failed (HTTP ${finRes.status}): ${errText || finRes.statusText}`);
+  // Finalize manifest.json on disk (retry transient failures; never re-upload to VPS on quota/auth errors)
+  let finOk = false;
+  let finErr = null;
+  for (let finAttempt = 0; finAttempt < 3; finAttempt++) {
+    try {
+      const finRes = await apiFetch(`${backendUrl || ''}/api/customized-editor/finalize-edge-book`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          userId,
+          bookId: resolvedBookId,
+          folderName: resolvedFolder,
+          bookName: resolvedBookName,
+          totalPages,
+          width: firstWidthMm,
+          height: firstHeightMm,
+          aspectRatio: parseFloat((firstWidthMm / firstHeightMm).toFixed(4))
+        }),
+        signal
+      }, { backendUrl: backendUrl || '' });
+      if (finRes.ok) {
+        finOk = true;
+        break;
+      }
+      const errText = await finRes.text().catch(() => '');
+      let parsedMsg = '';
+      try { parsedMsg = JSON.parse(errText)?.message || ''; } catch (_) {}
+      finErr = new Error(parsedMsg || `[EdgePipeline] Finalize manifest failed (HTTP ${finRes.status}): ${errText || finRes.statusText}`);
+      if (finRes.status === 400 || finRes.status === 401 || finRes.status === 403 || finRes.status === 413) {
+        finErr.noVpsFallback = true;
+        break;
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError' || signal?.aborted) throw err;
+      finErr = err;
+    }
+    if (finAttempt < 2) {
+      await new Promise((r) => setTimeout(r, 400 * (finAttempt + 1)));
+    }
+  }
+  if (!finOk) {
+    throw finErr || new Error('[EdgePipeline] Finalize manifest failed');
   }
 
   // Cleanup PDF document
@@ -422,8 +490,9 @@ async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI00
 /**
  * Resilient VPS fallback if client encounters any unexpected file issues
  */
-async function extractViaVpsFallback(file, { onProgress, backendUrl, userId, bookId, signal, startPageNumber = 1, folderName = 'default', bookName = null }) {
-  const resolvedFolder = (folderName && String(folderName).toLowerCase() !== 'my flipbooks' && folderName !== 'fol_default') ? folderName : 'default';
+async function extractViaVpsFallback(file, { onProgress, backendUrl, userId, bookId, signal, startPageNumber = 1, folderName = 'My flipibooks', bookName = null }) {
+  const normalizedFolderLower = String(folderName || '').trim().toLowerCase();
+  const resolvedFolder = (folderName && !['my flipbooks', 'my flipibooks', 'my_flipbooks', 'default', 'fol_default'].includes(normalizedFolderLower)) ? String(folderName).trim() : 'My flipibooks';
   const resolvedBookName = bookName || bookId;
   const data = await extractDocumentViaServer(file, {
     backendUrl,
@@ -438,7 +507,7 @@ async function extractViaVpsFallback(file, { onProgress, backendUrl, userId, boo
 
   const resolvedUserId = data.userId || userId || 'FLIPI0001';
   const resolvedBookId = data.bookId || bookId;
-  const baseUrl = data.baseUrl || `/storage/${resolvedUserId}/books/${resolvedFolder}/${resolvedBookName || resolvedBookId}/pages/webp_page/`;
+  const baseUrl = data.baseUrl || `/storage/clientAssets/${resolvedUserId}/books/${resolvedFolder}/${resolvedBookName || resolvedBookId}/pages/webp_page/`;
   const initialPages = (data.manifest && data.manifest.pages) || data.initialPages || [];
   const startPage = typeof startPageNumber === 'number' && startPageNumber >= 1 ? startPageNumber : 1;
   const allowAutoLinkDetection = canAutoDetectPdfLinks(store.getState()?.subscription);

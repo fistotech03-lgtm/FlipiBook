@@ -43,6 +43,7 @@ const getCustomizedAssetUploadDir = (userFolder, folderName = 'default', bookNam
   const typeFolder = getAssetTypeFolder(assetType);
   const cleanUser = String(userFolder || 'default_user').replace(/[^a-zA-Z0-9_-]/g, '_');
 
+  if (bookName && /^[.]+$|[/\\\0]/.test(String(bookName))) throw new Error('Invalid book name');
   let targetDir;
   if (typeFolder === 'Logo' || typeFolder === 'Company_Logo' || typeFolder === 'Preloader') {
     targetDir = path.join(root, 'clientAssets', cleanUser, 'userdetails', 'company_logo');
@@ -77,8 +78,8 @@ const toPublicStorageUrl = (filePath) => {
 /**
  * Deletes an asset file from disk given its URL or disk path (non-blocking)
  */
-const deleteAssetFile = (fileUrlOrPath) => {
-  if (!fileUrlOrPath) return false;
+const deleteAssetFile = (fileUrlOrPath, userFolder) => {
+  if (!fileUrlOrPath || !userFolder || !/^[\w-]+$/.test(userFolder)) return false;
   setImmediate(async () => {
     try {
       const root = getStorageRoot();
@@ -92,8 +93,10 @@ const deleteAssetFile = (fileUrlOrPath) => {
         absPath = path.join(root, rel);
       }
 
-      if (fs.existsSync(absPath)) {
-        await fs.promises.unlink(absPath).catch(() => {});
+      const real = await fs.promises.realpath(absPath).catch(() => null);
+      const allowed = [path.resolve(root, userFolder), path.resolve(root, 'clientAssets', userFolder)];
+      if (real && allowed.some(dir => real.startsWith(dir + path.sep))) {
+        await fs.promises.unlink(real).catch(() => {});
       }
     } catch (err) {
       console.warn('[Storage Helper] Warning deleting asset file:', err.message);

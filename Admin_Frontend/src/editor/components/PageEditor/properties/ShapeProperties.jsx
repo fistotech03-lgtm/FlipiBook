@@ -1564,13 +1564,13 @@ const ShapeProperties = ({
         .hide-opacity-bar .space-y-\\[1vw\\] > div:nth-child(2) {
           display: none !important;
         }
-        input[type='range'] {
+        input[type='range']:not(.element-slider-input) {
           position: relative;
         }
-        input[type='range']::before {
+        input[type='range']:not(.element-slider-input)::before {
           content: ""; position: absolute; top: -0.75vw; bottom: -0.75vw; left: 0; right: 0; cursor: pointer; z-index: 1;
         }
-        input[type='range']::-webkit-slider-thumb {
+        input[type='range']:not(.element-slider-input)::-webkit-slider-thumb {
           -webkit-appearance: none;
           height: 1.1vw;
           width: 1.1vw;
@@ -1582,7 +1582,7 @@ const ShapeProperties = ({
           position: relative;
           z-index: 2;
         }
-        input[type='range'].blue-thumb::-webkit-slider-thumb {
+        input[type='range']:not(.element-slider-input).blue-thumb::-webkit-slider-thumb {
           background: #6366f1;
           border-color: #6366f1;
           height: 0.8vw;

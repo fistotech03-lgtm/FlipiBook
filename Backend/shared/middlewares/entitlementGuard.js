@@ -37,7 +37,7 @@ const extractIdentity = (req) => {
     user.id,
     user._id,
     user.userId,
-    req.headers['x-user-object-id']
+    user.userObjectID
   ];
   for (const cand of candidates) {
     if (cand && typeof cand === 'string' && /^[0-9a-fA-F]{24}$/.test(cand)) {
@@ -49,9 +49,9 @@ const extractIdentity = (req) => {
     }
   }
 
-  const rawUserId = user.userID || (!/^[0-9a-fA-F]{24}$/.test(String(user.userId || '')) ? user.userId : '') || req.headers['x-user-id'] || '';
+  const rawUserId = user.userID || (!/^[0-9a-fA-F]{24}$/.test(String(user.userId || '')) ? user.userId : '') || '';
   const userID = String(rawUserId || '').trim() || null;
-  const emailId = String(user.emailId || user.email || req.headers['x-user-email'] || '')
+  const emailId = String(user.emailId || user.email || '')
     .trim()
     .toLowerCase() || null;
 
@@ -81,7 +81,7 @@ const resolveEntitlementsForRequest = async (req) => {
 
   const [rawSub, dbUser] = await Promise.all([
     UserSubscription.findOne(subQuery),
-    User.findOne(userQuery).select('_id status isActive planId plan subscriptionStatus').lean().catch(() => null)
+    User.findOne(userQuery).select('_id status isActive planId plan subscriptionStatus').lean()
   ]);
 
   const subscription = rawSub ? await syncSubscriptionExpiry(rawSub) : null;
@@ -89,8 +89,8 @@ const resolveEntitlementsForRequest = async (req) => {
   const flags = computeSubscriptionFlags(subPlain, dbUser);
 
   const planDoc = subPlain?.planId
-    ? await Plan.findOne({ planId: subPlain.planId }).lean().catch(() => null)
-    : await Plan.findOne({ price: 0, billingCycle: 'free', isActive: true }).lean().catch(() => null);
+    ? await Plan.findOne({ planId: subPlain.planId }).lean()
+    : await Plan.findOne({ price: 0, billingCycle: 'free', isActive: true }).lean();
 
   const limits =
     planDoc?.limits && Object.keys(planDoc.limits).length > 0
@@ -512,8 +512,8 @@ const requireComparisonFeature = (comparisonKeys, { requiredPlanName = 'Gold', f
       req.entitlements = ctx;
       return next();
     } catch (err) {
-      console.error('[EntitlementGuard] Comparison feature check error:', err);
-      return next();
+      console.error('[EntitlementGuard] Comparison feature check error:', err.message);
+      return res.status(503).json({ success: false, code: 'PLAN_CHECK_UNAVAILABLE', message: 'Could not verify plan. Try again shortly.' });
     }
   };
 };

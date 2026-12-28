@@ -4,7 +4,7 @@ const AdminUser = require('../../../../shared/models/AdminUser');
 const { verifyToken } = require('../utils/jwtHelper');
 const { verifyAdminToken, attachTrustedGatewayIdentity } = require('../../../../shared/utils/jwtContract');
 const { verifyGatewayIdentityHeaders } = require('../../../../shared/utils/securityConfig');
-const { isSessionRevokedInRedis } = require('../../../../shared/middlewares/createServiceAuthMiddleware');
+const { resolveDirectSession, isSessionRevokedInRedis } = require('../../../../shared/middlewares/createServiceAuthMiddleware');
 
 /**
  * Defense-in-depth user authentication middleware for payment-services:
@@ -69,9 +69,21 @@ const resolvePaymentUser = async (req) => {
 
 const authenticateUser = async (req, res, next) => {
   try {
-    const resolved = await resolvePaymentUser(req);
+    let decoded = null;
+    if (attachTrustedGatewayIdentity(req)) {
+      decoded = req.user;
+    } else {
+      const token =
+        req.cookies?.token ||
+        req.cookies?.accessToken ||
+        req.cookies?.access_token ||
+        (req.headers.authorization?.startsWith('Bearer ')
+          ? req.headers.authorization.split(' ')[1]
+          : null);
+      decoded = await resolveDirectSession(verifyToken(token));
+    }
 
-    if (resolved.status === 'missing') {
+    if (!decoded || !decoded.sessionId || (!decoded.userId && !decoded.id && !decoded._id && !decoded.emailId && !decoded.email && !decoded.sub)) {
       return res.status(401).json({
         success: false,
         message: 'Authentication required. Please sign in to access payment services.'

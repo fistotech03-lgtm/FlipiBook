@@ -438,40 +438,31 @@ export const useKeyboardShortcuts = ({
             }
           }
 
+          // Show videos straight from the local file. Converting them to base64 took seconds and left
+          // tens of MB inside the page markup; the insert handler uploads the file in the background.
+          if (isVideo) {
+            window.dispatchEvent(new CustomEvent('upload-video-to-editor', {
+              detail: {
+                videoUrl: URL.createObjectURL(fileToProcess),
+                pageIndex: activePageIndex,
+                file: fileToProcess,
+                isTemporary: true
+              }
+            }));
+            return;
+          }
+
           const reader = new FileReader();
           reader.onload = (event) => {
             const dataUrl = event.target.result;
-            if (isVideo) {
-              const tempVid = document.createElement('video');
-              tempVid.onloadedmetadata = () => {
-                window.dispatchEvent(new CustomEvent('upload-video-to-editor', {
-                  detail: {
-                    videoUrl: dataUrl,
-                    pageIndex: activePageIndex,
-                    file: fileToProcess,
-                    isTemporary: true,
-                    videoWidth: tempVid.videoWidth,
-                    videoHeight: tempVid.videoHeight,
-                    isPortrait: tempVid.videoHeight > tempVid.videoWidth
-                  }
-                }));
-              };
-              tempVid.onerror = () => {
-                window.dispatchEvent(new CustomEvent('upload-video-to-editor', {
-                  detail: { videoUrl: dataUrl, pageIndex: activePageIndex, file: fileToProcess, isTemporary: true }
-                }));
-              };
-              tempVid.src = dataUrl;
-            } else {
-              window.dispatchEvent(new CustomEvent('upload-image-to-editor', {
-                detail: {
-                  dataUrl: dataUrl,
-                  pageIndex: activePageIndex,
-                  dataType: isSvg ? 'svg' : (isGif ? 'gif' : 'image'),
-                  file: fileToProcess
-                }
-              }));
-            }
+            window.dispatchEvent(new CustomEvent('upload-image-to-editor', {
+              detail: {
+                dataUrl: dataUrl,
+                pageIndex: activePageIndex,
+                dataType: isSvg ? 'svg' : (isGif ? 'gif' : 'image'),
+                file: fileToProcess
+              }
+            }));
           };
           reader.readAsDataURL(fileToProcess);
           return;

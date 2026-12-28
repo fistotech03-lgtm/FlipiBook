@@ -22,8 +22,6 @@ const getRequestEmail = (req) => {
   return (
     req.user?.emailId ||
     req.user?.email ||
-    req.query?.emailId ||
-    req.body?.emailId ||
     ''
   ).trim().toLowerCase();
 };
@@ -350,8 +348,15 @@ const changePassword = async (req, res) => {
     }
 
     const salt = await bcrypt.genSalt(10);
-    user.password = await bcrypt.hash(newPassword, salt);
-    await user.save();
+    const hash = await bcrypt.hash(newPassword, salt);
+    const changed = await User.updateOne({ _id: user._id, password: user.password }, { $set: { password: hash }, $unset: { otp: 1 } });
+    if (!changed.modifiedCount) return res.status(409).json({ success: false, message: 'Please sign in again' });
+    const LoginLog = require('../../../auth-service/src/models/loginLog');
+    const revoked = { status: 'REVOKED', isRevoked: true, revokedAt: new Date(), revokedReason: 'PASSWORD_UPDATED' };
+    await Promise.all([
+      LoginLog.updateMany({ userObjectId: user._id, status: 'ACTIVE' }, { $set: { ...revoked, logoutTime: new Date() } }),
+      RefreshToken.updateMany({ userId: user._id }, { $set: revoked })
+    ]);
 
     return res.status(200).json({
       success: true,

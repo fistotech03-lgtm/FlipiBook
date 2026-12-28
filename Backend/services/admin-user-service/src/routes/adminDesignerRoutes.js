@@ -16,7 +16,7 @@ router.get('/folders', requireDesignerAccess, adminDesignerController.listFolder
 router.post('/folders', requireDesignerAccess, adminDesignerController.createFolder);
 router.patch('/folders/:folderId', requireDesignerAccess, adminDesignerController.renameFolder);
 router.delete('/folders/:folderId', requireDesignerAccess, adminDesignerController.deleteFolder);
-router.post('/templates/:idOrVId/move', requireDesignerAccess, adminDesignerController.moveTemplateToFolder);
+router.post('/templates/:idOrVId/move', requireDesignerAccess, adminDesignerController.requireTemplateOwner, adminDesignerController.moveTemplateToFolder);
 
 // Metadata & CRUD
 router.get('/templates', requireDesignerAccess, adminDesignerController.listTemplates);
@@ -24,19 +24,20 @@ router.get('/templates/next-code', requireDesignerAccess, adminDesignerControlle
 router.post('/templates', requireDesignerAccess, adminDesignerController.createTemplate);
 router.get('/templates/:idOrVId', requireDesignerAccess, adminDesignerController.getTemplateById);
 router.patch('/templates/:idOrVId', requireDesignerAccess, adminDesignerController.updateTemplate);
-router.post('/templates/:idOrVId/duplicate', requireDesignerAccess, adminDesignerController.duplicateTemplate);
+router.post('/templates/:idOrVId/duplicate', requireDesignerAccess, adminDesignerController.requireTemplateOwner, adminDesignerController.duplicateTemplate);
 router.delete('/templates/:idOrVId', requireDesignerAccess, adminDesignerController.deleteTemplate);
 
 // Page Editor Content & Assets
-router.put('/templates/:bookVId/pages', requireDesignerAccess, adminDesignerController.saveTemplatePages);
+router.put('/templates/:bookVId/pages', requireDesignerAccess, adminDesignerController.requireTemplateOwner, adminDesignerController.saveTemplatePages);
 router.get('/templates/:bookVId/assets', requireDesignerAccess, adminDesignerController.listTemplateAssets);
 router.post(
   '/templates/:bookVId/assets',
   requireDesignerAccess,
+  adminDesignerController.requireTemplateOwner,
   uploadDesignerAsset.any(),
   adminDesignerController.uploadTemplateAssets
 );
-router.delete('/templates/:bookVId/assets/:fileName', requireDesignerAccess, adminDesignerController.deleteTemplateAsset);
+router.delete('/templates/:bookVId/assets/:fileName', requireDesignerAccess, adminDesignerController.requireTemplateOwner, adminDesignerController.deleteTemplateAsset);
 
 // Correction Reference Assets
 router.get(

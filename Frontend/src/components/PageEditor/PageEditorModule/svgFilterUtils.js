@@ -495,7 +495,17 @@ export   const syncFilters = (doc, element) => {
 
     const isForeignObject = element.tagName.toLowerCase() === 'foreignobject';
 
-    if (isForeignObject && !hasInnerShadow && !hasClipContent) {
+    const dropSpread = hasDropShadow ? parseFloat(getVal('data-effect-drop-shadow-spread', '0')) : 0;
+
+    if (dropSpread) {
+      // Widen the filter region so a spread shadow isn't cut off
+      filterEl.setAttribute('x', '-200%');
+      filterEl.setAttribute('y', '-200%');
+      filterEl.setAttribute('width', '500%');
+      filterEl.setAttribute('height', '500%');
+    }
+
+    if (isForeignObject && !hasInnerShadow && !hasClipContent && !dropSpread) {
       const inner = element.firstElementChild;
       if (inner) {
         if (!hasDropShadow && !hasBlur && !hasBackgroundBlur) {
@@ -664,7 +674,7 @@ export   const syncFilters = (doc, element) => {
       let isSource = baseAlpha;
       if (spread !== 0) {
         const morph = doc.createElementNS("http://www.w3.org/2000/svg", "feMorphology");
-        morph.setAttribute('operator', spread >= 0 ? 'dilate' : 'erode');
+        morph.setAttribute('operator', spread >= 0 ? 'erode' : 'dilate');
         morph.setAttribute('radius', Math.abs(spread));
         morph.setAttribute('in', baseAlpha);
         morph.setAttribute('result', 'is_morph');

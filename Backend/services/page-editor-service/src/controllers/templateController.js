@@ -165,6 +165,7 @@ const formatBookResponse = (t) => {
     isPublished: Boolean(t.isPublished),
     type: t.type || "book",
     createdAt: t.createdAt,
+    publishedAt: t.publishedAt || null,
   };
 };
 
@@ -439,6 +440,8 @@ exports.uploadTemplate = async (req, res) => {
       isMultiPageBook: pages.length > 1,
       isActive: true,
       isPublished: isPublished === true || isPublished === "true",
+      publishedAt:
+        isPublished === true || isPublished === "true" ? new Date() : null,
     });
 
     return res.status(201).json({
@@ -484,6 +487,15 @@ exports.togglePublishTemplate = async (req, res) => {
     if (typeof popular === "boolean") update.popular = popular;
     if (typeof planTier === "string" && ["Free", "Silver", "Gold", "Diamond"].includes(planTier.trim())) {
       update.planTier = planTier.trim();
+    }
+
+    if (isPublished === false) update.publishedAt = null;
+    if (isPublished === true) {
+      // Matches only an unpublished template, so saving a published one keeps its date
+      await Template.updateOne(
+        { ...query, isPublished: { $ne: true } },
+        { $set: { isPublished: true, publishedAt: new Date() } },
+      );
     }
 
     const updated = await Template.findOneAndUpdate(

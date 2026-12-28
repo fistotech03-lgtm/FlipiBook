@@ -1,3 +1,4 @@
+const { checkUpload } = require('../../../../shared/utils/uploadValidation');
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
@@ -69,7 +70,7 @@ const handleUpload = (req, res, next) => {
       }
       return res.status(400).json({ success: false, message: err.message });
     }
-    next();
+    return checkUpload('asset')(req, res, next);
   });
 };
 
@@ -102,18 +103,18 @@ const handleChunkUploadMiddleware = (req, res, next) => {
 // ==========================================
 // 0. Resumable Chunked Ingestion & Redis Extraction Pipeline (10,000+ Pages)
 // ==========================================
-router.post('/upload-document', optionalAuth, handleDirectDocUpload, resumableController.uploadDocument);
-router.post('/upload-chunk', optionalAuth, handleChunkUploadMiddleware, resumableController.uploadChunk);
-router.post('/upload-chunk-binary', optionalAuth, resumableController.uploadChunkBinary);
-router.get('/upload-status/:uploadId', optionalAuth, resumableController.getUploadStatus);
-router.delete('/upload-cancel/:uploadId', optionalAuth, resumableController.cancelUpload);
-router.get('/extract-stream/:jobId', optionalAuth, resumableController.extractStream);
-router.get('/job-status/:jobId', optionalAuth, resumableController.getJobStatus);
-router.post('/job-cancel/:jobId', optionalAuth, resumableController.cancelExtractionJob);
-router.post('/job-retry/:jobId', optionalAuth, resumableController.retryExtractionJob);
-router.get('/manifest/:userId/:bookId', optionalAuth, resumableController.getBookManifest);
-router.post('/upload-page-image', optionalAuth, upload.single('file'), resumableController.uploadPageImage);
-router.post('/finalize-edge-book', optionalAuth, resumableController.finalizeEdgeBook);
+router.post('/upload-document', authenticateUser, handleDirectDocUpload, checkUpload('document'), resumableController.uploadDocument);
+router.post('/upload-chunk', authenticateUser, handleChunkUploadMiddleware, resumableController.uploadChunk);
+router.post('/upload-chunk-binary', authenticateUser, resumableController.uploadChunkBinary);
+router.get('/upload-status/:uploadId', authenticateUser, resumableController.getUploadStatus);
+router.delete('/upload-cancel/:uploadId', authenticateUser, resumableController.cancelUpload);
+router.get('/extract-stream/:jobId', authenticateUser, resumableController.extractStream);
+router.get('/job-status/:jobId', authenticateUser, resumableController.getJobStatus);
+router.post('/job-cancel/:jobId', authenticateUser, resumableController.cancelExtractionJob);
+router.post('/job-retry/:jobId', authenticateUser, resumableController.retryExtractionJob);
+router.get('/manifest/:userId/:bookId', authenticateUser, resumableController.getBookManifest);
+router.post('/upload-page-image', authenticateUser, upload.single('file'), checkUpload('page'), resumableController.uploadPageImage);
+router.post('/finalize-edge-book', authenticateUser, resumableController.finalizeEdgeBook);
 
 // ==========================================
 // 1. Health & Auth Status
@@ -127,9 +128,10 @@ router.get('/me', authenticateUser, controller.checkAuth);
 // ==========================================
 router.get('/settings/:v_id', authenticateUser, controller.getSettings);
 router.get('/settings', authenticateUser, controller.getSettings);
-router.get(['/customized-settings', '/customized_settings'], optionalAuth, controller.getSettings);
+router.get(['/customized-settings', '/customized_settings'], authenticateUser, controller.getSettings);
 router.get('/public/settings/:v_id', optionalAuth, controller.getPublicSettings);
 router.get('/public/settings', optionalAuth, controller.getPublicSettings);
+router.post('/public/get/:shareId', optionalAuth, controller.getPublicBook);
 router.get('/public/get/:shareId', optionalAuth, controller.getPublicBook);
 router.get(['/preview-image/:shareId', '/public/preview-image/:shareId'], optionalAuth, controller.getPreviewImage);
 router.get(['/preview-card/:shareId', '/public/preview-card/:shareId'], optionalAuth, controller.getPreviewCard);
@@ -145,7 +147,7 @@ router.post('/reset-settings', authenticateUser, controller.resetSettings);
 // ==========================================
 router.post(
   ['/upload-customized-asset', '/upload-asset'],
-  optionalAuth,
+  authenticateUser,
   handleUpload,
   controller.uploadCustomizedAsset
 );
@@ -156,7 +158,7 @@ router.post(
 );
 router.get('/assets', authenticateUser, controller.getUserAssets);
 router.get('/background-assets', optionalAuth, controller.getBackgroundAssets);
-router.post('/copy-theme-asset', optionalAuth, controller.copyThemeAsset);
+router.post('/copy-theme-asset', authenticateUser, controller.copyThemeAsset);
 
 // ==========================================
 // 4. Lead Capture & Management
@@ -172,12 +174,15 @@ router.get(
   }),
   controller.getLeads
 );
-router.patch('/leads/:leadId/status', authenticateUser, controller.updateLeadStatus);
-router.post('/leads/:leadId/notes', authenticateUser, controller.addLeadNote);
-router.patch('/leads/:leadId/notes/:noteId', authenticateUser, controller.updateLeadNote);
-router.delete('/leads/:leadId/notes/:noteId', authenticateUser, controller.deleteLeadNote);
-router.post('/leads/:leadId/activity', authenticateUser, controller.addLeadActivity);
-router.delete('/leads/:leadId', authenticateUser, controller.deleteLead);
+router.use('/leads/:leadId', authenticateUser, requireComparisonFeature(['leadsfromcustomer', 'leadCaptureForms'], {
+  requiredPlanName: 'Silver', featureLabel: 'Leads from Customers', fallbackFeatureKey: 'leadForm'
+}));
+router.patch('/leads/:leadId/status', controller.updateLeadStatus);
+router.post('/leads/:leadId/notes', controller.addLeadNote);
+router.patch('/leads/:leadId/notes/:noteId', controller.updateLeadNote);
+router.delete('/leads/:leadId/notes/:noteId', controller.deleteLeadNote);
+router.post('/leads/:leadId/activity', controller.addLeadActivity);
+router.delete('/leads/:leadId', controller.deleteLead);
 
 // ==========================================
 // 5. Visibility Credentials & Security
@@ -195,42 +200,42 @@ router.post('/presets', authenticateUser, controller.saveUserPreset);
 // ==========================================
 // 7. Compatibility Routes for Legacy Components
 // ==========================================
-router.post('/branding', optionalAuth, (req, res, next) => {
+router.post('/branding', authenticateUser, (req, res, next) => {
   if (req.headers['content-type']?.includes('multipart/form-data')) {
     return handleUpload(req, res, () => controller.uploadCustomizedAsset(req, res));
   }
   return controller.updateSettings(req, res);
 });
 
-router.post('/background', optionalAuth, (req, res, next) => {
+router.post('/background', authenticateUser, (req, res, next) => {
   if (req.headers['content-type']?.includes('multipart/form-data')) {
     return handleUpload(req, res, () => controller.uploadCustomizedAsset(req, res));
   }
   return controller.updateSettings(req, res);
 });
 
-router.post('/branding/upload', optionalAuth, handleUpload, controller.uploadCustomizedAsset);
+router.post('/branding/upload', authenticateUser, handleUpload, controller.uploadCustomizedAsset);
 router.post('/branding/save', authenticateUser, controller.updateSettings);
 router.post('/branding/delete-asset', authenticateUser, controller.deleteCustomizedAsset);
 
-router.post('/background/upload', optionalAuth, handleUpload, controller.uploadCustomizedAsset);
+router.post('/background/upload', authenticateUser, handleUpload, controller.uploadCustomizedAsset);
 router.post('/background/save', authenticateUser, controller.updateSettings);
 router.post('/background/delete-asset', authenticateUser, controller.deleteCustomizedAsset);
 
 // ==========================================
 // 8. Book Appearance & Transparent Sheet
 // ==========================================
-router.post(['/book-appearance', '/appearance'], optionalAuth, controller.updateBookAppearance);
-router.post(['/book-appearance/transparent-sheet', '/transparent-sheet'], optionalAuth, controller.saveTransparentSheet);
-router.delete(['/book-appearance/transparent-sheet/:sheetId', '/transparent-sheet/:sheetId'], optionalAuth, controller.deleteTransparentSheet);
-router.post(['/book-appearance/delete-transparent-sheet', '/delete-transparent-sheet'], optionalAuth, controller.deleteTransparentSheet);
+router.post(['/book-appearance', '/appearance'], authenticateUser, controller.updateBookAppearance);
+router.post(['/book-appearance/transparent-sheet', '/transparent-sheet'], authenticateUser, controller.saveTransparentSheet);
+router.delete(['/book-appearance/transparent-sheet/:sheetId', '/transparent-sheet/:sheetId'], authenticateUser, controller.deleteTransparentSheet);
+router.post(['/book-appearance/delete-transparent-sheet', '/delete-transparent-sheet'], authenticateUser, controller.deleteTransparentSheet);
 
 // ==========================================
 // 9. Book Information & Cover Picture Service
 // ==========================================
-router.post(['/book-info', '/book-information', '/save-book-info', '/flipbook-info'], optionalAuth, bookInfoController.saveBookInfo);
-router.get(['/book-info/:v_id', '/book-information/:v_id', '/flipbook-info/:v_id'], optionalAuth, bookInfoController.getBookInfo);
-router.get(['/book-info', '/book-information', '/flipbook-info'], optionalAuth, bookInfoController.getBookInfo);
-router.post(['/cover-picture', '/save-cover-picture'], optionalAuth, bookInfoController.saveCoverPicture);
+router.post(['/book-info', '/book-information', '/save-book-info', '/flipbook-info'], authenticateUser, bookInfoController.saveBookInfo);
+router.get(['/book-info/:v_id', '/book-information/:v_id', '/flipbook-info/:v_id'], authenticateUser, bookInfoController.getBookInfo);
+router.get(['/book-info', '/book-information', '/flipbook-info'], authenticateUser, bookInfoController.getBookInfo);
+router.post(['/cover-picture', '/save-cover-picture'], authenticateUser, bookInfoController.saveCoverPicture);
 
 module.exports = router;

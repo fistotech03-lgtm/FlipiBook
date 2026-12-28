@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAdmin } from './AdminContext';
 import {
   getDesignerFolders,
@@ -22,11 +23,15 @@ import {
   rejectDesignerTemplate,
 } from '../services/api/designerApi';
 import { subscribeAdminLive } from '../services/adminLive';
+import { isSubmittedTemplate } from '../utils/templateStatus';
 import { applyTemplateToList, mergeTemplateList, pickNewer } from '../utils/templateLive';
 
 const LIVE_GROUP_MS = 150;
 const LIVE_MAX_SINGLE_LOADS = 5;
-const REVIEW_STATUSES = new Set(['Under Review', 'Admin Approved', 'Approved', 'Rejected']);
+const NO_TEMPLATES = [];
+
+// Template Management shows everyone's submitted templates, every other page only your own
+const getListScope = (pathname) => (pathname.startsWith('/templates') ? 'management' : 'mine');
 
 const isSamePerson = (a, b) => Boolean(a) && String(a).toLowerCase() === String(b || '').toLowerCase();
 
@@ -63,7 +68,9 @@ const mergeUpdatedTemplate = (prev, updated) => {
  */
 export function DesignerTemplatesProvider({ children }) {
   const { adminUser, isValidatingSession, hasPermission } = useAdmin();
-  const [templates, setTemplates] = useState([]);
+  const routeScope = getListScope(useLocation().pathname);
+  const [loadedTemplates, setTemplates] = useState(NO_TEMPLATES);
+  const [listScope, setListScope] = useState(null); // which list `loadedTemplates` is
   const [folders, setFolders] = useState([]);
   const [activeTemplateType, setActiveTemplateType] = useState('book'); // 'book' | 'popup'
   const [activeFolderId, setActiveFolderId] = useState(null); // null = All Templates, 'recent' = Recent, or folderId
@@ -72,7 +79,8 @@ export function DesignerTemplatesProvider({ children }) {
   const [error, setError] = useState(null);
   const latestReqIdRef = React.useRef(0);
   const inFlightRef = React.useRef(null); // { scope, promise } of the running list request
-  const listScopeRef = React.useRef(undefined); // scope of the list on screen
+  const listScopeRef = React.useRef(null);
+  listScopeRef.current = listScope;
   const deletedIdsRef = React.useRef(new Set());
 
   const canAccessDesigner = Boolean(
@@ -81,6 +89,10 @@ export function DesignerTemplatesProvider({ children }) {
       hasPermission('Designer') ||
       hasPermission('Template Management'))
   );
+
+  // Never show one page the list that was loaded for the other
+  const isOtherList = listScope !== routeScope;
+  const templates = isOtherList ? NO_TEMPLATES : loadedTemplates;
 
   const refreshTemplates = useCallback(
     // shareInFlight: for page loads, where provider and page ask for the same list at the same moment.
@@ -94,10 +106,7 @@ export function DesignerTemplatesProvider({ children }) {
         return [];
       }
 
-      const isMgmtRoute =
-        typeof window !== 'undefined' &&
-        window.location.pathname.startsWith('/templates');
-      const effectiveScope = params?.scope || (isMgmtRoute ? 'management' : undefined);
+      const effectiveScope = params?.scope || getListScope(window.location.pathname);
 
       if (shareInFlight && inFlightRef.current && inFlightRef.current.scope === effectiveScope) {
         return inFlightRef.current.promise;
@@ -120,11 +129,11 @@ export function DesignerTemplatesProvider({ children }) {
           const res = await getDesignerTemplates({
             mineOnly: effectiveScope === 'management' ? 'false' : 'true',
             ...params,
-            ...(effectiveScope ? { scope: effectiveScope } : {}),
+            ...(effectiveScope === 'management' ? { scope: effectiveScope } : { scope: undefined }),
           });
           if (reqId !== latestReqIdRef.current) return [];
           const list = Array.isArray(res?.templates) ? res.templates : [];
-          listScopeRef.current = effectiveScope;
+          setListScope(effectiveScope);
           setTemplates((prev) => mergeTemplateList(prev, list, deletedIdsRef.current));
           setNextTemplateCode(res?.nextTemplateCode || computeNextCode(list));
           return list;
@@ -132,7 +141,13 @@ export function DesignerTemplatesProvider({ children }) {
           if (reqId !== latestReqIdRef.current) return [];
           const message =
             err?.response?.data?.message || err?.message || 'Failed to load designer templates.';
-          if (!silent) setError(message);
+          if (!silent) {
+            setError(message);
+            if (listScopeRef.current !== effectiveScope) {
+              setTemplates([]);
+              setListScope(effectiveScope);
+            }
+          }
           return [];
         } finally {
           if (reqId === latestReqIdRef.current) {
@@ -157,11 +172,8 @@ export function DesignerTemplatesProvider({ children }) {
       setError(null);
       return;
     }
-    const isMgmtRoute =
-      typeof window !== 'undefined' &&
-      window.location.pathname.startsWith('/templates');
-    refreshTemplates(isMgmtRoute ? { scope: 'management' } : {}, { shareInFlight: true });
-  }, [isValidatingSession, adminUser, canAccessDesigner, refreshTemplates]);
+    refreshTemplates({ scope: routeScope }, { shareInFlight: true });
+  }, [isValidatingSession, adminUser, canAccessDesigner, refreshTemplates, routeScope]);
 
   // Live updates: only the changed row is loaded, the rest of the table stays as it is
   useEffect(() => {
@@ -173,9 +185,7 @@ export function DesignerTemplatesProvider({ children }) {
 
     const belongsToList = (template) => {
       if (listScopeRef.current === 'management') {
-        return (
-          adminUser.isSuperAdmin || REVIEW_STATUSES.has(template.status) || template.hasCorrections
-        );
+        return isSubmittedTemplate(template);
       }
       const owner = template.createdBy;
       return (
@@ -397,7 +407,7 @@ export function DesignerTemplatesProvider({ children }) {
         activeFolderId,
         setActiveFolderId,
         nextTemplateCode,
-        isLoading,
+        isLoading: isLoading || (canAccessDesigner && isOtherList),
         error,
         refreshTemplates,
         createFolder,

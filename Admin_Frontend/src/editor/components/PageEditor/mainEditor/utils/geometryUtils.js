@@ -413,6 +413,7 @@ const calculateRawVisualBBox = (el) => {
         child.classList.contains('svg-image-stroke-overlay') ||
         child.classList.contains('svg-gif-stroke-overlay') ||
         child.classList.contains('svg-shape-stroke-overlay') ||
+        child.classList.contains('video-damage-rect') ||
         child.classList.contains('svg-drop-shadow-caster')
       )) {
         continue;
@@ -471,6 +472,7 @@ const calculateRawVisualBBox = (el) => {
         child.classList.contains('svg-image-stroke-overlay') ||
         child.classList.contains('svg-gif-stroke-overlay') ||
         child.classList.contains('svg-shape-stroke-overlay') ||
+        child.classList.contains('video-damage-rect') ||
         child.classList.contains('svg-drop-shadow-caster')
       )) {
         continue;

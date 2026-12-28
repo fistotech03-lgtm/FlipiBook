@@ -1,3 +1,4 @@
+const { ownedBook } = require('../../../../shared/utils/bookAccess');
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -204,7 +205,7 @@ const uploadAsset = async (req, res) => {
     const { emailId: reqEmail, type, replacing_file_v_id, replacing_file_url, page_v_id, isGallery: reqIsGallery } = req.body;
     const v_id = req.body.v_id || req.body.flipbook_v_id || req.body.flipbookVId;
     let { folderName, flipbookName } = req.body;
-    const emailId = authEmail || reqEmail;
+    const emailId = authEmail;
 
     if (!file) {
       return res.status(400).json({ success: false, message: 'No file uploaded' });
@@ -219,9 +220,17 @@ const uploadAsset = async (req, res) => {
 
     let dbDoc = null;
     if (v_id) {
-      dbDoc = await Flipbook.findOne({ v_id });
+      dbDoc = await Flipbook.findOne(ownedBook(req, { v_id }));
+      if (!dbDoc) {
+        if (req.file?.path) await fs.promises.unlink(req.file.path).catch(() => {});
+        return res.status(404).json({ success: false, message: 'Flipbook not found' });
+      }
     } else if (page_v_id && page_v_id !== 'global') {
-      dbDoc = await Flipbook.findOne({ 'pages.v_id': page_v_id });
+      dbDoc = await Flipbook.findOne(ownedBook(req, { 'pages.v_id': page_v_id }));
+      if (!dbDoc) {
+        if (req.file?.path) await fs.promises.unlink(req.file.path).catch(() => {});
+        return res.status(404).json({ success: false, message: 'Page not found' });
+      }
     }
 
     if (dbDoc) {
@@ -326,11 +335,11 @@ const uploadAsset = async (req, res) => {
       try {
         let oldAsset = null;
         if (replacing_file_v_id) {
-          oldAsset = await FlipbookAsset.findOne({ file_v_id: replacing_file_v_id });
+          oldAsset = await FlipbookAsset.findOne({ ...ownedBook(req, {}), file_v_id: replacing_file_v_id });
         }
         if (!oldAsset && replacing_file_url) {
           const urlQuery = decodeURIComponent(replacing_file_url).split('?')[0];
-          oldAsset = await FlipbookAsset.findOne({
+          oldAsset = await FlipbookAsset.findOne({ ...ownedBook(req, {}),
             url: { $regex: urlQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$' }
           });
         }
@@ -345,16 +354,6 @@ const uploadAsset = async (req, res) => {
             path.join(storageRoot, userFolder, 'books', safeFolderName, safeFlipbookName, 'assets', subFolder, oldName)
           ];
 
-          // If replacing_file_url provides a storage path, extract and test
-          if (replacing_file_url) {
-            const cleanUrl = decodeURIComponent(replacing_file_url).split('?')[0];
-            const storageIdx = cleanUrl.indexOf('/storage/');
-            if (storageIdx !== -1) {
-              const relStoragePath = cleanUrl.substring(storageIdx + '/storage/'.length);
-              candidatePaths.push(path.join(storageRoot, relStoragePath));
-            }
-          }
-
           // Check gallery subdirectories (new clientAssets merged gallery + legacy fallback)
           const gallerySubs = ['images', 'videos', 'gifs', 'audio', '3dGallery/models', 'Images', 'Videos', '3d_models', '3D_Models'];
           for (const sub of gallerySubs) {
@@ -365,7 +364,8 @@ const uploadAsset = async (req, res) => {
 
           for (const candPath of candidatePaths) {
             const resolvedPath = path.resolve(candPath);
-            if (resolvedPath.startsWith(resolvedStorageRoot) && fs.existsSync(resolvedPath)) {
+            if ([path.resolve(resolvedStorageRoot, userFolder), path.resolve(resolvedStorageRoot, 'clientAssets', userFolder)]
+              .some(dir => resolvedPath.startsWith(dir + path.sep)) && fs.existsSync(resolvedPath)) {
               try { fs.unlinkSync(resolvedPath); } catch (e) {}
             }
           }
@@ -529,23 +529,23 @@ const deleteAsset = async (req, res) => {
     const folderName = req.body?.folderName || req.query?.folderName;
     const bookName = req.body?.bookName || req.body?.flipbookName || req.query?.bookName || req.query?.flipbookName;
     const assetType = req.body?.assetType || req.query?.assetType || 'Image';
-    const emailId = authEmail || reqEmail;
+    const emailId = authEmail;
 
     if (!fileName && assetUrl) fileName = path.basename(assetUrl);
     if (!fileName && req.body?.src) fileName = path.basename(req.body.src);
 
     let asset = null;
     if (fileVId) {
-      asset = await FlipbookAsset.findOne({ file_v_id: fileVId });
+      asset = await FlipbookAsset.findOne({ ...ownedBook(req, {}), file_v_id: fileVId });
     }
     if (!asset && assetUrl) {
       const urlQuery = decodeURIComponent(assetUrl);
-      asset = await FlipbookAsset.findOne({
+      asset = await FlipbookAsset.findOne({ ...ownedBook(req, {}),
         url: { $regex: urlQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$' }
       });
     }
     if (!asset && fileName && emailId) {
-      asset = await FlipbookAsset.findOne({
+      asset = await FlipbookAsset.findOne({ ...ownedBook(req, {}),
         fileName,
         userEmail: new RegExp(`^${emailId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
       });
@@ -555,6 +555,9 @@ const deleteAsset = async (req, res) => {
       fileName = asset.fileName;
     }
 
+    if ([fileName, assetType, folderName, bookName].some(name => name && (typeof name !== 'string' || /^[.]+$|[/\\\0]/.test(name)))) {
+      return res.status(400).json({ success: false, message: 'Invalid asset name' });
+    }
     // Delete file from disk
     const storageRoot = getStorageRoot();
     if (emailId && fileName) {
@@ -673,7 +676,7 @@ const getGalleryAssets = async (req, res) => {
   try {
     const { emailId: authEmail } = getAuthUser(req);
     const { emailId: reqEmail, type, currentUrl, currentFileName } = req.query;
-    const emailId = authEmail || reqEmail;
+    const emailId = authEmail;
 
     if (!emailId) {
       return res.status(400).json({ success: false, message: 'Missing emailId' });
@@ -825,7 +828,7 @@ const renameGalleryAsset = async (req, res) => {
   try {
     const { emailId: authEmail } = getAuthUser(req);
     const { emailId: reqEmail, file_v_id, fileName, newName } = req.body;
-    const emailId = authEmail || reqEmail;
+    const emailId = authEmail;
 
     if (!newName) {
       return res.status(400).json({ success: false, message: 'Missing newName parameter' });
@@ -905,7 +908,7 @@ const deleteGalleryAsset = async (req, res) => {
   try {
     const { emailId: authEmail } = getAuthUser(req);
     const { emailId: reqEmail, url, fileName, file_v_id } = req.body;
-    const emailId = authEmail || reqEmail;
+    const emailId = authEmail;
 
     if (!emailId) {
       return res.status(400).json({ success: false, message: 'Missing emailId' });
@@ -1021,7 +1024,7 @@ const useGalleryAsset = async (req, res) => {
     } = req.body;
     const v_id = req.body.v_id || req.body.flipbook_v_id || req.body.flipbookVId;
 
-    const emailId = authEmail || reqEmail;
+    const emailId = authEmail;
     if (!emailId || !galleryUrl) {
       return res.status(400).json({ success: false, message: 'Missing required fields: emailId and galleryUrl' });
     }
@@ -1031,9 +1034,17 @@ const useGalleryAsset = async (req, res) => {
     let safeFlipbookName = sanitizeName(flipbookName, 'Untitled_Document');
 
     if (v_id) {
-      dbDoc = await Flipbook.findOne({ v_id });
+      dbDoc = await Flipbook.findOne(ownedBook(req, { v_id }));
+      if (!dbDoc) {
+        if (req.file?.path) await fs.promises.unlink(req.file.path).catch(() => {});
+        return res.status(404).json({ success: false, message: 'Flipbook not found' });
+      }
     } else if (page_v_id && page_v_id !== 'global') {
-      dbDoc = await Flipbook.findOne({ 'pages.v_id': page_v_id });
+      dbDoc = await Flipbook.findOne(ownedBook(req, { 'pages.v_id': page_v_id }));
+      if (!dbDoc) {
+        if (req.file?.path) await fs.promises.unlink(req.file.path).catch(() => {});
+        return res.status(404).json({ success: false, message: 'Page not found' });
+      }
     }
 
     if (dbDoc) {
@@ -1176,7 +1187,7 @@ const upload3DModel = async (req, res) => {
   const file = req.file;
   try {
     const { emailId: authEmail } = getAuthUser(req);
-    const emailId = authEmail || req.body.emailId || req.body.userEmail;
+    const emailId = authEmail;
     let { folderName, flipbookName } = req.body;
     const v_id = req.body.flipbook_v_id || req.body.v_id || req.body.flipbookVId;
 
@@ -1193,13 +1204,13 @@ const upload3DModel = async (req, res) => {
 
     let dbDoc = null;
     if (v_id) {
-      dbDoc = await Flipbook.findOne({ v_id });
+      dbDoc = await Flipbook.findOne(ownedBook(req, { v_id }));
+      if (!dbDoc) {
+        if (req.file?.path) await fs.promises.unlink(req.file.path).catch(() => {});
+        return res.status(404).json({ success: false, message: 'Flipbook not found' });
+      }
     } else if (emailId && folderName && flipbookName) {
-      dbDoc = await Flipbook.findOne({
-        userEmail: new RegExp(`^${emailId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, 'i'),
-        folderName,
-        flipbookName
-      });
+      dbDoc = await Flipbook.findOne(ownedBook(req, { flipbookName }));
     }
 
     if (dbDoc) {
@@ -1211,7 +1222,7 @@ const upload3DModel = async (req, res) => {
 
     const safeFolderName = sanitizeName(resolveFolder(folderName), "default");
     const safeFlipbookName = sanitizeName(flipbookName, "Untitled_Document");
-    const { userFolder } = await resolveUserFolder(req.body.userID || emailId, dbDoc);
+    const { userFolder } = await resolveUserFolder(emailId, dbDoc);
     const storageRoot = getStorageRoot();
 
     // 1. Destination in flipbook assets/3D_Model

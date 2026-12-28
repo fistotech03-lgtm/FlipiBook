@@ -32,6 +32,10 @@ const {
   CONFLICT_MESSAGE,
   checkTransition,
   getTemplateState,
+  isTemplateOwner,
+  canViewTemplate,
+  canEditDetails,
+  canDeleteTemplate,
   versionFilter,
   findUnseenCorrections,
   mergeCorrections
@@ -273,6 +277,35 @@ const getActor = (req) => ({
   email: String(req.admin?.emailId || '').toLowerCase()
 });
 
+/** Matches the templates of the signed-in person; null when the account has no id at all. */
+const buildOwnTemplatesFilter = (req) => {
+  const actor = getActor(req);
+  const own = [];
+  if (actor.email) own.push({ 'createdBy.email': actor.email });
+  if (actor.userId) own.push({ 'createdBy.userId': actor.userId });
+  return own.length > 0 ? { $or: own } : null;
+};
+
+/** Route guard for the designer's own work: pages, assets, folder and copies. */
+const requireTemplateOwner = async (req, res, next) => {
+  try {
+    const template = await DesignerTemplate.findOne(
+      buildIdOrVIdQuery(req.params.idOrVId || req.params.bookVId)
+    )
+      .select('createdBy')
+      .lean();
+    // A missing template is answered by the endpoint itself
+    if (!template || isTemplateOwner(template, getActor(req))) return next();
+    return res.status(403).json({
+      success: false,
+      message: 'You can only do this on your own template.'
+    });
+  } catch (error) {
+    console.error('[AdminDesignerController] requireTemplateOwner error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to check the template owner' });
+  }
+};
+
 /**
  * Load a template for a workflow action and check that the action is allowed right now.
  * Sends the error response itself and returns null when it is not.
@@ -422,11 +455,10 @@ const listTemplates = async (req, res) => {
       (p) => p?.enabled && String(p.name || '').toLowerCase().trim() === 'designer'
     );
     const isManagementView =
-      !req.admin?.isSuperAdmin &&
       mineOnly !== 'true' &&
-      (scope === 'management' || !hasDesignerPerm);
+      (scope === 'management' || (!req.admin?.isSuperAdmin && !hasDesignerPerm));
 
-    // Non-Super Admin reviewers (Admin) can view templates submitted for review, forwarded, approved, rejected, or in correction
+    // Reviewers (Admin and Super Admin) can view templates submitted for review, forwarded, approved, rejected, or in correction
     if (isManagementView) {
       const allowedAdminStatuses = ['Under Review', 'Admin Approved', 'Approved', 'Rejected'];
       if (status && allowedAdminStatuses.includes(status)) {
@@ -456,15 +488,12 @@ const listTemplates = async (req, res) => {
       filter.folderId = String(req.query.folderId).trim();
     }
 
-    if (mineOnly === 'true' || (!req.admin?.isSuperAdmin && !isManagementView)) {
-      const actor = getActor(req);
-      const mineOr = [];
-      if (actor.email) mineOr.push({ 'createdBy.email': actor.email });
-      if (actor.userId) mineOr.push({ 'createdBy.userId': actor.userId });
-      if (mineOr.length > 0) {
+    if (!isManagementView) {
+      const ownFilter = buildOwnTemplatesFilter(req);
+      if (ownFilter) {
         filter.$and = filter.$and || [];
-        filter.$and.push({ $or: mineOr });
-      } else if (!req.admin?.isSuperAdmin) {
+        filter.$and.push(ownFilter);
+      } else {
         return res.json({ success: true, total: 0, templates: [], nextTemplateCode: await computeNextTemplateCode() });
       }
     }
@@ -648,23 +677,11 @@ const getTemplateById = async (req, res) => {
       });
     }
 
-    if (!req.admin?.isSuperAdmin) {
-      const actor = getActor(req);
-      const isCreator =
-        (actor.email && doc.createdBy?.email === actor.email) ||
-        (actor.userId && doc.createdBy?.userId === actor.userId);
-      const isVisibleToAdmin =
-        doc.status === 'Under Review' ||
-        doc.status === 'Admin Approved' ||
-        doc.status === 'Approved' ||
-        doc.status === 'Rejected' ||
-        Boolean(doc.hasCorrections);
-      if (!isCreator && !isVisibleToAdmin) {
-        return res.status(403).json({
-          success: false,
-          message: 'This template has not been submitted for review yet.'
-        });
-      }
+    if (!canViewTemplate(doc, getActor(req))) {
+      return res.status(403).json({
+        success: false,
+        message: 'This template has not been submitted for review yet.'
+      });
     }
 
     return res.json({
@@ -691,6 +708,19 @@ const updateTemplate = async (req, res) => {
       return res.status(404).json({
         success: false,
         message: 'Designer template not found.'
+      });
+    }
+
+    if (
+      !canEditDetails({
+        template: doc,
+        actor: getActor(req),
+        isSuperAdmin: Boolean(req.admin?.isSuperAdmin)
+      })
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You can't change the details of this template now."
       });
     }
 
@@ -939,16 +969,17 @@ const deleteTemplate = async (req, res) => {
       req.admin.permissions.some(
         (p) => p.enabled && String(p.name || '').toLowerCase().trim() === 'template management'
       );
-    const canDeleteReviewedTemplate = Boolean(req.admin?.isSuperAdmin || hasTemplateManagement);
-
-    const isCreatorDeletable =
-      existing.status === 'Rejected' ||
-      (existing.status === 'Draft' && !existing.hasCorrections);
-
-    if (!canDeleteReviewedTemplate && !isCreatorDeletable) {
+    if (
+      !canDeleteTemplate({
+        template: existing,
+        actor: getActor(req),
+        isSuperAdmin: Boolean(req.admin?.isSuperAdmin),
+        isReviewer: hasTemplateManagement
+      })
+    ) {
       return res.status(403).json({
         success: false,
-        message: 'Access denied: Only Admin or Super Admin can delete submitted, correction-pending, or approved templates.'
+        message: "You can't delete this template now."
       });
     }
 
@@ -1765,7 +1796,8 @@ const togglePublishTemplate = async (req, res) => {
             thumbnail: publishedMeta.thumbnail || doc.thumbnailUrl,
             isMultiPageBook: publishedMeta.isMultiPageBook,
             isActive: true,
-            isPublished: true
+            isPublished: true,
+            publishedAt: now
           }
         },
         { upsert: true, new: true }
@@ -1817,7 +1849,7 @@ const togglePublishTemplate = async (req, res) => {
 
       await Template.updateMany(
         { $or: [{ bookVId: doc.bookVId }, { slug }] },
-        { $set: { isPublished: false, isActive: false } }
+        { $set: { isPublished: false, isActive: false, publishedAt: null } }
       ).catch(() => {});
 
       await TemplateAsset.deleteOne({ bookVId: doc.bookVId }).catch(() => {});
@@ -2074,24 +2106,19 @@ const listFolders = async (req, res) => {
       ensureDefaultFolderForActor(req, 'popup')
     ]);
 
-    const actor = getActor(req);
-    const ownerOr = [];
-    if (actor.userId) ownerOr.push({ 'createdBy.userId': actor.userId });
-    if (actor.email) ownerOr.push({ 'createdBy.email': actor.email });
+    const ownFilter = buildOwnTemplatesFilter(req);
 
     const assignOrphans = async (defaultFolder, isPopup) => {
-      if (!defaultFolder) return;
+      if (!defaultFolder || !ownFilter) return;
       const tplFilter = {
         $and: [
           { $or: [{ folderId: null }, { folderId: '' }, { folderId: { $exists: false } }] },
           isPopup
             ? { templateType: 'popup' }
-            : { $or: [{ templateType: 'book' }, { templateType: { $exists: false } }] }
+            : { $or: [{ templateType: 'book' }, { templateType: { $exists: false } }] },
+          ownFilter
         ]
       };
-      if (!req.admin?.isSuperAdmin && ownerOr.length > 0) {
-        tplFilter.$and.push({ $or: ownerOr });
-      }
       await DesignerTemplate.updateMany(tplFilter, {
         $set: {
           folderId: String(defaultFolder._id),
@@ -2302,7 +2329,11 @@ const deleteFolder = async (req, res) => {
     }
 
     const folderIdStr = String(folder._id);
-    const templatesInFolder = await DesignerTemplate.find({ folderId: folderIdStr }).lean();
+    // Someone else's template that was put here earlier must not be deleted with the folder
+    const templatesInFolder = await DesignerTemplate.find({
+      folderId: folderIdStr,
+      ...(buildOwnTemplatesFilter(req) || { _id: null })
+    }).lean();
     if (templatesInFolder.length > 0) {
       const deletedBookVIds = templatesInFolder.map((tpl) => tpl.bookVId).filter(Boolean);
       const staff = await loadActiveStaff();
@@ -2328,6 +2359,10 @@ const deleteFolder = async (req, res) => {
       );
     }
 
+    await DesignerTemplate.updateMany(
+      { folderId: folderIdStr },
+      { $set: { folderId: null, folder_v_id: null } }
+    );
     await DesignerFolder.deleteOne({ _id: folder._id });
     await deleteDesignerFolderDir(
       folder.ownerUserId || getActor(req).userId || 'ADMIN',
@@ -2626,6 +2661,7 @@ module.exports = {
   submitTemplateForReview,
   revokeSubmission,
   updateCorrectionStatus,
+  requireTemplateOwner,
   sendTemplateToCorrection,
   reopenTemplateForCorrection,
   approveTemplate,

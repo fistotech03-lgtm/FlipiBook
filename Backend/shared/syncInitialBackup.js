@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const path = require('path');
+const { getBackupRecipient, protectBackupDocument } = require('./utils/backupEncryption');
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
 
 const COLLECTIONS_TO_BACKUP = [
@@ -27,6 +28,7 @@ async function syncAllToBackup() {
     return;
   }
 
+  getBackupRecipient(); // Validate before opening connections or replacing any records.
   console.log('[Backup Sync] Connecting to Primary & Backup databases...');
   const primaryConn = await mongoose.createConnection(primaryUri).asPromise();
   const backupConn = await mongoose.createConnection(backupUri).asPromise();
@@ -43,14 +45,15 @@ async function syncAllToBackup() {
     const primaryCol = primaryConn.db.collection(colName);
     const backupCol = backupConn.db.collection(colName);
 
-    const docs = await primaryCol.find({}).toArray();
+    const docs = primaryCol.find({});
     let syncedCount = 0;
 
-    for (const doc of docs) {
+    for await (const doc of docs) {
+      const protectedDoc = await protectBackupDocument(colName, doc);
       const query = doc._id ? { _id: doc._id } : doc;
       await backupCol.replaceOne(
         query,
-        { ...doc, isDeleted: doc.isDeleted !== undefined ? doc.isDeleted : false },
+        { ...protectedDoc, isDeleted: doc.isDeleted !== undefined ? doc.isDeleted : false },
         { upsert: true }
       );
       syncedCount++;

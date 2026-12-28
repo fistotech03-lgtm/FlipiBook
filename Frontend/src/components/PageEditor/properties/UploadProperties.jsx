@@ -103,43 +103,35 @@ const UploadProperties = ({ activePageIndex, setActiveMainTool }) => {
       }
     }
 
+    // Show videos straight from the local file. Converting them to base64 took seconds and left
+    // tens of MB inside the page markup; the insert handler uploads the file in the background.
+    if (isVideo) {
+      window.dispatchEvent(new CustomEvent('upload-video-to-editor', {
+        detail: {
+          videoUrl: URL.createObjectURL(file),
+          pageIndex: activePageIndex,
+          file,
+          isTemporary: true
+        }
+      }));
+      e.target.value = '';
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = async (event) => {
       const dataUrl = event.target.result;
       const finalUrl = dataUrl;
 
-      if (isVideo) {
-        const tempVid = document.createElement('video');
-        tempVid.onloadedmetadata = () => {
-          window.dispatchEvent(new CustomEvent('upload-video-to-editor', {
-            detail: {
-              videoUrl: finalUrl,
-              pageIndex: activePageIndex,
-              file,
-              isTemporary: true,
-              videoWidth: tempVid.videoWidth,
-              videoHeight: tempVid.videoHeight,
-              isPortrait: tempVid.videoHeight > tempVid.videoWidth
-            }
-          }));
-        };
-        tempVid.onerror = () => {
-          window.dispatchEvent(new CustomEvent('upload-video-to-editor', {
-            detail: { videoUrl: finalUrl, pageIndex: activePageIndex, file, isTemporary: true }
-          }));
-        };
-        tempVid.src = finalUrl;
-      } else {
-        // Dispatch event to MainEditor
-        window.dispatchEvent(new CustomEvent('upload-image-to-editor', {
-          detail: {
-            dataUrl: finalUrl,
-            pageIndex: activePageIndex,
-            dataType: isSvg ? 'svg' : (isGif ? 'gif' : 'image'),
-            file,
-          }
-        }));
-      }
+      // Dispatch event to MainEditor
+      window.dispatchEvent(new CustomEvent('upload-image-to-editor', {
+        detail: {
+          dataUrl: finalUrl,
+          pageIndex: activePageIndex,
+          dataType: isSvg ? 'svg' : (isGif ? 'gif' : 'image'),
+          file,
+        }
+      }));
     };
     reader.readAsDataURL(file);
     e.target.value = ''; // Reset input

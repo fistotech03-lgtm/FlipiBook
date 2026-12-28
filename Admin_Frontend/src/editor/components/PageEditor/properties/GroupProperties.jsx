@@ -578,7 +578,7 @@ export default function GroupProperties({
       const spread = parseFloat(getVal('data-effect-inner-shadow-spread', '0'));
 
       const morph = doc.createElementNS("http://www.w3.org/2000/svg", "feMorphology");
-      morph.setAttribute('operator', spread >= 0 ? 'dilate' : 'erode');
+      morph.setAttribute('operator', spread >= 0 ? 'erode' : 'dilate');
       morph.setAttribute('radius', Math.abs(spread));
       morph.setAttribute('in', 'SourceAlpha');
       morph.setAttribute('result', 'is_morph');

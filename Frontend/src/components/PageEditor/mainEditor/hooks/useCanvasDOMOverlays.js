@@ -165,6 +165,16 @@ export const useCanvasDOMOverlays = ({ activePageIndex = 0 }) => {
       shapes.forEach(el => {
         const tag = el.tagName.toLowerCase();
         const pos = el.getAttribute('data-stroke-position') || 'Inside';
+
+        // Images, GIFs and videos draw their stroke on their own overlay. A stroke on the group would also be
+        // inherited by the fill behind the media and by the video control icons (also cleans up saved pages).
+        const mediaGroup = el.closest('[data-is-image-group="true"], [data-is-gif-group="true"], [data-is-video-group="true"]');
+        if (mediaGroup && ((el === mediaGroup && tag === 'g') || tag === 'image' || tag === 'foreignobject')) {
+          el.parentNode?.querySelector(`.svg-shape-stroke-overlay[data-target="${el.id}"]`)?.remove();
+          ['stroke', 'stroke-width', 'vector-effect'].forEach((attr) => el.removeAttribute(attr));
+          return;
+        }
+
         // Open paths (pen / pencil without Z) have no inside → native stroke at the real width
         const isOpenPath = tag === 'path' && !/z/i.test(el.getAttribute('d') || '');
         const isLineOrOpen = tag === 'line' || tag === 'polyline' || isOpenPath || el.getAttribute('data-is-icon-shape') === 'true' || el.getAttribute('data-shape-type') === 'line';

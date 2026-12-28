@@ -167,23 +167,26 @@ const PdfProcessingLoader = ({
         return 50;
     }, [isDone, explicitPercent, stage, isExtracting, isSaving, totalPagesCount, extractedPagesCount, effectiveProgress?.loadedBytes, effectiveProgress?.totalBytes]);
 
-    // Monotonicity reference: highest percentage reached so it strictly NEVER drops down
+    // Monotonicity reference: highest percentage & step reached so UI never jumps backwards
     const highestPercentRef = useRef(0);
     const highestCountRef = useRef(0);
+    const highestStepRef = useRef(1);
     const activeSessionRef = useRef(effectiveProgress?.sessionId || null);
 
-    // Reset watermarks ONLY when a genuinely new upload session begins
+    // Reset watermarks ONLY when a genuinely new upload session (or explicit fallback session) begins
     useEffect(() => {
         const sessId = effectiveProgress?.sessionId;
         if (!progress) {
             highestPercentRef.current = 0;
             highestCountRef.current = 0;
+            highestStepRef.current = 1;
             setFluidPercent(0);
             activeSessionRef.current = null;
         } else if (sessId && sessId !== activeSessionRef.current) {
             activeSessionRef.current = sessId;
             highestPercentRef.current = 0;
             highestCountRef.current = 0;
+            highestStepRef.current = 1;
             setFluidPercent(0);
         }
     }, [progress, effectiveProgress?.sessionId]);
@@ -271,24 +274,32 @@ const PdfProcessingLoader = ({
 
     // Derive active step (1: Uploading, 2: Extracting, 3: Processing, 4: Complete, 5: All Finished)
     const activeStep = useMemo(() => {
-        if (isDone || stage === 'done') return 5; // All 4 steps completed with checkmarks!
-        if (isSaving) return 3; // Processing & saving
-        if (isExtracting) return 2; // Extracting pages/slides
-        return 1; // Uploading
-    }, [stage, isDone, isExtracting, isSaving]);
+        let rawStep = 1;
+        if (isDone || stage === 'done') rawStep = 5; // All 4 steps completed with checkmarks!
+        else if (isSaving) rawStep = 3; // Processing & saving
+        else if (isExtracting) rawStep = 2; // Extracting pages/slides
+
+        if (effectiveProgress?.sessionId && effectiveProgress.sessionId !== activeSessionRef.current) {
+            highestStepRef.current = rawStep;
+            return rawStep;
+        }
+        highestStepRef.current = Math.max(highestStepRef.current, rawStep);
+        return highestStepRef.current;
+    }, [stage, isDone, isExtracting, isSaving, effectiveProgress?.sessionId]);
 
     // Transferred megabytes for Stage 1 (e.g. 22.4 MB / 35.0 MB)
     const loadedMB = effectiveProgress?.loadedBytes ? (effectiveProgress.loadedBytes / (1024 * 1024)).toFixed(1) : null;
     const totalMB = effectiveProgress?.totalBytes ? (effectiveProgress.totalBytes / (1024 * 1024)).toFixed(1) : null;
 
-    // Dynamic Live Status Display across both stages
+    // Dynamic Live Status Display across all stages
     const dynamicStatus = useMemo(() => {
         if (isDone) return "All pages ready! Launching your flipbook...";
-        if (isSaving) return "Finalizing flipbook structure & caching pages...";
-        if (isExtracting) return "Extracting pages...";
+        if (isSaving) return message || "Finalizing flipbook structure & caching pages...";
+        if (message && typeof message === 'string' && message.trim()) return message;
+        if (isExtracting) return isVps ? "Extracting pages on server..." : "Extracting pages on your device...";
         if (stage === 'uploading') return "Uploading document...";
         return "We're analysing your document and extracting the pages, text and images.";
-    }, [isDone, isSaving, isExtracting, stage]);
+    }, [isDone, isSaving, isExtracting, isVps, stage, message]);
 
     const displayTip = "Large files may take a little longer. Feel free to stay on this page.";
 
@@ -520,9 +531,17 @@ const PdfProcessingLoader = ({
                         </motion.div>
                     </div>
 
-                    {/* Subtitle Line */}
-                    <div className="text-[0.88vw] text-[#475569] max-w-[34vw] leading-relaxed mb-[2.5vw] font-medium">
-                        <p>{dynamicStatus}</p>
+                    {/* Subtitle Line & Engine Pill */}
+                    <div className="flex flex-col items-center gap-[0.55vw] max-w-[34vw] mb-[2.2vw]">
+                        <span className={`inline-flex items-center gap-[0.35vw] px-[0.75vw] py-[0.22vw] rounded-full text-[0.7vw] font-semibold tracking-wide border ${
+                            isVps
+                                ? 'bg-orange-50 text-[#EA580C] border-orange-200'
+                                : 'bg-blue-50 text-[#2563EB] border-blue-200'
+                        }`}>
+                            <span className={`w-[0.42vw] h-[0.42vw] rounded-full ${isVps ? 'bg-[#EA580C]' : 'bg-[#2563EB]'}`} />
+                            {isVps ? 'Server Extraction' : 'Client Extraction'}
+                        </span>
+                        <p className="text-[0.88vw] text-[#475569] leading-relaxed font-medium">{dynamicStatus}</p>
                     </div>
 
                     {/* 4-Stage Stepper: Fluid connection lines & smooth step state transitions */}

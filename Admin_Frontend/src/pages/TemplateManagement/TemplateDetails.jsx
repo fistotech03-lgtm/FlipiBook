@@ -10,6 +10,7 @@ import TurnBook from '../../components/TurnBook';
 import { useAdmin } from '../../context/AdminContext';
 import { useDesignerTemplates } from '../../context/DesignerTemplatesContext';
 import { getDesignerTemplate, getDesignerTemplateSummary } from '../../services/api/designerApi';
+import { canSuperAdminAct, getTemplateStatusLabel } from '../../utils/templateStatus';
 import { subscribeAdminLive } from '../../services/adminLive';
 import { injectFonts, loadFontsUsedIn } from '../../editor/config/fonts';
 import api from '../../services/apiClient';
@@ -210,6 +211,7 @@ export default function TemplateDetails() {
         if (category === (before?.category || '')) setCategoryInput(next.category || '');
         if (text === (before?.description || '')) setDescriptionInput(next.description || '');
         if (next.status !== 'Admin Approved') setRejectModalOpen(false);
+        if (isSuperAdmin && !canSuperAdminAct(next)) setDeleteConfirmOpen(false);
 
         const stateOf = (t) => {
           if (t?.hasCorrections) return 'Correction Pending';
@@ -223,7 +225,7 @@ export default function TemplateDetails() {
             Rejected: next.reviewedBy,
             'Correction Pending': next.reviewedBy,
           }[stateOf(next)]?.name;
-          showToast(`This template is now "${stateOf(next)}"${by ? ` (${by})` : ''}.`, 'info');
+          showToast(`This template is now "${getTemplateStatusLabel(next, isSuperAdmin)}"${by ? ` (${by})` : ''}.`, 'info');
         }
       } catch (err) {
         if (err?.response?.status === 403) leave('The designer took this template back from review.');
@@ -246,7 +248,7 @@ export default function TemplateDetails() {
     };
     // showToast is a new function on every render of the admin context
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [liveTemplateId, myKey, navigate]);
+  }, [liveTemplateId, myKey, navigate, isSuperAdmin]);
 
   const pageUrls = useMemo(() => {
     if (!template || isDesignerTemplate) return [];
@@ -303,27 +305,19 @@ export default function TemplateDetails() {
     ? (template?.editorHeight || (template?.orientation === 'Landscape' ? 595 : 842))
     : (template?.height || 842);
 
+  // Super Admin can look at a template that is with the Admin or the designer, not change it
+  const isPreviewOnly = isDesignerTemplate && isSuperAdmin && !canSuperAdminAct(template);
+
   const designerStatusLabel = useMemo(() => {
-    if (!isDesignerTemplate) return isPublished ? 'Published' : 'Approved';
-    if (template?.hasCorrections) return 'Correction Pending';
-    if (
-      template?.correctionResubmitted &&
-      (template?.status === 'Under Review' || template?.status === 'Admin Approved')
-    ) {
-      return 'Updated Correction';
-    }
-    if (template?.status === 'Under Review') return 'Review Pending';
-    if (template?.status === 'Admin Approved') {
-      return isSuperAdmin ? 'Review Pending' : 'Admin Approved';
-    }
-    if (template?.status === 'Approved') return template?.isPublished ? 'Published' : 'Approved';
-    if (template?.status === 'Rejected') return 'Rejected';
-    return template?.status || 'Draft';
+    if (!isDesignerTemplate) return isPublished ? 'Published' : 'Draft';
+    return getTemplateStatusLabel(template, isSuperAdmin);
   }, [isDesignerTemplate, isPublished, isSuperAdmin, template]);
 
   const designerStatusBadgeClass = useMemo(() => {
     if (!isDesignerTemplate) {
-      return 'bg-emerald-50 text-emerald-700 border border-emerald-200/70';
+      return isPublished
+        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+        : 'bg-slate-100 text-slate-600 border border-slate-200/70';
     }
     if (template?.hasCorrections) {
       return 'bg-[#fee2e2] text-[#ef4444] border border-red-200/70';
@@ -333,6 +327,9 @@ export default function TemplateDetails() {
       (template?.status === 'Under Review' || template?.status === 'Admin Approved')
     ) {
       return 'bg-[#eff6ff] text-[#2563eb] border border-blue-200/70';
+    }
+    if (template?.status === 'Under Review' && isSuperAdmin) {
+      return 'bg-[#eef2ff] text-[#4f46e5] border border-indigo-200/70';
     }
     if (template?.status === 'Under Review') {
       return 'bg-[#fef3e6] text-[#f58e1e] border border-orange-200/70';
@@ -349,7 +346,7 @@ export default function TemplateDetails() {
       return 'bg-red-50 text-red-600 border border-red-200/70';
     }
     return 'bg-slate-100 text-slate-600 border border-slate-200/70';
-  }, [isDesignerTemplate, isSuperAdmin, template]);
+  }, [isDesignerTemplate, isPublished, isSuperAdmin, template]);
 
   const handleUpdatePublish = async (nextPublishState) => {
     const targetId = template?._id || template?.id || id;
@@ -1016,7 +1013,7 @@ export default function TemplateDetails() {
               <p className="text-[0.68vw] text-gray-400 font-medium">Status</p>
               <div className="mt-[0.2vw]">
                 <span className={`inline-block px-[0.9vw] py-[0.22vw] rounded-full text-[0.72vw] font-medium ${designerStatusBadgeClass}`}>
-                  {isDesignerTemplate ? designerStatusLabel : (isPublished ? 'Published' : 'Draft')}
+                  {designerStatusLabel}
                 </span>
               </div>
             </div>
@@ -1026,7 +1023,7 @@ export default function TemplateDetails() {
               <p className="text-[0.84vw] font-semibold text-gray-900 mt-[0.1vw]">
                 {isDesignerTemplate
                   ? (template?.approvedAt ? formatDate(template.approvedAt) : '—')
-                  : (template?.createdAt ? formatDate(template.createdAt) : '—')}
+                  : (isPublished && template?.publishedAt ? formatDate(template.publishedAt) : '—')}
               </p>
             </div>
           </div>
@@ -1034,7 +1031,7 @@ export default function TemplateDetails() {
       </div>
 
       {/* Setup Publishing Preferences Card (Super Admin only) */}
-      {isSuperAdmin && (
+      {isSuperAdmin && !isPreviewOnly && (
       <div className="bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] p-[1.4vw] space-y-[1.2vw]">
         {/* Title */}
         <div className="flex items-center gap-[0.5vw]">
@@ -1267,16 +1264,18 @@ export default function TemplateDetails() {
                 ? 'This template has been approved by both Admin and Super Admin.'
                 : template?.status === 'Rejected'
                 ? isSuperAdmin
-                  ? 'This template was rejected by Super Admin.'
+                  ? 'This template was rejected. The Admin will send the corrections to the designer.'
                   : 'Rejected by Super Admin. View the rejection reason above and create corrections for the Designer in Section 01.'
+                : isPreviewOnly
+                ? template?.hasCorrections
+                  ? 'Preview only: the designer is working on the corrections from the Admin.'
+                  : 'Preview only: the Admin is reviewing this template. You can approve or reject it after the Admin approves.'
                 : hasPendingDesignerCorrections
                 ? 'Waiting for designer to complete corrections marked in Section 01 before approval.'
                 : template?.status === 'Admin Approved'
                 ? isSuperAdmin
                   ? 'Admin approved this template. Review the preview above, then Approve (publishes to library) or Reject.'
                   : 'Approved by Admin. Waiting for Super Admin final approval.'
-                : isSuperAdmin
-                ? 'Awaiting Admin review before Super Admin approval.'
                 : 'Review it in Section 01 above, send corrections, or Approve & Send to Super Admin below.'
               : 'Publish this template to make it available to users in the Templates library.'}
           </span>
@@ -1284,6 +1283,7 @@ export default function TemplateDetails() {
 
         {/* Buttons on right */}
         <div className="flex items-center gap-[0.65vw]">
+          {!isPreviewOnly && (
           <button
             type="button"
             disabled={saving || deleting}
@@ -1293,8 +1293,9 @@ export default function TemplateDetails() {
             <Trash2 className="w-[0.9vw] h-[0.9vw] shrink-0" />
             <span>{isDesignerTemplate ? 'Delete Template' : 'Delete Book'}</span>
           </button>
+          )}
 
-          {isSuperAdmin && (
+          {isSuperAdmin && !isPreviewOnly && (
             <button
               type="button"
               disabled={saving || deleting}
@@ -1420,7 +1421,7 @@ export default function TemplateDetails() {
               </button>
             ) : (
               <span className="inline-flex items-center justify-center gap-[0.4vw] px-[1.1vw] py-[0.5vw] rounded-[0.5vw] bg-amber-50 border border-amber-200 text-[0.76vw] font-semibold text-amber-700">
-                Awaiting Admin Review
+                {template?.hasCorrections ? 'With Designer' : 'Awaiting Admin Review'}
               </span>
             )
           ) : isPublished ? (

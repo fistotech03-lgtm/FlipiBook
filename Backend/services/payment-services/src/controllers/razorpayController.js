@@ -21,8 +21,9 @@ const getRazorpayConfig = () => {
   const keyId = (process.env.RAZORPAY_KEY_ID || '').trim();
   const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
   const webhookSecret = (process.env.RAZORPAY_WEBHOOK_SECRET || '').trim();
-  const sandboxFallback = process.env.PAYMENT_SANDBOX_FALLBACK !== 'false';
-  const configured = Boolean(keyId && keySecret);
+  const production = require('../../../../shared/utils/securityConfig').isProduction();
+  const sandboxFallback = !production && process.env.PAYMENT_SANDBOX_FALLBACK !== 'false';
+  const configured = Boolean(keyId && keySecret && (!production || (keyId.startsWith('rzp_live_') && webhookSecret)));
 
   return {
     keyId,
@@ -62,7 +63,7 @@ const verifyHmacSha256 = (payload, expectedSignature, secret) => {
  */
 const computePlanOrderAmount = (plan, billingCycle, { includeGst = true } = {}) => {
   const cycle = normalizeBillingCycle(billingCycle, 'monthly');
-  if (Number(plan.price) === 0 || plan.billingCycle === 'free') {
+  if (Number(plan.price) === 0 && plan.billingCycle === 'free' && Number(plan.tier ?? 1) === 1) {
     return {
       cycle: 'free',
       subtotalAmount: 0,
@@ -75,12 +76,20 @@ const computePlanOrderAmount = (plan, billingCycle, { includeGst = true } = {}) 
     };
   }
 
+  if (!['yearly', 'monthly'].includes(normalizeBillingCycle(billingCycle, null)) ||
+      !(Number(plan.price) > 0) || plan.billingCycle === 'free' || Number(plan.tier) === 1) {
+    throw new Error('Invalid paid plan or billing cycle');
+  }
   const monthlyRate = Number(plan.pricing?.monthlyPrice ?? plan.price);
   const subtotalAmount =
     cycle === 'yearly'
       ? Number(plan.pricing?.annualTotalPrice ?? monthlyRate * 12)
       : monthlyRate;
 
+  if (!(monthlyRate > 0 && subtotalAmount > 0) || !Number.isSafeInteger(Math.round(subtotalAmount * 100)) ||
+      Math.round(subtotalAmount * 100) < 1 || (plan.currency || 'INR').toUpperCase() !== 'INR') {
+    throw new Error('Invalid plan price or currency');
+  }
   const fullAnnualAmount = cycle === 'yearly' ? monthlyRate * 12 : monthlyRate;
   const discountAmount = Math.max(0, fullAnnualAmount - subtotalAmount);
   const gstAmount = includeGst ? Math.round((subtotalAmount * GST_RATE_PERCENT) / 100) : 0;
@@ -110,6 +119,7 @@ const createRazorpayRemoteOrder = async ({ keyId, keySecret, amountPaise, curren
 
   const response = await fetch(`${RAZORPAY_API_BASE}/orders`, {
     method: 'POST',
+    signal: AbortSignal.timeout(15000), redirect: 'error',
     headers: {
       Authorization: authHeader,
       'Content-Type': 'application/json'
@@ -163,7 +173,7 @@ exports.getCheckoutConfig = async (req, res) => {
 exports.createRazorpayOrder = async (req, res) => {
   try {
     const { userObjectID, userID, emailId } = getAuthUser(req);
-    if (!userObjectID && !userID && !emailId) {
+    if (!userObjectID && !userID) {
       return res.status(401).json({
         success: false,
         message: 'Authentication required. Please sign in to continue checkout.'
@@ -171,7 +181,7 @@ exports.createRazorpayOrder = async (req, res) => {
     }
 
     const { planId, billingCycle = 'monthly', idempotencyKey: bodyIdemKey } = req.body || {};
-    const idempotencyKey = (req.headers['idempotency-key'] || bodyIdemKey || '').toString().trim() || null;
+    const requestKey = (req.headers['idempotency-key'] || bodyIdemKey || '').toString().trim() || null;
 
     if (!planId) {
       return res.status(400).json({ success: false, message: 'planId is required' });
@@ -182,6 +192,9 @@ exports.createRazorpayOrder = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Plan not found' });
     }
 
+    if (plan.billingCycle !== 'free' && !['monthly', 'yearly'].includes(normalizeBillingCycle(billingCycle, null))) {
+      return res.status(400).json({ success: false, message: 'Invalid billing period' });
+    }
     const {
       cycle,
       subtotalAmount,
@@ -222,17 +235,20 @@ exports.createRazorpayOrder = async (req, res) => {
       });
     }
 
+    const { keyId, keySecret, configured, sandboxEnabled, mode } = getRazorpayConfig();
+    const idempotencyKey = requestKey && crypto.createHash('sha256')
+      .update(JSON.stringify([userID || userObjectID, plan.planId, cycle, mode, requestKey])).digest('hex');
     // Check Idempotency Key to prevent duplicate orders on double clicks
     if (idempotencyKey) {
       const existingOrder = await PaymentTransaction.findOne({
-        idempotencyKey,
+        idempotencyKey, ...customerScope(req), planId: plan.planId, billingCycle: cycle,
         status: { $in: ['pending', 'success'] }
       }).lean();
-      if (existingOrder && existingOrder.gatewayOrderId) {
+      if (existingOrder && existingOrder.gatewayOrderId && (configured || sandboxEnabled)) {
         return res.status(200).json({
           success: true,
           idempotentReplay: true,
-          mode: existingOrder.paymentGateway === 'sandbox' ? 'sandbox' : 'test',
+          mode,
           sandboxMode: existingOrder.paymentGateway === 'sandbox',
           transactionId: existingOrder._id,
           billingCycle: existingOrder.billingCycle,
@@ -265,8 +281,6 @@ exports.createRazorpayOrder = async (req, res) => {
     }
 
     const receipt = `rcpt_${plan.planId}_${Date.now()}`.slice(0, 40);
-    const { keyId, keySecret, configured, sandboxEnabled, mode } = getRazorpayConfig();
-
     if (!configured && !sandboxEnabled) {
       return res.status(503).json({
         success: false,
@@ -379,6 +393,9 @@ exports.createRazorpayOrder = async (req, res) => {
         }
       });
 
+      if (!razorpayOrder.id || razorpayOrder.amount !== amountPaise || razorpayOrder.currency !== currency) {
+        throw new Error('Provider order did not match checkout');
+      }
       transaction.gatewayOrderId = razorpayOrder.id;
       transaction.metadata = {
         ...transaction.metadata,
@@ -439,7 +456,8 @@ exports.createRazorpayOrder = async (req, res) => {
       });
     }
   } catch (error) {
-    console.error('[Razorpay Controller] createRazorpayOrder error:', error);
+    if (error.code === 11000) return reject(res, 409, 'Order already submitted');
+    console.error('[Razorpay Controller] createRazorpayOrder error:', error.message);
     return res.status(500).json({
       success: false,
       message: 'Failed to initiate checkout'
@@ -452,273 +470,120 @@ exports.createRazorpayOrder = async (req, res) => {
  * Completes a verified sandbox purchase when live Razorpay keys are not yet attached,
  * creating full GST invoice records, UserSubscription quotas, User summary sync, and audit logs.
  */
+const customerScope = (req) => {
+  const { userID, userObjectID } = getAuthUser(req);
+  if (userID) return { userID };
+  return userObjectID ? { userObjectID } : null;
+};
+
+const receiptFields = '_id planId planName billingCycle subtotalAmount discountAmount gstRate gstAmount amount currency status paymentGateway paymentMethod gatewayOrderId gatewayTransactionId invoiceNumber createdAt updatedAt';
+const receiptFor = (tx) => Object.fromEntries(receiptFields.split(' ').map(key => [key, tx[key]]));
+
+const captureMatches = (tx, payment) =>
+  typeof payment?.id === 'string' && /^pay_[a-zA-Z0-9]+$/.test(payment.id) &&
+  payment.order_id === tx.gatewayOrderId && payment.status === 'captured' && payment.captured === true &&
+  payment.currency === 'INR' && tx.currency === payment.currency &&
+  Number.isSafeInteger(payment.amount) && payment.amount > 0 &&
+  payment.amount === Math.round(tx.amount * 100) && payment.amount === tx.metadata?.amountPaise;
+
+const reject = (res, status, message) => res.status(status).json({ success: false, message });
+
+async function completePurchase(tx, paymentId, method, res, webhook = false) {
+  const sandboxMode = tx.paymentGateway === 'sandbox';
+  if ((!tx.userID && !tx.userObjectID) || !['monthly', 'yearly'].includes(tx.billingCycle) || !(tx.amount > 0)) {
+    return reject(res, 409, 'Invalid saved checkout');
+  }
+  if (tx.status === 'success') {
+    if (tx.gatewayTransactionId !== paymentId) return reject(res, 409, 'Payment mismatch');
+    if (webhook) return res.status(200).json({ success: true, received: true });
+    const subscription = await require('../models/userSubscription').findOne({ lastTransactionRef: tx._id });
+    return res.status(200).json({ success: true, idempotentReplay: true, sandboxMode, transaction: receiptFor(tx), subscription });
+  }
+  const plan = await Plan.findOne({ planId: tx.planId, isActive: true });
+  if (!plan || !(plan.price > 0) || plan.billingCycle === 'free' || !(plan.tier > 1)) {
+    return reject(res, 409, 'Purchased plan unavailable');
+  }
+  // A callback and webhook may arrive together. A crashed worker's claim expires.
+  const claim = crypto.randomUUID();
+  const locked = await PaymentTransaction.findOneAndUpdate({
+    _id: tx._id, status: { $in: ['pending', 'failed'] },
+    $or: [{ 'metadata.claimUntil': { $exists: false } }, { 'metadata.claimUntil': { $lt: Date.now() } }]
+  }, { $set: { 'metadata.claim': claim, 'metadata.claimUntil': Date.now() + 90000 } }, { returnDocument: 'after' });
+  if (!locked) {
+    res.setHeader('Retry-After', '3');
+    return reject(res, 409, 'Payment is already being processed or closed');
+  }
+  const scope = { _id: tx._id, 'metadata.claim': claim, status: { $in: ['pending', 'failed'] } };
+  const release = { 'metadata.claim': 1, 'metadata.claimUntil': 1 };
+  try {
+    const subscription = await activateSubscriptionForUser({
+      userObjectID: tx.userObjectID, userID: tx.userID, emailId: tx.emailId, plan,
+      billingCycle: tx.billingCycle, transactionRef: tx._id, amount: tx.amount, currency: tx.currency,
+      actorRole: webhook ? 'webhook' : 'user', eventType: sandboxMode ? 'SANDBOX_PURCHASED' : null,
+      gatewayInfo: { provider: tx.paymentGateway, subscriptionId: paymentId, method }
+    });
+    const completed = await PaymentTransaction.findOneAndUpdate(scope, {
+      $set: { status: 'success', gatewayTransactionId: paymentId, paymentMethod: method,
+        invoiceNumber: tx.invoiceNumber || generateInvoiceNumber(plan.name) },
+      $unset: release
+    }, { returnDocument: 'after' });
+    if (!completed) throw new Error('Checkout claim changed');
+    if (webhook) return res.status(200).json({ success: true, received: true });
+    return res.status(200).json({ success: true, sandboxMode, message: 'Payment verified and plan activated',
+      transaction: receiptFor(completed), subscription });
+  } catch (err) {
+    await PaymentTransaction.updateOne(scope, { $unset: release });
+    throw err;
+  }
+}
+
 exports.verifySandboxPayment = async (req, res) => {
   try {
-    const { userObjectID, userID, emailId } = getAuthUser(req);
-    if (!userObjectID && !userID && !emailId) {
-      return res.status(401).json({ success: false, message: 'Authentication required' });
-    }
-
-    const { configured, sandboxEnabled } = getRazorpayConfig();
-    if (configured || !sandboxEnabled) {
-      return res.status(403).json({
-        success: false,
-        message: 'Sandbox checkout verification is disabled when live gateway mode is active.'
-      });
-    }
-
-    const { orderId, transactionId, paymentMethod = 'UPI (Sandbox)' } = req.body || {};
-    if (!orderId && !transactionId) {
-      return res.status(400).json({
-        success: false,
-        message: 'orderId or transactionId is required'
-      });
-    }
-
-    const txQuery = {
-      paymentGateway: 'sandbox',
-      ...(orderId ? { gatewayOrderId: orderId } : { _id: transactionId })
-    };
-
-    const existingTx = await PaymentTransaction.findOne(txQuery);
-    if (!existingTx) {
-      return res.status(404).json({ success: false, message: 'Sandbox order not found' });
-    }
-
-    // Verify ownership of the transaction
-    const ownerMatches =
-      (userObjectID && existingTx.userObjectID && String(existingTx.userObjectID) === String(userObjectID)) ||
-      (userID && existingTx.userID && existingTx.userID === userID) ||
-      (emailId && existingTx.emailId && existingTx.emailId === emailId);
-
-    if (!ownerMatches) {
-      return res.status(403).json({ success: false, message: 'Forbidden: Order belongs to another user' });
-    }
-
-    const plan = await Plan.findOne({ planId: existingTx.planId });
-    if (!plan) {
-      return res.status(404).json({ success: false, message: `Plan '${existingTx.planId}' not found` });
-    }
-
-    if (existingTx.status !== 'success') {
-      existingTx.status = 'success';
-      existingTx.paymentMethod = String(paymentMethod || 'UPI (Sandbox)');
-      existingTx.gatewayTransactionId =
-        existingTx.gatewayTransactionId || `pay_sbx_${crypto.randomBytes(6).toString('hex')}`;
-      existingTx.invoiceNumber = existingTx.invoiceNumber || generateInvoiceNumber(plan.name);
-      existingTx.metadata = {
-        ...(existingTx.metadata || {}),
-        sandboxVerifiedAt: new Date().toISOString()
-      };
-      await existingTx.save();
-    }
-
-    const subscription = await activateSubscriptionForUser({
-      userObjectID: existingTx.userObjectID || userObjectID,
-      userID: existingTx.userID || userID,
-      emailId: existingTx.emailId || emailId,
-      plan,
-      billingCycle: existingTx.billingCycle,
-      gatewayInfo: {
-        provider: 'sandbox',
-        customerId: null,
-        subscriptionId: existingTx.gatewayTransactionId,
-        method: existingTx.paymentMethod
-      },
-      transactionRef: existingTx._id,
-      amount: existingTx.amount,
-      currency: existingTx.currency,
-      actorRole: 'user',
-      actorEmail: existingTx.emailId || emailId,
-      eventType: 'SANDBOX_PURCHASED',
-      reason: `Sandbox checkout completed via ${existingTx.paymentMethod}`,
-      ipAddress: req.headers['x-real-ip'] || req.ip
-    });
-
-    return res.status(200).json({
-      success: true,
-      sandboxMode: true,
-      message: `${plan.name} plan purchased & activated (Invoice ${existingTx.invoiceNumber})!`,
-      transaction: existingTx,
-      subscription
-    });
-  } catch (error) {
-    console.error('[Razorpay Controller] verifySandboxPayment error:', error);
-    return res.status(500).json({
-      success: false,
-      message: 'Failed to complete sandbox purchase'
-    });
+    if (!getRazorpayConfig().sandboxEnabled) return reject(res, 403, 'Sandbox disabled');
+    const scope = customerScope(req);
+    if (!scope) return reject(res, 401, 'Authentication required');
+    const { orderId, transactionId } = req.body || {};
+    if (typeof (orderId || transactionId) !== 'string') return reject(res, 400, 'Invalid order');
+    const tx = await PaymentTransaction.findOne({ ...scope, paymentGateway: 'sandbox',
+      ...(orderId ? { gatewayOrderId: orderId } : { _id: transactionId }) });
+    if (!tx || !tx.gatewayOrderId) return reject(res, 404, 'Order not found');
+    return await completePurchase(tx, tx.gatewayTransactionId || 'pay_sbx_' + String(tx._id), 'Sandbox', res);
+  } catch {
+    return reject(res, 503, 'Could not confirm sandbox purchase');
   }
 };
 
-/**
- * POST /api/payment/checkout/verify-payment
- * Verifies live/test Razorpay HMAC-SHA256 payment signature and activates subscription.
- */
 exports.verifyRazorpayPayment = async (req, res) => {
   try {
-    const { userObjectID, userID, emailId } = getAuthUser(req);
-    if (!userObjectID && !userID && !emailId) {
-      return res.status(401).json({ success: false, message: 'Authentication required' });
+    const scope = customerScope(req);
+    if (!scope) return reject(res, 401, 'Authentication required');
+    const { keyId, keySecret, configured, mode } = getRazorpayConfig();
+    if (!configured) return reject(res, 503, 'Checkout unavailable');
+    const { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature } = req.body || {};
+    if (![orderId, paymentId, signature].every(v => typeof v === 'string' && v.length > 0 && v.length <= 128) ||
+        !/^pay_[a-zA-Z0-9]+$/.test(paymentId)) return reject(res, 400, 'Invalid payment details');
+    const tx = await PaymentTransaction.findOne({ ...scope, gatewayOrderId: orderId, paymentGateway: 'razorpay', 'metadata.mode': mode });
+    if (!tx) return reject(res, 404, 'Order not found');
+    if (!verifyHmacSha256(tx.gatewayOrderId + '|' + paymentId, signature, keySecret)) {
+      return reject(res, 400, 'Invalid payment signature');
     }
-
-    const { keySecret, configured } = getRazorpayConfig();
-    if (!configured) {
-      return res.status(503).json({
-        success: false,
-        code: 'RAZORPAY_NOT_CONFIGURED',
-        message: 'Razorpay credentials are not configured yet'
-      });
-    }
-
-    const {
-      razorpay_order_id: orderId,
-      razorpay_payment_id: paymentId,
-      razorpay_signature: signature,
-      planId,
-      billingCycle,
-      paymentMethod
-    } = req.body || {};
-
-    if (!orderId || !paymentId || !signature) {
-      return res.status(400).json({
-        success: false,
-        message: 'Missing razorpay_order_id, razorpay_payment_id, or razorpay_signature'
-      });
-    }
-
-    const isValid = verifyHmacSha256(`${orderId}|${paymentId}`, signature, keySecret);
-    const existingTx = await PaymentTransaction.findOne({ gatewayOrderId: orderId });
-
-    if (!isValid) {
-      if (existingTx && existingTx.status === 'pending') {
-        existingTx.status = 'failed';
-        existingTx.gatewayTransactionId = paymentId;
-        existingTx.metadata = {
-          ...existingTx.metadata,
-          verificationFailedAt: new Date().toISOString()
-        };
-        await existingTx.save();
-
-        await SubscriptionEvent.create({
-          ...(existingTx.userObjectID ? { userObjectID: existingTx.userObjectID } : {}),
-          ...(existingTx.emailId ? { emailId: existingTx.emailId } : {}),
-          transactionRef: existingTx._id,
-          eventType: 'PAYMENT_FAILED',
-          actorRole: 'system',
-          fromPlanId: existingTx.planId,
-          toPlanId: existingTx.planId,
-          amount: existingTx.amount,
-          currency: existingTx.currency,
-          reason: 'Invalid Razorpay payment signature',
-          ipAddress: req.headers['x-real-ip'] || req.ip
-        }).catch(() => {});
-      }
-      return res.status(400).json({
-        success: false,
-        code: 'INVALID_SIGNATURE',
-        message: 'Payment signature verification failed'
-      });
-    }
-
-    const resolvedPlanId = String(existingTx?.planId || planId || '').trim();
-    const plan = await Plan.findOne({ planId: resolvedPlanId });
-    if (!plan) {
-      return res.status(404).json({
-        success: false,
-        message: 'Plan not found for verified order'
-      });
-    }
-
-    const resolvedCycle = normalizeBillingCycle(
-      existingTx?.billingCycle || billingCycle,
-      'monthly'
-    );
-    const breakdown = computePlanOrderAmount(plan, resolvedCycle);
-    const invoiceNumber = existingTx?.invoiceNumber || generateInvoiceNumber(plan.name);
-
-    const transaction = existingTx
-      ? await PaymentTransaction.findOneAndUpdate(
-          { _id: existingTx._id },
-          {
-            $set: {
-              status: 'success',
-              gatewayTransactionId: paymentId,
-              gatewaySignature: signature,
-              invoiceNumber,
-              ...(paymentMethod ? { paymentMethod } : {}),
-              metadata: {
-                ...(existingTx.metadata || {}),
-                verifiedAt: new Date().toISOString()
-              }
-            }
-          },
-          { returnDocument: 'after' }
-        )
-      : await PaymentTransaction.create({
-          ...(userObjectID ? { userObjectID } : {}),
-          ...(userID ? { userID } : {}),
-          ...(emailId ? { emailId } : {}),
-          planId: plan.planId,
-          planName: plan.name,
-          billingCycle: resolvedCycle,
-          subtotalAmount: breakdown.subtotalAmount,
-          discountAmount: breakdown.discountAmount,
-          gstRate: breakdown.gstRate,
-          gstAmount: breakdown.gstAmount,
-          amount: breakdown.amountINR,
-          currency: breakdown.currency,
-          status: 'success',
-          paymentGateway: 'razorpay',
-          paymentMethod: paymentMethod || 'Razorpay',
-          gatewayOrderId: orderId,
-          gatewayTransactionId: paymentId,
-          gatewaySignature: signature,
-          invoiceNumber
-        });
-
-    const subscription = await activateSubscriptionForUser({
-      userObjectID: transaction.userObjectID || userObjectID,
-      userID: transaction.userID || userID,
-      emailId: transaction.emailId || emailId,
-      plan,
-      billingCycle: resolvedCycle,
-      gatewayInfo: {
-        provider: 'razorpay',
-        customerId: null,
-        subscriptionId: paymentId,
-        method: transaction.paymentMethod || 'Razorpay'
-      },
-      transactionRef: transaction._id,
-      amount: transaction.amount,
-      currency: transaction.currency,
-      actorRole: 'user',
-      actorEmail: transaction.emailId || emailId,
-      ipAddress: req.headers['x-real-ip'] || req.ip
+    const reply = await fetch(RAZORPAY_API_BASE + '/payments/' + paymentId, {
+      headers: { Authorization: 'Basic ' + Buffer.from(keyId + ':' + keySecret).toString('base64') },
+      signal: AbortSignal.timeout(10000), redirect: 'error'
     });
-
-    return res.status(200).json({
-      success: true,
-      message: `Payment verified and ${plan.name} plan activated!`,
-      transaction,
-      subscription
-    });
-  } catch (error) {
-    console.error('[Razorpay Controller] verifyRazorpayPayment error:', error);
-    return res.status(500).json({
-      success: false,
-      message: 'Failed to verify Razorpay payment'
-    });
+    if (!reply.ok) return reject(res, 502, 'Payment confirmation unavailable');
+    const payment = await reply.json();
+    if (payment.id !== paymentId || !captureMatches(tx, payment)) return reject(res, 409, 'Matching payment capture required');
+    return await completePurchase(tx, paymentId, payment.method || 'Razorpay', res);
+  } catch {
+    return reject(res, 503, 'Payment confirmation unavailable');
   }
 };
 
-/**
- * POST /api/payment/checkout/webhook
- */
 exports.handleRazorpayWebhook = async (req, res) => {
   try {
-    const { webhookSecret, webhookConfigured } = getRazorpayConfig();
-    if (!webhookConfigured) {
+    const { webhookSecret, webhookConfigured, configured, mode } = getRazorpayConfig();
+    if (!configured || !webhookConfigured) {
       return res.status(503).json({
         success: false,
         code: 'RAZORPAY_WEBHOOK_NOT_CONFIGURED',
@@ -727,7 +592,7 @@ exports.handleRazorpayWebhook = async (req, res) => {
     }
 
     const signature = req.headers['x-razorpay-signature'];
-    const rawPayload = req.rawBody || JSON.stringify(req.body || {});
+    const rawPayload = req.rawBody;
 
     if (!verifyHmacSha256(rawPayload, signature, webhookSecret)) {
       return res.status(400).json({
@@ -742,61 +607,21 @@ exports.handleRazorpayWebhook = async (req, res) => {
     const orderId = paymentEntity?.order_id || orderEntity?.id;
     const paymentId = paymentEntity?.id || null;
 
-    if (!orderId) {
+    if (typeof orderId !== 'string' || !orderId) {
       return res.status(200).json({ success: true, ignored: true, event });
     }
 
-    const transaction = await PaymentTransaction.findOne({ gatewayOrderId: orderId });
+    const transaction = await PaymentTransaction.findOne({ gatewayOrderId: orderId, paymentGateway: 'razorpay', 'metadata.mode': mode });
     if (!transaction) {
       return res.status(200).json({ success: true, unhandledOrder: orderId, event });
     }
 
     if (event === 'payment.captured' || event === 'order.paid') {
-      if (transaction.status !== 'success') {
-        transaction.status = 'success';
-        transaction.gatewayTransactionId = paymentId || transaction.gatewayTransactionId;
-        transaction.paymentMethod = paymentEntity?.method || transaction.paymentMethod || 'Razorpay';
-        transaction.invoiceNumber = transaction.invoiceNumber || generateInvoiceNumber(transaction.planId);
-        transaction.metadata = {
-          ...(transaction.metadata || {}),
-          webhookEvent: event,
-          webhookProcessedAt: new Date().toISOString()
-        };
-        await transaction.save();
-
-        const plan = await Plan.findOne({ planId: transaction.planId });
-        if (plan) {
-          await activateSubscriptionForUser({
-            userObjectID: transaction.userObjectID,
-            userID: transaction.userID,
-            emailId: transaction.emailId,
-            plan,
-            billingCycle: transaction.billingCycle,
-            gatewayInfo: {
-              provider: 'razorpay',
-              customerId: null,
-              subscriptionId: paymentId,
-              method: transaction.paymentMethod
-            },
-            transactionRef: transaction._id,
-            amount: transaction.amount,
-            currency: transaction.currency,
-            actorRole: 'webhook',
-            reason: `Webhook confirmed (${event})`
-          });
-        }
-      }
+      if (!captureMatches(transaction, paymentEntity)) return reject(res, 409, 'Matching payment capture required');
+      return await completePurchase(transaction, paymentId, paymentEntity.method || 'Razorpay', res, true);
     } else if (event === 'payment.failed') {
-      if (transaction.status === 'pending') {
-        transaction.status = 'failed';
-        transaction.gatewayTransactionId = paymentId || transaction.gatewayTransactionId;
-        transaction.metadata = {
-          ...(transaction.metadata || {}),
-          webhookEvent: event,
-          failureReason: paymentEntity?.error_description || paymentEntity?.error_reason || 'Payment failed'
-        };
-        await transaction.save();
-      }
+      await PaymentTransaction.updateOne({ _id: transaction._id, status: 'pending', 'metadata.claim': { $exists: false } },
+        { $set: { status: 'failed', 'metadata.webhookEvent': event } });
     } else if (event === 'refund.processed') {
       transaction.status = 'refunded';
       transaction.refundInfo = {
@@ -848,14 +673,14 @@ exports.getMyTransactions = async (req, res) => {
     const conds = [];
     if (userObjectID) conds.push({ userObjectID });
     if (userID) conds.push({ userID });
-    if (emailId) conds.push({ emailId });
+
 
     if (conds.length === 0) {
       return res.status(401).json({ success: false, message: 'Authentication required' });
     }
 
     const query = conds.length === 1 ? conds[0] : { $or: conds };
-    const transactions = await PaymentTransaction.find(query)
+    const transactions = await PaymentTransaction.find(query).select(receiptFields)
       .sort({ createdAt: -1 })
       .limit(50)
       .lean();

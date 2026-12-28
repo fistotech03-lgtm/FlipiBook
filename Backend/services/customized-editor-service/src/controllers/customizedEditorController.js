@@ -1,3 +1,5 @@
+const { viewerSettings, editorSettings, publicFields } = require('../../../../shared/utils/viewerSettings');
+const { ownedBook } = require('../../../../shared/utils/bookAccess');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -57,7 +59,7 @@ const canOwnerRemoveLayoutWatermark = async ({ userObjectID, userID, emailId }) 
     }
     return Boolean(plan.features?.removeWatermark);
   } catch (_) {
-    return true;
+    return false;
   }
 };
 
@@ -156,12 +158,7 @@ const getSettings = async (req, res) => {
     // 2. Fallback: check Flipbook document to import or initialize settings
     let flipbookDoc = null;
     if (!settingsDoc) {
-      const fbQuery = { v_id };
-      if (authUser.objectId) fbQuery.userId = authUser.objectId;
-      else if (authUser.customUserId) fbQuery.userID = authUser.customUserId;
-      else if (authUser.emailId) fbQuery.userEmail = authUser.emailId;
-
-      flipbookDoc = await Flipbook.findOne(fbQuery);
+      flipbookDoc = await Flipbook.findOne(ownedBook(req, { v_id }));
       if (flipbookDoc) {
         const defaults = getDefaultSettings();
         const initialSettings = {
@@ -216,8 +213,8 @@ const getSettings = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      settings: settingsDoc,
-      Customized_Settings: settingsDoc
+      settings: editorSettings(settingsDoc),
+      Customized_Settings: editorSettings(settingsDoc)
     });
   } catch (err) {
     console.error('[Customized Editor] Error getting settings:', err);
@@ -233,6 +230,9 @@ const getPublicSettings = async (req, res) => {
   try {
     const v_id = req.params?.v_id || req.query?.v_id;
     const shareId = req.query?.shareId;
+    if ((v_id && typeof v_id !== 'string') || (shareId && typeof shareId !== 'string')) {
+      return res.status(400).json({ success: false, message: 'Invalid identifier' });
+    }
 
     if (!v_id && !shareId) {
       return res.status(400).json({ success: false, message: 'v_id or shareId required' });
@@ -250,15 +250,11 @@ const getPublicSettings = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Settings not found' });
     }
 
-    const docObj = typeof settingsDoc.toObject === 'function' ? settingsDoc.toObject() : { ...settingsDoc };
-
-    // Sanitize sensitive visibility information for public response
-    if (docObj.Visibility) {
-      docObj.Visibility.hasPassword = Boolean(docObj.Visibility.password);
-      docObj.Visibility.password = undefined; // Never expose password hash to viewers
-      docObj.Visibility.otp = undefined;
+    const book = await Flipbook.findOne({ v_id: settingsDoc.v_id, isPublished: true }).select('v_id').lean();
+    const docObj = viewerSettings(settingsDoc);
+    if (!book || String(docObj.Visibility.access).toLowerCase() !== 'public') {
+      return res.status(403).json({ success: false, accessMode: docObj.Visibility.access });
     }
-
     return res.status(200).json({
       success: true,
       settings: docObj,
@@ -301,12 +297,7 @@ const updateSettings = async (req, res) => {
     if (!userQuery) {
       return res.status(401).json({ success: false, message: 'Authentication required to update flipbook settings' });
     }
-    const fbQuery = {};
-    if (v_id) fbQuery.v_id = v_id;
-    else if (effectiveBookName) fbQuery.flipbookName = effectiveBookName;
-    Object.assign(fbQuery, userQuery);
-
-    const flipbook = await Flipbook.findOne(fbQuery);
+    const flipbook = await Flipbook.findOne(ownedBook(req, v_id ? { v_id } : { flipbookName: effectiveBookName }));
     if (!flipbook) {
       return res.status(403).json({ success: false, message: 'Flipbook not found or you do not have permission to modify it' });
     }
@@ -314,7 +305,8 @@ const updateSettings = async (req, res) => {
     const resolvedVId = v_id || flipbook.v_id;
 
     // Preserve verified owner identification from existing flipbook / authenticated user
-    const targetUserID = flipbook.userID || authUser.customUserId || 'default_user';
+    const targetUserID = flipbook.userID || authUser.customUserId;
+    if (!targetUserID) return res.status(403).json({ success: false, message: 'Owner identification required' });
     const targetEmail = flipbook.userEmail || authUser.emailId || '';
 
     // 2. Extract and canonicalize incoming settings into the 9 sidebar sections
@@ -408,12 +400,17 @@ const updateSettings = async (req, res) => {
       if (incVisibility.type && !incVisibility.access) {
         incVisibility.access = incVisibility.type;
       }
+      delete incVisibility.otp;
+      if (incVisibility.accessKey) {
+        if (typeof incVisibility.accessKey !== 'string') return res.status(400).json({ success: false, message: 'Invalid access key' });
+        incVisibility.accessKey = await bcrypt.hash(incVisibility.accessKey.trim(), 10);
+      } else delete incVisibility.accessKey;
+      if (!incVisibility.password) delete incVisibility.password;
       if (incVisibility.password) {
         const rawPass = incVisibility.password;
-        if (!rawPass.startsWith('$2a$') && !rawPass.startsWith('$2b$')) {
-          incVisibility.password = await bcrypt.hash(rawPass, 10);
-          incVisibility.isPasswordSaved = true;
-        }
+        if (typeof rawPass !== 'string') return res.status(400).json({ success: false, message: 'Invalid password' });
+        incVisibility.password = await bcrypt.hash(rawPass, 10);
+        incVisibility.isPasswordSaved = true;
       }
     }
 
@@ -505,6 +502,26 @@ const updateSettings = async (req, res) => {
       otherSetup: { ...(existing.otherSetup || {}), ...(incOtherSetup || {}) },
       coverPicture: incomingCoverPicture !== undefined ? incomingCoverPicture : (existing.coverPicture || existing.FlipbookInfo?.coverPicture || null)
     };
+    const mode = String(cleanSettings.Visibility.access || 'public').trim().toLowerCase();
+    if (!['public', 'private', 'password', 'password protect', 'invite_only', 'invite only access'].includes(mode)) {
+      return res.status(400).json({ success: false, message: 'Invalid access setting' });
+    }
+    if (incVisibility?.password && !incVisibility.accessKey) cleanSettings.Visibility.accessKey = '';
+    if (mode.includes('password') && !(cleanSettings.Visibility.password || cleanSettings.Visibility.accessKey)) {
+      return res.status(400).json({ success: false, message: 'A password or access key is required' });
+    }
+    const previousMode = String(existing.Visibility?.access || 'public').toLowerCase();
+    const required = [];
+    if (cleanSettings.leadForm.enabled && !existing.leadForm?.enabled) required.push('leadForm');
+    if (mode !== previousMode && mode.includes('password')) required.push('passwordProtection');
+    if (mode !== previousMode && mode.includes('invite')) required.push('privateEmailSharing');
+    if (required.length) {
+      const { resolveEntitlementsForRequest } = require('../../../../shared/middlewares/entitlementGuard');
+      const ctx = await resolveEntitlementsForRequest(req);
+      if (!ctx || ctx.flags.isBlocked || ctx.flags.isAccountBlocked || required.some(key => ctx.features[key] !== true)) {
+        return res.status(403).json({ success: false, code: 'UPGRADE_REQUIRED', message: 'Plan does not allow this setting' });
+      }
+    }
     if (cleanSettings.Background) {
       if (existing.Background?.adjustments) {
         const legacyStyle = existing.Background.style === 'Video' ? 'videoAdjustments' : 'imageAdjustments';
@@ -522,8 +539,8 @@ const updateSettings = async (req, res) => {
     if (cleanSettings.otherSetup?.hideProductWatermark === true) {
       const allowedRm = await canOwnerRemoveLayoutWatermark({
         userObjectID: req.user?.id || req.user?._id || req.user?.userId,
-        userID: req.user?.userID || req.body?.userID,
-        emailId: req.user?.email || req.user?.emailId || req.body?.emailId
+        userID: authUser.customUserId,
+        emailId: req.user?.email || req.user?.emailId
       });
       if (!allowedRm) {
         cleanSettings.otherSetup.hideProductWatermark = false;
@@ -618,7 +635,7 @@ const updateSettings = async (req, res) => {
     }
 
     await Flipbook.updateOne(
-      { $or: [{ v_id: resolvedVId }, ...(flipbook?._id ? [{ _id: flipbook._id }] : [])] },
+      { ...ownedBook(req, { v_id: resolvedVId }), _id: flipbook._id },
       { $set: flipbookSyncUpdates }
     ).catch((e) => console.warn('[Customized Editor] Could not sync with Flipbook model:', e.message));
 
@@ -626,9 +643,9 @@ const updateSettings = async (req, res) => {
       success: true,
       message: 'Settings updated successfully',
       isPublished: shouldUnpublish ? false : Boolean(flipbook?.isPublished),
-      settings: updatedCustomizedSettings,
-      Customized_Settings: updatedCustomizedSettings,
-      share: updatedCustomizedSettings.Visibility
+      settings: editorSettings(updatedCustomizedSettings),
+      Customized_Settings: editorSettings(updatedCustomizedSettings),
+      share: editorSettings(updatedCustomizedSettings).Visibility
     });
   } catch (err) {
     console.error('[Customized Editor] Error updating settings:', err);
@@ -649,6 +666,9 @@ const resetSettings = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Missing v_id' });
     }
 
+    if (!userQuery || !await Flipbook.exists(ownedBook(req, { v_id }))) {
+      return res.status(404).json({ success: false, message: 'Flipbook not found' });
+    }
     const defaults = getDefaultSettings();
     defaults.Visibility.shareId = crypto.randomBytes(8).toString('hex');
 
@@ -747,8 +767,8 @@ const findOrCreateUserGallery = async (authUser, req = null) => {
 const uploadCustomizedAsset = async (req, res) => {
   try {
     const authUser = getAuthUser(req);
-    const reqEmail = req.body.emailId || req.query.emailId;
-    if (!authUser.objectId && !authUser.emailId && !reqEmail) {
+    const reqEmail = authUser.emailId;
+    if (!authUser.objectId && !authUser.emailId && !authUser.customUserId) {
       return res.status(401).json({ success: false, message: 'Authentication required to upload assets' });
     }
 
@@ -779,7 +799,7 @@ const uploadCustomizedAsset = async (req, res) => {
     // If replacing an old asset, remove from disk
     if (oldSrc) {
       try {
-        deleteAssetFile(oldSrc);
+        deleteAssetFile(oldSrc, getUserStorageFolder(req));
       } catch (e) {}
     }
 
@@ -899,7 +919,7 @@ const deleteCustomizedAsset = async (req, res) => {
     // 1. Delete asset file from disk
     let deletedFromDisk = false;
     if (url) {
-      deletedFromDisk = deleteAssetFile(url);
+      deletedFromDisk = deleteAssetFile(url, getUserStorageFolder(req));
     }
 
     // 2. Remove record from UserGallery
@@ -1326,12 +1346,20 @@ const submitLead = async (req, res) => {
         .select('+leadForm.leadNotification');
     }
 
-    const ownerUserId = flipbook?.userId || (flipbook?.userID ? null : undefined);
+    if (!flipbook?.isPublished || flipbook.trash || !settingsDoc?.leadForm?.enabled) {
+      return res.status(403).json({ success: false, message: 'Lead form unavailable' });
+    }
+    const { resolveEntitlementsForRequest } = require('../../../../shared/middlewares/entitlementGuard');
+    const ownerPlan = await resolveEntitlementsForRequest({ user: { userID: flipbook.userID, _id: flipbook.userObjectID } });
+    if (!ownerPlan?.features?.leadForm || ownerPlan.flags.isAccountBlocked || ownerPlan.flags.isBlocked) {
+      return res.status(403).json({ success: false, message: 'Lead form unavailable' });
+    }
+    const ownerUserId = flipbook.userObjectID;
     const effectiveVId = flipbook?.v_id || v_id || 'preview';
     const effectiveShareId = shareId || settingsDoc?.Visibility?.shareId || flipbook?.Customized_Settings?.Visibility?.shareId || flipbook?.share?.shareId || '';
     const effectiveBookName = flipbook?.flipbookName || flipbookName || 'Flipbook';
     const savedOwnerEmail = settingsDoc?.userEmail || flipbook?.userEmail || '';
-    const effectiveUserEmail = savedOwnerEmail || userEmail || '';
+    const effectiveUserEmail = savedOwnerEmail;
     const detectedViewerIp = getClientIp(req);
 
     const now = new Date();
@@ -1776,7 +1804,8 @@ const verifyCredential = async (req, res) => {
     let isMatch = false;
 
     if (mode === 'accessKey') {
-      isMatch = Boolean(vis.accessKey && vis.accessKey === input.trim());
+      isMatch = Boolean(vis.accessKey && (/^\$2[aby]\$/.test(vis.accessKey)
+        ? await bcrypt.compare(input.trim(), vis.accessKey) : vis.accessKey === input.trim()));
     } else {
       // Password mode
       if (vis.password) {
@@ -1884,7 +1913,10 @@ const updateBookAppearance = async (req, res) => {
     }
 
     const defaults = getDefaultSettings();
-    const existing = await CustomizedSettings.findOne({ v_id });
+    const owner = await Flipbook.findOne(ownedBook(req, { v_id })).select('userID').lean();
+    if (!owner?.userID) return res.status(404).json({ success: false, message: 'Book not found' });
+    const scope = { v_id, userID: owner.userID };
+    const existing = await CustomizedSettings.findOne(scope);
     const currentApp = existing?.BookAppearance ? existing.BookAppearance.toObject() : defaults.BookAppearance;
 
     const incomingApp = BookAppearance || {};
@@ -1913,14 +1945,14 @@ const updateBookAppearance = async (req, res) => {
 
     try {
       updated = await CustomizedSettings.findOneAndUpdate(
-        { v_id, ...(authUser.customUserId ? { userID: authUser.customUserId } : {}) },
+        scope,
         appearancePayload,
         { new: true, upsert: true, setDefaultsOnInsert: true }
       );
     } catch (upsertErr) {
       if (upsertErr.code === 11000) {
         updated = await CustomizedSettings.findOneAndUpdate(
-          { v_id },
+          scope,
           appearancePayload,
           { new: true }
         );
@@ -1954,7 +1986,10 @@ const saveTransparentSheet = async (req, res) => {
     }
 
     const defaults = getDefaultSettings();
-    const existing = await CustomizedSettings.findOne({ v_id });
+    const owner = await Flipbook.findOne(ownedBook(req, { v_id })).select('userID').lean();
+    if (!owner?.userID) return res.status(404).json({ success: false, message: 'Book not found' });
+    const scope = { v_id, userID: owner.userID };
+    const existing = await CustomizedSettings.findOne(scope);
     const currentApp = existing?.BookAppearance ? existing.BookAppearance.toObject() : defaults.BookAppearance;
     const sheets = Array.isArray(currentApp.transparentSheets) ? [...currentApp.transparentSheets] : [];
 
@@ -1995,14 +2030,14 @@ const saveTransparentSheet = async (req, res) => {
 
     try {
       updated = await CustomizedSettings.findOneAndUpdate(
-        { v_id, ...(authUser.customUserId ? { userID: authUser.customUserId } : {}) },
+        scope,
         sheetPayload,
         { new: true, upsert: true }
       );
     } catch (upsertErr) {
       if (upsertErr.code === 11000) {
         updated = await CustomizedSettings.findOneAndUpdate(
-          { v_id },
+          scope,
           sheetPayload,
           { new: true }
         );
@@ -2038,7 +2073,10 @@ const deleteTransparentSheet = async (req, res) => {
       return res.status(400).json({ success: false, message: 'v_id and sheetId are required' });
     }
 
-    const existing = await CustomizedSettings.findOne({ v_id });
+    const owner = await Flipbook.findOne(ownedBook(req, { v_id })).select('userID').lean();
+    if (!owner?.userID) return res.status(404).json({ success: false, message: 'Book not found' });
+    const scope = { v_id, userID: owner.userID };
+    const existing = await CustomizedSettings.findOne(scope);
     if (!existing || !existing.BookAppearance) {
       return res.status(404).json({ success: false, message: 'Settings not found' });
     }
@@ -2055,11 +2093,11 @@ const deleteTransparentSheet = async (req, res) => {
       sheetToDelete.image &&
       (sheetToDelete.image.includes('/transparentSheet/') || sheetToDelete.image.includes('/customized_assets/'))
     ) {
-      deleteAssetFile(sheetToDelete.image);
+      deleteAssetFile(sheetToDelete.image, getUserStorageFolder(req));
     }
 
     await CustomizedSettings.updateOne(
-      { v_id },
+      scope,
       {
         $set: {
           'BookAppearance.transparentSheets': filteredSheets,
@@ -2185,43 +2223,23 @@ const getPublicBook = async (req, res) => {
     const reqUserID = (req.user?.userID || '').trim();
     const reqUserId = (req.user?.userId || req.user?.id || req.user?._id || '').toString().trim();
 
-    // 2. Fallback: if caller is authenticated/provided user params and user has exactly one flipbook
-    if (!book && (reqEmail || reqUserID || reqUserId)) {
-      const userConditions = [];
-      if (reqEmail) userConditions.push({ userEmail: reqEmail });
-      if (reqUserID) userConditions.push({ userID: reqUserID });
-      if (reqUserId) userConditions.push({ userId: reqUserId });
-
-      if (userConditions.length > 0) {
-        const userBooks = await Flipbook.find({
-          $or: userConditions,
-          trash: { $ne: true }
-        }).limit(2);
-
-        if (userBooks && userBooks.length === 1) {
-          book = await findBookByShareId(userBooks[0].v_id);
-        }
-      }
-    }
-
     if (!book) {
       return res.status(404).json({ success: false, message: "Flipbook not found" });
     }
 
     const vis = book.Customized_Settings?.Visibility || book.share || {};
 
-    const ownerEmail = (book.userEmail || '').trim().toLowerCase();
     const ownerUserID = (book.userID || '').trim();
-    const ownerUserId = (book.userId ? String(book.userId) : '').trim();
+    const ownerUserId = String(book.userObjectID || book.userId || '').trim();
 
     let isOwner = false;
-    if (reqEmail && ownerEmail && reqEmail === ownerEmail) isOwner = true;
+    if (reqUserId && reqUserId === ownerUserID) isOwner = true;
     if (reqUserID && ownerUserID && reqUserID === ownerUserID) isOwner = true;
     if (reqUserId && ownerUserId && reqUserId === ownerUserId) isOwner = true;
-    const accessMode = String(vis.access || vis.type || 'public').toLowerCase();
+    const accessMode = String(vis.access || vis.type || 'public').trim().toLowerCase();
 
     // Publication check (Owner can preview unpublished, public readers cannot)
-    if (!isOwner && (book.isPublished === false || !book.isPublished)) {
+    if (!isOwner && (!book.isPublished || book.trash)) {
       return res.status(403).json({
         success: false,
         message: "This Flipbook not Yet Published",
@@ -2229,16 +2247,9 @@ const getPublicBook = async (req, res) => {
       });
     }
 
-    // Pre-build preview page structures for background blur preview
-    const previewPages = (book.pages || []).map(p => ({
-      id: p.pageNumber,
-      name: p.name,
-      fileName: p.fileName,
-      html: "",
-      v_id: p.v_id,
-      hide: p.hide || 0
-    }));
-
+    if (!isOwner && !['public', 'private', 'password', 'password protect', 'invite_only', 'invite only access'].includes(accessMode)) {
+      return res.status(403).json({ success: false, message: 'Access unavailable' });
+    }
     // 1. Private access check
     if (accessMode.includes('private') && !isOwner) {
       return res.status(403).json({
@@ -2251,15 +2262,15 @@ const getPublicBook = async (req, res) => {
 
     // 2. Password Protect access check
     if (accessMode.includes('password') && !isOwner) {
-      const inputKey = (req.query.accessKey || req.query.password || '').trim();
+      const inputKey = String(req.body?.accessKey || req.body?.password || req.query.accessKey || req.query.password || '').trim();
       const storedKey = String(vis.accessKey || vis.password || '').trim();
       let keyMatches = false;
-      if (storedKey && inputKey) {
+      if (storedKey && inputKey && inputKey.length <= 256) {
         if (storedKey.startsWith('$2a$') || storedKey.startsWith('$2b$')) {
           try {
             keyMatches = await bcrypt.compare(inputKey, storedKey);
           } catch (e) {
-            keyMatches = inputKey === storedKey;
+            keyMatches = false;
           }
         } else {
           keyMatches = inputKey === storedKey;
@@ -2273,10 +2284,6 @@ const getPublicBook = async (req, res) => {
           isPasswordProtected: true,
           bookName: book.flipbookName,
           accessMode: 'password',
-          pages: previewPages,
-          FlipbookInfo: book.Customized_Settings?.FlipbookInfo || {},
-          meta: book.Customized_Settings?.FlipbookInfo || {},
-          Customized_Settings: book.Customized_Settings || {}
         });
       }
     }
@@ -2298,10 +2305,6 @@ const getPublicBook = async (req, res) => {
           message: "Invite only access required",
           isInviteOnly: true,
           accessMode: 'invite',
-          pages: previewPages,
-          FlipbookInfo: book.Customized_Settings?.FlipbookInfo || {},
-          meta: book.Customized_Settings?.FlipbookInfo || {},
-          Customized_Settings: book.Customized_Settings || {}
         });
       }
 
@@ -2326,10 +2329,6 @@ const getPublicBook = async (req, res) => {
               isExpired: true,
               isInviteOnly: true,
               accessMode: 'invite',
-              pages: previewPages,
-              FlipbookInfo: book.Customized_Settings?.FlipbookInfo || {},
-              meta: book.Customized_Settings?.FlipbookInfo || {},
-              Customized_Settings: book.Customized_Settings || {}
             });
           }
         }
@@ -2349,17 +2348,19 @@ const getPublicBook = async (req, res) => {
     );
 
     const safeBookName = book.flipbookName || book.v_id || 'flipbook';
+    const safeSegment = value => typeof value === 'string' && value.trim() && !/^[.]+$|[/\\\0]/.test(value.trim());
+    if (!safeSegment(safeBookName) || !safeSegment(book.v_id)) return res.sendStatus(404);
     const VIRTUAL_FOLDERS_SET = new Set(['recent book', 'recent books', 'public', 'all flipbooks', 'my flipbooks', 'trash']);
     const primaryFolder = resolveFolder(book.folderName);
     const rawFolders = Array.isArray(book.folderName) ? book.folderName.flat(Infinity) : [book.folderName];
     const folders = Array.from(
       new Set(
-        [primaryFolder, ...rawFolders, 'default']
-          .filter((f) => f && typeof f === 'string' && f.trim() && !VIRTUAL_FOLDERS_SET.has(f.trim().toLowerCase()))
+        ['My flipibooks', primaryFolder, ...rawFolders, 'default']
+          .filter((f) => safeSegment(f) && !VIRTUAL_FOLDERS_SET.has(f.trim().toLowerCase()))
           .map((f) => String(f).trim())
       )
     );
-    if (folders.length === 0) folders.push('default');
+    if (folders.length === 0) folders.push('My flipibooks', 'default');
 
     const bookNames = Array.from(
       new Set(
@@ -2373,7 +2374,7 @@ const getPublicBook = async (req, res) => {
           book.Customized_Settings?.FlipbookInfo?.bookName,
         ]
           .flat(Infinity)
-          .filter((bn) => bn && typeof bn === 'string' && bn.trim())
+          .filter(safeSegment)
           .map((bn) => String(bn).trim())
       )
     );
@@ -2388,7 +2389,6 @@ const getPublicBook = async (req, res) => {
           candidateDirs.push(
             path.join(storageRoot, "clientAssets", uf, "books", f, bn),
             path.join(storageRoot, "clientAssets", uf, "books", bn),
-            path.join(storageRoot, "clientAssets", uf, f, bn),
             path.join(storageRoot, uf, "books", f, bn),
             path.join(storageRoot, uf, "books", bn),
             path.join(storageRoot, uf, f, bn),
@@ -2402,11 +2402,7 @@ const getPublicBook = async (req, res) => {
 
     // Scan nested user books subdirectories (matching bookController.getBook, including clientAssets)
     for (const uf of userFolders) {
-      const booksBases = [
-        path.join(storageRoot, "clientAssets", uf, "books"),
-        path.join(storageRoot, uf, "books")
-      ];
-      for (const booksBase of booksBases) {
+      for (const booksBase of [path.join(storageRoot, "clientAssets", uf, "books"), path.join(storageRoot, uf, "books")]) {
         if (fs.existsSync(booksBase)) {
           try {
             const subdirs = fs.readdirSync(booksBase);
@@ -2446,9 +2442,10 @@ const getPublicBook = async (req, res) => {
 
     const sanitizedEmail = (book.userEmail || '').replace(/[@.]/g, '_');
     let effectiveUserFolder = book.userID || sanitizedEmail;
+    const canonicalFolder = (primaryFolder === 'default' || primaryFolder.toLowerCase() === 'my flipbooks') ? 'My flipibooks' : primaryFolder;
     for (const uf of userFolders) {
-      if (fs.existsSync(path.join(storageRoot, 'clientAssets', uf, 'books', primaryFolder, safeBookName))) {
-        effectiveUserFolder = `clientAssets/${uf}`;
+      if (fs.existsSync(path.join(storageRoot, 'clientAssets', uf, 'books', canonicalFolder, safeBookName))) {
+        effectiveUserFolder = uf;
         break;
       }
       if (fs.existsSync(path.join(storageRoot, uf, 'books', primaryFolder, safeBookName))) {
@@ -2460,7 +2457,7 @@ const getPublicBook = async (req, res) => {
         break;
       }
     }
-    let resolvedBaseUrl = `/storage/${effectiveUserFolder}/books/${primaryFolder}/${safeBookName}/`;
+    let resolvedBaseUrl = `/storage/clientAssets/${effectiveUserFolder}/books/${canonicalFolder}/${safeBookName}/`;
     for (const candDir of dirsToSearch) {
       if (fs.existsSync(candDir)) {
         const rel = path.relative(storageRoot, candDir).split(path.sep).join('/');
@@ -2576,9 +2573,11 @@ const getPublicBook = async (req, res) => {
       if (!manifestData) {
         for (const uf of userFolders) {
           const candManifests = [
-            path.join(storageRoot, 'clientAssets', uf, 'books', primaryFolder, safeBookName, 'manifest.json'),
+            path.join(storageRoot, 'clientAssets', uf, 'books', canonicalFolder, safeBookName, 'manifest.json'),
+            path.join(storageRoot, 'clientAssets', uf, 'books', 'My flipibooks', safeBookName, 'manifest.json'),
             path.join(storageRoot, 'clientAssets', uf, 'books', 'default', safeBookName, 'manifest.json'),
             path.join(storageRoot, 'clientAssets', uf, 'books', book.v_id, 'manifest.json'),
+            path.join(storageRoot, 'clientAssets', uf, 'books', 'My flipibooks', book.v_id, 'manifest.json'),
             path.join(storageRoot, 'clientAssets', uf, 'books', 'default', book.v_id, 'manifest.json'),
             path.join(storageRoot, uf, 'books', primaryFolder, safeBookName, 'manifest.json'),
             path.join(storageRoot, uf, 'books', 'default', safeBookName, 'manifest.json'),
@@ -2596,7 +2595,7 @@ const getPublicBook = async (req, res) => {
       }
 
       if (manifestData && Array.isArray(manifestData.pages) && manifestData.pages.length > 0) {
-        const defaultBaseUrl = `/storage/${effectiveUserFolder}/books/${primaryFolder}/${safeBookName}/pages/webp_page/`;
+        const defaultBaseUrl = `/storage/clientAssets/${effectiveUserFolder}/books/${canonicalFolder}/${safeBookName}/pages/webp_page/`;
         const mBaseUrl = manifestData.baseUrl || defaultBaseUrl;
         const totalManifestPages = manifestData.pages.length;
 
@@ -2639,7 +2638,8 @@ const getPublicBook = async (req, res) => {
     }
 
     const docFlipbookInfo = book.Customized_Settings?.FlipbookInfo || {};
-    const docSettings = { ...(book.Customized_Settings || {}) };
+    const { signViewerMedia, grantReader } = require('../../../../shared/utils/readerGrant');
+    const docSettings = signViewerMedia(viewerSettings(book.Customized_Settings, vis), userFolders);
     const ratings = Array.isArray(book.bookRating) ? book.bookRating : [];
     const totalRatings = ratings.length;
     const avgRating = totalRatings > 0
@@ -2663,14 +2663,15 @@ const getPublicBook = async (req, res) => {
       }
     }
     const savedIsEmailDerived = !savedPublisher || savedPublisher.includes('@') || savedPublisher === emailLocal;
-    const publisherName = (!savedIsEmailDerived && savedPublisher) || ownerName || emailLocal || 'FlipiBook';
+    const publisherName = (!savedIsEmailDerived && savedPublisher) || ownerName || 'FlipiBook';
 
+    res.setHeader('Cache-Control', 'private, no-store');
+    grantReader(req, res, resolvedBaseUrl, userFolders);
     const flipbookInfoObj = {
-      ...docFlipbookInfo,
+      ...publicFields(docFlipbookInfo),
       flipbookName: book.flipbookName,
       folderName: primaryFolder,
       v_id: book.v_id,
-      userEmail: book.userEmail || '',
       baseUrl: resolvedBaseUrl,
       publisher: publisherName,
       category: docFlipbookInfo.category || 'General',
@@ -2697,19 +2698,18 @@ const getPublicBook = async (req, res) => {
       v_id: book.v_id,
       flipbookName: book.flipbookName,
       folderName: primaryFolder,
-      userEmail: book.userEmail,
       isOwner,
       pages: populatedPages,
       Customized_Settings: docSettings,
       settings: docSettings,
-      Visibility: vis,
-      share: vis,
+      Visibility: docSettings.Visibility,
+      share: docSettings.Visibility,
       isPublished: Boolean(book.isPublished),
       FlipbookInfo: flipbookInfoObj,
       meta: flipbookInfoObj,
       viewsCount: accurateViews,
       addedToShelfCount: book.addedToShelfCount || 0,
-      bookRating: ratings,
+      bookRating: ratings.map(rating => publicFields(rating.toObject?.() || rating)),
       averageRating: avgRating,
       totalRatings: totalRatings,
       publisher: publisherName,
@@ -2731,6 +2731,9 @@ const recordPublicView = async (req, res) => {
     const { shareId } = req.params;
     const { viewerId, userEmail } = req.body;
     const book = await findBookByShareId(shareId);
+    if (!book?.isPublished || book.trash || String(book.Customized_Settings?.Visibility?.access || book.share?.access || 'public').toLowerCase() !== 'public') {
+      return res.status(404).json({ success: false, message: 'Book not found' });
+    }
     if (!book) return res.status(404).json({ success: false, message: "Book not found" });
 
     if (!Array.isArray(book.viewers)) book.viewers = [];
@@ -2755,6 +2758,9 @@ const submitPublicRating = async (req, res) => {
     const { shareId } = req.params;
     const { ratingId, name, ratingValue, review, userEmail, profileImgUrl } = req.body;
     const book = await findBookByShareId(shareId);
+    if (!book?.isPublished || book.trash || String(book.Customized_Settings?.Visibility?.access || book.share?.access || 'public').toLowerCase() !== 'public') {
+      return res.status(404).json({ success: false, message: 'Book not found' });
+    }
     if (!book) return res.status(404).json({ success: false, message: "Book not found" });
 
     if (!Array.isArray(book.bookRating)) book.bookRating = [];
@@ -2911,8 +2917,15 @@ const resolveCoverImageUrl = async (book, req) => {
   const primaryFolder = resolveFolder(book.folderName || book.folder || 'default');
   const safeBookName = (book.realName || book.flipbookName || '').trim();
 
+  const canonicalFolder = (primaryFolder === 'default' || primaryFolder.toLowerCase() === 'my flipbooks') ? 'My flipibooks' : primaryFolder;
+
   for (const uf of userFolders) {
     const candPaths = [
+      path.join(storageRoot, 'clientAssets', uf, 'books', canonicalFolder, safeBookName, 'pages', 'webp_page', '1.webp'),
+      path.join(storageRoot, 'clientAssets', uf, 'books', 'My flipibooks', safeBookName, 'pages', 'webp_page', '1.webp'),
+      path.join(storageRoot, 'clientAssets', uf, 'books', 'default', safeBookName, 'pages', 'webp_page', '1.webp'),
+      path.join(storageRoot, 'clientAssets', uf, 'books', canonicalFolder, safeBookName, 'pages', '1.webp'),
+      path.join(storageRoot, 'clientAssets', uf, 'books', safeBookName, 'pages', 'webp_page', '1.webp'),
       path.join(storageRoot, uf, 'books', primaryFolder, safeBookName, 'pages', 'webp_page', '1.webp'),
       path.join(storageRoot, uf, 'books', 'default', safeBookName, 'pages', 'webp_page', '1.webp'),
       path.join(storageRoot, uf, 'books', primaryFolder, safeBookName, 'pages', '1.webp'),
@@ -2937,6 +2950,9 @@ const getPreviewImage = async (req, res) => {
   try {
     const { shareId } = req.params;
     const book = await findBookByShareId(shareId);
+    if (!book?.isPublished || book.trash || String(book.Customized_Settings?.Visibility?.access || book.share?.access || 'public').toLowerCase() !== 'public') {
+      return res.status(404).json({ success: false, message: 'Book not found' });
+    }
     if (!book) {
       return res.status(404).json({ success: false, message: 'Book not found' });
     }
@@ -2948,7 +2964,12 @@ const getPreviewImage = async (req, res) => {
       if (resolvedUrl.includes('/storage/')) {
         const storageRoot = getStorageRoot();
         const relPath = decodeURIComponent(resolvedUrl.split('/storage/')[1]);
-        const absPath = path.join(storageRoot, relPath);
+        const absPath = await fs.promises.realpath(path.resolve(storageRoot, relPath)).catch(() => null);
+        const ownerRoot = path.resolve(storageRoot, String(book.userID));
+        const clientRoot = path.resolve(storageRoot, 'clientAssets', String(book.userID));
+        if (!absPath || ![ownerRoot, clientRoot].some(root => absPath.startsWith(root + path.sep)) ||
+            !/\.(?:png|jpe?g|svg|webp)$/i.test(absPath)) return res.sendStatus(404);
+        res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
         if (fs.existsSync(absPath)) {
           const ext = path.extname(absPath).toLowerCase();
           const mime = ext === '.webp' ? 'image/webp' : ext === '.png' ? 'image/png' : ext === '.svg' ? 'image/svg+xml' : 'image/jpeg';
@@ -3031,6 +3052,9 @@ const getPreviewCard = async (req, res) => {
   try {
     const { shareId } = req.params;
     const book = await findBookByShareId(shareId);
+    if (!book?.isPublished || book.trash || String(book.Customized_Settings?.Visibility?.access || book.share?.access || 'public').toLowerCase() !== 'public') {
+      return res.status(404).json({ success: false, message: 'Book not found' });
+    }
     if (!book) {
       return res.status(404).send('<!DOCTYPE html><html><head><title>Flipbook Not Found</title></head><body><h1>Flipbook Not Found</h1></body></html>');
     }

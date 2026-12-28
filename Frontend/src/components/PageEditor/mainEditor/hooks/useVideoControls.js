@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react';
+import { syncMediaFillLayer } from '../utils/mediaFillLayer';
+import { syncEditorGifPlayback } from '../../utils/gifPlayback';
 
 const CENTER_PLAY_SVG = `<svg width="50%" height="50%" viewBox="0 0 24 24" fill="currentColor" style="margin-left: 2px;"><polygon points="7 4 19 12 7 20 7 4"/></svg>`;
 const CENTER_PAUSE_SVG = `<svg width="50%" height="50%" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`;
@@ -24,6 +26,16 @@ export const useVideoControls = ({ setSelectedLayerId, selectedLayerId, activePa
       const isNewStyle = !ts;
       if (!ts) { ts = document.createElement('style'); ts.id = thumbStyleId; }
       ts.textContent = `
+        /* The video's own stroke (dashes, corners, opacity) must not reach the control icons */
+        [data-is-video-group="true"] foreignObject > *,
+        .custom-video-overlay {
+          stroke: none;
+          stroke-width: 1;
+          stroke-opacity: 1;
+          stroke-dasharray: none;
+          stroke-linecap: butt;
+          stroke-linejoin: miter;
+        }
         /* Editor: controls are always visible (preview shows them on hover only) */
         .custom-video-overlay {
           opacity: 1;
@@ -108,6 +120,17 @@ export const useVideoControls = ({ setSelectedLayerId, selectedLayerId, activePa
         }
       });
 
+      // Videos replaced in older versions carry a fixed CSS size that overrides the width/height
+      // attributes, so the picture ignored resizing. Drop it and let the attributes decide.
+      document.querySelectorAll('.page-svg-container [data-is-video-group="true"] foreignObject[style]').forEach((foEl) => {
+        if (foEl.style.width) foEl.style.removeProperty('width');
+        if (foEl.style.height) foEl.style.removeProperty('height');
+      });
+
+      document.querySelectorAll('.page-svg-container [data-is-video-group="true"], .page-svg-container [data-is-gif-group="true"]').forEach(syncMediaFillLayer);
+
+      syncEditorGifPlayback();
+
       const videos = document.querySelectorAll('.page-svg-container video, #temp-fs-wrapper video');
       videos.forEach(video => {
         // Skip re-rendering while video is inside fullscreen wrapper
@@ -156,8 +179,10 @@ export const useVideoControls = ({ setSelectedLayerId, selectedLayerId, activePa
           if (!isNaN(pbSpeed)) video.playbackRate = pbSpeed;
         }
 
-        if (!video.hasAttribute('data-video-props-applied')) {
-          video.setAttribute('data-video-props-applied', 'true');
+        // Kept on the object: as an attribute it was saved with the page and preview skipped its own setup
+        video.removeAttribute('data-video-props-applied');
+        if (!video._propsApplied) {
+          video._propsApplied = true;
 
           const defVolStr = video.getAttribute('data-default-volume');
           if (defVolStr) {
@@ -211,15 +236,7 @@ export const useVideoControls = ({ setSelectedLayerId, selectedLayerId, activePa
             });
           }
 
-          const playVideoWhile = video.getAttribute('data-play-video-while');
-          if (video._prevPlayVideoWhile !== playVideoWhile) {
-            video._prevPlayVideoWhile = playVideoWhile;
-            if (playVideoWhile === "Auto Play While on Page" || playVideoWhile === "Auto Play on Page Open") {
-              video.play().catch(() => { });
-            } else if (playVideoWhile === "Click to Play" || playVideoWhile === "Manual (Click to Play)") {
-              video.pause();
-            }
-          }
+          // Autoplay belongs to preview only: videos stay still while editing
         }
 
         const ctrlId = `custom-ctrl-${layerId}`;

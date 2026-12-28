@@ -1,3 +1,7 @@
+const { validateUpload } = require('../../../../shared/utils/uploadValidation');
+const configuredLimit = Number(process.env.MAX_DOCUMENT_UPLOAD_BYTES);
+const MAX_UPLOAD = Number.isSafeInteger(configuredLimit) && configuredLimit > 0 ? configuredLimit : 1024 ** 3;
+const MAX_CHUNK = 25 * 1024 ** 2;
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -57,6 +61,12 @@ async function ensureUploadSession({
   title = null,
   jobId = null
 }) {
+  if (!ownerId || !Number.isSafeInteger(totalChunks) || totalChunks < 1 || totalChunks > 10000 ||
+      !Number.isSafeInteger(chunkSize) || chunkSize <= 0 || chunkSize > MAX_CHUNK ||
+      !Number.isSafeInteger(totalSize) || totalSize < 0 || totalSize > MAX_UPLOAD ||
+      (totalChunks - 1) * chunkSize >= MAX_UPLOAD) {
+    throw createStoreError('Invalid upload size or chunk count', 413, 'UPLOAD_LIMIT');
+  }
   const col = getUploadSessionsCollection();
   if (!col) {
     throw createStoreError('Upload coordination store unavailable.', 503, 'UPLOAD_STORE_UNAVAILABLE');
@@ -67,13 +77,12 @@ async function ensureUploadSession({
 
   const existing = await col.findOne({ uploadId });
   if (existing) {
-    if (existing.ownerId && ownerId && String(existing.ownerId) !== String(ownerId)) {
+    if (!existing.ownerId || String(existing.ownerId) !== String(ownerId)) {
       throw createStoreError('Upload session belongs to another user.', 403, 'FORBIDDEN');
     }
     if (
-      totalChunks &&
-      existing.totalChunks &&
-      Number(existing.totalChunks) !== Number(totalChunks)
+      Number(existing.totalChunks) !== totalChunks || Number(existing.chunkSize) !== chunkSize ||
+      Number(existing.totalSize) !== totalSize || existing.fileName !== fileName
     ) {
       throw createStoreError('Upload session parameters mismatch (totalChunks).', 409, 'UPLOAD_INPUT_MISMATCH');
     }
@@ -111,8 +120,12 @@ async function ensureUploadSession({
     if (err && err.code === 11000) {
       const raced = await col.findOne({ uploadId });
       if (raced) {
-        if (raced.ownerId && ownerId && String(raced.ownerId) !== String(ownerId)) {
+        if (!raced.ownerId || String(raced.ownerId) !== String(ownerId)) {
           throw createStoreError('Upload session belongs to another user.', 403, 'FORBIDDEN');
+        }
+        if (raced.totalChunks !== totalChunks || raced.chunkSize !== chunkSize ||
+            raced.totalSize !== totalSize || raced.fileName !== fileName) {
+          throw createStoreError('Upload parameters changed', 409, 'UPLOAD_INPUT_MISMATCH');
         }
         return raced;
       }
@@ -290,6 +303,8 @@ async function tryAssembleAndEnqueue(uploadId, instanceOwner, queueMgr = queueMa
       );
     }
 
+    if (assembledStat.size > MAX_UPLOAD) throw createStoreError('Document too large', 413, 'UPLOAD_LIMIT');
+    await validateUpload({ path: assemblingPath, originalname: session.fileName, size: assembledStat.size }, 'document');
     await fs.promises.rename(assemblingPath, finalFilePath);
 
     await col.updateOne(
@@ -380,6 +395,9 @@ async function recordValidatedChunk({
   const safeUploadId = sanitizeUploadId(uploadId);
   if (chunkIndex < 0 || chunkIndex >= totalChunks) {
     throw createStoreError(`Invalid chunkIndex ${chunkIndex} (totalChunks=${totalChunks})`, 400, 'INVALID_CHUNK_INDEX');
+  }
+  if (writtenBytes > Math.min(MAX_CHUNK, chunkSize) || chunkIndex * chunkSize + writtenBytes > MAX_UPLOAD) {
+    throw createStoreError('Chunk too large', 413, 'UPLOAD_LIMIT');
   }
   if (!writtenBytes || writtenBytes <= 0) {
     throw createStoreError(`Empty chunk ${chunkIndex} rejected`, 400, 'EMPTY_CHUNK');
@@ -497,7 +515,7 @@ async function getUploadSessionStatus(uploadId, ownerId, queueMgr = queueManager
   }
   const session = await col.findOne({ uploadId: sanitizeUploadId(uploadId) });
   if (!session) return null;
-  if (session.ownerId && ownerId && String(session.ownerId) !== String(ownerId)) {
+  if (!ownerId || !session.ownerId || String(session.ownerId) !== String(ownerId)) {
     throw createStoreError('Not authorized to view this upload.', 403, 'FORBIDDEN');
   }
 
@@ -527,7 +545,7 @@ async function cancelUploadSession(uploadId, ownerId, queueMgr = queueManager) {
   }
   const session = await col.findOne({ uploadId: safeId });
   if (!session) return null;
-  if (session.ownerId && ownerId && String(session.ownerId) !== String(ownerId)) {
+  if (!ownerId || !session.ownerId || String(session.ownerId) !== String(ownerId)) {
     throw createStoreError('Not authorized to cancel this upload.', 403, 'FORBIDDEN');
   }
 

@@ -7,6 +7,7 @@ import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnai
 import { useAdmin } from '../../context/AdminContext';
 import { subscribeAdminLive } from '../../services/adminLive';
 import { useDesignerTemplates } from '../../context/DesignerTemplatesContext';
+import { STATUS, getTemplateStatusLabel, isSubmittedTemplate } from '../../utils/templateStatus';
 import api from '../../services/apiClient';
 
 export default function TemplateManagementPage() {
@@ -75,34 +76,9 @@ export default function TemplateManagementPage() {
 
   const allTemplates = useMemo(() => {
     const submittedDesigner = (designerTemplates || [])
-      .filter((item) =>
-        isSuperAdmin
-          ? item.status === 'Admin Approved' ||
-            item.status === 'Approved' ||
-            item.status === 'Rejected'
-          : item.status === 'Under Review' ||
-            item.status === 'Admin Approved' ||
-            item.status === 'Approved' ||
-            item.status === 'Rejected' ||
-            item.hasCorrections
-      )
+      .filter(isSubmittedTemplate)
       .map((item) => {
-        const mappedStatus = item.hasCorrections
-          ? 'Correction Pending'
-          : item.correctionResubmitted &&
-            (item.status === 'Under Review' || item.status === 'Admin Approved')
-          ? 'Updated Correction'
-          : item.status === 'Under Review'
-          ? 'Review Pending'
-          : item.status === 'Admin Approved'
-          ? isSuperAdmin
-            ? 'Review Pending'
-            : 'Admin Approved'
-          : item.status === 'Rejected'
-          ? 'Rejected'
-          : item.isPublished
-          ? 'Published'
-          : 'Approved';
+        const mappedStatus = getTemplateStatusLabel(item, isSuperAdmin);
 
         const creatorLabel =
           typeof item.createdBy === 'string'
@@ -163,10 +139,17 @@ export default function TemplateManagementPage() {
       (t) => t.status === 'Published' || t.status === 'Approved'
     ).length;
     const pendingCount = allTemplates.filter(
-      (t) => t.status === 'Review Pending' || t.status === 'Updated Correction'
+      (t) =>
+        t.status === STATUS.REVIEW_PENDING ||
+        (!isSuperAdmin && t.status === STATUS.UPDATED_CORRECTION)
+    ).length;
+    // Super Admin: still with the Admin or the designer
+    const inProgressCount = allTemplates.filter((t) =>
+      [STATUS.WITH_ADMIN, STATUS.UPDATED_CORRECTION, STATUS.CORRECTION].includes(t.status)
     ).length;
     const draftCount = allTemplates.filter(
-      (t) => t.status === 'Draft' || t.status === 'Correction Pending'
+      (t) =>
+        t.status === STATUS.DRAFT || (!isSuperAdmin && t.status === STATUS.CORRECTION)
     ).length;
     const totalCount = allTemplates.length;
 
@@ -202,6 +185,24 @@ export default function TemplateManagementPage() {
           </svg>
         )
       },
+      ...(isSuperAdmin
+        ? [
+            {
+              count: String(inProgressCount),
+              label: 'In Progress',
+              color: 'text-[#6366f1]',
+              bgCircle: 'bg-[#eef2ff]',
+              iconColor: 'text-[#4f46e5]',
+              // Clock icon: waiting for the Admin or the designer
+              icon: (
+                <svg className="w-[1.1vw] h-[1.1vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="10" />
+                  <polyline points="12 6 12 12 16 14" />
+                </svg>
+              )
+            }
+          ]
+        : []),
       {
         count: String(draftCount),
         label: 'Draft Templates',
@@ -232,9 +233,18 @@ export default function TemplateManagementPage() {
         )
       }
     ];
-  }, [allTemplates]);
+  }, [allTemplates, isSuperAdmin]);
 
-  const STATUS_FILTERS = ['Review Pending', 'Admin Approved', 'Updated Correction', 'Approved', 'Rejected', 'Correction Pending', 'Published', 'Draft'];
+  const STATUS_FILTERS = [
+    STATUS.REVIEW_PENDING,
+    isSuperAdmin ? STATUS.WITH_ADMIN : STATUS.ADMIN_APPROVED,
+    STATUS.UPDATED_CORRECTION,
+    STATUS.CORRECTION,
+    STATUS.APPROVED,
+    STATUS.PUBLISHED,
+    STATUS.REJECTED,
+    STATUS.DRAFT,
+  ];
 
   const categories = useMemo(() => {
     const uniqueCats = Array.from(new Set(allTemplates.map((t) => t.category).filter(Boolean)));
@@ -323,10 +333,11 @@ export default function TemplateManagementPage() {
             Review Pending
           </span>
         );
+      case STATUS.WITH_ADMIN:
       case 'Admin Approved':
         return (
           <span className="inline-block whitespace-nowrap px-[0.9vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#eef2ff] text-[#4f46e5]">
-            Admin Approved
+            {status}
           </span>
         );
       case 'Rejected':
@@ -378,8 +389,8 @@ export default function TemplateManagementPage() {
         <AdminHeaderActions />
       </div>
 
-      {/* 4 Stat Cards (matching LeadFormAnalytics) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-[0.8vw] shrink-0">
+      {/* Stat Cards (matching LeadFormAnalytics) */}
+      <div className={`grid grid-cols-2 ${isSuperAdmin ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-[0.8vw] shrink-0`}>
         {stats.map((st, i) => (
           <div
             key={i}
@@ -562,13 +573,13 @@ export default function TemplateManagementPage() {
               <col className="w-[7%]" />
               <col className="w-[12%]" />
               <col className="w-[9%]" />
-              <col className="w-[10%]" />
+              <col className="w-[9%]" />
               <col className="w-[10%]" />
               <col className="w-[7%]" />
               <col className="w-[10%]" />
+              <col className="w-[10%]" />
+              <col className="w-[15%]" />
               <col className="w-[11%]" />
-              <col className="w-[11%]" />
-              <col className="w-[13%]" />
             </colgroup>
             <thead className="bg-slate-50">
               <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
@@ -589,15 +600,15 @@ export default function TemplateManagementPage() {
             <table className="w-full table-fixed text-center border-collapse text-[0.76vw]">
               <colgroup>
                 <col className="w-[7%]" />
-                <col className="w-[13%]" />
+                <col className="w-[12%]" />
                 <col className="w-[9%]" />
-                <col className="w-[10%]" />
+                <col className="w-[9%]" />
                 <col className="w-[10%]" />
                 <col className="w-[7%]" />
                 <col className="w-[10%]" />
-                <col className="w-[11%]" />
-                <col className="w-[13%]" />
                 <col className="w-[10%]" />
+                <col className="w-[15%]" />
+                <col className="w-[11%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
                 {(loadingTemplates || loadingDesignerTemplates) && allTemplates.length === 0 ? (
@@ -711,7 +722,7 @@ export default function TemplateManagementPage() {
                     </td>
 
                     {/* Status */}
-                    <td className="py-[1.05vw] px-[1.2vw] text-center">
+                    <td className="py-[1.05vw] px-[0.3vw] text-center">
                       {renderStatusBadge(template.status)}
                     </td>
 

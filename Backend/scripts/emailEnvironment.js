@@ -10,6 +10,8 @@ const smtpKeys = [
 function createChildEnvironment() {
   const config = { ...process.env };
   dotenv.config({ path: path.resolve(__dirname, '../.env'), processEnv: config, quiet: true });
+  const localGatewaySecret = config.NODE_ENV !== 'production' && !config.GATEWAY_INTERNAL_SECRET && !config.GATEWAY_INTERNAL_SECRET_FILE
+    ? randomBytes(32).toString('hex') : null;
   const auth = randomBytes(32).toString('hex');
   const editor = randomBytes(32).toString('hex');
   const port = config.EMAIL_SERVICE_PORT || '5012';
@@ -22,7 +24,16 @@ function createChildEnvironment() {
     if (name === 'EMAIL') return mail;
     // Empty values prevent each service's dotenv bootstrap from reloading SMTP credentials.
     const env = { ...process.env, EMAIL_SERVICE_PORT: port };
+    if (localGatewaySecret) env.GATEWAY_INTERNAL_SECRET = localGatewaySecret;
     for (const key of smtpKeys) env[key] = '';
+    if (name !== 'AUTH') {
+      env.RSA_PRIVATE_KEY = '';
+      env.RSA_PRIVATE_KEY_FILE = '';
+    }
+    if (name !== 'PAYMENT') {
+      env.RAZORPAY_KEY_SECRET = '';
+      env.RAZORPAY_WEBHOOK_SECRET = '';
+    }
     env.EMAIL_AUTH_SECRET = name === 'AUTH' ? auth : '';
     env.EMAIL_EDITOR_SECRET = name === 'CUSTOM_ED' ? editor : '';
     env.EMAIL_AUTH_SECRET_FILE = '';

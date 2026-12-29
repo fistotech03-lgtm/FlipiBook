@@ -217,9 +217,11 @@ const ModelCardPreview = React.memo(({ model }) => {
   }, [fullThumbnailUrl, fullUrl]);
 
   if (effectiveThumbnailUrl) {
+    const isDataUrl = typeof effectiveThumbnailUrl === 'string' && effectiveThumbnailUrl.startsWith('data:');
+    const showImg = isDataUrl || imgLoaded;
     return (
       <div className="w-full h-full relative flex items-center justify-center bg-[#f8fafc]">
-        {!imgLoaded && (
+        {!showImg && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-[0.4vw] pointer-events-none">
             <div className="w-[1.2vw] h-[1.2vw] border-2 border-gray-200 border-t-[#ea543a] rounded-full animate-spin" />
             <span className="text-[0.6vw] font-semibold text-gray-400">Loading...</span>
@@ -231,7 +233,7 @@ const ModelCardPreview = React.memo(({ model }) => {
           onLoad={() => setImgLoaded(true)}
           onError={() => setImgLoaded(true)}
           className={`w-full h-full object-cover group-hover:scale-105 transition-all duration-300 ${
-            imgLoaded ? 'opacity-100' : 'opacity-0'
+            showImg ? 'opacity-100' : 'opacity-0'
           }`}
         />
       </div>
@@ -343,6 +345,21 @@ export default function ThreeDDashboard({
       return true;
     }
   });
+
+  useEffect(() => {
+    try {
+      const cached = sessionStorage.getItem(modelsCacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setModels(parsed);
+          setLoading(false);
+        }
+      }
+    } catch {
+      // Ignore parse errors
+    }
+  }, [modelsCacheKey]);
   const [activeTab, setActiveTab] = useState('all'); // 'all', 'recent', 'favorites', 'trash'
   const [isDraggingHero, setIsDraggingHero] = useState(false);
   const [addToFlipbookModel, setAddToFlipbookModel] = useState(null);

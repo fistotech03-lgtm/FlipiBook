@@ -9,7 +9,8 @@ export const TYPE_CURSOR = `url("data:image/svg+xml;utf8,<svg xmlns='http://www.
 // Text tool armed (Figma style): a "+" — drag to draw a text box, or click to type at a point.
 // (While editing text, TYPE_CURSOR / I-beam is still used.)
 export const TEXT_TOOL_CURSOR = `url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M12 3v18M3 12h18' stroke='white' stroke-width='3.2' stroke-linecap='round'/%3E%3Cpath d='M12 3v18M3 12h18' stroke='%23111827' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E") 12 12, crosshair`;
-export const DIRECT_CURSOR = `url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="-20 -20 300 300"><path d="M238.448 92.6028L0 0L90.103 241.348C90.7404 243.045 91.8924 244.501 93.3985 245.514C94.9045 246.526 96.6895 247.045 98.5048 246.997C100.32 246.949 102.075 246.337 103.525 245.246C104.976 244.156 106.049 242.641 106.596 240.913L130.069 164.711L209.652 242.219C211.287 243.841 213.498 244.751 215.804 244.751C218.109 244.751 220.321 243.841 221.956 242.219L242.462 221.753C244.088 220.122 245 217.914 245 215.614C245 213.313 244.088 211.106 242.462 209.474L163.141 132.315L238.448 109.062C240.163 108.47 241.65 107.359 242.703 105.884C243.755 104.409 244.321 102.643 244.321 100.833C244.321 99.0218 243.755 97.256 242.703 95.781C241.65 94.306 240.163 93.195 238.448 92.6028Z" fill="black" transform="rotate(18, 0, 0)"/></svg>') 1 1, auto`;
+export const SELECT_CURSOR = `url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="-35 -35 390 390"><path d="M238.448 92.6028L0 0L90.103 241.348C90.7404 243.045 91.8924 244.501 93.3985 245.514C94.9045 246.526 96.6895 247.045 98.5048 246.997C100.32 246.949 102.075 246.337 103.525 245.246C104.976 244.156 106.049 242.641 106.596 240.913L130.069 164.711L235.652 267.219C237.287 268.841 239.498 269.751 241.804 269.751C244.109 269.751 246.321 268.841 247.956 267.219L268.462 246.753C270.088 245.122 271 242.914 271 240.614C271 238.313 270.088 236.106 268.462 234.474L163.141 132.315L238.448 109.062C240.163 108.47 241.65 107.359 242.703 105.884C243.755 104.409 244.321 102.643 244.321 100.833C244.321 99.0218 243.755 97.256 242.703 95.781C241.65 94.306 240.163 93.195 238.448 92.6028Z" fill="white" stroke="black" stroke-width="38" stroke-linejoin="round" stroke-linecap="round" paint-order="stroke fill" transform="rotate(18, 0, 0)"/></svg>') 1 1, auto`;
+export const DIRECT_CURSOR = `url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="-35 -35 390 390"><path d="M238.448 92.6028L0 0L90.103 241.348C90.7404 243.045 91.8924 244.501 93.3985 245.514C94.9045 246.526 96.6895 247.045 98.5048 246.997C100.32 246.949 102.075 246.337 103.525 245.246C104.976 244.156 106.049 242.641 106.596 240.913L130.069 164.711L235.652 267.219C237.287 268.841 239.498 269.751 241.804 269.751C244.109 269.751 246.321 268.841 247.956 267.219L268.462 246.753C270.088 245.122 271 242.914 271 240.614C271 238.313 270.088 236.106 268.462 234.474L163.141 132.315L238.448 109.062C240.163 108.47 241.65 107.359 242.703 105.884C243.755 104.409 244.321 102.643 244.321 100.833C244.321 99.0218 243.755 97.256 242.703 95.781C241.65 94.306 240.163 93.195 238.448 92.6028Z" fill="black" stroke="white" stroke-width="38" stroke-linejoin="round" stroke-linecap="round" paint-order="stroke fill" transform="rotate(18, 0, 0)"/></svg>') 1 1, auto`;
 
 // Global style to ensure injected SVGs always fill their container perfectly
 export const svgGlobalStyles = `
@@ -326,8 +327,14 @@ export const svgGlobalStyles = `
   /* 7. Dragging State - Allowed Shadow */
   .page-svg-container svg [data-dragging="true"] {}
 
-  /* 8. Direct Selection Tool Cursor */
-  .page-svg-container.tool-direct svg * {
+  /* 8. Selection & Direct Selection Tool Cursors */
+  .page-svg-container.tool-select:not(.text-editing-mode):not(.pencil-mode):not(.pen-mode):not(.shape-mode):not(.type-mode):not(.cur-node-edit) svg,
+  .page-svg-container.tool-select:not(.text-editing-mode):not(.pencil-mode):not(.pen-mode):not(.shape-mode):not(.type-mode):not(.cur-node-edit) svg * {
+    cursor: ${SELECT_CURSOR} !important;
+  }
+
+  .page-svg-container.tool-direct:not(.text-editing-mode):not(.pencil-mode):not(.pen-mode):not(.shape-mode):not(.type-mode):not(.cur-node-edit) svg,
+  .page-svg-container.tool-direct:not(.text-editing-mode):not(.pencil-mode):not(.pen-mode):not(.shape-mode):not(.type-mode):not(.cur-node-edit) svg * {
     cursor: ${DIRECT_CURSOR} !important;
   }
 

@@ -1,5 +1,17 @@
 import { consolidateTransforms } from '../mainEditor/utils/geometryUtils';
 import { createOrUpdateSvgPatternGradient } from '@shared/color/utils/colorUtils';
+import {
+  bakeTransforms,
+  inlineSvgStylesToAttributes,
+  mergeFigmaTextRuns,
+  mergeFigmaVectorParts,
+  populateGradientMetadata
+} from './svgVectorImport';
+import { adoptDesignElements } from './designElements';
+
+// Pages made in this editor already use its own elements; only files from design tools are converted
+const EDITOR_PAGE_MARKS = '[data-type="frame"], [data-type="background"], [data-name="Overlay"], foreignObject[data-type], ' +
+  '[data-is-element-shape], [data-is-image-group], [data-is-element-button], [data-is-image-frame], [data-sizing-mode]';
 
 export const syncGradient = (doc, element, baseAttr) => {
   const type = element.getAttribute(`${baseAttr}-type`);
@@ -933,7 +945,7 @@ export const redo = (redoStack, setRedoStack, setCurrentState) => {
  * Formats a raw SVG string from a template file into a valid Page SVG structure
  * matching TemplateEditor's expected format (viewBox, root frame <g>, Overlay rect, scoped IDs).
  */
-export function formatTemplateSvgToPageSvg(svgContent, targetW = 210, targetH = 297, pageName = 'Page 1') {
+export function formatTemplateSvgToPageSvg(svgContent, targetW = 210, targetH = 297, pageName = 'Page 1', pageColor = '#ffffff') {
   if (!svgContent || typeof svgContent !== 'string') return '';
 
   try {
@@ -1072,12 +1084,28 @@ export function formatTemplateSvgToPageSvg(svgContent, targetW = 210, targetH = 
       }
     });
 
+    const isDesignFile = !templateSvg.querySelector(EDITOR_PAGE_MARKS);
+    if (isDesignFile) {
+      // Classes can't be edited from the panels, so their values go on the elements. Fonts stay as they are.
+      const fontRules = Array.from(templateSvg.querySelectorAll('style'))
+        .flatMap(style => (style.textContent || '').match(/@font-face\s*\{[^}]*\}|@import[^;]+;/g) || []);
+      mergeFigmaTextRuns(templateSvg);
+      mergeFigmaVectorParts(templateSvg);
+      inlineSvgStylesToAttributes(templateSvg);
+      populateGradientMetadata(templateSvg);
+      if (fontRules.length) {
+        const style = templateDoc.createElementNS('http://www.w3.org/2000/svg', 'style');
+        style.textContent = fontRules.join('\n');
+        templateSvg.insertBefore(style, templateSvg.firstChild);
+      }
+    }
+
     // Create target Page SVG document
     const rootId = `g-${Math.random().toString(36).substr(2, 9)}`;
     const overlayId = `rect-${Math.random().toString(36).substr(2, 9)}`;
     const defaultHtml = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${targetW} ${targetH}" width="100%" height="100%" style="overflow: visible">
   <g id="${rootId}" data-name="${pageName}" data-type="frame">
-    <rect id="${overlayId}" x="0" y="0" width="${targetW}" height="${targetH}" fill="#ffffff" data-name="Overlay" data-type="background" data-locked="true" shape-rendering="crispEdges" />
+    <rect id="${overlayId}" x="0" y="0" width="${targetW}" height="${targetH}" fill="${pageColor}" data-name="Overlay" data-type="background" data-locked="true" shape-rendering="crispEdges" />
   </g>
 </svg>`;
 
@@ -1122,13 +1150,14 @@ export function formatTemplateSvgToPageSvg(svgContent, targetW = 210, targetH = 
     });
 
     // C. Import styles
-    if (tplStyles.length > 0) {
+    const pageStyles = templateSvg.querySelectorAll('style');
+    if (pageStyles.length > 0) {
       let targetStyle = pageSvg.querySelector('style');
       if (!targetStyle) {
         targetStyle = pageDoc.createElementNS('http://www.w3.org/2000/svg', 'style');
         pageSvg.insertBefore(targetStyle, pageSvg.firstChild);
       }
-      tplStyles.forEach(s => {
+      pageStyles.forEach(s => {
         targetStyle.textContent += (s.textContent || '') + '\n';
         s.parentNode?.removeChild(s);
       });
@@ -1156,7 +1185,7 @@ export function formatTemplateSvgToPageSvg(svgContent, targetW = 210, targetH = 
           if (clipEl.id) artboardClipIds.add(clipEl.id);
         }
       }
-      if (clipEl.id && (/^tpl-[a-z0-9]+-clip0(_\d+)*$/i.test(clipEl.id) || /^clip0(_\d+)*$/i.test(clipEl.id))) {
+      if (!isDesignFile && clipEl.id && (/^tpl-[a-z0-9]+-clip0(_\d+)*$/i.test(clipEl.id) || /^clip0(_\d+)*$/i.test(clipEl.id))) {
         artboardClipIds.add(clipEl.id);
       }
     });
@@ -1174,7 +1203,7 @@ export function formatTemplateSvgToPageSvg(svgContent, targetW = 210, targetH = 
           break;
         }
       }
-      if (el.parentElement === templateSvg && el.hasAttribute('clip-path')) {
+      if (!isDesignFile && el.parentElement === templateSvg && el.hasAttribute('clip-path')) {
         el.removeAttribute('clip-path');
         if (el.style) {
           el.style.removeProperty('clip-path');
@@ -1256,7 +1285,8 @@ export function formatTemplateSvgToPageSvg(svgContent, targetW = 210, targetH = 
       directContent = getDirectContentChildren();
 
       // Case A: Exactly 1 child, and it is a <g> (single wrapper artboard group)
-      if (directContent.length === 1 && directContent[0].tagName.toLowerCase() === 'g') {
+      const isCut = isDesignFile && ['clip-path', 'mask'].some(name => directContent[0]?.hasAttribute(name));
+      if (directContent.length === 1 && directContent[0].tagName.toLowerCase() === 'g' && !isCut) {
         unwrapOuterGroup(directContent[0]);
         unwrapped = true;
         continue;
@@ -1312,9 +1342,21 @@ export function formatTemplateSvgToPageSvg(svgContent, targetW = 210, targetH = 
 
     // 7. Assign IDs and semantic data-type / data-name recursively
     let elemCounter = 1;
+    // A gradient is a url(#…) fill as well, but only a pattern can hold a picture
+    const hasPictureFill = (node) => {
+      const id = (node.getAttribute('fill') || '').match(/^url\(\s*['"]?#([^'")]+)/)?.[1];
+      return Boolean(id) && !/gradient/i.test((pageSvg.querySelector(`[id="${id}"]`) || templateSvg.querySelector(`[id="${id}"]`))?.tagName || '');
+    };
+    const linkedIds = new Set(Array.from(pageSvg.querySelectorAll('[href^="#"]')).concat(Array.from(templateSvg.querySelectorAll('[href^="#"]')))
+      .map(el => el.getAttribute('href').slice(1)));
     const assignMetadata = (node) => {
       const tag = node.tagName.toLowerCase();
 
+      // Layer names become ids in design files. The editor tells elements apart by words in their id
+      // ("background", "icon", "video"…), so the name is kept as the name only.
+      if (isDesignFile && !linkedIds.has(node.id)) {
+        node.id = `${tag === 'g' ? 'group' : tag}-${tplPrefix}-${elemCounter++}`;
+      }
       // Ensure every element has a unique ID
       if (!node.id || node.id.trim() === '') {
         node.id = `${tag}-${tplPrefix}-${elemCounter++}`;
@@ -1331,8 +1373,7 @@ export function formatTemplateSvgToPageSvg(svgContent, targetW = 210, targetH = 
         node.setAttribute('data-type', 'image');
         node.setAttribute('data-name', cleanOrigName || 'Image');
       } else if (tag === 'rect') {
-        const fill = node.getAttribute('fill') || '';
-        if (fill.startsWith('url(#')) {
+        if (hasPictureFill(node)) {
           node.setAttribute('data-type', 'image');
           node.setAttribute('data-name', cleanOrigName || 'Image');
         } else {
@@ -1349,8 +1390,7 @@ export function formatTemplateSvgToPageSvg(svgContent, targetW = 210, targetH = 
         node.setAttribute('data-type', 'shape');
         node.setAttribute('data-name', cleanOrigName || 'Line');
       } else if (tag === 'path') {
-        const fill = node.getAttribute('fill') || '';
-        if (fill.startsWith('url(#')) {
+        if (hasPictureFill(node)) {
           node.setAttribute('data-type', 'image');
           node.setAttribute('data-name', cleanOrigName || 'Image');
         } else {
@@ -1394,8 +1434,9 @@ export function formatTemplateSvgToPageSvg(svgContent, targetW = 210, targetH = 
         imported.setAttribute('class', importedClass ? `${svgClass} ${importedClass}` : svgClass);
       }
 
+      // Design files get their size and place written into each element below
       const currentTransform = imported.getAttribute('transform') || '';
-      const consolidated = consolidateTransforms(fittingTransform, currentTransform);
+      const consolidated = isDesignFile ? currentTransform : consolidateTransforms(fittingTransform, currentTransform);
       if (consolidated) {
         imported.setAttribute('transform', consolidated);
       } else {
@@ -1404,6 +1445,13 @@ export function formatTemplateSvgToPageSvg(svgContent, targetW = 210, targetH = 
 
       targetParent.appendChild(imported);
     });
+
+    if (isDesignFile) {
+      const layers = Array.from(targetParent.children).filter(el => el !== overlayChild);
+      const toPage = new DOMMatrix().translate(offsetX, offsetY).scale(scale).translate(-viewBoxX, -viewBoxY);
+      bakeTransforms(pageSvg, layers, toPage, { keepText: true });
+      adoptDesignElements(pageSvg);
+    }
 
     let serialized = new XMLSerializer().serializeToString(pageSvg);
     serialized = serialized.replace(/&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;');

@@ -20,6 +20,7 @@
  *    Signals to canvas pointer events to skip heavy raycasting and polygon calculations
  *    while an edit session is active.
  */
+import { fitTextBox } from './textBlockEdits';
 import { invalidateVisualBBox } from '../mainEditor/utils/geometryUtils';
 
 
@@ -193,88 +194,11 @@ export class EditCacheManager {
       div.style.setProperty('overflow-wrap', 'break-word', 'important');
     }
 
-    // The div fills the box (height: 100%), so its scrollHeight can never be smaller than the box.
-    // Release the height while measuring so the box also shrinks when text is deleted.
-    const hugsHeight = sizingMode !== 'fixed';
-    const prevHeight = [div.style.getPropertyValue('height'), div.style.getPropertyPriority('height')];
-    const prevMinHeight = [div.style.getPropertyValue('min-height'), div.style.getPropertyPriority('min-height')];
-    if (hugsHeight) {
-      div.style.setProperty('height', 'auto', 'important');
-      div.style.setProperty('min-height', '0px', 'important');
-    }
-
-    let contentH = div.scrollHeight;
-    let contentW = div.scrollWidth;
-
-    if (hugsHeight) {
-      div.style.setProperty('height', ...prevHeight);
-      div.style.setProperty('min-height', ...prevMinHeight);
-    }
-
-    // Use Range measurement as ground truth for true rendered text bounds
-    try {
-      if (div.firstChild) {
-        const range = document.createRange();
-        range.selectNodeContents(div);
-        const rect = range.getBoundingClientRect();
-        if (rect && rect.width > 0) {
-          const ctm = foTarget.getScreenCTM();
-          if (ctm) {
-            const scaleX = Math.sqrt(ctm.a * ctm.a + ctm.b * ctm.b);
-            const scaleY = Math.sqrt(ctm.c * ctm.c + ctm.d * ctm.d);
-            if (scaleX > 0) {
-              const textW = rect.width / scaleX;
-              contentW = Math.max(contentW, textW);
-            }
-            if (scaleY > 0) {
-              const textH = rect.height / scaleY;
-              contentH = Math.max(contentH, textH);
-            }
-          }
-        }
-      }
-    } catch (e) {}
-
-    let targetW = this.session.currentW;
-    let targetH = this.session.currentH;
-    let targetX = this.session.currentX;
-    let dimensionChanged = false;
-
-    if (isAutoWidth) {
-      const widthDiff = contentW - this.session.currentW;
-      if (Math.abs(widthDiff) > 2) {
-        targetW = Math.max(Math.ceil(contentW) + 4, 10);
-        const align = div.style.textAlign || foTarget.getAttribute('data-text-align') || 'left';
-        if (align === 'center') {
-          targetX = this.session.currentX - (widthDiff / 2);
-        } else if (align === 'right' || align === 'end') {
-          targetX = this.session.currentX - widthDiff;
-        }
-        dimensionChanged = true;
-      }
-    }
-
-    if (sizingMode !== 'fixed') {
-      if (Math.abs(contentH - this.session.currentH) > 2) {
-        targetH = Math.max(Math.ceil(contentH) + 2, 10);
-        dimensionChanged = true;
-      }
-    }
-
-    // Write Phase: Apply changes
+    const dimensionChanged = fitTextBox(foTarget);
     if (dimensionChanged) {
-      if (targetW !== this.session.currentW) {
-        foTarget.setAttribute('width', targetW);
-        this.session.currentW = targetW;
-      }
-      if (targetX !== this.session.currentX) {
-        foTarget.setAttribute('x', targetX);
-        this.session.currentX = targetX;
-      }
-      if (targetH !== this.session.currentH) {
-        foTarget.setAttribute('height', targetH);
-        this.session.currentH = targetH;
-      }
+      this.session.currentX = parseFloat(foTarget.getAttribute('x')) || 0;
+      this.session.currentW = parseFloat(foTarget.getAttribute('width')) || 0;
+      this.session.currentH = parseFloat(foTarget.getAttribute('height')) || 0;
       this.session.isDirty = true;
     }
 

@@ -456,6 +456,26 @@ export const syncGradient = (doc, element, baseAttr) => {
   };
 
 
+// A straight horizontal or vertical line has no width or height, and a filter region given in
+// percent of nothing hides it. Returns the line's own box in that case.
+const flatLineBox = (element) => {
+  const tag = element.tagName.toLowerCase();
+  const num = (a) => parseFloat(element.getAttribute(a)) || 0;
+  let points;
+  if (tag === 'line') {
+    points = [num('x1'), num('y1'), num('x2'), num('y2')];
+  } else if (tag === 'path') {
+    const d = element.getAttribute('d') || '';
+    if (/[^MLCZ\d\s,.e+-]/.test(d)) return null;
+    points = (d.match(/-?[\d.]+(?:e[+-]?\d+)?/g) || []).map(Number);
+  }
+  if (!points || points.length < 4) return null;
+  const xs = points.filter((_, i) => i % 2 === 0);
+  const ys = points.filter((_, i) => i % 2 === 1);
+  const [x, y, right, bottom] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  return right - x < 0.01 || bottom - y < 0.01 ? { x, y, w: right - x, h: bottom - y } : null;
+};
+
 export   const syncFilters = (doc, element) => {
     const svgRoot = doc.querySelector('svg');
     let defs = svgRoot.querySelector('defs');
@@ -507,6 +527,16 @@ export   const syncFilters = (doc, element) => {
       filterEl.setAttribute('y', '-200%');
       filterEl.setAttribute('width', '500%');
       filterEl.setAttribute('height', '500%');
+    }
+
+    const flat = flatLineBox(element);
+    if (flat) {
+      const pad = 60;
+      filterEl.setAttribute('filterUnits', 'userSpaceOnUse');
+      filterEl.setAttribute('x', String(flat.x - pad));
+      filterEl.setAttribute('y', String(flat.y - pad));
+      filterEl.setAttribute('width', String(flat.w + pad * 2));
+      filterEl.setAttribute('height', String(flat.h + pad * 2));
     }
 
     if (isForeignObject && !hasInnerShadow && !hasClipContent && !dropSpread) {

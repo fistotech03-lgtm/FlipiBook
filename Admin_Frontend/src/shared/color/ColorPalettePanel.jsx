@@ -462,7 +462,33 @@ export default function ColorPalettePanel({
                         className="flex-1 cursor-pointer custom-range-slider-color"
                         style={{ backgroundImage: `linear-gradient(to right, #4D47FF 0%, #4D47FF ${(gradientAngle / 360) * 100}%, #E2E8F0 ${(gradientAngle / 360) * 100}%, #E2E8F0 100%)` }}
                       />
-                      <span className="text-[0.75vw] font-semibold text-gray-600 w-[2.5vw] text-right">{gradientAngle}°</span>
+                      <div className="flex items-center justify-end w-[3.3vw] px-[0.35vw] py-[0.18vw] bg-gray-50/80 border border-gray-200/80 rounded-[0.35vw] focus-within:border-[#4D47FF] flex-shrink-0">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={gradientAngle}
+                          onChange={(e) => {
+                            const digits = e.target.value.replace(/[^0-9]/g, '');
+                            const parsed = digits === '' ? 0 : Math.min(360, parseInt(digits, 10));
+                            setGradientAngle(parsed);
+                            updateGradient(gradientType, gradientStops, parsed, gradientRadius);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                              e.preventDefault();
+                              const step = e.shiftKey ? 10 : 1;
+                              const next = Math.max(0, Math.min(360, gradientAngle + (e.key === 'ArrowUp' ? step : -step)));
+                              setGradientAngle(next);
+                              updateGradient(gradientType, gradientStops, next, gradientRadius);
+                            } else if (e.key === 'Enter') {
+                              e.currentTarget.blur();
+                            }
+                          }}
+                          aria-label="Gradient angle"
+                          className="w-full min-w-0 text-[0.75vw] font-semibold text-gray-700 bg-transparent outline-none text-right"
+                        />
+                        <span className="text-[0.75vw] font-semibold text-gray-500 ml-[0.08vw] select-none">°</span>
+                      </div>
                     </div>
                   </div>
                 ) : (

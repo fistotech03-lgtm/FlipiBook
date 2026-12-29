@@ -97,8 +97,8 @@ export default function ThreedEditor() {
   const [showAxis, setShowAxis] = useState(true);
   const [xrayMode, setXrayMode] = useState(false);
   const [xrayMaterials, setXrayMaterials] = useState(() => new Set());
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(models.length === 0);
-  const [isRightPanelCollapsed, setIsRightPanelCollapsed] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
+  const [isRightPanelCollapsed, setIsRightPanelCollapsed] = useState(true);
   const [isTextureOpen, setIsTextureOpen] = useState(false);
   const [isMaterialDrawerOpen, setIsMaterialDrawerOpen] = useState(false);
   const [activeLeftTab, setActiveLeftTab] = useState("model");
@@ -1409,7 +1409,7 @@ export default function ThreedEditor() {
               setModelType(newModel.type);
               setModelName(newModel.name);
               setSelectedMaterial({ name: newModel.name, parentGroup: newModel.name });
-              setIsSidebarCollapsed(false);
+              // Keep left sidebar collapsed by default on load
               setModelStats({ fileSize: modelData.size || "0 MB" });
               setHotspots(loadedHotspots);
               if (loadedMaterialSettings) {
@@ -1487,7 +1487,7 @@ export default function ThreedEditor() {
             setModelType(newModel.type);
             setModelName(newModel.name);
             setSelectedMaterial({ name: newModel.name, parentGroup: newModel.name });
-            setIsSidebarCollapsed(false);
+            // Keep left sidebar collapsed by default on load
             const loadedHotspots = Array.isArray(parsed.hotspots) ? parsed.hotspots : [];
             const loadedTransformValues = parsed.transformValues || null;
             const loadedMaterialSettings = parsed.materialSettings
@@ -1799,7 +1799,7 @@ export default function ThreedEditor() {
         lastCommittedSigRef.current = '';
       }
 
-      setIsSidebarCollapsed(false);
+      // Keep left sidebar collapsed by default on load
       startMountingBridgeTicker(loadingProgressRef.current);
     } catch (err) {
       console.error("Error adding/converting model:", err);

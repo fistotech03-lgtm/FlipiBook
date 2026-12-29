@@ -32,7 +32,7 @@ export default function LeftSidebar({
   const [tempName, setTempName] = useState(modelName);
   const [expandedModelIds, setExpandedModelIds] = useState({ default: true });
   
-  const [isMinimized, setIsMinimized] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(true);
 
   const startEdit = () => {
     if (disableRename) return;

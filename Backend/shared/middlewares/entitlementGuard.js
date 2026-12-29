@@ -90,7 +90,9 @@ const resolveEntitlementsForRequest = async (req) => {
 
   const planDoc = subPlain?.planId
     ? await Plan.findOne({ planId: subPlain.planId }).lean()
-    : await Plan.findOne({ price: 0, billingCycle: 'free', isActive: true }).lean();
+    : dbUser?.planId
+      ? await Plan.findOne({ planId: dbUser.planId }).lean()
+      : await Plan.findOne({ price: 0, billingCycle: 'free', isActive: true }).lean();
 
   const limits =
     planDoc?.limits && Object.keys(planDoc.limits).length > 0
@@ -108,7 +110,7 @@ const resolveEntitlementsForRequest = async (req) => {
     planDoc,
     flags,
     planId: subPlain?.planId || planDoc?.planId || null,
-    planName: subPlain?.planName || planDoc?.name || 'Bronze',
+    planName: subPlain?.planName || planDoc?.name || dbUser?.plan || 'Bronze',
     limits,
     features,
     comparisonValues: planDoc?.comparisonValues || {}

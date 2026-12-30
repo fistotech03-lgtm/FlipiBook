@@ -4,14 +4,17 @@
  * interaction data normalization, database updates, and auto-save triggers.
  */
 
-import { useRef } from "react";
+import { useRef, useEffect, useLayoutEffect, useCallback } from "react";
+import { mergeSavedPages } from "./mergeSavedPages";
+import { getCanvasPageIndex } from "./popupPages";
+import { describeFailedUploads, describeSaveError, getRetryDelay, isTemporaryError } from "./saveRetry";
 import axios from "axios";
 import {
   getSupabaseBaseUrl,
   resolveUploadsPath,
 } from "../../../utils/assets/assetUtils";
 import { validateInteractions } from "../Interaction/interactionValidation";
-import { useAuth } from "../../../store/hooks";
+import { useActiveBook, useAuth } from "../../../store/hooks";
 import { normalizeForeignObjectNamespaces } from "../LeftActionMenu/Elements/utils/tableElementUtils";
 import { sanitizeSvgXml, safeSerializeSvg } from "../utils/editorUtils";
 import { optimizeImageForWeb, shouldOptimizeImage } from "../../../utils/imageOptimizer";
@@ -46,6 +49,8 @@ const resolvePhysicalFolder = (folderInput) => {
   return "My flipibooks";
 };
 
+const AUTO_SAVE_DELAY_MS = 2500;
+
 export const useSaveEngine = ({
   pages,
   setPages,
@@ -65,13 +70,160 @@ export const useSaveEngine = ({
   setActiveTopTool,
   setSelectedLayerId,
   isAutoSaveEnabled = true,
+  popupBackupPages = null,
+  setPagesBehindPopup,
 }) => {
   const { user } = useAuth();
+  const { setSaveError } = useActiveBook();
+  // While a popup is edited the screen shows the popup; these are the book pages behind it
+  const isPopupEditing = Boolean(popupBackupPages);
   const autoSaveTimerRef = useRef(null);
-  const justSavedRef = useRef(false);
   const lastSavedHtmlsRef = useRef({});
   const revisionSequencerRef = useRef(createRevisionSequencer());
   const abortControllerRef = useRef(null);
+
+  // The pages array that matches what is stored (last loaded or saved). Any other array is an edit,
+  // including an older one brought back by undo, so each load or save starts a new set.
+  const cleanPagesRef = useRef(new WeakSet());
+  const markPagesClean = useCallback((cleanPages) => {
+    cleanPagesRef.current = new WeakSet(Array.isArray(cleanPages) ? [cleanPages] : []);
+  }, []);
+  const arePagesClean = useCallback((candidate) => cleanPagesRef.current.has(candidate), []);
+
+  // Latest pages on screen, so a finished save can tell whether they changed while it was running
+  const livePagesRef = useRef(pages);
+  useLayoutEffect(() => {
+    livePagesRef.current = pages;
+  }, [pages]);
+
+  // Edits announced by event only (canvas drawing, book name): they do not change `pages`
+  const contentEditCountRef = useRef(0);
+  useEffect(() => {
+    const countEdit = () => {
+      contentEditCountRef.current += 1;
+    };
+    window.addEventListener("editor-content-changed", countEdit);
+    return () => window.removeEventListener("editor-content-changed", countEdit);
+  }, []);
+
+  const warnedLinksRef = useRef(new Set());
+  const warnedFilesRef = useRef(new Set());
+
+  // The failure auto-save is waiting on: null after a good save. retryAt is null once it gave up.
+  const failureRef = useRef(null);
+  const reportFailure = (message, { isTemporary, isManual, failedPages }) => {
+    // Pressing Save or Retry starts a new round of automatic retries
+    const failures = isManual ? 1 : (failureRef.current?.failures || 0) + 1;
+    const delay = isAutoSaveEnabled && isTemporary ? getRetryDelay(failures) : null;
+    const isRetrying = delay !== null;
+    const isRepeat = failureRef.current?.message === message && !failureRef.current.retryAt;
+    failureRef.current = { failures, message, pages: failedPages, retryAt: isRetrying ? Date.now() + delay : null };
+    setSaveError({ message, isRetrying });
+    if (isManual || (!isRetrying && !isRepeat)) toast.error(message);
+  };
+
+  /** Milliseconds until auto-save should run, or null while it waits for the user. */
+  const getAutoSaveDelay = (currentPages) => {
+    const failure = failureRef.current;
+    // The book is stored; popup changes wait until they are applied
+    if (!failure && isPopupEditing && arePagesClean(popupBackupPages)) return null;
+    if (!failure) return AUTO_SAVE_DELAY_MS;
+    if (failure.retryAt) return Math.max(AUTO_SAVE_DELAY_MS, failure.retryAt - Date.now());
+    // Gave up: only a new edit is worth another try
+    const isSameContent = failure.pages === currentPages || arePagesClean(currentPages);
+    return isSameContent ? null : AUTO_SAVE_DELAY_MS;
+  };
+  const hasSaveFailed = useCallback(() => Boolean(failureRef.current), []);
+
+  // A failure belongs to one book and must not follow the user to the next
+  useEffect(
+    () => () => {
+      failureRef.current = null;
+      setSaveError(null);
+    },
+    [v_id, setSaveError],
+  );
+
+  // Opens the page, element and panel where an unfinished link or QR code can be completed
+  const showLinkIssue = (validation) => {
+    if (
+      typeof validation.pageIndex === "number" &&
+      validation.pageIndex >= 0
+    ) {
+      setActivePageIndex(validation.pageIndex);
+    }
+    if (validation.elementId) {
+      if (validation.isQRCode) {
+        setActiveTopTool("editor");
+      } else {
+        setActiveTopTool("interaction");
+      }
+      const selectElement = () => {
+        setSelectedLayerId(validation.elementId);
+        window.dispatchEvent(
+          new CustomEvent("select-layer", {
+            detail: { layerId: validation.elementId },
+          }),
+        );
+      };
+      selectElement();
+      // Opening another page selects that page's frame, so select the element again once it is open
+      if (validation.pageIndex !== activePageIndex) setTimeout(selectElement, 150);
+
+      if (validation.isQRCode) {
+        const dispatchFocus = () => {
+          window.dispatchEvent(
+            new CustomEvent("focus-qr-url", {
+              detail: { elementId: validation.elementId },
+            }),
+          );
+        };
+        dispatchFocus();
+        setTimeout(dispatchFocus, 100);
+        setTimeout(dispatchFocus, 250);
+        setTimeout(dispatchFocus, 400);
+      } else {
+        const dispatchOpen = () => {
+          window.dispatchEvent(
+            new CustomEvent("open-interaction-accordion", {
+              detail: {
+                elementId: validation.elementId,
+                pageIndex: validation.pageIndex,
+                field: validation.field,
+              },
+            }),
+          );
+        };
+        dispatchOpen();
+        setTimeout(dispatchOpen, 100);
+        setTimeout(dispatchOpen, 250);
+        setTimeout(dispatchOpen, 400);
+      }
+    }
+  };
+
+  // Asked by the layout before publishing, exporting or submitting. Cancelling the event stops it.
+  const checkLinksRef = useRef(null);
+  useLayoutEffect(() => {
+    checkLinksRef.current = (action) => {
+      if (isPopupEditing) {
+        toast.error(`Apply or cancel your popup changes before you ${action}.`);
+        return false;
+      }
+      const validation = validateInteractions(pages, activePageIndex);
+      if (validation.isValid) return true;
+      toast.error(`${validation.message} before you ${action}.`);
+      showLinkIssue(validation);
+      return false;
+    };
+  });
+  useEffect(() => {
+    const onCheckLinks = (e) => {
+      if (!checkLinksRef.current(e.detail?.action || "publish")) e.preventDefault();
+    };
+    window.addEventListener("editor-check-links", onCheckLinks);
+    return () => window.removeEventListener("editor-check-links", onCheckLinks);
+  }, []);
 
   const saveFlipbook = async (isManual = false, overridePages = null) => {
     // Commit any deferred canvas serialization before snapshotting pages
@@ -81,7 +233,11 @@ export const useSaveEngine = ({
       window.dispatchEvent(new CustomEvent("editor-commit-active-tools", { detail: { isManual } }));
     } catch (_) {}
 
-    let pagesToSave = overridePages ? [...overridePages] : [...pages];
+    const savedSnapshot = overridePages || pages;
+    // While a popup is edited the screen shows the popup, not the book pages being saved
+    const screenPagesAtStart = isPopupEditing ? livePagesRef.current : savedSnapshot;
+    const editCountAtStart = contentEditCountRef.current;
+    let pagesToSave = savedSnapshot ? [...savedSnapshot] : [];
     if (isSaving || !pagesToSave || pagesToSave.length === 0) return;
 
     // If auto-save is turned OFF, refuse automated saves - only manual save button writes to DB
@@ -97,7 +253,7 @@ export const useSaveEngine = ({
     const saveActivityId = startInFlightActivity(`page_editor_save_${saveTicket}`);
 
     // Sync live canvas DOM for the active page if available so no uncommitted canvas edits are lost
-    if (typeof activePageIndex === "number" && pagesToSave[activePageIndex]) {
+    if (getCanvasPageIndex(pagesToSave, activePageIndex, isPopupEditing) >= 0) {
       try {
         const container = document.querySelector(`.page-svg-container[data-page-index="${activePageIndex}"]`);
         const liveSvg = container?.querySelector('[id^="canvas-content-"] svg') || container?.querySelector('svg:not([id^="highlight-overlay-"]):not(#marquee-selection-overlay)');
@@ -141,62 +297,11 @@ export const useSaveEngine = ({
       document.activeElement.blur();
     }
 
-    const validation = validateInteractions(pagesToSave, activePageIndex);
-    if (!validation.isValid) {
-      if (isManual) {
-        toast.error(validation.message);
-        if (
-          typeof validation.pageIndex === "number" &&
-          validation.pageIndex >= 0
-        ) {
-          setActivePageIndex(validation.pageIndex);
-        }
-        if (validation.elementId) {
-          if (validation.isQRCode) {
-            setActiveTopTool("editor");
-          } else {
-            setActiveTopTool("interaction");
-          }
-          setSelectedLayerId(validation.elementId);
-          window.dispatchEvent(
-            new CustomEvent("select-layer", {
-              detail: { layerId: validation.elementId },
-            }),
-          );
+    // An unfinished link never stops a draft from being saved: it is reported after the save, and
+    // only publishing, exporting and submitting wait for it (see "editor-check-links").
+    const linkCheck = validateInteractions(pagesToSave, isPopupEditing ? -1 : activePageIndex);
 
-          if (validation.isQRCode) {
-            const dispatchFocus = () => {
-              window.dispatchEvent(
-                new CustomEvent("focus-qr-url", {
-                  detail: { elementId: validation.elementId },
-                }),
-              );
-            };
-            dispatchFocus();
-            setTimeout(dispatchFocus, 100);
-            setTimeout(dispatchFocus, 250);
-            setTimeout(dispatchFocus, 400);
-          } else {
-            const dispatchOpen = () => {
-              window.dispatchEvent(
-                new CustomEvent("open-interaction-accordion", {
-                  detail: {
-                    elementId: validation.elementId,
-                    pageIndex: validation.pageIndex,
-                    field: validation.field,
-                  },
-                }),
-              );
-            };
-            dispatchOpen();
-            setTimeout(dispatchOpen, 100);
-            setTimeout(dispatchOpen, 250);
-            setTimeout(dispatchOpen, 400);
-          }
-        }
-      }
-      return;
-    }
+    const failedFiles = []; // { page, err } for each image, video, audio or 3D model
 
     try {
       setIsSaving(true);
@@ -255,7 +360,9 @@ export const useSaveEngine = ({
       };
 
       pagesToSave = await Promise.all(
-        pagesToSave.map(async (p) => {
+        pagesToSave.map(async (p, pageIndex) => {
+          const noteFailedFile = (err) => failedFiles.push({ page: pageIndex + 1, err });
+
           if (!p.html) return p;
 
           let newHtml = p.html;
@@ -622,6 +729,7 @@ export const useSaveEngine = ({
                               };
                             }
                           } catch (uploadErr) {
+                            noteFailedFile(uploadErr);
                             console.warn(
                               "Slideshow interaction image upload error:",
                               uploadErr,
@@ -680,6 +788,7 @@ export const useSaveEngine = ({
                 new XMLSerializer().serializeToString(doc.documentElement),
               );
             } catch (err) {
+              if (axios.isAxiosError(err)) noteFailedFile(err);
               console.error(
                 "Error processing 3D models or interactions in page before save",
                 err,
@@ -853,6 +962,7 @@ export const useSaveEngine = ({
                 );
               }
             } catch (blobErr) {
+              noteFailedFile(blobErr);
               console.error(
                 "[Save] Failed to fetch and upload blob asset:",
                 blobUrl,
@@ -1127,6 +1237,7 @@ export const useSaveEngine = ({
                 );
               }
             } catch (err) {
+              noteFailedFile(err);
               console.error(
                 "[Save] Failed to upload large asset directly:",
                 err,
@@ -1233,7 +1344,7 @@ export const useSaveEngine = ({
             (typeof p.id === "string" && p.id.length > 5 ? p.id : null),
         }));
 
-        const activeDims = getFlipbookDimensions();
+        const activeDims = getFlipbookDimensions(savedSnapshot);
         const isRealTemplate = Boolean(
           currentBook?.isTemplate ||
           location.state?.isTemplate ||
@@ -1341,7 +1452,7 @@ export const useSaveEngine = ({
           }),
         );
 
-        const activeDims = getFlipbookDimensions();
+        const activeDims = getFlipbookDimensions(savedSnapshot);
         const isRealTemplate = Boolean(
           currentBook?.isTemplate ||
           location.state?.isTemplate ||
@@ -1408,40 +1519,59 @@ export const useSaveEngine = ({
           lastSavedHtmlsRef.current[pid] = p.html;
         });
 
-        setHasUnsavedChanges(false);
-        justSavedRef.current = true;
-        // Merge backend v_id properties and keep React pages state in sync with saved HTML without wiping live canvas
-        if (typeof activePageIndex === "number") {
+        const livePages = livePagesRef.current;
+        // Files that failed for a passing reason stay in the page and are sent again by the next save
+        const filesToRetry = failedFiles.filter(({ err }) => axios.isAxiosError(err) && isTemporaryError(err));
+        const lostFiles = failedFiles.filter((file) => !filesToRetry.includes(file));
+        const hasNewerEdits =
+          isPopupEditing ||
+          livePages !== screenPagesAtStart ||
+          contentEditCountRef.current !== editCountAtStart ||
+          filesToRetry.length > 0;
+        setHasUnsavedChanges(hasNewerEdits);
+
+        const resolveLiveHtml = (htmlStr) => {
+          if (!htmlStr || typeof htmlStr !== "string" || !projectBaseUrl) return htmlStr;
+          let live = htmlStr;
+          if (live.includes("../assets/")) {
+            live = live.split("../assets/").join(`${projectBaseUrl}assets/`);
+          }
+          if (live.includes("./assets/")) {
+            live = live.split("./assets/").join(`${projectBaseUrl}assets/`);
+          }
+          return live;
+        };
+
+        // The open canvas already shows the saved page: do not redraw it. Only when that page is
+        // still open and unedited, otherwise the flag would swallow a later, real redraw.
+        if (
+          typeof activePageIndex === "number" &&
+          livePages?.[activePageIndex] &&
+          livePages[activePageIndex] === savedSnapshot[activePageIndex] &&
+          document.querySelector(`.page-svg-container[data-page-index="${activePageIndex}"]`)
+        ) {
           window.__skipCanvasUpdateForPage = activePageIndex;
         }
-        setPages((prevPages) => {
-          const resolveLiveHtml = (htmlStr) => {
-            if (!htmlStr || typeof htmlStr !== "string" || !projectBaseUrl) return htmlStr;
-            let live = htmlStr;
-            if (live.includes("../assets/")) {
-              live = live.split("../assets/").join(`${projectBaseUrl}assets/`);
-            }
-            if (live.includes("./assets/")) {
-              live = live.split("./assets/").join(`${projectBaseUrl}assets/`);
-            }
-            return live;
-          };
-          if (!prevPages || prevPages.length === 0) {
-            return pagesToSave.map((p) => ({ ...p, html: resolveLiveHtml(p.html) }));
-          }
-          const backendPages = lastRes?.data?.pages || [];
-          return prevPages.map((page, idx) => {
-            const bPage = backendPages[idx];
-            const savedHtml = resolveLiveHtml(pagesToSave[idx]?.html);
-            return {
-              ...page,
-              ...(savedHtml ? { html: savedHtml } : {}),
-              ...(bPage && bPage.v_id && bPage.v_id !== currentVId && !page.v_id
-                ? { v_id: bPage.v_id }
-                : {}),
-            };
+        // Take over saved markup and new page ids, but keep every page edited since the save started
+        const cleanPages = new WeakSet();
+        cleanPagesRef.current = cleanPages;
+        const takeOverSavedPages = (prevPages) => {
+          const merged = mergeSavedPages(prevPages, {
+            snapshot: savedSnapshot,
+            savedPages: pagesToSave,
+            backendPages: lastRes?.data?.pages || [],
+            bookVId: currentVId,
+            resolveHtml: resolveLiveHtml,
           });
-        });
+          if (merged.isClean) cleanPages.add(merged.pages);
+          return merged.pages;
+        };
+        setPages(takeOverSavedPages);
+        // A popup may be open, or have been opened or closed while the save was running
+        setPagesBehindPopup(takeOverSavedPages);
+        if (isPopupEditing && isManual) {
+          toast.warning("Pages saved. Popup changes are saved after you apply them.");
+        }
         window.dispatchEvent(new CustomEvent("flipbook-saved"));
         try { notifyBookSaved(currentVId || v_id); } catch (_) {}
         triggerSaveSuccess({
@@ -1453,7 +1583,34 @@ export const useSaveEngine = ({
             currentBook?.folderName || location.state?.folderName,
           ),
           isManual,
+          hasNewerEdits,
         });
+        if (filesToRetry.length > 0) {
+          reportFailure(describeFailedUploads(filesToRetry.map(({ page }) => page)), {
+            isTemporary: true,
+            isManual,
+            failedPages: screenPagesAtStart,
+          });
+        } else {
+          failureRef.current = null;
+        }
+        if (lostFiles.length > 0) {
+          // Refused by the server or no longer in the browser: sending them again would not help
+          const reason = lostFiles.find(({ err }) => err?.response?.data?.message)?.err.response.data.message;
+          const message = `${describeFailedUploads(lostFiles.map(({ page }) => page))} ${reason || "Please add it again."}`;
+          if (isManual || !warnedFilesRef.current.has(message)) toast.error(message);
+          warnedFilesRef.current.add(message);
+        }
+        if (linkCheck.isValid) {
+          warnedLinksRef.current.clear();
+        } else {
+          // Auto-save runs often: mention each unfinished link once
+          const linkKey = `${linkCheck.pageIndex}:${linkCheck.elementId}`;
+          if (isManual || !warnedLinksRef.current.has(linkKey)) {
+            toast.warning(`Saved. ${linkCheck.message} before you publish.`);
+          }
+          warnedLinksRef.current.add(linkKey);
+        }
         console.log("Flipbook saved successfully:", lastRes.data);
 
         // Transition to project URL with folder_v_id if missing or if URL currently contains folder name
@@ -1477,36 +1634,20 @@ export const useSaveEngine = ({
           const newUrl = `/editor/${encodeURIComponent(folderVId)}/${activeBookVId}`;
           navigate(newUrl, { replace: true, state: location?.state });
         }
+        return true;
       }
     } catch (err) {
       if (axios.isCancel(err)) {
         console.log(`[Save] In-flight save #${saveTicket} cancelled in favor of newer save.`);
-        return;
+        return undefined;
       }
       console.error("Failed to save flipbook:", err);
-      const status = err?.response?.status;
-      const isTransient = !status || status === 502 || status === 503 || status === 504;
-      const errorMsg =
-        err?.response?.data?.message || err?.message || "Internal server error";
-      const is413 = status === 413;
-
-      if (isTransient) {
-        window.dispatchEvent(
-          new CustomEvent("flipibook-save-status", {
-            detail: { status: "pending_device", message: "Saved on this device. Waiting to sync." },
-          })
-        );
-      }
-
-      if (isManual || !isTransient) {
-        alert(
-          is413
-            ? "Save failed: The content size is too large for the server."
-            : isTransient
-              ? "Server temporarily unavailable (reconnecting). Your changes stay saved on this device — please retry shortly."
-              : `Failed to save flipbook: ${errorMsg}`,
-        );
-      }
+      reportFailure(describeSaveError(err), {
+        isTemporary: isTemporaryError(err),
+        isManual,
+        failedPages: screenPagesAtStart,
+      });
+      return false;
     } finally {
       endInFlightActivity(saveActivityId);
       setIsSaving(false);
@@ -1516,7 +1657,10 @@ export const useSaveEngine = ({
   return {
     saveFlipbook,
     autoSaveTimerRef,
-    justSavedRef,
+    markPagesClean,
+    arePagesClean,
+    getAutoSaveDelay,
+    hasSaveFailed,
     lastSavedHtmlsRef,
   };
 };

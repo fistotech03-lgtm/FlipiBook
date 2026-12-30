@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import EditorNavbar from '../components/NavBar/EditorNav';
-import { AlertModal } from '@shared/ui';
+import { AlertModal, useToast } from '@shared/ui';
+import { validateInteractions } from '../components/PageEditor/Interaction/interactionValidation';
 import { Monitor, Laptop, Home } from 'lucide-react';
 const ExportModal = React.lazy(() => import('../components/ExportModal'));
 const PublishModal = React.lazy(() => import('../components/PublishModal'));
@@ -63,6 +64,7 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
     activeDevice,
     setActiveDevice,
     saveSuccessInfo,
+    saveError,
     setSaveSuccessInfo,
     exportContext,
     setExportContext,
@@ -134,6 +136,7 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
   };
 
   const navigate = useNavigate();
+  const toast = useToast();
   const exportHandlerRef = useRef(null);
   const saveHandlerRef = useRef(null);
   const previewHandlerRef = useRef(null);
@@ -156,7 +159,10 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
   // Prevent closing the tab if there are unsaved changes
   useEffect(() => {
     const handleBeforeUnload = (e) => {
-      if (hasUnsavedChanges && !isAutoSaveEnabled) {
+      // The 3D editor has no auto-save, and a failed save has nothing coming after it
+      const isSavedAutomatically =
+        isAutoSaveEnabled && !saveError && !window.location.pathname.includes('threed_editor');
+      if (hasUnsavedChanges && !isSavedAutomatically) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -166,7 +172,7 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-  }, [hasUnsavedChanges, isAutoSaveEnabled]);
+  }, [hasUnsavedChanges, isAutoSaveEnabled, saveError]);
 
   const handleSaveSuccess = (info) => {
     setSaveSuccessInfo(info);
@@ -175,7 +181,20 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
     }, 3000);
   };
 
+  // The page editor answers this event; it shows the unfinished link and cancels
+  const areLinksReady = (action) => {
+    const isAllowed = window.dispatchEvent(
+      new CustomEvent('editor-check-links', { cancelable: true, detail: { action } })
+    );
+    if (!isAllowed) return false;
+    if (!window.location.pathname.includes('customized_editor')) return true;
+    const check = validateInteractions(exportContext?.pages, -1);
+    if (!check.isValid) toast.error(`${check.message} in the Page Editor before you ${action}.`);
+    return check.isValid;
+  };
+
   const handleExport = () => {
+    if (!areLinksReady('export')) return;
     setModalOpen('isExportModalOpen', true);
     triggerExport();
     if (exportHandlerRef.current) {
@@ -255,6 +274,7 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
         );
         return;
       }
+      if (!areLinksReady('publish')) return;
       setModalOpen('isPublishModalOpen', true);
     }
   };

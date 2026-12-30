@@ -293,7 +293,7 @@ export default function DashboardPage() {
                       )}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-[0.4vw]">
-                          <span className="font-mono text-[0.64vw] font-semibold px-[0.4vw] py-[0.06vw] bg-slate-100 text-slate-600 rounded-[0.25vw] shrink-0">
+                          <span className="text-[0.64vw] font-semibold px-[0.4vw] py-[0.06vw] bg-slate-100 text-slate-600 rounded-[0.25vw] shrink-0">
                             #{ticket.id}
                           </span>
                           <span className="text-[0.78vw] font-medium text-slate-900 truncate">{ticket.subject}</span>

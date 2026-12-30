@@ -422,7 +422,7 @@ export default function TicketsModerationPage() {
                     >
                       <td className="py-[0.85vw] px-[1vw] max-w-[24vw]">
                         <div className="flex items-center gap-[0.45vw]">
-                          <span className="font-mono text-[0.68vw] font-semibold px-[0.45vw] py-[0.1vw] bg-slate-100 text-slate-600 rounded-[0.3vw] shrink-0">
+                          <span className="text-[0.68vw] font-semibold px-[0.45vw] py-[0.1vw] bg-slate-100 text-slate-600 rounded-[0.3vw] shrink-0">
                             #{ticket.id}
                           </span>
                           <span className="font-semibold text-slate-900 truncate">{ticket.subject}</span>
@@ -607,7 +607,7 @@ export default function TicketsModerationPage() {
                     <ArrowLeft size="0.95vw" />
                     <span>Back to Tickets</span>
                   </button>
-                  <span className="font-mono text-[0.72vw] font-medium px-[0.5vw] py-[0.12vw] bg-white text-gray-600 rounded-[0.35vw] border border-gray-200">
+                  <span className="text-[0.72vw] font-medium px-[0.5vw] py-[0.12vw] bg-white text-gray-600 rounded-[0.35vw] border border-gray-200">
                     #{ticket.id}
                   </span>
                 </div>

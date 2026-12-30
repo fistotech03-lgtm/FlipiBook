@@ -286,7 +286,7 @@ export default function OverviewTab({ user, profile, flipbooks = [], loginLogs =
 
           <div className="flex flex-col text-left shrink-0">
             <span className="text-[0.68vw] text-slate-400 font-normal">IP Address</span>
-            <span className="text-[0.76vw] text-slate-700 font-mono font-medium mt-[0.08vw]">
+            <span className="text-[0.76vw] text-slate-700 font-medium mt-[0.08vw]">
               {lastLoginIp}
             </span>
           </div>

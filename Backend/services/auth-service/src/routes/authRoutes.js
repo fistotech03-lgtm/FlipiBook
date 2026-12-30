@@ -16,6 +16,7 @@ const {
   verifySession,
   refreshSession,
   issueCsrfToken,
+  checkInternalAdminSessionStatus,
   checkInternalSessionStatus,
   getActiveSessions,
   revokeSession,
@@ -65,6 +66,7 @@ router.post('/refresh', refreshLimiter, refreshSession);
 
 // Gateway Internal Authoritative Session Status Check (HMAC / Internal Secret protected)
 router.get('/internal/session-status/:sessionId', checkInternalSessionStatus);
+router.get('/internal/admin-session-status/:sessionId', checkInternalAdminSessionStatus);
 
 // Tracked Login History Endpoint (Protected - only authenticated users can access)
 router.get('/logs', authenticateUser, getLoginLogs);

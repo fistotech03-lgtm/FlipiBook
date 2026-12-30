@@ -57,7 +57,7 @@ const PopupAction = ({
     const fullUrl = resolvedPopupSrc.startsWith("http")
       ? resolvedPopupSrc
       : `${backendUrl}${resolvedPopupSrc.startsWith("/") ? "" : "/"}${resolvedPopupSrc}`;
-    fetch(fullUrl)
+    fetch(fullUrl, { cache: "no-cache" })
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((text) => {
         if (!active || !text) return;

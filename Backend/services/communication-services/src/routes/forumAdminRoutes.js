@@ -1,5 +1,5 @@
 const express = require('express');
-const { authenticateUser } = require('../middlewares/authMiddleware');
+const { requireModule } = require('../../../../shared/middlewares/adminAccess');
 const {
   addAdminReply,
   addAdminFollowUpReply,
@@ -10,7 +10,7 @@ const {
 } = require('../controllers/forumAdminController');
 
 const router = express.Router();
-router.use(authenticateUser);
+router.use(requireModule('Forum & Feedback'));
 
 /**
  * Forum Admin Routes

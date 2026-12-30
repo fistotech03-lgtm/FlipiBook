@@ -14,8 +14,9 @@ function createChildEnvironment() {
     ? randomBytes(32).toString('hex') : null;
   const auth = randomBytes(32).toString('hex');
   const editor = randomBytes(32).toString('hex');
+  const admin = randomBytes(32).toString('hex');
   const port = config.EMAIL_SERVICE_PORT || '5012';
-  const mail = { EMAIL_SUPERVISED: '1', EMAIL_SERVICE_PORT: port, EMAIL_AUTH_SECRET: auth, EMAIL_EDITOR_SECRET: editor };
+  const mail = { EMAIL_SUPERVISED: '1', EMAIL_SERVICE_PORT: port, EMAIL_AUTH_SECRET: auth, EMAIL_EDITOR_SECRET: editor, EMAIL_ADMIN_SECRET: admin };
   for (const key of [...smtpKeys, 'NODE_ENV', 'NODE_EXTRA_CA_CERTS', 'PATH', 'TZ', 'HOME', 'LANG']) {
     if (config[key] !== undefined) mail[key] = config[key];
   }
@@ -36,7 +37,9 @@ function createChildEnvironment() {
     }
     env.EMAIL_AUTH_SECRET = name === 'AUTH' ? auth : '';
     env.EMAIL_EDITOR_SECRET = name === 'CUSTOM_ED' ? editor : '';
+    env.EMAIL_ADMIN_SECRET = name === 'ADMIN_USER' ? admin : '';
     env.EMAIL_AUTH_SECRET_FILE = '';
+    env.EMAIL_ADMIN_SECRET_FILE = '';
     env.EMAIL_EDITOR_SECRET_FILE = '';
     return env;
   };

@@ -50,7 +50,7 @@ const enrichTicketsWithPictures = async (tickets = []) => {
   }
 };
 const { notifyTicketReply } = require('../utils/ticketNotificationHelper');
-const { isAdminRequest, getCaller, ownerFilter, isOwner } = require('../utils/requestIdentity');
+const { getCaller, ownerFilter, isOwner } = require('../utils/requestIdentity');
 
 const ticketIdQuery = (id) => {
   const isObjectId = mongoose.Types.ObjectId.isValid(id);
@@ -68,7 +68,7 @@ const loadAccessibleTicket = async (req, res) => {
     res.status(404).json({ success: false, message: 'Ticket not found' });
     return null;
   }
-  const isAdmin = isAdminRequest(req);
+  const isAdmin = Boolean(req.admin);
   const caller = await getCaller(req);
   if (!isAdmin && !isOwner(caller, ticket.requester?.userID, ticket.requester?.email)) {
     res.status(404).json({ success: false, message: 'Ticket not found' });
@@ -123,7 +123,7 @@ const getTickets = async (req, res) => {
     const and = [];
 
     // Identity comes from the verified login; admin only with a verified admin session
-    const isAdminUser = isAdminRequest(req);
+    const isAdminUser = Boolean(req.admin);
     const caller = isAdminUser ? null : await getCaller(req);
     const scope = isAdminUser ? {} : ownerFilter(caller, 'requester.userID', 'requester.email');
     if (!isAdminUser) and.push(scope);

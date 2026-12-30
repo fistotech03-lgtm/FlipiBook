@@ -150,7 +150,7 @@ export const getInteractionScript = (pageNumber) => `  <style>
                                    resolvedPopupUrl = parentOrigin + resolvedPopupUrl;
                                }
                            }
-                           fetch(resolvedPopupUrl)
+                           fetch(resolvedPopupUrl, { cache: 'no-cache' })
                                .then(function(r) { return r.ok ? r.text() : ''; })
                                .then(function(svgText) {
                                    if (svgText) {

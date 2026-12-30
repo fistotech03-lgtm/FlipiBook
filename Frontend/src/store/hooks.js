@@ -44,6 +44,7 @@ import {
   triggerPreview,
   setExportContext,
   setSaveSuccessInfo,
+  setSaveError,
   resetActiveBook,
 } from './slices/activeBookSlice';
 
@@ -213,6 +214,7 @@ export const useActiveBook = () => {
     triggerPreview: useCallback(() => dispatch(triggerPreview()), [dispatch]),
     setExportContext: useCallback((ctx) => dispatch(setExportContext(ctx)), [dispatch]),
     setSaveSuccessInfo: useCallback((info) => dispatch(setSaveSuccessInfo(info)), [dispatch]),
+    setSaveError: useCallback((error) => dispatch(setSaveError(error)), [dispatch]),
     resetActiveBook: useCallback(() => dispatch(resetActiveBook()), [dispatch]),
   };
 };

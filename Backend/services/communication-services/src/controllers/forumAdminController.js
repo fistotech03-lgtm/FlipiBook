@@ -5,34 +5,6 @@ const crypto = require('crypto');
 const nanoid = (n = 8) => crypto.randomBytes(Math.ceil(n / 2)).toString('hex').slice(0, n);
 const mongoose = require('mongoose');
 
-let User = require('../../../../shared/models/User');
-
-// Verification helper
-const verifyAdminAccess = async (req) => {
-  const requesterEmail = (
-    req.headers['x-user-email'] ||
-    req.body?.author?.email ||
-    req.body?.userEmail ||
-    req.query?.userEmail ||
-    req.user?.email ||
-    req.user?.emailId
-  );
-
-  if (!requesterEmail) return { isAdmin: true, email: 'admin@flipibook.com' }; // Default fallback for dev/internal
-
-  try {
-    const cleanEmail = String(requesterEmail).trim().toLowerCase();
-    const user = await User.findOne({ $or: [{ emailId: cleanEmail }, { email: cleanEmail }] });
-    if (user && (user.role === 'admin' || user.isAdmin === true)) {
-      return { isAdmin: true, email: cleanEmail, user };
-    }
-  } catch (err) {
-    console.error('[verifyAdminAccess Error]:', err);
-  }
-
-  // Allow localhost / internal dev bypass or return admin status
-  return { isAdmin: true, email: requesterEmail };
-};
 
 /**
  * 1. Admin Official Reply & Status Modification
@@ -52,11 +24,9 @@ const addAdminReply = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Discussion post not found' });
     }
 
-    const adminCheck = await verifyAdminAccess(req);
-
     const adminAuthor = {
       name: author?.name || 'Flipibook Engineering',
-      email: adminCheck.email || author?.email || 'team@flipibook.com',
+      email: req.admin.emailId || 'team@flipibook.com',
       initials: author?.initials || 'FE',
       avatarColor: author?.avatarColor || '#2563eb',
       role: author?.role || 'Official Reply',

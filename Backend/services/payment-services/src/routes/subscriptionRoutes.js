@@ -1,9 +1,10 @@
 const express = require('express');
 const router = express.Router();
-const { authenticateUser, requireAdmin } = require('../middlewares/authMiddleware');
+const { authenticateUser } = require('../middlewares/authMiddleware');
+const { requireModule } = require('../../../../shared/middlewares/adminAccess');
 const subscriptionController = require('../controllers/subscriptionController');
 
-router.post('/sweep-expired', requireAdmin, subscriptionController.sweepExpiredSubscriptions);
+router.post('/sweep-expired', requireModule('User Pricing'), subscriptionController.sweepExpiredSubscriptions);
 
 router.use(authenticateUser);
 

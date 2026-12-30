@@ -4,18 +4,20 @@ The backend runs one private email process per backend instance. Auth keeps owne
 
 ## Running the service
 
-Run `npm run dev` or `npm start` from `Backend` to launch the cluster. The supervisor starts email automatically, generates independent signing keys for Auth and Customized Editor, and passes the SMTP settings to the mail child. The endpoint listens on `127.0.0.1:5012` by default. Keep this port private. There is no API gateway route.
+Run `npm run dev` or `npm start` from `Backend` to launch the cluster. The supervisor starts email automatically, generates independent signing keys for Auth, Customized Editor and Admin, and passes the SMTP settings to the mail child. The endpoint listens on `127.0.0.1:5012` by default. Keep this port private. There is no API gateway route.
 
 Use the SMTP variables in [the environment example](../../.env.example). Supply credentials at runtime. Docker Compose interpolates variables from the shell or its selected environment file, so pass `--env-file Backend/.env` if that file contains your deployment settings. The preview image also needs runtime environment variables. Do not bake credentials into images.
 
 - Set `EMAIL_USER` and `EMAIL_APP_PASSWORD`, or point their `_FILE` variants at mounted secrets. Configure `EMAIL_FROM` to an authorized sender address.
 - Omit `SMTP_HOST` for Gmail. A custom host uses port 587 by default. Port 465 uses implicit TLS. Other ports require STARTTLS and a trusted certificate.
-- For independent processes in the same network namespace, run `npm run start:email` and configure distinct `EMAIL_AUTH_SECRET` and `EMAIL_EDITOR_SECRET` values on the mail process. Generate each with `openssl rand -hex 32`. Give each caller only its matching secret. The cluster manages these keys automatically.
+- For independent processes in the same network namespace, run `npm run start:email` and configure distinct `EMAIL_AUTH_SECRET`, `EMAIL_EDITOR_SECRET` and `EMAIL_ADMIN_SECRET` values on the mail process. Generate each with `openssl rand -hex 32`. Give each caller only its matching secret. The cluster manages these keys automatically.
 - Restart the cluster to apply configuration changes.
 
 ## Delivery behavior
 
 Auth and visibility requests wait for SMTP acceptance. A failure returns an error and the caller attempts to invalidate the matching code. SMTP acceptance cannot confirm inbox delivery. The client times out after 20 seconds. There is no automatic retry after an uncertain delivery.
+
+Admin password reset codes come from the admin service. It replies before the mail is sent, so the reply cannot show whether an account exists. Delivery failures appear only in the admin service log.
 
 Lead submissions save first and dispatch mail asynchronously. Delivery is best effort with no durable mail queue. A saved, enabled form on a published book or authenticated owner preview is required. Notification preferences come from stored settings. The viewer address must come from the configured email field. Previously discarded custom preferences must be saved again in the editor.
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { Folder, Plus, RotateCcw, MoreVertical, Edit2, Trash2, BookOpen, Layers } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
+import SettingsLink from './SettingsLink';
 import { useDesignerTemplates } from '../context/DesignerTemplatesContext';
 import { isDesignerOnlyUser } from '../store/slices/adminAuthSlice';
 import { CustomScrollbar } from '@shared/ui';
@@ -138,7 +139,8 @@ export default function DesignerSidebar() {
     return ts >= sevenDaysAgo;
   }).length;
   const allCount = workspaceTemplates.length;
-  const isMyTemplatesRoute = location.pathname === '/designer/my-templates';
+  const isMyTemplatesRoute =
+    location.pathname === '/designer/my-templates' || /^\/designer\/my-templates\/\d+$/.test(location.pathname);
 
   const selectTemplateType = (nextType) => {
     setActiveTemplateType(nextType);
@@ -577,9 +579,9 @@ export default function DesignerSidebar() {
       />
       </div>
 
-      {/* Bottom Actions */}
-      <div className="pt-[1vw] border-t border-[#212a3b] space-y-[0.3vw]">
-        {!hideBackToSuperAdmin && (
+      {/* Back to Super Admin (above divider) */}
+      {!hideBackToSuperAdmin && (
+        <div className="pt-[0.5vw] pb-[0.5vw]">
           <button
             type="button"
             onClick={() => navigate('/')}
@@ -599,7 +601,12 @@ export default function DesignerSidebar() {
             </svg>
             <span>Back to Super Admin</span>
           </button>
-        )}
+        </div>
+      )}
+
+      {/* Bottom Actions */}
+      <div className="pt-[1vw] border-t border-[#212a3b] space-y-[0.3vw]">
+        <SettingsLink to="/designer/settings" />
 
         <button
           type="button"

@@ -4,6 +4,11 @@ import AdminHeaderActions from '../../../components/AdminHeaderActions';
 import { AdminDropdown } from '@shared/ui';
 import { AlertModal } from '@shared/ui';
 import { CustomScrollbar } from '@shared/ui';
+import PasswordField from '../../../components/PasswordField';
+import ResetPasswordModal from './ResetPasswordModal';
+import StaffEmailField from './StaffEmailField';
+import { PASSWORD_HINT, validatePassword } from '../../../utils/passwordPolicy';
+import { isSameEmail, validateStaffEmail } from '../../../utils/staffEmail';
 import {
   Search,
   Plus,
@@ -12,8 +17,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ShieldAlert,
-  Eye,
-  EyeOff,
+  KeyRound,
+  Power,
   Loader2
 } from 'lucide-react';
 import {
@@ -24,88 +29,38 @@ import {
   deleteManagementStaffUser
 } from '../../../services/adminApi';
 
-const buildRoleUserIdPrefix = (roleName = '') => {
-  const code = String(roleName || 'USER')
-    .replace(/[^a-zA-Z0-9]/g, '')
-    .toUpperCase()
-    .slice(0, 4) || 'USER';
-  return `FLIPI_${code}`;
-};
+const isSuperAdminUser = (u) => Boolean(u?.isSuperAdmin);
 
-const isSuperAdminUser = (u) => {
-  if (!u) return false;
-  const id = String(u.userId || '').trim().toUpperCase();
-  const desig = String(u.designation || '').trim().toLowerCase();
-  const role = String(u.role || '').trim().toLowerCase();
-  return (
-    id === 'FLIP_ADMIN01' ||
-    desig === 'super admin' ||
-    role === 'super_admin' ||
-    role === 'super admin'
-  );
-};
-
-const generateUserId = (num, designation = '') =>
-  `${buildRoleUserIdPrefix(designation)}${String(num).padStart(4, '0')}`;
 const PAGE_SIZE = 10;
 
-const validatePassword = (password) => {
-  if (!password || typeof password !== 'string') {
-    return 'Password is required.';
-  }
-  if (password.length < 8 || password.length > 16) {
-    return 'Password must be between 8 and 16 characters.';
-  }
-  if (!/[A-Z]/.test(password)) {
-    return 'Password must contain at least 1 uppercase letter.';
-  }
-  if (!/[a-z]/.test(password)) {
-    return 'Password must contain at least 1 lowercase letter.';
-  }
-  if (!/[0-9]/.test(password)) {
-    return 'Password must contain at least 1 number.';
-  }
-  if (!/[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?`~]/.test(password)) {
-    return 'Password must contain at least 1 special character.';
-  }
-  return '';
-};
-
 export default function AdminUserPage() {
-  const { showToast } = useAdmin();
+  const { adminUser, showToast } = useAdmin();
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingUser, setEditingUser] = useState(null); // null = Add mode, object = Edit mode
   const [sortAsc, setSortAsc] = useState(true);
-  const [passwordError, setPasswordError] = useState('');
-  const [visiblePasswords, setVisiblePasswords] = useState({});
+  const [formErrors, setFormErrors] = useState({}); // by field, or `form` for the rest
   const [currentPage, setCurrentPage] = useState(1);
-
-  const togglePasswordVisibility = (userId) => {
-    setVisiblePasswords((prev) => ({
-      ...prev,
-      [userId]: !prev[userId]
-    }));
-  };
 
   // Fetch from MongoDB backend on mount
   const [isLoadingUsers, setIsLoadingUsers] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
     const fetchBackendData = async () => {
       try {
         const [rolesRes, usersRes] = await Promise.all([
-          getAdminRoles().catch(() => null),
-          getManagementStaffUsers().catch(() => null)
+          getAdminRoles(),
+          getManagementStaffUsers()
         ]);
 
         let currentRolesMap = new Map();
         if (rolesRes?.success && rolesRes.roles) {
           const mappedRoles = rolesRes.roles.map((r) => {
             const roleName = r.Role || r.roleName || r.name || '';
-            const rId = String(r.roleId || r._id || '');
+            const rId = String(r._id || '');
             if (r._id) currentRolesMap.set(String(r._id), roleName);
             if (r.roleId) currentRolesMap.set(String(r.roleId), roleName);
             return {
@@ -117,23 +72,21 @@ export default function AdminUserPage() {
         }
 
         if (usersRes?.success && Array.isArray(usersRes.users) && usersRes.users.length > 0) {
-          const mappedUsers = usersRes.users.map((u, i) => {
+          const mappedUsers = usersRes.users.map((u) => {
             const uid = u.userid || u.userId;
-            const pwd = u.password;
             const rawDesignation = String(u.designation || '').trim();
             const resolvedDesignation = currentRolesMap.get(rawDesignation) || u.designation;
 
             return {
-              sNo: i + 1,
               id: u._id,
               name: u.name,
               userId: uid,
-              password: pwd || '',
               designation: resolvedDesignation,
               roleId: u.roleId || '',
+              isSuperAdmin: Boolean(u.isSuperAdmin),
               createdDate: u.createddate
                 ? new Date(u.createddate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-                : (u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Nov 23, 2026'),
+                : (u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'),
               email: u.e_mailid || u.email,
               status: u.status || 'Active'
             };
@@ -144,6 +97,7 @@ export default function AdminUserPage() {
         }
       } catch (err) {
         console.error('Failed to load users from backend:', err);
+        setLoadError('Unable to load users. Please refresh the page.');
       } finally {
         setIsLoadingUsers(false);
       }
@@ -157,8 +111,7 @@ export default function AdminUserPage() {
     const seen = new Set();
     const result = [];
 
-    // Filter out duplicate role names, individual person custom roles (e.g., "Role - PersonName"),
-    // and standardize Admin / Super Administrator into a single clear option
+    // Leave out duplicate names and old roles made for one person ("Role - PersonName")
     for (const r of roles) {
       const cleanName = (r.name || '').trim();
       if (!cleanName) continue;
@@ -168,18 +121,11 @@ export default function AdminUserPage() {
         continue;
       }
 
+      // Super Admin can never be assigned
       const key = cleanName.toLowerCase();
-      // Group any duplicate Admin/Super Administrator entries into one
-      const isSuperAdmin = key === 'admin' || key === 'super admin' || key === 'super administrator';
-      const dedupeKey = isSuperAdmin ? 'admin' : key;
-
-      if (!seen.has(dedupeKey)) {
-        seen.add(dedupeKey);
-        result.push({
-          id: isSuperAdmin ? 'Admin' : (r.id || r.name),
-          name: isSuperAdmin ? 'Admin' : cleanName
-        });
-      }
+      if (['superadmin', 'superadministrator'].includes(key.replace(/[\s_-]+/g, '')) || seen.has(key)) continue;
+      seen.add(key);
+      result.push({ id: r.id, name: cleanName });
     }
 
     return result;
@@ -191,58 +137,59 @@ export default function AdminUserPage() {
     roleId: '',
     designation: ''
   });
-  const [showPassword, setShowPassword] = useState(false);
   const [isSubmittingUser, setIsSubmittingUser] = useState(false);
 
-  const staffOnly = users.filter((u) => String(u.userId || '').toLowerCase() !== 'admin');
-  const nextPrefix = buildRoleUserIdPrefix(newUser.designation);
-  const nextPrefixRegex = new RegExp(`^${nextPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\d+)$`, 'i');
-  let maxSeq = 0;
-  staffOnly.forEach((u) => {
-    const match = String(u.userId || '').match(nextPrefixRegex);
-    if (match) {
-      const n = parseInt(match[1], 10);
-      if (n > maxSeq) maxSeq = n;
-    }
-  });
-  const nextUserId = generateUserId(maxSeq + 1, newUser.designation);
-
   const [userToDelete, setUserToDelete] = useState(null);
+  const [userToReset, setUserToReset] = useState(null);
 
-  const handleDelete = (id) => {
-    const target = users.find((u) => u.userId === id);
-    if (isSuperAdminUser(target) || String(id || '').trim().toUpperCase() === 'FLIP_ADMIN01') {
+  // Super Admin manages everyone except their own account and the main Super Admin. Others can only
+  // change their own name
+  const canManage = Boolean(adminUser?.isSuperAdmin);
+  const isOwnAccount = (u) => u.userId === adminUser?.userId;
+  const canControlAccount = (u) => canManage && !isOwnAccount(u) && u.userId !== 'FLIP_ADMIN01';
+  const isActive = (u) => u.status !== 'De-Active';
+  const activeCount = users.filter(isActive).length;
+
+  const [userToSwitch, setUserToSwitch] = useState(null); // activate or deactivate
+  const confirmStatusChange = async () => {
+    const target = userToSwitch;
+    if (!target) return;
+    const status = isActive(target) ? 'De-Active' : 'Active';
+    setUserToSwitch(null);
+    try {
+      await updateManagementStaffUser(target.id, { status });
+      setUsers((prev) => prev.map((u) => (u.id === target.id ? { ...u, status } : u)));
+      showToast(`${target.name} is now ${status === 'Active' ? 'active' : 'inactive'}`, 'success');
+    } catch (err) {
+      showToast(err?.response?.data?.message || 'Unable to change the status. Please try again.', 'error');
+    }
+  };
+
+  const handleDelete = (target) => {
+    if (isSuperAdminUser(target)) {
       showToast('Super Admin account cannot be deleted', 'error');
       return;
     }
-    setUserToDelete(id);
+    setUserToDelete(target);
   };
 
   const confirmDelete = async () => {
     if (!userToDelete) return;
-    const id = userToDelete;
-    const target = users.find((u) => u.userId === id);
-    if (isSuperAdminUser(target) || String(id || '').trim().toUpperCase() === 'FLIP_ADMIN01') {
-      setUserToDelete(null);
-      showToast('Super Admin account cannot be deleted', 'error');
-      return;
-    }
-    const updated = users.filter((u) => u.userId !== id);
-    setUsers(updated);
+    const target = userToDelete;
     setUserToDelete(null);
-
     try {
-      await deleteManagementStaffUser(id);
+      await deleteManagementStaffUser(target.id);
+      setUsers((prev) => prev.filter((u) => u.id !== target.id));
       showToast('User deleted successfully', 'success');
-    } catch (e) {
-      console.error('Delete user backend error:', e);
-      showToast('Failed to delete user on server', 'error');
+    } catch (err) {
+      console.error('Delete user backend error:', err);
+      showToast(err?.response?.data?.message || 'Failed to delete user', 'error');
     }
   };
 
   const handleOpenAddModal = () => {
     setEditingUser(null);
-    setPasswordError('');
+    setFormErrors({});
     setNewUser({
       name: '',
       email: '',
@@ -250,135 +197,80 @@ export default function AdminUserPage() {
       roleId: '',
       designation: ''
     });
-    setShowPassword(false);
     setShowAddModal(true);
   };
 
   const handleOpenEditModal = (userToEdit) => {
     setEditingUser(userToEdit);
-    setPasswordError('');
-    const isSuperAdmin =
-      String(userToEdit.userId || '').toLowerCase() === 'admin' ||
-      String(userToEdit.name || '').toLowerCase().includes('super administrator') ||
-      String(userToEdit.designation || '').toLowerCase() === 'admin';
-
-    const isLegacyHash = typeof userToEdit.password === 'string' && userToEdit.password.startsWith('$2b$');
-
+    setFormErrors({});
     setNewUser({
       name: userToEdit.name || '',
       email: userToEdit.email || '',
-      password: isLegacyHash ? '' : (userToEdit.password || ''),
-      roleId: isSuperAdmin ? 'Admin' : (userToEdit.roleId || userToEdit.designation || ''),
+      roleId: userToEdit.roleId || roles.find((r) => r.name === userToEdit.designation)?.id || '',
       designation: userToEdit.designation || ''
     });
-    setShowPassword(false);
     setShowAddModal(true);
+  };
+
+  const setField = (field) => (value) => {
+    setNewUser((prev) => ({ ...prev, [field]: value }));
+    setFormErrors((prev) => ({ ...prev, [field]: '', form: '' }));
   };
 
   const handleSaveUser = async (e) => {
     e.preventDefault();
-    if (!newUser.name || isSubmittingUser) return;
+    if (isSubmittingUser) return;
 
-    if (editingUser) {
-      // Edit / Update existing user: if password entered, validate it; otherwise keep current
-      let effectivePassword = editingUser.password;
-      if (newUser.password && newUser.password.trim()) {
-        const passErr = validatePassword(newUser.password.trim());
-        if (passErr) {
-          setPasswordError(passErr);
-          return;
-        }
-        effectivePassword = newUser.password.trim();
-      }
-
-      const updatedUser = {
-        ...editingUser,
-        ...newUser,
-        password: effectivePassword
-      };
-
-      setIsSubmittingUser(true);
-      try {
-        await updateManagementStaffUser(editingUser.userId, {
-          name: newUser.name,
-          email: newUser.email,
-          password: effectivePassword,
-          designation: newUser.designation,
-          roleId: newUser.roleId
-        });
-        showToast('User updated successfully', 'success');
-      } catch (err) {
-        console.error('Update user backend error:', err);
-        showToast(err?.response?.data?.message || 'Failed to update user', 'error');
-      } finally {
-        setIsSubmittingUser(false);
-      }
-
-      const updatedList = users.map((u) => (u.userId === editingUser.userId ? updatedUser : u));
-      setUsers(updatedList);
-      setShowAddModal(false);
-      setEditingUser(null);
-      setPasswordError('');
+    const errors = {
+      name: newUser.name.trim() ? '' : 'Full name is required.',
+      designation: newUser.designation ? '' : 'Select a designation.',
+      email: editingUser && isSameEmail(newUser.email, editingUser.email)
+        ? ''
+        : validateStaffEmail(newUser.email, users, editingUser?.id),
+      password: editingUser ? '' : validatePassword(newUser.password)
+    };
+    if (Object.values(errors).some(Boolean)) {
+      setFormErrors(errors);
       return;
     }
-
-    // Creating new user: manual password is required with rules
-    const passToValidate = (newUser.password || '').trim();
-    const passErr = validatePassword(passToValidate);
-    if (passErr) {
-      setPasswordError(passErr);
-      return;
-    }
-
-    const effectivePassword = passToValidate;
 
     setIsSubmittingUser(true);
     try {
-      // 1. Save directly to MongoDB via Backend Service
-      const res = await createManagementStaffUser({
-        name: newUser.name,
-        email: newUser.email,
-        password: effectivePassword,
-        designation: newUser.designation,
-        roleId: newUser.roleId
-      });
-
-      if (!res?.success) {
-        showToast(`Failed to save user: ${res?.message || 'Server error'}`, 'error');
-        return;
-      }
-
-      const assignedId = res?.user?.userid || res?.user?.userId || nextUserId;
-
-      const newRecord = {
-        ...newUser,
-        password: effectivePassword,
-        sNo: users.length + 1,
-        userId: assignedId,
-        createdDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-        status: 'Active'
+      const { password, ...details } = newUser;
+      const res = editingUser
+        ? await updateManagementStaffUser(editingUser.id, details)
+        : await createManagementStaffUser({ ...details, password });
+      const saved = {
+        name: res.user.name,
+        email: res.user.email,
+        designation: res.user.designation,
+        roleId: res.user.roleId || '',
+        status: res.user.status || 'Active'
       };
-      const updated = [...users, newRecord];
-      setUsers(updated);
-      showToast('Staff user created successfully', 'success');
+      if (editingUser) {
+        setUsers((prev) => prev.map((u) => (u.id === editingUser.id ? { ...u, ...saved } : u)));
+      } else {
+        setUsers((prev) => [
+          ...prev,
+          {
+            ...saved,
+            id: res.user._id,
+            userId: res.user.userId,
+            createdDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+          }
+        ]);
+      }
+      showToast(editingUser ? 'User updated successfully' : 'Staff user created successfully', 'success');
+      setShowAddModal(false);
+      setEditingUser(null);
     } catch (err) {
-      console.error('Save user backend error:', err);
-      const errMsg = err.response?.data?.message || err.message || 'Server error';
-      showToast(`Error saving user to database: ${errMsg}`, 'error');
+      // The form stays open so the problem can be corrected
+      const { field, message } = err?.response?.data || {};
+      const shownField = ['name', 'designation', 'email', 'password'].includes(field) ? field : 'form';
+      setFormErrors({ [shownField]: message || 'Unable to save the user. Please try again.' });
     } finally {
       setIsSubmittingUser(false);
     }
-
-    setShowAddModal(false);
-    setNewUser({
-      name: '',
-      email: '',
-      password: '',
-      roleId: '',
-      designation: ''
-    });
-    setPasswordError('');
-    setShowPassword(false);
   };
 
   const filteredUsers = users
@@ -414,7 +306,9 @@ export default function AdminUserPage() {
             Admin Users
           </h1>
           <p className="text-[0.76vw] text-slate-600 font-normal mt-[0.1vw]">
-            Manage system users, roles, and administrative access.
+            {canManage
+              ? 'Manage system users, roles, and administrative access.'
+              : 'Your account. Super Admin manages staff accounts and access.'}
           </p>
         </div>
         <AdminHeaderActions />
@@ -425,8 +319,11 @@ export default function AdminUserPage() {
         {/* Active Users Heading */}
         <div className="flex items-center gap-[0.5vw]">
           <h2 className="text-[0.95vw] font-semibold text-slate-900">
-            Active Users <span className="text-slate-400 font-normal">({filteredUsers.length})</span>
+            Active Users <span className="text-slate-400 font-normal">({activeCount})</span>
           </h2>
+          {users.length > activeCount && (
+            <span className="text-[0.76vw] text-slate-500">{users.length - activeCount} inactive</span>
+          )}
         </div>
 
         {/* Right Search Bar + Add Users Button */}
@@ -445,14 +342,16 @@ export default function AdminUserPage() {
             />
           </div>
 
-          <button
-            type="button"
-            onClick={handleOpenAddModal}
-            className="flex items-center gap-[0.4vw] px-[0.95vw] py-[0.45vw] bg-[#F05338] hover:bg-[#d94127] text-white text-[0.76vw] font-medium rounded-[0.5vw] shadow-xs transition cursor-pointer shrink-0"
-          >
-            <Plus className="w-[0.85vw] h-[0.85vw]" />
-            <span>Add Users</span>
-          </button>
+          {canManage && (
+            <button
+              type="button"
+              onClick={handleOpenAddModal}
+              className="flex items-center gap-[0.4vw] px-[0.95vw] py-[0.45vw] bg-[#F05338] hover:bg-[#d94127] text-white text-[0.76vw] font-medium rounded-[0.5vw] shadow-xs transition cursor-pointer shrink-0"
+            >
+              <Plus className="w-[0.85vw] h-[0.85vw]" />
+              <span>Add Users</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -461,14 +360,13 @@ export default function AdminUserPage() {
         <table className="w-full table-fixed text-left border-collapse text-[0.76vw] shrink-0">
           <colgroup>
             <col className="w-[6%]" />
-            <col className="w-[13%]" />
-            <col className="w-[12%]" />
-            <col className="w-[12%]" />
-            <col className="w-[19%]" />
-            <col className="w-[13%]" />
-            <col className="w-[10%]" />
+            <col className="w-[15%]" />
+            <col className="w-[15%]" />
+            <col className="w-[14%]" />
+            <col className="w-[21%]" />
+            <col className="w-[11%]" />
             <col className="w-[8%]" />
-            <col className="w-[7%]" />
+            <col className="w-[10%]" />
           </colgroup>
           <thead className="bg-slate-50">
             <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
@@ -477,7 +375,6 @@ export default function AdminUserPage() {
               <th className="py-[0.7vw] px-[1vw]">Name</th>
               <th className="py-[0.7vw] px-[1vw]">Designation</th>
               <th className="py-[0.7vw] px-[1vw]">Email</th>
-              <th className="py-[0.7vw] px-[1vw]">Password</th>
               <th
                 onClick={() => setSortAsc(!sortAsc)}
                 className="py-[0.7vw] px-[1vw] cursor-pointer hover:text-slate-800 transition select-none"
@@ -497,19 +394,18 @@ export default function AdminUserPage() {
           <table className="w-full table-fixed text-left border-collapse text-[0.76vw]">
             <colgroup>
               <col className="w-[6%]" />
-              <col className="w-[13%]" />
-              <col className="w-[12%]" />
-              <col className="w-[12%]" />
-              <col className="w-[19%]" />
-              <col className="w-[13%]" />
-              <col className="w-[10%]" />
+              <col className="w-[15%]" />
+              <col className="w-[15%]" />
+              <col className="w-[14%]" />
+              <col className="w-[21%]" />
+              <col className="w-[11%]" />
               <col className="w-[8%]" />
-              <col className="w-[7%]" />
+              <col className="w-[10%]" />
             </colgroup>
             <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
               {isLoadingUsers ? (
                 <tr>
-                  <td colSpan={9} className="py-[3vw] text-center text-slate-500">
+                  <td colSpan={8} className="py-[3vw] text-center text-slate-500">
                     <div className="inline-flex items-center gap-[0.5vw]">
                       <Loader2 className="w-[1.1vw] h-[1.1vw] animate-spin text-[#F05338]" />
                       <span>Loading users...</span>
@@ -518,8 +414,8 @@ export default function AdminUserPage() {
                 </tr>
               ) : paginatedUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-[2.5vw] text-center text-slate-500">
-                    No users found.
+                  <td colSpan={8} className="py-[2.5vw] text-center text-slate-500">
+                    {loadError || 'No users found.'}
                   </td>
                 </tr>
               ) : (
@@ -530,15 +426,15 @@ export default function AdminUserPage() {
                 >
                   {/* S.NO */}
                   <td className="py-[1.05vw] px-[1vw] text-center text-slate-500 font-medium">
-                    {u.sNo}
+                    {startIndex + idx + 1}
                   </td>
 
                   {/* User ID */}
-                  <td className="py-[1.05vw] px-[1vw] font-mono text-slate-600 font-medium whitespace-nowrap truncate">
+                  <td className="py-[1.05vw] px-[1vw] text-slate-600 font-medium whitespace-nowrap truncate">
                     {u.userId ? (
                       u.userId
                     ) : (
-                      <span className="text-amber-500 font-sans text-[0.7vw] bg-amber-50 px-[0.56vw] py-0.5 rounded">Unassigned</span>
+                      <span className="text-amber-500 text-[0.7vw] bg-amber-50 px-[0.56vw] py-0.5 rounded">Unassigned</span>
                     )}
                   </td>
 
@@ -576,34 +472,6 @@ export default function AdminUserPage() {
                     )}
                   </td>
 
-                  {/* Password Column */}
-                  <td className="py-[1.05vw] px-[1vw] text-slate-600 whitespace-nowrap font-mono text-[0.75vw]">
-                    <div className="flex items-center gap-[0.45vw]">
-                      <span
-                        className="truncate max-w-[12ch]"
-                        title={visiblePasswords[u.userId] ? (u.password || '') : undefined}
-                      >
-                        {visiblePasswords[u.userId]
-                          ? (u.password || '')
-                          : (u.password ? '•'.repeat(Math.min(Math.max(u.password.length, 8), 10)) : '')}
-                      </span>
-                      {u.password && (
-                        <button
-                          type="button"
-                          onClick={() => togglePasswordVisibility(u.userId)}
-                          className="shrink-0 text-gray-400 hover:text-gray-600 transition cursor-pointer p-[0.15vw] rounded hover:bg-gray-100"
-                          title={visiblePasswords[u.userId] ? 'Hide password' : 'Show password'}
-                        >
-                          {visiblePasswords[u.userId] ? (
-                            <EyeOff className="w-[0.85vw] h-[0.85vw]" />
-                          ) : (
-                            <Eye className="w-[0.85vw] h-[0.85vw]" />
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  </td>
-
                   {/* Created Date */}
                   <td className="py-[1.05vw] px-[1vw] text-slate-600 whitespace-nowrap">
                     {u.createdDate}
@@ -611,29 +479,61 @@ export default function AdminUserPage() {
 
                   {/* Status Badge */}
                   <td className="py-[1.05vw] px-[1vw] text-center">
-                    <span className="inline-block px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#ecfdf5] text-[#10b981]">
-                      {u.status || 'Active'}
+                    <span
+                      className={`inline-block px-[0.8vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium ${
+                        isActive(u) ? 'bg-[#ecfdf5] text-[#10b981]' : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      {isActive(u) ? 'Active' : 'Inactive'}
                     </span>
                   </td>
 
                   {/* Actions: Edit & Delete */}
                   <td className="py-[1.05vw] px-[1vw] text-center">
-                    <div className="flex items-center justify-center gap-[0.7vw]">
+                    <div className="flex items-center justify-center gap-[0.45vw]">
                       {/* Edit */}
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEditModal(u)}
-                        className="p-[0.2vw] rounded hover:bg-blue-50 text-blue-500 hover:text-blue-700 transition cursor-pointer"
-                        title="Edit User"
-                      >
-                        <Edit2 className="w-[0.85vw] h-[0.85vw]" />
-                      </button>
-
-                      {/* Delete (disabled/hidden for Super Admin) */}
-                      {!isSuperAdminUser(u) && (
+                      {(canManage || isOwnAccount(u)) && (
                         <button
                           type="button"
-                          onClick={() => handleDelete(u.userId)}
+                          onClick={() => handleOpenEditModal(u)}
+                          className="p-[0.2vw] rounded hover:bg-blue-50 text-blue-500 hover:text-blue-700 transition cursor-pointer"
+                          title="Edit User"
+                        >
+                          <Edit2 className="w-[0.85vw] h-[0.85vw]" />
+                        </button>
+                      )}
+
+                      {canControlAccount(u) && (
+                        <button
+                          type="button"
+                          onClick={() => setUserToReset(u)}
+                          className="p-[0.2vw] rounded hover:bg-amber-50 text-amber-500 hover:text-amber-700 transition cursor-pointer"
+                          title="Reset Password"
+                        >
+                          <KeyRound className="w-[0.85vw] h-[0.85vw]" />
+                        </button>
+                      )}
+
+                      {canControlAccount(u) && (
+                        <button
+                          type="button"
+                          onClick={() => setUserToSwitch(u)}
+                          className={`p-[0.2vw] rounded transition cursor-pointer ${
+                            isActive(u)
+                              ? 'hover:bg-slate-100 text-slate-500 hover:text-slate-700'
+                              : 'hover:bg-emerald-50 text-emerald-500 hover:text-emerald-700'
+                          }`}
+                          title={isActive(u) ? 'Deactivate User' : 'Activate User'}
+                        >
+                          <Power className="w-[0.85vw] h-[0.85vw]" />
+                        </button>
+                      )}
+
+                      {/* Delete (hidden for Super Admin) */}
+                      {canManage && !isSuperAdminUser(u) && (
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(u)}
                           className="p-[0.2vw] rounded hover:bg-red-50 text-red-400 hover:text-red-600 transition cursor-pointer"
                           title="Delete User"
                         >
@@ -730,18 +630,21 @@ export default function AdminUserPage() {
                   type="text"
                   required
                   value={newUser.name}
-                  onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
+                  onChange={(e) => setField('name')(e.target.value)}
                   placeholder="e.g. John Doe"
                   className="w-full bg-[#f8fafc] border border-gray-200 text-[#1e293b] text-[0.82vw] rounded-[0.55vw] px-[1vw] py-[0.55vw] focus:outline-none focus:ring-1 focus:ring-blue-500 focus:bg-white transition"
                 />
+                {formErrors.name && <p className="text-[0.72vw] text-red-500 font-medium">{formErrors.name}</p>}
               </div>
 
               {/* 2. Select Designation */}
               <div className="space-y-[0.35vw]">
                 <label className="block text-[#334155] font-semibold text-[0.8vw]">
-                  Select Designation <span className="text-gray-400 font-normal">({availableRoles.length} available)</span>
+                  Select Designation <span className="text-red-500">*</span> <span className="text-gray-400 font-normal">({availableRoles.length} available)</span>
                 </label>
-                {availableRoles.length > 0 ? (
+                {isSuperAdminUser(editingUser) || !canManage ? (
+                  <p className="text-[0.82vw] text-[#1e293b] py-[0.35vw]">{newUser.designation || '-'}</p>
+                ) : availableRoles.length > 0 ? (
                   <AdminDropdown
                     options={availableRoles.map((r) => ({
                       label: r.name,
@@ -756,6 +659,7 @@ export default function AdminUserPage() {
                         roleId: selId,
                         designation: matched?.name || newUser.designation
                       });
+                      setFormErrors((prev) => ({ ...prev, designation: '', form: '' }));
                     }}
                     width="100%"
                   />
@@ -765,72 +669,34 @@ export default function AdminUserPage() {
                     <span>No roles created yet. You can create roles under <b>Role Access</b>.</span>
                   </div>
                 )}
+                {formErrors.designation && <p className="text-[0.72vw] text-red-500 font-medium">{formErrors.designation}</p>}
               </div>
 
               {/* 3. Email ID */}
-              <div className="space-y-[0.35vw]">
-                <label className="block text-[#334155] font-semibold text-[0.8vw]">
-                  Email ID
-                </label>
-                <input
-                  type="email"
-                  name="staff-new-email"
-                  autoComplete="off"
-                  readOnly={!editingUser}
-                  onFocus={(e) => e.target.removeAttribute('readonly')}
-                  value={newUser.email}
-                  onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
-                  placeholder="e.g. user@flipibook.com"
-                  className="w-full bg-[#f8fafc] border border-gray-200 text-[#1e293b] text-[0.82vw] rounded-[0.55vw] px-[1vw] py-[0.55vw] focus:outline-none focus:ring-1 focus:ring-blue-500 focus:bg-white transition"
-                />
-              </div>
+              <StaffEmailField
+                value={newUser.email}
+                onChange={setField('email')}
+                error={formErrors.email}
+                users={users}
+                isListLoaded={!isLoadingUsers && !loadError}
+                editingUser={editingUser}
+                disabled={!canManage}
+              />
 
-              {/* 4. Password */}
-              <div className="space-y-[0.35vw]">
-                <label className="block text-[#334155] font-semibold text-[0.8vw]">
-                  Password <span className="text-red-500">*</span>
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    name="staff-new-password"
-                    autoComplete="new-password"
-                    readOnly={!editingUser}
-                    onFocus={(e) => e.target.removeAttribute('readonly')}
-                    value={newUser.password}
-                    onChange={(e) => {
-                      setNewUser({ ...newUser, password: e.target.value });
-                      if (passwordError) setPasswordError('');
-                    }}
-                    placeholder={
-                      editingUser
-                        ? (String(editingUser.password || '').startsWith('$2b$')
-                            ? 'Enter plain-text password to replace hash'
-                            : 'Enter password')
-                        : 'Enter password (8-16 characters)'
-                    }
-                    className={`w-full bg-[#f8fafc] border ${passwordError ? 'border-red-400 focus:ring-red-400' : 'border-gray-200 focus:ring-blue-500'} text-[#1e293b] text-[0.82vw] rounded-[0.55vw] pl-[1vw] pr-[2.5vw] py-[0.55vw] focus:outline-none focus:ring-1 focus:bg-white transition`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-[0.8vw] top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="w-[0.9vw] h-[0.9vw]" />
-                    ) : (
-                      <Eye className="w-[0.9vw] h-[0.9vw]" />
-                    )}
-                  </button>
-                </div>
-                {passwordError ? (
-                  <p className="text-[0.72vw] text-red-500 font-medium">{passwordError}</p>
-                ) : (
-                  <p className="text-[0.7vw] text-gray-400 leading-tight">
-                    Must be 8–16 characters with at least 1 uppercase letter, 1 lowercase letter, 1 number, and 1 special character.
-                  </p>
-                )}
-              </div>
+              {/* 4. Password: chosen here only for new accounts, then changed with Reset Password */}
+              {!editingUser && (
+                <PasswordField
+                  label="Temporary Password"
+                  value={newUser.password}
+                  onChange={setField('password')}
+                  error={formErrors.password}
+                  hint={`${PASSWORD_HINT} They can change it later in Settings.`}
+                />
+              )}
+
+              {formErrors.form && (
+                <p role="alert" className="text-[0.75vw] text-red-600 font-medium">{formErrors.form}</p>
+              )}
 
               {/* Modal Footer */}
               <div className="flex items-center justify-end gap-[0.7vw] pt-[1vw] border-t border-gray-100">
@@ -860,6 +726,33 @@ export default function AdminUserPage() {
         </div>
       )}
 
+      {userToReset && (
+        <ResetPasswordModal
+          user={userToReset}
+          onClose={() => setUserToReset(null)}
+          onSaved={() => {
+            showToast(`Temporary password set for ${userToReset.name}`, 'success');
+            setUserToReset(null);
+          }}
+        />
+      )}
+
+      <AlertModal
+        isOpen={Boolean(userToSwitch)}
+        onClose={() => setUserToSwitch(null)}
+        onConfirm={confirmStatusChange}
+        type="warning"
+        title={userToSwitch && isActive(userToSwitch) ? 'Deactivate User?' : 'Activate User?'}
+        message={
+          userToSwitch && isActive(userToSwitch)
+            ? `${userToSwitch.name} will be signed out now and cannot sign in until activated again.`
+            : `${userToSwitch?.name || 'This user'} will be able to sign in again.`
+        }
+        showCancel
+        confirmText={userToSwitch && isActive(userToSwitch) ? 'Deactivate' : 'Activate'}
+        cancelText="Cancel"
+      />
+
       {/* Confirmation Dialog for Deleting User */}
       <AlertModal
         isOpen={Boolean(userToDelete)}
@@ -867,7 +760,7 @@ export default function AdminUserPage() {
         onConfirm={confirmDelete}
         type="danger"
         title="Delete Staff User"
-        message={`Are you sure you want to delete user ${userToDelete}? This action cannot be undone.`}
+        message={`Are you sure you want to delete ${userToDelete?.name || 'this user'}? This action cannot be undone.`}
         showCancel
         confirmText="Delete"
         cancelText="Cancel"

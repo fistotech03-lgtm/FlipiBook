@@ -4,10 +4,11 @@
  * popup editing context, live apply/cancel) and template ingestion/page insertion.
  */
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { TEMPLATES as popupTemplates, fetchPopupTemplates } from '../Interaction/PopupTemplateSelection';
 import { formatTemplateSvgToPageSvg, safeSerializeSvg } from '../utils/editorUtils';
 import { parseLayersFromSVG } from './svgFilterUtils';
+import { updatePagesBehindPopup } from './popupPages';
 
 export const usePopupAndTemplateManager = ({
   pages,
@@ -34,6 +35,10 @@ export const usePopupAndTemplateManager = ({
   createDefaultPageData
 }) => {
   const [popupEditContext, setPopupEditContext] = useState(null);
+  const setPagesBehindPopup = useCallback(
+    (update) => setPopupEditContext((context) => updatePagesBehindPopup(context, update)),
+    []
+  );
   const [showPopupTemplateChange, setShowPopupTemplateChange] = useState(false);
   const [showTemplateModal, setShowTemplateModal] = useState(false);
   const [templateTargetIndex, setTemplateTargetIndex] = useState(null);
@@ -76,7 +81,7 @@ export const usePopupAndTemplateManager = ({
         const fullPopupUrl = existingPopupSrc.startsWith('http')
           ? existingPopupSrc
           : `${backendUrl}${existingPopupSrc.startsWith('/') ? '' : '/'}${existingPopupSrc}`;
-        const res = await fetch(fullPopupUrl);
+        const res = await fetch(fullPopupUrl, { cache: 'no-cache' }); // the file keeps its name when the popup changes
         if (res.ok) {
           let fetchedSvg = await res.text();
           const bookBasePath = existingPopupSrc.replace(/\/pages\/pop\/[^/]+$/i, '');
@@ -94,7 +99,7 @@ export const usePopupAndTemplateManager = ({
     // Backup current states
     const backupContext = isAlreadyEditing ? { ...popupEditContext, templateId } : {
       backup: {
-        pages: [...pages],
+        pages,
         activePageIndex,
         isDoublePage,
         selectedLayerId,
@@ -545,6 +550,7 @@ export const usePopupAndTemplateManager = ({
 
   return {
     popupEditContext,
+    setPagesBehindPopup,
     setPopupEditContext,
     showPopupTemplateChange,
     setShowPopupTemplateChange,

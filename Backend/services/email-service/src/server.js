@@ -10,7 +10,8 @@ const { leadMessages } = require('./templates/lead');
 
 const TYPES = {
   auth: new Set(['signup', 'password-reset', 'add-password', 'device-logout']),
-  editor: new Set(['visibility', 'lead'])
+  editor: new Set(['visibility', 'lead']),
+  admin: new Set(['admin-password-reset'])
 };
 const SKEW = 30000;
 
@@ -24,7 +25,7 @@ function createEmailServer({ keys, delivery }) {
     const timestamp = headers['x-email-timestamp'];
     const nonce = headers['x-email-nonce'];
     const signature = headers['x-email-signature'];
-    if (!Object.hasOwn(TYPES, caller) || !/^\d{13}$/.test(timestamp) ||
+    if (!Object.hasOwn(TYPES, caller) || !keys[caller] || !/^\d{13}$/.test(timestamp) ||
         Math.abs(Date.now() - Number(timestamp)) > SKEW ||
         !/^[0-9a-f-]{36}$/.test(nonce) || !/^[0-9a-f]{64}$/.test(signature)) return null;
 
@@ -122,7 +123,13 @@ function start() {
     require('dotenv').config({ path: [path.resolve(__dirname, '../.env'), path.resolve(__dirname, '../../../.env')] });
   }
   const keys = { auth: callerKey('auth'), editor: callerKey('editor') };
-  if (keys.auth === keys.editor) throw new Error('Email client secrets must be distinct');
+  try {
+    keys.admin = callerKey('admin');
+  } catch {
+    console.warn('[Email] EMAIL_ADMIN_SECRET is not set. Admin password reset emails are disabled.');
+  }
+  const secrets = Object.values(keys);
+  if (new Set(secrets).size !== secrets.length) throw new Error('Email client secrets must be distinct');
   let delivery;
   try {
     delivery = createDelivery();

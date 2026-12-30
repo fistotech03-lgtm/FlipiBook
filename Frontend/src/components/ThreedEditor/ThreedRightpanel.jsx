@@ -169,6 +169,8 @@ export default function RightPanel({
             {/* â”€â”€â”€â”€â”€ VIEW: 3D MODEL (Properties) â”€â”€â”€â”€â”€ */}
             {activeLeftTab === "model" && (
               <ModelPanel
+                onToggleXray={onToggleXray}
+                onSelectTexture={onSelectTexture}
                 autoRotate={autoRotate}
                 setAutoRotate={setAutoRotate}
                 autoRotateSpeed={autoRotateSpeed}

@@ -176,7 +176,11 @@ const resolveUrl = (url) => {
 // GLB Loader Component
 export const GLBModel = React.forwardRef(({ url, shouldClone, ...props }, ref) => {
   const resolvedUrl = resolveUrl(url);
-  const { scene, animations } = useGLTF(resolvedUrl);
+  const { scene, animations } = useGLTF(resolvedUrl, true, true, (loader) => {
+    if (loader.setWithCredentials) {
+      loader.setWithCredentials(true);
+    }
+  });
   const displayScene = useMemo(() => {
     if (!scene) return null;
     const cloned = SkeletonUtils.clone(scene);

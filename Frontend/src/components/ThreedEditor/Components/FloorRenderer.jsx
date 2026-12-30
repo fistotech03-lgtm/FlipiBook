@@ -465,9 +465,10 @@ export default function FloorRenderer({
       {/* ─── 7. SHADOW RECEIVER (Active for all modes to ground objects) ─── */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, -0.0015, 0]}
+        position={[0, 0.0002, 0]}
         receiveShadow
         onClick={handleClick}
+        renderOrder={1}
       >
         <planeGeometry args={[500, 500]} />
         <shadowMaterial
@@ -475,8 +476,8 @@ export default function FloorRenderer({
           opacity={isGlassLike && activeLeftTab !== "camera" ? shadowOpacity * 0.45 : shadowOpacity}
           depthWrite={false}
           polygonOffset
-          polygonOffsetFactor={1}
-          polygonOffsetUnits={1}
+          polygonOffsetFactor={-2}
+          polygonOffsetUnits={-2}
         />
       </mesh>
     </group>

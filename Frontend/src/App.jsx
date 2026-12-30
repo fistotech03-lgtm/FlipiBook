@@ -47,7 +47,7 @@ function AuthRouteRedirect({ mode = "signin" }) {
 }
 
 const Home = lazy(() => import("./pages/Home"));
-const MyFlipbooks = lazy(() => import("./pages/MyFlipbooks"));
+import MyFlipbooks from "./pages/MyFlipbooks";
 const Templates = lazy(() => import("./pages/Templates"));
 const Explore = lazy(() => import("./pages/Explore"));
 const Features = lazy(() => import("./pages/Features/index.jsx"));

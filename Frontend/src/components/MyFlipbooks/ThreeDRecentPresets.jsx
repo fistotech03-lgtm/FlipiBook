@@ -7,6 +7,7 @@ import { get3dPlanAccess } from '../../utils/threedEntitlements';
 export default function ThreeDRecentPresets({
   models = [],
   presets = [],
+  isLoading = false,
   favorites = new Set(),
   toggleFavorite,
   onViewPreset,
@@ -16,7 +17,13 @@ export default function ThreeDRecentPresets({
   onDelete,
   onViewAll,
   formatModelSize,
-  ModelCardPreview
+  ModelCardPreview,
+  isMultipleSelection = false,
+  selectedModelIds = [],
+  onToggleMultipleSelection,
+  onToggleSelectModel,
+  onSelectAllModels,
+  onBulkDelete
 }) {
   const [activeMenuId, setActiveMenuId] = useState(null);
   const entitlements = useEntitlements();
@@ -86,18 +93,63 @@ export default function ThreeDRecentPresets({
           </button>
         </div>
 
-        {(models.length > 0 || presets.length > 0) && (
-          <button
-            onClick={onViewAll}
-            className="flex items-center gap-[0.35vw] text-[0.8vw] font-bold text-[#ec5137] hover:text-[#d4432c] cursor-pointer transition-colors group"
-          >
-            <span>View All</span>
-            <ArrowRight size="0.9vw" className="group-hover:translate-x-0.5 transition-transform" />
-          </button>
-        )}
+        <div className="flex items-center gap-[0.6vw]">
+          {activeTab === 'recent' && models.length > 0 && onToggleMultipleSelection && (
+            isMultipleSelection ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onSelectAllModels?.(displayModels.map((m) => m.modelId || m.id))}
+                  className="px-[0.7vw] py-[0.3vw] rounded-[0.45vw] text-[0.74vw] font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors"
+                >
+                  {displayModels.every((m) => selectedModelIds.includes(m.modelId || m.id)) ? 'Deselect All' : 'Select All'}
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedModelIds.length === 0}
+                  onClick={onBulkDelete}
+                  className="px-[0.75vw] py-[0.3vw] rounded-[0.45vw] text-[0.74vw] font-semibold bg-[#ec5137] text-white hover:bg-[#d4432c] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors flex items-center gap-[0.3vw]"
+                >
+                  <Trash2 size="0.8vw" />
+                  <span>Delete ({selectedModelIds.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleMultipleSelection}
+                  className="px-[0.7vw] py-[0.3vw] rounded-[0.45vw] text-[0.74vw] font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer transition-colors"
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={onToggleMultipleSelection}
+                className="px-[0.75vw] py-[0.3vw] rounded-[0.45vw] text-[0.74vw] font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors"
+              >
+                Select
+              </button>
+            )
+          )}
+          {(models.length > 0 || presets.length > 0) && (
+            <button
+              onClick={onViewAll}
+              className="flex items-center gap-[0.35vw] text-[0.8vw] font-bold text-[#ec5137] hover:text-[#d4432c] cursor-pointer transition-colors group"
+            >
+              <span>View All</span>
+              <ArrowRight size="0.9vw" className="group-hover:translate-x-0.5 transition-transform" />
+            </button>
+          )}
+        </div>
       </div>
 
-      {!hasItems ? (
+      {isLoading && !hasItems ? (
+        /* Loading State */
+        <div className="w-full flex-1 min-h-[11vw] py-[2vw] flex flex-col items-center justify-center text-center rounded-[0.75vw] border border-dashed border-gray-200 bg-slate-50/60">
+          <div className="w-[2vw] h-[2vw] border-2 border-gray-200 border-t-[#ec5137] rounded-full animate-spin mb-[0.6vw]" />
+          <p className="text-[0.85vw] font-semibold text-slate-600">Loading 3D models...</p>
+        </div>
+      ) : !hasItems ? (
         /* Empty State */
         <div className="w-full flex-1 min-h-[11vw] py-[2vw] flex flex-col items-center justify-center text-center rounded-[0.75vw] border border-dashed border-gray-200 bg-slate-50/60">
           <div className="w-[2.6vw] h-[2.6vw] rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center mb-[0.55vw] text-[#ea543a]">
@@ -133,16 +185,38 @@ export default function ThreeDRecentPresets({
               : '12 Nov 2026';
             const isFav = favorites?.has ? favorites.has(id) : false;
             const isMenuOpen = activeMenuId === id;
+            const isSelected = isMultipleSelection && activeTab === 'recent' && selectedModelIds.includes(id);
 
             return (
               <div
                 key={id || title}
+                onClick={() => {
+                  if (isMultipleSelection && activeTab === 'recent') {
+                    onToggleSelectModel?.(id);
+                  }
+                }}
                 className={`group bg-white rounded-[0.75vw] border transition-all duration-200 flex flex-col justify-between relative ${
-                  isMenuOpen ? 'z-30 ring-1 ring-gray-300' : 'z-10'
-                } border-gray-200/80 hover:border-gray-300 hover:shadow-md`}
+                  isMultipleSelection && activeTab === 'recent' ? 'cursor-pointer' : ''
+                } ${
+                  isSelected
+                    ? 'z-20 border-[#ec5137] ring-2 ring-[#ec5137]/20 shadow-md'
+                    : isMenuOpen
+                      ? 'z-30 ring-1 ring-gray-300 border-gray-200/80'
+                      : 'z-10 border-gray-200/80 hover:border-gray-300 hover:shadow-md'
+                }`}
               >
                 {/* Top Thumbnail Container */}
                 <div className="w-full h-[7.5vw] min-h-[110px] rounded-t-[0.75vw] bg-slate-50 border-b border-gray-100 relative flex items-center justify-center overflow-hidden">
+                  {isMultipleSelection && activeTab === 'recent' && (
+                    <div className="absolute top-[0.5vw] left-[0.5vw] z-20">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => {}}
+                        className="w-[1vw] h-[1vw] min-w-[16px] min-h-[16px] accent-[#ec5137] cursor-pointer rounded"
+                      />
+                    </div>
+                  )}
                   {ModelCardPreview && model.url ? (
                     <ModelCardPreview model={model} />
                   ) : model.image ? (

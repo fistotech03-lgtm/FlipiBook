@@ -762,8 +762,8 @@ export function LightingPanel({
             >
               {/* Sun icon along the vertical track */}
               <div
-                className="absolute w-[1.4vw] h-[1.4vw] rounded-full bg-amber-400/25 border border-amber-400/50 flex items-center justify-center shadow-xs -translate-x-1/2 -translate-y-1/2 left-1/2 pointer-events-none"
-                style={{ bottom: `${heightPercent}%`, marginBottom: "-0.7vw" }}
+                className="absolute w-[1.4vw] h-[1.4vw] rounded-full bg-amber-400/25 border border-amber-400/50 flex items-center justify-center shadow-xs -translate-x-1/2 left-1/2 pointer-events-none"
+                style={{ bottom: `calc(0.15vw + (100% - 1.7vw) * ${heightPercent / 100})` }}
               >
                 <Icon icon="solar:sun-2-bold" className="w-[0.9vw] h-[0.9vw] text-amber-500" />
               </div>

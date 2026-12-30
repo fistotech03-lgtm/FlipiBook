@@ -864,7 +864,6 @@ export default function ThreedEditor() {
         hm: toArr(snap.hiddenMaterials).sort(),
         xm: toArr(snap.xrayMaterials).sort(),
         dm: toArr(snap.deletedMaterials).sort(),
-        mm: snap.modelMaterialLists || {},
         mn: snap.modelName || '',
         ml: snap.models?.length || 0,
       });
@@ -883,6 +882,7 @@ export default function ThreedEditor() {
   // because snapshots are plain data with no circular refs).
   // --------------------------------------------------------------------------
   const lastCommittedSigRef = useRef('');
+  const savedSigRef = useRef('');
 
   useEffect(() => {
     if (isRestoringHistoryRef.current) return;
@@ -933,7 +933,6 @@ export default function ThreedEditor() {
     materialSettings?.floorColor, materialSettings?.floorRoughness,
     customizedMaterials,
     hiddenMaterials, xrayMaterials, deletedMaterials,
-    modelMaterialLists,
     meshTransformsState, hotspots,
     buildSnapshot, pushHistory, computeSnapshotSignature,
   ]);
@@ -1349,10 +1348,10 @@ export default function ThreedEditor() {
             if (res.data) {
               const modelData = res.data.model || res.data;
               const rawUrl = resolveUploadsPath(modelData.url);
-              const updatedAtTime = modelData.updatedAt ? new Date(modelData.updatedAt).getTime() : Date.now();
-              const fullUrl = rawUrl.includes('?')
-                ? `${rawUrl}&v=${updatedAtTime}`
-                : `${rawUrl}?v=${updatedAtTime}`;
+              const updatedAtTime = modelData.updatedAt ? new Date(modelData.updatedAt).getTime() : null;
+              const fullUrl = updatedAtTime
+                ? (rawUrl.includes('?') ? `${rawUrl}&v=${updatedAtTime}` : `${rawUrl}?v=${updatedAtTime}`)
+                : rawUrl;
               const loadedHotspots = Array.isArray(modelData.hotspots) ? modelData.hotspots : [];
               const loadedMaterialSettings = modelData.materialSettings
                 ? {
@@ -1429,7 +1428,7 @@ export default function ThreedEditor() {
                 ...(loadedTransformValues ? { transformValues: loadedTransformValues } : {})
               }));
 
-              resetHistory({
+              const initSnap = {
                 models: finalModels,
                 modelName: newModel.name,
                 selectedMaterial: { name: newModel.name, parentGroup: newModel.name },
@@ -1445,8 +1444,12 @@ export default function ThreedEditor() {
                 rootTransform: defaultTransform,
                 transformValues: loadedTransformValues || defaultTransform,
                 materialSettings: loadedMaterialSettings || defaultMaterialSettings
-              });
-              lastCommittedSigRef.current = '';
+              };
+              resetHistory(initSnap);
+              const initSig = computeSnapshotSignature(initSnap);
+              lastCommittedSigRef.current = initSig;
+              savedSigRef.current = initSig;
+              lastSavedRef.current = { historyIndex: 0, hasLocalFiles: false };
               startMountingBridgeTicker(loadingProgressRef.current);
               return;
             }
@@ -1505,7 +1508,7 @@ export default function ThreedEditor() {
               modelName: newModel.name,
               hotspots: loadedHotspots
             }));
-            resetHistory({
+            const initSnap = {
               models: [newModel],
               modelName: newModel.name,
               selectedMaterial: { name: newModel.name, parentGroup: newModel.name },
@@ -1521,8 +1524,12 @@ export default function ThreedEditor() {
               rootTransform: defaultTransform,
               transformValues: loadedTransformValues || defaultTransform,
               materialSettings: loadedMaterialSettings || defaultMaterialSettings
-            });
-            lastCommittedSigRef.current = '';
+            };
+            resetHistory(initSnap);
+            const initSig = computeSnapshotSignature(initSnap);
+            lastCommittedSigRef.current = initSig;
+            savedSigRef.current = initSig;
+            lastSavedRef.current = { historyIndex: 0, hasLocalFiles: false };
             localStorage.removeItem('tempThreedEditModel');
             startMountingBridgeTicker(loadingProgressRef.current);
             return;
@@ -1600,6 +1607,8 @@ export default function ThreedEditor() {
       sceneWrapperRef,
       transformValues,
       deletedMaterials,
+      customizedMaterials,
+      meshTransformsState,
       hotspots,
       materialSettings,
       past,
@@ -1616,6 +1625,10 @@ export default function ThreedEditor() {
       setModelStatsMap,
       setThreedState,
       lastSavedRef,
+      lastCommittedSigRef,
+      savedSigRef,
+      computeSnapshotSignature,
+      buildSnapshot,
       setHasUnsavedChanges,
       setIsSaving,
       setManualLoading,
@@ -1626,7 +1639,7 @@ export default function ThreedEditor() {
       toast,
       navigate
     });
-  }, [user, models, modelName, setModelName, setIsSaving, setHasUnsavedChanges, triggerSaveSuccess, toast, materialSettings, transformValues, past, urlModelId, navigate, hotspots, modelMaterialLists, modelMaterialDataMap, modelStatsMap, setThreedState, setSafeProgress, setLoadingProgress]);
+  }, [user, models, modelName, setModelName, setIsSaving, setHasUnsavedChanges, triggerSaveSuccess, toast, materialSettings, transformValues, deletedMaterials, customizedMaterials, meshTransformsState, past, urlModelId, navigate, hotspots, modelMaterialLists, modelMaterialDataMap, modelStatsMap, setThreedState, setSafeProgress, setLoadingProgress, computeSnapshotSignature, buildSnapshot]);
 
   const handleOpenSaveAs = useCallback(() => {
     const currentName = modelName || models[0]?.displayName || models[0]?.name?.replace(/\.[^/.]+$/, "") || "3D_Model";
@@ -1718,9 +1731,11 @@ export default function ThreedEditor() {
 
   useEffect(() => {
     const hasLocalModels = models.some(m => m.file);
-    const historyChanged = past.length !== lastSavedRef.current.historyIndex;
-    setHasUnsavedChanges(hasLocalModels || historyChanged);
-  }, [models, past.length, setHasUnsavedChanges]);
+    const liveSig = computeSnapshotSignature(buildSnapshot());
+    const sigChanged = Boolean(savedSigRef.current && liveSig && liveSig !== savedSigRef.current);
+    const historyChanged = !savedSigRef.current && past.length !== lastSavedRef.current.historyIndex;
+    setHasUnsavedChanges(hasLocalModels || sigChanged || historyChanged);
+  }, [models, past.length, setHasUnsavedChanges, computeSnapshotSignature, buildSnapshot, customizedMaterials, materialSettings, transformValues, rootTransform, meshTransformsState, hotspots, hiddenMaterials, xrayMaterials, deletedMaterials, modelName]);
 
   // ==========================================================================
   // SECTION 11: MODEL ADDITION & STATS CALCULATIONS

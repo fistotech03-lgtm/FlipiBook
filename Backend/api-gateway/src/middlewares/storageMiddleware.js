@@ -50,7 +50,7 @@ const sendStaticFile = async (res, filePath) => {
   }
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'");
-  res.setHeader('Cache-Control', scoped ? 'private, no-store' : 'public, max-age=86400');
+  res.setHeader('Cache-Control', scoped ? 'private, no-cache' : 'public, max-age=86400');
   const allowedOrigin = res.getHeader('Access-Control-Allow-Origin');
   return res.sendFile(real, {
     cacheControl: false,

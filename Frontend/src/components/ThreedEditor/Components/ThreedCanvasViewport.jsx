@@ -633,7 +633,7 @@ export default function ThreedCanvasViewport({
                   color={light.color || "#ffffff"}
                   intensity={effectiveIntensity}
                   shadowDensity={
-                    plan3d.canUseRealisticShadows && (lIdx === 0 || light.castShadow)
+                    plan3d.canUseRealisticShadows && lIdx === 0
                       ? (light.shadowDensity ?? 100) * lightOpacityMultiplier
                       : 0
                   }

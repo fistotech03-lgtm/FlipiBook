@@ -254,7 +254,10 @@ const TreeItem = ({
     modelName = "Model",
     modelId = null
 }) => {
-    const [isOpen, setIsOpen] = useState(true);
+    const childCount = Array.isArray(node.children) ? node.children.length : 0;
+    const totalCount = node.meshCount ?? childCount;
+    const [isOpen, setIsOpen] = useState(() => childCount <= 20 && totalCount <= 50);
+    const [visibleLimit, setVisibleLimit] = useState(50);
     const [isEditing, setIsEditing] = useState(false);
 
     const displayName = toSafeString(node.name, node.isGroup ? "Object" : "Mesh");
@@ -546,7 +549,7 @@ const TreeItem = ({
                 {/* Subtree with subtle guide line */}
                 {isOpen && Array.isArray(node.children) && node.children.length > 0 && (
                     <div className="ml-[0.55vw] pl-[0.4vw] border-l border-gray-200/90 hover:border-[#ea543a]/35 transition-colors space-y-[0.05vw] my-[0.06vw]">
-                        {node.children.map((childNode, cIdx) => (
+                        {node.children.slice(0, visibleLimit).map((childNode, cIdx) => (
                             <TreeItem
                                 key={childNode.id || `${displayName}_child_${cIdx}`}
                                 node={childNode}
@@ -565,6 +568,18 @@ const TreeItem = ({
                                 modelId={node.modelId || modelId}
                             />
                         ))}
+                        {node.children.length > visibleLimit && (
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    setVisibleLimit((prev) => prev + 50);
+                                }}
+                                className="w-full py-[0.28vw] px-[0.5vw] my-[0.15vw] rounded-[0.35vw] text-[0.66vw] font-medium text-[#ea543a] bg-[#ea543a]/5 hover:bg-[#ea543a]/10 border border-[#ea543a]/20 transition-colors cursor-pointer text-center"
+                            >
+                                Show 50 more ({node.children.length - visibleLimit} remaining)
+                            </button>
+                        )}
                     </div>
                 )}
             </div>

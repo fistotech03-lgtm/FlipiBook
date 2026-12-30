@@ -829,33 +829,48 @@ export default function ThreeDDashboard({
     };
 
     setIsUploading(true);
-    setUploadProgress(15);
+    setUploadProgress(5);
     setUploadError('');
 
-    try {
-      const formData = new FormData();
-      formData.append('uploadId', uploadId);
-      formData.append('chunkIndex', '0');
-      formData.append('totalChunks', '1');
-      formData.append('fileName', fileToUpload.name);
-      if (emailId) formData.append('emailId', emailId);
-      if (userID) formData.append('userID', userID);
-      formData.append('chunk', fileToUpload);
-      if (forceNew) {
-        formData.append('forceNew', 'true');
-      }
-      if (displayName && displayName.trim()) {
-        formData.append('displayName', displayName.trim());
-      }
+    const CHUNK_SIZE = 5 * 1024 * 1024;
+    const fileSize = fileToUpload.size;
+    const totalChunks = Math.max(1, Math.ceil(fileSize / CHUNK_SIZE));
 
-      const res = await axios.post(`${backendUrl}/api/3d-models/upload-chunk`, formData, {
-        signal: abortController.signal,
-        headers: { 'Content-Type': 'multipart/form-data' },
-        onUploadProgress: (progressEvent) => {
-          const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-          setUploadProgress(percent);
+    try {
+      let res = null;
+      for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
+        const start = chunkIndex * CHUNK_SIZE;
+        const end = Math.min(start + CHUNK_SIZE, fileSize);
+        const chunk = fileToUpload.slice(start, end);
+
+        const formData = new FormData();
+        formData.append('uploadId', uploadId);
+        formData.append('chunkIndex', String(chunkIndex));
+        formData.append('totalChunks', String(totalChunks));
+        formData.append('totalSize', String(fileSize));
+        formData.append('fileName', fileToUpload.name);
+        if (emailId) formData.append('emailId', emailId);
+        if (userID) formData.append('userID', userID);
+        formData.append('chunk', chunk, fileToUpload.name);
+        if (forceNew) {
+          formData.append('forceNew', 'true');
         }
-      });
+        if (displayName && displayName.trim()) {
+          formData.append('displayName', displayName.trim());
+        }
+
+        res = await axios.post(`${backendUrl}/api/3d-models/upload-chunk`, formData, {
+          signal: abortController.signal,
+          timeout: 300000,
+          headers: { 'Content-Type': 'multipart/form-data' },
+          onUploadProgress: (progressEvent) => {
+            const ratio = progressEvent.total ? Math.min(1, progressEvent.loaded / progressEvent.total) : 1;
+            const percent = Math.min(99, Math.max(5, Math.round(((chunkIndex + ratio) / totalChunks) * 100)));
+            setUploadProgress(percent);
+          }
+        });
+      }
+      setUploadProgress(100);
 
       currentUploadMetaRef.current = null;
       setIsUploadModalOpen(false);
@@ -865,7 +880,7 @@ export default function ThreeDDashboard({
       fetchModels();
       window.dispatchEvent(new CustomEvent('flipibook_storage_updated'));
 
-      const newModelId = res.data?.modelId || res.data?.model?.modelId;
+      const newModelId = res?.data?.modelId || res?.data?.model?.modelId;
       if (newModelId) {
         handleLaunchEditor(newModelId);
       }
@@ -1172,8 +1187,16 @@ export default function ThreeDDashboard({
                     accept=".glb,.gltf,.obj,.fbx,.stl"
                     className="hidden"
                     onChange={(e) => {
-                      const f = e.target.files[0];
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
                       if (f) {
+                        const ext = f.name.includes('.') ? f.name.substring(f.name.lastIndexOf('.')).toLowerCase() : '';
+                        const validExts = ['.glb', '.gltf', '.obj', '.fbx', '.stl'];
+                        if (!validExts.includes(ext)) {
+                          setUploadError('Invalid format. Supported: .glb, .gltf, .obj, .fbx, .stl');
+                          return;
+                        }
+                        if (!check3dUploadAllowed(f)) return;
                         setUploadFile(f);
                         if (!modelNameInput) setModelNameInput(f.name.replace(/\.[^/.]+$/, ''));
                         setUploadError('');
@@ -1299,16 +1322,7 @@ export default function ThreeDDashboard({
                     style={{ width: '100%', height: '100%' }}
                     camera={{ fov: 32, position: [0, 0, 5] }}
                   >
-                    <Suspense
-                      fallback={
-                        <Html center className="pointer-events-none">
-                          <div className="flex flex-col items-center justify-center gap-[0.4vw]">
-                            <div className="w-[1.4vw] h-[1.4vw] border-2 border-white/20 border-t-[#ea543a] rounded-full animate-spin" />
-                            <span className="text-[0.65vw] font-semibold text-white/80">Loading 3D View...</span>
-                          </div>
-                        </Html>
-                      }
-                    >
+                    <Suspense fallback={null}>
                       <ambientLight intensity={1.8} />
                       <pointLight position={[10, 10, 10]} intensity={1.5} />
                       <directionalLight position={[-5, 8, 5]} intensity={1.2} />
@@ -1325,17 +1339,6 @@ export default function ThreeDDashboard({
                       </Center>
 
                       <Environment preset="city" />
-            <ReadySignal
-              onReady={() => setModelLoaded(true)}
-              onCapture={(dataUrl) => {
-                try {
-                  localStorage.setItem(thumbCacheKey, dataUrl);
-                } catch {
-                  // Ignore storage quota errors
-                }
-                setCachedThumb(dataUrl);
-              }}
-            />
 
                       <OrbitControls
                         enableZoom={true}

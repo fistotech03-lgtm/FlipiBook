@@ -103,8 +103,8 @@ const resolveUserFolderAsync = async (emailOrUserId, fallbackReq = null) => {
     ''
   ).toString().trim();
 
-  // 1. If candidate is explicitly a FLIPI user ID
-  if (/^FLIPI\d+/i.test(cand)) {
+  // 1. If candidate is explicitly a FLIPI or UUID user ID
+  if (/^(?:FLIPI\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(cand)) {
     const userDir = path.join(root, cand);
     if (!fs.existsSync(userDir)) {
       try { fs.mkdirSync(userDir, { recursive: true }); } catch (_) {}
@@ -169,8 +169,8 @@ const resolveUserFolder = (emailOrUserId, fallbackReq = null) => {
     ''
   ).toString().trim();
 
-  // 1. Direct FLIPI match
-  if (/^FLIPI\d+/i.test(cand)) {
+  // 1. Direct FLIPI or UUID match
+  if (/^(?:FLIPI\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(cand)) {
     const userDir = path.join(root, cand);
     if (!fs.existsSync(userDir)) {
       try { fs.mkdirSync(userDir, { recursive: true }); } catch (_) {}
@@ -281,32 +281,40 @@ const getConvertedDir = async (emailOrUserId = null, fallbackReq = null) => {
 const assembleChunks = async (tempDir, targetFilePath, totalChunks) => {
   const writeStream = fs.createWriteStream(targetFilePath);
 
-  for (let i = 0; i < totalChunks; i++) {
-    const chunkPath = path.join(tempDir, `chunk_${i}`);
-    let retry = 0;
-    while (!fs.existsSync(chunkPath) && retry < 20) {
-      await new Promise((r) => setTimeout(r, 100));
-      retry++;
+  try {
+    for (let i = 0; i < totalChunks; i++) {
+      const chunkPath = path.join(tempDir, `chunk_${i}`);
+      let retry = 0;
+      while (!fs.existsSync(chunkPath) && retry < 20) {
+        await new Promise((r) => setTimeout(r, 100));
+        retry++;
+      }
+
+      if (!fs.existsSync(chunkPath)) {
+        throw new Error(`Missing chunk ${i} of ${totalChunks}`);
+      }
+      const chunkBuffer = await fs.promises.readFile(chunkPath);
+      if (!writeStream.write(chunkBuffer)) {
+        await new Promise((resolve, reject) => {
+          writeStream.once('drain', resolve);
+          writeStream.once('error', reject);
+        });
+      }
+      try {
+        await fs.promises.unlink(chunkPath);
+      } catch (_) {}
     }
 
-    if (!fs.existsSync(chunkPath)) {
-      throw new Error(`Missing chunk ${i} of ${totalChunks}`);
-    }
-    const chunkBuffer = await fs.promises.readFile(chunkPath);
-    writeStream.write(chunkBuffer);
-    try {
-      await fs.promises.unlink(chunkPath);
-    } catch (_) {}
-  }
-
-  await new Promise((resolve, reject) => {
-    writeStream.end((err) => {
-      if (err) reject(err);
-      else resolve();
+    await new Promise((resolve, reject) => {
+      writeStream.on('error', reject);
+      writeStream.end(() => resolve());
     });
-  });
 
-  return targetFilePath;
+    return targetFilePath;
+  } catch (err) {
+    writeStream.destroy();
+    throw err;
+  }
 };
 
 /**

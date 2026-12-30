@@ -562,6 +562,7 @@ const CustomizedEditor = () => {
   useDynamicLayoutColors({
     backgroundSettings,
     layoutSettings,
+    layoutColors,
     setLayoutColors,
     v_id,
     user,
@@ -1040,7 +1041,6 @@ const CustomizedEditor = () => {
             notes={notes}
             setBookmarks={setBookmarks}
             setNotes={setNotes}
-            onFlip={setTargetPage}
             isEditor={true}
             useNativeFullscreen={true}
             baseUrl={projectBaseUrl}

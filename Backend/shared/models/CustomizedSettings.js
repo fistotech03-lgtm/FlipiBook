@@ -141,7 +141,10 @@ const customizedSettingsSchema = new mongoose.Schema(
       imageSize: { type: String, default: '' },
       imageName: { type: String, default: '' },
       video: { type: String, default: '' },
-      mediaBgColor: { type: String, default: '#FFFFFF' },
+      imageBgColor: { type: String, default: '#FFFFFF' },
+      videoBgColor: { type: String, default: '#FFFFFF' },
+      imageOpacity: { type: Number, default: 100, min: 0, max: 100 },
+      videoOpacity: { type: Number, default: 100, min: 0, max: 100 },
       fit: { type: String, default: 'Cover' },
       cropData: { type: mongoose.Schema.Types.Mixed, default: null },
       // Legacy fallback field for older books; new saves store imageAdjustments and videoAdjustments separately
@@ -150,8 +153,6 @@ const customizedSettingsSchema = new mongoose.Schema(
       videoAdjustments: createAdjustmentSchema(),
       reactBitType: { type: String, default: '' },
       animation: { type: String, default: '' },
-      savedSolidColor: { type: String, default: '' },
-      savedNonThemeSettings: { type: mongoose.Schema.Types.Mixed, default: null },
       applyDynamicColor: { type: Boolean, default: true }
     },
 

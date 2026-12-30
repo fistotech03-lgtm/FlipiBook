@@ -32,6 +32,7 @@ const getAssetTypeFolder = (type) => {
   if (lower.includes('preloader')) return 'Preloader';
   if (lower.includes('texture')) return 'Texture';
   if (lower.includes('transparent') || lower.includes('sheet')) return 'Transparent_Sheet';
+  if (lower.includes('lead') || lower.includes('product')) return 'Lead_Product';
   return 'Logo';
 };
 

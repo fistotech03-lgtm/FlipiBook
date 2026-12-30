@@ -1,3 +1,4 @@
+import { adoptNativeStroke } from '../../utils/nativeStroke';
 import { useEffect, useRef } from 'react';
 import interact from 'interactjs';
 import {
@@ -21,7 +22,8 @@ import {
   clearSmartGuides
 } from '../utils/smartGuides';
 import { cloneLayer } from '../../utils/cloneLayer';
-import { convertTextToForeignObject } from '../utils/textConversionUtils';
+import { replaceTextWithBox } from '../utils/textConversionUtils';
+import { measureText, minTextBoxSide } from '../../utils/textBlockEdits';
 import { snapLineEnd, showLineAngleGuide } from '../utils/lineAngleGuide';
 import { findGroupAtPoint, isStrokeOnly, isUserGroup } from '../utils/hitTargetResolver';
 
@@ -386,7 +388,7 @@ export const useInteractEngine = ({
             // like a click selects it. Only the exact stroke pixels used to hit, so a 1–2px pen line
             // could only be dragged after making its stroke thicker.
             let nearStrokeEl = null;
-            if (selectedSelectToolRef.current !== 'direct') {
+            {
               const leafHit = getDraggableElement(event.target, svgElement);
               const topFramesNear = getTopLevelFrames(svgElement);
               const onBackground = !leafHit || event.target === svgElement ||
@@ -397,6 +399,13 @@ export const useInteractEngine = ({
                 if (near && near.id && isStrokeOnly(near)) {
                   nearStrokeEl = near;
                   if (target === svgElement || target === event.target) target = near;
+                }
+              }
+              // In direct mode, if user presses inside the currently selected element's bounding box on empty space, drag it
+              if (selectedSelectToolRef.current === 'direct' && onBackground && selectedId) {
+                const selectedEl = findByIdIn(container, selectedId);
+                if (selectedEl && selectedEl !== svgElement && !isPageRoot(selectedEl, svgElement) && hitTest(selectedEl, event.clientX, event.clientY, 2)) {
+                  target = selectedEl;
                 }
               }
             }
@@ -439,8 +448,13 @@ export const useInteractEngine = ({
               }
               elementToDrag = validTarget;
             } else if (selectedSelectToolRef.current === 'direct') {
-              const directTarget = getDraggableElement(event.target, svgElement);
-              if (directTarget) elementToDrag = directTarget;
+              const directTarget = (target && target !== svgElement && !isPageRoot(target, svgElement))
+                ? target
+                : (getDraggableElement(event.target, svgElement) || nearStrokeEl);
+              const topFramesDirect = getTopLevelFrames(svgElement);
+              if (directTarget && !topFramesDirect.some(f => f.id === directTarget.id) && !isPageRoot(directTarget, svgElement)) {
+                elementToDrag = directTarget;
+              }
             } else {
               // 1. Check current selection first (Selection Priority)
               // Priority: if clicking inside any element already part of the multi-selection, 
@@ -1750,9 +1764,8 @@ export const useInteractEngine = ({
 
               // Convert <text> to <foreignObject> ONLY when resize movement actually begins
               if (!state.isMulti && state.el.tagName && state.el.tagName.toLowerCase() === 'text') {
-                const fo = convertTextToForeignObject(state.el);
+                const fo = replaceTextWithBox(state.el);
                 if (fo) {
-                  state.el.replaceWith(fo);
                   state.el = fo;
                   state.element = fo;
                 }
@@ -2174,7 +2187,7 @@ export const useInteractEngine = ({
                       // Apply the new width FIRST so wrapping is measured at the size being dragged to;
                       // otherwise the height lags one step and the centered text is clipped top & bottom.
                       el.setAttribute('width', adjustedWidth);
-                      adjustedHeight = Math.max(10, div.scrollHeight + 4);
+                      adjustedHeight = Math.max(minTextBoxSide(div), measureText(div).height);
                     } else if (dir === 'e' || dir === 'w') {
                       // Fixed mode -> keep box height fixed; allow text to overflow outside the box
                       el.setAttribute('width', adjustedWidth);
@@ -2190,7 +2203,7 @@ export const useInteractEngine = ({
                       for (let i = 0; i < 12; i++) {
                         let midW = (minW + maxW) / 2;
                         el.setAttribute('width', midW);
-                        if (div.scrollHeight + 4 <= finalHeight) {
+                        if (measureText(div).height <= finalHeight) {
                           bestW = midW;
                           maxW = midW - 1; // Try to find a tighter fit
                         } else {
@@ -2199,7 +2212,7 @@ export const useInteractEngine = ({
                       }
                       adjustedWidth = bestW;
                       el.setAttribute('width', adjustedWidth);
-                      adjustedHeight = div.scrollHeight + 4;
+                      adjustedHeight = measureText(div).height;
                     } else if (isCorner && (isText || el.getAttribute('data-type') === 'text') && !isScrollable) {
                       // Dragging CORNER handle on text scales full content (font size + box proportionally)
                       const origW = state.bbox?.width || 1;
@@ -2220,17 +2233,22 @@ export const useInteractEngine = ({
                           })
                           .filter(Boolean);
                       }
-                      const minFs = state.initialFontUnit === 'pt' ? 5 : 6;
-                      const newFs = Math.max(minFs, Math.round(state.initialFontSize * scale * 10) / 10);
+                      // Text that is already smaller (scaled pages) must not jump up to the usual minimum
+                      const minFs = Math.min(state.initialFontUnit === 'pt' ? 5 : 6, state.initialFontSize / 4);
+                      const fsStep = state.initialFontSize < 10 ? 100 : 10;
+                      // Rounded down: the box hugs the text, a larger size would wrap its last word
+                      const newFs = Math.max(minFs, Math.floor(state.initialFontSize * scale * fsStep + 0.001) / fsStep);
                       const fsScale = newFs / state.initialFontSize;
                       div.style.fontSize = `${newFs}${state.initialFontUnit}`;
                       (state.initialChildFontSizes || []).forEach(({ node, v, unit }) => {
-                        node.style.fontSize = `${Math.round(v * fsScale * 10) / 10}${unit}`;
+                        node.style.fontSize = `${Math.round(v * fsScale * fsStep) / fsStep}${unit}`;
                       });
                       // Keep the element-level size attribute in sync (read by the properties panel & on save)
                       if (el.hasAttribute('font-size')) el.setAttribute('font-size', `${newFs}${state.initialFontUnit}`);
                       el.setAttribute('data-font-size', newFs.toString());
-                      adjustedHeight = Math.max(10, div.scrollHeight + 4);
+                      // Measure at the new width: at the old one the larger text wraps and the box gets too tall
+                      el.setAttribute('width', adjustedWidth);
+                      adjustedHeight = Math.max(minTextBoxSide(div), measureText(div).height);
                     } else {
                       // Fixed mode -> Fixed size, respect final height exactly so clipping/scrolling works
                       adjustedHeight = finalHeight;
@@ -2358,6 +2376,7 @@ export const useInteractEngine = ({
                     .scale(scaleX, scaleY)
                     .translate(-state.localAnchor.x, -state.localAnchor.y);
                   const nextMatrix = matrix.multiply(localScaleMatrix);
+                  if (el.tagName?.toLowerCase() === 'path') adoptNativeStroke(el);
                   el.setAttribute('transform', matrixToTransform(nextMatrix));
                   if (el.tagName?.toLowerCase() === 'path' || el.getAttribute?.('data-type') === 'shape') {
                     el.setAttribute('vector-effect', 'non-scaling-stroke');

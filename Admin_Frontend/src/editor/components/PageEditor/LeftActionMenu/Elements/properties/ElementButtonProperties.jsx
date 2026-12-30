@@ -1967,7 +1967,8 @@ export const ButtonEditor = ({
 
   // Corner Radius Handlers
   const handleCornerChange = (corner, val) => {
-    const num = Math.max(0, parseInt(val) || 0);
+    const parsed = parseFloat(val);
+    const num = Math.max(0, Number.isFinite(parsed) ? Math.round(parsed * 100) / 100 : 0);
     const newRadius = isRadiusLinked
       ? { tl: num, tr: num, bl: num, br: num }
       : { ...radius, [corner]: num };

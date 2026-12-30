@@ -1,4 +1,6 @@
-import { convertTextToForeignObject } from '../utils/textConversionUtils';
+import { replaceTextWithBox } from '../utils/textConversionUtils';
+import { fitTextBox, keepTextInPlace } from '../../utils/textBlockEdits';
+import { isPointOnBox, isSmallText, placeCaretNear, startTextCaret } from '../utils/textCaret';
 import { clearOverlayType } from '../utils/geometryUtils';
 import { clearSmartGuides } from '../utils/smartGuides';
 import { getTopLevelFrames } from '../utils/frameHierarchyUtils';
@@ -44,9 +46,8 @@ export const useInlineTextEditor = ({
     if (target.tagName.toLowerCase() === 'text' || target.tagName.toLowerCase() === 'tspan') {
       const textEl = target.tagName.toLowerCase() === 'tspan' ? (target.closest('text') || target) : target;
       if (!textEl) return;
-      const fo = convertTextToForeignObject(textEl);
+      const fo = replaceTextWithBox(textEl);
       if (!fo) return;
-      textEl.replaceWith(fo);
       foTarget = fo;
 
       if (setSelectedLayerId) setSelectedLayerId(fo.id);
@@ -106,7 +107,6 @@ export const useInlineTextEditor = ({
       detectedAlign = inlineAlign;
     }
 
-    div.style.textAlign = detectedAlign;
     foTarget.setAttribute('data-text-align', detectedAlign);
 
     // 4. Set cursor to TYPE_CURSOR
@@ -128,24 +128,30 @@ export const useInlineTextEditor = ({
     foTarget.setAttribute('data-editing', 'true');
     div.setAttribute('contenteditable', 'true');
     const isScrollable = foTarget.getAttribute('data-scrollable') === 'true';
-    if (!isScrollable) {
-      // Block flow (not a flex column): styled <span> runs must stay inline in the paragraph,
-      // otherwise each run becomes its own line and justify/alignment breaks.
-      div.style.setProperty('display', 'block', 'important');
-      div.style.removeProperty('flex-direction');
-      div.style.removeProperty('justify-content');
-      div.style.setProperty('height', '100%', 'important');
-    }
-    const initSizingMode = foTarget.getAttribute('data-sizing-mode') || 'auto-width';
-    if (initSizingMode === 'auto-width') {
-      div.style.setProperty('white-space', 'pre', 'important');
-      div.style.setProperty('width', 'max-content', 'important');
-      div.style.setProperty('overflow-wrap', 'normal', 'important');
-    } else {
-      div.style.setProperty('white-space', 'pre-wrap', 'important');
-      div.style.setProperty('width', '100%', 'important');
-      div.style.setProperty('overflow-wrap', 'break-word', 'important');
-    }
+    // The text must not move when editing starts: a layout change moves the box instead
+    keepTextInPlace(foTarget, () => {
+      div.style.textAlign = detectedAlign;
+      if (!isScrollable) {
+        // Block flow (not a flex column): styled <span> runs must stay inline in the paragraph,
+        // otherwise each run becomes its own line and justify/alignment breaks.
+        div.style.setProperty('display', 'block', 'important');
+        div.style.removeProperty('flex-direction');
+        div.style.removeProperty('justify-content');
+        div.style.setProperty('height', '100%', 'important');
+      }
+      const initSizingMode = foTarget.getAttribute('data-sizing-mode') || 'auto-width';
+      foTarget.setAttribute('data-sizing-mode', initSizingMode);
+      if (initSizingMode === 'auto-width') {
+        div.style.setProperty('white-space', 'pre', 'important');
+        div.style.setProperty('width', 'max-content', 'important');
+        div.style.setProperty('overflow-wrap', 'normal', 'important');
+      } else {
+        div.style.setProperty('white-space', 'pre-wrap', 'important');
+        div.style.setProperty('width', '100%', 'important');
+        div.style.setProperty('overflow-wrap', 'break-word', 'important');
+      }
+      fitTextBox(foTarget);
+    });
     div.setAttribute('spellcheck', 'false');
     div.style.outline = 'none';
     div.style.userSelect = 'text';
@@ -223,7 +229,9 @@ export const useInlineTextEditor = ({
         sel.addRange(range);
         placed = true;
       } else if (cx !== null && cy !== null) {
-        if (document.caretRangeFromPoint) {
+        if (isSmallText(div) && placeCaretNear(foTarget, div, cx, cy)) {
+          placed = true;
+        } else if (document.caretRangeFromPoint) {
           const clickRange = document.caretRangeFromPoint(cx, cy);
           if (clickRange) {
             const sel = window.getSelection();
@@ -255,6 +263,7 @@ export const useInlineTextEditor = ({
     };
 
     placeCaretAtClick(clientX, clientY);
+    const stopTextCaret = startTextCaret(foTarget, div);
 
     // Defer highlight redraw to rAF to guarantee 0ms focus latency
     requestAnimationFrame(() => {
@@ -262,6 +271,7 @@ export const useInlineTextEditor = ({
     });
 
     const cleanup = () => {
+      stopTextCaret();
       isEditingTextRef.current = false;
       if (typeof window !== 'undefined' && window.__editingLayerId === foTarget.id) {
         window.__editingLayerId = null;
@@ -314,7 +324,14 @@ export const useInlineTextEditor = ({
       if (sessionEnded) return;
       const t = ev.target;
       if (!t || !t.closest || !t.closest('[data-editor-canvas]')) return; // outside canvas: keep editing
-      if (foTarget.contains(t)) return; // clicking inside the text keeps editing
+      if (foTarget.contains(t)) {
+        // Clicking inside the text keeps editing. The click area of very small text is wider than its box
+        // (see textCaret.js): a click beside the box still ends editing.
+        const isBeside = document.body.classList.contains('pe-small-text-edit') &&
+          foTarget.getAttribute('data-sizing-mode') === 'auto-width' && !isPointOnBox(foTarget, ev.clientX, ev.clientY);
+        if (isBeside) handleBlur({ relatedTarget: null });
+        return;
+      }
       const wantsMulti = Boolean(ev.shiftKey || ev.metaKey || (ev.ctrlKey && !ev.altKey));
       if (wantsMulti && foTarget.id) {
         window.__preserveEditSelectionForMulti = {
@@ -394,50 +411,13 @@ export const useInlineTextEditor = ({
 
       // Auto-grow height and width while maintaining exact alignment
       const sizingMode = foTarget.getAttribute('data-sizing-mode') || 'auto-width';
-      const isScrollable = foTarget.getAttribute('data-scrollable') === 'true';
-
-      if (!isScrollable) {
-        const oldWidth = div.style.width;
-        const oldHeight = div.style.height;
-        const oldMinHeight = div.style.minHeight;
-
-        if (sizingMode === 'auto-width') {
-          div.style.whiteSpace = 'pre';
-          div.style.overflowWrap = 'normal';
-          div.style.width = 'max-content';
-        }
-
-        div.style.setProperty('height', 'auto', 'important');
-        div.style.setProperty('min-height', '0px', 'important');
-
-        const contentW = div.scrollWidth;
-        const contentH = div.scrollHeight;
-
-        div.style.width = oldWidth;
-        div.style.setProperty('height', oldHeight || '100%', 'important');
-        div.style.setProperty('min-height', oldMinHeight || '100%', 'important');
-
-        const currentW = parseFloat(foTarget.getAttribute('width')) || 0;
-        const currentH = parseFloat(foTarget.getAttribute('height')) || 0;
-        const currentX = parseFloat(foTarget.getAttribute('x')) || 0;
-
-        // Width follows the text ONLY in Auto width. A Fixed box (drawn by dragging) keeps the size the
-        // user gave it — extra text simply overflows until the user resizes it; Auto height keeps width.
-        if (sizingMode === 'auto-width' && Math.abs(contentW - currentW) > 2) {
-          const widthDiff = contentW - currentW;
-          const currentAlign = div.style.textAlign || foTarget.getAttribute('data-text-align') || 'left';
-          foTarget.setAttribute('width', Math.max(contentW + 4, 10));
-          if (currentAlign === 'center') {
-            foTarget.setAttribute('x', currentX - (widthDiff / 2));
-          } else if (currentAlign === 'right' || currentAlign === 'end') {
-            foTarget.setAttribute('x', currentX - widthDiff);
-          }
-        }
-
-        if (sizingMode !== 'fixed' && Math.abs(contentH - currentH) > 2) {
-          foTarget.setAttribute('height', contentH + 4);
-        }
+      if (sizingMode === 'auto-width') {
+        div.style.whiteSpace = 'pre';
+        div.style.overflowWrap = 'normal';
       }
+      // Width follows the text ONLY in Auto width. A Fixed box (drawn by dragging) keeps the size the
+      // user gave it — extra text simply overflows until the user resizes it; Auto height keeps width.
+      fitTextBox(foTarget);
 
       // Persist alignment on div and foreignObject
       const finalAlign = div.style.textAlign || foTarget.getAttribute('data-text-align') || 'left';

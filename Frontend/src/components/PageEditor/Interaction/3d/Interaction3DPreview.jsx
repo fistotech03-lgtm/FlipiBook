@@ -20,6 +20,7 @@ class ModelErrorBoundary extends React.Component {
   }
   componentDidCatch(error) {
     console.error('[3DPreview] ModelErrorBoundary:', error);
+    this.props.onError?.(error);
   }
   render() {
     if (this.state.hasError) {
@@ -62,10 +63,21 @@ const ModelScene = ({
   activeHotspotId = null, 
   onHotspotClick,
   isPlacingHotspot = false,
-  onSurfaceClick
+  onSurfaceClick,
+  onSceneReady
 }) => {
-  const { scene: rawScene, animations } = useGLTF(url);
+  const { scene: rawScene, animations } = useGLTF(url, true, true, (loader) => {
+    if (loader.setWithCredentials) {
+      loader.setWithCredentials(true);
+    }
+  });
   const scene = React.useMemo(() => (rawScene ? rawScene.clone(true) : null), [rawScene]);
+
+  useEffect(() => {
+    if (scene) {
+      onSceneReady?.();
+    }
+  }, [scene, onSceneReady]);
   const { camera, controls } = useThree();
   const mixerRef = useRef(null);
   const sceneWrapperRef = useRef(null);
@@ -667,89 +679,123 @@ const GlbModelViewer = React.memo(({
   activeHotspotId = null,
   onHotspotClick,
   isPlacingHotspot = false,
-  onSurfaceClick
+  onSurfaceClick,
+  isDarkBg = false
 }) => {
   const [timestamp, setTimestamp] = useState('');
+  const [isModelLoading, setIsModelLoading] = useState(Boolean(url));
 
   React.useEffect(() => {
     const bc = new BroadcastChannel('threed_model_updates');
     bc.onmessage = (e) => {
       if (e.data && e.data.type === 'model-saved') {
-        setTimestamp(`?v=${e.data.timestamp}`);
+        setTimestamp(String(e.data.timestamp || Date.now()));
       }
     };
     return () => bc.close();
   }, []);
 
   const finalUrl = React.useMemo(() => {
-    return timestamp ? `${url}${timestamp}` : url;
+    if (!url || !timestamp) return url;
+    if (/([?&])v=\d+/.test(url)) {
+      return url.replace(/([?&])v=\d+/, `$1v=${timestamp}`);
+    }
+    return url.includes('?') ? `${url}&v=${timestamp}` : `${url}?v=${timestamp}`;
   }, [url, timestamp]);
 
+  useEffect(() => {
+    setIsModelLoading(Boolean(finalUrl));
+  }, [finalUrl]);
+
+  const handleSceneReady = React.useCallback(() => {
+    setIsModelLoading(false);
+  }, []);
+
+  const handleModelError = React.useCallback(() => {
+    setIsModelLoading(false);
+  }, []);
+
   return (
-    <ModelErrorBoundary key={finalUrl}>
-    <Canvas 
-      dpr={[1, 2]}
-      camera={{ fov: 50, position: [0, 0, 5] }} 
-      gl={{ powerPreference: 'high-performance' }}
-      onCreated={({ gl }) => {
-        const canvasEl = gl.domElement;
-        if (canvasEl) {
-          canvasEl.addEventListener('webglcontextlost', (e) => {
-            e.preventDefault();
-            console.warn('[3DPreview] WebGL context lost. Preventing crash.');
-          }, false);
-          canvasEl.addEventListener('webglcontextrestored', () => {
-            console.log('[3DPreview] WebGL context restored. Re-initializing textures.');
-            gl.renderLists?.dispose?.();
-          }, false);
-        }
-      }}
-      style={{ background: 'transparent', width: '100%', height: '100%' }}
-    >
-      <React.Suspense
-        fallback={
-          <Html center>
-            <div className="flex flex-col items-center justify-center gap-2 pointer-events-none select-none">
-              <div className="w-8 h-8 rounded-full border-3 border-gray-200 border-t-[#EC5137] animate-spin" />
-              <span className="text-xs font-medium text-gray-500 whitespace-nowrap">Loading 3D model...</span>
-            </div>
-          </Html>
-        }
+    <div className="relative w-full h-full">
+      {isModelLoading && (
+        <div
+          className={`absolute inset-0 z-20 flex flex-col items-center justify-center gap-2.5 pointer-events-none select-none ${
+            isDarkBg ? 'bg-black/45' : 'bg-white/65'
+          } backdrop-blur-[1px]`}
+        >
+          <div
+            className={`w-9 h-9 rounded-full border-[3px] animate-spin ${
+              isDarkBg
+                ? 'border-white/25 border-t-[#EC5137]'
+                : 'border-gray-200 border-t-[#EC5137]'
+            }`}
+          />
+          <span
+            className={`text-xs md:text-[0.82vw] font-medium whitespace-nowrap ${
+              isDarkBg ? 'text-gray-200' : 'text-gray-700'
+            }`}
+          >
+            Loading 3D model...
+          </span>
+        </div>
+      )}
+      <ModelErrorBoundary key={finalUrl} onError={handleModelError}>
+      <Canvas 
+        dpr={[1, 2]}
+        camera={{ fov: 50, position: [0, 0, 5] }} 
+        gl={{ powerPreference: 'high-performance' }}
+        onCreated={({ gl }) => {
+          const canvasEl = gl.domElement;
+          if (canvasEl) {
+            canvasEl.addEventListener('webglcontextlost', (e) => {
+              e.preventDefault();
+              console.warn('[3DPreview] WebGL context lost. Preventing crash.');
+            }, false);
+            canvasEl.addEventListener('webglcontextrestored', () => {
+              console.log('[3DPreview] WebGL context restored. Re-initializing textures.');
+              gl.renderLists?.dispose?.();
+            }, false);
+          }
+        }}
+        style={{ background: 'transparent', width: '100%', height: '100%' }}
       >
-        <ModelScene 
-          url={finalUrl}
-          autoRotate={autoRotate}
-          autoRotateSpeed={autoRotateSpeed}
-          shadowStrength={shadowStrength}
-          shadowSoftness={shadowSoftness}
-          lightIntensity={lightIntensity}
-          addShadow={addShadow}
-          lockMaxZoom={lockMaxZoom}
-          maxZoom={maxZoom}
-          limitHorizontalRotation={limitHorizontalRotation}
-          leftRotationLimit={leftRotationLimit}
-          rightRotationLimit={rightRotationLimit}
-          limitVerticalRotation={limitVerticalRotation}
-          upperViewLimit={upperViewLimit}
-          lowerViewLimit={lowerViewLimit}
-          limitZoom={limitZoom}
-          limitZoomIn={limitZoomIn}
-          limitZoomOut={limitZoomOut}
-          enablePan={enablePan}
-          resetCameraTrigger={resetCameraTrigger}
-          defaultCameraView={defaultCameraView}
-          captureViewRef={captureViewRef}
-          initialRotation={initialRotation}
-          modelScale={modelScale}
-          hotspots={hotspots}
-          activeHotspotId={activeHotspotId}
-          onHotspotClick={onHotspotClick}
-          isPlacingHotspot={isPlacingHotspot}
-          onSurfaceClick={onSurfaceClick}
-        />
-      </React.Suspense>
-    </Canvas>
-    </ModelErrorBoundary>
+        <React.Suspense fallback={null}>
+          <ModelScene 
+            url={finalUrl}
+            autoRotate={autoRotate}
+            autoRotateSpeed={autoRotateSpeed}
+            shadowStrength={shadowStrength}
+            shadowSoftness={shadowSoftness}
+            lightIntensity={lightIntensity}
+            addShadow={addShadow}
+            lockMaxZoom={lockMaxZoom}
+            maxZoom={maxZoom}
+            limitHorizontalRotation={limitHorizontalRotation}
+            leftRotationLimit={leftRotationLimit}
+            rightRotationLimit={rightRotationLimit}
+            limitVerticalRotation={limitVerticalRotation}
+            upperViewLimit={upperViewLimit}
+            lowerViewLimit={lowerViewLimit}
+            limitZoom={limitZoom}
+            limitZoomIn={limitZoomIn}
+            limitZoomOut={limitZoomOut}
+            enablePan={enablePan}
+            resetCameraTrigger={resetCameraTrigger}
+            defaultCameraView={defaultCameraView}
+            captureViewRef={captureViewRef}
+            initialRotation={initialRotation}
+            modelScale={modelScale}
+            hotspots={hotspots}
+            activeHotspotId={activeHotspotId}
+            onHotspotClick={onHotspotClick}
+            isPlacingHotspot={isPlacingHotspot}
+            onSurfaceClick={onSurfaceClick}
+            onSceneReady={handleSceneReady}
+          />
+        </React.Suspense>
+      </Canvas>
+      </ModelErrorBoundary>
+    </div>
   );
 });
 
@@ -1046,6 +1092,7 @@ const Model3DPreviewModal = (props) => {
               onHotspotClick={handleHotspotClick}
               isPlacingHotspot={props.isPlacingHotspot}
               onSurfaceClick={props.onSurfaceClick}
+              isDarkBg={isDarkBg}
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center">

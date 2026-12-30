@@ -267,6 +267,8 @@ export async function executeSave3D({
   sceneWrapperRef,
   transformValues,
   deletedMaterials,
+  customizedMaterials,
+  meshTransformsState,
   hotspots,
   materialSettings,
   past,
@@ -283,6 +285,10 @@ export async function executeSave3D({
   setModelStatsMap,
   setThreedState,
   lastSavedRef,
+  lastCommittedSigRef,
+  savedSigRef,
+  computeSnapshotSignature,
+  buildSnapshot,
   setHasUnsavedChanges,
   setIsSaving,
   setManualLoading,
@@ -309,11 +315,6 @@ export async function executeSave3D({
   try {
     if (!models || models.length === 0) return;
 
-    setIsSaving(true);
-    if (typeof setManualLoading === "function") setManualLoading(true);
-    updateProgress(10, isSaveAs ? "Initializing new 3D model clone..." : "Preparing 3D scene changes...");
-    await new Promise((r) => setTimeout(r, 120));
-
     const activeUser = user || store.getState()?.auth?.user;
     if (!activeUser) {
       console.error("User not found in auth state");
@@ -323,76 +324,118 @@ export async function executeSave3D({
     const userEmail = activeUser.emailId || activeUser.email;
     const backendUrl = (import.meta.env.VITE_BACKEND_URL || "").trim().replace(/\/+$/, "");
     const nextModels = [...models];
-
-    updateProgress(20, isSaveAs ? "Duplicating 3D model hierarchy & nodes..." : "Processing scene hierarchy & transformations...");
-    await new Promise((r) => setTimeout(r, 100));
-
-    const resolveLiveScene = (modelId, index) => {
-      const raw = (modelRefs?.current && modelRefs.current.get(modelId)) || (index === 0 ? modelRef?.current : null);
-      if (raw && typeof raw.clone === "function" && raw.isObject3D) return raw;
-      if (raw?.scene && typeof raw.scene.clone === "function" && raw.scene.isObject3D) return raw.scene;
-      if (sceneWrapperRef?.current && sceneWrapperRef.current.children.length > index) {
-        const child = sceneWrapperRef.current.children[index];
-        if (child) {
-          if (child.children && child.children.length > 0) {
-            const inner = child.children[0];
-            if (inner && typeof inner.clone === "function" && inner.isObject3D) return inner;
-          }
-          if (typeof child.clone === "function" && child.isObject3D) return child;
-        }
-      }
-      return null;
-    };
-
-    const updatedModels = [];
-    let primarySavedModelId = null;
-    const defaultBaseName = customName || (modelName || nextModels[0]?.displayName || nextModels[0]?.name || "Scene").replace(/\.[^/.]+$/, "");
-
-    // =========================================================================
-    // COMBINED SCENE SAVING:
-    // If the editor has multiple models in the viewport (models added into the scene),
-    // bake the entire combined scene into ONE unified 3D model asset under the primary model,
-    // so it doesn't create duplicate separate models on the Dashboard.
-    // =========================================================================
+    const primaryModel = nextModels[0];
+    const defaultBaseName = customName || (modelName || primaryModel?.displayName || primaryModel?.name || "Scene").replace(/\.[^/.]+$/, "");
     const isMultiModelScene = nextModels.length > 1;
-    let exportSourceScene = null;
 
-    if (isMultiModelScene && sceneWrapperRef?.current) {
-      exportSourceScene = sceneWrapperRef.current;
-    } else {
-      exportSourceScene = resolveLiveScene(nextModels[0]?.id, 0);
-    }
+    const hasUserTransform =
+      transformValues &&
+      ((transformValues.position && (Math.abs(transformValues.position.x || 0) > 1e-4 || Math.abs(transformValues.position.y || 0) > 1e-4 || Math.abs(transformValues.position.z || 0) > 1e-4)) ||
+        (transformValues.rotation && (Math.abs(transformValues.rotation.x || 0) > 1e-4 || Math.abs(transformValues.rotation.y || 0) > 1e-4 || Math.abs(transformValues.rotation.z || 0) > 1e-4)) ||
+        (transformValues.scale && (Math.abs((transformValues.scale.x ?? 1) - 1) > 1e-4 || Math.abs((transformValues.scale.y ?? 1) - 1) > 1e-4 || Math.abs((transformValues.scale.z ?? 1) - 1) > 1e-4)));
 
-    if (!exportSourceScene) {
-      console.error("No scene found to export");
-      setIsSaving(false);
-      if (typeof setManualLoading === "function") setManualLoading(false);
-      return;
-    }
+    const hasCustomizedMatEdits = Boolean(customizedMaterials && Object.keys(customizedMaterials).length > 0);
+    const hasMeshTransformEdits = Boolean(meshTransformsState && Object.keys(meshTransformsState).length > 0);
+    const hasDeletedMats = Boolean(deletedMaterials && deletedMaterials.size > 0);
 
-    updateProgress(35, isSaveAs ? "Baking combined 3D scene & materials..." : "Baking scene changes & materials...");
-    await new Promise((r) => setTimeout(r, 80));
-
-    // Export the combined scene (or single model) into a clean GLB buffer
-    const glbBuffer = await exportSingleModelGlb(
-      exportSourceScene,
-      isMultiModelScene ? null : transformValues,
-      deletedMaterials,
-      nextModels[0]?.animations || exportSourceScene.animations || []
+    const needsBinaryUpload = Boolean(
+      isSaveAs ||
+      isMultiModelScene ||
+      !primaryModel?.modelId ||
+      primaryModel?.file instanceof Blob ||
+      (typeof primaryModel?.url === "string" && primaryModel.url.startsWith("blob:")) ||
+      hasDeletedMats ||
+      hasCustomizedMatEdits ||
+      hasMeshTransformEdits ||
+      hasUserTransform
     );
 
-    const primaryModel = nextModels[0];
-    const originalFileName = isSaveAs ? null : primaryModel.fileName;
-    const currentBaseName = customName || defaultBaseName;
-    const sanitizedBaseName = currentBaseName.replace(/\.[^/.]+$/, "").replace(/[^a-zA-Z0-9_-]/g, "_").replace(/_+/g, "_");
+    setIsSaving(true);
+    if (needsBinaryUpload && typeof setManualLoading === "function") {
+      setManualLoading(true);
+    }
 
-    const exportFileName = isSaveAs
-      ? `${sanitizedBaseName}_${Date.now().toString().slice(-4)}.glb`
-      : originalFileName || `${sanitizedBaseName}.glb`;
+    let updatedModels = [];
+    let primarySavedModelId = primaryModel?.modelId || urlModelId || null;
 
-    const glbBlob = new Blob([glbBuffer]);
-    const glbSize = glbBlob.size;
-    const totalGlbChunks = Math.ceil(glbSize / CHUNK_SIZE);
+    if (!needsBinaryUpload) {
+      updateProgress(55, "Saving 3D model settings & hotspots...");
+
+      if (customName && primarySavedModelId) {
+        try {
+          await axios.post(`${backendUrl}/api/3d-models/rename-label`, {
+            emailId: userEmail,
+            modelId: primarySavedModelId,
+            newName: customName
+          });
+        } catch (renErr) {
+          console.warn("Rename label notice during fast save:", renErr);
+        }
+      }
+
+      const preservedModel = {
+        ...primaryModel,
+        displayName: customName || primaryModel.displayName || defaultBaseName,
+        hotspots: hotspots || []
+      };
+      updatedModels = [preservedModel];
+      if (customName) {
+        setModelName(customName);
+      }
+    } else {
+      updateProgress(10, isSaveAs ? "Initializing new 3D model clone..." : "Preparing 3D scene changes...");
+
+      const resolveLiveScene = (modelId, index) => {
+        const raw = (modelRefs?.current && modelRefs.current.get(modelId)) || (index === 0 ? modelRef?.current : null);
+        if (raw && typeof raw.clone === "function" && raw.isObject3D) return raw;
+        if (raw?.scene && typeof raw.scene.clone === "function" && raw.scene.isObject3D) return raw.scene;
+        if (sceneWrapperRef?.current && sceneWrapperRef.current.children.length > index) {
+          const child = sceneWrapperRef.current.children[index];
+          if (child) {
+            if (child.children && child.children.length > 0) {
+              const inner = child.children[0];
+              if (inner && typeof inner.clone === "function" && inner.isObject3D) return inner;
+            }
+            if (typeof child.clone === "function" && child.isObject3D) return child;
+          }
+        }
+        return null;
+      };
+
+      let exportSourceScene = null;
+      if (isMultiModelScene && sceneWrapperRef?.current) {
+        exportSourceScene = sceneWrapperRef.current;
+      } else {
+        exportSourceScene = resolveLiveScene(nextModels[0]?.id, 0);
+      }
+
+      if (!exportSourceScene) {
+        console.error("No scene found to export");
+        setIsSaving(false);
+        if (typeof setManualLoading === "function") setManualLoading(false);
+        return;
+      }
+
+      updateProgress(35, isSaveAs ? "Baking combined 3D scene & materials..." : "Baking scene changes & materials...");
+
+      const glbBuffer = await exportSingleModelGlb(
+        exportSourceScene,
+        isMultiModelScene ? null : transformValues,
+        deletedMaterials,
+        nextModels[0]?.animations || exportSourceScene.animations || []
+      );
+
+      const originalFileName = isSaveAs ? null : primaryModel.fileName;
+      const currentBaseName = customName || defaultBaseName;
+      const sanitizedBaseName = currentBaseName.replace(/\.[^/.]+$/, "").replace(/[^a-zA-Z0-9_-]/g, "_").replace(/_+/g, "_");
+
+      const exportFileName = isSaveAs
+        ? `${sanitizedBaseName}_${Date.now().toString().slice(-4)}.glb`
+        : originalFileName || `${sanitizedBaseName}.glb`;
+
+      const glbBlob = new Blob([glbBuffer]);
+      const glbSize = glbBlob.size;
+      const totalGlbChunks = Math.ceil(glbSize / CHUNK_SIZE);
     const glbUploadId = Date.now().toString() + Math.random().toString(36).substring(7);
     let glbRes = null;
 
@@ -437,44 +480,52 @@ export async function executeSave3D({
       glbRes = res;
     }
 
-    const resData = glbRes?.data || {};
-    const returnedModel = resData.model || {};
-    const rawUrl = resData.url || returnedModel.url;
+      const resData = glbRes?.data || {};
+      const returnedModel = resData.model || {};
+      const rawUrl = resData.url || returnedModel.url;
 
-    if (!rawUrl) {
-      console.error("[threedSaveHandlers] Upload response missing url:", resData);
-      throw new Error("Upload failed to return valid model data");
+      if (!rawUrl) {
+        console.error("[threedSaveHandlers] Upload response missing url:", resData);
+        throw new Error("Upload failed to return valid model data");
+      }
+
+      const baseUrl = rawUrl.startsWith("http://") || rawUrl.startsWith("https://") ? rawUrl : `${backendUrl}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}`;
+      const resolvedBaseUrl = resolveUploadsPath(baseUrl);
+
+      const timestamp = Date.now();
+      const wasRemoteUrl = typeof primaryModel?.url === "string" && !primaryModel.url.startsWith("blob:") && !primaryModel.url.startsWith("data:");
+      // On normal save of an existing remote model, preserve the current editor URL so useGLTF
+      // doesn't re-download the entire multi-MB GLB that is already baked & mounted in memory.
+      const targetGlbUrl = (!isSaveAs && wasRemoteUrl && primaryModel.modelId)
+        ? primaryModel.url
+        : (resolvedBaseUrl.includes("?") ? `${resolvedBaseUrl}&t=${timestamp}` : `${resolvedBaseUrl}?t=${timestamp}`);
+
+      const modelIdToUse = !isSaveAs && primaryModel.id ? primaryModel.id : `model_${timestamp}_0`;
+      const savedModelId = resData.modelId || returnedModel.modelId || (!isSaveAs ? primaryModel.modelId : null) || modelIdToUse;
+      const finalDisplayName = customName || resData.displayName || returnedModel.displayName || defaultBaseName;
+
+      primarySavedModelId = savedModelId;
+      setModelName(finalDisplayName);
+      if (isSaveAs || !wasRemoteUrl) {
+        setModelUrl(targetGlbUrl);
+      }
+
+      // In a multi-model scene, the saved combined GLB is now the consolidated single model
+      const consolidatedPrimaryModel = {
+        ...primaryModel,
+        id: savedModelId,
+        url: targetGlbUrl,
+        name: exportFileName,
+        displayName: finalDisplayName,
+        fileName: exportFileName,
+        type: "glb",
+        file: null,
+        modelId: savedModelId,
+        hotspots: hotspots || []
+      };
+
+      updatedModels.push(consolidatedPrimaryModel);
     }
-
-    const baseUrl = rawUrl.startsWith("http://") || rawUrl.startsWith("https://") ? rawUrl : `${backendUrl}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}`;
-    const resolvedBaseUrl = resolveUploadsPath(baseUrl);
-
-    const timestamp = Date.now();
-    const targetGlbUrl = resolvedBaseUrl.includes("?") ? `${resolvedBaseUrl}&t=${timestamp}` : `${resolvedBaseUrl}?t=${timestamp}`;
-
-    const modelIdToUse = !isSaveAs && primaryModel.id ? primaryModel.id : `model_${timestamp}_0`;
-    const savedModelId = resData.modelId || returnedModel.modelId || (!isSaveAs ? primaryModel.modelId : null) || modelIdToUse;
-    const finalDisplayName = customName || resData.displayName || returnedModel.displayName || defaultBaseName;
-
-    primarySavedModelId = savedModelId;
-    setModelName(finalDisplayName);
-    setModelUrl(targetGlbUrl);
-
-    // In a multi-model scene, the saved combined GLB is now the consolidated single model
-    const consolidatedPrimaryModel = {
-      ...primaryModel,
-      id: savedModelId,
-      url: targetGlbUrl,
-      name: exportFileName,
-      displayName: finalDisplayName,
-      fileName: exportFileName,
-      type: "glb",
-      file: null,
-      modelId: savedModelId,
-      hotspots: hotspots || []
-    };
-
-    updatedModels.push(consolidatedPrimaryModel);
 
     updateProgress(92, isSaveAs ? "Registering new 3D model in database..." : "Finalizing scene configuration & state...");
 
@@ -483,11 +534,13 @@ export async function executeSave3D({
         await axios.post(`${backendUrl}/api/3d-models/save-settings`, {
           modelId: primarySavedModelId,
           materialSettings,
-          transformValues: {
-            position: { x: 0, y: 0, z: 0 },
-            rotation: { x: 0, y: 0, z: 0 },
-            scale: { x: 1, y: 1, z: 1 }
-          },
+          transformValues: needsBinaryUpload
+            ? {
+                position: { x: 0, y: 0, z: 0 },
+                rotation: { x: 0, y: 0, z: 0 },
+                scale: { x: 1, y: 1, z: 1 }
+              }
+            : transformValues,
           hotspots: hotspots || [],
           sceneModels: updatedModels
         });
@@ -496,24 +549,28 @@ export async function executeSave3D({
       }
     }
 
-    try {
-      await axios.post(`${backendUrl}/api/3d-models/save-session`, {
-        emailId: userEmail,
-        state: {
-          models: updatedModels,
-          hotspots: hotspots || [],
-          transformValues: {
-            position: { x: 0, y: 0, z: 0 },
-            rotation: { x: 0, y: 0, z: 0 },
-            scale: { x: 1, y: 1, z: 1 }
-          },
-          materialSettings,
-          modelName: isSaveAs ? (customName || defaultBaseName) : (modelName || defaultBaseName),
-          lastSaved: new Date().toISOString()
-        }
-      });
-    } catch (sessErr) {
+    // Persist session snapshot in the background when the model is already saved in MongoDB
+    const sessionSavePromise = axios.post(`${backendUrl}/api/3d-models/save-session`, {
+      emailId: userEmail,
+      state: {
+        models: updatedModels,
+        hotspots: hotspots || [],
+        transformValues: needsBinaryUpload
+          ? {
+              position: { x: 0, y: 0, z: 0 },
+              rotation: { x: 0, y: 0, z: 0 },
+              scale: { x: 1, y: 1, z: 1 }
+            }
+          : transformValues,
+        materialSettings,
+        modelName: isSaveAs ? (customName || defaultBaseName) : (modelName || defaultBaseName),
+        lastSaved: new Date().toISOString()
+      }
+    }).catch((sessErr) => {
       console.warn("Session save notice:", sessErr);
+    });
+    if (!primarySavedModelId) {
+      await sessionSavePromise;
     }
 
     try {
@@ -528,6 +585,28 @@ export async function executeSave3D({
       console.warn("BroadcastChannel not supported:", bcErr);
     }
 
+    // Compute clean signature BEFORE updating React state so AUTO-COMMIT doesn't mark dirty after Save
+    if (typeof computeSnapshotSignature === "function" && typeof buildSnapshot === "function") {
+      const cleanSnap = buildSnapshot({
+        models: updatedModels,
+        modelName: updatedModels[0]?.displayName || updatedModels[0]?.name || modelName,
+        hotspots: hotspots || []
+      });
+      const cleanSig = computeSnapshotSignature(cleanSnap);
+      if (cleanSig) {
+        if (lastCommittedSigRef) lastCommittedSigRef.current = cleanSig;
+        if (savedSigRef) savedSigRef.current = cleanSig;
+      }
+    }
+
+    lastSavedRef.current = {
+      historyIndex: past.length,
+      hasLocalFiles: false
+    };
+    if (typeof setHasUnsavedChanges === "function") {
+      setHasUnsavedChanges(false);
+    }
+
     setModels(updatedModels);
     if (typeof setThreedState === "function") {
       setThreedState((prev) => ({
@@ -537,14 +616,6 @@ export async function executeSave3D({
         modelName: updatedModels[0]?.displayName || updatedModels[0]?.name,
         hotspots: hotspots || []
       }));
-    }
-
-    lastSavedRef.current = {
-      historyIndex: past.length,
-      hasLocalFiles: false
-    };
-    if (typeof setHasUnsavedChanges === "function") {
-      setHasUnsavedChanges(false);
     }
 
     updateProgress(100, isSaveAs ? "New 3D model created successfully!" : "Changes saved successfully!");

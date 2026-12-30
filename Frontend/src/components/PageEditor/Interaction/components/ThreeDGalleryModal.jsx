@@ -41,35 +41,7 @@ const ThreeDGalleryModal = ({
         fullUrl = `${backendUrl}${fullUrl}`;
       }
 
-      let objectUrl = null;
-      let blobSize = model.size || 0;
-
-      // Attempt to fetch model as a blob (first via fetch, then axios fallback)
-      if (fullUrl) {
-        try {
-          const response = await fetch(fullUrl);
-          if (response.ok) {
-            const blob = await response.blob();
-            objectUrl = URL.createObjectURL(blob);
-            blobSize = blob.size;
-          }
-        } catch (fetchErr) {
-          try {
-            const axiosRes = await axios.get(fullUrl, {
-              responseType: "blob",
-            });
-            if (axiosRes && axiosRes.data) {
-              objectUrl = URL.createObjectURL(axiosRes.data);
-              blobSize = axiosRes.data.size || blobSize;
-            }
-          } catch (axiosErr) {
-            console.warn(
-              "Could not fetch gallery model as blob, using direct URL:",
-              axiosErr,
-            );
-          }
-        }
-      }
+      const blobSize = model.size || 0;
 
       // Fetch latest model details including hotspots if modelId is present
       let modelHotspots = Array.isArray(model.hotspots)
@@ -103,7 +75,7 @@ const ThreeDGalleryModal = ({
         sourceModelId: modelId || null,
         type: model.type || "model/gltf-binary",
         size: blobSize || model.size || 0,
-        data: objectUrl || fullUrl,
+        data: fullUrl,
         url: fullUrl,
         fromGallery: true,
         hotspots: modelHotspots,

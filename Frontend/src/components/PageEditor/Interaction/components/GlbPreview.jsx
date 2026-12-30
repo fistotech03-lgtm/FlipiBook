@@ -4,7 +4,11 @@ import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 
 export const GlbModelScene = ({ url }) => {
-  const { scene, animations } = useGLTF(url);
+  const { scene, animations } = useGLTF(url, true, true, (loader) => {
+    if (loader.setWithCredentials) {
+      loader.setWithCredentials(true);
+    }
+  });
   const { camera } = useThree();
   const controls = useThree((state) => state.controls);
   const mixerRef = useRef(null);
@@ -159,34 +163,23 @@ export const GlbThumbnail = ({ dataUrl }) => {
   const [blobUrl, setBlobUrl] = useState(null);
   const [hasError, setHasError] = useState(false);
 
+  const isDataUri = typeof dataUrl === "string" && dataUrl.startsWith("data:");
+
   useEffect(() => {
-    if (!dataUrl) return;
+    if (!dataUrl || !isDataUri) {
+      setBlobUrl(null);
+      setHasError(false);
+      return;
+    }
     let active = true;
     let url = null;
     setHasError(false);
 
-    // Convert base64 data URL to Blob URL to prevent memory leaks and parsing issues in useGLTF
-    const tryFetch = async (targetUrl) => {
-      const res = await fetch(targetUrl);
-      if (res.ok) return res.blob();
-      // Fallback: if URL used sanitized email folder instead of userID (e.g. FLIPI0001), retry with userID
-      if (res.status === 404 && typeof targetUrl === 'string' && targetUrl.includes('/storage/')) {
-        try {
-          const u = JSON.parse(localStorage.getItem('user') || '{}');
-          const uid = u?.userID || u?.userId;
-          if (uid) {
-            const rewritten = targetUrl.replace(/\/storage\/[^/]+\//, `/storage/${uid}/`);
-            if (rewritten !== targetUrl) {
-              const retryRes = await fetch(rewritten);
-              if (retryRes.ok) return retryRes.blob();
-            }
-          }
-        } catch (_) {}
-      }
-      throw new Error(`HTTP ${res.status}`);
-    };
-
-    tryFetch(dataUrl)
+    fetch(dataUrl)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.blob();
+      })
       .then((blob) => {
         if (!active) return;
         url = URL.createObjectURL(blob);
@@ -200,7 +193,9 @@ export const GlbThumbnail = ({ dataUrl }) => {
       active = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [dataUrl]);
+  }, [dataUrl, isDataUri]);
+
+  const resolvedDirectUrl = isDataUri ? blobUrl : dataUrl;
 
   if (hasError)
     return (
@@ -209,7 +204,7 @@ export const GlbThumbnail = ({ dataUrl }) => {
       </div>
     );
 
-  if (!blobUrl)
+  if (!resolvedDirectUrl)
     return (
       <div className="w-full h-full flex items-center justify-center text-[0.7vw] text-[#5145F6] font-medium animate-pulse">
         Loading...
@@ -223,7 +218,7 @@ export const GlbThumbnail = ({ dataUrl }) => {
         </div>
       }
     >
-      <GlbModel url={blobUrl} />
+      <GlbModel url={resolvedDirectUrl} />
     </React.Suspense>
   );
 };

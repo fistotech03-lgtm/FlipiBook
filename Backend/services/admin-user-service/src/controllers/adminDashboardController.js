@@ -150,15 +150,15 @@ const getMicroservicesHealth = async (req, res) => {
 };
 
 /**
- * 3. Query Audit Logs
+ * 3. Query Sign-in Logs (changes to staff and roles are under GET /api/admin/audit)
  * GET /api/admin/dashboard/logs
  */
 const getAuditLogs = async (req, res) => {
   try {
-    const { page = 1, limit = 50, action, targetType } = req.query;
+    const { page = 1, limit = 50, eventType, status } = req.query;
     const filter = {};
-    if (action) filter.action = action;
-    if (targetType) filter.targetType = targetType;
+    if (typeof eventType === 'string' && eventType) filter.eventType = eventType;
+    if (typeof status === 'string' && status) filter.status = status;
 
     const skip = (Number(page) - 1) * Number(limit);
     const [logs, total] = await Promise.all([

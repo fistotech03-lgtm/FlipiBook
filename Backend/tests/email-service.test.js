@@ -11,7 +11,8 @@ const { leadMessages } = require('../services/email-service/src/templates/lead')
 process.env.NODE_ENV = 'test';
 const auth = randomUUID();
 const editor = randomUUID();
-const keys = { auth, editor };
+const admin = randomUUID();
+const keys = { auth, editor, admin };
 
 async function setup(t, delivery) {
   const sent = [];
@@ -26,6 +27,7 @@ async function setup(t, delivery) {
   process.env.EMAIL_SERVICE_PORT = String(port);
   process.env.EMAIL_AUTH_SECRET = auth;
   process.env.EMAIL_EDITOR_SECRET = editor;
+  process.env.EMAIL_ADMIN_SECRET = admin;
   return { sent, url: 'http://127.0.0.1:' + port };
 }
 
@@ -51,6 +53,8 @@ test('cluster restricts SMTP configuration and gives each caller only its own se
   assert.equal(env('CUSTOM_ED').EMAIL_AUTH_SECRET, '');
   assert.equal(env('GATEWAY').EMAIL_AUTH_SECRET, '');
   assert.equal(env('GATEWAY').EMAIL_EDITOR_SECRET, '');
+  assert.equal(env('ADMIN_USER').EMAIL_ADMIN_SECRET, env('EMAIL').EMAIL_ADMIN_SECRET);
+  for (const service of ['GATEWAY', 'AUTH', 'CUSTOM_ED']) assert.equal(env(service).EMAIL_ADMIN_SECRET, '');
   delete process.env.MONGO_URI;
 });
 
@@ -70,6 +74,16 @@ test('all OTP purposes use the private API and escape names in HTML', async t =>
     'Flipbook visibility verification code'
   ]);
   assert.match(sent[4].html, /5678/);
+});
+
+test('the admin service can send only admin reset codes, and nobody else can', async t => {
+  const { sent } = await setup(t);
+  const code = { type: 'admin-password-reset', to: 'staff@example.org', otp: '123456' };
+  await sendEmail('admin', code);
+  assert.equal(sent[0].subject, 'FlipiBook Admin Password Reset Code');
+  assert.match(sent[0].text, /123456/);
+  await assert.rejects(sendEmail('auth', code));
+  await assert.rejects(sendEmail('admin', { ...code, type: 'password-reset' }));
 });
 
 test('rejects unsigned, altered, expired, replayed and out-of-scope mail requests', async t => {

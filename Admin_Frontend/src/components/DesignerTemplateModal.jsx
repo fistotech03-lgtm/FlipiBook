@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Check, Minus, Plus, ChevronDown, FilePlus2, FilePenLine } from 'lucide-react';
+import CategoryInput from './CategoryInput';
+import { getDesignerTemplateCategories } from '../services/api/designerApi';
+import { matchCategory, uniqueCategories } from '../utils/categorySuggestions';
 import { resolvePageSetup } from '../utils/editorRedirect';
 
 const TEMPLATE_TYPES = [
@@ -145,6 +148,7 @@ export default function DesignerTemplateModal({
   const [templateType, setTemplateType] = useState('book');
   const [category, setCategory] = useState('Product Based');
   const [customCategory, setCustomCategory] = useState('');
+  const [knownCategories, setKnownCategories] = useState(() => uniqueCategories(TEMPLATE_CATEGORIES));
   const [folderId, setFolderId] = useState(defaultFolderId || '');
   const [description, setDescription] = useState('');
   const [pageSize, setPageSize] = useState('A4 (210 × 297 mm)');
@@ -193,6 +197,19 @@ export default function DesignerTemplateModal({
     setError('');
   }, [isOpen, initialTemplate, defaultTemplateCode, defaultTemplateType, defaultFolderId, folders]);
 
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    let isActive = true;
+    getDesignerTemplateCategories()
+      .then((used) => {
+        if (isActive) setKnownCategories(uniqueCategories([...TEMPLATE_CATEGORIES, ...used]));
+      })
+      .catch(() => {}); // the standard categories are still suggested
+    return () => {
+      isActive = false;
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e) => {
@@ -201,7 +218,7 @@ export default function DesignerTemplateModal({
       setError('Please enter a template name.');
       return;
     }
-    const finalCategory = category === 'Others' ? customCategory.trim() : category;
+    const finalCategory = category === 'Others' ? matchCategory(knownCategories, customCategory) : category;
     if (!finalCategory) {
       setError('Please enter a template category.');
       return;
@@ -359,27 +376,15 @@ export default function DesignerTemplateModal({
                   Template Category <span className="text-[#EB4B36]">*</span>
                 </label>
                 {category === 'Others' ? (
-                  <div className="relative flex items-center">
-                    <input
-                      type="text"
-                      autoFocus
-                      value={customCategory}
-                      onChange={(e) => setCustomCategory(e.target.value)}
-                      placeholder="Enter category..."
-                      className="w-full pl-[0.83vw] pr-[2vw] py-[0.42vw] rounded-[0.4vw] border border-gray-200 text-[0.8vw] text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#EB4B36] transition"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCategory('Product Based');
-                        setCustomCategory('');
-                      }}
-                      title="Back to categories"
-                      className="absolute right-[0.55vw] text-gray-400 hover:text-gray-700 cursor-pointer"
-                    >
-                      <X className="w-[0.85vw] h-[0.85vw]" />
-                    </button>
-                  </div>
+                  <CategoryInput
+                    value={customCategory}
+                    categories={knownCategories}
+                    onChange={setCustomCategory}
+                    onBack={() => {
+                      setCategory('Product Based');
+                      setCustomCategory('');
+                    }}
+                  />
                 ) : (
                   <ModalDropdown
                     value={category}

@@ -165,7 +165,7 @@ const isSessionRevokedInRedis = async (sessionId) => {
 
 // Authoritative MongoDB primary check via auth-service internal endpoint.
 // Missing Redis revocation keys never grant trust on their own.
-const checkAuthoritativeSession = async (sessionId) => {
+const checkAuthoritativeSession = async (sessionId, endpoint = 'session-status') => {
   if (!sessionId) return { active: false, reason: 'MISSING_SESSION_ID' };
 
   const internalSecret = getGatewayInternalSecret();
@@ -183,7 +183,7 @@ const checkAuthoritativeSession = async (sessionId) => {
 
   try {
     const resp = await fetch(
-      `${AUTH_SERVICE_URL}/api/auth/internal/session-status/${encodeURIComponent(String(sessionId))}`,
+      `${AUTH_SERVICE_URL}/api/auth/internal/${endpoint}/${encodeURIComponent(String(sessionId))}`,
       {
         method: 'GET',
         headers: { 'x-gateway-internal-secret': internalSecret },
@@ -202,6 +202,7 @@ const checkAuthoritativeSession = async (sessionId) => {
     return {
       active: Boolean(data?.active),
       userId: data?.userId, objectId: data?.objectId, email: data?.email,
+      ...(typeof data?.isSuperAdmin === 'boolean' ? { isSuperAdmin: data.isSuperAdmin } : {}),
       reason: data?.reason || null
     };
   } catch {
@@ -210,6 +211,12 @@ const checkAuthoritativeSession = async (sessionId) => {
     clearTimeout(timer);
   }
 };
+
+// A signed admin token is not enough: the session must still be open and its owner active.
+const checkAdminSession = (sessionId) =>
+  sharePending(sessionReads, sessionId && `admin:${sessionId}`, () =>
+    checkAuthoritativeSession(sessionId, 'admin-session-status')
+  );
 
 // Explicit allowlist of public endpoints.
 const isPublicApiRequest = (req) => {
@@ -363,6 +370,12 @@ const resolveGatewayIdentity = async (req) => {
     }
   }
 
+  if (isAdminSession) {
+    authStatus = await checkAdminSession(decoded.sessionId);
+    if (authStatus.unavailable) return { authenticated: false, unavailable: true };
+    if (!authStatus.active) return { authenticated: false, revoked: true };
+  }
+
   const rawObjectId = authStatus?.objectId || decoded.id || decoded._id || null;
   const email = (authStatus?.email || decoded.emailId || decoded.email || '').toString().trim().toLowerCase() || null;
 
@@ -372,7 +385,7 @@ const resolveGatewayIdentity = async (req) => {
     unavailable: false,
     isAdminSession,
     objectId: rawObjectId && /^[0-9a-fA-F]{24}$/.test(String(rawObjectId)) ? String(rawObjectId) : null,
-    userId: decoded.userID || decoded.userId || null,
+    userId: (isAdminSession && authStatus.userId) || decoded.userID || decoded.userId || null,
     email,
     role: decoded.role || (isAdminSession ? 'admin' : 'user'),
     sessionId: decoded.sessionId || null
@@ -517,6 +530,7 @@ module.exports = {
   resolveGatewayIdentity,
   isSessionRevokedInRedis,
   checkAuthoritativeSession,
+  checkAdminSession,
   parseCookies,
   verifyRsaToken,
   verifyAdminToken

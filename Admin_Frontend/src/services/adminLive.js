@@ -61,6 +61,8 @@ export const startAdminLive = (userKey) => {
         retries = 0;
         publish({ resource: 'resync' }); // fetch what was missed while there was no connection
       } else if (
+        data?.resource === 'session_revoked' ||
+        data?.resource === 'admin_access' ||
         data?.resource === 'designer_template' ||
         data?.resource === 'admin_notifications' ||
         data?.resource === 'custom_plan_request'

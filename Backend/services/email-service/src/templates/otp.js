@@ -12,6 +12,12 @@ const templates = {
     subject: 'Flipbook Password Reset Code',
     intro: 'We received a request to reset the password for your Flipbook account'
   },
+  'admin-password-reset': {
+    subject: 'FlipiBook Admin Password Reset Code',
+    title: 'FlipiBook Admin',
+    intro: 'We received a request to reset the password for your FlipiBook admin account',
+    warning: 'If you did not request this code, ignore this email and tell your Super Admin. Never share the code.'
+  },
   'add-password': {
     subject: 'Add a password to your Flipbook account',
     intro: 'We received a request to add a password to your Flipbook account'

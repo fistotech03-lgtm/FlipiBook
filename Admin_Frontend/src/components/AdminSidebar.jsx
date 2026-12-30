@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
-import { ShieldCheck, UserCog, ClipboardList } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import { AppWindow, BookOpen, ShieldCheck, UserCog, ClipboardList } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
+import SettingsLink from './SettingsLink';
+import { getTemplateListPath, getTemplateType } from '../utils/templateTypes';
 
 export default function AdminSidebar() {
   const location = useLocation();
@@ -10,11 +12,22 @@ export default function AdminSidebar() {
     location.pathname.startsWith('/management')
   );
 
+  const isTemplatesRoute = location.pathname.startsWith('/templates');
+  const [templatesOpen, setTemplatesOpen] = useState(isTemplatesRoute);
+  useEffect(() => {
+    if (isTemplatesRoute) setTemplatesOpen(true);
+  }, [isTemplatesRoute]);
+
+  // The open list, or the type of the template whose details are open (unknown when opened by a link)
+  let openTemplateType = null;
+  if (location.pathname === '/templates' || /^\/templates\/\d+$/.test(location.pathname)) {
+    openTemplateType = getTemplateType(new URLSearchParams(location.search).get('type'));
+  } else if (isTemplatesRoute && location.state?.template) {
+    openTemplateType = getTemplateType(location.state.template.templateType);
+  }
+
   // Determine which sections to render based on user role or permissions
-  const isSuperAdmin =
-    Boolean(adminUser?.isSuperAdmin) ||
-    String(adminUser?.role || '').toLowerCase().includes('super') ||
-    String(adminUser?.designation || '').toLowerCase().includes('super');
+  const isSuperAdmin = Boolean(adminUser?.isSuperAdmin);
 
   const permissions = Array.isArray(adminUser?.permissions)
     ? adminUser.permissions.reduce((acc, p) => {
@@ -164,26 +177,78 @@ export default function AdminSidebar() {
             </NavLink>
           )}
 
-          {/* Template Management */}
+          {/* Template Management with Sub-menu */}
           {canViewTemplates && (
-            <NavLink
-              to="/templates"
-              className={({ isActive }) =>
-                `w-full flex items-center gap-[0.75vw] px-[0.85vw] py-[0.55vw] rounded-[0.5vw] transition-all text-[0.875vw] cursor-pointer select-none ${isActive
-                  ? 'bg-[#2c3749] text-white font-medium shadow-xs'
-                  : 'text-gray-300 hover:bg-[#1e2738] hover:text-white font-normal'
-                }`
-              }
+            <div
+              className={`rounded-[0.5vw] overflow-hidden transition-all duration-300 ${
+                templatesOpen
+                  ? 'ring-1 ring-[#283548] bg-[#1a2232]/60'
+                  : ''
+              }`}
             >
-              <span className="shrink-0">
-                <svg className="w-[1.15vw] h-[1.15vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-                  <polyline points="2 17 12 22 22 17"></polyline>
-                  <polyline points="2 12 12 17 22 12"></polyline>
+              <button
+                type="button"
+                aria-expanded={templatesOpen}
+                onClick={() => setTemplatesOpen((prev) => !prev)}
+                className={`w-full flex items-center justify-between px-[0.85vw] py-[0.55vw] rounded-[0.5vw] transition-all text-[0.875vw] cursor-pointer select-none ${
+                  isTemplatesRoute && !templatesOpen
+                    ? 'text-white font-medium bg-[#1e2738]'
+                    : templatesOpen
+                    ? 'text-white font-medium hover:bg-[#1e2738]/70'
+                    : 'text-gray-300 hover:bg-[#1e2738] hover:text-white font-normal'
+                }`}
+              >
+                <span className="flex items-center gap-[0.75vw]">
+                  <span className="shrink-0">
+                    <svg className="w-[1.15vw] h-[1.15vw]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                      <polyline points="2 17 12 22 22 17"></polyline>
+                      <polyline points="2 12 12 17 22 12"></polyline>
+                    </svg>
+                  </span>
+                  <span>Template Management</span>
+                </span>
+                <svg
+                  className={`w-[0.9vw] h-[0.9vw] transition-transform duration-300 text-gray-300 ${templatesOpen ? 'rotate-180' : ''}`}
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
                 </svg>
-              </span>
-              <span>Template Management</span>
-            </NavLink>
+              </button>
+
+              <div
+                inert={!templatesOpen}
+                className={`grid transition-all duration-300 ease-in-out ${
+                  templatesOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                }`}
+              >
+                <div className="overflow-hidden">
+                  <div className="px-[0.35vw] pb-[0.35vw] pt-[0.15vw] space-y-[0.2vw]">
+                    {[
+                      { type: 'book', label: 'Book Template', Icon: BookOpen },
+                      { type: 'popup', label: 'Popup Template', Icon: AppWindow },
+                    ].map(({ type, label, Icon }) => (
+                      <Link
+                        key={type}
+                        to={getTemplateListPath(type)}
+                        aria-current={openTemplateType === type ? 'page' : undefined}
+                        className={`w-full flex items-center gap-[0.7vw] px-[0.75vw] py-[0.48vw] rounded-[0.45vw] text-[0.82vw] transition-all cursor-pointer select-none ${
+                          openTemplateType === type
+                            ? 'bg-[#2c3749] text-white font-medium shadow-xs'
+                            : 'text-gray-300 hover:bg-[#1e2738] hover:text-white font-normal'
+                        }`}
+                      >
+                        <Icon className="w-[1vw] h-[1vw] shrink-0" strokeWidth={1.8} />
+                        <span>{label}</span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
           )}
 
           {/* Divider: Platform Modules -> Support */}
@@ -348,6 +413,10 @@ export default function AdminSidebar() {
             </div>
           )}
         </nav>
+      </div>
+
+      <div className="pt-[0.8vw] border-t border-[#212a3b]">
+        <SettingsLink to="/settings" />
       </div>
     </aside>
   );

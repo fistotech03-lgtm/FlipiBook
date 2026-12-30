@@ -2,12 +2,12 @@ const express = require('express');
 const router = express.Router();
 const templateController = require('../controllers/templateController');
 const { uploadAsset } = require('../middlewares/uploadMiddleware');
-const { authenticateAdmin } = require('../middlewares/authMiddleware');
+const { requireModule } = require('../../../../shared/middlewares/adminAccess');
 
-router.get('/admin/all', authenticateAdmin, templateController.getAllAdminTemplates);
-router.post('/upload', authenticateAdmin, uploadAsset.array('files', 100), templateController.uploadTemplate);
-router.patch('/:id/publish', authenticateAdmin, templateController.togglePublishTemplate);
-router.delete('/:id', authenticateAdmin, templateController.deleteTemplate);
+router.get('/admin/all', requireModule('Template Management'), templateController.getAllAdminTemplates);
+router.post('/upload', requireModule('Template Management'), uploadAsset.array('files', 100), templateController.uploadTemplate);
+router.patch('/:id/publish', requireModule('Template Management'), templateController.togglePublishTemplate);
+router.delete('/:id', requireModule('Template Management'), templateController.deleteTemplate);
 
 router.get('/books', templateController.getBookTemplates);
 router.get('/popups', templateController.getPopupTemplates);

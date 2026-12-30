@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { getAdminJwtSecret } = require('../../../../shared/utils/securityConfig');
+const { ADMIN_SESSION_HOURS } = require('../../../../shared/utils/adminSessions');
 const { verifyAdminToken } = require('../../../../shared/utils/jwtContract');
 
 /**
@@ -17,7 +18,7 @@ const generateAdminSessionId = (userId = '') => {
 /**
  * Sign Admin Session Token strictly using HS256 algorithm and configured secret.
  */
-const signAdminSessionToken = (payload, expiresIn = '7d') => {
+const signAdminSessionToken = (payload, expiresIn = `${ADMIN_SESSION_HOURS}h`) => {
   const secret = getAdminJwtSecret({ required: true });
   return jwt.sign(payload, secret, {
     algorithm: 'HS256',

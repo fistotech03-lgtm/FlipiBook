@@ -8,7 +8,8 @@ const mongoose = require('mongoose');
 let User = require('../../../../shared/models/User');
 const { buildAvatarResolver } = require('../../../../shared/utils/profileAvatar');
 
-const { getCaller, ownerFilter, isOwner: isRecordOwner, getAdminSession } = require('../utils/requestIdentity');
+const { getCaller, ownerFilter, isOwner: isRecordOwner } = require('../utils/requestIdentity');
+const { hasModuleAccess } = require('../../../../shared/middlewares/adminAccess');
 
 const enrichForumPostsWithPictures = async (posts = []) => {
   if (!Array.isArray(posts) || posts.length === 0) return posts;
@@ -692,18 +693,9 @@ const addAdminReply = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Post not found' });
     }
 
-    // Check admin permissions if email is provided or if not in dev bypass
-    const requesterEmail = author?.email || req.headers['x-user-email'];
-    if (requesterEmail) {
-      const user = await User.findOne({ emailId: requesterEmail.trim().toLowerCase() });
-      if (user && user.role !== 'admin') {
-        return res.status(403).json({ success: false, message: 'Forbidden: Admin access required to post official replies' });
-      }
-    }
-
     const adminAuthor = {
       name: author?.name || 'Flipibook Engineering',
-      email: requesterEmail || author?.email || 'team@flipibook.com',
+      email: req.admin.emailId || 'team@flipibook.com',
       initials: author?.initials || 'FE',
       avatarColor: author?.avatarColor || '#2563eb',
       role: author?.role || 'Official Reply',
@@ -746,14 +738,6 @@ const addAdminFollowUpReply = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Reply content cannot be empty' });
     }
 
-    const requesterEmail = author?.email || req.headers['x-user-email'];
-    if (requesterEmail) {
-      const user = await User.findOne({ emailId: requesterEmail.trim().toLowerCase() });
-      if (user && user.role !== 'admin') {
-        return res.status(403).json({ success: false, message: 'Forbidden: Admin access required to reply' });
-      }
-    }
-
     const post = await ForumPost.findOne({ id });
     if (!post) {
       return res.status(404).json({ success: false, message: 'Post not found' });
@@ -766,7 +750,7 @@ const addAdminFollowUpReply = async (req, res) => {
 
     const adminAuthor = {
       name: author?.name || 'Flipibook Engineering',
-      email: requesterEmail || author?.email || 'team@flipibook.com',
+      email: req.admin.emailId || 'team@flipibook.com',
       initials: author?.initials || 'FE',
       avatarColor: author?.avatarColor || '#2563eb',
       role: 'Official Reply',
@@ -799,13 +783,7 @@ const addAdminFollowUpReply = async (req, res) => {
 const updatePostStatus = async (req, res) => {
   try {
     const { id } = req.params;
-    const { status, userEmail } = req.body;
-
-    const caller = await getCaller(req);
-    const callerIsAdmin = Boolean(getAdminSession(req)) || (await isUserAdmin(caller.email));
-    if (!callerIsAdmin) {
-      return res.status(403).json({ success: false, message: 'Forbidden: Admin access required' });
-    }
+    const { status } = req.body;
 
     const validStatuses = [
       'awaiting_admin',
@@ -848,7 +826,7 @@ const deleteForumPost = async (req, res) => {
     if (!post) {
       return res.status(404).json({ success: false, message: 'Post not found or already deleted' });
     }
-    const callerIsAdmin = Boolean(getAdminSession(req)) || (await isUserAdmin(caller.email));
+    const callerIsAdmin = await hasModuleAccess(req, 'Forum & Feedback');
     if (!callerIsAdmin && !isRecordOwner(caller, post.author?.userID, post.author?.email)) {
       return res.status(403).json({ success: false, message: 'Forbidden: Cannot delete other users posts' });
     }

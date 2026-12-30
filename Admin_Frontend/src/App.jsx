@@ -1,5 +1,5 @@
 import React, { lazy, Suspense } from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { useAdmin } from './context/AdminContext';
 import { DesignerTemplatesProvider } from './context/DesignerTemplatesContext';
 import { AdminNotificationsProvider } from './context/AdminNotificationsContext';
@@ -26,8 +26,19 @@ import DesignerApprovedTemplatesPage from './pages/Designer/DesignerApprovedTemp
 import DesignerEditorRoute from './pages/Designer/DesignerEditorRoute';
 import DesignerPreviewRoute from './pages/Designer/DesignerPreviewRoute';
 import AdminLoginPage from './pages/AdminLoginPage';
+import SettingsPage from './pages/Settings/SettingsPage';
 
 const PageEditor = lazy(() => import('./editor/components/PageEditor/PageEditor'));
+
+function TemplatesParamRoute({ adminUser }) {
+  const { id } = useParams();
+  const isPageNumber = /^\d+$/.test(String(id || ''));
+  return (
+    <PermissionRoute moduleKey="template management" adminUser={adminUser}>
+      {isPageNumber ? <TemplateManagementPage /> : <TemplateDetails />}
+    </PermissionRoute>
+  );
+}
 
 function PermissionRoute({ moduleKey, adminUser, children }) {
   const location = useLocation();
@@ -132,11 +143,7 @@ function ProtectedLayout() {
           />
           <Route
             path="/templates/:id"
-            element={
-              <PermissionRoute moduleKey="template management" adminUser={adminUser}>
-                <TemplateDetails />
-              </PermissionRoute>
-            }
+            element={<TemplatesParamRoute adminUser={adminUser} />}
           />
           <Route
             path="/management"
@@ -211,6 +218,14 @@ function ProtectedLayout() {
             }
           />
           <Route
+            path="/designer/my-templates/:page"
+            element={
+              <PermissionRoute moduleKey="designer" adminUser={adminUser}>
+                <DesignerMyTemplatesPage />
+              </PermissionRoute>
+            }
+          />
+          <Route
             path="/designer/approved-templates"
             element={
               <PermissionRoute moduleKey="designer" adminUser={adminUser}>
@@ -218,6 +233,9 @@ function ProtectedLayout() {
               </PermissionRoute>
             }
           />
+          {/* Same page twice, so designers keep their own sidebar */}
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/designer/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to={getDefaultAdminRoute(adminUser) || '/'} replace />} />
         </Routes>
       </main>

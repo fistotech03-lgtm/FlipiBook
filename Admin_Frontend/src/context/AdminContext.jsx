@@ -1,6 +1,8 @@
-import React, { createContext, useContext, useEffect } from 'react';
+import React, { createContext, useContext, useEffect, useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { useToast } from '@shared/ui';
+import { SESSION_PROBLEM_EVENT } from '../services/apiClient';
+import { subscribeAdminLive } from '../services/adminLive';
 import {
   verifyCurrentSession,
   loginAdmin,
@@ -11,6 +13,8 @@ import {
   selectAdminUser,
   selectIsValidatingSession
 } from '../store/slices/adminAuthSlice';
+
+const SESSION_RECHECK_MS = 5000;
 
 const AdminContext = createContext(null);
 
@@ -29,6 +33,28 @@ export const AdminProvider = ({ children }) => {
   // Validate active session against Backend on mount via Redux Thunk
   useEffect(() => {
     dispatch(verifyCurrentSession());
+  }, [dispatch]);
+
+  // Checking the session again brings up the login screen when the session has ended.
+  // Several requests often fail together, so only the first one within a few seconds counts.
+  const lastCheckRef = useRef(0);
+  useEffect(() => {
+    const checkSession = () => {
+      if (Date.now() - lastCheckRef.current < SESSION_RECHECK_MS) return;
+      lastCheckRef.current = Date.now();
+      dispatch(verifyCurrentSession());
+    };
+    window.addEventListener(SESSION_PROBLEM_EVENT, checkSession);
+    const unsubscribe = subscribeAdminLive((message) => {
+      // This person's access changed or their session ended: always check, even right after another check
+      if (['admin_access', 'session_revoked'].includes(message?.resource)) dispatch(verifyCurrentSession());
+      // 'resync' follows every reconnect, when a change may have been missed
+      if (message?.resource === 'resync') checkSession();
+    });
+    return () => {
+      window.removeEventListener(SESSION_PROBLEM_EVENT, checkSession);
+      unsubscribe();
+    };
   }, [dispatch]);
 
   const showToast = (message, type = 'info', options = {}) => {
@@ -53,6 +79,8 @@ export const AdminProvider = ({ children }) => {
   const logout = async () => {
     await dispatch(logoutAdmin());
   };
+
+  const refreshSession = () => dispatch(verifyCurrentSession());
 
   const setAdminUser = (user) => {
     dispatch(setReduxAdminUser(user));
@@ -88,6 +116,7 @@ export const AdminProvider = ({ children }) => {
         isValidatingSession,
         login,
         logout,
+        refreshSession,
         hasPermission,
         showToast,
         toast,

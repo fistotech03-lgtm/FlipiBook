@@ -217,7 +217,7 @@ export default function CustomPlanRequestsSection({
                   return (
                     <tr key={req.requestId || req._id} className="hover:bg-slate-50/70 transition-colors align-top">
                       <td className="py-[0.85vw] px-[1vw] whitespace-nowrap">
-                        <span className="inline-block font-mono text-[0.72vw] font-semibold text-slate-800 bg-slate-100 px-[0.5vw] py-[0.15vw] rounded-[0.35vw]">
+                        <span className="inline-block text-[0.72vw] font-semibold text-slate-800 bg-slate-100 px-[0.5vw] py-[0.15vw] rounded-[0.35vw]">
                           {req.requestId}
                         </span>
                         <div className="flex items-center gap-[0.3vw] text-[0.68vw] text-slate-400 mt-[0.35vw]">
@@ -319,7 +319,7 @@ export default function CustomPlanRequestsSection({
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-base font-bold text-slate-900">Custom Plan Request</h3>
-                  <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
                     {activeRequest.requestId}
                   </span>
                 </div>

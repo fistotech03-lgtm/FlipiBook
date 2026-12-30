@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Check, ChevronDown, Loader2, Trash2 } from 'lucide-react';
+import { getTemplateListPath } from '../../utils/templateTypes';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
 import { AlertModal } from '@shared/ui';
 import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnail';
@@ -51,6 +52,12 @@ export default function TemplateDetails() {
     Boolean(templateData?.isDesignerTemplate)
   );
   const [template, setTemplate] = useState(initialRaw);
+  // Back to the category the template was opened from, or to the categories of its type
+  const listPath =
+    location.state?.listPath ||
+    getTemplateListPath(template?.templateType || template?.type || templateData?.templateType);
+  const listPathRef = useRef(listPath);
+  listPathRef.current = listPath;
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -187,7 +194,7 @@ export default function TemplateDetails() {
       if (stopped || liveRef.current.deleting) return;
       stopped = true;
       showToast(text, 'info');
-      navigate('/templates');
+      navigate(listPathRef.current);
     };
 
     const update = async (message) => {
@@ -605,7 +612,7 @@ export default function TemplateDetails() {
         await deleteDesignerTemplateCtx(targetId);
         showToast('Designer template deleted successfully', 'success');
         setDeleteConfirmOpen(false);
-        navigate('/templates');
+        navigate(listPath);
         return;
       }
 
@@ -613,7 +620,7 @@ export default function TemplateDetails() {
       if (res.data?.success) {
         showToast('Book template deleted successfully', 'success');
         setDeleteConfirmOpen(false);
-        navigate('/templates');
+        navigate(listPath);
       }
     } catch (err) {
       showToast(err?.response?.data?.message || 'Failed to delete book template', 'error');
@@ -630,7 +637,7 @@ export default function TemplateDetails() {
         <div className="flex items-center gap-[0.65vw] text-[0.76vw]">
           <button
             type="button"
-            onClick={() => navigate('/templates')}
+            onClick={() => navigate(listPath)}
             className="flex items-center gap-[0.35vw] text-slate-700 hover:text-slate-950 font-medium transition cursor-pointer"
           >
             <svg

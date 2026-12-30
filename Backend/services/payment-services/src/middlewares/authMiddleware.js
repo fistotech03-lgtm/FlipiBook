@@ -1,9 +1,7 @@
 const mongoose = require('mongoose');
 const User = require('../../../../shared/models/User');
-const AdminUser = require('../../../../shared/models/AdminUser');
 const { verifyToken } = require('../utils/jwtHelper');
-const { verifyAdminToken, attachTrustedGatewayIdentity } = require('../../../../shared/utils/jwtContract');
-const { verifyGatewayIdentityHeaders } = require('../../../../shared/utils/securityConfig');
+const { attachTrustedGatewayIdentity } = require('../../../../shared/utils/jwtContract');
 const { resolveDirectSession, isSessionRevokedInRedis } = require('../../../../shared/middlewares/createServiceAuthMiddleware');
 
 /**
@@ -123,90 +121,7 @@ const optionalAuthenticateUser = async (req, res, next) => {
   }
 };
 
-/**
- * Admin authorization middleware for privileged payment management routes (e.g. /plans/seed)
- */
-const requireAdmin = async (req, res, next) => {
-  try {
-    const token =
-      req.cookies?.token ||
-      req.cookies?.accessToken ||
-      (req.headers.authorization?.startsWith('Bearer ')
-        ? req.headers.authorization.split(' ')[1]
-        : null);
-
-    const gwIdentity = verifyGatewayIdentityHeaders(req.headers);
-    const adminDecoded = verifyAdminToken(req.cookies?.adminSessionToken);
-    const decoded =
-      adminDecoded ||
-      (gwIdentity?.isAdminSession ? gwIdentity : null) ||
-      verifyToken(token);
-
-    const cleanEmail = (decoded?.emailId || decoded?.email || '').toString().trim().toLowerCase();
-    const resolvedUserId = decoded?.userId || decoded?.adminId || decoded?.id || null;
-
-    if (!decoded || (!cleanEmail && !resolvedUserId)) {
-      return res.status(401).json({
-        success: false,
-        message: 'Administrator authentication required.'
-      });
-    }
-
-    const adminOrConds = [];
-    if (cleanEmail) adminOrConds.push({ email: cleanEmail });
-    if (resolvedUserId) {
-      adminOrConds.push({ userId: String(resolvedUserId) });
-      if (mongoose.Types.ObjectId.isValid(String(resolvedUserId))) {
-        adminOrConds.push({ _id: new mongoose.Types.ObjectId(String(resolvedUserId)) });
-      }
-    }
-
-    let adminStaff = null;
-    if (adminOrConds.length > 0) {
-      const adminFilter = adminOrConds.length === 1 ? adminOrConds[0] : { $or: adminOrConds };
-      try {
-        adminStaff = await AdminUser.findOne(adminFilter).lean();
-      } catch (modelErr) {
-        if (mongoose.connection?.db) {
-          adminStaff = await mongoose.connection.db.collection('adminusers').findOne(adminFilter);
-        }
-      }
-    }
-
-    const user = cleanEmail ? await User.findOne({ emailId: cleanEmail }).select('role isAdmin').lean() : null;
-    const hasAdminRole =
-      Boolean(adminStaff) ||
-      Boolean(adminDecoded) ||
-      Boolean(gwIdentity?.isAdminSession) ||
-      decoded?.isSuperAdmin === true ||
-      decoded?.isAdmin === true ||
-      user?.isAdmin === true ||
-      ['admin', 'moderator', 'staff', 'superadmin', 'super admin'].includes(
-        String(user?.role || decoded?.role || '').toLowerCase()
-      );
-
-    if (!hasAdminRole) {
-      return res.status(403).json({
-        success: false,
-        message: 'Forbidden: Administrator privileges required.'
-      });
-    }
-
-    req.admin = {
-      emailId: cleanEmail || adminStaff?.email,
-      userId: decoded?.userId || adminStaff?.userId,
-      role: adminStaff?.designation || user?.role || 'admin'
-    };
-
-    return next();
-  } catch (err) {
-    console.error('[Payment RequireAdmin] Error:', err);
-    return res.status(500).json({ success: false, message: 'Admin authorization failed.' });
-  }
-};
-
 module.exports = {
   authenticateUser,
-  optionalAuthenticateUser,
-  requireAdmin
+  optionalAuthenticateUser
 };

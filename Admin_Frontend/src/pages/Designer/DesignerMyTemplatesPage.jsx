@@ -1,5 +1,5 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Edit3, FileText, RotateCcw, Send, SlidersHorizontal, Trash2 } from 'lucide-react';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
 import { AlertModal } from '@shared/ui';
@@ -10,6 +10,7 @@ import { toSeenCorrections } from '../../utils/templateLive';
 import { useDesignerTemplates } from '../../context/DesignerTemplatesContext';
 import { useAdmin } from '../../context/AdminContext';
 import { openFrontendPageEditor } from '../../utils/editorRedirect';
+import { fromUrlOption, toUrlOption } from '../../utils/templateTypes';
 
 const FILTER_OPTIONS = [
   'All Templates',
@@ -17,10 +18,6 @@ const FILTER_OPTIONS = [
   'Under Review',
   'Rejected',
   'Corrections',
-  'Product Based',
-  'Product Catalogue',
-  'Business',
-  'Portfolio',
 ];
 
 const SORT_OPTIONS = ['Newest First', 'Oldest First', 'Name (A-Z)'];
@@ -32,6 +29,10 @@ const SORT_OPTIONS = ['Newest First', 'Oldest First', 'Name (A-Z)'];
  */
 export default function DesignerMyTemplatesPage() {
   const navigate = useNavigate();
+  const { page: pageParam } = useParams();
+  const [searchParams] = useSearchParams();
+  const parsedPage = /^\d+$/.test(String(pageParam || '')) ? Math.max(1, parseInt(pageParam, 10)) : null;
+  const currentPage = parsedPage || 1;
   const {
     templates,
     folders,
@@ -48,9 +49,25 @@ export default function DesignerMyTemplatesPage() {
   } = useDesignerTemplates();
   const { showToast } = useAdmin();
 
+  const goToPage = useCallback(
+    (nextPage, replace = false) => {
+      const target = Math.max(1, Number(nextPage) || 1);
+      const qs = searchParams.toString();
+      navigate(`/designer/my-templates/${target}${qs ? `?${qs}` : ''}`, { replace });
+    },
+    [navigate, searchParams]
+  );
+
   const [search, setSearch] = useState('');
-  const [filterBy, setFilterBy] = useState('All Templates');
-  const [sortBy, setSortBy] = useState('Newest First');
+  const filterBy = fromUrlOption(FILTER_OPTIONS, searchParams.get('status'));
+  const sortBy = fromUrlOption(SORT_OPTIONS, searchParams.get('sort'));
+  const setUrlOption = (key, options, value) => {
+    const next = new URLSearchParams(searchParams);
+    if (value === options[0]) next.delete(key);
+    else next.set(key, toUrlOption(value));
+    const qs = next.toString();
+    navigate(`/designer/my-templates/1${qs ? `?${qs}` : ''}`, { replace: true });
+  };
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState(null);
@@ -61,8 +78,13 @@ export default function DesignerMyTemplatesPage() {
   const [rejectionPreview, setRejectionPreview] = useState(null);
   const [isActionLoading, setIsActionLoading] = useState(false);
   const [templateToDelete, setTemplateToDelete] = useState(null);
-  const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 7;
+
+  useEffect(() => {
+    if (parsedPage === null) {
+      goToPage(1, true);
+    }
+  }, [parsedPage, goToPage]);
 
   const controlsRef = useRef(null);
 
@@ -76,8 +98,8 @@ export default function DesignerMyTemplatesPage() {
         setOpenMenuId(null);
       }
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('pointerdown', handleClickOutside);
+    return () => document.removeEventListener('pointerdown', handleClickOutside);
   }, []);
 
   // My Templates lists active workspace items (Draft, Under Review, Corrections)
@@ -101,12 +123,6 @@ export default function DesignerMyTemplatesPage() {
       if (filterBy === 'Under Review' && item.status !== 'Under Review') return false;
       if (filterBy === 'Rejected' && item.status !== 'Rejected') return false;
       if (filterBy === 'Corrections' && !item.hasCorrections) return false;
-      if (
-        ['Product Based', 'Product Catalogue', 'Business', 'Portfolio'].includes(filterBy) &&
-        item.category !== filterBy
-      ) {
-        return false;
-      }
 
       if (search.trim()) {
         const q = search.toLowerCase();
@@ -130,8 +146,15 @@ export default function DesignerMyTemplatesPage() {
     });
   }, [templates, activeTemplateType, activeFolderId, filterBy, sortBy, search]);
 
+  const isFirstMountRef = useRef(true);
   useEffect(() => {
-    setCurrentPage(1);
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      return;
+    }
+    if (currentPage !== 1) {
+      goToPage(1, true);
+    }
   }, [activeTemplateType, activeFolderId, search, filterBy, sortBy]);
 
   const totalPages = Math.ceil(myTemplates.length / pageSize) || 1;
@@ -352,7 +375,7 @@ export default function DesignerMyTemplatesPage() {
                       key={opt}
                       type="button"
                       onClick={() => {
-                        setFilterBy(opt);
+                        setUrlOption('status', FILTER_OPTIONS, opt);
                         setFilterOpen(false);
                       }}
                       className={`w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] transition-colors cursor-pointer ${filterBy === opt
@@ -417,7 +440,7 @@ export default function DesignerMyTemplatesPage() {
                       key={opt}
                       type="button"
                       onClick={() => {
-                        setSortBy(opt);
+                        setUrlOption('sort', SORT_OPTIONS, opt);
                         setSortOpen(false);
                       }}
                       className={`w-full text-left px-[0.8vw] py-[0.42vw] rounded-[0.4vw] transition-colors cursor-pointer ${sortBy === opt
@@ -713,7 +736,7 @@ export default function DesignerMyTemplatesPage() {
             <button
               type="button"
               disabled={safeCurrentPage <= 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              onClick={() => goToPage(Math.max(1, safeCurrentPage - 1))}
               className={`w-[1.75vw] h-[1.75vw] min-w-[1.81vw] min-h-[1.81vw] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${safeCurrentPage <= 1
                 ? 'text-slate-300 cursor-not-allowed bg-slate-50'
                 : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
@@ -728,7 +751,7 @@ export default function DesignerMyTemplatesPage() {
                 key={i}
                 type="button"
                 disabled={page === '...'}
-                onClick={() => typeof page === 'number' && setCurrentPage(page)}
+                onClick={() => typeof page === 'number' && goToPage(page)}
                 className={`w-[1.75vw] h-[1.75vw] min-w-[1.81vw] min-h-[1.81vw] rounded-[0.35vw] flex items-center justify-center text-[0.76vw] font-medium transition-colors ${page === '...'
                   ? 'cursor-default text-slate-400'
                   : safeCurrentPage === page
@@ -743,7 +766,7 @@ export default function DesignerMyTemplatesPage() {
             <button
               type="button"
               disabled={safeCurrentPage >= totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              onClick={() => goToPage(Math.min(totalPages, safeCurrentPage + 1))}
               className={`w-[1.75vw] h-[1.75vw] min-w-[1.81vw] min-h-[1.81vw] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${safeCurrentPage >= totalPages
                 ? 'text-slate-300 cursor-not-allowed bg-slate-50'
                 : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'

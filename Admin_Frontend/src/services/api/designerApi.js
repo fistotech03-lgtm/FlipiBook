@@ -33,6 +33,12 @@ export const getDesignerTemplates = async (params = {}) => {
   return res.data;
 };
 
+/** Category names used in any designer's templates. */
+export const getDesignerTemplateCategories = async () => {
+  const res = await api.get(`${BASE}/templates/categories`);
+  return res.data?.categories || [];
+};
+
 export const createDesignerTemplate = async (payload) => {
   const res = await api.post(`${BASE}/templates`, payload);
   return res.data;

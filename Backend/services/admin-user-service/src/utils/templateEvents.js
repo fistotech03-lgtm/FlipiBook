@@ -3,7 +3,7 @@ const AdminUser = require('../models/AdminUser');
 const TemplateEvent = require('../models/TemplateEvent');
 const AdminNotification = require('../models/AdminNotification');
 const { formatAccessToPermissions } = require('../config/adminmodules');
-const { checkSuperAdmin } = require('../middlewares/designerPermissionMiddleware');
+const { isSuperAdminStaff } = require('../middlewares/designerPermissionMiddleware');
 const { staffKey, staffKeys } = require('../../../../shared/utils/staffEvents');
 const { ACTIONS, isTemplateOwner, getTemplateState } = require('./templateWorkflow');
 
@@ -128,8 +128,8 @@ const buildNotifications = ({ event, template, staff }) => {
   const notice = describeEvent(event);
   if (!notice) return [];
 
-  const superAdmins = staff.filter((s) => checkSuperAdmin(null, s));
-  const reviewers = staff.filter((s) => !checkSuperAdmin(null, s) && isReviewer(s));
+  const superAdmins = staff.filter((s) => isSuperAdminStaff(s));
+  const reviewers = staff.filter((s) => !isSuperAdminStaff(s) && isReviewer(s));
   const reviewerLike = (person) => {
     const found = reviewers.filter((s) => isSamePerson(s, person));
     return found.length > 0 ? found : reviewers;
@@ -195,7 +195,7 @@ const buildEvent = ({ template, action, actor, version, fromState, toState, data
 
 const loadActiveStaff = () =>
   AdminUser.find({ status: { $ne: 'De-Active' } })
-    .select('userId email name designation Access')
+    .select('userId email name designation isSuperAdmin Access')
     .lean();
 
 /** Live signal for everyone whose screens show this template. */
@@ -203,7 +203,7 @@ const buildSignal = ({ events, staff, notifications = [] }) => {
   const [event] = events;
   const viewers = staff.filter(
     (s) =>
-      checkSuperAdmin(null, s) || isReviewer(s) || events.some((e) => isSamePerson(s, e.owner))
+      isSuperAdminStaff(s) || isReviewer(s) || events.some((e) => isSamePerson(s, e.owner))
   );
   const byId = new Map(staff.map((s) => [String(s._id), s]));
   return {

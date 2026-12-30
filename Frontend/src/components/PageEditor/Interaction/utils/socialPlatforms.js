@@ -54,40 +54,32 @@ export const SOCIAL_PLATFORMS = {
   },
 };
 
+// Layer or action names that stand for a platform: "YouTube", "Facebook 2", "X (Twitter)".
+// The whole name must match: "Text 1" or "Facebook offer" is not a social link.
+const PLATFORM_NAMES = {
+  youtube: "youtube",
+  instagram: "instagram",
+  x: "x",
+  twitter: "x",
+  "x (twitter)": "x",
+  facebook: "facebook",
+  linkedin: "linkedin",
+};
+
 export const getSocialPlatform = (item, currentVal = "") => {
-  const pId = (item?.presetId || "").toLowerCase();
-  if (SOCIAL_PLATFORMS[pId])
-    return { platformKey: pId, ...SOCIAL_PLATFORMS[pId] };
-  if (pId === "twitter") return { platformKey: "x", ...SOCIAL_PLATFORMS.x };
+  const presetId = (item?.presetId || "").trim().toLowerCase();
+  const name = String(item?.name || item?.label || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+\d+$/, "");
+  const link = (currentVal || "").trim();
 
-  const name = ((item?.name || item?.label || "") + "").toLowerCase();
-  if (name.includes("youtube"))
-    return { platformKey: "youtube", ...SOCIAL_PLATFORMS.youtube };
-  if (name.includes("instagram"))
-    return { platformKey: "instagram", ...SOCIAL_PLATFORMS.instagram };
-  if (name.includes("twitter") || name === "x")
-    return { platformKey: "x", ...SOCIAL_PLATFORMS.x };
-  if (name.includes("facebook"))
-    return { platformKey: "facebook", ...SOCIAL_PLATFORMS.facebook };
-  if (name.includes("linkedin"))
-    return { platformKey: "linkedin", ...SOCIAL_PLATFORMS.linkedin };
-
-  const val = (currentVal || "").trim().toLowerCase();
-  if (val.includes("youtube.com") || val.includes("youtu.be"))
-    return { platformKey: "youtube", ...SOCIAL_PLATFORMS.youtube };
-  if (val.includes("instagram.com") || val.includes("instagr.am"))
-    return { platformKey: "instagram", ...SOCIAL_PLATFORMS.instagram };
-  if (val.includes("twitter.com") || val.includes("x.com"))
-    return { platformKey: "x", ...SOCIAL_PLATFORMS.x };
-  if (
-    val.includes("facebook.com") ||
-    val.includes("fb.com") ||
-    val.includes("fb.watch") ||
-    val.includes("fb.me")
-  )
-    return { platformKey: "facebook", ...SOCIAL_PLATFORMS.facebook };
-  if (val.includes("linkedin.com") || val.includes("lnkd.in"))
-    return { platformKey: "linkedin", ...SOCIAL_PLATFORMS.linkedin };
+  const platformKey =
+    PLATFORM_NAMES[presetId] ||
+    PLATFORM_NAMES[name] ||
+    // By the address itself, so netflix.com is not taken for x.com
+    Object.keys(SOCIAL_PLATFORMS).find((key) => SOCIAL_PLATFORMS[key].regex.test(link));
+  if (platformKey) return { platformKey, ...SOCIAL_PLATFORMS[platformKey] };
 
   return {
     platformKey: "generic",
@@ -96,8 +88,9 @@ export const getSocialPlatform = (item, currentVal = "") => {
     placeholder: "https://maps.app.go...",
     icon: "ph:globe",
     iconColor: "text-gray-500",
+    // Also allows a port, ?query or #part straight after the domain, and non-English domains
     regex:
-      /^(https?:\/\/)?([a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}(\/[^\s]*)?$/i,
+      /^(https?:\/\/)?([a-z0-9\u00a1-\uffff]([a-z0-9\u00a1-\uffff-]{0,61}[a-z0-9\u00a1-\uffff])?\.)+[a-z\u00a1-\uffff][a-z0-9\u00a1-\uffff-]*[a-z0-9\u00a1-\uffff](:\d{1,5})?([/?#]\S*)?$/i,
     errorMessage: "Please enter a valid link *",
     successMessage: "Link Linked",
   };

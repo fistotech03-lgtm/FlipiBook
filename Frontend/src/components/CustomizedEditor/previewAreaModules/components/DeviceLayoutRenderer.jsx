@@ -19,6 +19,28 @@ import TabletLayout7 from '../../Tablet/TabletLayouts/TabletLayout7';
 import TabletLayout8 from '../../Tablet/TabletLayouts/TabletLayout8';
 import TurnJsBookRenderer from './TurnJsBookRenderer';
 
+const DESKTOP_LAYOUT_REGISTRY = {
+  1: Grid1Layout,
+  2: Grid2Layout,
+  3: Grid3Layout,
+  4: Grid4Layout,
+  5: Grid5Layout,
+  6: Grid6Layout,
+  7: Grid7Layout,
+  8: Grid8Layout,
+};
+
+const TABLET_LAYOUT_REGISTRY = {
+  1: TabletLayout1,
+  2: TabletLayout2,
+  3: TabletLayout3,
+  4: TabletLayout4,
+  5: TabletLayout5,
+  6: TabletLayout6,
+  7: TabletLayout7,
+  8: TabletLayout8,
+};
+
 const DeviceLayoutRenderer = ({
   activeDevice,
   isPublishedPreview,
@@ -32,7 +54,6 @@ const DeviceLayoutRenderer = ({
   currentNotes,
   isLandscape,
   activeLayout,
-  isTablet,
   deviceStyles,
   renderSharedOverlays,
   layout1Bookmarks, layout1Notes,
@@ -107,7 +128,6 @@ const DeviceLayoutRenderer = ({
     handleToggleAudio = onToggleAudio,
     isSidebarOpen,
     isFullscreen,
-    isMobile,
     isMobileLandscape,
     setShowTOC,
     setShowExportPopup,
@@ -120,7 +140,6 @@ const DeviceLayoutRenderer = ({
     onAddBookmark,
     onClose,
     layoutColors,
-    augmentedPages,
     notes
   } = commonLayoutProps || {};
 
@@ -215,1328 +234,206 @@ const DeviceLayoutRenderer = ({
     handleZoomOut,
   ]);
 
+  const layoutNum = Number(activeLayout) || 1;
+  const isTabletDevice = activeDevice === 'Tablet';
+  const ActiveLayoutComponent = isTabletDevice
+    ? (TABLET_LAYOUT_REGISTRY[layoutNum] || TabletLayout1)
+    : (DESKTOP_LAYOUT_REGISTRY[layoutNum] || Grid1Layout);
+
+  const bookmarksByLayout = {
+    1: layout1Bookmarks,
+    2: layout2Bookmarks,
+    3: layout3Bookmarks,
+    4: layout4Bookmarks,
+    5: layout5Bookmarks,
+    6: layout6Bookmarks,
+    7: layout7Bookmarks,
+    8: layout8Bookmarks,
+  };
+
+  const notesByLayout = {
+    1: isTabletDevice ? layout1Notes : notes,
+    2: layout2Notes,
+    3: layout3Notes,
+    4: layout4Notes,
+    5: layout5Notes,
+    6: layout6Notes,
+    7: layout7Notes,
+    8: layout8Notes,
+  };
+
+  const activeBookmarks = bookmarksByLayout[layoutNum] || layout1Bookmarks;
+  const activeNotes = notesByLayout[layoutNum] || layout1Notes;
+  const resolvedSetShowSoundPopup = setShowSoundPopupMemo || setShowSoundPopup;
+
   return (
     <>
       {activeDevice === 'Mobile' ? (
-                (() => {
-                    const mobileContent = (
-                        <div ref={screenRef} className="w-full h-full relative overflow-hidden" style={{ backgroundColor: '#ffffff' }}>
-                            {backgroundLayers}
+        (() => {
+          const mobileContent = (
+            <div ref={screenRef} className="w-full h-full relative overflow-hidden" style={{ backgroundColor: '#ffffff' }}>
+              {backgroundLayers}
 
-                            <style>{`
-                                #preview-area-root .flipbook-magazine-wrapper {
-                                    transition: translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.45s cubic-bezier(0.25, 1, 0.5, 1) !important;
-                                }
-                            `}</style>
+              <style>{`
+                #preview-area-root .flipbook-magazine-wrapper {
+                  transition: translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.45s cubic-bezier(0.25, 1, 0.5, 1) !important;
+                }
+              `}</style>
 
-                            <MobileLayoutRenderer
-                                {...commonLayoutProps}
-                                bookmarks={currentBookmarks}
-                                notes={currentNotes}
-                            >
-                                <TurnJsBookRenderer
-                                    {...bookRendererProps}
-                                    bookmarks={currentBookmarks}
-                                    bookmarkSpacing={5}
-                                    singlePage={true}
-                                />
-                            </MobileLayoutRenderer>
+              <MobileLayoutRenderer
+                {...commonLayoutProps}
+                bookmarks={currentBookmarks}
+                notes={currentNotes}
+              >
+                <TurnJsBookRenderer
+                  {...bookRendererProps}
+                  bookmarks={currentBookmarks}
+                  bookmarkSpacing={5}
+                  singlePage={true}
+                />
+              </MobileLayoutRenderer>
 
-                            {renderSharedOverlays()}
+              {renderSharedOverlays()}
+            </div>
+          );
 
-                        </div>
-                    );
-
-                    return isPhysicalMobile ? mobileContent : (
-                        <MobileFrame isLandscape={isLandscape} hideHomeIndicator={Number(activeLayout) === 1 || Number(activeLayout) === 2 || Number(activeLayout) === 6 || Number(activeLayout) === 7 || (Number(activeLayout) === 3 && !isLandscape)}>
-                            {mobileContent}
-                        </MobileFrame>
-                    );
-                })()
+          return isPhysicalMobile ? mobileContent : (
+            <MobileFrame isLandscape={isLandscape} hideHomeIndicator={layoutNum === 1 || layoutNum === 2 || layoutNum === 6 || layoutNum === 7 || (layoutNum === 3 && !isLandscape)}>
+              {mobileContent}
+            </MobileFrame>
+          );
+        })()
       ) : (() => {
-                    const isTabletMockup = activeDevice === 'Tablet' && !isPhysicalTablet;
-                    const frameContent = (
-                    <div style={{ ...(isTabletMockup ? deviceStyles.Tablet : deviceStyles.Desktop), zIndex: 10 }} className="relative">
-                        {/* Floor shadow effect for Tablet bottom (using the style of the SVG) */}
-                        {isTabletMockup && (
-                            <svg
-                                viewBox="0 0 1000 100"
-                                preserveAspectRatio="none"
-                                className="absolute left-1/2 -translate-x-1/2 z-[-1] pointer-events-none opacity-60 -bottom-[4.5%] w-[92%] h-[5.5%]"
-                            >
-                                <defs>
-                                    <radialGradient id="tablet-floor-shadow" cx="50%" cy="50%" r="50%">
-                                        <stop offset="0%" stopColor="rgba(0,0,0,0.7)" />
-                                        <stop offset="40%" stopColor="rgba(0,0,0,0.4)" />
-                                        <stop offset="100%" stopColor="rgba(0,0,0,0)" />
-                                    </radialGradient>
-                                </defs>
-                                <ellipse cx="500" cy="50" rx="490" ry="45" fill="url(#tablet-floor-shadow)" />
-                            </svg>
-                        )}
-                        <div ref={screenRef} id="device-screen-container" style={getScreenWrapperStyle()} className="relative overflow-hidden">
+        const isTabletMockup = activeDevice === 'Tablet' && !isPhysicalTablet;
+        const frameContent = (
+          <div style={{ ...(isTabletMockup ? deviceStyles.Tablet : deviceStyles.Desktop), zIndex: 10 }} className="relative">
+            {/* Floor shadow effect for Tablet bottom (using the style of the SVG) */}
+            {isTabletMockup && (
+              <svg
+                viewBox="0 0 1000 100"
+                preserveAspectRatio="none"
+                className="absolute left-1/2 -translate-x-1/2 z-[-1] pointer-events-none opacity-60 -bottom-[4.5%] w-[92%] h-[5.5%]"
+              >
+                <defs>
+                  <radialGradient id="tablet-floor-shadow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor="rgba(0,0,0,0.7)" />
+                    <stop offset="40%" stopColor="rgba(0,0,0,0.4)" />
+                    <stop offset="100%" stopColor="rgba(0,0,0,0)" />
+                  </radialGradient>
+                </defs>
+                <ellipse cx="500" cy="50" rx="490" ry="45" fill="url(#tablet-floor-shadow)" />
+              </svg>
+            )}
+            <div ref={screenRef} id="device-screen-container" style={getScreenWrapperStyle()} className="relative overflow-hidden">
+              {backgroundLayers}
 
-                            {backgroundLayers}
+              <style>{`
+                #preview-area-root .flipbook-magazine-wrapper {
+                  transition: translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.45s cubic-bezier(0.25, 1, 0.5, 1) !important;
+                }
+              `}</style>
 
-                            <style>{`
-                                #preview-area-root .flipbook-magazine-wrapper {
-                                    transition: translate 0.85s cubic-bezier(0.45, 0, 0.2, 1), transform 0.45s cubic-bezier(0.25, 1, 0.5, 1) !important;
-                                }
-                            `}</style>
+              <ActiveLayoutComponent
+                {...commonLayoutProps}
+                settings={settings}
+                bookName={bookName}
+                activeLayout={activeLayout}
+                hideHeader={hideHeader}
+                searchQuery={searchQuery}
+                setSearchQuery={setSearchQuery}
+                handleQuickSearch={handleQuickSearch}
+                logoSettings={logoSettings}
+                logoObjectFit={logoObjectFit}
+                logoCropStyle={logoCropStyle}
+                onPageClick={onPageClick}
+                currentPage={currentPage ?? 0}
+                pages={pages}
+                pagesCount={pages?.length || 0}
+                bookRef={bookRef}
+                showBookmarkMenu={showBookmarkMenu}
+                setShowBookmarkMenuMemo={setShowBookmarkMenuMemo}
+                showMoreMenu={showMoreMenu}
+                setShowMoreMenuMemo={setShowMoreMenuMemo}
+                showThumbnailBar={showThumbnailBar}
+                setShowThumbnailBarMemo={setShowThumbnailBarMemo}
+                showTOC={showTOC}
+                setShowTOCMemo={setShowTOCMemo || setShowTOC}
+                showNotesMenu={showNotesMenu}
+                setShowNotesMenuMemo={setShowNotesMenuMemo}
+                setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
+                setShowNotesViewerMemo={setShowNotesViewerMemo}
+                setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
+                setShowViewBookmarkPopup={setShowViewBookmarkPopup}
+                showViewBookmarkPopup={showViewBookmarkPopup}
+                setShowProfilePopup={setShowProfilePopup}
+                setShowProfilePopupMemo={setShowProfilePopup}
+                showProfilePopup={showProfilePopup}
+                setShowGalleryPopupMemo={setShowGalleryPopupMemo}
+                showGalleryPopup={showGalleryPopup}
+                showSoundPopup={showSoundPopup}
+                setShowSoundPopupMemo={resolvedSetShowSoundPopup}
+                showSharePopup={showSharePopup}
+                showExportPopup={showExportPopup}
+                setShowExportPopupMemo={setShowExportPopup}
+                setIsPlaying={setIsPlaying}
+                isAutoFlipping={isAutoFlipping}
+                currentBook={currentBook}
+                currentZoom={currentZoom}
+                setCurrentZoom={setCurrentZoom}
+                handleZoomIn={handleZoomIn}
+                handleZoomOut={handleZoomOut}
+                resetZoom={resetZoom}
+                maxZoom={maxZoom}
+                twoClickToZoom={twoClickToZoom}
+                zoomPan={zoomPan}
+                setZoomPan={setZoomPan}
+                handleFullScreen={handleFullScreen}
+                handleShare={handleShare}
+                handleDownload={handleDownload}
+                offset={isSinglePage ? 0 : offset}
+                bookmarks={activeBookmarks}
+                notes={activeNotes}
+                onAddNote={onAddNote}
+                onAddBookmark={onAddBookmark}
+                onDeleteBookmark={onDeleteBookmark}
+                onUpdateBookmark={onUpdateBookmark}
+                profileSettings={profileSettings}
+                backgroundSettings={layoutBackgroundSettings}
+                backgroundStyle={layoutBackgroundStyle}
+                isMuted={isMuted}
+                onToggleAudio={handleToggleAudio}
+                isSidebarOpen={isSidebarOpen}
+                isFullscreen={isFullscreen}
+                isTablet={isTabletDevice}
+                isMobile={activeDevice === 'Mobile'}
+                isLandscape={isLandscape}
+                isMobileLandscape={isMobileLandscape}
+                layoutColors={layoutColors}
+                isEditor={!onClose}
+              >
+                <TurnJsBookRenderer
+                  {...bookRendererProps}
+                  bookmarks={activeBookmarks}
+                  bookmarkSpacing={5}
+                />
+              </ActiveLayoutComponent>
 
+              {renderSharedOverlays()}
+            </div>
+          </div>
+        );
 
-
-                            {activeDevice === 'Tablet' && (!activeLayout || Number(activeLayout) === 1) ? (
-                                <TabletLayout1
-                                    settings={settings}
-                                    bookName={bookName}
-                                    activeLayout={activeLayout}
-                                    hideHeader={hideHeader}
-                                    searchQuery={searchQuery}
-                                    setSearchQuery={setSearchQuery}
-                                    handleQuickSearch={handleQuickSearch}
-                                    logoSettings={logoSettings}
-                                    logoObjectFit={logoObjectFit}
-                                    logoCropStyle={logoCropStyle}
-                                    onPageClick={onPageClick}
-                                    currentPage={currentPage}
-                                    pages={pages}
-                                    notes={layout1Notes}
-                                    bookRef={bookRef}
-                                    showBookmarkMenu={showBookmarkMenu}
-                                    setShowBookmarkMenuMemo={setShowBookmarkMenuMemo}
-                                    showMoreMenu={showMoreMenu}
-                                    setShowMoreMenuMemo={setShowMoreMenuMemo}
-                                    showThumbnailBar={showThumbnailBar}
-                                    setShowThumbnailBarMemo={setShowThumbnailBarMemo}
-                                    showTOC={showTOC}
-                                    setShowTOCMemo={setShowTOCMemo}
-                                    showSoundPopup={showSoundPopup}
-                                    setShowSoundPopupMemo={setShowSoundPopup}
-                                    showProfilePopup={showProfilePopup}
-                                    setShowProfilePopupMemo={setShowProfilePopup}
-                                    showGalleryPopup={showGalleryPopup}
-                                    setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                    isAutoFlipping={isAutoFlipping}
-                                    setIsPlaying={setIsPlaying}
-                                    setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
-                                    setShowNotesViewerMemo={setShowNotesViewerMemo}
-                                    setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-                                    setShowViewBookmarkPopup={setShowViewBookmarkPopup}
-                                    showViewBookmarkPopup={showViewBookmarkPopup}
-                                    setShowProfilePopup={setShowProfilePopup}
-                                    setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                    showGalleryPopup={showGalleryPopup}
-                                    isAutoFlipping={isAutoFlipping}
-                                    setIsPlaying={setIsPlaying}
-                                    currentZoom={currentZoom}
-                                    setCurrentZoom={setCurrentZoom}
-                                    handleZoomIn={handleZoomIn}
-                                    handleZoomOut={handleZoomOut}
-                                    resetZoom={resetZoom}
-                                    maxZoom={maxZoom}
-                                    twoClickToZoom={twoClickToZoom}
-                                    zoomPan={zoomPan}
-                                    setZoomPan={setZoomPan}
-                                    handleShare={handleShare}
-                                    handleDownload={handleDownload}
-                                    currentBook={currentBook}
-                                    offset={isSinglePage ? 0 : offset}
-                                    backgroundSettings={layoutBackgroundSettings}
-                                    backgroundStyle={layoutBackgroundStyle}
-                                    isMuted={isMuted}
-                                    onToggleAudio={handleToggleAudio}
-                                    isSidebarOpen={isSidebarOpen}
-                                    isFullscreen={isFullscreen}
-                                    isTablet={isTablet}
-                                    isMobile={isMobile}
-                                    isLandscape={isLandscape}
-                                    isMobileLandscape={isMobileLandscape}
-                                    layoutColors={layoutColors}
-                                >
-                                    <TurnJsBookRenderer
-                                        {...bookRendererProps}
-                                        bookmarks={layout1Bookmarks}
-                                        bookmarkSpacing={5}
-                                    />
-                                </TabletLayout1>
-                            ) : activeDevice === 'Tablet' && Number(activeLayout) === 2 ? (
-                                <TabletLayout2
-                                    bookRef={bookRef}
-                                    currentPage={currentPage}
-                                    pages={pages}
-                                    offset={isSinglePage ? 0 : offset}
-                                    onPageClick={onPageClick}
-                                    settings={settings}
-                                    logoSettings={logoSettings}
-                                    logoObjectFit={logoObjectFit}
-                                    logoCropStyle={logoCropStyle}
-                                    showSoundPopup={showSoundPopup}
-                                    setShowSoundPopupMemo={setShowSoundPopup}
-                                    showProfilePopup={showProfilePopup}
-                                    setShowProfilePopupMemo={setShowProfilePopup}
-                                    showGalleryPopup={showGalleryPopup}
-                                    setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                    isAutoFlipping={isAutoFlipping}
-                                    setIsPlaying={setIsPlaying}
-                                    handleShare={handleShare}
-                                    handleDownload={handleDownload}
-                                    currentBook={currentBook}
-                                    activeLayout={activeLayout}
-                                    searchQuery={searchQuery}
-                                    setSearchQuery={setSearchQuery}
-                                    handleQuickSearch={handleQuickSearch}
-                                    currentZoom={currentZoom}
-                                    setCurrentZoom={setCurrentZoom}
-                                    handleZoomIn={handleZoomIn}
-                                    handleZoomOut={handleZoomOut}
-                                    resetZoom={resetZoom}
-                                    maxZoom={maxZoom}
-                                    twoClickToZoom={twoClickToZoom}
-                                >
-                                    <TurnJsBookRenderer
-                                        {...bookRendererProps}
-                                        bookmarks={layout1Bookmarks}
-                                        bookmarkSpacing={5}
-                                    />
-                                </TabletLayout2>
-                            ) : activeDevice === 'Tablet' && Number(activeLayout) === 3 ? (
-                                <TabletLayout3
-                                    bookRef={bookRef}
-                                    currentPage={currentPage}
-                                    pages={pages}
-                                    offset={isSinglePage ? 0 : offset}
-                                    onPageClick={onPageClick}
-                                    settings={settings}
-                                    logoSettings={logoSettings}
-                                    logoObjectFit={logoObjectFit}
-                                    logoCropStyle={logoCropStyle}
-                                    bookName={bookName}
-                                    showTOC={showTOC}
-                                    setShowTOCMemo={setShowTOC}
-                                    showThumbnailBar={showThumbnailBar}
-                                    setShowThumbnailBarMemo={setShowThumbnailBarMemo}
-                                    showGalleryPopup={showGalleryPopup}
-                                    setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                    isAutoFlipping={isAutoFlipping}
-                                    setIsPlaying={setIsPlaying}
-                                    showSoundPopup={showSoundPopup}
-                                    setShowSoundPopupMemo={setShowSoundPopup}
-                                    showProfilePopup={showProfilePopup}
-                                    setShowProfilePopupMemo={setShowProfilePopup}
-                                    showGalleryPopup={showGalleryPopup}
-                                    setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                    isAutoFlipping={isAutoFlipping}
-                                    setIsPlaying={setIsPlaying}
-                                    showExportPopup={showExportPopup}
-                                    setShowExportPopupMemo={setShowExportPopup}
-                                    handleShare={handleShare}
-                                    handleDownload={handleDownload}
-                                    handleFullScreen={handleFullScreen}
-                                    currentBook={currentBook}
-                                    activeLayout={activeLayout}
-                                    currentZoom={currentZoom}
-                                    setCurrentZoom={setCurrentZoom}
-                                    handleZoomIn={handleZoomIn}
-                                    handleZoomOut={handleZoomOut}
-                                    resetZoom={resetZoom}
-                                    maxZoom={maxZoom}
-                                    twoClickToZoom={twoClickToZoom}
-                                >
-                                    <TurnJsBookRenderer
-                                        {...bookRendererProps}
-                                        bookmarks={layout3Bookmarks}
-                                        bookmarkSpacing={5}
-                                    />
-                                </TabletLayout3>
-                            ) : activeDevice === 'Tablet' && Number(activeLayout) === 6 ? (
-                                <TabletLayout6
-                                    settings={settings}
-                                    logoSettings={logoSettings}
-                                    logoObjectFit={logoObjectFit}
-                                    logoCropStyle={logoCropStyle}
-                                    bookName={bookName}
-                                    searchQuery={searchQuery}
-                                    setSearchQuery={setSearchQuery}
-                                    handleQuickSearch={handleQuickSearch}
-                                    setShowThumbnailBarMemo={setShowThumbnailBarMemo}
-                                    setShowTOCMemo={setShowTOCMemo}
-                                    setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
-                                    setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-                                    setShowViewBookmarkPopup={setShowViewBookmarkPopup}
-                                    setShowNotesViewerMemo={setShowNotesViewerMemo}
-                                    bookRef={bookRef}
-                                    pages={pages}
-                                    setIsPlaying={setIsPlaying}
-                                    isAutoFlipping={isAutoFlipping}
-                                    currentBook={currentBook}
-                                    handleShare={handleShare}
-                                    handleDownload={handleDownload}
-                                    handleFullScreen={handleFullScreen}
-                                    setShowProfilePopup={setShowProfilePopup}
-                                    showProfilePopup={showProfilePopup}
-                                    logoSettings={logoSettings}
-                                    logoObjectFit={logoObjectFit}
-                                    logoCropStyle={logoCropStyle}
-                                    showGalleryPopup={showGalleryPopup}
-                                    setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                    currentPage={currentPage}
-                                    pagesCount={pages?.length || 0}
-                                    currentZoom={currentZoom}
-                                    setCurrentZoom={setCurrentZoom}
-                                    handleZoomIn={handleZoomIn}
-                                    handleZoomOut={handleZoomOut}
-                                    resetZoom={resetZoom}
-                                    maxZoom={maxZoom}
-                                    twoClickToZoom={twoClickToZoom}
-                                    zoomPan={zoomPan}
-                                    setZoomPan={setZoomPan}
-                                    onPageClick={onPageClick}
-                                    bookmarks={layout6Bookmarks}
-                                    notes={layout6Notes}
-                                    onAddNote={onAddNote}
-                                    onDeleteBookmark={onDeleteBookmark}
-                                    onUpdateBookmark={onUpdateBookmark}
-                                    profileSettings={profileSettings}
-                                    isSidebarOpen={isSidebarOpen}
-                                    backgroundSettings={layoutBackgroundSettings}
-                                    backgroundStyle={layoutBackgroundStyle}
-                                    isMuted={isMuted}
-                                    onToggleAudio={handleToggleAudio}
-                                    offset={isSinglePage ? 0 : offset}
-                                    isFullscreen={isFullscreen}
-                                    showSoundPopup={showSoundPopup}
-                                    setShowSoundPopupMemo={setShowSoundPopupMemo}
-                                    showTOC={showTOC}
-                                    showThumbnailBar={showThumbnailBar}
-                                    activeLayout={activeLayout}
-                                    layoutColors={layoutColors}
-                                >
-                                    <TurnJsBookRenderer
-                                        {...bookRendererProps}
-                                        bookmarks={layout6Bookmarks}
-                                        bookmarkSpacing={5}
-                                    />
-                                </TabletLayout6>
-                            ) : activeDevice === 'Tablet' && Number(activeLayout) === 8 ? (
-                                <TabletLayout8
-                                    backgroundSettings={layoutBackgroundSettings}
-                                    backgroundStyle={layoutBackgroundStyle}
-                                    settings={settings}
-                                    logoSettings={logoSettings}
-                                    logoObjectFit={logoObjectFit}
-                                    logoCropStyle={logoCropStyle}
-                                    bookName={bookName}
-                                    searchQuery={searchQuery}
-                                    setSearchQuery={setSearchQuery}
-                                    handleQuickSearch={handleQuickSearch}
-                                    setShowThumbnailBarMemo={setShowThumbnailBarMemo}
-                                    setShowTOCMemo={setShowTOCMemo}
-                                    setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
-                                    setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-                                    setShowViewBookmarkPopup={setShowViewBookmarkPopup}
-                                    setShowNotesViewerMemo={setShowNotesViewerMemo}
-                                    bookRef={bookRef}
-                                    pages={pages}
-                                    setIsPlaying={setIsPlaying}
-                                    isAutoFlipping={isAutoFlipping}
-                                    currentBook={currentBook}
-                                    handleShare={handleShare}
-                                    handleDownload={handleDownload}
-                                    handleFullScreen={handleFullScreen}
-                                    setShowProfilePopup={setShowProfilePopup}
-                                    showProfilePopup={showProfilePopup}
-                                    logoSettings={logoSettings}
-                                    logoObjectFit={logoObjectFit}
-                                    logoCropStyle={logoCropStyle}
-                                    currentPage={currentPage}
-                                    pagesCount={pages.length}
-                                    currentZoom={currentZoom}
-                                    setCurrentZoom={setCurrentZoom}
-                                    handleZoomIn={handleZoomIn}
-                                    handleZoomOut={handleZoomOut}
-                                    resetZoom={resetZoom}
-                                    maxZoom={maxZoom}
-                                    twoClickToZoom={twoClickToZoom}
-                                    zoomPan={zoomPan}
-                                    setZoomPan={setZoomPan}
-                                    onPageClick={onPageClick}
-                                    bookmarks={layout8Bookmarks}
-                                    notes={layout8Notes}
-                                    onAddNote={onAddNote}
-                                    onDeleteBookmark={onDeleteBookmark}
-                                    onUpdateBookmark={onUpdateBookmark}
-                                    profileSettings={profileSettings}
-                                    isSidebarOpen={isSidebarOpen}
-                                    isMuted={isMuted}
-                                    onToggleAudio={handleToggleAudio}
-                                    setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                    showGalleryPopup={showGalleryPopup}
-                                    showExportPopup={showExportPopup}
-                                    setShowExportPopupMemo={setShowExportPopup}
-                                    offset={isSinglePage ? 0 : offset}
-                                    isFullscreen={isFullscreen}
-                                    isTablet={activeDevice === 'Tablet'}
-                                    isMobile={activeDevice === 'Mobile'}
-                                    isLandscape={isLandscape}
-                                    isMobileLandscape={isMobileLandscape}
-                                    activeLayout={activeLayout}
-                                    showSoundPopup={showSoundPopup}
-                                    setShowSoundPopupMemo={setShowSoundPopupMemo}
-                                    showTOC={showTOC}
-                                    showThumbnailBar={showThumbnailBar}
-                                >
-                                    <TurnJsBookRenderer
-                                        {...bookRendererProps}
-                                        bookmarks={layout8Bookmarks}
-                                        bookmarkSpacing={5}
-                                    />
-                                </TabletLayout8>
-                            ) : Number(activeLayout) === 2 ? (
-                                <Grid2Layout
-                                    settings={settings}
-                                    bookName={bookName}
-                                    searchQuery={searchQuery}
-                                    setSearchQuery={setSearchQuery}
-                                    handleQuickSearch={handleQuickSearch}
-                                    setShowThumbnailBarMemo={setShowThumbnailBarMemo}
-                                    setShowTOCMemo={setShowTOCMemo}
-                                    setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
-                                    setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-                                    setShowViewBookmarkPopup={setShowViewBookmarkPopup}
-                                    setShowNotesViewerMemo={setShowNotesViewerMemo}
-                                    bookRef={bookRef}
-                                    pages={pages}
-                                    setIsPlaying={setIsPlaying}
-                                    isAutoFlipping={isAutoFlipping}
-                                    handleShare={handleShare}
-                                    handleDownload={handleDownload}
-                                    handleFullScreen={handleFullScreen}
-                                    setShowProfilePopup={setShowProfilePopup}
-                                    showProfilePopup={showProfilePopup}
-                                    logoSettings={logoSettings}
-                                    logoObjectFit={logoObjectFit}
-                                    logoCropStyle={logoCropStyle}
-                                    currentPage={currentPage}
-                                    pagesCount={pages.length}
-                                    currentZoom={currentZoom}
-                                    setCurrentZoom={setCurrentZoom}
-                                    handleZoomIn={handleZoomIn}
-                                    handleZoomOut={handleZoomOut}
-                                    resetZoom={resetZoom}
-                                    maxZoom={maxZoom}
-                                    twoClickToZoom={twoClickToZoom}
-                                    zoomPan={zoomPan}
-                                    setZoomPan={setZoomPan}
-                                    onPageClick={onPageClick}
-                                    bookmarks={layout2Bookmarks}
-                                    notes={layout2Notes}
-                                    onAddNote={onAddNote}
-                                    onDeleteBookmark={onDeleteBookmark}
-                                    onUpdateBookmark={onUpdateBookmark}
-                                    onAddBookmark={onAddBookmark}
-                                    profileSettings={profileSettings}
-                                    isSidebarOpen={isSidebarOpen}
-                                    backgroundSettings={layoutBackgroundSettings}
-                                    backgroundStyle={layoutBackgroundStyle}
-                                    isMuted={isMuted}
-                                    onToggleAudio={handleToggleAudio}
-                                    setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                    offset={isSinglePage ? 0 : offset}
-                                    isFullscreen={isFullscreen}
-                                    isTablet={activeDevice === 'Tablet'}
-                                    isMobile={isMobile}
-                                    isLandscape={isLandscape}
-                                    isMobileLandscape={isMobileLandscape}
-                                    activeLayout={activeLayout}
-                                    showSoundPopup={showSoundPopup}
-                                    setShowSoundPopupMemo={setShowSoundPopupMemo}
-                                    showTOC={showTOC}
-                                    showThumbnailBar={showThumbnailBar}
-                                >
-                                    <TurnJsBookRenderer
-                                        {...bookRendererProps}
-                                        bookmarks={layout2Bookmarks}
-                                        bookmarkSpacing={5}
-                                    />
-                                </Grid2Layout>
-                            ) : Number(activeLayout) === 3 ? (
-                                <Grid3Layout
-                                    settings={settings}
-                                    bookName={bookName}
-                                    searchQuery={searchQuery}
-                                    setSearchQuery={setSearchQuery}
-                                    handleQuickSearch={handleQuickSearch}
-                                    setShowThumbnailBarMemo={setShowThumbnailBarMemo}
-                                    setShowTOCMemo={setShowTOCMemo}
-                                    setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
-                                    setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-                                    setShowViewBookmarkPopup={setShowViewBookmarkPopup}
-                                    setShowNotesViewerMemo={setShowNotesViewerMemo}
-                                    bookRef={bookRef}
-                                    pages={pages}
-                                    setIsPlaying={setIsPlaying}
-                                    isAutoFlipping={isAutoFlipping}
-                                    handleShare={handleShare}
-                                    handleDownload={handleDownload}
-                                    handleFullScreen={handleFullScreen}
-                                    setShowProfilePopup={setShowProfilePopup}
-                                    showProfilePopup={showProfilePopup}
-                                    logoSettings={logoSettings}
-                                    logoObjectFit={logoObjectFit}
-                                    logoCropStyle={logoCropStyle}
-                                    currentPage={currentPage}
-                                    pagesCount={pages.length}
-                                    currentZoom={currentZoom}
-                                    setCurrentZoom={setCurrentZoom}
-                                    handleZoomIn={handleZoomIn}
-                                    handleZoomOut={handleZoomOut}
-                                    resetZoom={resetZoom}
-                                    maxZoom={maxZoom}
-                                    twoClickToZoom={twoClickToZoom}
-                                    zoomPan={zoomPan}
-                                    setZoomPan={setZoomPan}
-                                    onPageClick={onPageClick}
-                                    bookmarks={layout3Bookmarks}
-                                    notes={layout3Notes}
-                                    onAddNote={onAddNote}
-                                    onDeleteBookmark={onDeleteBookmark}
-                                    onUpdateBookmark={onUpdateBookmark}
-                                    onAddBookmark={onAddBookmark}
-                                    profileSettings={profileSettings}
-                                    isSidebarOpen={isSidebarOpen}
-                                    backgroundSettings={layoutBackgroundSettings}
-                                    backgroundStyle={layoutBackgroundStyle}
-                                    isMuted={isMuted}
-                                    onToggleAudio={handleToggleAudio}
-                                    setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                    offset={isSinglePage ? 0 : offset}
-                                    isFullscreen={isFullscreen}
-                                    isTablet={activeDevice === 'Tablet'}
-                                    isMobile={isMobile}
-                                    isLandscape={isLandscape}
-                                    isMobileLandscape={isMobileLandscape}
-                                    activeLayout={activeLayout}
-                                    showSoundPopup={showSoundPopup}
-                                    setShowSoundPopupMemo={setShowSoundPopupMemo}
-                                    showTOC={showTOC}
-                                    showThumbnailBar={showThumbnailBar}
-                                    isEditor={!onClose}
-                                >
-                                    <TurnJsBookRenderer
-                                        {...bookRendererProps}
-                                        bookmarks={layout3Bookmarks}
-                                        bookmarkSpacing={5}
-                                    />
-                                </Grid3Layout>
-                            ) : Number(activeLayout) === 4 ? (
-                                activeDevice === 'Tablet' ? (
-                                    <TabletLayout4
-                                        settings={settings}
-                                        logoSettings={logoSettings}
-                                        logoObjectFit={logoObjectFit}
-                                        logoCropStyle={logoCropStyle}
-                                        bookName={bookName}
-                                        searchQuery={searchQuery}
-                                        setSearchQuery={setSearchQuery}
-                                        handleQuickSearch={handleQuickSearch}
-                                        setShowThumbnailBarMemo={setShowThumbnailBarMemo}
-                                        setShowTOCMemo={setShowTOCMemo}
-                                        setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
-                                        setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-                                        setShowViewBookmarkPopup={setShowViewBookmarkPopup}
-                                        setShowNotesViewerMemo={setShowNotesViewerMemo}
-                                        bookRef={bookRef}
-                                        pages={pages}
-                                        setIsPlaying={setIsPlaying}
-                                        isAutoFlipping={isAutoFlipping}
-                                        currentBook={currentBook}
-                                        handleShare={handleShare}
-                                        handleDownload={handleDownload}
-                                        handleFullScreen={handleFullScreen}
-                                        setShowProfilePopup={setShowProfilePopup}
-                                        showProfilePopup={showProfilePopup}
-                                        logoSettings={logoSettings}
-                                        logoObjectFit={logoObjectFit}
-                                        logoCropStyle={logoCropStyle}
-                                        showGalleryPopup={showGalleryPopup}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        currentPage={currentPage}
-                                        pagesCount={pages.length}
-                                        currentZoom={currentZoom}
-                                        setCurrentZoom={setCurrentZoom}
-                                        handleZoomIn={handleZoomIn}
-                                        handleZoomOut={handleZoomOut}
-                                        resetZoom={resetZoom}
-                                        maxZoom={maxZoom}
-                                        twoClickToZoom={twoClickToZoom}
-                                        zoomPan={zoomPan}
-                                        setZoomPan={setZoomPan}
-                                        onPageClick={onPageClick}
-                                        bookmarks={layout4Bookmarks}
-                                        notes={layout4Notes}
-                                        onAddNote={onAddNote}
-                                        onDeleteBookmark={onDeleteBookmark}
-                                        onUpdateBookmark={onUpdateBookmark}
-                                        profileSettings={profileSettings}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        showGalleryPopup={showGalleryPopup}
-                                        showExportPopup={showExportPopup}
-                                        setShowExportPopupMemo={setShowExportPopup}
-                                        backgroundSettings={layoutBackgroundSettings}
-                                        backgroundStyle={layoutBackgroundStyle}
-                                        isMuted={isMuted}
-                                        onToggleAudio={handleToggleAudio}
-                                        isSidebarOpen={isSidebarOpen}
-                                        offset={isSinglePage ? 0 : offset}
-                                        isFullscreen={isFullscreen}
-                                        activeLayout={activeLayout}
-                                        showSoundPopup={showSoundPopup}
-                                        setShowSoundPopupMemo={setShowSoundPopupMemo}
-                                        showTOC={showTOC}
-                                        showThumbnailBar={showThumbnailBar}
-                                        isEditor={!onClose}
-                                    >
-                                        <TurnJsBookRenderer
-                                            {...bookRendererProps}
-                                            bookmarks={layout4Bookmarks}
-                                            bookmarkSpacing={5}
-                                        />
-                                    </TabletLayout4>
-                                ) : (
-                                    <Grid4Layout
-                                        settings={settings}
-                                        bookName={bookName}
-                                        searchQuery={searchQuery}
-                                        setSearchQuery={setSearchQuery}
-                                        handleQuickSearch={handleQuickSearch}
-                                        setShowThumbnailBarMemo={setShowThumbnailBarMemo}
-                                        setShowTOCMemo={setShowTOCMemo}
-                                        setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
-                                        setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-                                        setShowViewBookmarkPopup={setShowViewBookmarkPopup}
-                                        setShowNotesViewerMemo={setShowNotesViewerMemo}
-                                        bookRef={bookRef}
-                                        pages={pages}
-                                        setIsPlaying={setIsPlaying}
-                                        isAutoFlipping={isAutoFlipping}
-                                        handleShare={handleShare}
-                                        handleDownload={handleDownload}
-                                        handleFullScreen={handleFullScreen}
-                                        setShowProfilePopup={setShowProfilePopup}
-                                        showProfilePopup={showProfilePopup}
-                                        logoSettings={logoSettings}
-                                        logoObjectFit={logoObjectFit}
-                                        logoCropStyle={logoCropStyle}
-                                        showGalleryPopup={showGalleryPopup}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        currentPage={currentPage}
-                                        pagesCount={pages.length}
-                                        currentZoom={currentZoom}
-                                        setCurrentZoom={setCurrentZoom}
-                                        handleZoomIn={handleZoomIn}
-                                        handleZoomOut={handleZoomOut}
-                                        resetZoom={resetZoom}
-                                        maxZoom={maxZoom}
-                                        twoClickToZoom={twoClickToZoom}
-                                        zoomPan={zoomPan}
-                                        setZoomPan={setZoomPan}
-                                        onPageClick={onPageClick}
-                                        bookmarks={layout4Bookmarks}
-                                        notes={layout4Notes}
-                                        onAddNote={onAddNote}
-                                        onDeleteBookmark={onDeleteBookmark}
-                                        onUpdateBookmark={onUpdateBookmark}
-                                        profileSettings={profileSettings}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        backgroundSettings={layoutBackgroundSettings}
-                                        backgroundStyle={layoutBackgroundStyle}
-                                        isMuted={isMuted}
-                                        onToggleAudio={handleToggleAudio}
-                                        isSidebarOpen={isSidebarOpen}
-                                        offset={isSinglePage ? 0 : offset}
-                                        isFullscreen={isFullscreen}
-                                        isMobile={activeDevice === 'Mobile'}
-                                        isLandscape={isLandscape}
-                                        isMobileLandscape={isMobileLandscape}
-                                        activeLayout={activeLayout}
-                                        showSoundPopup={showSoundPopup}
-                                        setShowSoundPopupMemo={setShowSoundPopupMemo}
-                                        showTOC={showTOC}
-                                        showThumbnailBar={showThumbnailBar}
-                                        isEditor={!onClose}
-                                    >
-                                        <TurnJsBookRenderer
-                                            {...bookRendererProps}
-                                            bookmarks={layout4Bookmarks}
-                                            bookmarkSpacing={5}
-                                        />
-                                    </Grid4Layout>
-                                )
-                            ) : Number(activeLayout) === 5 ? (
-                                activeDevice === 'Tablet' ? (
-                                    <TabletLayout5
-                                        backgroundSettings={layoutBackgroundSettings}
-                                        backgroundStyle={layoutBackgroundStyle}
-                                        settings={settings}
-                                        logoSettings={logoSettings}
-                                        logoObjectFit={logoObjectFit}
-                                        logoCropStyle={logoCropStyle}
-                                        bookName={bookName}
-                                        searchQuery={searchQuery}
-                                        setSearchQuery={setSearchQuery}
-                                        handleQuickSearch={handleQuickSearch}
-                                        setShowThumbnailBarMemo={setShowThumbnailBarMemo}
-                                        setShowTOCMemo={setShowTOCMemo}
-                                        setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
-                                        setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-                                        setShowViewBookmarkPopup={setShowViewBookmarkPopup}
-                                        setShowNotesViewerMemo={setShowNotesViewerMemo}
-                                        bookRef={bookRef}
-                                        pages={pages}
-                                        setIsPlaying={setIsPlaying}
-                                        isAutoFlipping={isAutoFlipping}
-                                        currentBook={currentBook}
-                                        handleShare={handleShare}
-                                        handleDownload={handleDownload}
-                                        handleFullScreen={handleFullScreen}
-                                        setShowProfilePopup={setShowProfilePopup}
-                                        showProfilePopup={showProfilePopup}
-                                        logoSettings={logoSettings}
-                                        logoObjectFit={logoObjectFit}
-                                        logoCropStyle={logoCropStyle}
-                                        showGalleryPopup={showGalleryPopup}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        currentPage={currentPage}
-                                        pagesCount={pages.length}
-                                        currentZoom={currentZoom}
-                                        setCurrentZoom={setCurrentZoom}
-                                        handleZoomIn={handleZoomIn}
-                                        handleZoomOut={handleZoomOut}
-                                        resetZoom={resetZoom}
-                                        maxZoom={maxZoom}
-                                        twoClickToZoom={twoClickToZoom}
-                                        zoomPan={zoomPan}
-                                        setZoomPan={setZoomPan}
-                                        onPageClick={onPageClick}
-                                        bookmarks={layout5Bookmarks}
-                                        notes={layout5Notes}
-                                        onAddNote={onAddNote}
-                                        onDeleteBookmark={onDeleteBookmark}
-                                        onUpdateBookmark={onUpdateBookmark}
-                                        profileSettings={profileSettings}
-                                        isSidebarOpen={isSidebarOpen}
-                                        isMuted={isMuted}
-                                        onToggleAudio={handleToggleAudio}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        showGalleryPopup={showGalleryPopup}
-                                        showExportPopup={showExportPopup}
-                                        setShowExportPopupMemo={setShowExportPopup}
-                                        offset={isSinglePage ? 0 : offset}
-                                        isFullscreen={isFullscreen}
-                                        isTablet={activeDevice === 'Tablet'}
-                                        isMobile={activeDevice === 'Mobile'}
-                                        isLandscape={isLandscape}
-                                        isMobileLandscape={isMobileLandscape}
-                                        activeLayout={activeLayout}
-                                        showSoundPopup={showSoundPopup}
-                                        setShowSoundPopupMemo={setShowSoundPopupMemo}
-                                        showTOC={showTOC}
-                                        showThumbnailBar={showThumbnailBar}
-                                        layoutColors={layoutColors}
-                                    >
-                                        <TurnJsBookRenderer
-                                            {...bookRendererProps}
-                                            bookmarks={layout5Bookmarks}
-                                            bookmarkSpacing={5}
-                                        />
-                                    </TabletLayout5>
-                                ) : (
-                                    <Grid5Layout
-                                        backgroundSettings={layoutBackgroundSettings}
-                                        backgroundStyle={layoutBackgroundStyle}
-                                        settings={settings}
-                                        bookName={bookName}
-                                        searchQuery={searchQuery}
-                                        setSearchQuery={setSearchQuery}
-                                        handleQuickSearch={handleQuickSearch}
-                                        setShowThumbnailBarMemo={setShowThumbnailBarMemo}
-                                        setShowTOCMemo={setShowTOCMemo}
-                                        setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
-                                        setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-                                        setShowViewBookmarkPopup={setShowViewBookmarkPopup}
-                                        setShowNotesViewerMemo={setShowNotesViewerMemo}
-                                        bookRef={bookRef}
-                                        pages={pages}
-                                        setIsPlaying={setIsPlaying}
-                                        isAutoFlipping={isAutoFlipping}
-                                        handleShare={handleShare}
-                                        handleDownload={handleDownload}
-                                        handleFullScreen={handleFullScreen}
-                                        setShowProfilePopup={setShowProfilePopup}
-                                        showProfilePopup={showProfilePopup}
-                                        logoSettings={logoSettings}
-                                        logoObjectFit={logoObjectFit}
-                                        logoCropStyle={logoCropStyle}
-                                        showGalleryPopup={showGalleryPopup}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        currentPage={currentPage}
-                                        pagesCount={pages.length}
-                                        currentZoom={currentZoom}
-                                        setCurrentZoom={setCurrentZoom}
-                                        handleZoomIn={handleZoomIn}
-                                        handleZoomOut={handleZoomOut}
-                                        resetZoom={resetZoom}
-                                        maxZoom={maxZoom}
-                                        twoClickToZoom={twoClickToZoom}
-                                        zoomPan={zoomPan}
-                                        setZoomPan={setZoomPan}
-                                        onPageClick={onPageClick}
-                                        bookmarks={layout5Bookmarks}
-                                        notes={layout5Notes}
-                                        onAddNote={onAddNote}
-                                        onDeleteBookmark={onDeleteBookmark}
-                                        onUpdateBookmark={onUpdateBookmark}
-                                        profileSettings={profileSettings}
-                                        isSidebarOpen={isSidebarOpen}
-                                        isMuted={isMuted}
-                                        onToggleAudio={handleToggleAudio}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        offset={isSinglePage ? 0 : offset}
-                                        isFullscreen={isFullscreen}
-                                        isTablet={activeDevice === 'Tablet'}
-                                        isMobile={activeDevice === 'Mobile'}
-                                        isLandscape={isLandscape}
-                                        isMobileLandscape={isMobileLandscape}
-                                        activeLayout={activeLayout}
-                                        showSoundPopup={showSoundPopup}
-                                        setShowSoundPopupMemo={setShowSoundPopupMemo}
-                                        showTOC={showTOC}
-                                        showThumbnailBar={showThumbnailBar}
-                                        layoutColors={layoutColors}
-                                    >
-                                        <TurnJsBookRenderer
-                                            {...bookRendererProps}
-                                            bookmarks={layout5Bookmarks}
-                                            bookmarkSpacing={5}
-                                        />
-                                    </Grid5Layout>
-                                )
-                            ) : (Number(activeLayout) === 6) ? (
-                                activeDevice === 'Tablet' ? (
-                                    <TabletLayout6
-                                        settings={settings}
-                                        bookName={bookName}
-                                        searchQuery={searchQuery}
-                                        setSearchQuery={setSearchQuery}
-                                        handleQuickSearch={handleQuickSearch}
-                                        setShowThumbnailBarMemo={setShowThumbnailBarMemo}
-                                        setShowTOCMemo={setShowTOCMemo}
-                                        setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
-                                        setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-                                        setShowViewBookmarkPopup={setShowViewBookmarkPopup}
-                                        setShowNotesViewerMemo={setShowNotesViewerMemo}
-                                        bookRef={bookRef}
-                                        pages={pages}
-                                        setIsPlaying={setIsPlaying}
-                                        isAutoFlipping={isAutoFlipping}
-                                        currentBook={currentBook}
-                                        handleShare={handleShare}
-                                        handleDownload={handleDownload}
-                                        handleFullScreen={handleFullScreen}
-                                        setShowProfilePopup={setShowProfilePopup}
-                                        showProfilePopup={showProfilePopup}
-                                        logoSettings={logoSettings}
-                                        logoObjectFit={logoObjectFit}
-                                        logoCropStyle={logoCropStyle}
-                                        showGalleryPopup={showGalleryPopup}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        currentPage={currentPage}
-                                        pagesCount={pages.length}
-                                        currentZoom={currentZoom}
-                                        setCurrentZoom={setCurrentZoom}
-                                        handleZoomIn={handleZoomIn}
-                                        handleZoomOut={handleZoomOut}
-                                        resetZoom={resetZoom}
-                                        maxZoom={maxZoom}
-                                        twoClickToZoom={twoClickToZoom}
-                                        zoomPan={zoomPan}
-                                        setZoomPan={setZoomPan}
-                                        onPageClick={onPageClick}
-                                        bookmarks={layout6Bookmarks}
-                                        notes={layout6Notes}
-                                        onAddNote={onAddNote}
-                                        onDeleteBookmark={onDeleteBookmark}
-                                        onUpdateBookmark={onUpdateBookmark}
-                                        profileSettings={profileSettings}
-                                        isSidebarOpen={isSidebarOpen}
-                                        backgroundSettings={layoutBackgroundSettings}
-                                        backgroundStyle={layoutBackgroundStyle}
-                                        isMuted={isMuted}
-                                        onToggleAudio={handleToggleAudio}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        offset={isSinglePage ? 0 : offset}
-                                        isFullscreen={isFullscreen}
-                                        showSoundPopup={showSoundPopup}
-                                        setShowSoundPopupMemo={setShowSoundPopupMemo}
-                                        showTOC={showTOC}
-                                        showThumbnailBar={showThumbnailBar}
-                                        activeLayout={activeLayout}
-                                        layoutColors={layoutColors}
-                                    >
-                                        <TurnJsBookRenderer
-                                            {...bookRendererProps}
-                                            bookmarks={layout6Bookmarks}
-                                            bookmarkSpacing={5}
-                                        />
-                                    </TabletLayout6>
-                                ) : (
-                                    <Grid6Layout
-                                        settings={settings}
-                                        bookName={bookName}
-                                        searchQuery={searchQuery}
-                                        setSearchQuery={setSearchQuery}
-                                        handleQuickSearch={handleQuickSearch}
-                                        setShowThumbnailBarMemo={setShowThumbnailBarMemo}
-                                        setShowTOCMemo={setShowTOCMemo}
-                                        setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
-                                        setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-                                        setShowViewBookmarkPopup={setShowViewBookmarkPopup}
-                                        setShowNotesViewerMemo={setShowNotesViewerMemo}
-                                        bookRef={bookRef}
-                                        pages={pages}
-                                        setIsPlaying={setIsPlaying}
-                                        isAutoFlipping={isAutoFlipping}
-                                        handleShare={handleShare}
-                                        handleDownload={handleDownload}
-                                        handleFullScreen={handleFullScreen}
-                                        setShowProfilePopup={setShowProfilePopup}
-                                        showProfilePopup={showProfilePopup}
-                                        logoSettings={logoSettings}
-                                        logoObjectFit={logoObjectFit}
-                                        logoCropStyle={logoCropStyle}
-                                        showGalleryPopup={showGalleryPopup}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        currentPage={currentPage}
-                                        pagesCount={pages.length}
-                                        currentZoom={currentZoom}
-                                        setCurrentZoom={setCurrentZoom}
-                                        handleZoomIn={handleZoomIn}
-                                        handleZoomOut={handleZoomOut}
-                                        resetZoom={resetZoom}
-                                        maxZoom={maxZoom}
-                                        twoClickToZoom={twoClickToZoom}
-                                        zoomPan={zoomPan}
-                                        setZoomPan={setZoomPan}
-                                        onPageClick={onPageClick}
-                                        bookmarks={layout6Bookmarks}
-                                        notes={layout6Notes}
-                                        onAddNote={onAddNote}
-                                        onDeleteBookmark={onDeleteBookmark}
-                                        onUpdateBookmark={onUpdateBookmark}
-                                        profileSettings={profileSettings}
-                                        isSidebarOpen={isSidebarOpen}
-                                        backgroundSettings={layoutBackgroundSettings}
-                                        backgroundStyle={layoutBackgroundStyle}
-                                        isMuted={isMuted}
-                                        onToggleAudio={handleToggleAudio}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        offset={isSinglePage ? 0 : offset}
-                                        isFullscreen={isFullscreen}
-                                        isTablet={activeDevice === 'Tablet'}
-                                        isMobile={activeDevice === 'Mobile'}
-                                        isLandscape={isLandscape}
-                                        isMobileLandscape={isMobileLandscape}
-                                        activeLayout={activeLayout}
-                                        showSoundPopup={showSoundPopup}
-                                        setShowSoundPopupMemo={setShowSoundPopupMemo}
-                                        showTOC={showTOC}
-                                        showThumbnailBar={showThumbnailBar}
-                                        layoutColors={layoutColors}
-                                    >
-                                        <TurnJsBookRenderer
-                                            {...bookRendererProps}
-                                            bookmarks={layout6Bookmarks}
-                                            bookmarkSpacing={5}
-                                        />
-                                    </Grid6Layout>
-                                )
-                            ) : (Number(activeLayout) === 7) ? (
-                                activeDevice === 'Tablet' ? (
-                                    <TabletLayout7
-                                        settings={settings}
-                                        logoSettings={logoSettings}
-                                        logoObjectFit={logoObjectFit}
-                                        logoCropStyle={logoCropStyle}
-                                        bookName={bookName}
-                                        searchQuery={searchQuery}
-                                        setSearchQuery={setSearchQuery}
-                                        handleQuickSearch={handleQuickSearch}
-                                        setShowThumbnailBarMemo={setShowThumbnailBarMemo}
-                                        setShowTOCMemo={setShowTOCMemo}
-                                        setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
-                                        setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-                                        setShowViewBookmarkPopup={setShowViewBookmarkPopup}
-                                        setShowNotesViewerMemo={setShowNotesViewerMemo}
-                                        bookRef={bookRef}
-                                        pages={pages}
-                                        setIsPlaying={setIsPlaying}
-                                        isAutoFlipping={isAutoFlipping}
-                                        currentBook={currentBook}
-                                        handleShare={handleShare}
-                                        handleDownload={handleDownload}
-                                        handleFullScreen={handleFullScreen}
-                                        setShowProfilePopup={setShowProfilePopup}
-                                        showProfilePopup={showProfilePopup}
-                                        logoSettings={logoSettings}
-                                        logoObjectFit={logoObjectFit}
-                                        logoCropStyle={logoCropStyle}
-                                        showGalleryPopup={showGalleryPopup}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        currentPage={currentPage}
-                                        pagesCount={pages.length}
-                                        currentZoom={currentZoom}
-                                        setCurrentZoom={setCurrentZoom}
-                                        handleZoomIn={handleZoomIn}
-                                        handleZoomOut={handleZoomOut}
-                                        resetZoom={resetZoom}
-                                        maxZoom={maxZoom}
-                                        twoClickToZoom={twoClickToZoom}
-                                        zoomPan={zoomPan}
-                                        setZoomPan={setZoomPan}
-                                        onPageClick={onPageClick}
-                                        bookmarks={layout7Bookmarks}
-                                        notes={layout7Notes}
-                                        onAddNote={onAddNote}
-                                        onDeleteBookmark={onDeleteBookmark}
-                                        onUpdateBookmark={onUpdateBookmark}
-                                        profileSettings={profileSettings}
-                                        isSidebarOpen={isSidebarOpen}
-                                        backgroundSettings={layoutBackgroundSettings}
-                                        backgroundStyle={layoutBackgroundStyle}
-                                        isMuted={isMuted}
-                                        onToggleAudio={handleToggleAudio}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        offset={isSinglePage ? 0 : offset}
-                                        isFullscreen={isFullscreen}
-                                        showSoundPopup={showSoundPopup}
-                                        setShowSoundPopupMemo={setShowSoundPopupMemo}
-                                        layoutColors={layoutColors}
-                                        activeLayout={activeLayout}
-                                    >
-                                        <TurnJsBookRenderer
-                                            {...bookRendererProps}
-                                            bookmarks={layout7Bookmarks}
-                                            bookmarkSpacing={5}
-                                        />
-                                    </TabletLayout7>
-                                ) : (
-                                    <Grid7Layout
-                                        settings={settings}
-                                        bookName={bookName}
-                                        searchQuery={searchQuery}
-                                        setSearchQuery={setSearchQuery}
-                                        handleQuickSearch={handleQuickSearch}
-                                        setShowThumbnailBarMemo={setShowThumbnailBarMemo}
-                                        setShowTOCMemo={setShowTOCMemo}
-                                        setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
-                                        setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-                                        setShowViewBookmarkPopup={setShowViewBookmarkPopup}
-                                        setShowNotesViewerMemo={setShowNotesViewerMemo}
-                                        bookRef={bookRef}
-                                        pages={pages}
-                                        setIsPlaying={setIsPlaying}
-                                        isAutoFlipping={isAutoFlipping}
-                                        handleShare={handleShare}
-                                        handleDownload={handleDownload}
-                                        handleFullScreen={handleFullScreen}
-                                        setShowProfilePopup={setShowProfilePopup}
-                                        showProfilePopup={showProfilePopup}
-                                        logoSettings={logoSettings}
-                                        logoObjectFit={logoObjectFit}
-                                        logoCropStyle={logoCropStyle}
-                                        showGalleryPopup={showGalleryPopup}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        currentPage={currentPage}
-                                        pagesCount={pages.length}
-                                        currentZoom={currentZoom}
-                                        setCurrentZoom={setCurrentZoom}
-                                        handleZoomIn={handleZoomIn}
-                                        handleZoomOut={handleZoomOut}
-                                        resetZoom={resetZoom}
-                                        maxZoom={maxZoom}
-                                        twoClickToZoom={twoClickToZoom}
-                                        zoomPan={zoomPan}
-                                        setZoomPan={setZoomPan}
-                                        onPageClick={onPageClick}
-                                        bookmarks={layout7Bookmarks}
-                                        notes={layout7Notes}
-                                        onAddNote={onAddNote}
-                                        onDeleteBookmark={onDeleteBookmark}
-                                        onUpdateBookmark={onUpdateBookmark}
-                                        profileSettings={profileSettings}
-                                        isSidebarOpen={isSidebarOpen}
-                                        backgroundSettings={layoutBackgroundSettings}
-                                        backgroundStyle={layoutBackgroundStyle}
-                                        isMuted={isMuted}
-                                        onToggleAudio={handleToggleAudio}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        offset={isSinglePage ? 0 : offset}
-                                        isFullscreen={isFullscreen}
-                                        isTablet={activeDevice === 'Tablet'}
-                                        isMobile={activeDevice === 'Mobile'}
-                                        isLandscape={isLandscape}
-                                        isMobileLandscape={isMobileLandscape}
-                                        activeLayout={activeLayout}
-                                        showSoundPopup={showSoundPopup}
-                                        setShowSoundPopupMemo={setShowSoundPopupMemo}
-                                        layoutColors={layoutColors}
-                                    >
-                                        <TurnJsBookRenderer
-                                            {...bookRendererProps}
-                                            bookmarks={layout7Bookmarks}
-                                            bookmarkSpacing={5}
-                                        />
-                                    </Grid7Layout>
-                                )
-                            ) : (Number(activeLayout) === 8) ? (
-                                activeDevice === 'Tablet' ? (
-                                    <TabletLayout8
-                                        backgroundSettings={layoutBackgroundSettings}
-                                        backgroundStyle={layoutBackgroundStyle}
-                                        settings={settings}
-                                        bookName={bookName}
-                                        searchQuery={searchQuery}
-                                        setSearchQuery={setSearchQuery}
-                                        handleQuickSearch={handleQuickSearch}
-                                        setShowThumbnailBarMemo={setShowThumbnailBarMemo}
-                                        setShowTOCMemo={setShowTOCMemo}
-                                        setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
-                                        setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-                                        setShowViewBookmarkPopup={setShowViewBookmarkPopup}
-                                        setShowNotesViewerMemo={setShowNotesViewerMemo}
-                                        bookRef={bookRef}
-                                        pages={pages}
-                                        setIsPlaying={setIsPlaying}
-                                        isAutoFlipping={isAutoFlipping}
-                                        currentBook={currentBook}
-                                        handleShare={handleShare}
-                                        handleDownload={handleDownload}
-                                        handleFullScreen={handleFullScreen}
-                                        setShowProfilePopup={setShowProfilePopup}
-                                        showProfilePopup={showProfilePopup}
-                                        logoSettings={logoSettings}
-                                        logoObjectFit={logoObjectFit}
-                                        logoCropStyle={logoCropStyle}
-                                        showGalleryPopup={showGalleryPopup}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        currentPage={currentPage}
-                                        pagesCount={pages.length}
-                                        currentZoom={currentZoom}
-                                        setCurrentZoom={setCurrentZoom}
-                                        handleZoomIn={handleZoomIn}
-                                        handleZoomOut={handleZoomOut}
-                                        resetZoom={resetZoom}
-                                        maxZoom={maxZoom}
-                                        twoClickToZoom={twoClickToZoom}
-                                        zoomPan={zoomPan}
-                                        setZoomPan={setZoomPan}
-                                        onPageClick={onPageClick}
-                                        bookmarks={layout8Bookmarks}
-                                        notes={layout8Notes}
-                                        onAddNote={onAddNote}
-                                        onDeleteBookmark={onDeleteBookmark}
-                                        onUpdateBookmark={onUpdateBookmark}
-                                        profileSettings={profileSettings}
-                                        isSidebarOpen={isSidebarOpen}
-                                        isMuted={isMuted}
-                                        onToggleAudio={handleToggleAudio}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        showGalleryPopup={showGalleryPopup}
-                                        showExportPopup={showExportPopup}
-                                        setShowExportPopupMemo={setShowExportPopup}
-                                        offset={isSinglePage ? 0 : offset}
-                                        isFullscreen={isFullscreen}
-                                        isTablet={activeDevice === 'Tablet'}
-                                        isMobile={activeDevice === 'Mobile'}
-                                        isLandscape={isLandscape}
-                                        isMobileLandscape={isMobileLandscape}
-                                        activeLayout={activeLayout}
-                                        showSoundPopup={showSoundPopup}
-                                        setShowSoundPopupMemo={setShowSoundPopupMemo}
-                                        showTOC={showTOC}
-                                        showThumbnailBar={showThumbnailBar}
-                                        layoutColors={layoutColors}
-                                    >
-                                        <TurnJsBookRenderer
-                                            {...bookRendererProps}
-                                            bookmarks={layout8Bookmarks}
-                                            bookmarkSpacing={5}
-                                        />
-                                    </TabletLayout8>
-                                ) : (
-                                    <Grid8Layout
-                                        settings={settings}
-                                        bookName={bookName}
-                                        searchQuery={searchQuery}
-                                        setSearchQuery={setSearchQuery}
-                                        handleQuickSearch={handleQuickSearch}
-                                        setShowThumbnailBarMemo={setShowThumbnailBarMemo}
-                                        setShowTOCMemo={setShowTOCMemo}
-                                        setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
-                                        setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-                                        setShowViewBookmarkPopup={setShowViewBookmarkPopup}
-                                        setShowNotesViewerMemo={setShowNotesViewerMemo}
-                                        bookRef={bookRef}
-                                        pages={pages}
-                                        setIsPlaying={setIsPlaying}
-                                        isAutoFlipping={isAutoFlipping}
-                                        handleShare={handleShare}
-                                        handleDownload={handleDownload}
-                                        handleFullScreen={handleFullScreen}
-                                        setShowProfilePopup={setShowProfilePopup}
-                                        showProfilePopup={showProfilePopup}
-                                        logoSettings={logoSettings}
-                                        logoObjectFit={logoObjectFit}
-                                        logoCropStyle={logoCropStyle}
-                                        showGalleryPopup={showGalleryPopup}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        currentPage={currentPage}
-                                        pagesCount={pages.length}
-                                        currentZoom={currentZoom}
-                                        setCurrentZoom={setCurrentZoom}
-                                        handleZoomIn={handleZoomIn}
-                                        handleZoomOut={handleZoomOut}
-                                        resetZoom={resetZoom}
-                                        maxZoom={maxZoom}
-                                        twoClickToZoom={twoClickToZoom}
-                                        zoomPan={zoomPan}
-                                        setZoomPan={setZoomPan}
-                                        onPageClick={onPageClick}
-                                        bookmarks={layout8Bookmarks}
-                                        notes={layout8Notes}
-                                        onAddNote={onAddNote}
-                                        onDeleteBookmark={onDeleteBookmark}
-                                        onUpdateBookmark={onUpdateBookmark}
-                                        profileSettings={profileSettings}
-                                        isSidebarOpen={isSidebarOpen}
-                                        backgroundSettings={layoutBackgroundSettings}
-                                        backgroundStyle={layoutBackgroundStyle}
-                                        isMuted={isMuted}
-                                        onToggleAudio={handleToggleAudio}
-                                        setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                        offset={isSinglePage ? 0 : offset}
-                                        isFullscreen={isFullscreen}
-                                        isTablet={activeDevice === 'Tablet'}
-                                        isMobile={activeDevice === 'Mobile'}
-                                        isLandscape={isLandscape}
-                                        isMobileLandscape={isMobileLandscape}
-                                        activeLayout={activeLayout}
-                                        showSoundPopup={showSoundPopup}
-                                        setShowSoundPopupMemo={setShowSoundPopupMemo}
-                                        showTOC={showTOC}
-                                        showThumbnailBar={showThumbnailBar}
-                                        layoutColors={layoutColors}
-                                    >
-                                        <TurnJsBookRenderer
-                                            {...bookRendererProps}
-                                            bookmarks={layout8Bookmarks}
-                                            bookmarkSpacing={5}
-                                        />
-                                    </Grid8Layout>
-                                )
-                            ) : (
-                                <Grid1Layout
-                                    settings={settings}
-                                    bookName={bookName}
-                                    activeLayout={activeLayout}
-                                    hideHeader={hideHeader}
-                                    searchQuery={searchQuery}
-                                    setSearchQuery={setSearchQuery}
-                                    handleQuickSearch={handleQuickSearch}
-                                    logoSettings={logoSettings}
-                                    logoObjectFit={logoObjectFit}
-                                    logoCropStyle={logoCropStyle}
-                                    onPageClick={onPageClick}
-                                    currentPage={currentPage ?? 0}
-                                    pages={pages}
-                                    bookRef={bookRef}
-                                    showSoundPopup={showSoundPopup}
-                                    setShowSoundPopupMemo={setShowSoundPopupMemo}
-                                    backgroundSettings={layoutBackgroundSettings}
-                                    backgroundStyle={layoutBackgroundStyle}
-                                    isMuted={isMuted}
-                                    onToggleAudio={handleToggleAudio}
-                                    setShowGalleryPopupMemo={setShowGalleryPopupMemo}
-                                    showGalleryPopup={showGalleryPopup}
-                                    showSharePopup={showSharePopup}
-                                    showExportPopup={showExportPopup}
-                                    isSidebarOpen={isSidebarOpen}
-                                    isMobile={activeDevice === 'Mobile'}
-                                    isLandscape={isLandscape}
-                                    isMobileLandscape={isMobileLandscape}
-                                    notes={notes}
-                                    showBookmarkMenu={showBookmarkMenu}
-                                    setShowBookmarkMenuMemo={setShowBookmarkMenuMemo}
-                                    showMoreMenu={showMoreMenu}
-                                    setShowMoreMenuMemo={setShowMoreMenuMemo}
-                                    showThumbnailBar={showThumbnailBar}
-                                    setShowThumbnailBarMemo={setShowThumbnailBarMemo}
-                                    showTOC={showTOC}
-                                    setShowTOCMemo={setShowTOCMemo}
-                                    setShowAddNotesPopupMemo={setShowAddNotesPopupMemo}
-                                    setShowNotesViewerMemo={setShowNotesViewerMemo}
-                                    setShowNotesMenuMemo={setShowNotesMenuMemo}
-                                    showNotesMenu={showNotesMenu}
-                                    setShowAddBookmarkPopupMemo={setShowAddBookmarkPopupMemo}
-                                    setShowViewBookmarkPopup={setShowViewBookmarkPopup}
-                                    showViewBookmarkPopup={showViewBookmarkPopup}
-                                    setShowProfilePopup={setShowProfilePopup}
-                                    showProfilePopup={showProfilePopup}
-                                    setIsPlaying={setIsPlaying}
-                                    isAutoFlipping={isAutoFlipping}
-                                    currentZoom={currentZoom}
-                                    setCurrentZoom={setCurrentZoom}
-                                    handleZoomIn={handleZoomIn}
-                                    handleZoomOut={handleZoomOut}
-                                    resetZoom={resetZoom}
-                                    maxZoom={maxZoom}
-                                    twoClickToZoom={twoClickToZoom}
-                                    zoomPan={zoomPan}
-                                    setZoomPan={setZoomPan}
-                                    handleFullScreen={handleFullScreen}
-                                    handleShare={handleShare}
-                                    handleDownload={handleDownload}
-                                    offset={isSinglePage ? 0 : offset}
-                                    bookmarks={layout1Bookmarks}
-                                    isFullscreen={isFullscreen}
-                                    layoutColors={layoutColors}
-                                >
-                                    <TurnJsBookRenderer
-                                        {...bookRendererProps}
-                                        bookmarks={layout1Bookmarks}
-                                        bookmarkSpacing={5}
-                                    />
-                                </Grid1Layout>
-                            )}
-
-                            {renderSharedOverlays()}
-
-                        </div>
-                    </div>
-                    );
-
-                    if (isTabletMockup) {
-                        return (
-                            <div
-                                className="relative flex-1 w-full h-full flex items-center justify-center overflow-hidden"
-                                style={{ containerType: 'size' }}
-                            >
-                                {frameContent}
-                            </div>
-                        );
-                    }
-                    return frameContent;
+        if (isTabletMockup) {
+          return (
+            <div
+              className="relative flex-1 w-full h-full flex items-center justify-center overflow-hidden"
+              style={{ containerType: 'size' }}
+            >
+              {frameContent}
+            </div>
+          );
+        }
+        return frameContent;
       })()}
     </>
   );

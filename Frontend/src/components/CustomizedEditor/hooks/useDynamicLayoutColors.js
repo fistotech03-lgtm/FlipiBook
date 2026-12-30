@@ -7,6 +7,7 @@ import { getDominantColors, REACT_BITS_THEMES_COLORS } from '../../../utils/cust
 export const useDynamicLayoutColors = ({
   backgroundSettings,
   layoutSettings,
+  layoutColors,
   setLayoutColors,
   v_id,
   user,
@@ -14,6 +15,11 @@ export const useDynamicLayoutColors = ({
   bookNameRef,
   bookName,
 }) => {
+  const layoutColorsRef = useRef(layoutColors);
+  useEffect(() => {
+    layoutColorsRef.current = layoutColors;
+  }, [layoutColors]);
+
   const prevBackgroundRef = useRef({
     style: backgroundSettings.style,
     image: backgroundSettings.image,
@@ -41,6 +47,24 @@ export const useDynamicLayoutColors = ({
 
       prevBackgroundRef.current = { style, image, video, reactBitType, applyDynamicColor: isDynamicEnabled };
 
+      const persistLayoutColors = (nextColors, label) => {
+        if (!v_id) return;
+        const userEmail = user?.emailId || user?.email;
+        const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+        axios.post(`${backendUrl}/api/flipbook/update-settings`, {
+          userID: user?.userID,
+          emailId: userEmail,
+          v_id: v_id,
+          folderName: folder || 'Recent Book',
+          bookName: bookNameRef?.current || bookName,
+          Background: backgroundSettings,
+          Layouts: {
+            layoutStyle: layoutSettings,
+            layoutColors: nextColors
+          }
+        }, { withCredentials: true }).catch(err => console.warn(label, err));
+      };
+
       if (!isDynamicEnabled || !isThemeActive) {
         const shouldConsiderReset = (prevWasThemeActive && !isThemeActive) || (toggleChanged && !isDynamicEnabled);
         if (!shouldConsiderReset || !lastAppliedDynamicRef.current) {
@@ -50,42 +74,26 @@ export const useDynamicLayoutColors = ({
         const appliedDynamic = lastAppliedDynamicRef.current;
         lastAppliedDynamicRef.current = null;
 
-        setLayoutColors(prevColors => {
-          const matchesDynamic =
-            prevColors?.toolbarColor?.primary === appliedDynamic.dark &&
-            prevColors?.toolbarColor?.secondary === appliedDynamic.light &&
-            prevColors?.popupColor?.primary === appliedDynamic.dark &&
-            prevColors?.popupColor?.secondary === appliedDynamic.light;
+        const prevColors = layoutColorsRef.current || {};
+        const matchesDynamic =
+          prevColors?.toolbarColor?.primary === appliedDynamic.dark &&
+          prevColors?.toolbarColor?.secondary === appliedDynamic.light &&
+          prevColors?.popupColor?.primary === appliedDynamic.dark &&
+          prevColors?.popupColor?.secondary === appliedDynamic.light;
 
-          // Preserve user-customized toolbar/popup colors if they changed them after theme extraction
-          if (!matchesDynamic) {
-            return prevColors;
-          }
+        // Preserve user-customized toolbar/popup colors if they changed them after theme extraction
+        if (!matchesDynamic) {
+          return;
+        }
 
-          const updated = { ...prevColors };
-          for (let i = 1; i <= 9; i++) {
-            updated[i] = [...(LAYOUT_DEFAULT_COLORS[i] || [])];
-          }
-          delete updated.toolbarColor;
-          delete updated.popupColor;
-          if (v_id) {
-            const userEmail = user?.emailId || user?.email;
-            const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-            axios.post(`${backendUrl}/api/flipbook/update-settings`, {
-              userID: user?.userID,
-              emailId: userEmail,
-              v_id: v_id,
-              folderName: folder || 'Recent Book',
-              bookName: bookNameRef?.current || bookName,
-              Background: backgroundSettings,
-              Layouts: {
-                layoutStyle: layoutSettings,
-                layoutColors: updated
-              }
-            }, { withCredentials: true }).catch(err => console.warn("Reset layout colors DB save warning:", err));
-          }
-          return updated;
-        });
+        const updated = { ...prevColors };
+        for (let i = 1; i <= 9; i++) {
+          updated[i] = [...(LAYOUT_DEFAULT_COLORS[i] || [])];
+        }
+        delete updated.toolbarColor;
+        delete updated.popupColor;
+        setLayoutColors(updated);
+        persistLayoutColors(updated, "Reset layout colors DB save warning:");
         return;
       }
 
@@ -103,72 +111,53 @@ export const useDynamicLayoutColors = ({
           const { dark, light } = extracted;
           lastAppliedDynamicRef.current = { dark, light };
 
-          setLayoutColors(prevColors => {
-            const updated = { ...prevColors };
+          const prevColors = layoutColorsRef.current || {};
+          const updated = { ...prevColors };
 
-            // Apply to all 9 layouts
-            for (let i = 1; i <= 9; i++) {
-              const defaults = LAYOUT_DEFAULT_COLORS[i] || [];
-              const current = updated[i] || [];
+          // Apply to all 9 layouts
+          for (let i = 1; i <= 9; i++) {
+            const defaults = LAYOUT_DEFAULT_COLORS[i] || [];
+            const current = updated[i] || [];
 
-              // Ensure we have a complete list of colors based on defaults
-              let layoutColorsList = defaults.map(d => {
-                const s = current.find(c => c.id === d.id);
-                return s ? { ...s } : { ...d };
-              });
+            // Ensure we have a complete list of colors based on defaults
+            let layoutColorsList = defaults.map(d => {
+              const s = current.find(c => c.id === d.id);
+              return s ? { ...s } : { ...d };
+            });
 
-              const primaryIds = ['toolbar-bg', 'bottom-toolbar-bg', 'page-number-bg', 'toc-bg', 'dropdown-bg', 'thumbnail-outer-v2', 'thumbnail-inner-v2', 'toc-overlay'];
-              const secondaryIds = ['toolbar-text-main', 'toolbar-icon', 'toc-text', 'dropdown-text', 'dropdown-icon', 'toc-icon', 'page-number-text'];
-              const shadeIds = ['search-bg-v1', 'search-bg-v2', 'reset-bg'];
+            const primaryIds = ['toolbar-bg', 'bottom-toolbar-bg', 'page-number-bg', 'toc-bg', 'dropdown-bg', 'thumbnail-outer-v2', 'thumbnail-inner-v2', 'toc-overlay'];
+            const secondaryIds = ['toolbar-text-main', 'toolbar-icon', 'toc-text', 'dropdown-text', 'dropdown-icon', 'toc-icon', 'page-number-text'];
+            const shadeIds = ['search-bg-v1', 'search-bg-v2', 'reset-bg'];
 
-              layoutColorsList = layoutColorsList.map(c => {
-                if (primaryIds.includes(c.id)) return { ...c, hex: dark };
-                if (secondaryIds.includes(c.id)) {
-                  let targetHex = light;
-                  let targetOpacity = c.opacity;
-                  return { ...c, hex: targetHex, opacity: targetOpacity };
-                }
-                if (shadeIds.includes(c.id)) return { ...c, hex: getTint(dark, 0.75) };
+            layoutColorsList = layoutColorsList.map(c => {
+              if (primaryIds.includes(c.id)) return { ...c, hex: dark };
+              if (secondaryIds.includes(c.id)) {
+                return { ...c, hex: light, opacity: c.opacity };
+              }
+              if (shadeIds.includes(c.id)) return { ...c, hex: getTint(dark, 0.75) };
 
-                if (c.id === 'search-text-v1') {
-                  const isLightBar = isLightColor(dark);
-                  return { ...c, hex: ensureDarkText(isLightBar ? light : dark), opacity: 100 };
-                }
+              if (c.id === 'search-text-v1') {
+                const isLightBar = isLightColor(dark);
+                return { ...c, hex: ensureDarkText(isLightBar ? light : dark), opacity: 100 };
+              }
 
-                return c;
-              });
+              return c;
+            });
 
-              updated[i] = layoutColorsList;
-            }
+            updated[i] = layoutColorsList;
+          }
 
-            updated.toolbarColor = {
-              primary: dark,
-              secondary: light
-            };
-            updated.popupColor = {
-              primary: dark,
-              secondary: light
-            };
+          updated.toolbarColor = {
+            primary: dark,
+            secondary: light
+          };
+          updated.popupColor = {
+            primary: dark,
+            secondary: light
+          };
 
-            if (v_id) {
-              const userEmail = user?.emailId || user?.email;
-              const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-              axios.post(`${backendUrl}/api/flipbook/update-settings`, {
-                userID: user?.userID,
-                emailId: userEmail,
-                v_id: v_id,
-                folderName: folder || 'Recent Book',
-                bookName: bookNameRef?.current || bookName,
-                Background: backgroundSettings,
-                Layouts: {
-                  layoutStyle: layoutSettings,
-                  layoutColors: updated
-                }
-              }, { withCredentials: true }).catch(err => console.warn("Extracted layout colors DB save warning:", err));
-            }
-
-            return updated;
-          });
+          setLayoutColors(updated);
+          persistLayoutColors(updated, "Extracted layout colors DB save warning:");
         }
       };
 

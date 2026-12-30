@@ -181,6 +181,9 @@ const DetailPanelContainer = ({
             settings={leadFormSettings}
             onUpdate={setLeadFormSettings}
             pages={pages}
+            folderName={folder}
+            bookName={bookName}
+            v_id={v_id}
           />
         );
 

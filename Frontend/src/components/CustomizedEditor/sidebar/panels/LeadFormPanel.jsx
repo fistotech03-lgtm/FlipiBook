@@ -6,7 +6,7 @@ import { Plus, Trash2, Mail, Sliders, ChevronsLeft } from 'lucide-react';
 import { PremiumDropdown, ToggleSwitch as Switch } from '@shared/ui';
 import ColorPicker from '@shared/color';
 import { FONT_FAMILIES } from '../../../../config/fonts';
-import { useEntitlements } from '../../../../store/hooks';
+import { useAuth, useEntitlements } from '../../../../store/hooks';
 import { getFeaturePlanAccess } from '../../../../utils/featureEntitlements';
 
 const fontFamilies = [...FONT_FAMILIES];
@@ -146,9 +146,10 @@ const CategoryGroupItem = ({
 };
 
 const LeadForm = ({ onBack, settings, onUpdate, pages = [], folderName, bookName, v_id }) => {
+  const { user } = useAuth();
   const entitlements = useEntitlements();
   const { maxLeadFields } = getFeaturePlanAccess(entitlements);
-  const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
+  const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
   const [uploadingProductImgId, setUploadingProductImgId] = useState(null);
   const [previewProductImage, setPreviewProductImage] = useState(null); // { fieldId, productId, name, image }
   const [isImageMenuOpen, setIsImageMenuOpen] = useState(false);
@@ -280,16 +281,19 @@ const LeadForm = ({ onBack, settings, onUpdate, pages = [], folderName, bookName
   };
 
   const handleProductChange = (fieldId, productId, key, value) => {
-    const newFields = (settings.fields || []).map(f => {
-      if (f.id === fieldId) {
-        const newProducts = (f.products || []).map(p =>
-          p.id === productId ? { ...p, [key]: value } : p
-        );
-        return { ...f, products: newProducts };
-      }
-      return f;
+    onUpdate(prev => {
+      const base = prev || {};
+      const newFields = (base.fields || []).map(f => {
+        if (f.id === fieldId) {
+          const newProducts = (f.products || []).map(p =>
+            p.id === productId ? { ...p, [key]: value } : p
+          );
+          return { ...f, products: newProducts };
+        }
+        return f;
+      });
+      return { ...base, fields: newFields };
     });
-    onUpdate({ ...settings, fields: newFields });
   };
 
   const handleAddProductItem = (fieldId, targetCategory = '') => {
@@ -312,9 +316,9 @@ const LeadForm = ({ onBack, settings, onUpdate, pages = [], folderName, bookName
   };
 
   const deleteProductImageFromSupabase = async (imageUrl) => {
-    if (!imageUrl || typeof imageUrl !== 'string' || imageUrl.startsWith('data:')) return;
+    if (!imageUrl || typeof imageUrl !== 'string' || imageUrl.startsWith('data:') || imageUrl.startsWith('blob:')) return;
     try {
-      await axios.post(`${backendUrl}/api/flipbook/delete-customized-asset`, { url: imageUrl });
+      await axios.post(`${backendUrl}/api/flipbook/delete-customized-asset`, { url: imageUrl }, { withCredentials: true });
     } catch (err) {
       console.warn('[LeadForm] Error deleting product image from Supabase:', err);
     }
@@ -412,46 +416,52 @@ const LeadForm = ({ onBack, settings, onUpdate, pages = [], folderName, bookName
     // Get current image to delete old one if replacing
     const currentField = (settings.fields || []).find(f => f.id === fieldId);
     const currentProd = (currentField?.products || []).find(p => p.id === productId);
-    const oldImage = currentProd?.image;
+    const oldImage = currentProd?.image || '';
 
-    // Fast preview while uploading
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      handleProductChange(fieldId, productId, 'image', e.target.result);
-    };
-    reader.readAsDataURL(file);
+    // Instant preview via Object URL (avoids saving base64 into MongoDB)
+    const previewUrl = URL.createObjectURL(file);
+    handleProductChange(fieldId, productId, 'image', previewUrl);
 
-    // Upload to Supabase Storage via backend
     setUploadingProductImgId(productId);
     try {
-      let emailId = 'guest@fisto.tech';
-      const storedUser = localStorage.getItem('user');
-      if (storedUser) {
-        try {
-          const user = JSON.parse(storedUser);
-          emailId = user.emailId || user.email || emailId;
-        } catch (e) { }
+      let emailId = user?.emailId || user?.email || '';
+      if (!emailId) {
+        const storedUser = localStorage.getItem('user');
+        if (storedUser) {
+          try {
+            const parsedUser = JSON.parse(storedUser);
+            emailId = parsedUser.emailId || parsedUser.email || '';
+          } catch (e) {}
+        }
       }
 
       const formData = new FormData();
-      formData.append('emailId', emailId);
+      if (emailId) formData.append('emailId', emailId);
+      if (user?.userId || user?._id || user?.id) formData.append('userId', user.userId || user._id || user.id);
+      if (user?.userID) formData.append('customUserId', user.userID);
       formData.append('folderName', folderName || 'My_Flipbooks');
-      formData.append('flipbookName', bookName || 'Untitled Document');
-      formData.append('v_id', v_id || '');
+      formData.append('flipbookName', bookName || v_id || 'Untitled Document');
+      if (v_id) formData.append('v_id', v_id);
       formData.append('assetType', 'lead_product');
       formData.append('file', file);
 
-      const res = await axios.post(`${backendUrl}/api/flipbook/upload-customized-asset`, formData);
+      const res = await axios.post(`${backendUrl}/api/flipbook/upload-customized-asset`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        withCredentials: true
+      });
       if (res.data?.url) {
         handleProductChange(fieldId, productId, 'image', res.data.url);
-        // If replacing an existing Supabase image, delete the old one
-        if (oldImage && !oldImage.startsWith('data:')) {
+        if (oldImage && !oldImage.startsWith('data:') && !oldImage.startsWith('blob:')) {
           deleteProductImageFromSupabase(oldImage);
         }
+      } else {
+        handleProductChange(fieldId, productId, 'image', oldImage);
       }
     } catch (err) {
-      console.error('[LeadForm] Failed to upload product image to Supabase:', err);
+      console.error('[LeadForm] Failed to upload product image:', err);
+      handleProductChange(fieldId, productId, 'image', oldImage);
     } finally {
+      URL.revokeObjectURL(previewUrl);
       setUploadingProductImgId(null);
     }
   };

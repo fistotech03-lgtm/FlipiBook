@@ -45,13 +45,20 @@ async function ensureWorkerConfigured() {
     if (typeof window === 'undefined' || !pdfjsLib.GlobalWorkerOptions) return;
 
     try {
-      const response = await fetch(DEFAULT_WORKER_PATH);
-      if (response.ok) {
-        const scriptText = await response.text();
+      const response = await fetch(DEFAULT_WORKER_PATH, { method: 'HEAD' });
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      if (response.ok && (contentType.includes('javascript') || contentType.includes('ecmascript'))) {
+        configuredWorkerSrc = DEFAULT_WORKER_PATH;
+        pdfjsLib.GlobalWorkerOptions.workerSrc = configuredWorkerSrc;
+        return configuredWorkerSrc;
+      }
+
+      const fullRes = response.ok ? await fetch(DEFAULT_WORKER_PATH) : null;
+      if (fullRes?.ok) {
+        const scriptText = await fullRes.text();
         if (scriptText && scriptText.length > 1000) {
           const blob = new Blob([scriptText], { type: 'application/javascript' });
           const blobUrl = URL.createObjectURL(blob);
-          // Verify module worker creation isn't blocked by CSP before committing to blob URL
           try {
             const probe = new Worker(blobUrl, { type: 'module' });
             probe.terminate();
@@ -65,7 +72,7 @@ async function ensureWorkerConfigured() {
         }
       }
     } catch (e) {
-      console.warn('[EdgePipeline] Blob worker creation fallback to direct path:', e);
+      console.warn('[EdgePipeline] Worker probe fallback to direct path:', e);
     }
 
     configuredWorkerSrc = DEFAULT_WORKER_PATH;
@@ -163,7 +170,7 @@ export async function extractPdfDocument({
     if (edgeError?.name === 'AbortError' || signal?.aborted || edgeError?.noVpsFallback) {
       throw edgeError;
     }
-    console.warn('[EdgePipeline] Edge error, falling back to VPS:', edgeError);
+    console.warn('[EdgePipeline] Edge error, falling back to VPS:', edgeError?.message || edgeError, edgeError);
     if (onProgress && !signal?.aborted) {
       onProgress({
         stage: 'uploading',
@@ -204,12 +211,14 @@ async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI00
   // Ensure worker is configured with verified MIME type
   await ensureWorkerConfigured();
 
-  // Initialize PDF.js with full font & cmap loading (prevents missing letter boxes)
+  // Initialize PDF.js with full font, cmap, wasm, and ICC support
   const loadingTask = pdfjsLib.getDocument({
     data: new Uint8Array(arrayBuffer),
     cMapUrl: `${origin}/pdfjs/cmaps/`,
     cMapPacked: true,
     standardFontDataUrl: `${origin}/pdfjs/standard_fonts/`,
+    wasmUrl: `${origin}/pdfjs/wasm/`,
+    iccUrl: `${origin}/pdfjs/iccs/`,
     useSystemFonts: true,
     disableFontFace: false // Enables browser FontFace API for 100% accurate embedded fonts
   });
@@ -293,8 +302,10 @@ async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI00
       firstHeightMm = heightMm;
     }
 
-    // High-clarity rendering target: ~1350-1400px width for retina screens
-    const renderScale = Math.min(2.5, Math.max(1.2, 1350 / unscaledViewport.width));
+    // High-clarity rendering target: ~1350px width while staying strictly under WebP/canvas limits
+    const maxUnscaledDim = Math.max(unscaledViewport.width || 1, unscaledViewport.height || 1);
+    const maxSafeScale = 3200 / maxUnscaledDim;
+    const renderScale = Math.min(2.5, maxSafeScale, Math.max(1.2, 1350 / Math.max(1, unscaledViewport.width)));
     const viewport = page.getViewport({ scale: renderScale });
 
     // Canvas allocation
@@ -361,7 +372,7 @@ async function extractOnEdgeNative(file, { onProgress, signal, userId = 'FLIPI00
         try { parsedMsg = JSON.parse(errText)?.message || ''; } catch (_) {}
         lastUploadErr = new Error(parsedMsg || `HTTP ${upRes.status}: ${errText || upRes.statusText}`);
         // Do not retry or fall back to VPS on deterministic auth/quota/validation errors
-        if (upRes.status === 400 || upRes.status === 401 || upRes.status === 403 || upRes.status === 413) {
+        if (upRes.status === 400 || upRes.status === 401 || upRes.status === 403 || upRes.status === 413 || upRes.status === 415 || upRes.status === 422) {
           lastUploadErr.noVpsFallback = true;
           break;
         }

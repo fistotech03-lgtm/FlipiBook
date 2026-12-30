@@ -173,8 +173,14 @@ export const getPdfDetails = async (file, backendUrl = null) => {
       if (typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
         pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.js';
       }
+      const origin = typeof window !== 'undefined' ? (window.location.origin || '') : '';
       const loadingTask = pdfjsLib.getDocument({
         data: uint8Array,
+        cMapUrl: `${origin}/pdfjs/cmaps/`,
+        cMapPacked: true,
+        standardFontDataUrl: `${origin}/pdfjs/standard_fonts/`,
+        wasmUrl: `${origin}/pdfjs/wasm/`,
+        iccUrl: `${origin}/pdfjs/iccs/`,
         stopAtErrors: false
       });
       const pdfDoc = await loadingTask.promise;

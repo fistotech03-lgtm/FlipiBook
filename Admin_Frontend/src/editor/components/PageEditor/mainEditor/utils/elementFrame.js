@@ -5,6 +5,7 @@
  * The frame is the element's own box, un-rotated around its centre: turning an item never changes
  * its X / Y / W / H, and changing W or H never skews it or changes its angle.
  */
+import { measureText, minTextBoxSide } from '../../utils/textBlockEdits';
 import { getVisualBBox, getCanvasBounds, invalidateVisualBBox } from './geometryUtils';
 
 const round = (n) => Number(n.toFixed(4));
@@ -149,9 +150,10 @@ const resizeTextBox = (el, width, height, matrix) => {
   const mode = el.getAttribute('data-sizing-mode') || 'auto-width';
   const nextMode = height !== null ? 'fixed' : (mode === 'auto-width' ? 'auto-height' : mode);
   const attrs = {};
+  const minSide = div ? minTextBoxSide(div) : 10;
 
-  if (width !== null) attrs.width = String(round(Math.max(10, width / (Math.hypot(matrix.a, matrix.b) || 1))));
-  if (height !== null) attrs.height = String(round(Math.max(10, height / (Math.hypot(matrix.c, matrix.d) || 1))));
+  if (width !== null) attrs.width = String(round(Math.max(minSide, width / (Math.hypot(matrix.a, matrix.b) || 1))));
+  if (height !== null) attrs.height = String(round(Math.max(minSide, height / (Math.hypot(matrix.c, matrix.d) || 1))));
   if (nextMode !== mode) {
     attrs['data-sizing-mode'] = nextMode;
     attrs['data-auto-wrap'] = 'true';
@@ -171,7 +173,7 @@ const resizeTextBox = (el, width, height, matrix) => {
     const { height: oldHeight, minHeight: oldMinHeight } = div.style;
     style('height', 'auto');
     style('min-height', '0px');
-    attrs.height = String(Math.max(10, div.scrollHeight + 4));
+    attrs.height = String(Math.max(minTextBoxSide(div), measureText(div)?.height || div.scrollHeight));
     style('height', oldHeight || '100%');
     style('min-height', oldMinHeight || '100%');
     applyAttrs(el, { height: attrs.height });

@@ -579,36 +579,7 @@ const BackgroundSection = ({
           reactBitType: null
         };
         onUpdateBackground(finalBgSettings);
-
-        if (v_id) {
-          try {
-            const userEmail = user?.emailId || user?.email;
-            const userId = user?.userId || user?._id || user?.id;
-            const customUserId = user?.userID;
-            const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-            axios.post(`${backendUrl}/api/flipbook/background`, {
-              action: 'save',
-              userId,
-              customUserId,
-              emailId: userEmail,
-              v_id: v_id,
-              folderName: folder || 'My_Flipbooks',
-              bookName: flipbookName || v_id || 'Untitled Document',
-              backgroundSettings: finalBgSettings
-            }, { withCredentials: true }).catch(err => console.warn('[BackgroundSection] Immediate bg save warning:', err));
-
-            axios.post(`${backendUrl}/api/flipbook/update-settings`, {
-              userID: customUserId || user?.userID,
-              emailId: userEmail,
-              v_id: v_id,
-              folderName: folder || 'My_Flipbooks',
-              bookName: flipbookName || v_id || 'Untitled Document',
-              Background: finalBgSettings
-            }, { withCredentials: true }).catch(err => console.warn('[BackgroundSection] Immediate update-settings warning:', err));
-          } catch (e) {
-            console.error('[BackgroundSection] Error auto-saving to DB:', e);
-          }
-        }
+        saveBackgroundToDB(finalBgSettings);
       }
     }).catch(err => {
       console.warn('[BackgroundSection] Background image upload error:', err);
@@ -733,72 +704,45 @@ const BackgroundSection = ({
           reactBitType: null
         };
         onUpdateBackground(finalBgSettings);
-
-        if (v_id) {
-          try {
-            const userEmail = user?.emailId || user?.email;
-            const userId = user?.userId || user?._id || user?.id;
-            const customUserId = user?.userID;
-            const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-            axios.post(`${backendUrl}/api/flipbook/background`, {
-              action: 'save',
-              userId,
-              customUserId,
-              emailId: userEmail,
-              v_id: v_id,
-              folderName: folder || 'My_Flipbooks',
-              bookName: flipbookName || v_id || 'Untitled Document',
-              backgroundSettings: finalBgSettings
-            }, { withCredentials: true }).catch(err => console.warn('[BackgroundSection] Immediate bg video save warning:', err));
-
-            axios.post(`${backendUrl}/api/flipbook/update-settings`, {
-              userID: customUserId || user?.userID,
-              emailId: userEmail,
-              v_id: v_id,
-              folderName: folder || 'My_Flipbooks',
-              bookName: flipbookName || v_id || 'Untitled Document',
-              Background: finalBgSettings
-            }, { withCredentials: true }).catch(err => console.warn('[BackgroundSection] Immediate update-settings warning:', err));
-          } catch (e) {
-            console.error('[BackgroundSection] Error auto-saving video to DB:', e);
-          }
-        }
+        saveBackgroundToDB(finalBgSettings);
       }
     }).catch(err => {
       console.warn('[BackgroundSection] Background video upload error:', err);
     });
   };
 
+  const bgSaveAbortRef = useRef(null);
+
   const saveBackgroundToDB = useCallback(async (newBgSettings) => {
     if (!v_id || !newBgSettings) return;
     try {
+      if (bgSaveAbortRef.current) {
+        bgSaveAbortRef.current.abort();
+      }
+      const controller = new AbortController();
+      bgSaveAbortRef.current = controller;
+
       const userEmail = user?.emailId || user?.email;
-      const userId = user?.userId || user?._id || user?.id;
       const customUserId = user?.userID;
       const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-      axios.post(`${backendUrl}/api/flipbook/background`, {
-        action: 'save',
-        userId,
-        customUserId,
-        emailId: userEmail,
-        v_id: v_id,
-        folderName: folder || 'My_Flipbooks',
-        bookName: flipbookName || v_id || 'Untitled Document',
-        backgroundSettings: newBgSettings
-      }, { withCredentials: true }).catch(err => console.warn('[BackgroundSection] Immediate bg save warning:', err));
 
-      axios.post(`${backendUrl}/api/flipbook/update-settings`, {
+      await axios.post(`${backendUrl}/api/flipbook/update-settings`, {
         userID: customUserId || user?.userID,
         emailId: userEmail,
         v_id: v_id,
         folderName: folder || 'My_Flipbooks',
         bookName: flipbookName || v_id || 'Untitled Document',
         Background: newBgSettings
-      }, { withCredentials: true }).catch(err => console.warn('[BackgroundSection] Immediate update-settings warning:', err));
+      }, {
+        withCredentials: true,
+        signal: controller.signal
+      });
     } catch (e) {
-      console.error('[BackgroundSection] Error auto-saving to DB:', e);
+      if (!axios.isCancel(e)) {
+        console.warn('[BackgroundSection] Immediate update-settings warning:', e);
+      }
     }
-  }, [v_id, folder, flipbookName]);
+  }, [v_id, folder, flipbookName, user]);
 
   const lastSavedSettingsRef = useRef(null);
 
@@ -1098,60 +1042,11 @@ const BackgroundSection = ({
     delete newBgSettings.adjustments;
 
     onUpdateBackground(newBgSettings);
-
-    if (v_id) {
-      try {
-        const userEmail = user?.emailId || user?.email;
-        const userId = user?.userId || user?._id || user?.id;
-        const customUserId = user?.userID;
-        const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-        axios.post(`${backendUrl}/api/flipbook/background`, {
-          action: 'save',
-          userId,
-          customUserId,
-          emailId: userEmail,
-          v_id: v_id,
-          folderName: folder || 'My_Flipbooks',
-          bookName: flipbookName || v_id || 'Untitled Document',
-          backgroundSettings: newBgSettings
-        }, { withCredentials: true }).catch(err => console.warn('[BackgroundSection] Immediate bg save warning:', err));
-
-        axios.post(`${backendUrl}/api/flipbook/update-settings`, {
-          userID: customUserId || user?.userID,
-          emailId: userEmail,
-          v_id: v_id,
-          folderName: folder || 'My_Flipbooks',
-          bookName: flipbookName || v_id || 'Untitled Document',
-          Background: newBgSettings
-        }, { withCredentials: true }).catch(err => console.warn('[BackgroundSection] Immediate update-settings warning:', err));
-      } catch (e) {
-        console.error('[BackgroundSection] Error auto-saving to DB:', e);
-      }
-    }
-  }, [onUpdateBackground, folder, flipbookName, v_id]);
+    saveBackgroundToDB(newBgSettings);
+  }, [onUpdateBackground, saveBackgroundToDB, v_id, folder, flipbookName]);
 
   const handleAnimationSelect = React.useCallback((n) => {
-    const current = settingsRef.current;
-    const updates = { ...current, animation: n };
-    if (current.style !== 'ReactBits' && (!current.animation || current.animation === 'None')) {
-      updates.savedNonThemeSettings = {
-        style: current.style,
-        color: current.color,
-        gradient: current.gradient,
-        gradientType: current.gradientType,
-        gradientStops: current.gradientStops,
-        gradientAngle: current.gradientAngle,
-        gradientRadius: current.gradientRadius,
-        image: current.image,
-        fit: current.fit,
-        imageAdjustments: current.imageAdjustments,
-        videoAdjustments: current.videoAdjustments,
-        cropData: current.cropData,
-        opacity: current.opacity,
-        savedSolidColor: current.savedSolidColor
-      };
-    }
-    onUpdateBackground(updates);
+    onUpdateBackground({ ...settingsRef.current, animation: n });
   }, [onUpdateBackground]);
 
   // Top-level Memoized Grids to avoid "Rendered more hooks" errors and improve performance
@@ -1311,9 +1206,7 @@ const BackgroundSection = ({
                 </div>
 
                 {(() => {
-                  const colorStr = (backgroundSettings.style === 'ReactBits' && backgroundSettings.savedSolidColor)
-                    ? backgroundSettings.savedSolidColor
-                    : backgroundSettings.color;
+                  const colorStr = backgroundSettings.color;
                   const hexValue = !colorStr
                     ? '#000000'
                     : (colorStr.length === 9 ? colorStr.slice(0, 7) : colorStr).toUpperCase();
@@ -1849,25 +1742,7 @@ const BackgroundSection = ({
                                     }, { withCredentials: true });
 
                                     if (v_id) {
-                                      await axios.post(`${backendUrl}/api/flipbook/background`, {
-                                        action: 'save',
-                                        userId,
-                                        customUserId,
-                                        emailId: userEmail,
-                                        v_id: v_id,
-                                        folderName: folder || 'My_Flipbooks',
-                                        bookName: flipbookName || v_id || 'Untitled Document',
-                                        backgroundSettings: newBgSettings
-                                      }, { withCredentials: true });
-
-                                      await axios.post(`${backendUrl}/api/flipbook/update-settings`, {
-                                        userID: customUserId || user?.userID,
-                                        emailId: userEmail,
-                                        v_id: v_id,
-                                        folderName: folder || 'My_Flipbooks',
-                                        bookName: flipbookName || v_id || 'Untitled Document',
-                                        Background: newBgSettings
-                                      }, { withCredentials: true });
+                                      await saveBackgroundToDB(newBgSettings);
                                     }
                                   } catch (err) {
                                     console.warn('[BackgroundSection] Image delete asset warning:', err);
@@ -2061,7 +1936,7 @@ const BackgroundSection = ({
                 const mediaFillKey = mediaSubTab === 'Video' ? 'videoBgColor' : 'imageBgColor';
                 const mediaColorStr = mediaSubTab === 'Video'
                   ? (backgroundSettings.videoBgColor || '#FFFFFF')
-                  : (backgroundSettings.imageBgColor ?? backgroundSettings.mediaBgColor ?? '#FFFFFF');
+                  : (backgroundSettings.imageBgColor || '#FFFFFF');
                 const hexValue = (mediaColorStr.length === 9 ? mediaColorStr.slice(0, 7) : mediaColorStr).toUpperCase();
                 const opacityPct = mediaColorStr.length === 9
                   ? Math.round((parseInt(mediaColorStr.slice(7, 9), 16) / 255) * 100)
@@ -2317,9 +2192,7 @@ const BackgroundSection = ({
           }}
         >
           {(() => {
-            const colorStr = backgroundSettings.style === 'ReactBits' && backgroundSettings.savedSolidColor
-              ? backgroundSettings.savedSolidColor
-              : backgroundSettings.color;
+            const colorStr = backgroundSettings.color;
             const hexOnly = !colorStr ? '#FFFFFF' : (colorStr.length === 9 ? colorStr.slice(0, 7) : colorStr);
             const currentOpacity = (colorStr && colorStr.length === 9)
               ? Math.round((parseInt(colorStr.slice(7, 9), 16) / 255) * 100)
@@ -2364,7 +2237,7 @@ const BackgroundSection = ({
             const mediaFillKey = mediaSubTab === 'Video' ? 'videoBgColor' : 'imageBgColor';
             const mediaColorStr = mediaSubTab === 'Video'
               ? (backgroundSettings.videoBgColor || '#FFFFFF')
-              : (backgroundSettings.imageBgColor ?? backgroundSettings.mediaBgColor ?? '#FFFFFF');
+              : (backgroundSettings.imageBgColor || '#FFFFFF');
             const hexOnly = mediaColorStr.length === 9 ? mediaColorStr.slice(0, 7) : mediaColorStr;
             const currentOpacity = mediaColorStr.length === 9
               ? Math.round((parseInt(mediaColorStr.slice(7, 9), 16) / 255) * 100)

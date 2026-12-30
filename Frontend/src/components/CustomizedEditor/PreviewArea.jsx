@@ -1715,43 +1715,51 @@ const PreviewArea = React.memo(({
 
         if (backgroundSettings?.style === 'Gradient') {
             return { background: backgroundSettings.gradient };
-        } else if (backgroundSettings?.style === 'Image' && backgroundSettings.image) {
-            const filterStr = buildBgFilter(backgroundSettings.imageAdjustments || backgroundSettings.adjustments || {});
+        } else if (backgroundSettings?.style === 'Image' || backgroundSettings?.style === 'Video' || backgroundSettings?.style === 'Media') {
+            if (backgroundSettings?.style === 'Image' && backgroundSettings.image) {
+                const filterStr = buildBgFilter(backgroundSettings.imageAdjustments || backgroundSettings.adjustments || {});
 
-            const fitMap = {
-                'Fit': 'contain',
-                'Fill': 'cover',
-                'Stretch': '100% 100%'
-            };
+                const fitMap = {
+                    'Fit': 'contain',
+                    'Fill': 'cover',
+                    'Stretch': '100% 100%'
+                };
 
-            // Apply crop only when fit === 'Crop' so Fit / Fill / Stretch render the original uncropped image
-            const isCropFit = backgroundSettings.fit === 'Crop';
-            const bgCrop = isCropFit ? backgroundSettings.cropData : null;
-            const isNonDestructiveCrop = Boolean(bgCrop && typeof bgCrop.zoom === 'number');
+                // Apply crop only when fit === 'Crop' so Fit / Fill / Stretch render the original uncropped image
+                const isCropFit = backgroundSettings.fit === 'Crop';
+                const bgCrop = isCropFit ? backgroundSettings.cropData : null;
+                const isNonDestructiveCrop = Boolean(bgCrop && typeof bgCrop.zoom === 'number');
 
-            if (isNonDestructiveCrop) {
+                if (isNonDestructiveCrop) {
+                    return {
+                        filter: filterStr,
+                        opacity
+                    };
+                }
+
+                const cropStyle = (bgCrop && bgCrop.inset) ? {
+                    clipPath: bgCrop.inset,
+                    WebkitClipPath: bgCrop.inset,
+                    transform: `translate(${bgCrop.offX}%, ${bgCrop.offY}%) scale(${bgCrop.scale})`,
+                    transformOrigin: 'center center'
+                } : {};
+
                 return {
+                    backgroundImage: `url(${backgroundSettings.image})`,
+                    backgroundSize: (bgCrop && bgCrop.inset) ? '100% 100%' : (fitMap[backgroundSettings.fit] || 'cover'),
+                    backgroundPosition: 'center',
+                    backgroundRepeat: 'no-repeat',
                     filter: filterStr,
-                    opacity
+                    opacity,
+                    ...cropStyle
                 };
             }
 
-            const cropStyle = (bgCrop && bgCrop.inset) ? {
-                clipPath: bgCrop.inset,
-                WebkitClipPath: bgCrop.inset,
-                transform: `translate(${bgCrop.offX}%, ${bgCrop.offY}%) scale(${bgCrop.scale})`,
-                transformOrigin: 'center center'
-            } : {};
-
-            return {
-                backgroundImage: `url(${backgroundSettings.image})`,
-                backgroundSize: (bgCrop && bgCrop.inset) ? '100% 100%' : (fitMap[backgroundSettings.fit] || 'cover'),
-                backgroundPosition: 'center',
-                backgroundRepeat: 'no-repeat',
-                filter: filterStr,
-                opacity,
-                ...cropStyle
-            };
+            // In Media mode before an image/video is uploaded, use the Media fill color (default #FFFFFF) instead of Solid color
+            const mediaFill = backgroundSettings?.style === 'Video'
+                ? (backgroundSettings?.videoBgColor || '#FFFFFF')
+                : (backgroundSettings?.imageBgColor || '#FFFFFF');
+            return { backgroundColor: hexToRgba(mediaFill, 100) };
         }
         return { backgroundColor: hexToRgba(finalColor, 100) };
     }, [backgroundSettings]);
@@ -2741,8 +2749,9 @@ const PreviewArea = React.memo(({
         Boolean(backgroundSettings.cropData && typeof backgroundSettings.cropData.zoom === 'number');
 
     const isMediaBackdropActive =
-        (backgroundSettings?.style === 'Image' && Boolean(backgroundSettings.image)) ||
-        (backgroundSettings?.style === 'Video' && Boolean(backgroundSettings.video || backgroundSettings.media || backgroundSettings.image));
+        backgroundSettings?.style === 'Image' ||
+        backgroundSettings?.style === 'Video' ||
+        backgroundSettings?.style === 'Media';
 
     const backgroundLayers = (
         <>
@@ -2752,7 +2761,7 @@ const PreviewArea = React.memo(({
                     style={{
                         backgroundColor: backgroundSettings?.style === 'Video'
                             ? (backgroundSettings?.videoBgColor || '#FFFFFF')
-                            : (backgroundSettings?.imageBgColor ?? backgroundSettings?.mediaBgColor ?? '#FFFFFF')
+                            : (backgroundSettings?.imageBgColor || '#FFFFFF')
                     }}
                 />
             )}

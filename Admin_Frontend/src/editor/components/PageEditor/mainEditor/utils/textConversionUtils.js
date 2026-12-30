@@ -1,4 +1,108 @@
 import { loadFont } from '../../../../config/fonts';
+import { measureText, minTextBoxSide, shiftBoxOnScreen } from '../../utils/textBlockEdits';
+import { readElementMatrix } from './elementFrame';
+
+const lengthOf = (tspan, chars) => (chars > 0 ? tspan.getSubStringLength(0, chars) : 0);
+
+/** Start and end of a line of tspans, without the spaces at its end. */
+const lineEdges = (line) => {
+  const left = parseFloat(line[0].getAttribute('x'));
+  for (let i = line.length - 1; i >= 0; i--) {
+    const chars = (line[i].textContent || '').trimEnd().length;
+    if (chars) return { left, right: parseFloat(line[i].getAttribute('x')) + lengthOf(line[i], chars) };
+  }
+  return { left, right: left };
+};
+
+/**
+ * Design tools do not write "justify" into an SVG: they place every word of a justified line on its own, with
+ * wider spaces. Returns the paragraphs (lists of lines) and the width of such a text, or null.
+ */
+const readJustifiedLines = (lines, fontPx) => {
+  try {
+    if (lines.length < 2 || lines.some((line) => line.some((t) => !t.hasAttribute('x')))) return null;
+    const edges = lines.map(lineEdges);
+    if (edges.some((e) => Math.abs(e.left - edges[0].left) > fontPx * 0.25)) return null;
+    const right = Math.max(...edges.slice(0, -1).map((e) => e.right));
+    const endsParagraph = lines.map((line, i) =>
+      i === lines.length - 1 || /[\n\r]\s*$/.test(line[line.length - 1].textContent) || right - edges[i].right > fontPx);
+
+    let stretched = 0;
+    let isPlain = false;
+    lines.forEach((line, i) => {
+      if (endsParagraph[i]) return;
+      const spaces = [];
+      line.forEach((t, k) => {
+        const text = t.textContent || '';
+        if (/\S\s+\S/.test(text)) isPlain = true; // several words at once: a normal line
+        const chars = text.trimEnd().length;
+        const next = line[k + 1];
+        if (next && chars && chars < text.length) {
+          const natural = lengthOf(t, chars + 1) - lengthOf(t, chars);
+          spaces.push((parseFloat(next.getAttribute('x')) - parseFloat(t.getAttribute('x')) - lengthOf(t, chars)) / (natural || 1));
+        }
+      });
+      if (spaces.length && spaces.reduce((a, b) => a + b, 0) / spaces.length > 1.05) stretched += 1;
+    });
+    if (isPlain || !stretched) return null;
+
+    const paragraphs = [[]];
+    lines.forEach((line, i) => {
+      paragraphs[paragraphs.length - 1].push(line);
+      if (endsParagraph[i] && i < lines.length - 1) paragraphs.push([]);
+    });
+    return { paragraphs, width: right - edges[0].left };
+  } catch {
+    return null;
+  }
+};
+
+/** Style of a run that differs from the text around it, as CSS ('' when it is the same). */
+const runStyle = (tspan, el, firstTspan) => {
+  const cs = window.getComputedStyle(tspan);
+  const reference = (attr, prop) => window.getComputedStyle(el.getAttribute(attr) || el.style[prop] ? el : firstTspan);
+  const css = [];
+  const add = (attr, prop, cssName, value = cs[prop]) => {
+    if (value && value !== reference(attr, prop)[prop]) css.push(`${cssName}:${value}`);
+  };
+  if (cs.fill.startsWith('rgb')) add('fill', 'fill', 'color');
+  add('font-weight', 'fontWeight', 'font-weight');
+  add('font-style', 'fontStyle', 'font-style');
+  add('font-family', 'fontFamily', 'font-family');
+  add('font-size', 'fontSize', 'font-size');
+  const deco = cs.textDecorationLine;
+  if (deco && deco !== 'none' && deco !== window.getComputedStyle(el).textDecorationLine) css.push(`text-decoration:${deco}`);
+  return css.join(';').replace(/"/g, "'");
+};
+
+/** Words of one line joined with the spaces they show, as [{ text, style }]. */
+const lineRuns = (line, el, firstTspan, fontPx) => {
+  const runs = [];
+  line.forEach((t, i) => {
+    let text = (t.textContent || '').replace(/[\n\r]+/g, ' ');
+    const last = runs[runs.length - 1];
+    if (last && !/\s$/.test(last.text) && !/^\s/.test(text)) {
+      let hasGap = true;
+      try {
+        const prev = line[i - 1];
+        hasGap = t.getStartPositionOfChar(0).x - prev.getEndPositionOfChar(prev.getNumberOfChars() - 1).x > fontPx * 0.12;
+      } catch { /* not measurable: words are apart */ }
+      if (hasGap) text = ` ${text}`;
+    }
+    const style = runStyle(t, el, firstTspan);
+    if (last && last.style === style) last.text += text;
+    else runs.push({ text, style });
+  });
+  while (runs.length && !runs[runs.length - 1].text.trim()) runs.pop();
+  if (runs.length) runs[runs.length - 1].text = runs[runs.length - 1].text.trimEnd();
+  return runs;
+};
+
+/** True for a text whose words are placed one by one (a justified text, or one with several styles). */
+export const isWordPlacedText = (el) => {
+  const tspans = Array.from(el.querySelectorAll('tspan'));
+  return tspans.some((t, i) => i > 0 && t.hasAttribute('x') && t.getAttribute('y') === tspans[i - 1].getAttribute('y'));
+};
 
 /**
  * Utility to convert raw SVG <text> elements to responsive, multi-line <foreignObject> elements
@@ -100,6 +204,11 @@ export const convertTextToForeignObject = (el) => {
       rawFs = `${rawFs}px`;
     }
 
+    const fontPx = parseFloat((firstTspan ? tspanComp : comp).fontSize) || parseFloat(rawFs) || 12;
+    // Follow the font size: on scaled pages a whole line can be 1 unit tall
+    const lineGap = Math.min(2, fontPx * 0.4);
+    const alignGap = Math.min(3, fontPx * 0.25);
+
     // 3. Font Weight Detection
     let rawFw = el.getAttribute('font-weight') || el.style.fontWeight;
     if (!rawFw) {
@@ -167,7 +276,7 @@ export const convertTextToForeignObject = (el) => {
         tspans.forEach((t, i) => {
           const y = t.getAttribute('y');
           const dy = t.getAttribute('dy');
-          const isNewLine = i > 0 && (dy || (y !== null && lastY !== null && Math.abs(parseFloat(y) - parseFloat(lastY)) > 2));
+          const isNewLine = i > 0 && (dy || (y !== null && lastY !== null && Math.abs(parseFloat(y) - parseFloat(lastY)) > lineGap));
           if (isNewLine) {
             if (curLine.length > 0) lines.push(curLine);
             curLine = [];
@@ -195,9 +304,9 @@ export const convertTextToForeignObject = (el) => {
 
           if (lineBounds.length > 1) {
             const first = lineBounds[0];
-            const isSameLeft = lineBounds.every(l => Math.abs(l.startX - first.startX) < 3);
-            const isCentered = lineBounds.every(l => Math.abs(l.midX - first.midX) < 3);
-            const isRight = lineBounds.every(l => Math.abs(l.endX - first.endX) < 3);
+            const isSameLeft = lineBounds.every(l => Math.abs(l.startX - first.startX) < alignGap);
+            const isCentered = lineBounds.every(l => Math.abs(l.midX - first.midX) < alignGap);
+            const isRight = lineBounds.every(l => Math.abs(l.endX - first.endX) < alignGap);
 
             if (isSameLeft) {
               finalAlign = 'left';
@@ -218,12 +327,12 @@ export const convertTextToForeignObject = (el) => {
     if (tspans.length > 0) {
       let currentLineTspans = [];
       let lastY = null;
-      const fontSize = parseFloat(rawFs) || 12;
+      const fontSize = fontPx; // y / dy are in px, the size attribute can be in pt
 
       tspans.forEach((t, i) => {
         const y = t.getAttribute('y');
         const dy = t.getAttribute('dy');
-        const isNewLine = i > 0 && (dy || (y !== null && lastY !== null && Math.abs(parseFloat(y) - parseFloat(lastY)) > 2));
+        const isNewLine = i > 0 && (dy || (y !== null && lastY !== null && Math.abs(parseFloat(y) - parseFloat(lastY)) > lineGap));
 
         if (isNewLine) {
           let deltaY = null;
@@ -247,16 +356,18 @@ export const convertTextToForeignObject = (el) => {
       }
     }
 
+    const justified = finalAlign === 'left' || finalAlign === 'justify' ? readJustifiedLines(linesData, fontPx) : null;
+    if (justified) finalAlign = 'justify';
+
     const isParagraph = tspans.length > 0
       ? linesData.length > 1
       : Boolean(el.textContent && el.textContent.trim().includes('\n'));
     const defaultSizing = isParagraph ? 'auto-height' : 'auto-width';
-    const sizingMode = el.getAttribute('data-sizing-mode') || defaultSizing;
+    const sizingMode = justified ? 'auto-height' : (el.getAttribute('data-sizing-mode') || defaultSizing);
 
-    // Buffer width prevents subpixel font kerning from wrapping lines prematurely
-    const widthBuffer = isParagraph ? 8 : 4;
-    const foWidth = Math.max(Math.ceil(bbox.width) + widthBuffer, 10);
-    const foHeight = Math.max(Math.ceil(bbox.height) + 4, 10);
+    // First guess; replaceTextWithBox sets the exact size once the box is on the page
+    const foWidth = Math.max(Math.ceil(bbox.width), 10);
+    const foHeight = Math.max(Math.ceil(bbox.height), 10);
 
     fo.setAttribute('data-auto-wrap', 'true');
     fo.setAttribute('data-type', 'text');
@@ -294,7 +405,9 @@ export const convertTextToForeignObject = (el) => {
       div.style.textAlignLast = 'left';
       div.style.textJustify = 'inter-word';
     }
-    div.style.letterSpacing = el.style.letterSpacing || el.getAttribute('letter-spacing') || comp.letterSpacing || 'normal';
+    div.style.letterSpacing = el.style.letterSpacing || el.getAttribute('letter-spacing')
+      || (comp.letterSpacing !== 'normal' ? comp.letterSpacing : tspanComp?.letterSpacing) || 'normal';
+    if (comp.textTransform && comp.textTransform !== 'none') div.style.textTransform = comp.textTransform;
     div.style.wordSpacing = 'normal';
     div.style.wordBreak = 'normal';
     div.style.overflowWrap = sizingMode === 'auto-width' ? 'normal' : 'break-word';
@@ -320,12 +433,13 @@ export const convertTextToForeignObject = (el) => {
 
     // Fast, natural tspan-to-lines reconstruction: preserve exact SVG line structure without layout thrashing
     if (tspans.length > 0) {
-      const fontSize = parseFloat(rawFs) || 12;
-
       // Preserve proportional line-height ratio
-      if (!el.hasAttribute('data-line-height') && lineHeights.length > 0) {
-        const avgPx = lineHeights.reduce((a, b) => a + b, 0) / lineHeights.length;
-        const ratio = parseFloat((avgPx / fontSize).toFixed(2));
+      if (lineHeights.length > 0) {
+        // Justified: the usual line distance; larger ones are empty lines between paragraphs
+        const avgPx = justified
+          ? [...lineHeights].sort((a, b) => a - b)[Math.floor((lineHeights.length - 1) / 2)]
+          : lineHeights.reduce((a, b) => a + b, 0) / lineHeights.length;
+        const ratio = parseFloat((avgPx / fontPx).toFixed(3));
         div.style.lineHeight = String(ratio);
         fo.setAttribute('data-line-height', String(ratio));
       } else {
@@ -333,21 +447,33 @@ export const convertTextToForeignObject = (el) => {
         div.style.lineHeight = lh;
       }
 
+      const toHtml = (runs) => runs
+        .map(({ text, style }) => (style ? `<span style="${style}">${escapeHtml(text)}</span>` : escapeHtml(text)))
+        .join('');
+      const getRuns = (line) => lineRuns(line, el, firstTspan, fontPx);
       let htmlContent = '';
-      for (let i = 0; i < linesData.length; i++) {
-        const lineTspans = linesData[i];
-        let lineText = '';
-        lineTspans.forEach((t, idx) => {
-          const str = t.textContent || '';
-          if (idx > 0 && !lineText.endsWith(' ') && !str.startsWith(' ')) {
-            lineText += ' ';
-          }
-          lineText += str;
-        });
-        htmlContent += (i > 0 ? '<br/>' : '') + escapeHtml(lineText.trimEnd());
+      if (justified) {
+        // The lines of a paragraph are one running text again: only then the browser can justify it
+        const pitch = parseFloat(div.style.lineHeight) * fontPx;
+        const lineY = (line) => parseFloat(line[0].getAttribute('y'));
+        const lineTexts = [];
+        htmlContent = justified.paragraphs.map((lines, p) => {
+          const before = justified.paragraphs[p - 1];
+          const emptyLines = before ? Math.max(0, Math.round((lineY(lines[0]) - lineY(before[before.length - 1])) / pitch) - 1) : 0;
+          const html = lines.map((line) => {
+            const runs = getRuns(line);
+            lineTexts.push(runs.map((r) => r.text).join(''));
+            return toHtml(runs);
+          }).filter(Boolean).join(' ');
+          return `${'<br/>'.repeat(before ? 1 + emptyLines : 0)}${html}`;
+        }).join('');
+        fo.__flow = { width: justified.width, lines: lineTexts };
+      } else {
+        htmlContent = linesData.map((line) => toHtml(getRuns(line))).join('<br/>');
       }
       div.innerHTML = htmlContent;
     } else {
+      div.style.lineHeight = el.getAttribute('data-line-height') || '1.2';
       div.textContent = el.textContent || '';
     }
 
@@ -355,4 +481,116 @@ export const convertTextToForeignObject = (el) => {
     return fo;
   };
 
-  // ── Helper: set single selection and clear multi-selection ───────────────────
+/** Where the first visible character stands on its baseline, on the screen. */
+const svgTextStart = (el) => {
+  try {
+    const content = el.textContent || '';
+    const keepsSpaces = window.getComputedStyle(el).whiteSpace.startsWith('pre');
+    const index = keepsSpaces ? Math.max(0, content.search(/\S/)) : 0;
+    return el.getStartPositionOfChar(index).matrixTransform(el.getScreenCTM());
+  } catch {
+    return null; // no visible text
+  }
+};
+
+const boxTextStart = (div) => {
+  const walker = div.ownerDocument.createTreeWalker(div, 4 /* SHOW_TEXT */);
+  let node = walker.nextNode();
+  while (node && !node.data.trim()) node = walker.nextNode();
+  if (!node) return null;
+  // A zero-size inline block stands exactly on the baseline
+  const mark = div.ownerDocument.createElement('span');
+  mark.style.cssText = 'display:inline-block;width:0;height:0;padding:0;margin:0;border:0;vertical-align:baseline';
+  const range = div.ownerDocument.createRange();
+  range.setStart(node, node.data.search(/\S/));
+  range.insertNode(mark);
+  const rect = mark.getBoundingClientRect();
+  mark.remove();
+  div.normalize();
+  return { x: rect.left, y: rect.bottom };
+};
+
+/**
+ * Browsers draw the text of a box on whole units of the box, which can be several pixels on a zoomed page.
+ * Put the first baseline on a whole unit and keep the rest of the distance in the transform.
+ */
+const putBaselineOnWholeUnit = (fo, baseline) => {
+  const screen = fo.getScreenCTM();
+  if (!screen || !(screen.a * screen.d - screen.b * screen.c)) return;
+  const y = new DOMPoint(baseline.x, baseline.y).matrixTransform(screen.inverse()).y;
+  const rest = y - Math.round(y);
+  if (Math.abs(rest) < 0.01) return;
+  fo.setAttribute('y', Number(((parseFloat(fo.getAttribute('y')) || 0) - rest).toFixed(3)));
+  const { a, b, c, d, e, f } = readElementMatrix(fo).translate(0, rest);
+  fo.setAttribute('transform', `matrix(${[a, b, c, d, e, f].map((n) => Number(n.toFixed(6))).join(' ')})`);
+};
+
+/** True when the browser breaks the text into exactly these lines. */
+const hasLines = (div, lines) => {
+  const spots = []; // the letters, without spaces
+  const walker = document.createTreeWalker(div, 4 /* SHOW_TEXT */);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    for (let i = 0; i < node.length; i++) if (/\S/.test(node.data[i])) spots.push([node, i]);
+  }
+  const middle = ([node, i]) => {
+    const range = document.createRange();
+    range.setStart(node, i);
+    range.setEnd(node, i + 1);
+    const r = range.getBoundingClientRect();
+    return new DOMPoint(r.left + r.width / 2, r.top + r.height / 2).matrixTransform(toBox).y;
+  };
+  const toBox = div.parentElement.getScreenCTM().inverse();
+  const half = parseFloat(window.getComputedStyle(div).fontSize) / 2;
+  let at = 0;
+  let lastY = -Infinity;
+  return lines.every((line) => {
+    const count = line.replace(/\s/g, '').length;
+    if (!count) return true;
+    if (!spots[at + count - 1]) return false;
+    const start = middle(spots[at]);
+    const end = middle(spots[at + count - 1]);
+    const fits = Math.abs(end - start) < half && start - lastY > half;
+    at += count;
+    lastY = end;
+    return fits;
+  });
+};
+
+/** Width that gives a justified text the same line breaks as in the design. */
+const fitJustifiedBox = (fo, div, { width, lines }) => {
+  const steps = [0.0005, 0.003, 0.006, 0.01, -0.004, 0.015, 0.02, -0.01, 0.03];
+  const best = steps.find((step) => {
+    fo.setAttribute('width', width * (1 + step));
+    return hasLines(div, lines);
+  });
+  fo.setAttribute('width', Number((width * (1 + (best ?? steps[0]))).toFixed(3)));
+  const size = measureText(div, false);
+  if (size) fo.setAttribute('height', size.height);
+};
+
+/**
+ * Swap an SVG <text> on the page for an editable text box. The letters stay exactly where they were
+ * and the box hugs them. Returns the box.
+ */
+export const replaceTextWithBox = (el) => {
+  const before = el.isConnected ? svgTextStart(el) : null;
+  const fo = convertTextToForeignObject(el);
+  if (!fo) return null;
+  el.replaceWith(fo);
+  const div = fo.firstElementChild;
+  if (fo.__flow && fo.isConnected) fitJustifiedBox(fo, div, fo.__flow);
+  const size = fo.isConnected && !fo.__flow ? measureText(div, true) : null;
+  if (size) {
+    const minSide = minTextBoxSide(div);
+    // Wrapping boxes get a little room: their lines must not break on a device that draws the font wider
+    const room = fo.getAttribute('data-sizing-mode') === 'auto-width' ? 0 : minSide / 10;
+    fo.setAttribute('width', Math.max(size.width + room, minSide));
+    fo.setAttribute('height', Math.max(size.height, minSide));
+  }
+  const after = before && boxTextStart(div);
+  if (after) {
+    shiftBoxOnScreen(fo, before.x - after.x, before.y - after.y);
+    putBaselineOnWholeUnit(fo, before);
+  }
+  return fo;
+};

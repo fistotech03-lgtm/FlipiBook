@@ -1,11 +1,65 @@
 import { io } from 'socket.io-client';
+import {
+  CSRF_COOKIE_NAME,
+  ensureCsrfToken,
+  getCookieValue,
+  isTrustedApiDestination,
+} from '../utils/auth/tokenRefreshCoordinator';
 
 const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || '').trim().replace(/\/+$/, '');
+const SOCKET_TARGET = BACKEND_URL || '/socket.io';
 
 let socketInstance = null;
 let activeAuthKey = null;
+let connectionAttemptId = 0;
 let connectionStatus = 'disconnected'; // 'disconnected' | 'connecting' | 'connected' | 'reconnecting'
 const statusListeners = new Set();
+
+const canAttachCsrfHeader = () => isTrustedApiDestination(SOCKET_TARGET, BACKEND_URL);
+
+const updateCsrfHeaders = (headersObj, token) => {
+  if (!headersObj) return;
+  const resolved = token ?? getCookieValue(CSRF_COOKIE_NAME);
+  if (canAttachCsrfHeader() && resolved) {
+    headersObj['X-CSRF-Token'] = resolved;
+  } else {
+    delete headersObj['X-CSRF-Token'];
+  }
+};
+
+const connectWithCsrf = (socket, headersObj, attemptId) => {
+  if (!canAttachCsrfHeader()) {
+    socket.connect();
+    return;
+  }
+
+  const existingToken = getCookieValue(CSRF_COOKIE_NAME);
+  if (existingToken) {
+    updateCsrfHeaders(headersObj, existingToken);
+    socket.connect();
+    return;
+  }
+
+  ensureCsrfToken(BACKEND_URL)
+    .then((token) => {
+      if (attemptId !== connectionAttemptId || socketInstance !== socket) {
+        return;
+      }
+      updateCsrfHeaders(headersObj, token);
+      if (!socket.connected) {
+        socket.connect();
+      }
+    })
+    .catch(() => {
+      if (attemptId !== connectionAttemptId || socketInstance !== socket) {
+        return;
+      }
+      updateCsrfHeaders(headersObj);
+      if (!socket.connected) {
+        socket.connect();
+      }
+    });
+};
 
 const notifyStatus = (nextStatus) => {
   connectionStatus = nextStatus;
@@ -30,7 +84,12 @@ export const connectSocket = (authKey) => {
 
   if (socketInstance && activeAuthKey === authKey) {
     if (!socketInstance.connected && !socketInstance.active) {
-      socketInstance.connect();
+      connectionAttemptId += 1;
+      const attemptId = connectionAttemptId;
+      const headersObj =
+        socketInstance.io?.opts?.extraHeaders ||
+        socketInstance.io?.opts?.transportOptions?.polling?.extraHeaders;
+      connectWithCsrf(socketInstance, headersObj, attemptId);
     }
     return socketInstance;
   }
@@ -41,13 +100,25 @@ export const connectSocket = (authKey) => {
     socketInstance = null;
   }
 
+  connectionAttemptId += 1;
+  const attemptId = connectionAttemptId;
   activeAuthKey = authKey;
   notifyStatus('connecting');
 
+  const csrfHeaders = {};
+  updateCsrfHeaders(csrfHeaders);
+
   socketInstance = io(BACKEND_URL || undefined, {
     path: '/socket.io',
+    autoConnect: false,
     withCredentials: true,
     transports: ['polling', 'websocket'],
+    extraHeaders: csrfHeaders,
+    transportOptions: {
+      polling: {
+        extraHeaders: csrfHeaders,
+      },
+    },
     reconnection: true,
     reconnectionAttempts: Infinity,
     reconnectionDelay: 1500,
@@ -67,13 +138,25 @@ export const connectSocket = (authKey) => {
     }
   });
 
+  socketInstance.on('connect_error', () => {
+    updateCsrfHeaders(csrfHeaders);
+    if (canAttachCsrfHeader() && !csrfHeaders['X-CSRF-Token']) {
+      ensureCsrfToken(BACKEND_URL)
+        .then((token) => updateCsrfHeaders(csrfHeaders, token))
+        .catch(() => {});
+    }
+  });
+
   socketInstance.io.on('reconnect_attempt', () => {
+    updateCsrfHeaders(csrfHeaders);
     notifyStatus('reconnecting');
   });
 
   socketInstance.io.on('reconnect', () => {
     notifyStatus('connected');
   });
+
+  connectWithCsrf(socketInstance, csrfHeaders, attemptId);
 
   return socketInstance;
 };
@@ -82,6 +165,7 @@ export const connectSocket = (authKey) => {
  * Disconnects and clears the singleton Socket.IO client (e.g. on logout).
  */
 export const disconnectSocket = () => {
+  connectionAttemptId += 1;
   activeAuthKey = null;
   if (socketInstance) {
     socketInstance.removeAllListeners();

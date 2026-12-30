@@ -198,7 +198,7 @@ const Grid1Layout = React.memo((props) => {
         handleZoomIn,
         handleZoomOut,
         resetZoom,
-        maxZoom = 2,
+    maxZoom = 2,
         handleFullScreen,
         handleShare,
         handleDownload,
@@ -206,26 +206,6 @@ const Grid1Layout = React.memo((props) => {
         bookmarks,
         isFullscreen: isFullscreenProp
     } = props;
-    // If mobile view is active, delegate entirely to MobileLayout1
-    if (isMobile) {
-        return (
-            <Suspense fallback={<div className="w-full h-full bg-[#D9D9D9] flex items-center justify-center">Loading Mobile Layout...</div>}>
-                <MobileLayout1
-                    {...props}
-                    pages={pages}
-                    pagesCount={pages?.length || 0}
-                    setShowAddNotesPopup={props.setShowAddNotesPopup || props.setShowAddNotesPopupMemo}
-                    setShowAddBookmarkPopup={props.setShowAddBookmarkPopup || props.setShowAddBookmarkPopupMemo}
-                    setShowNotesViewer={props.setShowNotesViewer || props.setShowNotesViewerMemo}
-                    setShowThumbnailBar={props.setShowThumbnailBar || props.setShowThumbnailBarMemo}
-                    setShowTOC={props.setShowTOC || props.setShowTOCMemo}
-                    onPageClick={onPageClick}
-                    currentPage={currentPage}
-                    bookRef={bookRef}
-                />
-            </Suspense>
-        );
-    }
 
     const isFullscreen = isFullscreenProp || false;
     const isNativeFS = typeof document !== 'undefined' && !!document.fullscreenElement;
@@ -645,6 +625,27 @@ const Grid1Layout = React.memo((props) => {
     }, [currentPage, showThumbnailBar, checkScroll]);
 
     const isPdfProject = pages?.some(p => p.html && p.html.includes('data-name="PDF Background"'));
+
+    // If mobile view is active, delegate after all hooks to preserve hook order
+    if (isMobile) {
+        return (
+            <Suspense fallback={<div className="w-full h-full bg-[#D9D9D9] flex items-center justify-center">Loading Mobile Layout...</div>}>
+                <MobileLayout1
+                    {...props}
+                    pages={pages}
+                    pagesCount={pages?.length || 0}
+                    setShowAddNotesPopup={props.setShowAddNotesPopup || props.setShowAddNotesPopupMemo}
+                    setShowAddBookmarkPopup={props.setShowAddBookmarkPopup || props.setShowAddBookmarkPopupMemo}
+                    setShowNotesViewer={props.setShowNotesViewer || props.setShowNotesViewerMemo}
+                    setShowThumbnailBar={props.setShowThumbnailBar || props.setShowThumbnailBarMemo}
+                    setShowTOC={props.setShowTOC || props.setShowTOCMemo}
+                    onPageClick={onPageClick}
+                    currentPage={currentPage}
+                    bookRef={bookRef}
+                />
+            </Suspense>
+        );
+    }
 
     return (
         <div className="flex-1 flex flex-col h-full w-full min-h-0 overflow-hidden relative" style={{ backgroundColor: backgroundSettings?.color || 'transparent' }}>

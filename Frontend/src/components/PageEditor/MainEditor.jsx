@@ -58,7 +58,7 @@ import { DEFAULT_FRAME_IMAGE } from './LeftActionMenu/Elements/utils/imageFramin
 import { PageNavigationControls } from './mainEditor/components/PageNavigationControls';
 import { applyTrimViewToSvg, cleanTrimViewFromHtml, isElementCompletelyOutside } from './mainEditor/utils/trimViewUtils';
 import { normalizeForeignObjectNamespaces } from './LeftActionMenu/Elements/utils/tableElementUtils';
-import { SHAPE_CURSOR, PENCIL_CURSOR, PEN_CURSOR, TYPE_CURSOR } from './mainEditor/utils/constants';
+import { SHAPE_CURSOR, PENCIL_CURSOR, PEN_CURSOR, TYPE_CURSOR, SELECT_CURSOR, DIRECT_CURSOR } from './mainEditor/utils/constants';
 import { loadFontsUsedIn } from '../../config/fonts';
 import { perfSpan } from './utils/editorPerf';
 
@@ -1758,7 +1758,7 @@ const getDraggableElement = (target, canvasRoot) => {
     if (activeMainTool === 'type') {
       return TYPE_CURSOR;
     }
-    return 'default';
+    return selectedSelectTool === 'direct' ? DIRECT_CURSOR : SELECT_CURSOR;
   })();
 
   return (

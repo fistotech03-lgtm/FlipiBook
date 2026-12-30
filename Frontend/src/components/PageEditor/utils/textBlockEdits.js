@@ -26,6 +26,7 @@ const collectLines = (root) => {
   const keepsBreaks = !isSvgText && window.getComputedStyle(root).whiteSpace.startsWith('pre');
   const lines = [[]];
   let lastY = null;
+  const lineGap = Math.min(2, (parseFloat(window.getComputedStyle(root).fontSize) || 16) * 0.4);
 
   const visit = (parent) => {
     Array.from(parent.childNodes).forEach((node) => {
@@ -50,7 +51,7 @@ const collectLines = (root) => {
       }
       if (tag === 'tspan') {
         const y = node.getAttribute('y');
-        const movesDown = y !== null && lastY !== null && Math.abs(parseFloat(y) - parseFloat(lastY)) > 2;
+        const movesDown = y !== null && lastY !== null && Math.abs(parseFloat(y) - parseFloat(lastY)) > lineGap;
         if (node.getAttribute('dy') || movesDown) lines.push([]);
         if (y !== null) lastY = y;
       }
@@ -146,6 +147,76 @@ export const syncCapitalizedText = (el, root) => {
   return saved;
 };
 
+/** Real size of the text (local units, not rounded). `hugWidth`: the natural width without wrapping. */
+export const measureText = (div, hugWidth) => {
+  const props = hugWidth ? ['width', 'height', 'min-height'] : ['height', 'min-height'];
+  const before = props.map((p) => [p, div.style.getPropertyValue(p), div.style.getPropertyPriority(p)]);
+  if (hugWidth) div.style.setProperty('width', 'max-content', 'important');
+  div.style.setProperty('height', 'auto', 'important');
+  div.style.setProperty('min-height', '0px', 'important');
+  const cs = window.getComputedStyle(div);
+  const sum = (...names) => names.reduce((total, n) => total + (parseFloat(cs[n]) || 0), 0);
+  const outer = cs.boxSizing !== 'border-box';
+  const width = parseFloat(cs.width) + (outer ? sum('paddingLeft', 'paddingRight') : 0);
+  const height = parseFloat(cs.height) + (outer ? sum('paddingTop', 'paddingBottom') : 0);
+  before.forEach(([p, value, priority]) => {
+    if (value) div.style.setProperty(p, value, priority);
+    else div.style.removeProperty(p);
+  });
+  // Rounded up a hair, so the last word never wraps
+  const up = (n) => Math.ceil((n + 0.02) * 100) / 100;
+  return Number.isFinite(width) && Number.isFinite(height) ? { width: up(width), height: up(height) } : null;
+};
+
+/**
+ * Smallest side of a text box (keeps an empty box clickable). Follows the font size: on scaled pages a
+ * whole line can be 1 unit tall, and a fixed minimum would make its box many times bigger than the text.
+ */
+export const minTextBoxSide = (div) => Math.min(10, (parseFloat(window.getComputedStyle(div).fontSize) || 16) / 2);
+
+/** Position of the first visible character on the screen. */
+const firstCharRect = (div) => {
+  const node = getTextNodes(div).find((n) => n.data.trim());
+  if (!node) return null;
+  const at = node.data.search(/\S/);
+  const range = div.ownerDocument.createRange();
+  range.setStart(node, at);
+  range.setEnd(node, at + 1);
+  return range.getBoundingClientRect();
+};
+
+/** Move the box by a distance measured on the screen. */
+export const shiftBoxOnScreen = (el, dx, dy) => {
+  const m = el.getScreenCTM?.();
+  const det = m ? m.a * m.d - m.b * m.c : 0;
+  if (!det || Math.hypot(dx, dy) < 0.01) return;
+  const move = (name, d) => el.setAttribute(name, Number(((parseFloat(el.getAttribute(name)) || 0) + d).toFixed(3)));
+  move('x', (m.d * dx - m.c * dy) / det);
+  move('y', (m.a * dy - m.b * dx) / det);
+};
+
+/** Run a change of the box or its layout; the text itself stays exactly where it is. */
+export const keepTextInPlace = (el, change) => {
+  const div = getTextDiv(el);
+  const before = div && firstCharRect(div);
+  const result = change();
+  const after = before && firstCharRect(div);
+  if (after) shiftBoxOnScreen(el, before.left - after.left, before.top - after.top);
+  return result;
+};
+
+/** Boxes saved with extra space around the text: hug the text, without moving it. */
+export const settleTextBox = (el) => {
+  const div = getTextDiv(el);
+  if (!div || !el.hasAttribute('data-sizing-mode')) return false;
+  const cs = window.getComputedStyle(div);
+  try {
+    // Font still loading: the text would be measured in the fallback font
+    if (!document.fonts.check(`${cs.fontWeight} 16px ${cs.fontFamily}`)) return false;
+  } catch { return false; }
+  return keepTextInPlace(el, () => fitTextBox(el));
+};
+
 /**
  * Fit the box to its text (Auto W: width and height, Auto H: height). Fixed / scrollable boxes are
  * left alone. Returns true when the size changed.
@@ -154,15 +225,16 @@ export const fitTextBox = (el) => {
   const div = el?.firstElementChild;
   const mode = el?.getAttribute('data-sizing-mode');
   if (!div || mode === 'fixed' || el.getAttribute('data-scrollable') === 'true') return false;
+  const size = measureText(div, mode === 'auto-width');
+  if (!size) return false;
+  const minSide = minTextBoxSide(div);
   let changed = false;
 
   if (mode === 'auto-width') {
-    div.style.setProperty('width', 'max-content', 'important');
-    const contentW = div.scrollWidth;
     const boxW = parseFloat(el.getAttribute('width')) || 0;
-    if (Math.abs(contentW + 4 - boxW) > 2) {
+    const newW = Math.max(size.width, minSide);
+    if (Math.abs(newW - boxW) > 0.05) {
       // keep the box anchored according to its alignment
-      const newW = contentW + 4;
       const oldX = parseFloat(el.getAttribute('x')) || 0;
       const align = div.style.textAlign || el.getAttribute('data-text-align') || 'left';
       if (align === 'center') el.setAttribute('x', oldX - (newW - boxW) / 2);
@@ -170,17 +242,12 @@ export const fitTextBox = (el) => {
       el.setAttribute('width', newW);
       changed = true;
     }
-    div.style.setProperty('width', '100%', 'important');
   }
 
-  div.style.setProperty('height', 'auto', 'important');
-  div.style.setProperty('min-height', '0px', 'important');
-  const contentH = div.scrollHeight;
   const boxH = parseFloat(el.getAttribute('height')) || 0;
-  div.style.setProperty('height', '100%', 'important');
-  div.style.setProperty('min-height', '100%', 'important');
-  if (Math.abs(contentH + 4 - boxH) > 2) {
-    el.setAttribute('height', contentH + 4);
+  const newH = Math.max(size.height, minSide);
+  if (Math.abs(newH - boxH) > 0.05) {
+    el.setAttribute('height', newH);
     changed = true;
   }
   return changed;

@@ -77,15 +77,16 @@ const DEFAULT_BACKGROUND = {
   imageSize: '',
   imageName: '',
   video: '',
-  mediaBgColor: '#FFFFFF',
+  imageBgColor: '#FFFFFF',
+  videoBgColor: '#FFFFFF',
+  imageOpacity: 100,
+  videoOpacity: 100,
   fit: 'Cover',
   cropData: null,
   imageAdjustments: createDefaultMediaAdjustments(),
   videoAdjustments: createDefaultMediaAdjustments(),
   reactBitType: '',
   animation: '',
-  savedSolidColor: '',
-  savedNonThemeSettings: null,
   applyDynamicColor: true
 };
 

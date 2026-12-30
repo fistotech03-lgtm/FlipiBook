@@ -328,7 +328,10 @@ const updateSettings = async (req, res) => {
       rawSettings.Background,
       rawCustomized.background,
       rawBody.background,
-      rawSettings.background
+      rawSettings.background,
+      rawCustomized.backgroundSettings,
+      rawBody.backgroundSettings,
+      rawSettings.backgroundSettings
     );
 
     // 2. BookAppearance
@@ -532,6 +535,9 @@ const updateSettings = async (req, res) => {
       if ((incBackground?.imageAdjustments || incBackground?.videoAdjustments) && incBackground?.adjustments === undefined) {
         delete cleanSettings.Background.adjustments;
       }
+      delete cleanSettings.Background.mediaBgColor;
+      delete cleanSettings.Background.savedSolidColor;
+      delete cleanSettings.Background.savedNonThemeSettings;
     }
     if (cleanSettings.Branding) {
       delete cleanSettings.Branding.profileSettings;
@@ -1050,6 +1056,7 @@ const getUserAssets = async (req, res) => {
         else if (nameLower.includes('texture')) detectedType = 'Texture';
         else if (nameLower.includes('transparent')) detectedType = 'Transparent_Sheet';
         else if (nameLower.includes('preloader')) detectedType = 'Preloader';
+        else if (nameLower.includes('lead_product')) detectedType = 'Lead_Product';
 
         assets.push({
           id: item._id?.toString() || item.convertedName,

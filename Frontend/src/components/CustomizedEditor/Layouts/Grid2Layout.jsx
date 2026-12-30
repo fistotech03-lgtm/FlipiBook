@@ -172,53 +172,7 @@ const Grid2Layout = ({
     isMobileLandscape = false,
     showTOC,
     showThumbnailBar,
-    ...restProps
 }) => {
-    // If mobile view is active, delegate entirely to MobileLayout2
-    if (isMobile) {
-        return (
-            <MobileLayout2
-                {...restProps}
-                settings={settings}
-                bookName={bookName}
-                searchQuery={searchQuery}
-                setSearchQuery={setSearchQuery}
-                handleQuickSearch={handleQuickSearch}
-                setShowThumbnailBar={setShowThumbnailBarMemo}
-                setShowTOC={setShowTOCMemo}
-                setShowAddNotesPopup={setShowAddNotesPopupMemo}
-                setShowAddBookmarkPopup={setShowAddBookmarkPopupMemo}
-                setShowViewBookmarkPopup={setShowViewBookmarkPopup}
-                setShowNotesViewer={setShowNotesViewerMemo}
-                bookRef={bookRef}
-                pages={pages}
-                setIsPlaying={setIsPlaying}
-                isAutoFlipping={isAutoFlipping}
-                handleShare={handleShare}
-                handleDownload={handleDownload}
-                handleFullScreen={handleFullScreen}
-                setShowProfilePopup={setShowProfilePopup}
-                logoSettings={logoSettings}
-                currentPage={currentPage}
-                pagesCount={pages?.length || 0}
-                currentZoom={currentZoom}
-                onPageClick={onPageClick}
-                bookmarks={bookmarks}
-                notes={notes}
-                onAddNote={onAddNote}
-                onDeleteBookmark={onDeleteBookmark}
-                onUpdateBookmark={onUpdateBookmark}
-                onAddBookmark={onAddBookmark}
-                profileSettings={profileSettings}
-                activeLayout={activeLayout}
-                showSoundPopup={showSoundPopup}
-                setShowSoundPopup={setShowSoundPopupMemo}
-                isMuted={isMuted}
-                onToggleAudio={onToggleAudio}
-                setShowGalleryPopup={setShowGalleryPopupMemo}
-            />
-        );
-    }
     const initialWidth = (children && children.props && children.props.WIDTH) ? children.props.WIDTH : 400;
     const initialHeight = (children && children.props && children.props.HEIGHT) ? children.props.HEIGHT : 566;
 

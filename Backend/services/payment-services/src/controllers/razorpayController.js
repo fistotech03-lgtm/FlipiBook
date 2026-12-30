@@ -22,7 +22,9 @@ const getRazorpayConfig = () => {
   const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
   const webhookSecret = (process.env.RAZORPAY_WEBHOOK_SECRET || '').trim();
   const production = require('../../../../shared/utils/securityConfig').isProduction();
-  const sandboxFallback = !production && process.env.PAYMENT_SANDBOX_FALLBACK !== 'false';
+  const sandboxFallback = production
+    ? process.env.PAYMENT_SANDBOX_FALLBACK === 'true'
+    : process.env.PAYMENT_SANDBOX_FALLBACK !== 'false';
   const configured = Boolean(keyId && keySecret && (!production || (keyId.startsWith('rzp_live_') && webhookSecret)));
 
   return {

@@ -16,7 +16,7 @@ const pageEditorSettingsSchema = new mongoose.Schema(
     editorSettings: {
       isAutoSaveEnabled: {
         type: Boolean,
-        default: false
+        default: true
       },
       isTrimViewEnabled: {
         type: Boolean,

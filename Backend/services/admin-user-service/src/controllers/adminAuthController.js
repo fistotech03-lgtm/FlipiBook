@@ -1,9 +1,12 @@
-const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
-const { AdminUser, AdminRole } = require('../models');
+const { AdminUser } = require('../models');
 const AdminLog = require('../models/AdminLog');
+const { isSuperAdminStaff } = require('../../../../shared/middlewares/adminAccess');
+const { isPasswordHash, getPasswordError, simulatePasswordCheck } = require('../../../../shared/utils/adminPassword');
+const { ADMIN_SESSION_MS, endStaffSessions } = require('../../../../shared/utils/adminSessions');
+const { createAttemptLimiter, resolveClientIp } = require('../../../../shared/utils/attemptLimiter');
 const { useSecureCookies } = require('../../../../shared/utils/securityConfig');
+const { describeClient } = require('../utils/clientInfo');
 const {
   generateAdminSessionId,
   signAdminSessionToken,
@@ -13,6 +16,38 @@ const {
   formatAccessToPermissions,
   getDefaultPermissions
 } = require('../config/adminmodules');
+
+const ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
+const accountAttempts = createAttemptLimiter({ scope: 'admin-login-account', max: 5, windowMs: ATTEMPT_WINDOW_MS });
+const ipAttempts = createAttemptLimiter({ scope: 'admin-login-ip', max: 20, windowMs: ATTEMPT_WINDOW_MS });
+
+const refuseTooManyAttempts = (res, retryAfterSeconds) => {
+  const minutes = Math.ceil(retryAfterSeconds / 60);
+  res.setHeader('Retry-After', String(retryAfterSeconds));
+  return res.status(429).json({
+    success: false,
+    code: 'TOO_MANY_ATTEMPTS',
+    message: `Too many failed sign-in attempts. Please try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`
+  });
+};
+
+/** Finds staff by the ID or email they typed, with the password loaded. */
+const findStaffByLogin = (login) =>
+  AdminUser.findOne({
+    $or: [{ userId: login.toUpperCase() }, { userId: login }, { email: login.toLowerCase() }]
+  }).select('+password');
+
+const isActiveStaff = (staff) => !staff?.status || staff.status.toLowerCase() === 'active';
+
+// The typed ID is not saved for unknown accounts: people sometimes type a password there
+const recordFailedLogin = (req, user) =>
+  AdminLog.create({
+    userId: user?.userId || '',
+    ...(user ? { userObjectId: user._id } : {}),
+    ...describeClient(req),
+    status: 'FAILED',
+    eventType: 'FAILED_LOGIN'
+  }).catch((error) => console.warn('[Admin Auth] Failed sign-in was not recorded:', error.message));
 
 /**
  * POST /api/admin/auth/login
@@ -31,52 +66,35 @@ const adminLogin = async (req, res) => {
       });
     }
 
-    const lowerId = identifier.toLowerCase();
-    const user = await AdminUser.findOne({
-      $or: [
-        { userId: identifier.toUpperCase() },
-        { userId: identifier },
-        { email: lowerId },
-        { name: identifier }
-      ]
-    });
+    const clientIp = resolveClientIp(req);
+    const ipLimit = await ipAttempts.consume(clientIp);
+    if (!ipLimit.allowed) return refuseTooManyAttempts(res, ipLimit.retryAfterSeconds);
 
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        code: 'USER_NOT_FOUND',
-        message: 'This account does not exist. Please check your credentials.'
-      });
+    const user = await findStaffByLogin(identifier);
+
+    // One count per account, whether its ID or email was typed
+    const accountKey = user ? `staff:${user._id}` : `unknown:${identifier.toLowerCase()}`;
+    const accountLimit = await accountAttempts.consume(accountKey);
+    if (!accountLimit.allowed) return refuseTooManyAttempts(res, accountLimit.retryAfterSeconds);
+
+    const isMatch = user ? await user.comparePassword(cleanPassword) : await simulatePasswordCheck(cleanPassword);
+    if (!isMatch || !isActiveStaff(user)) {
+      await recordFailedLogin(req, user);
+      // Same reply for a wrong ID, a wrong password and an inactive account
+      return res.status(401).json({ success: false, message: 'Invalid User ID or Password.' });
     }
+    await Promise.all([accountAttempts.reset(accountKey), ipAttempts.refund(clientIp)]);
 
-    if (user.status && user.status.toLowerCase() !== 'active') {
-      return res.status(403).json({
-        success: false,
-        message: 'Your admin account is inactive or suspended. Please contact Super Admin.'
-      });
-    }
-
-    // Compare password (plain text or bcrypt hash)
-    let isMatch = false;
-    if (typeof user.comparePassword === 'function') {
-      isMatch = await user.comparePassword(cleanPassword);
-    } else if (user.password === cleanPassword) {
-      isMatch = true;
-    } else if (user.password && user.password.startsWith('$2b$')) {
-      isMatch = await bcrypt.compare(cleanPassword, user.password);
-    }
-
-    if (!isMatch) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid User ID or Password.'
-      });
+    // Accounts saved before hashing, or with a password below today's rules, are upgraded here
+    if (!isPasswordHash(user.password) || (!user.mustChangePassword && getPasswordError(cleanPassword))) {
+      user.password = cleanPassword;
+      user.markModified('password'); // same text as before, but it still has to be hashed
+      user.mustChangePassword = true;
+      await user.save({ validateModifiedOnly: true });
     }
 
     // Determine if Super Admin
-    const isSuper =
-      String(user.userId || '').toUpperCase() === 'FLIP_ADMIN01' ||
-      String(user.email || '').toLowerCase() === 'adminflipibook2026@gmail.com';
+    const isSuper = isSuperAdminStaff(user);
 
     // Format permissions
     const permissions = isSuper
@@ -98,79 +116,38 @@ const adminLogin = async (req, res) => {
       httpOnly: true,
       secure: isSecure,
       sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      maxAge: ADMIN_SESSION_MS,
       path: '/'
     };
-
-    res.cookie('token', token, cookieOptions);
-    res.cookie('adminSessionToken', token, cookieOptions);
 
     const incomingDeviceId = String(req.body?.deviceId || req.headers['x-device-id'] || '').trim();
     const deviceId = incomingDeviceId || `dev_${crypto.randomBytes(8).toString('hex')}`;
 
-    // Record session into AdminLog collection
-    try {
-      const rawUa = req.headers['user-agent'] || '';
-      const ua = rawUa.toLowerCase();
-      let operatingSystem = 'Unknown OS';
-      if (/windows nt 10\.0/.test(ua)) operatingSystem = 'Windows 11/10';
-      else if (/windows/.test(ua)) operatingSystem = 'Windows';
-      else if (/macintosh|mac os x/.test(ua)) operatingSystem = 'macOS';
-      else if (/android/.test(ua)) operatingSystem = 'Android';
-      else if (/linux/.test(ua)) operatingSystem = 'Linux';
+    const [knownDevice, earlierLogin] = await Promise.all([
+      AdminLog.findOne({ userObjectId: user._id, deviceId }).select('_id').lean(),
+      AdminLog.findOne({ userObjectId: user._id, status: { $ne: 'FAILED' } }).select('_id').lean()
+    ]);
 
-      let browser = 'Unknown Browser';
-      if (/edg\//.test(ua)) browser = 'Edge';
-      else if (/chrome|crios/.test(ua)) browser = 'Chrome';
-      else if (/firefox|fxios/.test(ua)) browser = 'Firefox';
-      else if (/safari/.test(ua)) browser = 'Safari';
+    // Replace an older session on the same device
+    await AdminLog.updateMany(
+      { userObjectId: user._id, deviceId, status: 'ACTIVE' },
+      { $set: { status: 'LOGGED_OUT', logoutTime: new Date() } }
+    );
+    // Every request is checked against this record, so sign-in fails if it cannot be saved
+    await AdminLog.create({
+      sessionId,
+      userId: user.userId || 'Admin',
+      userObjectId: user._id,
+      deviceId,
+      ...describeClient(req),
+      loginTime: new Date(),
+      lastActiveTime: new Date(),
+      status: 'ACTIVE',
+      eventType: earlierLogin && !knownDevice ? 'NEW_DEVICE_LOGIN' : 'SUCCESSFUL_LOGIN'
+    });
 
-      let deviceType = 'desktop';
-      if (/mobile|iphone|ipod|android.*mobile/.test(ua)) deviceType = 'mobile';
-      else if (/ipad|tablet/.test(ua)) deviceType = 'tablet';
-
-      const ipAddress =
-        req.headers['cf-connecting-ip'] ||
-        req.headers['x-forwarded-for']?.split(',')[0]?.trim() ||
-        req.ip ||
-        req.socket?.remoteAddress ||
-        '127.0.0.1';
-
-      // Invalidate any older active sessions for this device and user
-      await AdminLog.updateMany(
-        {
-          $or: [{ userId: user.userId }, { userObjectId: user._id }],
-          deviceId,
-          status: 'ACTIVE'
-        },
-        {
-          $set: {
-            status: 'LOGGED_OUT',
-            logoutTime: new Date()
-          }
-        }
-      ).catch(() => { });
-
-      await AdminLog.create({
-        sessionId,
-        userId: user.userId || 'Admin',
-        userObjectId: user._id,
-        deviceId,
-        ipAddress,
-        userAgent: rawUa,
-        browser,
-        operatingSystem,
-        deviceType,
-        location: req.headers['cf-ipcountry'] ? `Country: ${req.headers['cf-ipcountry']}` : 'Local Network',
-        loginTime: new Date(),
-        lastActiveTime: new Date(),
-        status: 'ACTIVE',
-        isRevoked: false,
-        eventType: 'SUCCESSFUL_LOGIN'
-      });
-    } catch (logErr) {
-      console.warn('[AdminLog Creation Warning]:', logErr.message);
-    }
+    res.cookie('token', token, cookieOptions);
+    res.cookie('adminSessionToken', token, cookieOptions);
 
     const adminData = {
       id: user._id,
@@ -182,6 +159,7 @@ const adminLogin = async (req, res) => {
       role: isSuper ? 'Super Admin' : (user.designation || 'Staff'),
       roleId: user.roleId || '',
       isSuperAdmin: isSuper,
+      mustChangePassword: Boolean(user.mustChangePassword),
       status: user.status,
       permissions,
       Access: user.Access
@@ -190,7 +168,6 @@ const adminLogin = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: 'Login successful',
-      token,
       deviceId,
       user: adminData
     });
@@ -198,7 +175,7 @@ const adminLogin = async (req, res) => {
     console.error('[Admin Auth Login Error]:', error);
     return res.status(500).json({
       success: false,
-      message: error.message || 'Server error during login'
+      message: 'Unable to sign in right now. Please try again.'
     });
   }
 };
@@ -207,30 +184,27 @@ const adminLogin = async (req, res) => {
  * POST /api/admin/auth/logout
  */
 const adminLogout = async (req, res) => {
-  try {
-    const token = req.cookies?.adminSessionToken || req.cookies?.token;
-    if (token) {
-      const decoded = verifyAdminSessionToken(token);
-      if (decoded && decoded.sessionId) {
-        await AdminLog.updateMany(
-          { sessionId: decoded.sessionId, status: 'ACTIVE' },
-          { $set: { status: 'LOGGED_OUT', logoutTime: new Date() } }
-        ).catch(() => { });
-      }
-    }
+  const cookieOpts = {
+    httpOnly: true,
+    secure: useSecureCookies(req),
+    sameSite: 'lax',
+    path: '/'
+  };
+  res.clearCookie('token', cookieOpts);
+  res.clearCookie('adminSessionToken', cookieOpts);
 
-    const isSecure = useSecureCookies(req);
-    const cookieOpts = {
-      httpOnly: true,
-      secure: isSecure,
-      sameSite: 'lax',
-      path: '/'
-    };
-    res.clearCookie('token', cookieOpts);
-    res.clearCookie('adminSessionToken', cookieOpts);
+  try {
+    const decoded = verifyAdminSessionToken(req.cookies?.adminSessionToken || req.cookies?.token);
+    if (decoded?.sessionId) {
+      await AdminLog.updateMany(
+        { sessionId: decoded.sessionId, status: 'ACTIVE' },
+        { $set: { status: 'LOGGED_OUT', logoutTime: new Date() } }
+      );
+    }
     return res.status(200).json({ success: true, message: 'Logged out successfully' });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    console.error('[Admin Logout Error]:', error);
+    return res.status(500).json({ success: false, message: 'Unable to end the session on the server.' });
   }
 };
 
@@ -239,75 +213,28 @@ const adminLogout = async (req, res) => {
  */
 const adminMe = async (req, res) => {
   try {
-    const adminUser = req.admin;
-    if (!adminUser) {
-      return res.status(401).json({ success: false, message: 'Not authenticated' });
-    }
-
-    const cleanUserId = String(adminUser.userID || adminUser.userId || '').trim();
-    const cleanEmail = String(adminUser.emailId || adminUser.email || '').trim().toLowerCase();
-    const cleanId = cleanUserId || cleanEmail;
-
-    const orConds = [];
-    const candidateObjectId = adminUser.adminStaffId || adminUser.id;
-    if (candidateObjectId && mongoose.Types.ObjectId.isValid(candidateObjectId)) {
-      orConds.push({ _id: candidateObjectId });
-    }
-    if (cleanUserId) {
-      orConds.push({ userId: cleanUserId.toUpperCase() }, { userId: cleanUserId });
-    }
-    if (cleanEmail) {
-      orConds.push({ email: cleanEmail });
-    }
-
-    const userDoc = orConds.length > 0 ? await AdminUser.findOne({ $or: orConds }) : null;
-
-    const isSuper =
-      Boolean(adminUser.isSuperAdmin) ||
-      String(userDoc?.userId || cleanUserId).toUpperCase() === 'FLIP_ADMIN01' ||
-      String(userDoc?.email || cleanEmail).toLowerCase() === 'adminflipibook2026@gmail.com';
-
-    let effectiveAccess = Array.isArray(userDoc?.Access) ? userDoc.Access : [];
-    if (!isSuper && effectiveAccess.length === 0 && userDoc) {
-      const roleConds = [];
-      if (userDoc.roleId && mongoose.Types.ObjectId.isValid(userDoc.roleId)) {
-        roleConds.push({ _id: userDoc.roleId });
-      }
-      if (userDoc.designation) {
-        roleConds.push({
-          roleName: new RegExp(`^${String(userDoc.designation).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
-        });
-      }
-      if (roleConds.length > 0) {
-        const roleDoc = await AdminRole.findOne({ $or: roleConds }).lean();
-        if (Array.isArray(roleDoc?.Access) && roleDoc.Access.length > 0) {
-          effectiveAccess = roleDoc.Access;
-        }
-      }
-    }
-
-    const permissions = isSuper
-      ? getDefaultPermissions(true)
-      : formatAccessToPermissions(effectiveAccess);
-
+    const staff = req.adminStaffRecord;
+    const isSuper = req.admin.isSuperAdmin;
+    const role = isSuper ? 'Super Admin' : staff.designation || 'Staff';
     const userPayload = {
-      id: userDoc?._id || adminUser.id,
-      userId: userDoc?.userId || cleanUserId || cleanId,
-      name: userDoc?.name || adminUser.name || 'Administrator',
-      email: userDoc?.email || cleanEmail || cleanId,
-      emailId: userDoc?.email || cleanEmail || cleanId,
-      designation: userDoc?.designation || (isSuper ? 'Super Admin' : 'Staff'),
-      role: isSuper ? 'Super Admin' : (userDoc?.designation || adminUser.role || 'Staff'),
-      roleId: userDoc?.roleId || '',
+      id: staff._id,
+      userId: staff.userId,
+      name: staff.name || 'Administrator',
+      email: staff.email,
+      emailId: staff.email,
+      designation: staff.designation || role,
+      role,
+      roleId: staff.roleId || '',
       isSuperAdmin: isSuper,
-      status: userDoc?.status || 'Active',
-      permissions,
-      Access: effectiveAccess
+      mustChangePassword: Boolean(staff.mustChangePassword),
+      status: staff.status || 'Active',
+      permissions: isSuper ? getDefaultPermissions(true) : formatAccessToPermissions(staff.Access),
+      Access: staff.Access || []
     };
 
     let deviceId = '';
-    if (adminUser.sessionId) {
-      const sessionLog = await AdminLog.findOne({ sessionId: adminUser.sessionId })
+    if (req.admin.sessionId) {
+      const sessionLog = await AdminLog.findOne({ sessionId: req.admin.sessionId })
         .select('deviceId')
         .lean()
         .catch(() => null);
@@ -316,12 +243,47 @@ const adminMe = async (req, res) => {
 
     return res.status(200).json({ success: true, deviceId, user: userPayload });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: 'Unable to check your session. Please try again.' });
+  }
+};
+
+/**
+ * POST /api/admin/auth/change-password
+ * Signed-in staff replace their own password
+ */
+const changeOwnPassword = async (req, res) => {
+  try {
+    const currentPassword = String(req.body?.currentPassword || '').trim();
+    const { newPassword } = req.body || {};
+    const badRequest = (message) => res.status(400).json({ success: false, message });
+
+    const user = await AdminUser.findById(req.admin.id).select('+password');
+    if (!user || !(await user.comparePassword(currentPassword))) {
+      return badRequest('Current password is incorrect.');
+    }
+    const passwordError = getPasswordError(newPassword);
+    if (passwordError) return badRequest(passwordError);
+    if (newPassword === currentPassword) {
+      return badRequest('New password must be different from the current password.');
+    }
+
+    user.password = newPassword;
+    user.mustChangePassword = false;
+    await user.save({ validateModifiedOnly: true });
+    await endStaffSessions(user._id, { exceptSessionId: req.admin.sessionId });
+    return res.status(200).json({ success: true, message: 'Password changed successfully' });
+  } catch (error) {
+    console.error('[Admin Change Password Error]:', error);
+    return res.status(500).json({ success: false, message: 'Unable to change password. Please try again.' });
   }
 };
 
 module.exports = {
+  accountAttempts,
+  findStaffByLogin,
+  isActiveStaff,
   adminLogin,
   adminLogout,
-  adminMe
+  adminMe,
+  changeOwnPassword
 };

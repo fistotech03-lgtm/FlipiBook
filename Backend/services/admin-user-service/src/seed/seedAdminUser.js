@@ -6,8 +6,8 @@ require('dotenv').config({ path: path.resolve(process.cwd(), '.env') });
 
 const dns = require('dns');
 const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
 const AdminUser = require('../models/AdminUser');
+const { getPasswordError } = require('../../../../shared/utils/adminPassword');
 
 // Configure reliable public DNS servers for Atlas SRV resolution
 try {
@@ -19,8 +19,8 @@ const SUPER_ADMIN_CONFIG = {
   name: process.env.SUPER_ADMIN_NAME || 'Super Admin',
   designation: 'Super Admin',
   email: (process.env.SUPER_ADMIN_EMAIL || 'adminflipibook2026@gmail.com').toLowerCase(),
-  password: process.env.SUPER_ADMIN_PASSWORD || 'Admin@123',
   status: 'Active',
+  isSuperAdmin: true,
   Access: [
     { 'Dashboard': 1 },
     { '3D Editor Assets': 1 },
@@ -52,12 +52,15 @@ async function seedSuperAdmin() {
     return existing;
   }
 
-  const salt = await bcrypt.genSalt(10);
-  const hashedPassword = await bcrypt.hash(SUPER_ADMIN_CONFIG.password, salt);
+  const password = process.env.SUPER_ADMIN_PASSWORD;
+  const passwordError = getPasswordError(password);
+  if (passwordError) {
+    throw new Error(`Set a strong SUPER_ADMIN_PASSWORD before seeding. ${passwordError}`);
+  }
 
   const superAdmin = await AdminUser.create({
     ...SUPER_ADMIN_CONFIG,
-    password: hashedPassword
+    password
   });
 
   console.log(`[Seed] Super Admin created successfully: ${superAdmin.userId} (${superAdmin.email})`);

@@ -8,6 +8,7 @@ import {
   deleteDesignerFolder,
   moveDesignerTemplate,
   getDesignerTemplates,
+  getDesignerTemplate,
   getDesignerTemplateSummary,
   createDesignerTemplate,
   updateDesignerTemplate,
@@ -23,6 +24,7 @@ import {
   rejectDesignerTemplate,
 } from '../services/api/designerApi';
 import { subscribeAdminLive } from '../services/adminLive';
+import { validateInteractions } from '../editor/components/PageEditor/Interaction/interactionValidation';
 import { isSubmittedTemplate } from '../utils/templateStatus';
 import { applyTemplateToList, mergeTemplateList, pickNewer } from '../utils/templateLive';
 
@@ -291,7 +293,16 @@ export function DesignerTemplatesProvider({ children }) {
     );
   };
 
-  const submitTemplate = async (idOrVId, payload = {}) => {
+  // Drafts can be saved with unfinished links, so check them here for submits outside the editor
+  const submitTemplate = async (idOrVId, payload = {}, { linksChecked = false } = {}) => {
+    if (!linksChecked) {
+      const saved = await getDesignerTemplate(idOrVId);
+      const check = validateInteractions(saved?.template?.pagesData, -1);
+      if (!check.isValid) {
+        const message = `${check.message} before you submit.`;
+        throw Object.assign(new Error(message), { response: { data: { message } } });
+      }
+    }
     const res = await submitDesignerTemplate(idOrVId, payload);
     const updated = res?.template;
     if (updated) {

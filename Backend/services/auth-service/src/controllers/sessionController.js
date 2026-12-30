@@ -23,6 +23,7 @@ const { parseUserAgent, resolveLocation } = require("../utils/deviceParser");
 const { getRedis, isAvailable } = require("../../../../shared/redisClient");
 const { revokedSessionKey, legacyRevokedSessionKey } = require("../../../../shared/redisKeys");
 const { CSRF_COOKIE_NAME, generateCsrfToken } = require("../../../../shared/middlewares/csrfMiddleware");
+const { findSessionStaff, isSuperAdminStaff } = require("../../../../shared/middlewares/adminAccess");
 const { getGatewayInternalSecret } = require("../../../../shared/utils/securityConfig");
 const {
   publishSessionRevocation,
@@ -700,22 +701,30 @@ const getRecentActivities = async (req, res) => {
   }
 };
 
+/** Only the gateway knows the internal secret. Sends the refusal and returns true for anyone else. */
+const refuseUnlessInternal = (req, res) => {
+  const expectedSecret = getGatewayInternalSecret();
+  const providedSecret = req.headers["x-gateway-internal-secret"];
+  if (!expectedSecret || !providedSecret) {
+    res.status(403).json({ success: false, code: "FORBIDDEN", message: "Internal secret required" });
+    return true;
+  }
+  const bufA = Buffer.from(String(expectedSecret));
+  const bufB = Buffer.from(String(providedSecret));
+  if (bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) {
+    res.status(403).json({ success: false, code: "FORBIDDEN", message: "Invalid internal secret" });
+    return true;
+  }
+  return false;
+};
+
 /**
  * Internal Auth Session Status Verification (GET /api/auth/internal/session-status/:sessionId)
  * Protected by HMAC/shared internal secret; queries authoritative MongoDB primary LoginLog.
  */
 const checkInternalSessionStatus = async (req, res) => {
   try {
-    const expectedSecret = getGatewayInternalSecret();
-    const providedSecret = req.headers["x-gateway-internal-secret"];
-    if (!expectedSecret || !providedSecret) {
-      return res.status(403).json({ success: false, code: "FORBIDDEN", message: "Internal secret required" });
-    }
-    const bufA = Buffer.from(String(expectedSecret));
-    const bufB = Buffer.from(String(providedSecret));
-    if (bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) {
-      return res.status(403).json({ success: false, code: "FORBIDDEN", message: "Invalid internal secret" });
-    }
+    if (refuseUnlessInternal(req, res)) return undefined;
 
     const rawSessionId = String(req.params.sessionId || "").trim();
     if (!rawSessionId) {
@@ -763,7 +772,29 @@ const checkInternalSessionStatus = async (req, res) => {
   }
 };
 
+/**
+ * Internal Admin Session Status Verification (GET /api/auth/internal/admin-session-status/:sessionId)
+ */
+const checkInternalAdminSessionStatus = async (req, res) => {
+  try {
+    if (refuseUnlessInternal(req, res)) return undefined;
+
+    const { staff, denial } = await findSessionStaff(String(req.params.sessionId || "").trim());
+    if (denial) return res.status(200).json({ active: false, reason: denial.body.code });
+    return res.status(200).json({
+      active: true,
+      userId: staff.userId,
+      email: staff.email,
+      isSuperAdmin: isSuperAdminStaff(staff),
+    });
+  } catch (error) {
+    console.error("[Internal Admin Session Status Error]:", error.message);
+    return res.status(503).json({ active: false, code: "SESSION_STORE_UNAVAILABLE" });
+  }
+};
+
 module.exports = {
+  checkInternalAdminSessionStatus,
   getLoginLogs,
   verifySession,
   refreshSession,

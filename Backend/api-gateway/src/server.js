@@ -41,7 +41,9 @@ app.use(createCsrfMiddleware({
     '/api/auth/forgot-password',
     '/api/auth/reset-password',
     '/api/auth/device-limit/send-otp',
-    '/api/admin/auth/login'
+    '/api/admin/auth/login',
+    '/api/admin/auth/forgot-password',
+    '/api/admin/auth/reset-password'
   ]
 }));
 

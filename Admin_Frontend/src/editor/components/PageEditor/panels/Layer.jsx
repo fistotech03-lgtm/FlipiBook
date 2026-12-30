@@ -1706,6 +1706,7 @@ const Layer = ({
                   onChange={(e) => {
                     const newName = e.target.value;
                     setCurrentBook(prev => ({ ...(prev || {}), flipbookName: newName }));
+                    window.dispatchEvent(new CustomEvent('editor-content-changed'));
                     checkDuplicate(newName);
                   }}
                   onBlur={() => {

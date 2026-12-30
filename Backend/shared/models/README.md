@@ -9,7 +9,7 @@ This single-database design keeps Admin queries over user collections (`$lookup`
 ### Admin & RBAC
 | Model | Location | Notes |
 | :--- | :--- | :--- |
-| `AdminUser` | `shared/models/AdminUser.js` | Re-exported by `services/admin-user-service/src/models/AdminUser.js`. Uses `Access`, `createddate`, `status: ['Active', 'De-Active']`, and `FLIPI_<CODE>0001` ID generator (helper in `shared/utils/adminmodules.js`). |
+| `AdminUser` | `shared/models/AdminUser.js` | Re-exported by `services/admin-user-service/src/models/AdminUser.js`. Uses `Access`, `createddate`, `status: ['Active', 'De-Active']`, and `FLIPI_<CODE>0001` ID generator (helper in `shared/utils/adminmodules.js`). `password` is a bcrypt hash and is excluded from queries unless `.select('+password')` is used. |
 | `AdminRole` | `shared/models/AdminRole.js` | Re-exported by `services/admin-user-service/src/models/AdminRole.js`. Stores `roleId`, `Role`, `Access`, `createdDate`. |
 | `AdminLog` | `services/admin-user-service/src/models/AdminLog.js` | Admin audit logs. |
 | `DesignerFolder` | `services/admin-user-service/src/models/DesignerFolder.js` | Admin designer template folders. |

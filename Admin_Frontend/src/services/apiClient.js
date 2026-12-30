@@ -35,6 +35,24 @@ export const isTrustedAdminApiUrl = (url = '') => {
   }
 };
 
+export const SESSION_PROBLEM_EVENT = 'admin:session-problem';
+
+const SESSION_PROBLEM_CODES = new Set([
+  'SESSION_REVOKED',
+  'TOKEN_EXPIRED',
+  'AUTHENTICATION_REQUIRED',
+  'ADMIN_AUTH_REQUIRED',
+  'ADMIN_SESSION_ENDED',
+  'ADMIN_ACCOUNT_NOT_FOUND',
+  'ADMIN_ACCOUNT_INACTIVE'
+]);
+
+// The sign-in was ended, ran out, or needs a new password. The session routes report this themselves.
+const reportSessionProblem = (url, code) => {
+  if (!SESSION_PROBLEM_CODES.has(code) || String(url || '').includes('/api/admin/auth/')) return;
+  window.dispatchEvent(new Event(SESSION_PROBLEM_EVENT));
+};
+
 export const adminFetch = async (url, options = {}) => {
   const trusted = isTrustedAdminApiUrl(url);
   const method = String(options.method || 'GET').toUpperCase();
@@ -58,7 +76,11 @@ export const adminFetch = async (url, options = {}) => {
     }
   }
 
-  return fetch(url, nextOpts);
+  const response = await fetch(url, nextOpts);
+  if (trusted && (response.status === 401 || response.status === 403)) {
+    response.clone().json().then((body) => reportSessionProblem(url, body?.code)).catch(() => {});
+  }
+  return response;
 };
 
 const api = axios.create({
@@ -105,6 +127,11 @@ api.interceptors.request.use(async (config) => {
     }
   }
   return config;
+});
+
+api.interceptors.response.use(undefined, (error) => {
+  reportSessionProblem(error?.config?.url, error?.response?.data?.code);
+  return Promise.reject(error);
 });
 
 export default api;

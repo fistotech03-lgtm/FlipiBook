@@ -4,6 +4,8 @@
  * links, phone numbers, emails, whatsapp, popups, slideshows, audio, video, 3D viewers.
  */
 
+import { getSocialPlatform } from "./utils/socialPlatforms";
+
   export const validateInteractions = (pagesList, activePageIndex = 0) => {
     if (!pagesList || !Array.isArray(pagesList) || pagesList.length === 0) {
       return { isValid: true };
@@ -25,30 +27,6 @@
       'tooltip': 'Tooltip'
     };
 
-    const SOCIAL_PLATFORMS = {
-      youtube: {
-        name: 'YouTube',
-        regex: /^(https?:\/\/)?((www|m|music)\.)?(youtube\.com(\/[^\s]*)?|youtu\.be\/[^\s]+)$/i
-      },
-      instagram: {
-        name: 'Instagram',
-        regex: /^(https?:\/\/)?((www)\.)?(instagram\.com|instagr\.am)(\/[^\s]*)?$/i
-      },
-      x: {
-        name: 'X (Twitter)',
-        regex: /^(https?:\/\/)?((www|mobile)\.)?(x\.com|twitter\.com)(\/[^\s]*)?$/i
-      },
-      facebook: {
-        name: 'Facebook',
-        regex: /^(https?:\/\/)?((www|m|web)\.)?(facebook\.com|fb\.com|fb\.me|fb\.watch)(\/[^\s]*)?$/i
-      },
-      linkedin: {
-        name: 'LinkedIn',
-        regex: /^(https?:\/\/)?((www|mobile)\.)?(linkedin\.com|lnkd\.in)(\/[^\s]*)?$/i
-      }
-    };
-
-    const genericUrlRegex = /^(https?:\/\/)?([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}(\/[^\s]*)?$/i;
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
     const isValidPhone = (phoneStr) => {
@@ -70,29 +48,10 @@
 
     const getPlatformConfig = (targetEl, rawVal = '') => {
       const presetId = (targetEl.getAttribute('data-preset-id') || '').toLowerCase();
-      if (SOCIAL_PLATFORMS[presetId]) return { platformKey: presetId, ...SOCIAL_PLATFORMS[presetId] };
-      if (presetId === 'twitter') return { platformKey: 'x', ...SOCIAL_PLATFORMS.x };
-
-      const name = ((targetEl.getAttribute('data-name') || targetEl.id || '') + '').toLowerCase();
-      if (name.includes('youtube')) return { platformKey: 'youtube', ...SOCIAL_PLATFORMS.youtube };
-      if (name.includes('instagram')) return { platformKey: 'instagram', ...SOCIAL_PLATFORMS.instagram };
-      if (name.includes('twitter') || name.includes('x')) return { platformKey: 'x', ...SOCIAL_PLATFORMS.x };
-      if (name.includes('facebook')) return { platformKey: 'facebook', ...SOCIAL_PLATFORMS.facebook };
-      if (name.includes('linkedin')) return { platformKey: 'linkedin', ...SOCIAL_PLATFORMS.linkedin };
-
-      const val = (rawVal || '').trim().toLowerCase();
-      if (val.includes('youtube.com') || val.includes('youtu.be')) return { platformKey: 'youtube', ...SOCIAL_PLATFORMS.youtube };
-      if (val.includes('instagram.com') || val.includes('instagr.am')) return { platformKey: 'instagram', ...SOCIAL_PLATFORMS.instagram };
-      if (val.includes('twitter.com') || val.includes('x.com')) return { platformKey: 'x', ...SOCIAL_PLATFORMS.x };
-      if (val.includes('facebook.com') || val.includes('fb.com') || val.includes('fb.watch') || val.includes('fb.me')) return { platformKey: 'facebook', ...SOCIAL_PLATFORMS.facebook };
-      if (val.includes('linkedin.com') || val.includes('lnkd.in')) return { platformKey: 'linkedin', ...SOCIAL_PLATFORMS.linkedin };
-
+      const platform = getSocialPlatform({ presetId, name: targetEl.getAttribute('data-name') }, rawVal);
+      if (platform.platformKey !== 'generic') return platform;
       const displayName = presetId === 'location' ? 'Location' : (presetId === 'interactive-button' ? 'Button' : 'Open Link');
-      return {
-        platformKey: 'generic',
-        name: displayName,
-        regex: genericUrlRegex
-      };
+      return { ...platform, name: displayName };
     };
 
     const parser = new DOMParser();
@@ -196,6 +155,8 @@
         const val = targetEl.getAttribute('data-interaction-value');
 
         if (action === 'open-link') {
+          // Links that came with an imported PDF may be mailto:, tel: or anything else its author used
+          if (targetEl.getAttribute('data-pdf-link') === 'true') continue;
           const platform = getPlatformConfig(targetEl, val);
           if (isBlank(val)) {
             return {

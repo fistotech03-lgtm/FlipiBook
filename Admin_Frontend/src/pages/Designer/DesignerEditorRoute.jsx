@@ -122,7 +122,8 @@ export default function DesignerEditorRoute() {
                       (loadedTemplate || effectiveTemplate)?.corrections
                     ),
                   }
-                : {}
+                : {},
+              { linksChecked: true } // the editor checks them before calling this
             );
             if (updated) {
               setLoadedTemplate(updated);

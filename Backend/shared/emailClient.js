@@ -3,7 +3,7 @@ const { readSecretEnv } = require('./utils/securityConfig');
 
 const EMAIL_PATH = '/internal/email';
 const MAX_BYTES = 128 * 1024;
-const keyNames = { auth: 'EMAIL_AUTH_SECRET', editor: 'EMAIL_EDITOR_SECRET' };
+const keyNames = { auth: 'EMAIL_AUTH_SECRET', editor: 'EMAIL_EDITOR_SECRET', admin: 'EMAIL_ADMIN_SECRET' };
 
 function emailPort() {
   const port = Number(process.env.EMAIL_SERVICE_PORT || 5012);

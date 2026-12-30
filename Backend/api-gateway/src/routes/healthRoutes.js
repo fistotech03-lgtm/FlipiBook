@@ -1,12 +1,15 @@
 const os = require('node:os');
 const metrics = require('../../../shared/metrics');
-const { parseCookies, verifyAdminToken } = require('../middlewares/gatewayAuthMiddleware');
+const { parseCookies, verifyAdminToken, checkAdminSession } = require('../middlewares/gatewayAuthMiddleware');
 
-function requireHealthAdmin(req, res, next) {
+async function requireHealthAdmin(req, res, next) {
   const token = parseCookies(req.headers.cookie || '').adminSessionToken;
   const session = verifyAdminToken(token);
   if (!session?.sessionId || !session.userId) return res.sendStatus(401);
-  if (session.isSuperAdmin !== true) return res.sendStatus(403);
+  const status = await checkAdminSession(session.sessionId);
+  // This page must still open during an outage, so an unreachable auth service falls back to the signed token
+  if (!status.active && !status.unavailable) return res.sendStatus(401);
+  if ((status.isSuperAdmin ?? session.isSuperAdmin) !== true) return res.sendStatus(403);
   next();
 }
 

@@ -23,10 +23,8 @@ const getAdminSession = (req) => {
   return verifyAdminToken(token);
 };
 
-/**
- * Admin access = a valid admin session AND an explicit admin-app request (`isAdmin=true`).
- */
-const isAdminRequest = (req) => {
+/** The admin app marks its requests with `isAdmin=true`; only a verified admin session counts. */
+const isAdminAppRequest = (req) => {
   const flagged =
     String(req.query?.isAdmin || req.body?.isAdmin || '') === 'true' ||
     req.body?.sender === 'admin';
@@ -83,4 +81,4 @@ const isOwner = (caller, recordUserID, recordEmail) => {
   return Boolean(caller.email) && String(recordEmail || '').toLowerCase() === caller.email;
 };
 
-module.exports = { getAdminSession, isAdminRequest, getCaller, ownerFilter, isOwner };
+module.exports = { getAdminSession, isAdminAppRequest, getCaller, ownerFilter, isOwner };

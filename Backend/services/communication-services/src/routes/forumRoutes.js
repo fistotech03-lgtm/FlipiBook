@@ -14,9 +14,11 @@ const {
   deleteForumPost,
   seedInitialForumPosts
 } = require('../controllers/forumController');
+const { requireModule } = require('../../../../shared/middlewares/adminAccess');
 const forumAdminRoutes = require('./forumAdminRoutes');
 
 const router = express.Router();
+const requireForumStaff = requireModule('Forum & Feedback');
 
 /**
  * Public & Community Discussion Endpoints
@@ -49,13 +51,13 @@ router.post('/:id/follow-up', authenticateUser, addAuthorFollowUp);
  * Admin & Official Reply Endpoints (available directly under /api/forum for convenience)
  */
 // POST /api/forum/:id/admin-reply - Post official admin reply and update status
-router.post('/:id/admin-reply', authenticateUser, addAdminReply);
+router.post('/:id/admin-reply', requireForumStaff, addAdminReply);
 
 // POST /api/forum/:id/follow-up/:followUpId/admin-reply - Reply directly to author follow-up
-router.post('/:id/follow-up/:followUpId/admin-reply', authenticateUser, addAdminFollowUpReply);
+router.post('/:id/follow-up/:followUpId/admin-reply', requireForumStaff, addAdminFollowUpReply);
 
 // PATCH /api/forum/:id/status - Update post status (e.g. under_review, planned, implemented)
-router.patch('/:id/status', authenticateUser, updatePostStatus);
+router.patch('/:id/status', requireForumStaff, updatePostStatus);
 
 // DELETE /api/forum/:id - Delete a discussion post
 router.delete('/:id', authenticateUser, deleteForumPost);

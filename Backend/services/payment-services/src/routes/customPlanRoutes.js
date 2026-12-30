@@ -3,9 +3,9 @@ const router = express.Router();
 const customPlanController = require('../controllers/customPlanController');
 const {
   authenticateUser,
-  optionalAuthenticateUser,
-  requireAdmin
+  optionalAuthenticateUser
 } = require('../middlewares/authMiddleware');
+const { requireModule } = require('../../../../shared/middlewares/adminAccess');
 
 // Public submission (attaches verified user identity when signed in)
 router.post('/', optionalAuthenticateUser, customPlanController.submitCustomPlanRequest);
@@ -14,7 +14,7 @@ router.post('/', optionalAuthenticateUser, customPlanController.submitCustomPlan
 router.get('/my', authenticateUser, customPlanController.getMyCustomPlanRequests);
 
 // Admin overview & status updates
-router.get('/admin/all', requireAdmin, customPlanController.getAdminCustomPlanRequests);
-router.patch('/admin/:requestId', requireAdmin, customPlanController.updateAdminCustomPlanRequest);
+router.get('/admin/all', requireModule('Custom Plan Requests'), customPlanController.getAdminCustomPlanRequests);
+router.patch('/admin/:requestId', requireModule('Custom Plan Requests'), customPlanController.updateAdminCustomPlanRequest);
 
 module.exports = router;

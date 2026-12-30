@@ -6,33 +6,10 @@
 
 const { getRedis, isAvailable } = require('../../../../shared/redisClient');
 const { rateLimitKey } = require('../../../../shared/redisKeys');
+const { ATOMIC_FIXED_WINDOW_LUA, resolveClientIp } = require('../../../../shared/utils/attemptLimiter');
 const metrics = require('../../../../shared/metrics');
 
-// Atomic increment + initial EXPIRE + self-healing TTL repair when ttl == -1
-const ATOMIC_FIXED_WINDOW_LUA = `
-local current = redis.call('INCR', KEYS[1])
-local ttl = redis.call('TTL', KEYS[1])
-if current == 1 or ttl < 0 then
-  redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
-  ttl = tonumber(ARGV[1])
-end
-return { current, ttl }
-`;
-
 const MAX_MEMORY_ENTRIES = 5000;
-
-const resolveClientIp = (req) => {
-  const cfIp = req.headers?.['cf-connecting-ip'];
-  if (cfIp) return String(cfIp).trim();
-  const realIp = req.headers?.['x-real-ip'];
-  if (realIp) return String(realIp).trim();
-  const xff = req.headers?.['x-forwarded-for'];
-  if (xff) {
-    const first = String(xff).split(',')[0].trim();
-    if (first) return first;
-  }
-  return req.ip || req.socket?.remoteAddress || '127.0.0.1';
-};
 
 const buildIdentifier = (req, scopeAccount = false) => {
   const ip = resolveClientIp(req);

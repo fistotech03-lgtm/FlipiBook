@@ -2817,7 +2817,13 @@ const ExportModal = ({
                     )}
 
                     <div className="flex flex-col gap-[0.6vw]">
-                      <h4 className="text-[0.8vw] font-bold text-gray-800 flex items-center gap-[0.5vw]">Set Quality & Export type<div className="flex-1 h-[1px] bg-gray-100"></div></h4>
+                      <h4 className="text-[0.8vw] font-bold text-gray-800 flex items-center gap-[0.4vw]">
+                        <span>Set Quality & Export type</span>
+                        {featureAccess.isLoaded && pdfTier === 'none' && (
+                          <Icon icon="solar:crown-bold" className="w-[0.85vw] h-[0.85vw] text-[#F59E0B] shrink-0" />
+                        )}
+                        <div className="flex-1 h-[1px] bg-gray-100"></div>
+                      </h4>
                       <div className="grid grid-cols-4 gap-[0.4vw]">
                         {qualityOptions.map((opt) => {
                           const isQualityLocked =
@@ -2861,7 +2867,7 @@ const ExportModal = ({
                                   : 'bg-white text-gray-500 border-gray-200 hover:border-[#EA543A]/40 shadow-sm'
                               }`}
                             >
-                              {isQualityLocked && (
+                              {isQualityLocked && pdfTier !== 'none' && (
                                 <Icon
                                   icon="solar:crown-bold"
                                   className="absolute top-[0.25vw] right-[0.25vw] w-[0.75vw] h-[0.75vw] text-[#F59E0B]"
@@ -2904,9 +2910,6 @@ const ExportModal = ({
                               }`}
                             >
                               <span>{fmt}</span>
-                              {isFormatLocked && (
-                                <Icon icon="solar:crown-bold" className="w-[0.75vw] h-[0.75vw] text-[#F59E0B]" />
-                              )}
                             </button>
                           );
                         })}

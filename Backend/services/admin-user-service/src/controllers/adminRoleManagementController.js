@@ -1,294 +1,142 @@
-const mongoose = require('mongoose');
 const { AdminRole, AdminUser } = require('../models');
-const { formatPermissionsToAccess, getDefaultAccessList } = require('../config/adminmodules');
-const { buildAdminUserQuery } = require('./adminUserController');
+const { isSuperAdminRoleName, isSuperAdminStaff } = require('../../../../shared/middlewares/adminAccess');
+const { signalAccessChange } = require('../utils/accessSignal');
+const { describeRole, describeStaff, recordAudit } = require('../utils/adminAudit');
+const { findRole, findStaffRole, findRoleByName, roleMembers, isSameAccess, generateRoleId } = require('../utils/adminRoles');
+const { InputError, parseRoleName, parseId, parseAccess, handleRoute } = require('../utils/adminInput');
 
-// ── ADMIN ROLES & PERMISSIONS CONTROLLER ──────────────────────────────────────
-
-const isActorSuperAdmin = (req) => {
-  const actorId = String(req.admin?.userID || req.admin?.userId || '').trim().toUpperCase();
-  const actorEmail = String(req.admin?.emailId || req.admin?.email || '').trim().toLowerCase();
-  return Boolean(
-    req.admin?.isSuperAdmin ||
-    actorId === 'FLIP_ADMIN01' ||
-    actorEmail === 'adminflipibook2026@gmail.com'
-  );
+const refuseSuperAdminName = (name, message = 'Super Admin role cannot be created or modified') => {
+  if (isSuperAdminRoleName(name)) throw new InputError(message, { status: 403 });
 };
+
+const loadRole = async (req) => {
+  const role = await AdminRole.findOne({ _id: parseId(req.params.id, 'role') }).lean();
+  if (!role) throw new InputError('Role not found', { status: 404 });
+  refuseSuperAdminName(role.Role);
+  return role;
+};
+
+const refuseTakenName = async (name, ownId = null) => {
+  const existing = await findRoleByName(name);
+  if (existing && String(existing._id) !== String(ownId)) {
+    throw new InputError(`Role "${existing.Role}" already exists`, { status: 409, field: 'Role' });
+  }
+};
+
+const listMembers = (role) => AdminUser.find(roleMembers(role)).select('userId email').lean();
 
 // GET /api/admin/roles
-const getRoles = async (req, res) => {
-  try {
-    if (!isActorSuperAdmin(req)) {
-      const actorDesig = String(req.admin?.designation || req.admin?.role || '').trim();
-      const roles = actorDesig
-        ? await AdminRole.find({ Role: new RegExp(`^${actorDesig.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }).lean()
-        : [];
-      return res.status(200).json({ success: true, roles });
-    }
-    const roles = await AdminRole.find().sort({ createdAt: 1 }).lean();
-    return res.status(200).json({ success: true, roles });
-  } catch (err) {
-    console.error('[getRoles error]:', err);
-    return res.status(500).json({ success: false, message: err.message });
+const getRoles = handleRoute('getRoles', async (req, res) => {
+  if (!req.admin.isSuperAdmin) {
+    const own = await findStaffRole(req.adminStaffRecord);
+    return res.status(200).json({ success: true, roles: own ? [own] : [] });
   }
-};
+  const roles = await AdminRole.find().sort({ createdDate: 1, _id: 1 }).lean();
+  return res.status(200).json({ success: true, roles });
+});
 
 // POST /api/admin/roles
-const createRole = async (req, res) => {
-  try {
-    const { Role, roleName, roleId } = req.body;
-    const targetRole = (Role || roleName || '').trim();
-    if (!targetRole) {
-      return res.status(400).json({ success: false, message: 'Role Name is required' });
-    }
+const createRole = handleRoute('createRole', async (req, res) => {
+  const requestedName = req.body.Role || req.body.roleName;
+  refuseSuperAdminName(requestedName);
+  const name = parseRoleName(requestedName);
+  const access = parseAccess(req.body.permissions ?? req.body.Access ?? []);
+  await refuseTakenName(name);
 
-    // Auto-generate unique roleId (e.g. R_ID01, R_ID02) if not passed
-    let effectiveRoleId = (roleId || '').trim();
-    if (!effectiveRoleId) {
-      const count = await AdminRole.countDocuments();
-      effectiveRoleId = `R_ID${String(count + 1).padStart(2, '0')}`;
-    }
+  const role = await AdminRole.create({
+    roleId: await generateRoleId(),
+    Role: name,
+    Access: access,
+    createdDate: new Date()
+  });
+  await recordAudit(req, { action: 'role.created', targetType: 'role', target: role, after: describeRole(role) });
+  return res.status(201).json({ success: true, role });
+});
 
-    const newRole = await AdminRole.create({
-      roleId: effectiveRoleId,
-      Role: targetRole,
-      Access: Array.isArray(req.body?.Access) && req.body.Access.length > 0
-        ? req.body.Access
-        : (Array.isArray(req.body?.permissions) && req.body.permissions.length > 0
-            ? formatPermissionsToAccess(req.body.permissions)
-            : getDefaultAccessList(false)),
-      createdDate: new Date()
-    });
+const updatePersonPermissions = async (req, res, access) => {
+  const user = await AdminUser.findById(parseId(req.body.appliedPersonId, 'staff'));
+  if (!user) throw new InputError('User not found', { status: 404 });
+  if (isSuperAdminStaff(user)) throw new InputError('Super Admin permissions cannot be changed', { status: 403 });
 
-    return res.status(201).json({ success: true, role: newRole });
-  } catch (err) {
-    console.error('[createRole error]:', err);
-    return res.status(500).json({ success: false, message: err.message });
-  }
+  const role = await findStaffRole(user);
+  const before = describeStaff(user);
+  user.Access = access;
+  user.customAccess = !isSameAccess(access, role?.Access);
+  await user.save({ validateModifiedOnly: true });
+
+  await recordAudit(req, {
+    action: 'staff.permissions_changed', targetType: 'staff', target: user, before, after: describeStaff(user)
+  });
+  signalAccessChange(res, [user]);
+  return res.status(200).json({ success: true, user });
 };
 
 // PUT /api/admin/roles/permissions
-// Update permissions for a role or specific user
-const updateRolePermissions = async (req, res) => {
-  try {
-    const { targetKey, permissions, applyTo, appliedPersonId, appliedPersonName, isRoleTarget } = req.body;
-    if (!targetKey) {
-      return res.status(400).json({ success: false, message: 'Target key is required' });
+// Sets the modules of one person (appliedPersonId), or of a role and everyone who holds it (targetKey)
+const updateRolePermissions = handleRoute('updateRolePermissions', async (req, res) => {
+  const access = parseAccess(req.body.permissions);
+  if (req.body.appliedPersonId) return updatePersonPermissions(req, res, access);
+
+  refuseSuperAdminName(req.body.targetKey, 'Super Admin permissions cannot be changed');
+  const role = await findRole(req.body.targetKey);
+  if (!role) throw new InputError('Role not found. Create it with "Add Roles" first.', { status: 404 });
+  refuseSuperAdminName(role.Role, 'Super Admin permissions cannot be changed');
+
+  if (req.body.overwriteCustom !== true) {
+    const custom = await AdminUser.find({ ...roleMembers(role), customAccess: true }).select('name').lean();
+    if (custom.length > 0) {
+      throw new InputError(
+        `This also replaces the custom access of ${custom.map((person) => person.name).join(', ')}.`,
+        { status: 409, code: 'CUSTOM_ACCESS_OVERWRITE' }
+      );
     }
-
-    const accessList = formatPermissionsToAccess(permissions);
-    const normalizeSuperAdminKey = (val) => String(val || '').toLowerCase().replace(/[\s_]+/g, '');
-
-    // Identify if the target refers to super_admin
-    const isSuperAdminTarget =
-      normalizeSuperAdminKey(targetKey) === 'superadmin' ||
-      normalizeSuperAdminKey(applyTo).includes('superadmin') ||
-      normalizeSuperAdminKey(appliedPersonName).includes('superadmin');
-
-    if (isSuperAdminTarget) {
-      // Also update or ensure super_admin entry exists in AdminRole
-      await AdminRole.findOneAndUpdate(
-        { Role: 'super_admin' },
-        {
-          $set: {
-            Role: 'super_admin',
-            createdDate: new Date()
-          }
-        },
-        { upsert: true, new: true }
-      ).catch(() => { });
-
-      const adminUser = await AdminUser.findOne({
-        $or: [
-          { userId: 'FLIP_ADMIN01' },
-          { email: 'adminflipibook2026@gmail.com' },
-          { designation: { $regex: /^super[\s_]*admin$/i } },
-          { role: { $regex: /^super_admin$/i } },
-          { userid: { $regex: /^admin$/i } },
-          { name: { $regex: /super_admin|super administrator|fist-o/i } },
-          { e_mailid: 'admin@flipibook.com' }
-        ]
-      });
-
-      if (adminUser) {
-        adminUser.Access = accessList;
-        adminUser.markModified('Access');
-        await adminUser.save();
-        return res.status(200).json({ success: true, user: adminUser });
-      }
-    }
-
-    // 1. If an individual person was selected (skip when explicitly targeting a role / "All <Role>")
-    const isExplicitRoleTarget = Boolean(isRoleTarget) || /^All\s+/i.test(String(applyTo || targetKey || '').trim());
-    const specificUserId = isExplicitRoleTarget
-      ? null
-      : (appliedPersonId || (targetKey && (targetKey.startsWith('FLIP_') || targetKey === 'Admin') ? targetKey : null));
-    const userMatch = isExplicitRoleTarget
-      ? null
-      : await AdminUser.findOne(buildAdminUserQuery(specificUserId || targetKey));
-
-    if (userMatch) {
-      // Update individual user's Access in AdminUser (no hardcoded role-name restrictions)
-      userMatch.Access = accessList;
-      userMatch.markModified('Access');
-      await userMatch.save();
-
-      return res.status(200).json({ success: true, user: userMatch });
-    }
-
-    // 2. Otherwise update or create general role document
-    const cleanTarget = targetKey.replace(/^All\s+/i, '').trim();
-    const scopedAccessList = accessList;
-    const updatedRole = await AdminRole.findOneAndUpdate(
-      { Role: cleanTarget },
-      {
-        $set: {
-          Role: cleanTarget,
-          Access: scopedAccessList,
-          createdDate: new Date()
-        }
-      },
-      { upsert: true, new: true }
-    );
-
-    // Sync all members under this designation (match by role name, designation string, or roleId)
-    if (updatedRole) {
-      const roleIdStr = updatedRole._id ? updatedRole._id.toString() : '';
-      await AdminUser.updateMany(
-        {
-          $or: [
-            { designation: cleanTarget },
-            { designation: new RegExp(`^${cleanTarget}$`, 'i') },
-            ...(roleIdStr ? [{ designation: roleIdStr }] : [])
-          ]
-        },
-        { $set: { Access: scopedAccessList } }
-      ).catch(() => { });
-    }
-
-    return res.status(200).json({ success: true, role: updatedRole });
-  } catch (err) {
-    console.error('[updateRolePermissions error]:', err);
-    return res.status(500).json({ success: false, message: err.message });
   }
-};
 
-const isProtectedSuperAdminRole = (roleName) =>
-  /^super[\s_]*admin$/i.test(String(roleName || '').trim());
+  await AdminRole.updateOne({ _id: role._id }, { $set: { Access: access } });
+  await AdminUser.updateMany(roleMembers(role), {
+    $set: { Access: access, customAccess: false, roleId: String(role._id), designation: role.Role }
+  });
 
-const findRoleByParam = async (id) => {
-  const cleanId = String(id || '').trim();
-  if (!cleanId) return null;
-  if (mongoose.Types.ObjectId.isValid(cleanId)) {
-    const byObjId = await AdminRole.findById(cleanId);
-    if (byObjId) return byObjId;
-  }
-  return AdminRole.findOne({ roleId: cleanId });
-};
+  const updated = { ...role, Access: access };
+  await recordAudit(req, {
+    action: 'role.permissions_changed', targetType: 'role', target: role,
+    before: describeRole(role), after: describeRole(updated)
+  });
+  signalAccessChange(res, await listMembers(updated));
+  return res.status(200).json({ success: true, role: updated });
+});
 
 // PUT /api/admin/roles/:id
-const updateRole = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { Role, roleName } = req.body || {};
-    const nextName = String(Role || roleName || '').trim();
+const updateRole = handleRoute('updateRole', async (req, res) => {
+  const role = await loadRole(req);
+  const requestedName = req.body.Role || req.body.roleName;
+  refuseSuperAdminName(requestedName);
+  const name = parseRoleName(requestedName);
+  await refuseTakenName(name, role._id);
 
-    if (!nextName) {
-      return res.status(400).json({ success: false, message: 'Role Name is required' });
-    }
+  await AdminRole.updateOne({ _id: role._id }, { $set: { Role: name } });
+  await AdminUser.updateMany(roleMembers(role), { $set: { designation: name, roleId: String(role._id) } });
 
-    const existing = await findRoleByParam(id);
-    if (!existing) {
-      return res.status(404).json({ success: false, message: 'Role not found' });
-    }
-
-    if (isProtectedSuperAdminRole(existing.Role)) {
-      return res.status(403).json({
-        success: false,
-        message: 'Super Admin role cannot be modified'
-      });
-    }
-
-    const duplicate = await AdminRole.findOne({
-      _id: { $ne: existing._id },
-      Role: new RegExp(`^${nextName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
-    }).lean();
-    if (duplicate) {
-      return res.status(409).json({
-        success: false,
-        message: `Role "${nextName}" already exists`
-      });
-    }
-
-    const oldName = existing.Role;
-    existing.Role = nextName;
-    await existing.save();
-
-    if (oldName && oldName !== nextName) {
-      const escapedOld = oldName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      await AdminUser.updateMany(
-        {
-          $or: [
-            { designation: oldName },
-            { designation: new RegExp(`^${escapedOld}$`, 'i') },
-            { designation: String(existing._id) }
-          ]
-        },
-        { $set: { designation: nextName } }
-      ).catch(() => {});
-    }
-
-    return res.status(200).json({ success: true, role: existing });
-  } catch (err) {
-    console.error('[updateRole error]:', err);
-    return res.status(500).json({ success: false, message: err.message });
-  }
-};
+  const updated = { ...role, Role: name };
+  await recordAudit(req, {
+    action: 'role.renamed', targetType: 'role', target: updated,
+    before: describeRole(role), after: describeRole(updated)
+  });
+  signalAccessChange(res, await listMembers(updated));
+  return res.status(200).json({ success: true, role: updated });
+});
 
 // DELETE /api/admin/roles/:id
-const deleteRole = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const existing = await findRoleByParam(id);
-    if (!existing) {
-      return res.status(404).json({ success: false, message: 'Role not found' });
-    }
-
-    if (isProtectedSuperAdminRole(existing.Role)) {
-      return res.status(403).json({
-        success: false,
-        message: 'Super Admin role cannot be deleted'
-      });
-    }
-
-    const escapedName = String(existing.Role || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const assignedCount = await AdminUser.countDocuments({
-      $or: [
-        { designation: existing.Role },
-        ...(escapedName ? [{ designation: new RegExp(`^${escapedName}$`, 'i') }] : []),
-        { designation: String(existing._id) }
-      ]
-    });
-
-    if (assignedCount > 0) {
-      return res.status(409).json({
-        success: false,
-        message: `Cannot delete "${existing.Role}" while ${assignedCount} user(s) are assigned to it.`
-      });
-    }
-
-    await AdminRole.deleteOne({ _id: existing._id });
-    return res.status(200).json({ success: true, message: 'Role deleted successfully' });
-  } catch (err) {
-    console.error('[deleteRole error]:', err);
-    return res.status(500).json({ success: false, message: err.message });
+const deleteRole = handleRoute('deleteRole', async (req, res) => {
+  const role = await loadRole(req);
+  const assignedCount = await AdminUser.countDocuments(roleMembers(role));
+  if (assignedCount > 0) {
+    throw new InputError(`Cannot delete "${role.Role}" while ${assignedCount} user(s) are assigned to it.`, { status: 409 });
   }
-};
 
-module.exports = {
-  getRoles,
-  createRole,
-  updateRole,
-  deleteRole,
-  updateRolePermissions
-};
+  await AdminRole.deleteOne({ _id: role._id });
+  await recordAudit(req, { action: 'role.deleted', targetType: 'role', target: role, before: describeRole(role) });
+  return res.status(200).json({ success: true, message: 'Role deleted successfully' });
+});
+
+module.exports = { getRoles, createRole, updateRole, deleteRole, updateRolePermissions };

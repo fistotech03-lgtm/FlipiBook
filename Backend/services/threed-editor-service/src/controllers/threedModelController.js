@@ -262,28 +262,44 @@ const cancelUpload = async (req, res) => {
  * POST /api/3d-models/upload-chunk
  * Receive file chunks and assemble
  */
+const cleanupUploadedTempFile = (filePath) => {
+  if (!filePath) return;
+  try {
+    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+  } catch (_) {}
+};
+
 const uploadChunk = async (req, res) => {
   try {
     const { uploadId, chunkIndex, totalChunks, fileName, emailId, modelId, userID } = req.body;
 
     if (!uploadId || !fileName) {
+      cleanupUploadedTempFile(req.file?.path);
       return res.status(400).json({ message: 'Missing required chunk metadata' });
     }
 
     if (cancelledUploadIds.has(uploadId)) {
+      cleanupUploadedTempFile(req.file?.path);
       return res.status(499).json({ message: 'Upload was cancelled' });
     }
 
     const curIndex = parseInt(chunkIndex, 10);
     const total = parseInt(totalChunks, 10);
+    if (!Number.isInteger(curIndex) || !Number.isInteger(total) || total < 1 || curIndex < 0 || curIndex >= total) {
+      cleanupUploadedTempFile(req.file?.path);
+      return res.status(400).json({ message: 'Invalid chunkIndex or totalChunks' });
+    }
+
     if (curIndex === 0 && !modelId) {
       const { enforce3dModelQuota } = require('../../../../shared/middlewares/entitlementGuard');
       const quotaCheck = await enforce3dModelQuota(req, Number(req.body.totalSize || req.file?.size || 0));
       if (!quotaCheck.allowed) {
+        cleanupUploadedTempFile(req.file?.path);
         return res.status(quotaCheck.status).json(quotaCheck.body);
       }
     }
     const userIdentifier = userID || req.user?.userId || req.user?.userID || emailId;
+    const ownerEmail = String(req.user?.emailId || req.user?.email || emailId || userIdentifier || '').trim().toLowerCase();
     const tempDir = await getTempChunkDir(uploadId, userIdentifier, req);
 
     // Save uploaded chunk
@@ -291,7 +307,7 @@ const uploadChunk = async (req, res) => {
       const chunkFileDest = path.join(tempDir, `chunk_${curIndex}`);
       if (req.file.path !== chunkFileDest) {
         fs.copyFileSync(req.file.path, chunkFileDest);
-        try { fs.unlinkSync(req.file.path); } catch (_) {}
+        cleanupUploadedTempFile(req.file.path);
       }
     }
 
@@ -315,18 +331,21 @@ const uploadChunk = async (req, res) => {
       const userDir = await getUser3DDir(userIdentifier, req);
       const ext = path.extname(fileName);
       const rawBase = path.basename(fileName, ext);
-      const safeBase = rawBase.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/_+/g, '_');
+      const safeBase = rawBase.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/_+/g, '_') || 'model';
       const forceNew = req.body.forceNew === 'true' || req.body.forceNew === true;
 
       let candidateBase = safeBase;
       if (forceNew && !modelId) {
         let counter = 1;
-        let checkName = `${candidateBase}${ext}`;
-        while (await ThreedModel.findOne({ userEmail: emailId, name: checkName })) {
-          checkName = `${candidateBase}_(${counter})${ext}`;
+        while (
+          await ThreedModel.findOne({
+            $or: [{ userEmail: ownerEmail }, ...(emailId ? [{ userEmail: emailId }] : [])],
+            name: { $in: [`${candidateBase}${ext}`, `${candidateBase}.glb`] }
+          })
+        ) {
+          candidateBase = `${safeBase}_(${counter})`;
           counter++;
         }
-        candidateBase = path.basename(checkName, ext);
       }
 
       const tempMergedPath = path.join(tempDir, `${candidateBase}_merged${ext}`);
@@ -345,17 +364,18 @@ const uploadChunk = async (req, res) => {
       let finalFilePath = tempMergedPath;
       let finalFileName = `${candidateBase}${ext}`;
 
-      // Convert to GLB if needed
+      // Convert to GLB if needed and Assimp is available on this host
       if (!isGlbFormat(fileName)) {
-        finalFileName = `${candidateBase}.glb`;
-        const convertedGlbPath = path.join(tempDir, finalFileName);
+        const convertedGlbName = `${candidateBase}.glb`;
+        const convertedGlbPath = path.join(tempDir, convertedGlbName);
         try {
-          await convertWithAssimp(tempMergedPath, convertedGlbPath);
-          finalFilePath = convertedGlbPath;
+          const converted = await convertWithAssimp(tempMergedPath, convertedGlbPath);
+          if (converted && fs.existsSync(convertedGlbPath)) {
+            finalFileName = convertedGlbName;
+            finalFilePath = convertedGlbPath;
+          }
         } catch (convErr) {
           console.warn('[3D Models] Conversion warning:', convErr.message);
-          finalFileName = `${candidateBase}${ext}`;
-          finalFilePath = tempMergedPath;
         }
       }
 
@@ -378,6 +398,7 @@ const uploadChunk = async (req, res) => {
       const stats = fs.statSync(destPath);
       const sizeStr = `${(stats.size / (1024 * 1024)).toFixed(2)} MB`;
       const modelUrl = toStorageUrl(destPath);
+      const finalType = path.extname(finalFileName).replace('.', '').toLowerCase() || 'glb';
 
       let parsedHotspots = [];
       if (req.body.hotspots) {
@@ -407,19 +428,29 @@ const uploadChunk = async (req, res) => {
         } catch (_) {}
       }
 
+      const customDisplayName =
+        typeof req.body.displayName === 'string' && req.body.displayName.trim()
+          ? req.body.displayName.trim()
+          : rawBase;
+
       // Find or create model record in DB
       let model = null;
       if (modelId) {
         model = await ThreedModel.findOne({ modelId });
       }
       if (!forceNew && !model) {
-        model = await ThreedModel.findOne({ userEmail: emailId, name: finalFileName });
+        model = await ThreedModel.findOne({
+          $or: [{ userEmail: ownerEmail }, ...(emailId ? [{ userEmail: emailId }] : [])],
+          name: finalFileName
+        });
       }
 
       if (model) {
         model.name = finalFileName;
+        model.displayName = customDisplayName || model.displayName;
         model.url = modelUrl;
         model.size = sizeStr;
+        model.type = finalType;
         if (parsedHotspots.length > 0) model.hotspots = parsedHotspots;
         if (parsedMaterialSettings) model.materialSettings = parsedMaterialSettings;
         if (parsedTransformValues) model.transformValues = parsedTransformValues;
@@ -430,12 +461,13 @@ const uploadChunk = async (req, res) => {
         const newModelId = modelId || generateId(20);
         model = new ThreedModel({
           modelId: newModelId,
-          userEmail: emailId,
+          userEmail: ownerEmail || 'user',
+          emailId: ownerEmail || 'user',
           name: finalFileName,
-          displayName: rawBase,
+          displayName: customDisplayName,
           url: modelUrl,
           size: sizeStr,
-          type: 'glb',
+          type: finalType,
           hotspots: parsedHotspots,
           materialSettings: parsedMaterialSettings,
           transformValues: parsedTransformValues,
@@ -447,6 +479,9 @@ const uploadChunk = async (req, res) => {
       return res.status(200).json({
         success: true,
         message: 'Model uploaded successfully',
+        modelId: model.modelId,
+        displayName: model.displayName || model.name,
+        url: model.url,
         model: {
           modelId: model.modelId,
           name: model.name,
@@ -465,6 +500,7 @@ const uploadChunk = async (req, res) => {
 
     res.status(200).json({ success: true, message: `Chunk ${curIndex} accepted` });
   } catch (error) {
+    cleanupUploadedTempFile(req.file?.path);
     console.error('[3D Models] Error in uploadChunk:', error);
     res.status(500).json({ success: false, message: error.message || 'Chunk upload failed' });
   }
@@ -480,7 +516,10 @@ const convertModel = async (req, res) => {
       return res.status(400).json({ message: 'No file uploaded for conversion' });
     }
 
-    const convertedDir = getConvertedDir();
+    const convertedDir = await getConvertedDir(
+      req.body?.userID || req.user?.userId || req.user?.userID || req.body?.emailId,
+      req
+    );
     const originalExt = path.extname(req.file.originalname).toLowerCase();
     const baseName = path.basename(req.file.originalname, originalExt).replace(/[^a-zA-Z0-9_-]/g, '_');
     const outputGlbName = `${baseName}_converted_${Date.now()}.glb`;
@@ -489,7 +528,13 @@ const convertModel = async (req, res) => {
     if (originalExt === '.glb') {
       fs.copyFileSync(req.file.path, outputGlbPath);
     } else {
-      await convertWithAssimp(req.file.path, outputGlbPath);
+      const converted = await convertWithAssimp(req.file.path, outputGlbPath);
+      if (!converted || !fs.existsSync(outputGlbPath)) {
+        return res.status(503).json({
+          success: false,
+          message: 'Server 3D converter unavailable for this format; falling back to browser converter.'
+        });
+      }
     }
 
     const stats = fs.statSync(outputGlbPath);
@@ -506,6 +551,8 @@ const convertModel = async (req, res) => {
   } catch (error) {
     console.error('[3D Models] Convert error:', error);
     res.status(500).json({ success: false, message: error.message || 'Conversion failed' });
+  } finally {
+    cleanupUploadedTempFile(req.file?.path);
   }
 };
 
@@ -513,14 +560,22 @@ const convertModel = async (req, res) => {
  * GET /api/3d-models/converted/:filename
  * Serve converted GLB file
  */
-const getConvertedFile = (req, res) => {
-  const { filename } = req.params;
-  const safeName = sanitizeFileName(filename);
-  const filePath = path.join(getConvertedDir(), safeName);
-  if (fs.existsSync(filePath)) {
-    return res.sendFile(filePath);
+const getConvertedFile = async (req, res) => {
+  try {
+    const { filename } = req.params;
+    const safeName = sanitizeFileName(filename);
+    const convertedDir = await getConvertedDir(
+      req.query?.userID || req.user?.userId || req.user?.userID || req.query?.emailId,
+      req
+    );
+    const filePath = path.join(convertedDir, safeName);
+    if (fs.existsSync(filePath)) {
+      return res.sendFile(filePath);
+    }
+    return res.status(404).json({ message: 'Converted file not found' });
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to serve converted file' });
   }
-  res.status(404).json({ message: 'Converted file not found' });
 };
 
 const toRelativeStoragePath = (rawUrl) => {

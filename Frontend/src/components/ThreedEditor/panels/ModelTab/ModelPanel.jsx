@@ -35,6 +35,8 @@ export function ModelPanel({
   selectedMaterial,
   onMapUpload,
   onCommitHistory,
+  onToggleXray,
+  onSelectTexture,
   // Animation & Rigging settings
   hasAnimations,
   hasRigging,
@@ -328,8 +330,30 @@ export function ModelPanel({
             className="hidden"
             onChange={handleImageFileChange}
           />
+
+          {/x[-\s]?ray/i.test(String(materialDisplayName || materialSettings?.presetName || materialSettings?.materialType || "")) && (
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof onSelectTexture === "function") {
+                  onSelectTexture(null);
+                }
+                if (typeof onToggleXray === "function" && selectedMaterial) {
+                  onToggleXray(selectedMaterial, true);
+                }
+              }}
+              className="w-full h-[2.1vw] px-[0.65vw] bg-red-50/70 hover:bg-red-50 border border-red-200 hover:border-red-300 rounded-[0.45vw] text-red-600 transition-all shadow-2xs cursor-pointer flex items-center justify-center gap-[0.35vw] text-[0.74vw] font-medium"
+              title="Remove X-Ray and restore original material"
+            >
+              <Icon icon="solar:close-circle-linear" className="w-[0.95vw] h-[0.95vw] shrink-0" />
+              <span>Remove X-Ray</span>
+            </button>
+          )}
         </div>
 
+        {/* Alpha Factor, Base Color, Sliders (hidden for X-Ray) */}
+        {!/x[-\s]?ray/i.test(String(materialDisplayName || materialSettings?.presetName || materialSettings?.materialType || "")) && (
+        <>
         {/* Alpha Factor */}
         <div className="flex items-center justify-between gap-[0.65vw] py-[0.2vw]">
           <span
@@ -484,9 +508,12 @@ export function ModelPanel({
             onChange={(v) => onUpdateMaterialSetting && onUpdateMaterialSetting("ao", v)}
           />
         </div>
+        </>
+        )}
       </div>
 
       {/* ── 3. TEXTURE PLACEMENT SECTION ── */}
+      {!/x[-\s]?ray/i.test(String(materialDisplayName || materialSettings?.presetName || materialSettings?.materialType || "")) && (
       <div className="flex flex-col gap-[0.75vw]">
         <div className="flex items-center gap-[0.6vw]">
           <span className="text-[0.85vw] font-medium text-gray-900">Texture Placement</span>
@@ -583,6 +610,7 @@ export function ModelPanel({
           />
         </div>
       </div>
+      )}
     </>
   )}
 
@@ -655,25 +683,30 @@ export function ModelPanel({
 
         <FloorPresetSelector materialSettings={materialSettings} onUpdateMaterialSetting={onUpdateMaterialSetting} />
 
-        {/* Show Grid Lines */}
-        <div className="flex items-center justify-between py-[0.1vw] mt-[0.5vw]">
-          <span className="text-[0.75vw] font-normal text-gray-800">Show Grid Lines</span>
-          <ToggleSwitch
-            checked={!!showGridLines}
-            onChange={(val) => setShowGridLines && setShowGridLines(val)}
-            title="Show Grid Lines"
-          />
-        </div>
+        {/* Show Grid Lines / Axis Lines (only for floor presets that render BlenderInfiniteGrid) */}
+        {!["shadow_catcher", "shadow", "cyclorama", "lightbox"].includes(materialSettings?.floorType || "grid") && (
+          <>
+            {/* Show Grid Lines */}
+            <div className="flex items-center justify-between py-[0.1vw] mt-[0.5vw]">
+              <span className="text-[0.75vw] font-normal text-gray-800">Show Grid Lines</span>
+              <ToggleSwitch
+                checked={!!showGridLines}
+                onChange={(val) => setShowGridLines && setShowGridLines(val)}
+                title="Show Grid Lines"
+              />
+            </div>
 
-        {/* Show Axis */}
-        <div className="flex items-center justify-between py-[0.1vw]">
-          <span className="text-[0.75vw] font-normal text-gray-800">Show Axis Lines</span>
-          <ToggleSwitch
-            checked={!!showAxis}
-            onChange={(val) => setShowAxis && setShowAxis(val)}
-            title="Show Axis"
-          />
-        </div>
+            {/* Show Axis */}
+            <div className="flex items-center justify-between py-[0.1vw]">
+              <span className="text-[0.75vw] font-normal text-gray-800">Show Axis Lines</span>
+              <ToggleSwitch
+                checked={!!showAxis}
+                onChange={(val) => setShowAxis && setShowAxis(val)}
+                title="Show Axis"
+              />
+            </div>
+          </>
+        )}
 
         {/* Warning Note for Rigged / Animated Models */}
         {(hasAnimations || hasRigging) && (

@@ -97,8 +97,8 @@ export default function ThreedEditor() {
   const [showAxis, setShowAxis] = useState(true);
   const [xrayMode, setXrayMode] = useState(false);
   const [xrayMaterials, setXrayMaterials] = useState(() => new Set());
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(models.length === 0);
-  const [isRightPanelCollapsed, setIsRightPanelCollapsed] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
+  const [isRightPanelCollapsed, setIsRightPanelCollapsed] = useState(true);
   const [isTextureOpen, setIsTextureOpen] = useState(false);
   const [isMaterialDrawerOpen, setIsMaterialDrawerOpen] = useState(false);
   const [activeLeftTab, setActiveLeftTab] = useState("model");
@@ -1409,7 +1409,7 @@ export default function ThreedEditor() {
               setModelType(newModel.type);
               setModelName(newModel.name);
               setSelectedMaterial({ name: newModel.name, parentGroup: newModel.name });
-              setIsSidebarCollapsed(false);
+              // Keep left sidebar collapsed by default on load
               setModelStats({ fileSize: modelData.size || "0 MB" });
               setHotspots(loadedHotspots);
               if (loadedMaterialSettings) {
@@ -1487,7 +1487,7 @@ export default function ThreedEditor() {
             setModelType(newModel.type);
             setModelName(newModel.name);
             setSelectedMaterial({ name: newModel.name, parentGroup: newModel.name });
-            setIsSidebarCollapsed(false);
+            // Keep left sidebar collapsed by default on load
             const loadedHotspots = Array.isArray(parsed.hotspots) ? parsed.hotspots : [];
             const loadedTransformValues = parsed.transformValues || null;
             const loadedMaterialSettings = parsed.materialSettings
@@ -1799,7 +1799,7 @@ export default function ThreedEditor() {
         lastCommittedSigRef.current = '';
       }
 
-      setIsSidebarCollapsed(false);
+      // Keep left sidebar collapsed by default on load
       startMountingBridgeTicker(loadingProgressRef.current);
     } catch (err) {
       console.error("Error adding/converting model:", err);
@@ -2137,6 +2137,10 @@ export default function ThreedEditor() {
         };
         next.lastChangedProp = 'maps';
         next.useFactorColor = true;
+        delete next.materialName;
+        delete next.presetName;
+        delete next.materialType;
+        next.alpha = 100;
       } else {
         let finalMaps = { ...(textureData.maps || {}) };
 
@@ -2205,11 +2209,7 @@ export default function ThreedEditor() {
           targetKeys.forEach(tKey => {
             const prevEntry = nextCustomMap[tKey] || {};
             if (isReset || isNone) {
-              nextCustomMap[tKey] = {
-                ...prevEntry,
-                maps: next.maps,
-                useFactorColor: true
-              };
+              delete nextCustomMap[tKey];
             } else {
               nextCustomMap[tKey] = {
                 ...prevEntry,
@@ -2719,7 +2719,7 @@ export default function ThreedEditor() {
         />
       )}
 
-      <div className="flex flex-1 overflow-hidden relative w-full h-full bg-[#1e2025]">
+      <div className="flex flex-1 overflow-clip relative w-full h-full bg-[#1e2025]">
         <LeftSidebar
           activeTab={activeLeftTab}
           onSelectTab={(tab) => {
@@ -2834,6 +2834,7 @@ export default function ThreedEditor() {
           <div className="flex-1 relative overflow-hidden flex flex-col w-full h-full" style={getCameraBgStyle()}>
             {activeLeftTab !== "camera" && (
               <CanvasFloatingToolbar
+                activeLeftTab={activeLeftTab}
                 cameraMode={cameraViewMode}
                 onSelectCameraView={handleCameraViewChange}
                 isWireframe={Boolean(settings?.wireframe)}

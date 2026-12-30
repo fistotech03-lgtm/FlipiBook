@@ -165,7 +165,7 @@ export default function FloorPresetSelector({
       )}
 
       {/* Non-reflective solid/studio/cyclorama controls */}
-      {!isReflective && currentFloorType !== "grid" && currentFloorType !== "shadow" && (
+      {!isReflective && currentFloorType !== "grid" && currentFloorType !== "shadow" && currentFloorType !== "shadow_catcher" && (
         <div className="flex flex-col gap-[0.4vw] p-[0.6vw] bg-[#fcfcfd] rounded-[0.5vw] border border-gray-100">
           <SliderRow
             label="Roughness"

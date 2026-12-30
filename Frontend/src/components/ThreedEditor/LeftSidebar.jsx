@@ -120,7 +120,7 @@ export default function LeftSidebar({
         width: isMinimized ? "3.2vw" : "17.5vw",
         minWidth: isMinimized ? "48px" : "0px",
       }}
-      className="h-full bg-white border-r border-gray-200 relative shrink-0 overflow-hidden select-none transition-[width,min-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] z-20 group/sidebar"
+      className="h-full bg-white border-r border-gray-200 relative shrink-0 overflow-clip select-none transition-[width,min-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] z-20 group/sidebar"
     >
       {/* Minimized Compact Rail View */}
       <div

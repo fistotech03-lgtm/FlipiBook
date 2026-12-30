@@ -39,7 +39,21 @@ export default function ProfileModal({
   });
 
   const [storage, setStorage] = useState({ used: 0, total: 100 * 1024 * 1024 });
-  const [livePlanName, setLivePlanName] = useState(null);
+  const getPlanCacheKey = (email) =>
+    email && email !== "No Email" && email !== "guest@example.com"
+      ? `flipibook_plan_${email.toLowerCase()}`
+      : null;
+
+  const [livePlanName, setLivePlanName] = useState(() => {
+    try {
+      const email = authUser?.emailId || authUser?.email || "";
+      const key = getPlanCacheKey(email);
+      return key ? localStorage.getItem(key) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [hasResolvedPlan, setHasResolvedPlan] = useState(false);
   const [isLoadingStorage, setIsLoadingStorage] = useState(false);
   const [autoSave, setAutoSave] = useState(() => {
     const saved = localStorage.getItem("isAutoSaveEnabled");
@@ -62,6 +76,10 @@ export default function ProfileModal({
     }
     clearSession();
     sessionStorage.clear();
+    try {
+      const key = getPlanCacheKey(authUser?.emailId || authUser?.email || "");
+      if (key) localStorage.removeItem(key);
+    } catch {}
 
     if (window.google?.accounts?.id) {
       window.google.accounts.id.disableAutoSelect();
@@ -181,6 +199,12 @@ export default function ProfileModal({
             });
             if (data.planName) {
               setLivePlanName(data.planName);
+              try {
+                const key = getPlanCacheKey(emailToFetch);
+                if (key) localStorage.setItem(key, data.planName);
+              } catch {}
+            } else {
+              setLivePlanName(null);
             }
             if (data.isAutoSaveEnabled !== undefined) {
               setAutoSave(data.isAutoSaveEnabled);
@@ -190,6 +214,7 @@ export default function ProfileModal({
       } catch (error) {
         console.error("Error fetching live storage settings:", error);
       } finally {
+        setHasResolvedPlan(true);
         setIsLoadingStorage(false);
       }
     };
@@ -272,7 +297,14 @@ export default function ProfileModal({
         >
           {/* Plan Badge Ribbon */}
           {(() => {
-            const activePlan = livePlanName || authUser?.plan || "Free";
+            const activePlan = livePlanName || authUser?.plan || (hasResolvedPlan ? "Free" : null);
+            if (!activePlan) {
+              return (
+                <div className="absolute top-0 right-0 bg-gray-200 animate-pulse text-transparent text-[0.62vw] font-bold px-[0.75vw] py-[0.2vw] rounded-bl-[0.9vw] rounded-tr-[0.9vw] select-none min-w-[3.4vw]">
+                  &nbsp;
+                </div>
+              );
+            }
             const planLower = String(activePlan).trim().toLowerCase();
             const badgeBgClass = planLower.includes("diamond")
               ? "bg-gradient-to-r from-[#6366f1] to-[#8b5cf6]"

@@ -2137,6 +2137,10 @@ export default function ThreedEditor() {
         };
         next.lastChangedProp = 'maps';
         next.useFactorColor = true;
+        delete next.materialName;
+        delete next.presetName;
+        delete next.materialType;
+        next.alpha = 100;
       } else {
         let finalMaps = { ...(textureData.maps || {}) };
 
@@ -2205,11 +2209,7 @@ export default function ThreedEditor() {
           targetKeys.forEach(tKey => {
             const prevEntry = nextCustomMap[tKey] || {};
             if (isReset || isNone) {
-              nextCustomMap[tKey] = {
-                ...prevEntry,
-                maps: next.maps,
-                useFactorColor: true
-              };
+              delete nextCustomMap[tKey];
             } else {
               nextCustomMap[tKey] = {
                 ...prevEntry,
@@ -2719,7 +2719,7 @@ export default function ThreedEditor() {
         />
       )}
 
-      <div className="flex flex-1 overflow-hidden relative w-full h-full bg-[#1e2025]">
+      <div className="flex flex-1 overflow-clip relative w-full h-full bg-[#1e2025]">
         <LeftSidebar
           activeTab={activeLeftTab}
           onSelectTab={(tab) => {
@@ -2834,6 +2834,7 @@ export default function ThreedEditor() {
           <div className="flex-1 relative overflow-hidden flex flex-col w-full h-full" style={getCameraBgStyle()}>
             {activeLeftTab !== "camera" && (
               <CanvasFloatingToolbar
+                activeLeftTab={activeLeftTab}
                 cameraMode={cameraViewMode}
                 onSelectCameraView={handleCameraViewChange}
                 isWireframe={Boolean(settings?.wireframe)}

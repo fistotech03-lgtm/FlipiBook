@@ -705,7 +705,7 @@ export default function MaterialList({
 
         const timer = setTimeout(() => {
             const element = document.querySelector(`[data-mesh-key="${selUuid || selName}"]`) || document.querySelector(`[data-mesh-name="${selName}"]`);
-            if (element) {
+            if (element && !element.closest('[aria-hidden="true"]')) {
                 element.scrollIntoView({ behavior: "smooth", block: "nearest" });
             }
         }, 100);

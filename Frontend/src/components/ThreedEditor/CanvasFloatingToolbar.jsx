@@ -11,9 +11,11 @@ import {
   ZoomIn,
   ZoomOut,
   Maximize,
+  Mouse,
 } from "lucide-react";
 
 export default function CanvasFloatingToolbar({
+  activeLeftTab = "model",
   cameraMode = "Perspective",
   onSelectCameraView,
   isWireframe = false,
@@ -35,19 +37,26 @@ export default function CanvasFloatingToolbar({
   showTransformDock = true,
 }) {
   const [isViewMenuOpen, setIsViewMenuOpen] = useState(false);
+  const [isControlsOpen, setIsControlsOpen] = useState(false);
   const viewMenuRef = useRef(null);
+  const controlsMenuRef = useRef(null);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (viewMenuRef.current && !viewMenuRef.current.contains(e.target)) {
         setIsViewMenuOpen(false);
       }
+      if (controlsMenuRef.current && !controlsMenuRef.current.contains(e.target)) {
+        setIsControlsOpen(false);
+      }
     };
-    if (isViewMenuOpen) {
+    if (isViewMenuOpen || isControlsOpen) {
       document.addEventListener("mousedown", handleClickOutside);
     }
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [isViewMenuOpen]);
+  }, [isViewMenuOpen, isControlsOpen]);
+
+  const isModelTab = activeLeftTab === "model";
 
   const cameraOptions = [
     { label: "Perspective", id: "perspective" },
@@ -326,6 +335,94 @@ export default function CanvasFloatingToolbar({
                 </p>
               </div>
               <div className="w-0 h-0 border-x-[0.4vw] border-x-transparent border-t-[0.45vw] border-t-white"></div>
+            </div>
+          </div>
+          {/* Controls Button (Hover Tooltip) */}
+          <div className="relative group/nav">
+            <button
+              type="button"
+              className="flex flex-col items-center justify-center text-gray-600 hover:text-gray-900 transition-colors cursor-pointer group focus:outline-none"
+            >
+              <Mouse
+                strokeWidth={1.9}
+                className="w-[1.1vw] h-[1.1vw] text-gray-700 transition-transform group-hover:scale-110"
+              />
+              <span className="text-[0.62vw] font-medium mt-[0.2vw]">Controls</span>
+            </button>
+
+            <div className="absolute bottom-[calc(100%+0.7vw)] left-1/2 -translate-x-1/2 pointer-events-none opacity-0 group-hover/nav:opacity-100 group-hover/nav:translate-y-0 translate-y-[0.3vw] transition-all duration-200 z-50 flex flex-col items-center">
+              <div className="bg-white border border-gray-200 text-gray-800 px-[0.9vw] py-[0.7vw] rounded-[0.65vw] shadow-xl w-[20vw] min-w-[265px] flex flex-col gap-[0.55vw]">
+                <div className="flex items-center justify-between border-b border-gray-100 pb-[0.35vw]">
+                  <span className="text-[0.78vw] font-semibold text-gray-900">Viewport Controls</span>
+                  <span className="text-[0.6vw] font-medium px-[0.4vw] py-[0.1vw] rounded-full bg-[#ea543a]/10 text-[#ea543a]">
+                    {isModelTab ? "3D Model" : activeLeftTab === "camera" ? "Camera" : "Lighting"}
+                  </span>
+                </div>
+
+                {/* 3D Model Controls */}
+                <div className={`rounded-[0.45vw] p-[0.5vw] border ${isModelTab ? "bg-[#ea543a]/5 border-[#ea543a]/30" : "bg-gray-50/70 border-gray-100"}`}>
+                  <div className="text-[0.66vw] font-semibold text-gray-800 mb-[0.3vw]">3D Model Tab</div>
+                  <div className="flex flex-col gap-[0.25vw] text-[0.64vw] text-gray-600">
+                    <div className="flex items-center justify-between gap-[0.5vw]">
+                      <span className="flex items-center gap-[0.3vw] font-medium text-gray-800">
+                        <Icon icon="lucide:mouse-pointer-click" className="w-[0.8vw] h-[0.8vw] text-gray-500" />
+                        Left Drag
+                      </span>
+                      <span>Select / Move model</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-[0.5vw]">
+                      <span className="flex items-center gap-[0.3vw] font-medium text-gray-800">
+                        <Icon icon="lucide:rotate-3d" className="w-[0.8vw] h-[0.8vw] text-gray-500" />
+                        Middle Drag
+                      </span>
+                      <span>Rotate view</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-[0.5vw]">
+                      <span className="flex items-center gap-[0.3vw] font-medium text-gray-800">
+                        <Icon icon="lucide:hand" className="w-[0.8vw] h-[0.8vw] text-gray-500" />
+                        Right Drag
+                      </span>
+                      <span>{navMode === "pan" ? "Rotate view" : "Pan view"}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-[0.5vw]">
+                      <span className="flex items-center gap-[0.3vw] font-medium text-gray-800">
+                        <Icon icon="lucide:zoom-in" className="w-[0.8vw] h-[0.8vw] text-gray-500" />
+                        Scroll
+                      </span>
+                      <span>Zoom in / out</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Lighting & Camera Controls */}
+                <div className={`rounded-[0.45vw] p-[0.5vw] border ${!isModelTab ? "bg-[#ea543a]/5 border-[#ea543a]/30" : "bg-gray-50/70 border-gray-100"}`}>
+                  <div className="text-[0.66vw] font-semibold text-gray-800 mb-[0.3vw]">Lighting & Camera Tabs</div>
+                  <div className="flex flex-col gap-[0.25vw] text-[0.64vw] text-gray-600">
+                    <div className="flex items-center justify-between gap-[0.5vw]">
+                      <span className="flex items-center gap-[0.3vw] font-medium text-gray-800">
+                        <Icon icon="lucide:rotate-3d" className="w-[0.8vw] h-[0.8vw] text-gray-500" />
+                        Left Drag
+                      </span>
+                      <span>{navMode === "pan" ? "Pan view" : "Rotate view"}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-[0.5vw]">
+                      <span className="flex items-center gap-[0.3vw] font-medium text-gray-800">
+                        <Icon icon="lucide:hand" className="w-[0.8vw] h-[0.8vw] text-gray-500" />
+                        Right Drag
+                      </span>
+                      <span>{navMode === "pan" ? "Rotate view" : "Pan view"}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-[0.5vw]">
+                      <span className="flex items-center gap-[0.3vw] font-medium text-gray-800">
+                        <Icon icon="lucide:zoom-in" className="w-[0.8vw] h-[0.8vw] text-gray-500" />
+                        Scroll / Middle
+                      </span>
+                      <span>Zoom in / out</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="w-0 h-0 border-x-[0.45vw] border-x-transparent border-t-[0.5vw] border-t-white"></div>
             </div>
           </div>
         </div>

@@ -24,7 +24,7 @@ export function useThreedCameraControls({
       latestModelBoundsRef.current = bounds;
     }
 
-    const tryFrame = (attemptsLeft = 6) => {
+    const tryFrame = (attemptsLeft = 30) => {
       const camera = cameraInstanceRef.current;
       const controls = controlsRef.current;
       const gl = glInstanceRef.current;
@@ -60,7 +60,37 @@ export function useThreedCameraControls({
         });
       }
 
-            if (!box.isEmpty() && isFinite(box.min.x)) {
+      // Compute expected normalized dimensions from bounds when available
+      // to avoid framing against an un-normalized / stale matrixWorld on mount.
+      const hasBounds = Boolean(bounds && (bounds.height || bounds.width || bounds.depth || bounds.size));
+      let boundsMaxExtent = 0;
+      let boundsTarget = null;
+      if (hasBounds) {
+        const s = bounds.targetScale || 1;
+        const h = bounds.height || (bounds.size?.y ? bounds.size.y * s : 2.0);
+        const w = bounds.width  || (bounds.size?.x ? bounds.size.x * s : 2.0);
+        const d = bounds.depth  || (bounds.size?.z ? bounds.size.z * s : 2.0);
+        boundsMaxExtent = Math.max(w, h, d);
+        boundsTarget = new THREE.Vector3(0, Math.max(0.2, h / 2), 0);
+      }
+
+      const useBoundsDirectly = hasBounds && boundsMaxExtent > 0 && (
+        box.isEmpty() ||
+        !isFinite(box.min.x) ||
+        (() => {
+          const liveSize = new THREE.Vector3();
+          box.getSize(liveSize);
+          const liveMax = Math.max(liveSize.x, liveSize.y, liveSize.z);
+          // If the live mesh is wildly out of sync with normalized bounds (> 25% off),
+          // React hasn't committed the normalized scale yet.
+          return liveMax === 0 || Math.abs(liveMax - boundsMaxExtent) / boundsMaxExtent > 0.25;
+        })()
+      );
+
+      if (useBoundsDirectly) {
+        target.copy(boundsTarget);
+        radius = Math.max(1.2, boundsMaxExtent / 2);
+      } else if (!box.isEmpty() && isFinite(box.min.x)) {
         const center = new THREE.Vector3();
         const size = new THREE.Vector3();
         box.getCenter(center);
@@ -70,14 +100,9 @@ export function useThreedCameraControls({
         // Tight framing: use largest extent
         const maxExtent = Math.max(size.x, size.y, size.z);
         radius = Math.max(1.2, maxExtent / 2);
-      } else if (bounds) {
-        const h = bounds.height || (bounds.size?.y ? bounds.size.y * (bounds.targetScale || 1) : 2.0);
-        const w = bounds.width  || (bounds.size?.x ? bounds.size.x * (bounds.targetScale || 1) : 2.0);
-        const d = bounds.depth  || (bounds.size?.z ? bounds.size.z * (bounds.targetScale || 1) : 2.0);
-        target.set(0, Math.max(0.2, h / 2), 0);
-
-        const maxExtent = Math.max(w, h, d);
-        radius = Math.max(1.2, maxExtent / 2);
+      } else if (hasBounds) {
+        target.copy(boundsTarget);
+        radius = Math.max(1.2, boundsMaxExtent / 2);
       }
 
       // 2. Compute optimal camera framing distance

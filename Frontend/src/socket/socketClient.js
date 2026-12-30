@@ -47,7 +47,7 @@ export const connectSocket = (authKey) => {
   socketInstance = io(BACKEND_URL || undefined, {
     path: '/socket.io',
     withCredentials: true,
-    transports: ['polling', 'websocket'],
+    transports: ['websocket', 'polling'],
     reconnection: true,
     reconnectionAttempts: Infinity,
     reconnectionDelay: 1500,

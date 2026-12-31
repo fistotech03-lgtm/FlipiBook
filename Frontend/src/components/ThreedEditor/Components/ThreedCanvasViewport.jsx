@@ -665,7 +665,7 @@ export default function ThreedCanvasViewport({
               {models.map((model, index) => {
                 const defaultOffset = index === 0
                   ? { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }
-                  : { position: { x: (index % 2 === 1 ? 1 : -1) * Math.ceil(index / 2) * 3.5, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
+                  : { position: { x: (index % 2 === 1 ? 1 : -1) * Math.ceil(index / 2) * 6.0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
                 const modelRootTransform = model.transform || defaultOffset;
                 return (
                   <ModelErrorBoundary key={model.id} modelId={model.id}>

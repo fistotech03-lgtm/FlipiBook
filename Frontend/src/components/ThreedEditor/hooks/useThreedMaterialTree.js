@@ -55,9 +55,6 @@ export function useThreedMaterialTree({
       if (n.uuid && deletedMaterials.has(n.uuid)) return true;
       if (n.meshUuid && deletedMaterials.has(n.meshUuid)) return true;
       if (n.id && deletedMaterials.has(n.id)) return true;
-      if (n.isMesh) {
-        return false;
-      }
       if (n.name && deletedMaterials.has(n.name)) return true;
       if (n.material && deletedMaterials.has(n.material)) return true;
       if (Array.isArray(n.materials) && n.materials.length > 0 && n.materials.every(m => deletedMaterials.has(typeof m === 'string' ? m : (m?.name || m)))) {
@@ -312,8 +309,10 @@ export function useThreedMaterialTree({
       if (item.isMesh || item.isMultiSelect || Array.isArray(item.items) || Array.isArray(item.uuids)) {
         if (item.uuid) next.add(item.uuid);
         if (item.meshUuid) next.add(item.meshUuid);
+        if (item.groupUuid) next.add(item.groupUuid);
         if (item.id) next.add(item.id);
         if (Array.isArray(item.uuids)) item.uuids.forEach(u => next.add(u));
+        if (Array.isArray(item.children)) item.children.forEach(addKeys);
         if (Array.isArray(item.items)) {
           item.items.forEach(it => {
             if (it?.uuid) next.add(it.uuid);

@@ -1298,6 +1298,7 @@ export default function ThreedEditor() {
   } = useThreedModelLoader({
     models,
     setModels,
+    sceneWrapperRef,
     setModelUrl,
     setModelFile,
     setModelType,
@@ -1798,7 +1799,7 @@ export default function ThreedEditor() {
       const initialTransform = offsetIndex === 0
         ? defaultTransform
         : {
-          position: { x: (offsetIndex % 2 === 1 ? 1 : -1) * Math.ceil(offsetIndex / 2) * 3.5, y: 0, z: 0 },
+          position: { x: (offsetIndex % 2 === 1 ? 1 : -1) * Math.ceil(offsetIndex / 2) * 6.0, y: 0, z: 0 },
           rotation: { x: 0, y: 0, z: 0 },
           scale: { x: 1, y: 1, z: 1 }
         };
@@ -1966,7 +1967,7 @@ export default function ThreedEditor() {
 
     const defaultOffset = activeModelIndex === 0
       ? { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }
-      : { position: { x: (activeModelIndex % 2 === 1 ? 1 : -1) * Math.ceil(activeModelIndex / 2) * 3.5, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
+      : { position: { x: (activeModelIndex % 2 === 1 ? 1 : -1) * Math.ceil(activeModelIndex / 2) * 6.0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
 
     const prev = isSelectAll
       ? (rootTransformRef.current || defaultTransform)
@@ -2012,7 +2013,7 @@ export default function ThreedEditor() {
       const resetModels = models.map((m, idx) => {
         const mOffset = idx === 0
           ? { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }
-          : { position: { x: (idx % 2 === 1 ? 1 : -1) * Math.ceil(idx / 2) * 3.5, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
+          : { position: { x: (idx % 2 === 1 ? 1 : -1) * Math.ceil(idx / 2) * 6.0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
         return { ...m, transform: mOffset };
       });
 
@@ -2046,7 +2047,7 @@ export default function ThreedEditor() {
 
     const defaultOffset = activeModelIndex === 0
       ? { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }
-      : { position: { x: (activeModelIndex % 2 === 1 ? 1 : -1) * Math.ceil(activeModelIndex / 2) * 3.5, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
+      : { position: { x: (activeModelIndex % 2 === 1 ? 1 : -1) * Math.ceil(activeModelIndex / 2) * 6.0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
 
     const getXYZ = (obj) => ({ x: obj?.x ?? 0, y: obj?.y ?? 0, z: obj?.z ?? 0 });
     const getScaleXYZ = (obj) => ({ x: obj?.x ?? 1, y: obj?.y ?? 1, z: obj?.z ?? 1 });
@@ -2070,7 +2071,7 @@ export default function ThreedEditor() {
       ? models.map((m, idx) => {
         const mOffset = idx === 0
           ? { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }
-          : { position: { x: (idx % 2 === 1 ? 1 : -1) * Math.ceil(idx / 2) * 3.5, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
+          : { position: { x: (idx % 2 === 1 ? 1 : -1) * Math.ceil(idx / 2) * 6.0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
         return { ...m, transform: mOffset };
       })
       : models.map((m, idx) => {
@@ -2602,7 +2603,7 @@ export default function ThreedEditor() {
 
     const defaultOffset = activeModelIndex === 0
       ? { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }
-      : { position: { x: (activeModelIndex % 2 === 1 ? 1 : -1) * Math.ceil(activeModelIndex / 2) * 3.5, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
+      : { position: { x: (activeModelIndex % 2 === 1 ? 1 : -1) * Math.ceil(activeModelIndex / 2) * 6.0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
 
     const activeTransform = isSelectAll
       ? (rootTransformRef.current || defaultTransform)

@@ -82,6 +82,8 @@ const Effect = ({
   hideHeader = false,
   setPickerPosition: externalSetPickerPosition,
   noAccordion = false,
+  isShape = false,
+  defaultShadowBlur = isShape ? 3 : 1,
   ...props
 }) => {
   const [activeEffectPopupId, setActiveEffectPopupId] = useState(null);
@@ -100,13 +102,13 @@ const Effect = ({
     'data-effect-drop-shadow-opacity': effectSettings?.['Drop Shadow']?.opacity ?? 35,
     'data-effect-drop-shadow-x': effectSettings?.['Drop Shadow']?.x ?? 2,
     'data-effect-drop-shadow-y': effectSettings?.['Drop Shadow']?.y ?? 2,
-    'data-effect-drop-shadow-blur': effectSettings?.['Drop Shadow']?.blur ?? (props.isShape ? 0 : 1),
+    'data-effect-drop-shadow-blur': effectSettings?.['Drop Shadow']?.blur ?? defaultShadowBlur,
     'data-effect-drop-shadow-spread': effectSettings?.['Drop Shadow']?.spread ?? 0,
     'data-effect-inner-shadow-color': effectSettings?.['Inner Shadow']?.color ?? '#000000',
     'data-effect-inner-shadow-opacity': effectSettings?.['Inner Shadow']?.opacity ?? 35,
     'data-effect-inner-shadow-x': effectSettings?.['Inner Shadow']?.x ?? 2,
     'data-effect-inner-shadow-y': effectSettings?.['Inner Shadow']?.y ?? 2,
-    'data-effect-inner-shadow-blur': effectSettings?.['Inner Shadow']?.blur ?? (props.isShape ? 0 : 1),
+    'data-effect-inner-shadow-blur': effectSettings?.['Inner Shadow']?.blur ?? defaultShadowBlur,
     'data-effect-inner-shadow-spread': effectSettings?.['Inner Shadow']?.spread ?? 0,
     'data-effect-blur-value': effectSettings?.['Blur']?.blur ?? 0.3,
     'data-effect-blur-clip': effectSettings?.['Blur']?.clipContent ? 'true' : 'false',
@@ -124,7 +126,7 @@ const Effect = ({
               opacity: 35,
               x: 2,
               y: 2,
-              blur: props.isShape ? 0 : 1,
+              blur: defaultShadowBlur,
               spread: 0
             }
           }));
@@ -139,7 +141,7 @@ const Effect = ({
               opacity: 35,
               x: 2,
               y: 2,
-              blur: props.isShape ? 0 : 1,
+              blur: defaultShadowBlur,
               spread: 0
             }
           }));

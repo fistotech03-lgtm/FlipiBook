@@ -38,6 +38,7 @@ import { useCanvasTransforms } from './mainEditor/hooks/useCanvasTransforms';
 import { useCanvasAssetInsertion } from './mainEditor/hooks/useCanvasAssetInsertion';
 import { useCanvasKeyboardShortcuts } from './mainEditor/hooks/useCanvasKeyboardShortcuts';
 import { useCanvasDOMOverlays } from './mainEditor/hooks/useCanvasDOMOverlays';
+import { isBadgeSelected } from './mainEditor/utils/badgeSelection';
 import { useCanvasContextMenuAndBadges } from './mainEditor/hooks/useCanvasContextMenuAndBadges';
 import { useCanvasPointerEvents } from './mainEditor/hooks/useCanvasPointerEvents';
 import { CanvasViewport } from './mainEditor/components/CanvasViewport';
@@ -1160,10 +1161,7 @@ const MainEditor = ({
         badge.remove();
       } else {
         const id = badge.id.replace('interaction-badge-', '');
-        const idsToHighlight = multiSelectedIds.size > 0
-          ? multiSelectedIds
-          : (selectedLayerId ? new Set([selectedLayerId]) : new Set());
-        if (!idsToHighlight.has(id)) {
+        if (!isBadgeSelected(id, selectedLayerId, multiSelectedIds)) {
           badge.remove();
         }
       }
@@ -1457,6 +1455,16 @@ const getDraggableElement = (target, canvasRoot) => {
       return tableGroup;
     }
 
+    // Images and GIFs are single compound elements: never their inner photo, which can be far larger
+    // than the cropped part that shows
+    const pictureGroup = typeof current.closest === 'function' ? current.closest('[data-is-image-group="true"], [data-is-gif-group="true"]') : null;
+    if (pictureGroup && canvasRoot.contains(pictureGroup) && pictureGroup.getAttribute('data-hidden') !== 'true') {
+      if (!pictureGroup.id) {
+        pictureGroup.id = `image-group-${Math.random().toString(36).slice(2, 11)}`;
+      }
+      return pictureGroup;
+    }
+
     let deepestElementWithId = null;
 
     while (current && current !== canvasRoot && current.tagName) {
@@ -1592,7 +1600,11 @@ const getDraggableElement = (target, canvasRoot) => {
     handleSvgMouseUp,
     handleSvgMouseLeave,
     handleSvgClick,
-    handleSvgDoubleClick
+    handleSvgDoubleClick,
+    getOutsideTarget,
+    selectOutsideTarget,
+    pressOutsideTarget,
+    doubleClickOutsideTarget
   } = useCanvasPointerEvents({
     zoom,
     activePageIndex,
@@ -1779,6 +1791,14 @@ const getDraggableElement = (target, canvasRoot) => {
         onContextMenu={(e) => {
           e.preventDefault();
           if (e.ctrlKey) return;
+          const outsideEl = activeTopTool === 'interaction' || activeTopTool === 'animation' || isConvertedFlipbook ? null : getOutsideTarget(e);
+          if (outsideEl?.id) {
+            if (!e.shiftKey && !e.metaKey) selectOutsideTarget(e);
+            window.dispatchEvent(new CustomEvent('show-layer-context-menu', {
+              detail: { e, layerId: outsideEl.id, pageIndex: activePageIndex, isOverlay: false }
+            }));
+            return;
+          }
           window.dispatchEvent(new CustomEvent('show-layer-context-menu', {
             detail: { e, layerId: 'outside-background', pageIndex: activePageIndex, isOverlay: true }
           }));
@@ -1865,6 +1885,8 @@ const getDraggableElement = (target, canvasRoot) => {
             e.stopPropagation();
             return;
           }
+          // Content outside the page is selected like content on the page
+          if (selectOutsideTarget(e)) return;
           // ── Background Click: Select active page root folder instead of clearing selection ─────────────────
           const container = e.target.closest('.page-svg-container');
           const pageIdx = container ? parseInt(container.getAttribute('data-page-index')) : activePageIndex;
@@ -1969,6 +1991,10 @@ const getDraggableElement = (target, canvasRoot) => {
         <div
           className={`w-full h-full flex items-center justify-center relative ${isPopupEditor ? 'overflow-visible' : 'overflow-hidden'} bg-transparent`}
           style={{ cursor: activeCanvasCursor }}
+          onPointerDownCapture={(e) => {
+            if (!isSpaceDownRef.current && activeMainTool !== 'hand') pressOutsideTarget(e);
+          }}
+          onDoubleClick={doubleClickOutsideTarget}
           onMouseDown={(e) => {
             if (e.button === 0 && !isSpaceDownRef.current && activeMainTool !== 'hand' && !e.target.closest('[id^="canvas-content-"]') && !e.target.closest('.resize-handle') && !e.target.closest('button') && !e.target.closest('input') && !e.target.closest('.z-50')) {
               if (handleSvgMouseDown) {

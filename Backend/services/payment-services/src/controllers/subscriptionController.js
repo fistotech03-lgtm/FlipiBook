@@ -421,7 +421,33 @@ const getMyEntitlements = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Authentication required' });
     }
 
-    let subscription = await UserSubscription.findOne(query);
+    const userConds = [];
+    if (userObjectID) userConds.push({ _id: userObjectID });
+    if (userID) userConds.push({ userID });
+    if (emailId) userConds.push({ emailId });
+
+    const bookConds = [];
+    if (userObjectID) bookConds.push({ userObjectID });
+    if (userID) bookConds.push({ userID });
+    if (emailId) bookConds.push({ userEmail: emailId });
+
+    const [rawSubscription, dbUser, activeFlipbooksCount] = await Promise.all([
+      UserSubscription.findOne(query),
+      userConds.length
+        ? User.findOne(userConds.length === 1 ? userConds[0] : { $or: userConds })
+            .select('status isActive')
+            .lean()
+            .catch(() => null)
+        : Promise.resolve(null),
+      bookConds.length
+        ? Flipbook.countDocuments({
+            $or: bookConds,
+            isDeleted: { $ne: true }
+          }).catch(() => 0)
+        : Promise.resolve(0)
+    ]);
+
+    let subscription = rawSubscription;
     if (subscription) {
       subscription = await syncSubscriptionExpiry(subscription);
     }
@@ -429,17 +455,6 @@ const getMyEntitlements = async (req, res) => {
     const planDoc = subPlain?.planId
       ? await Plan.findOne({ planId: subPlain.planId }).lean()
       : await findDefaultFreePlan();
-
-    const userConds = [];
-    if (userObjectID) userConds.push({ _id: userObjectID });
-    if (userID) userConds.push({ userID });
-    if (emailId) userConds.push({ emailId });
-    const dbUser = userConds.length
-      ? await User.findOne(userConds.length === 1 ? userConds[0] : { $or: userConds })
-          .select('status isActive')
-          .lean()
-          .catch(() => null)
-      : null;
 
     const flags = computeSubscriptionFlags(subPlain, dbUser);
     const isBlockedAccess = flags.isBlocked || ['canceled', 'past_due'].includes(subPlain?.status);
@@ -460,18 +475,6 @@ const getMyEntitlements = async (req, res) => {
       : flags.isExpiringSoon
       ? `Your ${planLabel} plan expires in ${flags.daysRemaining} day${flags.daysRemaining === 1 ? '' : 's'} (${formattedEndDate}).`
       : null;
-
-    const bookConds = [];
-    if (userObjectID) bookConds.push({ userObjectID });
-    if (userID) bookConds.push({ userID });
-    if (emailId) bookConds.push({ userEmail: emailId });
-
-    const activeFlipbooksCount = bookConds.length
-      ? await Flipbook.countDocuments({
-          $or: bookConds,
-          isDeleted: { $ne: true }
-        }).catch(() => 0)
-      : 0;
 
     const maxStorage = isBlockedAccess
       ? 0

@@ -298,7 +298,10 @@ export const createOverlayHighlightRenderer = ({
       const isSelected = type === 'selected' || type === 'child-selected' || type === 'multi-child-selected';
       const zoomScale = zoom / 100;
       const isNonRectPath = tagLower === 'path' && el.hasAttribute('d') && el.getAttribute('data-shape-type') !== 'rectangle' && el.getAttribute('data-name') !== 'Overlay' && el.getAttribute('data-type') !== 'background';
-      const innerVectorPaths = (tagLower === 'g' && !(el.getAttribute('data-type') === 'group' && el.id?.startsWith('group-')))
+      // One element made of several parts: its box is outlined, not a symbol inside it
+      const isCompound = el.matches?.('[data-type="audio-frame"], [data-type="map"], [data-type="qrcode"], [data-type="table-frame"], [data-type="slideshow"], [data-type="embed-frame"], [data-type="image-frame"], [data-is-image-group="true"], [data-is-video-group="true"], [data-is-gif-group="true"], [data-is-element-button="true"]') ||
+        (isHover && el.getAttribute('data-type') === 'icon');
+      const innerVectorPaths = (tagLower === 'g' && !isCompound && !(el.getAttribute('data-type') === 'group' && el.id?.startsWith('group-')))
         ? Array.from(el.querySelectorAll('path')).filter((p) => p.getAttribute('d') && !p.closest('[data-motion-template], [data-is-element-button]') && // the icon of a title or button
            p.getAttribute('data-shape-type') !== 'rectangle')
         : [];

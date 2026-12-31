@@ -47,8 +47,8 @@ export const ActionDropdown = ({
         top: openUpwards
           ? `${Math.max(10, rect.top - dropdownMaxHeight - 5)}px`
           : `${rect.bottom + 5}px`,
-        width: "10.5vw",
-        minWidth: "145px",
+        width: "max-content", // as wide as the longest option
+        scrollbarGutter: "stable",
         zIndex: 999999,
       });
     } else {
@@ -239,7 +239,7 @@ export const ActionDropdown = ({
                   icon={action.icon}
                   className="text-gray-600 text-[1.1vw] group-hover:text-[#5145F6] transition-colors flex-shrink-0"
                 />
-                <span className="text-[0.8vw] text-gray-800 font-medium font-sans group-hover:text-[#5145F6] transition-colors truncate flex-1">
+                <span className="text-[0.8vw] text-gray-800 font-medium font-sans group-hover:text-[#5145F6] transition-colors whitespace-nowrap flex-1">
                   {action.label}
                 </span>
                 {isActionLocked && (

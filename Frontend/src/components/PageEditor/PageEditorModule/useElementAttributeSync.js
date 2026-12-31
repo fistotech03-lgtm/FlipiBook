@@ -8,7 +8,7 @@ import { parseLayersFromSVG, syncGradient, syncFilters } from './svgFilterUtils'
 import { applySvgGradientOrSolid } from '../LeftActionMenu/Elements/utils/shapeMaskUtils';
 import { normalizeForeignObjectNamespaces } from '../LeftActionMenu/Elements/utils/tableElementUtils';
 import { safeSerializeSvg } from '../utils/editorUtils';
-import { isHistoryEcho } from '../utils/historyEcho';
+import { isHistoryEcho, isResizeEcho } from '../utils/historyEcho';
 import { syncShapeStrokeOverlays } from '../utils/shapeStrokeOverlay';
 
 import { applyIconPaint, neutralizeIconHitBox } from '../utils/iconPaint';
@@ -16,9 +16,11 @@ export const useElementAttributeSync = ({ setPages, saveToHistory }) => {
     const updateElementAttribute = (pageIndex, elementId, attribute, value) => {
     // A panel re-saving the page by itself right after an undo / redo is not an edit
     if (attribute === '__dom_sync__' && isHistoryEcho()) return;
-    saveToHistory(undefined, undefined, undefined, undefined, {
-      coalesceKey: `attr:${pageIndex}:${elementId || 'page'}`
-    });
+    if (attribute !== '__dom_sync__' || !isResizeEcho()) {
+      saveToHistory(undefined, undefined, undefined, undefined, {
+        coalesceKey: `attr:${pageIndex}:${elementId || 'page'}`
+      });
+    }
     // Special case: ImageProperties or ShapeProperties serializes the whole SVG and passes it directly
     const isDomSync = attribute === '__dom_sync__' || (typeof attribute === 'object' && attribute !== null && Boolean(attribute.__dom_sync__));
     if (isDomSync) {

@@ -64,11 +64,12 @@ export function useThreedModelLoader({
 
   const checkSceneModelLimit = useCallback(() => {
     if (maxModelsInScene !== -1 && models.length >= maxModelsInScene) {
+      const nextPlan = maxModelsInScene <= 1 ? 'Silver' : 'Gold';
       window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
         detail: {
           featureLabel: 'Multiple 3D Models',
-          requiredPlan: 'Silver',
-          message: `Your ${planName} plan allows only 1 3D model at a time. Upgrade to Silver or above to use multiple models.`
+          requiredPlan: nextPlan,
+          message: `Your ${planName} plan allows up to ${maxModelsInScene} 3D model${maxModelsInScene === 1 ? '' : 's'} at a time. Upgrade to ${nextPlan} or above to add more models.`
         }
       }));
       return false;

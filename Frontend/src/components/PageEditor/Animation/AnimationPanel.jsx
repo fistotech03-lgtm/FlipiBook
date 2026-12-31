@@ -2,8 +2,7 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Icon } from '@iconify/react';
-// Text-effects engine added in the new AnimationRunner (adjust path if the file lives elsewhere)
-import { initTextEffectsRunner } from './AnimationRunner';
+import { TEXT_EFFECT_DEFAULTS, TEXT_EFFECT_LIST, playTextEffect, readTextEffect } from './TextEffects';
 import {
   ChevronDown,
   ArrowRightLeft,
@@ -306,6 +305,23 @@ const ANIMATION_GALLERY_ITEMS = [
 ];
 /* ===== END EXTRA ELEMENT ANIMATIONS ===== */
 
+// Without a chosen Repeat these keep playing for the reader (same list in animationScript.js)
+const LOOP_ANIMATIONS = [
+  'pulse', 'tada', 'rubber-band', 'jello', 'heartbeat', 'glitch', 'neon-glow', 'swing', 'wobble', 'float',
+  ...EXTRA_LOOP_ANIMATIONS
+];
+
+/** The Repeat that really applies: the saved one, or the default of this animation. */
+const readRepeat = (el, prefix, type) =>
+  el?.getAttribute(`data-animation-${prefix}-repeat`) || (LOOP_ANIMATIONS.includes(type) ? 'Infinite' : 'None');
+
+// Gallery cards: play, rest on the final look, play again
+const getCardTransition = (id) => ({ duration: 1.2, ...ANIMATION_VARIANTS[id]?.transition, repeat: Infinity, repeatDelay: 0.8 });
+
+const ANIMATION_SETTING_KEYS = ['type', 'delay', 'duration', 'easing', 'repeat', 'every-visit', 'distance', 'fade'];
+
+const PREVIEW_STYLES = ['translate', 'scale', 'rotate', 'opacity', 'transform', 'filter', 'transformBox', 'transformOrigin'];
+
 const EASING_OPTIONS = [
   'Linear',
   'Smooth',
@@ -319,72 +335,9 @@ const EASING_OPTIONS = [
 /*                         TEXT EFFECTS (new runner)                          */
 /* -------------------------------------------------------------------------- */
 
-// Every id here must exist in TE_EFFECT_CSS inside AnimationRunner.js
-const TEXT_EFFECT_IDS = [
-  'slots',
-  'carousel',
-  'bloat',
-  'roulette',
-  'hinged',
-  'mexiwave',
-  'enter',
-  'random',
-  'swapsies',
-  'fading',
-  'flipping',
-  'slide',
-  'karaoke',
-  'filling',
-  'blocks',
-  'scaling',
-  'turning',
-  'folding',
-  'bulge',
-  'perspective',
-  'zipping',
-  'spinning',
-  'tumbling',
-  'bubbling',
-  'swinging',
-  'rolling',
-  'blowing',
-  'meeting',
-  'conveyor',
-  'cascade',
-  'tossing',
-  'wave',
-  'rising',
-  'twirl',
-  'backflip',
-  'jump',
-  'glare',
-  'expanding',
-  'falling',
-  'scrolled',
-  'bloom',
-  'bloom-north',
-  'bloom-north-east',
-  'bloom-east',
-  'bloom-south-east',
-  'bloom-south',
-  'bloom-south-west',
-  'bloom-west',
-  'bloom-north-west',
-  'stream',
-  'reflective',
-  'glitch',
-  'glitchy',
-  'strikethrough',
-  'taste'
-];
-
 const TEXT_EFFECT_GALLERY_ITEMS = [
   { id: 'none', label: 'None', icon: 'None' },
-  ...TEXT_EFFECT_IDS.map(id => ({
-    id,
-    label: id.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '),
-    icon: 'Text'
-  }))
+  ...TEXT_EFFECT_LIST.map(item => ({ ...item, icon: 'Text' }))
 ];
 
 const TEXT_FX_ATTR_MAP = {
@@ -393,7 +346,6 @@ const TEXT_FX_ATTR_MAP = {
   step: 'data-text-effect-step',
   color: 'data-text-effect-color'
 };
-const TEXT_FX_DEFAULTS = { speed: 0.25, step: 0.1 };
 
 const resolveLiveElement = (el) => {
   if (el && !document.body.contains(el)) {
@@ -407,18 +359,7 @@ const resolveLiveElement = (el) => {
   return el;
 };
 
-const readTextFx = (el) => {
-  const speed = parseFloat(el?.getAttribute('data-text-effect-speed'));
-  const step = parseFloat(el?.getAttribute('data-text-effect-step'));
-  return {
-    effect: el?.getAttribute('data-text-effect') || 'none',
-    speed: isNaN(speed) ? TEXT_FX_DEFAULTS.speed : speed,
-    step: isNaN(step) ? TEXT_FX_DEFAULTS.step : step,
-    color: el?.getAttribute('data-text-effect-color') || ''
-  };
-};
-
-// True for plain SVG <text>/<tspan>: the runner builds HTML <span>s, which SVG text cannot render
+// True for plain SVG <text>/<tspan>: it cannot be split into letters
 const isPlainSvgText = (el) =>
   !!el && el.namespaceURI === 'http://www.w3.org/2000/svg' &&
   !el.closest?.('foreignObject') && !el.querySelector?.('foreignObject');
@@ -501,8 +442,9 @@ const isTextElement = (el) => {
 /*                                SUB-COMPONENTS                              */
 /* -------------------------------------------------------------------------- */
 
-export const buildCycledKeyframes = (keyframes, durationMs, delayMs, easing = 'linear') => {
-  if (!delayMs || delayMs <= 0 || !keyframes || keyframes.length === 0) {
+export const buildCycledKeyframes = (keyframes, durationMs, delayMs, easing = 'linear', iterations = 0) => {
+  // Played once: a normal delay is enough, and the easing stays the same with or without it
+  if (!delayMs || delayMs <= 0 || !keyframes || keyframes.length === 0 || iterations === 1) {
     return {
       keyframes,
       timing: {
@@ -622,7 +564,7 @@ const SliderControl = React.memo(({ label, value, onChange, onCommit, min = 0, m
 /*                        SINGLE ELEMENT EDITOR                               */
 /* -------------------------------------------------------------------------- */
 
-const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGallery, previewAnimation, previewTextEffects, ANIMATION_GALLERY_ITEMS, EASING_OPTIONS }) => {
+const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGallery, previewAnimation, previewTextEffects, stopTextPreview, ANIMATION_GALLERY_ITEMS, EASING_OPTIONS }) => {
   const [showEasingSelector, setShowEasingSelector] = React.useState(false);
   const [showRepeatSelector, setShowRepeatSelector] = React.useState(false);
   const [showTriggerSelector, setShowTriggerSelector] = React.useState(false);
@@ -653,7 +595,7 @@ const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGa
       (primaryElement.getAttribute('data-animation-interact-type') || 'none') !== 'none';
     return hasFx && !hasAnim ? 'text' : 'animation';
   });
-  const [textFx, setTextFx] = React.useState(() => readTextFx(primaryElement));
+  const [textFx, setTextFx] = React.useState(() => readTextEffect(primaryElement));
 
   React.useEffect(() => {
     if (!isText && mode !== 'animation') {
@@ -666,7 +608,7 @@ const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGa
     delay: parseFloat(primaryElement.getAttribute(`data-animation-${getPrefix(trigger)}-delay`)) || 0,
     duration: parseFloat(primaryElement.getAttribute(`data-animation-${getPrefix(trigger)}-duration`)) || 1,
     easing: primaryElement.getAttribute(`data-animation-${getPrefix(trigger)}-easing`) || 'Linear',
-    repeat: primaryElement.getAttribute(`data-animation-${getPrefix(trigger)}-repeat`) || (action === 'Always' ? 'Infinite' : 'None'),
+    repeat: action === 'Always' && !primaryElement.getAttribute(`data-animation-${getPrefix(trigger)}-repeat`) ? 'Infinite' : readRepeat(primaryElement, getPrefix(trigger), primaryElement.getAttribute(`data-animation-${getPrefix(trigger)}-type`)),
     everyVisit: primaryElement.getAttribute(`data-animation-${getPrefix(trigger)}-every-visit`) !== 'false',
     distance: primaryElement.getAttribute(`data-animation-${getPrefix(trigger)}-distance`) || '',
     fade: primaryElement.getAttribute(`data-animation-${getPrefix(trigger)}-fade`) !== 'false'
@@ -683,7 +625,7 @@ const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGa
       delay: parseFloat(primaryElement.getAttribute(`data-animation-${p}-delay`)) || 0,
       duration: parseFloat(primaryElement.getAttribute(`data-animation-${p}-duration`)) || 1,
       easing: primaryElement.getAttribute(`data-animation-${p}-easing`) || 'Linear',
-      repeat: primaryElement.getAttribute(`data-animation-${p}-repeat`) || (a === 'Always' ? 'Infinite' : 'None'),
+      repeat: a === 'Always' && !primaryElement.getAttribute(`data-animation-${p}-repeat`) ? 'Infinite' : readRepeat(primaryElement, p, primaryElement.getAttribute(`data-animation-${p}-type`)),
       everyVisit: primaryElement.getAttribute(`data-animation-${p}-every-visit`) !== 'false',
       distance: primaryElement.getAttribute(`data-animation-${p}-distance`) || '',
       fade: primaryElement.getAttribute(`data-animation-${p}-fade`) !== 'false'
@@ -691,13 +633,14 @@ const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGa
   }, [primaryElement]);
 
   React.useEffect(() => {
-    setTextFx(readTextFx(primaryElement));
+    setTextFx(readTextEffect(primaryElement));
   }, [primaryElement]);
 
   const updateTextFx = (key, value, commit = true) => {
+    stopTextPreview(); // the split letters of a running preview must never be saved
     const isRemoval = value === null || value === '' || (key === 'effect' && value === 'none');
     setTextFx(prev => key === 'effect' && isRemoval
-      ? { ...prev, effect: 'none', ...TEXT_FX_DEFAULTS, color: '' }
+      ? { ...prev, effect: 'none', ...TEXT_EFFECT_DEFAULTS }
       : { ...prev, [key]: value });
 
     targetList.forEach(el => {
@@ -731,8 +674,9 @@ const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGa
 
   const updateSetting = (key, value, commit = true) => {
     const newSettings = { ...settings, [key]: value };
-    setSettings(newSettings);
     const prefix = getPrefix(trigger);
+    if (key === 'type') newSettings.repeat = readRepeat(primaryElement, prefix, value);
+    setSettings(newSettings);
     const attr = `data-animation-${prefix}-${key.replace(/([A-Z])/g, '-$1').toLowerCase()}`;
 
     targetList.forEach(el => {
@@ -762,7 +706,7 @@ const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGa
           onUpdate(target.id || target.getAttribute('data-name'), 'data-text-effect', null);
           ['speed', 'step', 'color'].forEach(k => onUpdate(target.id || target.getAttribute('data-name'), TEXT_FX_ATTR_MAP[k], null));
         }
-        setTextFx({ effect: 'none', ...TEXT_FX_DEFAULTS, color: '' });
+        setTextFx({ effect: 'none', ...TEXT_EFFECT_DEFAULTS });
       }
 
       if (commit && onUpdate) {
@@ -781,16 +725,6 @@ const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGa
     const newPrefix = getPrefix(newTrigger);
     setTrigger(newTrigger);
 
-    // Refresh local settings to match the new prefix
-    setSettings({
-      type: primaryElement.getAttribute(`data-animation-${newPrefix}-type`) || 'none',
-      delay: parseFloat(primaryElement.getAttribute(`data-animation-${newPrefix}-delay`)) || 0,
-      duration: parseFloat(primaryElement.getAttribute(`data-animation-${newPrefix}-duration`)) || 1,
-      easing: primaryElement.getAttribute(`data-animation-${newPrefix}-easing`) || 'Linear',
-      repeat: primaryElement.getAttribute(`data-animation-${newPrefix}-repeat`) || 'None',
-      everyVisit: primaryElement.getAttribute(`data-animation-${newPrefix}-every-visit`) !== 'false'
-    });
-
     targetList.forEach(el => {
       let target = el;
       if (target && !document.body.contains(target)) {
@@ -805,7 +739,7 @@ const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGa
       if (!currentNewType || currentNewType === 'none') {
         const oldType = target.getAttribute(`data-animation-${oldPrefix}-type`);
         if (oldType && oldType !== 'none') {
-          ['type', 'delay', 'duration', 'easing', 'repeat', 'every-visit'].forEach(k => {
+          ANIMATION_SETTING_KEYS.forEach(k => {
             const attrName = `data-animation-${newPrefix}-${k}`;
             const val = target.getAttribute(`data-animation-${oldPrefix}-${k}`);
             if (val) {
@@ -833,6 +767,19 @@ const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGa
         onUpdate(target.id || target.getAttribute('data-name'), 'data-animation-intent', 'true');
       }
     });
+    // Show what the element now has (its settings were copied to the new trigger above)
+    const source = resolveLiveElement(primaryElement);
+    const read = (k) => source.getAttribute(`data-animation-${newPrefix}-${k}`);
+    setSettings({
+      type: read('type') || 'none',
+      delay: parseFloat(read('delay')) || 0,
+      duration: parseFloat(read('duration')) || 1,
+      easing: read('easing') || 'Linear',
+      repeat: readRepeat(source, newPrefix, read('type')),
+      everyVisit: read('every-visit') !== 'false',
+      distance: read('distance') || '',
+      fade: read('fade') !== 'false'
+    });
     setShowTriggerSelector(false);
   };
 
@@ -846,7 +793,7 @@ const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGa
 
       const nextRepeat = option === 'Always'
         ? (settings.repeat && settings.repeat !== 'None' ? settings.repeat : 'Infinite')
-        : (settings.repeat || 'None');
+        : (primaryElement.getAttribute('data-animation-interact-repeat') || primaryElement.getAttribute(`data-animation-${oldPrefix}-repeat`) || 'None');
 
       setSettings(prev => ({
         ...prev,
@@ -871,7 +818,7 @@ const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGa
         if (!currentNewType || currentNewType === 'none') {
           const oldType = target.getAttribute(`data-animation-${oldPrefix}-type`);
           if (oldType && oldType !== 'none') {
-            ['type', 'delay', 'duration', 'easing', 'repeat', 'every-visit'].forEach(k => {
+            ANIMATION_SETTING_KEYS.forEach(k => {
               const attrName = `data-animation-interact-${k}`;
               const val = target.getAttribute(`data-animation-${oldPrefix}-${k}`);
               if (val) {
@@ -946,7 +893,7 @@ const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGa
         if (onUpdate) onUpdate(id, attr, null);
       });
     });
-    setTextFx({ effect: 'none', ...TEXT_FX_DEFAULTS, color: '' });
+    setTextFx({ effect: 'none', ...TEXT_EFFECT_DEFAULTS });
     const stillAnimated = targetList.some(el => {
       const t = resolveLiveElement(el);
       return t.getAttribute('data-animation-intent') === 'true' ||
@@ -980,7 +927,7 @@ const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGa
         target.__currentAnimation = null;
       }
     });
-    setSettings({ type: 'none', delay: 0, duration: 1, easing: 'Linear', repeat: 'None', everyVisit: true });
+    setSettings({ type: 'none', delay: 0, duration: 1, easing: 'Linear', repeat: 'None', everyVisit: true, distance: '', fade: true });
     const keepsTextFx = targetList.some(el => resolveLiveElement(el).hasAttribute('data-text-effect'));
     if (onDelete && !keepsTextFx) {
       onDelete(targetList);
@@ -1011,12 +958,12 @@ const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGa
         <div className="flex flex-col gap-[0.75vw]">
           {isPlainSvgText(primaryElement) && (
             <div className="text-[0.7vw] leading-snug text-amber-700 bg-amber-50 border border-amber-200 rounded-[0.4vw] px-[0.6vw] py-[0.45vw]">
-              Text effects need HTML text. Plain SVG &lt;text&gt; cannot show split letters, so use a text box / foreignObject element.
+              This text moves as one piece. For letter-by-letter effects, use a text box.
             </div>
           )}
 
           <div className="flex items-center justify-between gap-[0.75vw]">
-            <span className="text-[0.75vw] text-gray-500 leading-tight">Plays each time the text scrolls into view</span>
+            <span className="text-[0.75vw] text-gray-500 leading-tight">Plays each time the page opens</span>
             <button
               onClick={(e) => { e.stopPropagation(); previewTextEffects(targetList); }}
               disabled={textFx.effect === 'none'}
@@ -1053,7 +1000,7 @@ const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGa
 
             <div className="flex-1 space-y-[0.5vw]">
               <SliderControl
-                label="Speed"
+                label="Duration"
                 value={textFx.speed}
                 onChange={(v) => updateTextFx('speed', v, false)}
                 onCommit={(v) => updateTextFx('speed', v, true)}
@@ -1071,21 +1018,6 @@ const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGa
                 min={0}
                 max={0.5}
                 step={0.01}
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <span className="text-[0.82vw] font-medium text-gray-800 leading-none">Text Color :</span>
-            <div className="flex items-center gap-[0.5vw]">
-              {textFx.color && (
-                <button onClick={() => updateTextFx('color', '')} className="text-[0.75vw] text-gray-500 hover:text-[#EC5137] transition-colors">Auto</button>
-              )}
-              <input
-                type="color"
-                value={/^#[0-9a-fA-F]{6}$/.test(textFx.color) ? textFx.color : '#000000'}
-                onChange={(e) => updateTextFx('color', e.target.value)}
-                className="w-[2vw] h-[2vw] p-0 border border-gray-300 rounded-[0.4vw] cursor-pointer bg-white shadow-2xs"
               />
             </div>
           </div>
@@ -1205,6 +1137,7 @@ const SingleAnimationEditor = ({ element, elements, onUpdate, onDelete, onOpenGa
             onChange={(v) => updateSetting('duration', v, false)}
             onCommit={(v) => updateSetting('duration', v, true)}
             unit="s"
+            min={0.1}
             max={10}
           />
         </div>
@@ -1472,57 +1405,31 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
   const [previewKey, setPreviewKey] = React.useState(0);
 
   /* ---------------------------- TEXT EFFECT PREVIEW ---------------------------- */
-  // The runner splits text into letter spans inside the live canvas, so every preview
-  // is torn down (destroy() restores the original markup) when it ends.
-  const textPreviewRef = React.useRef(null);
+  // The preview splits the text on the live canvas; stop() puts the original text back.
+  const textPreviewRef = React.useRef([]);
 
   const stopTextPreview = React.useCallback(() => {
-    const s = textPreviewRef.current;
-    if (!s) return;
-    textPreviewRef.current = null;
-    clearTimeout(s.timer);
-    try { s.handle?.destroy(); } catch { }
-    s.restore.forEach(fn => { try { fn(); } catch { } });
+    const handles = textPreviewRef.current;
+    textPreviewRef.current = [];
+    handles.forEach(h => { try { h.stop(); } catch { } });
   }, []);
 
-  // override: optional attribute map applied only while previewing (e.g. gallery hover/click)
+  // effect: play this effect instead of the saved one (gallery)
   // returns preview length in seconds (0 when nothing to play)
-  const previewTextEffects = React.useCallback((targets, override = null) => {
+  const previewTextEffects = React.useCallback((targets, effect) => {
     stopTextPreview();
-    const list = (targets || []).filter(Boolean).map(resolveLiveElement);
-    if (!list.length) return 0;
-
-    // Cancel any active WAAPI animation on the targets to prevent duplicate animation collisions
-    list.forEach(el => {
+    (targets || []).filter(Boolean).map(resolveLiveElement).forEach(el => {
+      // Cancel any active WAAPI animation on the target to prevent duplicate animation collisions
       if (el.__currentAnimation) {
         try { el.__currentAnimation.cancel(); } catch { }
         el.__currentAnimation = null;
       }
+      try {
+        const handle = playTextEffect(el, { effect });
+        if (handle) textPreviewRef.current.push(handle);
+      } catch (err) { console.error('Text effect preview error:', err); }
     });
-
-    const restore = [];
-    let maxMs = 0;
-
-    list.forEach(el => {
-      if (override) {
-        const prev = {};
-        Object.keys(override).forEach(attr => { prev[attr] = el.getAttribute(attr); el.setAttribute(attr, override[attr]); });
-        restore.push(() => Object.keys(prev).forEach(attr => (prev[attr] === null ? el.removeAttribute(attr) : el.setAttribute(attr, prev[attr]))));
-      }
-      if (!el.getAttribute('data-text-effect')) return;
-      const fx = readTextFx(el);
-      const chars = (el.textContent || '').replace(/\s+/g, '').length;
-      const ms = (fx.speed * 4 + chars * fx.step + 1.5) * 1000;
-      if (ms > maxMs) maxMs = ms;
-    });
-
-    if (!maxMs) { restore.forEach(fn => fn()); return 0; }
-    maxMs = Math.min(Math.max(maxMs, 3000), 12000);
-
-    let handle = null;
-    try { handle = initTextEffectsRunner(document); } catch (err) { console.error('Text effect preview error:', err); }
-    textPreviewRef.current = { handle, restore, timer: setTimeout(stopTextPreview, maxMs) };
-    return maxMs / 1000;
+    return Math.max(0, ...textPreviewRef.current.map(h => h.duration));
   }, [stopTextPreview]);
 
   // Never leave a half-previewed gallery value on the element once the gallery closes
@@ -1719,6 +1626,13 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
     let cx = 0, cy = 0;
     let useMathOrigin = false;
     let cachedBBox = { x: 0, y: 0, width: 0, height: 0 };
+    // The element's own look, put back when the preview ends (kept across back-to-back previews)
+    if (!target.__previewStyles) {
+      target.__previewStyles = Object.fromEntries(PREVIEW_STYLES.map(p => [p, target.style[p]]));
+      const own = window.getComputedStyle(target);
+      target.__previewLook = { opacity: parseFloat(own.opacity), filter: own.filter };
+    }
+    const look = target.__previewLook;
     const isSVG = target.namespaceURI === 'http://www.w3.org/2000/svg' || target.ownerSVGElement !== undefined;
     if (isSVG) {
       try {
@@ -1775,6 +1689,8 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
 
       const finalKeyframes = keyframes.map(kf => {
         const newKf = { ...kf };
+        if (newKf.opacity !== undefined && look.opacity < 1) newKf.opacity *= look.opacity;
+        if (newKf.filter && look.filter !== 'none' && !look.filter.includes('url(')) newKf.filter += ` ${look.filter}`;
 
         let transformParts = [];
         if (newKf.translate) {
@@ -1800,6 +1716,10 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
         if (transformParts.length > 0) {
           combinedKfTransform = `${combinedKfTransform} ${transformParts.join(' ')}`.trim();
         }
+
+        // Percent means the element's own width (in SVG it would be the page's)
+        const own = Math.min(cachedBBox.width || 0, 240);
+        if (useMathOrigin) combinedKfTransform = combinedKfTransform.replace(/(-?[\d.]+)%/g, (_, p) => `${(p / 100 * own).toFixed(2)}px`);
 
         if (combinedKfTransform) {
           if (useMathOrigin) {
@@ -1827,27 +1747,26 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
       });
 
       target.setAttribute('data-is-animating', 'true');
-      const { keyframes: cycledKeyframes, timing: cycledTiming } = buildCycledKeyframes(finalKeyframes, duration, delay, easing);
+      const { keyframes: cycledKeyframes, timing: cycledTiming } = buildCycledKeyframes(finalKeyframes, duration, delay, easing, iterations);
       const anim = target.animate(cycledKeyframes, {
         duration: cycledTiming.duration,
         delay: cycledTiming.delay,
         easing: cycledTiming.easing,
-        fill: iterations === Infinity ? 'none' : 'forwards',
+        fill: iterations === Infinity ? 'none' : 'both',
         iterations
       });
 
+      let isCleaned = false;
       const cleanup = () => {
-        target.removeAttribute('data-is-animating');
+        if (isCleaned) return;
+        isCleaned = true;
         try { anim.cancel(); } catch { }
-        target.style.translate = '';
-        target.style.scale = '';
-        target.style.rotate = '';
-        target.style.opacity = '';
-        target.style.transform = '';
-        target.style.filter = '';
-        target.style.transformBox = '';
-        target.style.transformOrigin = '';
-        if (target.__currentAnimation === anim) target.__currentAnimation = null;
+        if (target.__currentAnimation && target.__currentAnimation !== anim) return; // a newer preview took over
+        target.__currentAnimation = null;
+        target.removeAttribute('data-is-animating');
+        Object.assign(target.style, target.__previewStyles);
+        delete target.__previewStyles;
+        delete target.__previewLook;
       };
       anim.onfinish = cleanup;
       anim.oncancel = cleanup;
@@ -1856,7 +1775,7 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
       previewCleanupRef.current.push(cleanup);
 
       if (iterations !== Infinity) {
-        const previewTime = (cycledTiming.duration * iterations) + 500; // Hold for 500ms after all repeats
+        const previewTime = cycledTiming.delay + (cycledTiming.duration * iterations) + 500; // Hold for 500ms after all repeats
         setTimeout(cleanup, previewTime);
       }
 
@@ -1887,7 +1806,7 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
     setEditingElement(el);
     setGalleryKind(kind);
     if (kind === 'text') {
-      setTempSelectedAnim(el.getAttribute('data-text-effect') || 'none');
+      setTempSelectedAnim(readTextEffect(el).effect);
     } else {
       const trigger = el.getAttribute('data-animation-trigger') || 'While Opening';
       const prefix = trigger === 'While Opening' ? 'open' : 'interact';
@@ -1969,7 +1888,7 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
       if (type && type !== 'none') {
         const duration = parseFloat(el.getAttribute(`data-animation-${prefix}-duration`)) || 1;
         const delay = parseFloat(el.getAttribute(`data-animation-${prefix}-delay`)) || 0;
-        const repeat = el.getAttribute(`data-animation-${prefix}-repeat`) || 'None';
+        const repeat = readRepeat(el, prefix, type);
         const speed = 1;
         let iters = 1;
         if (repeat === 'Infinite') {
@@ -1988,7 +1907,9 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
           duration,
           speed,
           easing: el.getAttribute(`data-animation-${prefix}-easing`) || 'Linear',
-          repeat
+          repeat,
+          distance: el.getAttribute(`data-animation-${prefix}-distance`),
+          fade: el.getAttribute(`data-animation-${prefix}-fade`)
         };
         previewAnimation(null, type, settings, el, true);
       }
@@ -2381,6 +2302,7 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
                           }}
                           previewAnimation={previewAnimation}
                           previewTextEffects={previewTextEffects}
+                          stopTextPreview={stopTextPreview}
                           ANIMATION_GALLERY_ITEMS={ANIMATION_GALLERY_ITEMS}
                           EASING_OPTIONS={EASING_OPTIONS}
                         />
@@ -2415,19 +2337,32 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
             <div className="anim-panel-gallery-content flex-1 px-[1vw] py-[1vw] overflow-y-auto custom-scrollbar">
               <div className="anim-panel-gallery-grid grid grid-cols-4 gap-x-[0.5vw] gap-y-[0.5vw]">
                 {(galleryKind === 'text' ? TEXT_EFFECT_GALLERY_ITEMS : ANIMATION_GALLERY_ITEMS).map((anim, idx) => {
+                  const isDiamondOrAbove = featureAccess.userPlanRank >= 3;
+                  const isGold = featureAccess.userPlanRank === 2;
+                  const isExtraSection = galleryKind !== 'text' && idx >= BASE_ANIMATION_GALLERY_ITEMS.length;
                   const isEffectLocked =
                     featureAccess.isLoaded &&
                     anim.id !== 'none' &&
+                    !isDiamondOrAbove &&
                     (animationsMode === 'none' ||
-                      (animationsMode === 'plan-based' &&
+                      (isGold && isExtraSection) ||
+                      (!isGold &&
+                        animationsMode === 'plan-based' &&
                         (galleryKind === 'text' ? idx > 3 : idx > 8)));
-                  const reqPlan = animationsMode === 'none' ? 'Silver' : 'Diamond';
+                  const reqPlan =
+                    animationsMode === 'none'
+                      ? 'Silver'
+                      : isExtraSection
+                        ? 'Diamond'
+                        : 'Gold';
                   return (
                   <React.Fragment key={anim.id}>
                   {anim.sectionTitle && galleryKind !== 'text' && (
                     <div className="col-span-4 text-[0.75vw] font-semibold text-gray-900 mt-[0.6vw]">{anim.sectionTitle}</div>
                   )}
-                  <div className="anim-panel-gallery-item group cursor-pointer flex flex-col items-center relative" onClick={(e) => {
+                  <div className="anim-panel-gallery-item group cursor-pointer flex flex-col items-center relative" onMouseEnter={(e) => {
+                    if (galleryKind === 'text' && anim.id !== 'none') playTextEffect(e.currentTarget.querySelector('.anim-panel-item-icon'), { effect: anim.id, speed: 0.6, step: 0.12 });
+                  }} onClick={(e) => {
                     if (isEffectLocked) {
                       window.dispatchEvent(
                         new CustomEvent('entitlement-upgrade-prompt', {
@@ -2443,7 +2378,7 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
                     setTempSelectedAnim(anim.id);
                     if (galleryKind === 'text') {
                       if (anim.id === 'none') stopTextPreview();
-                      else previewTextEffects([editingElement], { 'data-text-effect': anim.id });
+                      else previewTextEffects([editingElement], anim.id);
                       return;
                     }
                     const t = editingElement?.getAttribute('data-animation-trigger') || 'While Opening';
@@ -2452,7 +2387,9 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
                       delay: parseFloat(editingElement?.getAttribute(`data-animation-${p}-delay`)) || 0,
                       duration: parseFloat(editingElement?.getAttribute(`data-animation-${p}-duration`)) || 1,
                       easing: editingElement?.getAttribute(`data-animation-${p}-easing`) || 'Linear',
-                      repeat: editingElement?.getAttribute(`data-animation-${p}-repeat`) || 'None'
+                      repeat: editingElement?.getAttribute(`data-animation-${p}-repeat`) || 'None',
+                      distance: editingElement?.getAttribute(`data-animation-${p}-distance`),
+                      fade: editingElement?.getAttribute(`data-animation-${p}-fade`)
                     }, editingElement);
                   }}>
                     <div className={`anim-panel-item-card relative aspect-square w-full rounded-[0.2vw] border flex flex-col items-center justify-center transition-all bg-white shadow-sm overflow-hidden ${tempSelectedAnim === anim.id ? 'border-gray-700 border-[0.1vw]' : 'border-gray-100 hover:border-gray-300'
@@ -2471,7 +2408,7 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
                         ) : anim.icon === 'Circle' ? (
                           <motion.div
                             variants={ANIMATION_VARIANTS[anim.id]} initial="initial" animate="animate"
-                            transition={ANIMATION_VARIANTS[anim.id]?.transition || { repeat: Infinity, duration: 2 }}
+                            transition={getCardTransition(anim.id)}
                             className="flex items-center justify-center"
                           >
                             <Icon icon="game-icons:glass-ball" width="2vw" height="2vw" className="text-gray-500" />
@@ -2480,15 +2417,15 @@ const AnimationPanel = ({ selectedElement, selectedLayerId, setSelectedLayerId, 
                           <div className="anim-panel-bars-icon flex items-end gap-[0.3vw] h-[1.8vw]">
                             <motion.div
                               variants={ANIMATION_VARIANTS[anim.id]} initial="initial" animate="animate"
-                              transition={ANIMATION_VARIANTS[anim.id]?.transition || { repeat: Infinity, duration: 1.5 }} className="anim-panel-bar-1 w-[0.6vw] h-[1.8vw] bg-gray-200 rounded-[0.05vw]"
+                              transition={getCardTransition(anim.id)} className="anim-panel-bar-1 w-[0.6vw] h-[1.8vw] bg-gray-200 rounded-[0.05vw]"
                             />
                             <motion.div
                               variants={ANIMATION_VARIANTS[anim.id]} initial="initial" animate="animate"
-                              transition={ANIMATION_VARIANTS[anim.id]?.transition || { repeat: Infinity, duration: 1.5, delay: 0.1 }} className="anim-panel-bar-2 w-[0.6vw] h-[1.8vw] bg-gray-300 rounded-[0.05vw]"
+                              transition={{ ...getCardTransition(anim.id), delay: 0.1 }} className="anim-panel-bar-2 w-[0.6vw] h-[1.8vw] bg-gray-300 rounded-[0.05vw]"
                             />
                             <motion.div
                               variants={ANIMATION_VARIANTS[anim.id]} initial="initial" animate="animate"
-                              transition={ANIMATION_VARIANTS[anim.id]?.transition || { repeat: Infinity, duration: 1.5, delay: 0.2 }} className="anim-panel-bar-3 w-[0.6vw] h-[1.8vw] bg-gray-400 rounded-[0.05vw]"
+                              transition={{ ...getCardTransition(anim.id), delay: 0.2 }} className="anim-panel-bar-3 w-[0.6vw] h-[1.8vw] bg-gray-400 rounded-[0.05vw]"
                             />
                           </div>
                         )}

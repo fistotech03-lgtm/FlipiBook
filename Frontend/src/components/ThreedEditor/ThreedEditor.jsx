@@ -1318,7 +1318,7 @@ export default function ThreedEditor() {
     defaultTransform,
     backendUrl,
     toast,
-    maxModelsInScene: plan3d.maxFreePresets,
+    maxModelsInScene: plan3d.max3dModels === 0 ? 1 : (plan3d.max3dModels > 0 ? plan3d.max3dModels : -1),
     planName: plan3d.planName
   });
 
@@ -1727,12 +1727,14 @@ export default function ThreedEditor() {
   // ==========================================================================
   const handleAddModel = async (file) => {
     if (!file) return;
-    if (plan3d.maxFreePresets !== -1 && models.length >= plan3d.maxFreePresets) {
+    const effectiveMaxModels = plan3d.max3dModels === 0 ? 1 : (plan3d.max3dModels > 0 ? plan3d.max3dModels : -1);
+    if (effectiveMaxModels !== -1 && models.length >= effectiveMaxModels) {
+      const nextPlan = effectiveMaxModels <= 1 ? 'Silver' : 'Gold';
       window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
         detail: {
           featureLabel: 'Multiple 3D Models',
-          requiredPlan: 'Silver',
-          message: `Your ${plan3d.planName} plan allows only 1 3D model at a time. Upgrade to Silver or above to use multiple models.`
+          requiredPlan: nextPlan,
+          message: `Your ${plan3d.planName} plan allows up to ${effectiveMaxModels} 3D model${effectiveMaxModels === 1 ? '' : 's'} at a time. Upgrade to ${nextPlan} or above to add more models.`
         }
       }));
       return;
@@ -2722,6 +2724,7 @@ export default function ThreedEditor() {
       <div className="flex flex-1 overflow-hidden relative w-full h-full bg-[#1e2025]">
         <LeftSidebar
           activeTab={activeLeftTab}
+          maxModels={plan3d.max3dModels === 0 ? 1 : (plan3d.max3dModels > 0 ? plan3d.max3dModels : 5)}
           onSelectTab={(tab) => {
             setActiveLeftTab(tab);
             if (tab === "lighting" || tab === "camera") {

@@ -1,3 +1,5 @@
+import { isBadgeSelected } from '../utils/badgeSelection';
+
 /**
  * Renders the floating interaction / animation badge directly above selected elements
  * in Interaction and Animation modes.
@@ -37,6 +39,12 @@ export const createInteractionBadgeOverlay = ({
     const badgeId = `interaction-badge-${el.id}`;
     let badge = htmlOverlay.querySelector(`[id="${badgeId}"]`);
 
+    // Highlights are also redrawn by timers, which can run after the element was unselected
+    if (!isBadgeSelected(el.id, selectedLayerIdRef.current, multiSelectedIdsRef?.current)) {
+      if (badge) badge.remove();
+      return;
+    }
+
     if (isAnimation && el.getAttribute('data-name') === 'Free Frame') {
       if (badge) badge.remove();
       return;
@@ -50,8 +58,7 @@ export const createInteractionBadgeOverlay = ({
     document.querySelectorAll('[id^="interaction-badge-"]').forEach(otherBadge => {
       if (otherBadge.id !== badgeId) {
         const otherId = otherBadge.id.replace('interaction-badge-', '');
-        const isMulti = multiSelectedIdsRef?.current && multiSelectedIdsRef.current.has(otherId);
-        if (!isMulti) {
+        if (!isBadgeSelected(otherId, selectedLayerIdRef.current, multiSelectedIdsRef?.current)) {
           otherBadge.remove();
         }
       }
@@ -67,7 +74,8 @@ export const createInteractionBadgeOverlay = ({
     const hasInteract = (el.getAttribute('data-interaction') && el.getAttribute('data-interaction') !== 'none') || el.getAttribute('data-interaction-intent') === 'true' || isHotspotEl;
     const animType = el.getAttribute('data-animation-open-type');
     const interactType = el.getAttribute('data-animation-interact-type');
-    const hasAnim = (animType && animType !== 'none') || (interactType && interactType !== 'none') || el.getAttribute('data-animation-intent') === 'true';
+    const textEffect = el.getAttribute('data-text-effect');
+    const hasAnim = (textEffect && textEffect !== 'none') || (animType && animType !== 'none') || (interactType && interactType !== 'none') || el.getAttribute('data-animation-intent') === 'true';
 
     const isAssigned = isInteraction ? hasInteract : hasAnim;
 

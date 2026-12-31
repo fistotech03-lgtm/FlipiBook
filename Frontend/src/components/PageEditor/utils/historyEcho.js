@@ -10,6 +10,7 @@ const ECHO_MS = 1500;
 let historyStamp = 0;
 let historyAt = -Infinity;
 let lastInputAt = -Infinity;
+let resizeSavedAt = -Infinity;
 
 if (typeof window !== 'undefined') {
   const onInput = () => { lastInputAt = performance.now(); };
@@ -26,6 +27,15 @@ export const markHistoryApplied = () => {
 
 /** True for a save that follows an undo / redo without any user action in between. */
 export const isHistoryEcho = () => historyAt > lastInputAt && performance.now() - historyAt < ECHO_MS;
+
+/** Call right when a resize on the canvas is saved. */
+export const markResizeSaved = () => { resizeSavedAt = performance.now(); };
+
+/**
+ * True for a panel save that only follows a resize on the canvas (it redraws effects at the new
+ * size): it belongs to the resize, so it must not become an undo step of its own.
+ */
+export const isResizeEcho = () => resizeSavedAt > lastInputAt && performance.now() - resizeSavedAt < ECHO_MS;
 
 /**
  * Ref that says whether the user changed something in this panel. It starts over when another item

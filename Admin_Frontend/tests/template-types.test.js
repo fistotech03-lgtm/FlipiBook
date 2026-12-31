@@ -15,9 +15,9 @@ test('popup templates are recognised and everything else is a book', () => {
 });
 
 test('each type has its own list address', () => {
-  assert.equal(getTemplateListPath('popup'), '/templates?type=popup');
-  assert.equal(getTemplateListPath(undefined), '/templates?type=book');
-  assert.equal(getTemplateListPath('book', 'Food & Drink'), '/templates?type=book&category=Food%20%26%20Drink');
+  assert.equal(getTemplateListPath('popup'), '/templates/1?type=popup');
+  assert.equal(getTemplateListPath(undefined), '/templates/1?type=book');
+  assert.equal(getTemplateListPath('book', 'Food & Drink'), '/templates/1?type=book&category=Food%20%26%20Drink');
 });
 
 test('templates are counted per category, whatever the capitals', () => {

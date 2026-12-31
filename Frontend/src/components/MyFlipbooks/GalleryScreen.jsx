@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef  } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import axios from 'axios';
 import {
     Images,
@@ -28,7 +28,6 @@ import {
     ChevronRight
 } from 'lucide-react';
 import { CustomScrollbar } from '@shared/ui';
-import StorageLimitModal from '../StorageLimitModal';
 import { AlertModal } from '@shared/ui';
 import { useToast } from '@shared/ui';
 import { resolveUploadsPath } from '../../utils/assets/assetUtils';
@@ -64,17 +63,11 @@ export default function GalleryScreen({
 
     // Upload State
     const [isUploading, setIsUploading] = useState(false);
-    const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0 });
+    const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0, percent: 0, fileName: '' });
     const [isDragging, setIsDragging] = useState(false);
     const fileInputRef = useRef(null);
     const sortDropdownRef = useRef(null);
     const [mediaStorage, setMediaStorage] = useState({ used: 0, total: 100 * 1024 * 1024 });
-    const [storageLimitModal, setStorageLimitModal] = useState({
-        isOpen: false,
-        storage: null,
-        requiredSize: 0,
-        isFull: false
-    });
 
     const refreshMediaStorage = async () => {
         const userEmail = propEmailId || user?.emailId || user?.email || '';
@@ -304,7 +297,7 @@ export default function GalleryScreen({
                     },
                     { withCredentials: true }
                 )
-                .catch(() => {});
+                .catch(() => { });
 
             setAssets((prev) => prev.filter((a) => a.id !== deleteTarget.id && a.url !== deleteTarget.url));
             window.dispatchEvent(new CustomEvent('flipibook_storage_updated'));
@@ -379,24 +372,33 @@ export default function GalleryScreen({
         const validation = await validateStorageBeforeUpload(userEmail, incomingBytes, mediaStorage, 'media');
         setMediaStorage({ used: validation.used, total: validation.total });
         if (validation.exceeds) {
-            setStorageLimitModal({
-                isOpen: true,
-                storage: { used: validation.used, total: validation.total, storageType: 'media' },
-                requiredSize: incomingBytes,
-                isFull: validation.isFull
-            });
+            window.dispatchEvent(
+                new CustomEvent('entitlement-upgrade-prompt', {
+                    detail: {
+                        featureLabel: 'Media Gallery Storage',
+                        requiredPlan: 'Silver',
+                        message: `Your Media Gallery storage limit has been reached. Upgrade your plan to unlock more storage.`
+                    }
+                })
+            );
             if (fileInputRef.current) fileInputRef.current.value = '';
             return;
         }
 
         setIsUploading(true);
-        setUploadProgress({ current: 0, total: filesArray.length });
+        setUploadProgress({ current: 1, total: filesArray.length, percent: 0, fileName: filesArray[0]?.name || '' });
 
         let successCount = 0;
 
         for (let i = 0; i < filesArray.length; i++) {
             const file = filesArray[i];
             const detectedType = detectFileType(file);
+            setUploadProgress((prev) => ({
+                ...prev,
+                current: i + 1,
+                total: filesArray.length,
+                fileName: file.name
+            }));
             const formData = new FormData();
             formData.append('file', file);
             formData.append('isGallery', 'true');
@@ -406,7 +408,17 @@ export default function GalleryScreen({
             try {
                 const res = await axios.post(`${backendUrl}/api/flipbook/upload-asset`, formData, {
                     headers: { 'Content-Type': 'multipart/form-data' },
-                    withCredentials: true
+                    withCredentials: true,
+                    onUploadProgress: (evt) => {
+                        const fileRatio = evt.total ? Math.min(1, evt.loaded / evt.total) : 0;
+                        const overall = Math.round(((i + fileRatio) / filesArray.length) * 100);
+                        setUploadProgress({
+                            current: i + 1,
+                            total: filesArray.length,
+                            percent: overall,
+                            fileName: file.name
+                        });
+                    }
                 });
                 if (res.data?.success) {
                     successCount++;
@@ -414,7 +426,12 @@ export default function GalleryScreen({
             } catch (err) {
                 console.error('[GalleryScreen] Error uploading file:', file.name, err);
             }
-            setUploadProgress({ current: i + 1, total: filesArray.length });
+            setUploadProgress({
+                current: i + 1,
+                total: filesArray.length,
+                percent: Math.round(((i + 1) / filesArray.length) * 100),
+                fileName: file.name
+            });
         }
 
         setIsUploading(false);
@@ -473,8 +490,8 @@ export default function GalleryScreen({
                     isFreePlan
                         ? 'image/png,image/jpeg,image/webp,image/svg+xml'
                         : (featureAccess.isLoaded && !featureAccess.canUseVideosAndAudio)
-                        ? 'image/png,image/jpeg,image/webp,image/svg+xml,.gif,.glb,.gltf'
-                        : 'image/*,video/*,audio/*,.gif,.glb,.gltf'
+                            ? 'image/png,image/jpeg,image/webp,image/svg+xml,.gif,.glb,.gltf'
+                            : 'image/*,video/*,audio/*,.gif,.glb,.gltf'
                 }
                 onChange={handleFileInputChange}
                 className="hidden"
@@ -493,15 +510,33 @@ export default function GalleryScreen({
                 </div>
             )}
 
-            {/* Uploading Progress Floating Notification */}
+            {/* Full-Gallery Centered Upload Progress Overlay */}
             {isUploading && (
-                <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-[#1e293b] text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-gray-700 animate-slide-up">
-                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    <div className="text-xs">
-                        <p className="font-semibold">Uploading Media to Gallery...</p>
-                        <p className="text-gray-400 text-[11px]">
-                            {uploadProgress.current} of {uploadProgress.total} file(s) processed
+                <div className="absolute inset-0 z-50 bg-white/80 backdrop-blur-xs flex items-center justify-center p-6">
+                    <div className="w-full max-w-md bg-white border border-gray-200 rounded-2xl shadow-xl p-6 flex flex-col items-center text-center">
+                        <div className="w-12 h-12 rounded-full bg-orange-50 border border-orange-100 text-[#FF5733] flex items-center justify-center mb-3">
+                            <UploadCloud className="w-6 h-6 animate-pulse" />
+                        </div>
+                        <h3 className="text-sm font-semibold text-gray-900">Uploading Media to Gallery...</h3>
+                        <p className="text-xs text-gray-500 mt-1 truncate max-w-full" title={uploadProgress.fileName}>
+                            {uploadProgress.fileName
+                                ? `${uploadProgress.fileName} (${uploadProgress.current} of ${uploadProgress.total})`
+                                : `${uploadProgress.current} of ${uploadProgress.total} file(s)`}
                         </p>
+                        <div className="w-full mt-4">
+                            <div className="flex items-center justify-between text-[11px] font-medium text-gray-600 mb-1.5">
+                                <span>
+                                    File {uploadProgress.current} of {uploadProgress.total}
+                                </span>
+                                <span className="text-[#FF5733] font-semibold">{uploadProgress.percent}%</span>
+                            </div>
+                            <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                                <div
+                                    className="h-full bg-[#FF5733] rounded-full transition-all duration-200 ease-out"
+                                    style={{ width: `${uploadProgress.percent}%` }}
+                                />
+                            </div>
+                        </div>
                     </div>
                 </div>
             )}
@@ -533,11 +568,10 @@ export default function GalleryScreen({
                         {activeCategory === 'all' && (
                             <button
                                 onClick={() => setGroupByCategory(!groupByCategory)}
-                                className={`px-3 py-1.5 rounded-lg text-[0.75vw] font-medium border transition-colors flex items-center gap-1.5 cursor-pointer ${
-                                    groupByCategory
-                                        ? 'bg-orange-50 border-orange-200 text-[#FF5733]'
-                                        : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
-                                }`}
+                                className={`px-3 py-1.5 rounded-lg text-[0.75vw] font-medium border transition-colors flex items-center gap-1.5 cursor-pointer ${groupByCategory
+                                    ? 'bg-orange-50 border-orange-200 text-[#FF5733]'
+                                    : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                                    }`}
                             >
                                 <FolderOpen size={14} />
                                 <span>Group by Category</span>
@@ -548,18 +582,16 @@ export default function GalleryScreen({
                         <div className="flex items-center bg-gray-100 p-0.5 rounded-lg border border-gray-200">
                             <button
                                 onClick={() => setViewMode('grid')}
-                                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                                    viewMode === 'grid' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'
-                                }`}
+                                className={`p-1.5 rounded-md transition-colors cursor-pointer ${viewMode === 'grid' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'
+                                    }`}
                                 title="Grid View"
                             >
                                 <LayoutGrid size={15} />
                             </button>
                             <button
                                 onClick={() => setViewMode('list')}
-                                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                                    viewMode === 'list' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'
-                                }`}
+                                className={`p-1.5 rounded-md transition-colors cursor-pointer ${viewMode === 'list' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'
+                                    }`}
                                 title="List View"
                             >
                                 <List size={15} />
@@ -627,9 +659,8 @@ export default function GalleryScreen({
                                             setSortOption(opt);
                                             setIsSortOpen(false);
                                         }}
-                                        className={`w-full px-3 py-2 text-left flex items-center justify-between hover:bg-orange-50 hover:text-[#FF5733] transition-colors ${
-                                            sortOption === opt ? 'text-[#FF5733] font-semibold bg-orange-50/50' : 'text-gray-700'
-                                        }`}
+                                        className={`w-full px-3 py-2 text-left flex items-center justify-between hover:bg-orange-50 hover:text-[#FF5733] transition-colors ${sortOption === opt ? 'text-[#FF5733] font-semibold bg-orange-50/50' : 'text-gray-700'
+                                            }`}
                                     >
                                         <span>{opt}</span>
                                         {sortOption === opt && <Check size={14} className="text-[#FF5733]" />}
@@ -654,18 +685,16 @@ export default function GalleryScreen({
                             <button
                                 key={cat.id}
                                 onClick={() => setActiveCategory(cat.id)}
-                                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[0.78vw] font-medium transition-all shrink-0 cursor-pointer ${
-                                    isActive
-                                        ? 'bg-[#1e293b] text-white shadow-xs'
-                                        : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50 hover:border-gray-300'
-                                }`}
+                                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[0.78vw] font-medium transition-all shrink-0 cursor-pointer ${isActive
+                                    ? 'bg-[#1e293b] text-white shadow-xs'
+                                    : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50 hover:border-gray-300'
+                                    }`}
                             >
                                 <IconComponent size={14} className={isActive ? 'text-white' : 'text-gray-500'} />
                                 <span>{cat.label}</span>
                                 <span
-                                    className={`px-1.5 py-0.2 rounded-full text-[0.68vw] ${
-                                        isActive ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
-                                    }`}
+                                    className={`px-1.5 py-0.2 rounded-full text-[0.68vw] ${isActive ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
+                                        }`}
                                 >
                                     {count}
                                 </span>
@@ -934,14 +963,6 @@ export default function GalleryScreen({
                 cancelText="Cancel"
                 isLoading={isDeleting}
             />
-
-            <StorageLimitModal
-                isOpen={storageLimitModal.isOpen}
-                onClose={() => setStorageLimitModal((prev) => ({ ...prev, isOpen: false }))}
-                storage={storageLimitModal.storage}
-                requiredSize={storageLimitModal.requiredSize}
-                isFull={storageLimitModal.isFull}
-            />
         </div>
     );
 }
@@ -1122,103 +1143,102 @@ function AssetListView({ assets, formatSize, formatDate, onPreview, onCopy, onDo
     }, [safeCurrentPage, totalPages]);
 
     const navBtnClass = (disabled) =>
-        `w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
-            disabled ? 'text-slate-300 cursor-not-allowed bg-slate-50' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+        `w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${disabled ? 'text-slate-300 cursor-not-allowed bg-slate-50' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
         }`;
 
     return (
         <div className={`w-full bg-white rounded-xl border border-gray-200 overflow-hidden shadow-2xs flex flex-col ${fitHeight ? 'flex-1 min-h-0' : ''}`}>
-          <div ref={bodyRef} className={fitHeight ? 'flex-1 min-h-0 overflow-hidden' : ''}>
-            <table className="w-full table-fixed text-left text-xs text-gray-600">
-                <colgroup>
-                    <col className="w-[36%]" />
-                    <col className="w-[13%]" />
-                    <col className="w-[9%]" />
-                    <col className="w-[11%]" />
-                    <col className="w-[15%]" />
-                    <col className="w-[16%]" />
-                </colgroup>
-                <thead className="bg-gray-50 border-b border-gray-200 text-gray-500 font-semibold uppercase text-[0.7vw]">
-                    <tr>
-                        <th className="py-2.5 px-4">Asset</th>
-                        <th className="py-2.5 px-4">Category</th>
-                        <th className="py-2.5 px-4">Type</th>
-                        <th className="py-2.5 px-4">Size</th>
-                        <th className="py-2.5 px-4">Uploaded Date</th>
-                        <th className="py-2.5 px-4 text-right">Actions</th>
-                    </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 text-[0.75vw]">
-                    {pagedAssets.map((asset) => (
-                        <tr key={asset.id} className="hover:bg-gray-50/80 transition-colors group">
-                            <td className="py-2 px-4">
-                              <div className="flex items-center gap-3 min-w-0">
-                                <div
-                                    onClick={() => onPreview(asset)}
-                                    className="w-10 h-10 rounded-lg overflow-hidden bg-gray-100 flex items-center justify-center shrink-0 cursor-pointer border border-gray-200"
-                                >
-                                    {asset.type === 'video' ? (
-                                        <Video size={16} className="text-purple-600" />
-                                    ) : asset.type === 'audio' ? (
-                                        <Music size={16} className="text-amber-600" />
-                                    ) : asset.type === '3d' ? (
-                                        <Box size={16} className="text-emerald-600" />
-                                    ) : (
-                                        <img src={asset.fullUrl} alt="" className="w-full h-full object-cover" />
-                                    )}
-                                </div>
-                                <span className="font-medium text-gray-900 truncate min-w-0" title={asset.name}>
-                                    {asset.name}
-                                </span>
-                              </div>
-                            </td>
-                            <td className="py-2 px-4">
-                                <span className="px-2 py-0.5 rounded-full text-[0.68vw] bg-gray-100 text-gray-700 font-medium">
-                                    {asset.category}
-                                </span>
-                            </td>
-                            <td className="py-2 px-4 uppercase text-gray-400 font-semibold text-[0.7vw]">
-                                {asset.type}
-                            </td>
-                            <td className="py-2 px-4">{formatSize(asset.size)}</td>
-                            <td className="py-2 px-4 text-gray-500">{formatDate(asset.uploadedAt)}</td>
-                            <td className="py-2 px-4 text-right">
-                                <div className="flex items-center justify-end gap-1.5 opacity-80 group-hover:opacity-100">
-                                    <button
-                                        onClick={() => onPreview(asset)}
-                                        className="p-1.5 rounded-md hover:bg-gray-100 text-gray-600 hover:text-[#FF5733] transition-colors"
-                                        title="Preview"
-                                    >
-                                        <Eye size={14} />
-                                    </button>
-                                    <button
-                                        onClick={() => onCopy(asset)}
-                                        className="p-1.5 rounded-md hover:bg-gray-100 text-gray-600 hover:text-[#FF5733] transition-colors"
-                                        title="Copy Link"
-                                    >
-                                        <Copy size={14} />
-                                    </button>
-                                    <button
-                                        onClick={() => onDownload(asset)}
-                                        className="p-1.5 rounded-md hover:bg-gray-100 text-gray-600 hover:text-[#FF5733] transition-colors"
-                                        title="Download"
-                                    >
-                                        <Download size={14} />
-                                    </button>
-                                    <button
-                                        onClick={() => onDelete(asset)}
-                                        className="p-1.5 rounded-md hover:bg-red-50 text-gray-400 hover:text-red-600 transition-colors"
-                                        title="Delete"
-                                    >
-                                        <Trash2 size={14} />
-                                    </button>
-                                </div>
-                            </td>
+            <div ref={bodyRef} className={fitHeight ? 'flex-1 min-h-0 overflow-hidden' : ''}>
+                <table className="w-full table-fixed text-left text-xs text-gray-600">
+                    <colgroup>
+                        <col className="w-[36%]" />
+                        <col className="w-[13%]" />
+                        <col className="w-[9%]" />
+                        <col className="w-[11%]" />
+                        <col className="w-[15%]" />
+                        <col className="w-[16%]" />
+                    </colgroup>
+                    <thead className="bg-gray-50 border-b border-gray-200 text-gray-500 font-semibold uppercase text-[0.7vw]">
+                        <tr>
+                            <th className="py-2.5 px-4">Asset</th>
+                            <th className="py-2.5 px-4">Category</th>
+                            <th className="py-2.5 px-4">Type</th>
+                            <th className="py-2.5 px-4">Size</th>
+                            <th className="py-2.5 px-4">Uploaded Date</th>
+                            <th className="py-2.5 px-4 text-right">Actions</th>
                         </tr>
-                    ))}
-                </tbody>
-            </table>
-          </div>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 text-[0.75vw]">
+                        {pagedAssets.map((asset) => (
+                            <tr key={asset.id} className="hover:bg-gray-50/80 transition-colors group">
+                                <td className="py-2 px-4">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <div
+                                            onClick={() => onPreview(asset)}
+                                            className="w-10 h-10 rounded-lg overflow-hidden bg-gray-100 flex items-center justify-center shrink-0 cursor-pointer border border-gray-200"
+                                        >
+                                            {asset.type === 'video' ? (
+                                                <Video size={16} className="text-purple-600" />
+                                            ) : asset.type === 'audio' ? (
+                                                <Music size={16} className="text-amber-600" />
+                                            ) : asset.type === '3d' ? (
+                                                <Box size={16} className="text-emerald-600" />
+                                            ) : (
+                                                <img src={asset.fullUrl} alt="" className="w-full h-full object-cover" />
+                                            )}
+                                        </div>
+                                        <span className="font-medium text-gray-900 truncate min-w-0" title={asset.name}>
+                                            {asset.name}
+                                        </span>
+                                    </div>
+                                </td>
+                                <td className="py-2 px-4">
+                                    <span className="px-2 py-0.5 rounded-full text-[0.68vw] bg-gray-100 text-gray-700 font-medium">
+                                        {asset.category}
+                                    </span>
+                                </td>
+                                <td className="py-2 px-4 uppercase text-gray-400 font-semibold text-[0.7vw]">
+                                    {asset.type}
+                                </td>
+                                <td className="py-2 px-4">{formatSize(asset.size)}</td>
+                                <td className="py-2 px-4 text-gray-500">{formatDate(asset.uploadedAt)}</td>
+                                <td className="py-2 px-4 text-right">
+                                    <div className="flex items-center justify-end gap-1.5 opacity-80 group-hover:opacity-100">
+                                        <button
+                                            onClick={() => onPreview(asset)}
+                                            className="p-1.5 rounded-md hover:bg-gray-100 text-gray-600 hover:text-[#FF5733] transition-colors"
+                                            title="Preview"
+                                        >
+                                            <Eye size={14} />
+                                        </button>
+                                        <button
+                                            onClick={() => onCopy(asset)}
+                                            className="p-1.5 rounded-md hover:bg-gray-100 text-gray-600 hover:text-[#FF5733] transition-colors"
+                                            title="Copy Link"
+                                        >
+                                            <Copy size={14} />
+                                        </button>
+                                        <button
+                                            onClick={() => onDownload(asset)}
+                                            className="p-1.5 rounded-md hover:bg-gray-100 text-gray-600 hover:text-[#FF5733] transition-colors"
+                                            title="Download"
+                                        >
+                                            <Download size={14} />
+                                        </button>
+                                        <button
+                                            onClick={() => onDelete(asset)}
+                                            className="p-1.5 rounded-md hover:bg-red-50 text-gray-400 hover:text-red-600 transition-colors"
+                                            title="Delete"
+                                        >
+                                            <Trash2 size={14} />
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
 
             {/* Pagination Controls */}
             <div className="flex items-center justify-between text-[0.74vw] text-slate-600 px-[1.1vw] py-[0.75vw] border-t border-slate-100 shrink-0">
@@ -1243,13 +1263,12 @@ function AssetListView({ assets, formatSize, formatDate, onPreview, onCopy, onDo
                             type="button"
                             disabled={page === '...'}
                             onClick={() => typeof page === 'number' && setCurrentPage(page)}
-                            className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.76vw] font-medium transition-colors ${
-                                page === '...'
-                                    ? 'cursor-default text-slate-400'
-                                    : safeCurrentPage === page
+                            className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.76vw] font-medium transition-colors ${page === '...'
+                                ? 'cursor-default text-slate-400'
+                                : safeCurrentPage === page
                                     ? 'bg-[#FF5733] text-white shadow-xs cursor-pointer'
                                     : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
-                            }`}
+                                }`}
                         >
                             {page}
                         </button>

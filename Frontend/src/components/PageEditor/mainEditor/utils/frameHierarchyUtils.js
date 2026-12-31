@@ -1,5 +1,6 @@
 import { isElementCropped } from '../../properties/controls/Crop';
 import { getVisualBBox } from './geometryUtils';
+import { pointNearStroke } from './hitTargetResolver';
 
 /**
  * Returns direct children of the SVG root that represent selectable top-level frames/layers.
@@ -170,7 +171,14 @@ export const hitTest = (el, clientX, clientY, buffer = 0, selectedLayerId = null
           const localBuffer = effectiveBuffer / scale;
 
           const tag = el.tagName ? el.tagName.toLowerCase() : '';
-          if (tag === 'g') {
+          // Only the part of a picture or clipped group that shows can be hit, never the cropped-away rest
+          const isPicture = el.getAttribute('data-is-image-group') === 'true' || el.getAttribute('data-is-gif-group') === 'true';
+          if (tag === 'g' && !isPicture) {
+            if (el.hasAttribute('clip-path')) {
+              const shown = getVisualBBox(el);
+              if (localPt.x < shown.x - localBuffer || localPt.x > shown.x + shown.width + localBuffer ||
+                localPt.y < shown.y - localBuffer || localPt.y > shown.y + shown.height + localBuffer) return false;
+            }
             const kids = Array.from(el.children || []);
             return kids.some((c) => {
               const ct = c.tagName?.toLowerCase();
@@ -179,6 +187,8 @@ export const hitTest = (el, clientX, clientY, buffer = 0, selectedLayerId = null
               return hitTest(c, clientX, clientY, buffer);
             });
           }
+          // A line's box is mostly empty: only the line itself counts
+          if (tag === 'line') return pointNearStroke(el, clientX, clientY, Math.max(5, effectiveBuffer));
           const isGeoShape = tag === 'path' || tag === 'polygon' || tag === 'polyline' || tag === 'circle' || tag === 'ellipse';
           if (isGeoShape && typeof el.isPointInFill === 'function') {
             try {
@@ -248,6 +258,53 @@ export const hitTest = (el, clientX, clientY, buffer = 0, selectedLayerId = null
   const rect = el.getBoundingClientRect();
   return clientX >= rect.left - buffer && clientX <= rect.right + buffer &&
     clientY >= rect.top - buffer && clientY <= rect.bottom + buffer;
+};
+
+/**
+ * What a click selects where nothing is painted under the pointer (between letters, next to a thin
+ * line, a clipped corner): the topmost element of the page whose box holds the point, or null.
+ */
+export const findElementInGap = (svg, frameId, clientX, clientY, allowFreeFrames = false) => {
+  const topLevel = getTopLevelFrames(svg);
+  const entered = frameId ? svg.querySelector(`[id="${CSS.escape(frameId)}"]`) : null;
+  const frame = entered && hitTest(entered, clientX, clientY)
+    ? entered
+    : [...topLevel].reverse().find((el) => hitTest(el, clientX, clientY));
+  if (!frame) return null;
+  if (!entered && !isPageRootElement(frame, svg)) return frame;
+  return getDirectChildFrames(frame).reverse().find((el) => {
+    const type = el.getAttribute('data-type');
+    if (type === 'frame' || type === 'background' || type === 'shield') return false;
+    const isFreeFrame = type === 'free-frame' || el.getAttribute('data-name') === 'Free Frame' || el.id.startsWith('free-frame');
+    return (allowFreeFrames || !isFreeFrame) && hitTest(el, clientX, clientY, 0);
+  }) || null;
+};
+
+/** True when the point is inside the element's own selection box (follows its rotation). */
+const isInSelectionBox = (el, clientX, clientY) => {
+  try {
+    const box = getVisualBBox(el);
+    const p = new DOMPoint(clientX, clientY).matrixTransform(el.getScreenCTM().inverse());
+    return p.x >= box.x && p.x <= box.x + box.width && p.y >= box.y && p.y <= box.y + box.height;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * What a press on the empty canvas around the page belongs to: a selected element whose box holds the
+ * point (also where a clip hides it), else the element with a gap there. Null on really empty canvas.
+ */
+export const findElementOutsidePage = (svg, selectedIds, clientX, clientY, { selectedOnly = false, allowFreeFrames = false } = {}) => {
+  const usable = (el) => el && !isPageRootElement(el, svg) &&
+    !el.closest('[data-locked="true"], [data-hidden="true"], [data-type="pdf-vector-layer"], [data-name="PDF Background"]');
+  for (const id of selectedIds) {
+    const el = id && svg.querySelector(`[id="${CSS.escape(id)}"]`);
+    if (usable(el) && isInSelectionBox(el, clientX, clientY)) return el;
+  }
+  if (selectedOnly) return null;
+  const el = findElementInGap(svg, null, clientX, clientY, allowFreeFrames);
+  return usable(el) ? el : null;
 };
 
 /**

@@ -1,4 +1,5 @@
 /* eslint-disable react-hooks/purity, react-hooks/immutability */
+import { applyFrameDrawStroke, clearFrameDrawStroke } from '../selectionOverlays/overlayDomUtils';
 import { useEffect, useRef, useCallback } from 'react';
 import { applyPenDefaults } from '../../utils/penDefaults';
 import {
@@ -13,7 +14,7 @@ import {
 } from '../utils/geometryUtils';
 import { clearSmartGuides, initSmartGuides, computeResizeSmartGuides, collectResizeGuideLines, renderSmartGuides, getBoxInSvg } from '../utils/smartGuides';
 import { snapLineEnd, showLineAngleGuide, clearLineAngleGuide } from '../utils/lineAngleGuide';
-import { getTopLevelFrames, getDirectChildFrames, hitTest, isPageRootElement, getAllSelectablePageElements, isPointInSelectedGroupGap } from '../utils/frameHierarchyUtils';
+import { getTopLevelFrames, getDirectChildFrames, hitTest, isPageRootElement, getAllSelectablePageElements, isPointInSelectedGroupGap, findElementInGap, findElementOutsidePage } from '../utils/frameHierarchyUtils';
 import { useInlineTextEditor } from './useInlineTextEditor';
 import { resolveGroupTarget, findGroupAtPoint, isStrokeOnly } from '../utils/hitTargetResolver';
 import editCacheManager from '../../utils/EditCacheManager';
@@ -76,6 +77,14 @@ const snapPenPointToGuides = (svg, parentEl, pt, e, excludeEl, zoom) => {
   } catch {
     return pt;
   }
+};
+
+// Frame tool, before the mouse is pressed: show where the first corner will align
+let frameHoverGuides = false;
+const clearFrameHoverGuides = () => {
+  if (!frameHoverGuides) return;
+  frameHoverGuides = false;
+  clearSmartGuides();
 };
 
 // Align the next pen point with the path's OWN earlier points (same x or same y), Figma-style: snaps
@@ -182,6 +191,7 @@ const getEventPageContainer = (e, pageIndex) => {
  * - Marquee rectangle selection, frame selection drill-down
  * - Global mouseup listeners for pen/shape commit
  */
+const SELECTION_HANDLES = '.smart-sel-handle, .resize-handle, [id^="rotate-handle-"]';
 const setsAreEqual = (a, b) => a.size === b.size && [...a].every(v => b.has(v));
 
 // Hover diagnostics: run `window.__fbeHoverDebug = true` in the console, hover, then read the log.
@@ -279,6 +289,7 @@ export const useCanvasPointerEvents = ({
   getDraggableElement
 }) => {
   const lastHoveredIdRef = useRef(null);
+  const pressedHandleRef = useRef(false);
 
   // ── Single hover state: every hover path (canvas, converted mode, direct tool, Layers panel,
   // mouse leave) goes through these two functions, so there is exactly one hover box at a time.
@@ -305,6 +316,88 @@ export const useCanvasPointerEvents = ({
     try { drawOverlayHighlight(el, type); } catch (err) { console.warn('[hover] draw failed:', err); }
     return true;
   };
+  // ── Canvas around the page ──
+  // Painted content there gets its own events. Its unpainted parts (gaps in a group, an unfilled shape,
+  // the clipped-away part of the selected element) land on the canvas behind it: find that element.
+  const getOutsideTarget = (e) => {
+    const content = document.getElementById(`canvas-content-${activePageIndex}`);
+    const svg = content?.querySelector('svg');
+    // Only the canvas itself, never a toolbar or panel floating above it
+    if (!svg || !e.target?.contains?.(svg) || content.contains(e.target)) return null;
+    if (!['select', 'upload'].includes(activeMainToolRef.current) || nodeEditModeRef.current || isEditingTextRef.current) return null;
+    if (window.__isAdjustingShapeImage || document.querySelector('[data-cropping="true"]') ||
+      document.body.matches('.crop-modal-active, .shape-adjust-active, .screen-color-picking')) return null;
+    const isModuleTool = activeTopToolRef.current === 'interaction' || activeTopToolRef.current === 'animation';
+    return findElementOutsidePage(svg, new Set([selectedLayerIdRef.current, ...(multiSelectedIdsRef.current || [])]), e.clientX, e.clientY, {
+      selectedOnly: selectedSelectTool === 'direct',
+      allowFreeFrames: isModuleTool
+    });
+  };
+
+  // Click: selects that element (Shift / Cmd / Ctrl adds or removes it). False on empty canvas.
+  const selectOutsideTarget = (e) => {
+    // Handles of the selection (spacing dots, resize, rotate) are not the background, also when a
+    // drag that started on one ends over the canvas
+    if (pressedHandleRef.current || e.target.closest?.(SELECTION_HANDLES)) return true;
+    const el = getOutsideTarget(e);
+    if (!el?.id) return false;
+    const ids = new Set(multiSelectedIdsRef.current);
+    const isSelected = selectedLayerIdRef.current === el.id || ids.has(el.id);
+    if (e.shiftKey || e.metaKey || e.ctrlKey) {
+      const primary = selectedLayerIdRef.current;
+      if (primary && !isPageRootElement(findByIdIn(el.ownerSVGElement, primary), el.ownerSVGElement)) ids.add(primary);
+      ids.forEach((id) => { if (isPageRootElement(findByIdIn(el.ownerSVGElement, id), el.ownerSVGElement)) ids.delete(id); });
+      if (isSelected) ids.delete(el.id); else ids.add(el.id);
+      const next = [...ids].pop() || null;
+      selectedLayerIdRef.current = next;
+      multiSelectedIdsRef.current = ids;
+      setSelectedLayerId(next);
+      setMultiSelectedIds(ids);
+    } else if (!isSelected) {
+      clearHover();
+      setSingleSelection(el.id);
+      const frame = getTopLevelFrames(el.ownerSVGElement).find((f) => f.contains(el) && f !== el);
+      if (frame && !isConvertedFlipbook) {
+        setCurrentFrameId(frame.id);
+        currentFrameIdRef.current = frame.id;
+      }
+    }
+    return true;
+  };
+
+  // Press: hand it to the element itself, so it can be dragged from there like from its painted part
+  const pressOutsideTarget = (e) => {
+    if (!e.nativeEvent.isTrusted) return; // the press handed on below comes through here too
+    window.__fbeOutsidePress = null;
+    pressedHandleRef.current = Boolean(e.target.closest?.(SELECTION_HANDLES));
+    if (e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey) return;
+    const el = getOutsideTarget(e);
+    if (!el) return;
+    const n = e.nativeEvent;
+    e.stopPropagation();
+    window.__fbeOutsidePress = el; // the drag start uses it: the point itself hits nothing
+    el.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, cancelable: true, composed: true, view: window,
+      pointerId: n.pointerId, pointerType: n.pointerType, isPrimary: n.isPrimary, pressure: n.pressure,
+      button: n.button, buttons: n.buttons, clientX: n.clientX, clientY: n.clientY,
+      screenX: n.screenX, screenY: n.screenY, altKey: n.altKey
+    }));
+  };
+
+  // Double click: edits a text whose gap was hit
+  const doubleClickOutsideTarget = (e) => {
+    const el = getOutsideTarget(e);
+    if (!['text', 'foreignobject'].includes(el?.tagName?.toLowerCase())) return;
+    handleSvgDoubleClick({
+      target: el,
+      currentTarget: document.getElementById(`canvas-content-${activePageIndex}`),
+      clientX: e.clientX,
+      clientY: e.clientY,
+      stopPropagation: () => {},
+      preventDefault: () => {}
+    });
+  };
+
   const resolveTargetParentForCreation = (svg, clientX, clientY) => {
     let activeId = currentFrameIdRef.current;
     const topFrames = getTopLevelFrames(svg);
@@ -1307,10 +1400,10 @@ export const useCanvasPointerEvents = ({
             shape.setAttribute('data-shape-title', 'Line');
             shape.setAttribute('vector-effect', 'non-scaling-stroke');
           } else if (selectedShapeTool === 'free-frame') {
-            const zoomScale = zoom / 100;
             shape.setAttribute('fill', 'transparent');
             shape.setAttribute('stroke', '#000000');
-            shape.setAttribute('stroke-width', String(1 / zoomScale));
+            shape.setAttribute('stroke-width', String(100 / zoom));
+            applyFrameDrawStroke(shape);
             shape.removeAttribute('stroke-dasharray');
             shape.setAttribute('data-interaction', 'open-link');
             shape.setAttribute('data-interaction-value', '');
@@ -1336,6 +1429,15 @@ export const useCanvasPointerEvents = ({
           parentEl.appendChild(shape);
           drawingShapeRef.current = shape;
           shapeStartPointRef.current = pt;
+          if (selectedShapeTool === 'free-frame') {
+            // First corner aligns to the smart guides too; keep the real press point to tell a click from a drag
+            shape.__pressPoint = pt;
+            const startPt = snapPenPointToGuides(svg, parentEl, pt, e, null, zoom);
+            shapeStartPointRef.current = startPt;
+            shape.setAttribute('x', startPt.x);
+            shape.setAttribute('y', startPt.y);
+            clearFrameHoverGuides();
+          }
           drawingPageIndexRef.current = pageIndex;
           drawingSvgRef.current = svg;
           suppressClickRef.current = true;
@@ -1388,6 +1490,8 @@ export const useCanvasPointerEvents = ({
       const nearStroke = findGroupAtPoint(svg, e.clientX, e.clientY, selectedLayerIdRef.current);
       if (nearStroke && isStrokeOnly(nearStroke)) hitCandidate = nearStroke;
     }
+
+    hitCandidate = getOutsideTarget(e) || hitCandidate;
 
     // ── NEW: Check if we hit ANY already-selected element's bounding box ──────────
     let hitAnySelected = false;
@@ -1772,7 +1876,7 @@ export const useCanvasPointerEvents = ({
       const shapeNoSnap = e.ctrlKey || e.metaKey;
       const isLineTool = selectedShapeTool === 'line';
       if (!shape.__shapeGuideState) {
-        shape.__shapeGuideState = { svgElement: svg, svg, element: shape };
+        shape.__shapeGuideState = { svgElement: svg, svg, element: shape, isDrawing: true };
         try { initSmartGuides(shape.__shapeGuideState); } catch { /* no guides */ }
       }
       if (pt && start && !isLineTool && !shapeNoSnap && shapeParentCtm && shape.__shapeGuideState.smartGuidesData) {
@@ -1933,11 +2037,6 @@ export const useCanvasPointerEvents = ({
               const currentBox = getBoxInSvg(shape, svg);
               const dir = `${dy < 0 ? 'n' : 's'}${dx < 0 ? 'w' : 'e'}`;
               const { guides, badge } = collectResizeGuideLines({ resizeState: shape.__shapeGuideState, currentBox, dir });
-              if (badge && currentBox) {
-                // badge under the moving corner
-                badge.x = dx < 0 ? currentBox.left : currentBox.right;
-                badge.y = dy < 0 ? currentBox.top : currentBox.bottom;
-              }
               renderSmartGuides(drawingPageIndexRef.current ?? activePageIndex, guides, badge, zoom / 100, svg);
             } catch { /* ignore */ }
           } else {
@@ -1951,6 +2050,23 @@ export const useCanvasPointerEvents = ({
         suppressClickRef.current = true;
       }
       return;
+    }
+
+    // ── Frame tool hover: guides for the first corner ──
+    if (activeMainTool === 'shapes' && selectedShapeTool === 'free-frame' && pageIndex === activePageIndex && !e.buttons) {
+      const pageContainer = getEventPageContainer(e, pageIndex);
+      const svg = pageContainer?.querySelector('svg');
+      const parentEl = svg && resolveTargetParentForCreation(svg, e.clientX, e.clientY);
+      if (parentEl && !(e.altKey || e.ctrlKey || e.metaKey)) {
+        const pt = snapPenPointToGuides(svg, parentEl, getLocalPoint(svg, parentEl, e.clientX, e.clientY), e, null, zoom);
+        if (!frameHoverGuides) pageContainer.addEventListener('pointerleave', clearFrameHoverGuides, { once: true });
+        frameHoverGuides = true;
+        renderPenGuides(svg, parentEl, pt, pageIndex, null, zoom);
+      } else {
+        clearFrameHoverGuides();
+      }
+    } else {
+      clearFrameHoverGuides();
     }
 
     const isPenToolActive = activeMainTool === 'pen';
@@ -2000,7 +2116,7 @@ export const useCanvasPointerEvents = ({
       return;
     }
 
-    const container = (e.currentTarget && typeof e.currentTarget.querySelector === 'function')
+    const container = e.currentTarget?.closest?.('.page-svg-container')
       ? e.currentTarget
       : (document.getElementById(`canvas-content-${pageIndex}`) || document.querySelector(`[data-page-index="${pageIndex}"]`));
     const svg = container?.querySelector('svg');
@@ -2096,7 +2212,12 @@ export const useCanvasPointerEvents = ({
       (e.target.id && e.target.id.includes('overlay-poly-'));
 
     if (isBackground) {
-      if (lastHoveredIdRef.current) clearHover();
+      // Nothing painted here, but a click can still select something: outline that same element
+      const isModuleTool = activeTopToolRef.current === 'interaction' || activeTopToolRef.current === 'animation';
+      const inGap = e.target && svg.contains(e.target) ? findElementInGap(svg, currentFrameIdRef.current, e.clientX, e.clientY, isModuleTool) : getOutsideTarget(e);
+      if ((inGap?.id || null) === lastHoveredIdRef.current) return;
+      if (inGap) setHover(inGap, currentFrameIdRef.current ? 'child-hover' : 'hover');
+      else clearHover();
       return;
     }
 
@@ -2342,13 +2463,15 @@ export const useCanvasPointerEvents = ({
 
         if (shape.getAttribute('data-name') === 'Free Frame') {
           shape.removeAttribute('data-drawing');
+          clearFrameDrawStroke(shape);
           shape.removeAttribute('stroke-dasharray');
         }
 
         const start = shapeStartPointRef.current;
         if (start && svgEl && e) {
           const pt = getLocalPoint(svgEl, shape.parentElement || svgEl, e.clientX, e.clientY);
-          if (pt && Math.hypot(pt.x - start.x, pt.y - start.y) < 2) {
+          const press = shape.__pressPoint || start;
+          if (pt && Math.hypot(pt.x - press.x, pt.y - press.y) < 2) {
             const type = shape.getAttribute('data-shape-type') || shape.tagName.toLowerCase();
 
             if (type === 'rect' || type === 'free-frame' || shape.tagName.toLowerCase() === 'rect') {
@@ -4049,7 +4172,11 @@ export const useCanvasPointerEvents = ({
     handleSvgMouseUp,
     handleSvgMouseLeave,
     handleSvgClick,
-    handleSvgDoubleClick
+    handleSvgDoubleClick,
+    getOutsideTarget,
+    selectOutsideTarget,
+    pressOutsideTarget,
+    doubleClickOutsideTarget
   };
 };
 

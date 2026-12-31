@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Eye } from 'lucide-react';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
 import { CustomScrollbar } from '@shared/ui';
 import DesignerTemplateThumbnail from '../../components/DesignerTemplateThumbnail';
@@ -26,6 +26,7 @@ export default function DesignerApprovedTemplatesPage() {
   const [sortBy, setSortBy] = useState('Newest First');
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState(null);
   const [previewItem, setPreviewItem] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 7;
@@ -57,9 +58,23 @@ export default function DesignerApprovedTemplatesPage() {
         setFilterOpen(false);
         setSortOpen(false);
       }
+      if (!e.target.closest('[data-template-menu]')) {
+        setOpenMenuId(null);
+      }
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setFilterOpen(false);
+        setSortOpen(false);
+        setOpenMenuId(null);
+      }
+    };
+    document.addEventListener('pointerdown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const approvedTemplates = useMemo(() => {
@@ -134,10 +149,7 @@ export default function DesignerApprovedTemplatesPage() {
       {/* Main Card Container (matching TemplateManagementPage) */}
       <div className="flex-1 min-h-0 flex flex-col bg-white rounded-[0.75vw] border border-slate-200/90 p-[1.1vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] gap-[0.85vw]">
         {/* Controls Bar */}
-        <div
-          ref={controlsRef}
-          className="flex flex-col md:flex-row md:items-center justify-between gap-[0.8vw] shrink-0"
-        >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-[0.8vw] shrink-0">
           {/* Search Input */}
           <div className="relative w-full md:w-[24vw]">
             <svg
@@ -162,7 +174,7 @@ export default function DesignerApprovedTemplatesPage() {
           </div>
 
           {/* Filter & Sort */}
-          <div className="flex items-center gap-[0.7vw] flex-wrap">
+          <div ref={controlsRef} className="flex items-center gap-[0.7vw] flex-wrap">
             <div className="relative">
               <button
                 type="button"
@@ -281,42 +293,42 @@ export default function DesignerApprovedTemplatesPage() {
         <div className="flex-1 min-h-0 border border-slate-200 rounded-[0.65vw] overflow-hidden flex flex-col">
           <table className="w-full table-fixed text-left border-collapse text-[0.76vw] shrink-0">
             <colgroup>
-              <col className="w-[8%]" />
+              <col className="w-[9%]" />
               <col className="w-[16%]" />
+              <col className="w-[12%]" />
               <col className="w-[11%]" />
-              <col className="w-[11%]" />
-              <col className="w-[11%]" />
+              <col className="w-[13%]" />
               <col className="w-[8%]" />
               <col className="w-[11%]" />
-              <col className="w-[10%]" />
-              <col className="w-[14%]" />
+              <col className="w-[11%]" />
+              <col className="w-[9%]" />
             </colgroup>
             <thead className="bg-slate-50">
               <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
-                <th className="py-[0.7vw] px-[1.5vw]">Template</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Template Name</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Template ID</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Type</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Category</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Pages</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Approved</th>
-                <th className="py-[0.7vw] px-[1.2vw] text-center">Status</th>
-                <th className="py-[0.7vw] px-[1vw] text-center">Action</th>
+                <th className="py-[0.85vw] px-[1.2vw]">Template</th>
+                <th className="py-[0.85vw] px-[1.2vw]">Template Name</th>
+                <th className="py-[0.85vw] px-[1.2vw]">Template ID</th>
+                <th className="py-[0.85vw] px-[1.2vw]">Type</th>
+                <th className="py-[0.85vw] px-[1.2vw]">Category</th>
+                <th className="py-[0.85vw] px-[1.2vw]">Pages</th>
+                <th className="py-[0.85vw] px-[1.2vw]">Approved</th>
+                <th className="py-[0.85vw] px-[1.2vw] text-center">Status</th>
+                <th className="py-[0.85vw] px-[1vw] text-center">Action</th>
               </tr>
             </thead>
           </table>
           <CustomScrollbar direction="vertical" className="flex-1 min-h-0">
             <table className="w-full table-fixed text-left border-collapse text-[0.76vw]">
               <colgroup>
-                <col className="w-[8%]" />
-                <col className="w-[17%]" />
+                <col className="w-[9%]" />
+                <col className="w-[16%]" />
+                <col className="w-[12%]" />
                 <col className="w-[11%]" />
-                <col className="w-[11%]" />
-                <col className="w-[11%]" />
-                <col className="w-[8%]" />
-                <col className="w-[11%]" />
-                <col className="w-[10%]" />
                 <col className="w-[13%]" />
+                <col className="w-[8%]" />
+                <col className="w-[11%]" />
+                <col className="w-[11%]" />
+                <col className="w-[9%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
                 {isLoading && templates.length === 0 ? (
@@ -344,12 +356,12 @@ export default function DesignerApprovedTemplatesPage() {
                       onClick={() => handleOpenPreview(item)}
                       className="group hover:bg-[#fafafa] transition-colors duration-150 cursor-pointer"
                     >
-                      <td className="py-[1.05vw] px-[1.5vw]">
+                      <td className="py-[0.9vw] px-[1.2vw]">
                         <DesignerTemplateThumbnail
                           title={item.title}
                           accentColor={item.accentColor}
                           thumbnailUrl={item.thumbnailUrl}
-                          className="w-[3.2vw] h-[2.3vw]"
+                          className="w-[4.4vw] h-[3.1vw]"
                         />
                       </td>
                       <td className="py-[1.05vw] px-[1.2vw] font-medium text-[#111827] truncate">
@@ -376,36 +388,61 @@ export default function DesignerApprovedTemplatesPage() {
                         </span>
                       </td>
                       <td className="py-[1.05vw] px-[1vw] text-center" onClick={(e) => e.stopPropagation()}>
-                        <div className="inline-flex items-center justify-center gap-[0.4vw]">
+                        <div className="inline-flex items-center justify-center relative" data-template-menu>
                           <button
                             type="button"
-                            onClick={() => handleOpenPreview(item)}
-                            className="inline-flex items-center gap-[0.3vw] px-[0.85vw] py-[0.42vw] rounded-[0.55vw] bg-[#fef2f2] text-[#ef4444] hover:bg-[#fee2e2] transition text-[0.72vw] font-medium whitespace-nowrap cursor-pointer"
+                            onClick={() =>
+                              setOpenMenuId((prev) => (prev === item.id ? null : item.id))
+                            }
+                            className="w-[2vw] h-[2vw] min-w-[1.94vw] min-h-[1.94vw] rounded-[0.45vw] border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition cursor-pointer"
+                            title="More Actions"
                           >
-                            <span>Preview</span>
+                            <svg className="w-[0.9vw] h-[0.9vw]" viewBox="0 0 24 24" fill="currentColor">
+                              <circle cx="12" cy="5" r="1.8" />
+                              <circle cx="12" cy="12" r="1.8" />
+                              <circle cx="12" cy="19" r="1.8" />
+                            </svg>
                           </button>
-                          <button
-                            type="button"
-                            disabled={cloningId === item.id}
-                            onClick={async () => {
-                              try {
-                                setCloningId(item.id);
-                                await duplicateTemplate(item.id);
-                                showToast('Cloned template to My Templates as Draft.', 'success');
-                                navigate('/designer/my-templates');
-                              } catch (err) {
-                                showToast(
-                                  err?.response?.data?.message || 'Failed to clone template.',
-                                  'error'
-                                );
-                              } finally {
-                                setCloningId(null);
-                              }
-                            }}
-                            className="inline-flex items-center px-[0.75vw] py-[0.42vw] rounded-[0.55vw] bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-60 transition text-[0.72vw] font-medium whitespace-nowrap cursor-pointer"
-                          >
-                            {cloningId === item.id ? 'Cloning...' : 'Clone'}
-                          </button>
+
+                          {openMenuId === item.id && (
+                            <div className="absolute right-0 top-full mt-[0.35vw] w-[11vw] min-w-[10.5vw] bg-white rounded-[0.75vw] shadow-xl border border-gray-200 overflow-hidden z-30 text-left animate-in fade-in zoom-in-95 duration-100">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  handleOpenPreview(item);
+                                }}
+                                className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-gray-700 hover:bg-black hover:text-white transition-colors border-b border-gray-100 cursor-pointer"
+                              >
+                                <Eye size="0.9vw" className="shrink-0" />
+                                <span>Preview</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={cloningId === item.id}
+                                onClick={async () => {
+                                  setOpenMenuId(null);
+                                  try {
+                                    setCloningId(item.id);
+                                    await duplicateTemplate(item.id);
+                                    showToast('Cloned template to My Templates as Draft.', 'success');
+                                    navigate('/designer/my-templates');
+                                  } catch (err) {
+                                    showToast(
+                                      err?.response?.data?.message || 'Failed to clone template.',
+                                      'error'
+                                    );
+                                  } finally {
+                                    setCloningId(null);
+                                  }
+                                }}
+                                className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-gray-700 hover:bg-black hover:text-white transition-colors disabled:opacity-60 cursor-pointer"
+                              >
+                                <Copy size="0.9vw" className="shrink-0" />
+                                <span>{cloningId === item.id ? 'Cloning...' : 'Clone'}</span>
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </td>
                     </tr>

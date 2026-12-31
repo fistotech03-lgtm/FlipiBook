@@ -8,6 +8,7 @@ import {
   populateGradientMetadata
 } from './svgVectorImport';
 import { adoptDesignElements } from './designElements';
+import { restoreSplitText } from './splitTextMarkup';
 
 // Pages made in this editor already use its own elements; only files from design tools are converted
 const EDITOR_PAGE_MARKS = '[data-type="frame"], [data-type="background"], [data-name="Overlay"], foreignObject[data-type], ' +
@@ -1493,7 +1494,7 @@ export const sanitizeSvgXml = (rawContent) => {
 
 const sanitizeSvgXmlUncached = (rawContent) => {
 
-  let str = rawContent.trim();
+  let str = restoreSplitText(rawContent).trim();
   if (!str) return '';
 
   // 1. If wrapped in <html> or contains <parsererror>, extract strictly the <svg> element

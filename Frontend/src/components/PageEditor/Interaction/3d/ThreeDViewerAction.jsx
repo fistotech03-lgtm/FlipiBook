@@ -2,7 +2,7 @@ import { CommonDropBox } from "../components/CommonDropBox";
 import { GlbThumbnail } from "../components/GlbPreview";
 import { Icon } from "@iconify/react";
 import { useEntitlements } from "../../../../store/hooks";
-import { get3dPlanAccess } from "../../../../utils/threedEntitlements";
+import { get3dPlanAccess, handle3dUploadSizeExceeded } from "../../../../utils/threedEntitlements";
 
 /** Interaction editor — 3D Viewer: pick / upload the 3D model. */
 const ThreeDViewerAction = ({
@@ -64,16 +64,16 @@ const ThreeDViewerAction = ({
             plan3d.maxUploadSizeBytes > 0 &&
             file.size > plan3d.maxUploadSizeBytes
           ) {
-            const maxMb = Math.round(plan3d.maxUploadSizeBytes / (1024 * 1024));
-            window.dispatchEvent(
-              new CustomEvent("entitlement-upgrade-prompt", {
-                detail: {
-                  featureLabel: "3D Upload Size Limit",
-                  requiredPlan: "Gold",
-                  message: `This file exceeds your ${plan3d.planName} plan upload limit of ${maxMb} MB. Upgrade your plan for larger 3D models.`,
-                },
-              }),
-            );
+            handle3dUploadSizeExceeded(plan3d, file.size, (msg) => {
+              if (typeof setAlertState === "function") {
+                setAlertState({
+                  isOpen: true,
+                  type: "warning",
+                  title: "3D Upload Size Limit",
+                  message: msg,
+                });
+              }
+            });
             return;
           }
           if (

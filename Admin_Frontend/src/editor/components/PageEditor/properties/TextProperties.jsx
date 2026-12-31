@@ -1109,6 +1109,7 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
         onReplaceTextStroke={handleReplaceTextStroke}
       />
       <Effect
+        defaultShadowBlur={3}
         noAccordion={true}
         hideClipContent={true}
         openSubSection={openSubSection}

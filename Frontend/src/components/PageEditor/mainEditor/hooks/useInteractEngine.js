@@ -26,6 +26,7 @@ import { replaceTextWithBox } from '../utils/textConversionUtils';
 import { measureText, minTextBoxSide } from '../../utils/textBlockEdits';
 import { snapLineEnd, showLineAngleGuide } from '../utils/lineAngleGuide';
 import { findGroupAtPoint, isStrokeOnly, isUserGroup } from '../utils/hitTargetResolver';
+import { markResizeSaved } from '../../utils/historyEcho';
 
 /**
  * Map a visual resize handle direction (nw/ne/se/sw/n/s/e/w) back to the
@@ -410,6 +411,10 @@ export const useInteractEngine = ({
               }
             }
 
+            // Pressed on the canvas around the page, inside the box of an element there
+            const outsidePress = window.__fbeOutsidePress?.isConnected ? window.__fbeOutsidePress : null;
+            if (outsidePress) target = outsidePress;
+
             // If background (SVG, Overlay, or Document Shield), stop drag completely
             if (
               target === svgElement ||
@@ -556,6 +561,7 @@ export const useInteractEngine = ({
                 }
                 // Pressed next to a thin line / path (not on its exact pixels): drag that line
                 if (!elementToDrag && nearStrokeEl) elementToDrag = nearStrokeEl;
+                if (!elementToDrag && outsidePress) elementToDrag = outsidePress;
               }
             }
 
@@ -2496,6 +2502,19 @@ export const useInteractEngine = ({
                   const isEmbed = el.getAttribute?.('data-type') === 'embed-frame' ||
                     (el.id && el.id.startsWith('embed-'));
 
+                  // A group cut by a clip or mask of an imported design: the cut has to grow with its content
+                  const isClippedGroup = !isHotspot && !isElementInCropMode && (el.hasAttribute('clip-path') || el.hasAttribute('mask')) &&
+                    !['data-is-image-group', 'data-is-gif-group', 'data-is-video-group'].some((name) => el.getAttribute(name) === 'true');
+                  if (isClippedGroup) {
+                    const scaleInPlace = new DOMMatrix()
+                      .translate(la.x, la.y)
+                      .scale(scaleX || 0.001, scaleY || 0.001)
+                      .translate(-la.x, -la.y);
+                    el.setAttribute('transform', matrixToTransform(matrix.multiply(scaleInPlace)));
+                    drawOverlayHighlight?.(el, currentFrameIdRef?.current && el.id !== currentFrameIdRef.current ? 'child-selected' : 'selected');
+                    return;
+                  }
+
                   if (isTypography || isDecorator || isButton || isSlideshow || isQRCode || isMap || isAudio || isEmbed || isImageFrameEl) {
                     try {
                       const scaleMatrix = new DOMMatrix()
@@ -3421,6 +3440,7 @@ export const useInteractEngine = ({
                 }
                 if (targetSvg) {
                   saveModifiedPageHtml(pageIdx, targetSvg);
+                  markResizeSaved();
                 }
               }
 

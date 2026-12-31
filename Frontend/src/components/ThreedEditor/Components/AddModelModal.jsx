@@ -12,7 +12,7 @@ import { resolveUploadsPath } from "../../../utils/assets/assetUtils";
 import { process3DDropEvent } from "../utils/modelDropHandler";
 import { useAuth } from "../../../store/hooks";
 import { useEntitlements } from "../../../store/hooks";
-import { get3dPlanAccess } from "../../../utils/threedEntitlements";
+import { get3dPlanAccess, handle3dUploadSizeExceeded } from "../../../utils/threedEntitlements";
 
 class ThumbnailErrorBoundary extends React.Component {
     constructor(props) {
@@ -264,14 +264,9 @@ export default function AddModelModal({
             return false;
         }
         if (plan3d.isLoaded && fileSize > 0 && plan3d.maxUploadSizeBytes > 0 && fileSize > plan3d.maxUploadSizeBytes) {
-            const maxMb = Math.round(plan3d.maxUploadSizeBytes / (1024 * 1024));
-            window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
-                detail: {
-                    featureLabel: '3D Upload Size Limit',
-                    requiredPlan: 'Gold',
-                    message: `This file exceeds your ${plan3d.planName} plan upload limit of ${maxMb} MB. Upgrade your plan for larger 3D models.`
-                }
-            }));
+            handle3dUploadSizeExceeded(plan3d, fileSize, (msg) => {
+                setErrorModal({ isOpen: true, message: msg });
+            });
             return false;
         }
         return true;

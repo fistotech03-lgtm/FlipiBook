@@ -56,6 +56,31 @@ export const getVisualBBox = (el) => {
   return result;
 };
 
+/** The part of an element that a clip of an imported design (url(#clip0_12_34)) leaves visible, or null. */
+const clippedBox = (el, clipAttr) => {
+  const id = clipAttr.match(/url\(\s*['"]?#([^)'"]+)['"]?\s*\)/)?.[1];
+  if (!id || id.includes('clip-') || id.includes('crop-')) return null;
+  try {
+    const clip = el.ownerSVGElement?.querySelector(`[id="${CSS.escape(id)}"]`);
+    const shape = clip?.children.length === 1 ? clip.firstElementChild : null;
+    if (!shape?.getBBox || clip.getAttribute('clipPathUnits') === 'objectBoundingBox' || clip.hasAttribute('transform')) return null;
+    const own = el.getBBox();
+    const b = shape.getBBox();
+    const m = Array.from(shape.transform?.baseVal || []).reduce((all, t) => (all ? all.multiply(t.matrix) : t.matrix), null);
+    const corners = [[b.x, b.y], [b.x + b.width, b.y], [b.x + b.width, b.y + b.height], [b.x, b.y + b.height]]
+      .map(([x, y]) => (m ? [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f] : [x, y]));
+    const xs = corners.map((c) => c[0]);
+    const ys = corners.map((c) => c[1]);
+    const x = Math.max(own.x, Math.min(...xs));
+    const y = Math.max(own.y, Math.min(...ys));
+    const width = Math.min(own.x + own.width, Math.max(...xs)) - x;
+    const height = Math.min(own.y + own.height, Math.max(...ys)) - y;
+    return width > 0 && height > 0 ? { x, y, width, height } : null;
+  } catch {
+    return null;
+  }
+};
+
 const calculateRawVisualBBox = (el) => {
   if (!el || typeof el.getBBox !== 'function') return { x: 0, y: 0, width: 0, height: 0 };
 
@@ -389,6 +414,8 @@ const calculateRawVisualBBox = (el) => {
   }
 
   const clipAttr = el.getAttribute('clip-path') || el.style?.clipPath || '';
+  const visibleBox = clippedBox(el, clipAttr);
+  if (visibleBox) return visibleBox;
   if (clipAttr.includes('clip-') || clipAttr.includes('crop-')) {
     const clipMatch = clipAttr.match(/url\(['"']?#([^)'"]+)['"']?\)/);
     if (clipMatch && clipMatch[1]) {

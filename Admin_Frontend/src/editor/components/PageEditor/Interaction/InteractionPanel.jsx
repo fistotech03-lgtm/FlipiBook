@@ -585,11 +585,15 @@ const InteractionPanel = ({
       if (setSelectedLayerId) {
         setSelectedLayerId(null);
       }
+      // The canvas draws its selection from this set too
+      if (setMultiSelectedIds) {
+        setMultiSelectedIds(new Set());
+      }
     };
 
     window.addEventListener("mousedown", handleOutsideClick);
     return () => window.removeEventListener("mousedown", handleOutsideClick);
-  }, [expandedCardId, setSelectedLayerId]);
+  }, [expandedCardId, setSelectedLayerId, setMultiSelectedIds]);
 
 
   // Scans SVG DOM strictly for the active page to retrieve all active/added interaction cards

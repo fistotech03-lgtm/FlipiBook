@@ -19,8 +19,8 @@ export const getAnimationScript = (pageNumber) => `  <script>
         'back-in-left': [{ transform: 'translateX(-500px) scale(0.7)', opacity: 0 }, { transform: 'translateX(0) scale(0.7)', opacity: 0.7, offset: 0.8 }, { transform: 'translateX(0) scale(1)', opacity: 1 }],
         'back-in-right': [{ transform: 'translateX(500px) scale(0.7)', opacity: 0 }, { transform: 'translateX(0) scale(0.7)', opacity: 0.7, offset: 0.8 }, { transform: 'translateX(0) scale(1)', opacity: 1 }],
         'zoom-in': [{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }],
-        'zoom-in-up': [{ transform: 'scale(0.1) translateY(100px)', opacity: 0 }, { transform: 'scale(1) translateY(0)', opacity: 1 }],
-        'zoom-in-down': [{ transform: 'scale(0.1) translateY(-100px)', opacity: 0 }, { transform: 'scale(1) translateY(0)', opacity: 1 }],
+        'zoom-in-up': [{ transform: 'translateY(100px) scale(0.1)', opacity: 0 }, { transform: 'scale(1) translateY(0)', opacity: 1 }],
+        'zoom-in-down': [{ transform: 'translateY(-100px) scale(0.1)', opacity: 0 }, { transform: 'scale(1) translateY(0)', opacity: 1 }],
         'rotate-in': [{ transform: 'rotate(-200deg) scale(0)', opacity: 0 }, { transform: 'rotate(0) scale(1)', opacity: 1 }],
         'rotate-in-down-left': [{ transform: 'rotate(-45deg)', transformOrigin: 'left bottom', opacity: 0 }, { transform: 'rotate(0)', transformOrigin: 'left bottom', opacity: 1 }],
         'rotate-in-up-right': [{ transform: 'rotate(-90deg)', transformOrigin: 'right bottom', opacity: 0 }, { transform: 'rotate(0)', transformOrigin: 'right bottom', opacity: 1 }],
@@ -166,9 +166,9 @@ export const getAnimationScript = (pageNumber) => `  <script>
         return map[name] || 'linear';
       };
 
-      const buildCycledKeyframes = (keyframes, durationMs, delayMs, easing) => {
+      const buildCycledKeyframes = (keyframes, durationMs, delayMs, easing, iterations) => {
         const ease = easing || 'linear';
-        if (!delayMs || delayMs <= 0 || !keyframes || keyframes.length === 0) {
+        if (!delayMs || delayMs <= 0 || !keyframes || keyframes.length === 0 || iterations === 1) {
           return {
             keyframes: keyframes,
             timing: {
@@ -278,7 +278,7 @@ export const getAnimationScript = (pageNumber) => `  <script>
         el.__animOpened = true;
         if (elementId) sessionStorage.setItem(sessionKey, 'true');
         if (el.__currentAnimation) el.__currentAnimation.cancel();
-        const duration = ((parseFloat(settings && settings.duration || 1)) / (parseFloat(settings && settings.speed || 1))) * 1000;
+        const duration = ((parseFloat(settings && settings.duration) || 1) / (parseFloat(settings && settings.speed || 1))) * 1000;
         const delay = (parseFloat(settings && settings.delay || 0)) * 1000;
         const easing = getWaapiEase(settings && settings.easing || 'Linear');
         let iterations = 1;
@@ -315,8 +315,17 @@ export const getAnimationScript = (pageNumber) => `  <script>
           }
           if (el.__currentAnimation) { try { el.__currentAnimation.cancel(); } catch (e) {} }
           const srcFrames = getSlideFrames(el, type, settings) || WAAPI_ANIMATIONS[type];
+          // The element's own opacity / filter: animate relative to it, and go back to it at the end
+          if (!el.__ownLook) {
+            const cs = window.getComputedStyle(el);
+            el.__ownLook = { style: el.style.opacity, opacity: parseFloat(cs.opacity), filter: cs.filter };
+          }
+          const look = el.__ownLook;
+          el.style.opacity = look.style;
+          el.__startOpacity = undefined;
           if (srcFrames[0] && srcFrames[0].opacity !== undefined && !isLoop) {
-            el.style.opacity = srcFrames[0].opacity;
+            el.__startOpacity = srcFrames[0].opacity * look.opacity;
+            el.style.opacity = el.__startOpacity;
           }
           if (el.__originalTransform === undefined) {
             let baseT = window.getComputedStyle(el).transform;
@@ -344,6 +353,12 @@ export const getAnimationScript = (pageNumber) => `  <script>
           const baseTransform = el.__originalTransform;
           const keyframes = srcFrames.map(kf => {
             const newKf = Object.assign({}, kf);
+            if (newKf.opacity !== undefined && look.opacity < 1) newKf.opacity *= look.opacity;
+            if (newKf.filter && look.filter && look.filter !== 'none' && !look.filter.includes('url(')) newKf.filter += ' ' + look.filter;
+            // Percent means the element's own width (in SVG it would be the page's)
+            if (useMathOrigin && newKf.transform) {
+              newKf.transform = newKf.transform.replace(/(-?[0-9.]+)%/g, function(_, p) { return (p / 100 * Math.min(bbox.width, 240)).toFixed(2) + 'px'; });
+            }
             if ((baseTransform || useMathOrigin) && kf.transform) {
               let px = cx, py = cy;
               if (useMathOrigin && newKf.transformOrigin) {
@@ -355,22 +370,31 @@ export const getAnimationScript = (pageNumber) => `  <script>
                 delete newKf.transformOrigin;
               }
               newKf.transform = useMathOrigin
-                ? \`\${baseTransform} translate(\${px}px,\${py}px) \${kf.transform} translate(-\${px}px,-\${py}px)\`
+                ? \`\${baseTransform} translate(\${px}px,\${py}px) \${newKf.transform} translate(-\${px}px,-\${py}px)\`
                 : \`\${baseTransform} \${kf.transform}\`;
             } else if (baseTransform) {
               newKf.transform = baseTransform;
             }
             return newKf;
           });
-          const cycledResult = buildCycledKeyframes(keyframes, duration, delay, easing);
+          const cycledResult = buildCycledKeyframes(keyframes, duration, delay, easing, iterations);
           const anim = el.animate(cycledResult.keyframes, {
             duration: cycledResult.timing.duration,
             delay: cycledResult.timing.delay,
             easing: cycledResult.timing.easing,
-            fill: isLoop ? 'none' : 'forwards',
+            fill: isLoop ? 'none' : 'both',
             iterations: iterations
           });
           el.__currentAnimation = anim;
+          // Ends on the normal look: let go, so nothing overrides the element's own styles (an exit stays hidden)
+          if (!isLoop && srcFrames[srcFrames.length - 1].opacity !== 0) {
+            anim.finished.then(function() {
+              if (el.__currentAnimation !== anim) return;
+              el.style.opacity = look.style;
+              anim.cancel();
+              el.__currentAnimation = null;
+            }).catch(function() {});
+          }
           return anim;
         } catch(e) { console.error('Animation error', e); return null; }
       };
@@ -492,6 +516,8 @@ export const getAnimationScript = (pageNumber) => `  <script>
               const evInt   = el.getAttribute('data-animation-interact-every-visit') !== 'false';
               if ((action === 'Always' && evInt) || (trigger === 'While Opening' && evOpen)) {
                 if (el.__currentAnimation) { el.__currentAnimation.cancel(); el.__currentAnimation = null; }
+                // Wait in the start look, so the next visit does not flash the finished element first
+                if (trigger === 'While Opening' && el.__startOpacity !== undefined) el.style.opacity = el.__startOpacity;
                 el.removeAttribute('data-anim-run'); el.__animOpened = false;
                 const eid = el.getAttribute('data-id') || el.id;
                 if (eid) sessionStorage.removeItem(\`fisto_anim_played_\${window._pageNumber}_\${eid}\`);

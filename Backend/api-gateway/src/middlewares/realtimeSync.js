@@ -1,5 +1,5 @@
 const express = require('express');
-const { resolveGatewayIdentity, parseCookies, verifyAdminToken } = require('./gatewayAuthMiddleware');
+const { resolveGatewayIdentity, parseCookies, verifyAdminToken, checkAdminSession } = require('./gatewayAuthMiddleware');
 const { getRedis, isAvailable, createSubscriber } = require('../../../shared/redisClient');
 const { realtimeChannel } = require('../../../shared/redisKeys');
 const metrics = require('../../../shared/metrics');
@@ -254,6 +254,8 @@ async function resolveRealtimeIdentity(req) {
     const cookies = parseCookies(req.headers.cookie);
     const admin = verifyAdminToken(cookies.adminSessionToken);
     if (admin) {
+      const status = await checkAdminSession(admin.sessionId);
+      if (!status.active) return { revoked: !status.unavailable, unavailable: Boolean(status.unavailable) };
       return {
         isAdmin: true,
         userId: String(admin.userId || ''),

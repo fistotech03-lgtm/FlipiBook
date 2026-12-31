@@ -9,6 +9,7 @@ import { getSupabaseBaseUrl, resolveUploadsPath } from '../../../../utils/assets
 import { getTopLevelFrames } from '../utils/frameHierarchyUtils';
 import { optimizeImageForWeb, shouldOptimizeImage } from '../../../../utils/imageOptimizer';
 import { startInFlightActivity, endInFlightActivity } from '../../../../utils/storage/saveLockManager';
+import { isWordPlacedText, replaceTextWithBox } from '../utils/textConversionUtils';
 import { parseAndSanitizeSvg, isSvgFile, isSvgUrl, readSvgSource } from '../../utils/svgVectorImport';
 import { decodeDataUriToBlob } from '../../utils/decodeDataUri';
 import { uploadDesignerAsset, isDesignerEditorRoute } from '../../../../utils/designerBridge';
@@ -40,6 +41,38 @@ const resolvePhysicalFolder = (folderInput) => {
  */
 
 const MIME_EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/jpg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif', 'image/svg+xml': '.svg' };
+
+/** Fonts installed on the computer have no web font to wait for: they are drawn differently from the fallback. */
+const isInstalledFont = (family) => {
+  const ctx = document.createElement('canvas').getContext('2d');
+  const widthIn = (font) => {
+    ctx.font = `40px ${font}`;
+    return ctx.measureText('mmwWiil10@').width;
+  };
+  const name = family.split(',')[0].trim();
+  return ['monospace', 'serif'].every((fallback) => widthIn(`${name}, ${fallback}`) !== widthIn(fallback));
+};
+
+/** Wait until the fonts of a text can be measured. False when they do not arrive in time. */
+const waitForTextFonts = async (text) => {
+  const fonts = new Set([text, ...text.querySelectorAll('tspan')].map((el) => {
+    const cs = window.getComputedStyle(el);
+    return `${cs.fontStyle} ${cs.fontWeight} 16px|${cs.fontFamily}`;
+  }));
+  const until = Date.now() + 2500;
+  for (;;) {
+    try {
+      const ready = await Promise.all([...fonts].map(async (font) => {
+        const [style, family] = font.split('|');
+        const faces = await document.fonts.load(`${style} ${family}`, text.textContent);
+        return faces.length > 0 || isInstalledFont(family);
+      }));
+      if (ready.every(Boolean)) return true;
+    } catch { /* not ready yet */ }
+    if (Date.now() > until) return false;
+    await new Promise((resolve) => { setTimeout(resolve, 100); });
+  }
+};
 
 export const useCanvasAssetInsertion = ({
   pages = [],
@@ -1025,7 +1058,9 @@ export const useCanvasAssetInsertion = ({
       const findGroupImages = () => {
         const liveSvg = document.querySelector(`.page-svg-container[data-page-index="${pageIdx}"] [id^="canvas-content-"] > svg`);
         const group = liveSvg?.querySelector(`[id="${CSS.escape(groupId)}"]`);
-        return { liveSvg, images: group ? Array.from(group.querySelectorAll('image')) : [] };
+        const groupImgs = group ? Array.from(group.querySelectorAll('image')) : [];
+        const defsImgs = liveSvg ? Array.from(liveSvg.querySelectorAll(`defs image[id^="${CSS.escape(groupId)}_"]`)) : [];
+        return { liveSvg, images: Array.from(new Set([...groupImgs, ...defsImgs])) };
       };
       const hrefOf = (img) => img.getAttribute('href') || img.getAttribute('xlink:href') || '';
 
@@ -1079,7 +1114,7 @@ export const useCanvasAssetInsertion = ({
       }
     };
 
-    const handleUploadSvgEvent = (e) => {
+    const handleUploadSvgEvent = async (e) => {
       const { svgText, fileName, pageIndex, dropPoint } = e.detail || {};
       const targetPageIndex = pageIndex !== undefined ? pageIndex : activePageIndex;
       const container = document.querySelector(`.page-svg-container[data-page-index="${targetPageIndex}"]`);
@@ -1119,11 +1154,45 @@ export const useCanvasAssetInsertion = ({
       g.setAttribute('data-name', cleanName);
       g.setAttribute('transform', `translate(${cx - displayWidth / 2}, ${cy - displayHeight / 2})`);
 
+      let rootDefs = targetSvg.querySelector(':scope > defs');
       children.forEach((child) => {
-        g.appendChild(document.importNode(child, true));
+        const imported = document.importNode(child, true);
+        if ((imported.tagName || '').toLowerCase() === 'defs') {
+          if (!rootDefs) {
+            rootDefs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+            targetSvg.insertBefore(rootDefs, targetSvg.firstChild);
+          }
+          Array.from(imported.childNodes).forEach((defChild) => {
+            if (defChild.nodeType === 1) rootDefs.appendChild(defChild);
+          });
+        } else {
+          g.appendChild(imported);
+        }
       });
 
-      rootFrame.appendChild(g);
+      // A file with just one text becomes that text, not a group around it
+      let layer = g;
+      if (g.children.length === 1 && g.firstElementChild.tagName.toLowerCase() === 'text') {
+        layer = g.firstElementChild;
+        layer.id = `text-${Math.random().toString(36).substr(2, 9)}`;
+        layer.setAttribute('transform', `${g.getAttribute('transform')} ${layer.getAttribute('transform') || ''}`.trim());
+        if (!layer.getAttribute('data-name')) layer.setAttribute('data-name', cleanName);
+      }
+      rootFrame.appendChild(layer);
+
+      // Paragraphs whose words are placed one by one become real text boxes, so they can be edited and aligned
+      const allTexts = layer === g ? Array.from(g.querySelectorAll('text')) : [layer];
+      const paragraphs = allTexts.filter(isWordPlacedText);
+      if (paragraphs.length) {
+        await Promise.all(paragraphs.map(async (text) => {
+          if (!(await waitForTextFonts(text)) || !text.isConnected) return;
+          const box = replaceTextWithBox(text);
+          if (box && text === layer) layer = box;
+        }));
+        if (!targetSvg.isConnected) return;
+        if (!layer.isConnected) rootFrame.appendChild(layer);
+      }
+      const layerId = layer.id;
 
       if (saveModifiedPageHtml) {
         saveModifiedPageHtml(targetPageIndex, targetSvg);
@@ -1131,17 +1200,17 @@ export const useCanvasAssetInsertion = ({
         updatePageHtml(targetPageIndex, targetSvg.outerHTML);
       }
 
-      if (setSelectedLayerId) setSelectedLayerId(newId);
-      if (selectedLayerIdRef) selectedLayerIdRef.current = newId;
-      if (setMultiSelectedIds) setMultiSelectedIds(new Set([newId]));
-      if (multiSelectedIdsRef) multiSelectedIdsRef.current = new Set([newId]);
+      if (setSelectedLayerId) setSelectedLayerId(layerId);
+      if (selectedLayerIdRef) selectedLayerIdRef.current = layerId;
+      if (setMultiSelectedIds) setMultiSelectedIds(new Set([layerId]));
+      if (multiSelectedIdsRef) multiSelectedIdsRef.current = new Set([layerId]);
       if (setActiveMainTool) setActiveMainTool('select');
 
       // Move embedded base64 images out of the page markup (background, non-blocking)
-      uploadEmbeddedSvgImages(newId, targetPageIndex);
+      if (layer === g) uploadEmbeddedSvgImages(newId, targetPageIndex);
 
       setTimeout(() => {
-        const el = document.getElementById(newId);
+        const el = document.getElementById(layerId);
         if (el && typeof drawOverlayHighlight === 'function') {
           drawOverlayHighlight(el, 'selected');
         }

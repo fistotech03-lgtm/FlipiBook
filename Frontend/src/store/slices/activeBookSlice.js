@@ -34,6 +34,7 @@ const initialState = {
 
   // Save feedback
   saveSuccessInfo: null,
+  saveError: null, // { message, isRetrying } while the last save failed
 };
 
 export const activeBookSlice = createSlice({
@@ -97,8 +98,14 @@ export const activeBookSlice = createSlice({
     },
     setSaveSuccessInfo: (state, action) => {
       state.saveSuccessInfo = action.payload;
-      state.hasUnsavedChanges = false;
+      // null only hides the message: it says nothing about edits made since the save
+      if (!action.payload) return;
+      state.hasUnsavedChanges = Boolean(action.payload.hasNewerEdits);
       state.isSaving = false;
+      state.saveError = null;
+    },
+    setSaveError: (state, action) => {
+      state.saveError = action.payload || null;
     },
     resetActiveBook: (state) => {
       return {
@@ -123,6 +130,7 @@ export const {
   triggerPreview,
   setExportContext,
   setSaveSuccessInfo,
+  setSaveError,
   resetActiveBook,
 } = activeBookSlice.actions;
 

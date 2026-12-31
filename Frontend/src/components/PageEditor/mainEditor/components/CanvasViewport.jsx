@@ -702,6 +702,25 @@ export const CanvasViewport = ({
                                   id={`highlight-overlay-html-${displayIndex}`}
                                   className={`absolute inset-0 w-full h-full z-30 ${isSpaceDown || activeMainTool === 'hand' ? 'hidden' : ''}`}
                                   style={{ overflow: 'visible', pointerEvents: 'none', zIndex: 30 }}
+                                  onClick={(e) => {
+                                    // A click on a handle is not a click on the page background
+                                    if (!e.target.closest('.resize-handle')) return;
+                                    e.stopPropagation();
+                                    // The handles can cover a small text completely: a double click still edits it
+                                    const textEl = e.detail === 2 && selectedLayerId ? document.getElementById(selectedLayerId) : null;
+                                    if (!['text', 'foreignobject'].includes(textEl?.tagName?.toLowerCase())) return;
+                                    let pageSvg = textEl.ownerSVGElement;
+                                    while (pageSvg?.ownerSVGElement) pageSvg = pageSvg.ownerSVGElement;
+                                    if (!pageSvg?.parentElement || !handleSvgDoubleClick) return;
+                                    handleSvgDoubleClick({
+                                      target: textEl,
+                                      currentTarget: pageSvg.parentElement,
+                                      clientX: e.clientX,
+                                      clientY: e.clientY,
+                                      stopPropagation: () => {},
+                                      preventDefault: () => {},
+                                    });
+                                  }}
                                 />
                                 <AnimatePresence>
                                   {selectedLayerId && !isEditingTextRef.current && multiSelectedIds.size <= 1 && (activeTopTool === 'animation') && (

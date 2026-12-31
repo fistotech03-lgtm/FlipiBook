@@ -428,7 +428,8 @@ export function MaterialsPanel({
           </div>
         </button>
 
-        {/* Alpha Factor */}
+        {/* Alpha Factor (hidden for X-Ray) */}
+        {!/x[-\s]?ray/i.test(String(materialSettings?.materialName || materialSettings?.presetName || materialSettings?.materialType || "")) && (
         <div className="flex items-center justify-between gap-[0.6vw] pt-[0.2vw]">
           <span className="text-[0.75vw] font-medium text-gray-700 w-[6vw] shrink-0">
             Alpha Factor :
@@ -447,6 +448,7 @@ export function MaterialsPanel({
             {Math.round(Number(materialSettings?.alpha ?? 100))}%
           </span>
         </div>
+        )}
 
         {/* Base Color row */}
         <div className="flex flex-col gap-[0.35vw] relative" ref={colorPickerContainerRef}>

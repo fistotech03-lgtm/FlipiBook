@@ -1,3 +1,4 @@
+import { nativeStrokeScale, scaleDash, scaleStroke } from '../utils/nativeStroke';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Icon } from '@iconify/react';
 import { handleScrubHelper } from './FillStrokeProperties';
@@ -543,10 +544,10 @@ const ShapeProperties = ({
   const cornerShapeDefaults = getShapeCornerDefaults(shapeCornerId, shapeCornerTitle);
 
   const radius = {
-    tl: parseInt(selectedElementProps?.['data-tl'] !== undefined ? selectedElementProps['data-tl'] : (cornerShapeDefaults ? cornerShapeDefaults.tl : (selectedElementProps?.rx || 0))),
-    tr: parseInt(selectedElementProps?.['data-tr'] !== undefined ? selectedElementProps['data-tr'] : (cornerShapeDefaults ? cornerShapeDefaults.tr : (selectedElementProps?.rx || 0))),
-    bl: parseInt(selectedElementProps?.['data-bl'] !== undefined ? selectedElementProps['data-bl'] : (cornerShapeDefaults ? cornerShapeDefaults.bl : (selectedElementProps?.rx || 0))),
-    br: parseInt(selectedElementProps?.['data-br'] !== undefined ? selectedElementProps['data-br'] : (cornerShapeDefaults ? cornerShapeDefaults.br : (selectedElementProps?.rx || 0)))
+    tl: parseFloat(selectedElementProps?.['data-tl'] !== undefined ? selectedElementProps['data-tl'] : (cornerShapeDefaults ? cornerShapeDefaults.tl : (selectedElementProps?.rx || 0))) || 0,
+    tr: parseFloat(selectedElementProps?.['data-tr'] !== undefined ? selectedElementProps['data-tr'] : (cornerShapeDefaults ? cornerShapeDefaults.tr : (selectedElementProps?.rx || 0))) || 0,
+    bl: parseFloat(selectedElementProps?.['data-bl'] !== undefined ? selectedElementProps['data-bl'] : (cornerShapeDefaults ? cornerShapeDefaults.bl : (selectedElementProps?.rx || 0))) || 0,
+    br: parseFloat(selectedElementProps?.['data-br'] !== undefined ? selectedElementProps['data-br'] : (cornerShapeDefaults ? cornerShapeDefaults.br : (selectedElementProps?.rx || 0))) || 0
   };
   const isRadiusLinked = selectedElementProps?.['data-corner-linked'] !== undefined
     ? selectedElementProps['data-corner-linked'] !== 'false'
@@ -855,7 +856,15 @@ const ShapeProperties = ({
   const rawStrokeWeight = isIconShape
     ? parseFloat(selectedElementProps?.strokeWidth || 0)
     : parseFloat(selectedElementProps?.['data-stroke-width'] || selectedElementProps?.['stroke-width'] || selectedElementProps?.strokeWidth || 0);
-  const safeStrokeWeight = (safeStroke === 'none' || isNaN(rawStrokeWeight)) ? 0 : rawStrokeWeight;
+  // Borders from templates and uploaded designs are measured on the page; the panel works in pixels
+  const pageStrokeScale = isIconShape ? 0 : nativeStrokeScale(liveElForColor);
+  const shownStrokeWeight = pageStrokeScale
+    ? scaleStroke(liveElForColor.getAttribute('stroke-width') || 1, pageStrokeScale)
+    : rawStrokeWeight;
+  const safeStrokeWeight = (safeStroke === 'none' || isNaN(shownStrokeWeight)) ? 0 : shownStrokeWeight;
+  const rawDash = selectedElementProps?.['stroke-dasharray'] || selectedElementProps?.['data-stroke-dasharray'] || selectedElementProps?.strokeDasharray;
+  const strokeDash = pageStrokeScale ? scaleDash(rawDash, pageStrokeScale) : rawDash;
+  const [dashLength, dashGap] = (!strokeDash || strokeDash === 'none' ? '10,10' : strokeDash).split(',');
 
   const backgroundColor = {
     fill: safeFill,
@@ -875,12 +884,12 @@ const ShapeProperties = ({
     strokeAngle: parseFloat(selectedElementProps?.['stroke-angle'] || 0),
     strokeRadius: parseFloat(selectedElementProps?.['stroke-radius'] || 100),
     strokeWeight: safeStrokeWeight,
-    strokeDashStyle: ((selectedElementProps?.['stroke-dasharray'] || selectedElementProps?.['data-stroke-dasharray'] || selectedElementProps?.strokeDasharray) && (selectedElementProps?.['stroke-dasharray'] || selectedElementProps?.['data-stroke-dasharray'] || selectedElementProps?.strokeDasharray) !== 'none') ? 'Dashed' : 'Solid',
-    strokeDasharrayValue: selectedElementProps?.['stroke-dasharray'] || selectedElementProps?.['data-stroke-dasharray'] || selectedElementProps?.strokeDasharray,
-    strokeDashLength: parseInt(((selectedElementProps?.['stroke-dasharray'] || selectedElementProps?.['data-stroke-dasharray'] || selectedElementProps?.strokeDasharray) === 'none' ? '10,10' : ((selectedElementProps?.['stroke-dasharray'] || selectedElementProps?.['data-stroke-dasharray'] || selectedElementProps?.strokeDasharray) || '10,10')).split(',')[0]) || 10,
-    strokeDashGap: parseInt((((selectedElementProps?.['stroke-dasharray'] || selectedElementProps?.['data-stroke-dasharray'] || selectedElementProps?.strokeDasharray) === 'none' ? '10,10' : ((selectedElementProps?.['stroke-dasharray'] || selectedElementProps?.['data-stroke-dasharray'] || selectedElementProps?.strokeDasharray) || '10,10')).split(',')[1] || ((selectedElementProps?.['stroke-dasharray'] || selectedElementProps?.['data-stroke-dasharray'] || selectedElementProps?.strokeDasharray) === 'none' ? '10,10' : ((selectedElementProps?.['stroke-dasharray'] || selectedElementProps?.['data-stroke-dasharray'] || selectedElementProps?.strokeDasharray) || '10,10')).split(',')[0])) || 10,
+    strokeDashStyle: strokeDash && strokeDash !== 'none' ? 'Dashed' : 'Solid',
+    strokeDasharrayValue: strokeDash,
+    strokeDashLength: parseInt(dashLength) || 10,
+    strokeDashGap: parseInt(dashGap || dashLength) || 10,
     strokeLinecap: selectedElementProps?.['stroke-linecap'] || 'butt',
-    strokePosition: selectedElementProps?.['data-stroke-position'] || 'Inside',
+    strokePosition: selectedElementProps?.['data-stroke-position'] || (pageStrokeScale ? 'Center' : 'Inside'),
   };
 
   const handleSetBackgroundColor = (updater) => {
@@ -1058,7 +1067,11 @@ const ShapeProperties = ({
       }
     }
     if (backgroundColor.strokeOpacity !== next.strokeOpacity) updates['stroke-opacity'] = (next.strokeOpacity / 100).toString();
-    if (backgroundColor.strokeWeight !== next.strokeWeight || backgroundColor.strokePosition !== next.strokePosition) {
+    const dashChanged = backgroundColor.strokeDashStyle !== next.strokeDashStyle || backgroundColor.strokeDashLength !== next.strokeDashLength || backgroundColor.strokeDashGap !== next.strokeDashGap || backgroundColor.strokeDasharrayValue !== next.strokeDasharrayValue;
+    const widthChanged = backgroundColor.strokeWeight !== next.strokeWeight || backgroundColor.strokePosition !== next.strokePosition;
+    // A page-measured border moves to pixels as a whole: width, position and dashes together
+    const adoptStroke = Boolean(pageStrokeScale) && next.stroke !== 'none' && (widthChanged || dashChanged);
+    if (widthChanged || adoptStroke) {
       const sw = next.strokeWeight || 0;
       const pos = next.strokePosition || 'Inside';
       updates['data-stroke-width'] = sw.toString();
@@ -1083,7 +1096,7 @@ const ShapeProperties = ({
         updates['paint-order'] = 'normal';
       }
     }
-    if (backgroundColor.strokeDashStyle !== next.strokeDashStyle || backgroundColor.strokeDashLength !== next.strokeDashLength || backgroundColor.strokeDashGap !== next.strokeDashGap || backgroundColor.strokeDasharrayValue !== next.strokeDasharrayValue) {
+    if (dashChanged || adoptStroke) {
       if (next.strokeDashStyle === 'none' || next.strokeDashStyle === 'Solid') {
         updates['stroke-dasharray'] = 'none';
       } else {

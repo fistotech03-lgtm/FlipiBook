@@ -17,6 +17,7 @@ import {
   FileCheck2
 } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
+import ForgotPasswordForm from '../components/ForgotPasswordForm';
 import { getDefaultAdminRoute } from '../store/slices/adminAuthSlice';
 
 export default function AdminLoginPage() {
@@ -28,6 +29,7 @@ export default function AdminLoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [isForgotOpen, setIsForgotOpen] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -88,6 +90,20 @@ export default function AdminLoginPage() {
 
         {/* Centered Form */}
         <div className="w-full max-w-[26.39vw] mx-auto my-auto py-[2.78vw]">
+          {isForgotOpen ? (
+            <ForgotPasswordForm
+              initialUserId={userId}
+              onBack={() => setIsForgotOpen(false)}
+              onDone={(resetUserId) => {
+                setUserId(resetUserId);
+                setPassword('');
+                setErrorMsg('');
+                setIsForgotOpen(false);
+                showToast('Password changed. Sign in with your new password.', 'success');
+              }}
+            />
+          ) : (
+          <>
           <h1 className="text-[1.94vw] font-bold text-slate-900 tracking-tight leading-tight">
             Welcome Back!
           </h1>
@@ -125,9 +141,17 @@ export default function AdminLoginPage() {
 
             {/* Password */}
             <div>
-              <label className="block text-[0.8vw] font-medium text-slate-700 mb-[0.42vw]">
-                Password
-              </label>
+              <div className="flex items-center justify-between mb-[0.42vw]">
+                <label className="block text-[0.8vw] font-medium text-slate-700">Password</label>
+                <button
+                  type="button"
+                  onClick={() => setIsForgotOpen(true)}
+                  disabled={isLoading}
+                  className="text-[0.8vw] font-medium text-[#F05338] hover:underline cursor-pointer"
+                >
+                  Forgot password?
+                </button>
+              </div>
               <div className="relative flex items-center">
                 <Lock className="w-[1.11vw] h-[1.11vw] text-slate-400 absolute left-[0.97vw] pointer-events-none" />
                 <input
@@ -171,6 +195,8 @@ export default function AdminLoginPage() {
           <p className="text-center text-[0.8vw] text-slate-400 mt-[1.67vw]">
             Protected area. Authorized FlipiBook admin personnel only.
           </p>
+          </>
+          )}
         </div>
 
         {/* Bottom Spacer */}

@@ -1,6 +1,7 @@
 const mongoose = global.mongoose || require('mongoose');
-const bcrypt = require('bcryptjs');
 const { getDefaultAccessList } = require('../utils/adminmodules');
+const { nextStaffId } = require('../utils/staffIds');
+const { hashPassword, matchesStoredPassword } = require('../utils/adminPassword');
 
 const adminUserSchema = new mongoose.Schema(
   {
@@ -18,10 +19,25 @@ const adminUserSchema = new mongoose.Schema(
       required: true,
       trim: true
     },
+    // Name of the role, kept in step with roleId
     designation: {
       type: String,
       trim: true,
       default: ''
+    },
+    // Database ID of the AdminRole
+    roleId: {
+      type: String,
+      default: ''
+    },
+    // The only Super Admin rule. No default: a missing value means the record is not migrated yet
+    isSuperAdmin: {
+      type: Boolean
+    },
+    // Access was set for this person and differs from their role
+    customAccess: {
+      type: Boolean,
+      default: false
     },
     email: {
       type: String,
@@ -32,9 +48,17 @@ const adminUserSchema = new mongoose.Schema(
       sparse: true,
       index: true
     },
+    // bcrypt hash. Left out of queries unless asked for with .select('+password')
     password: {
       type: String,
-      required: true
+      required: true,
+      select: false
+    },
+    // Set when someone else chose the password or it was stored as readable text. Settings
+    // then recommends a new one; nothing is blocked
+    mustChangePassword: {
+      type: Boolean,
+      default: false
     },
     createddate: {
       type: Date,
@@ -52,62 +76,30 @@ const adminUserSchema = new mongoose.Schema(
     }
   },
   {
-    versionKey: false
+    versionKey: false,
+    toJSON: {
+      transform: (_doc, json) => {
+        delete json.password;
+        return json;
+      }
+    }
   }
 );
 
-const buildRoleUserIdPrefix = (roleName) => {
-  const code = String(roleName || 'USER')
-    .replace(/[^a-zA-Z0-9]/g, '')
-    .toUpperCase()
-    .slice(0, 4) || 'USER';
-  return `FLIPI_${code}`;
-};
-
-// Pre-save hook: auto-generate userId (FLIPI_<FIRST4>0001, e.g. FLIPI_UIUX0001)
 adminUserSchema.pre('save', async function () {
-  // Auto-generate userId if not present
   if (!this.userId) {
-    const prefix = buildRoleUserIdPrefix(this.designation);
-    const padLen = 4;
-    const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(`^${escapedPrefix}(\\d+)$`, 'i');
-
-    try {
-      const allStaff = await this.constructor.find({
-        $or: [{ userId: regex }, { userid: regex }]
-      }).select('userId userid').lean();
-
-      let maxNum = 0;
-      allStaff.forEach((doc) => {
-        const idVal = String(doc.userId || doc.userid || '').trim();
-        const match = idVal.match(regex);
-        if (match) {
-          const n = parseInt(match[1], 10);
-          if (n > maxNum) maxNum = n;
-        }
-      });
-
-      this.userId = `${prefix}${String(maxNum + 1).padStart(padLen, '0')}`;
-    } catch (err) {
-      this.userId = `${prefix}${Date.now().toString().slice(-padLen)}`;
-    }
+    const staff = await this.constructor.find({}).select('userId').lean();
+    this.userId = nextStaffId(this.designation, staff.map((person) => person.userId));
   }
 
-  // Ensure default password is set if empty
-  if (!this.password) {
-    this.password = 'Admin@123';
+  if (this.isModified('password')) {
+    this.password = await hashPassword(this.password);
   }
 });
 
-// Helper instance method to compare passwords (supports plain-text and legacy bcrypt hashes)
-adminUserSchema.methods.comparePassword = async function (candidatePassword) {
-  if (!this.password || !candidatePassword) return false;
-  if (this.password === candidatePassword) return true;
-  if (typeof this.password === 'string' && this.password.startsWith('$2b$')) {
-    return bcrypt.compare(candidatePassword, this.password);
-  }
-  return false;
+// Requires a document loaded with .select('+password')
+adminUserSchema.methods.comparePassword = function (candidatePassword) {
+  return matchesStoredPassword(candidatePassword, this.password);
 };
 
 module.exports = mongoose.models.AdminUser || mongoose.model('AdminUser', adminUserSchema);

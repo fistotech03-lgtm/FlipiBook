@@ -125,7 +125,11 @@ const formatPermissionsToAccess = (permissions) => {
     });
 };
 
+/** Stored access as a full list: every known module once, 0 or 1. Old or unknown keys are dropped. */
+const normalizeAccess = (access) => formatPermissionsToAccess(formatAccessToPermissions(access));
+
 module.exports = {
+  normalizeAccess,
   ADMIN_MODULES,
   getDefaultAccessList,
   getDefaultPermissions,

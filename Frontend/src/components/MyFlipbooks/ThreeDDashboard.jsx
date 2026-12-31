@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef, Suspense, useCallback, useLayoutEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { useToast } from '@shared/ui';
 import * as THREE from 'three';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Environment, Html, useGLTF, Center } from '@react-three/drei';
 import RenderModel from '../ThreedEditor/Components/ModelLoaders';
 import {
@@ -159,11 +160,46 @@ const AutoFitModel = ({ children, targetSize = 1.9 }) => {
 };
 
 // 3D Model Card Preview with auto-fit centering and static 3/4 perspective
+const ReadySignal = ({ onReady, onCapture }) => {
+  const { gl } = useThree();
+  useEffect(() => {
+    onReady?.();
+    if (!onCapture) return;
+    const timer = setTimeout(() => {
+      try {
+        const dataUrl = gl?.domElement?.toDataURL('image/webp', 0.8);
+        if (dataUrl && dataUrl.startsWith('data:image/')) {
+          onCapture(dataUrl);
+        }
+      } catch {
+        // Ignore tainted canvas errors
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [onReady, onCapture, gl]);
+  return null;
+};
+
 const ModelCardPreview = React.memo(({ model }) => {
   const containerRef = useRef(null);
   const [isInView, setIsInView] = useState(true);
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const [modelLoaded, setModelLoaded] = useState(false);
+  const thumbCacheKey = `flipibook_3d_thumb_${model.modelId || model.id}_${model.updatedAt || model.uploadedAt || ''}`;
+  const [cachedThumb, setCachedThumb] = useState(() => {
+    try {
+      return localStorage.getItem(thumbCacheKey) || null;
+    } catch {
+      return null;
+    }
+  });
   const fullThumbnailUrl = buildVersionedUrl(model.thumbnailUrl, model.updatedAt, model.uploadedAt);
+  const effectiveThumbnailUrl = fullThumbnailUrl || cachedThumb;
   const fullUrl = buildVersionedUrl(model.url, model.updatedAt, model.uploadedAt);
+
+  useEffect(() => {
+    setImgLoaded(false);
+  }, [fullThumbnailUrl]);
 
   useEffect(() => {
     if (fullThumbnailUrl || !containerRef.current) return;
@@ -180,34 +216,45 @@ const ModelCardPreview = React.memo(({ model }) => {
     return () => observer.disconnect();
   }, [fullThumbnailUrl, fullUrl]);
 
-  if (fullThumbnailUrl) {
+  if (effectiveThumbnailUrl) {
+    const isDataUrl = typeof effectiveThumbnailUrl === 'string' && effectiveThumbnailUrl.startsWith('data:');
+    const showImg = isDataUrl || imgLoaded;
     return (
-      <img
-        src={fullThumbnailUrl}
-        alt={model.displayName || model.name}
-        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-      />
+      <div className="w-full h-full relative flex items-center justify-center bg-[#f8fafc]">
+        {!showImg && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-[0.4vw] pointer-events-none">
+            <div className="w-[1.2vw] h-[1.2vw] border-2 border-gray-200 border-t-[#ea543a] rounded-full animate-spin" />
+            <span className="text-[0.6vw] font-semibold text-gray-400">Loading...</span>
+          </div>
+        )}
+        <img
+          src={effectiveThumbnailUrl}
+          alt={model.displayName || model.name}
+          onLoad={() => setImgLoaded(true)}
+          onError={() => setImgLoaded(true)}
+          className={`w-full h-full object-cover group-hover:scale-105 transition-all duration-300 ${
+            showImg ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      </div>
     );
   }
 
   return (
     <div ref={containerRef} className="w-full h-full relative flex items-center justify-center bg-[#f8fafc]">
+      {isInView && fullUrl && !modelLoaded && (
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-[0.4vw] pointer-events-none">
+          <div className="w-[1.2vw] h-[1.2vw] border-2 border-gray-200 border-t-[#ea543a] rounded-full animate-spin" />
+          <span className="text-[0.6vw] font-semibold text-gray-400">Loading 3D...</span>
+        </div>
+      )}
       {isInView && fullUrl ? (
         <Canvas
           gl={{ preserveDrawingBuffer: true, antialias: true, alpha: true }}
           style={{ width: '100%', height: '100%', pointerEvents: 'none' }}
           camera={{ fov: 32, position: [2.8, 2.0, 3.2] }}
         >
-          <Suspense
-            fallback={
-              <Html center className="pointer-events-none">
-                <div className="flex flex-col items-center justify-center gap-[0.4vw]">
-                  <div className="w-[1.2vw] h-[1.2vw] border-2 border-gray-200 border-t-[#ea543a] rounded-full animate-spin" />
-                  <span className="text-[0.6vw] font-semibold text-gray-400">Loading 3D...</span>
-                </div>
-              </Html>
-            }
-          >
+          <Suspense fallback={null}>
             <ambientLight intensity={1.6} />
             <pointLight position={[10, 10, 10]} intensity={1.5} />
             <directionalLight position={[-5, 8, 5]} intensity={1.2} />
@@ -225,6 +272,17 @@ const ModelCardPreview = React.memo(({ model }) => {
             </AutoFitModel>
 
             <Environment preset="city" />
+            <ReadySignal
+              onReady={() => setModelLoaded(true)}
+              onCapture={(dataUrl) => {
+                try {
+                  localStorage.setItem(thumbCacheKey, dataUrl);
+                } catch {
+                  // Ignore storage quota errors
+                }
+                setCachedThumb(dataUrl);
+              }}
+            />
 
             <OrbitControls
               enableZoom={false}
@@ -260,6 +318,7 @@ export default function ThreeDDashboard({
 } = {}) {
   const internalNavigate = useNavigate();
   const navigate = propNavigate || internalNavigate;
+  const toast = useToast();
   const { user } = useAuth();
   const entitlements = useEntitlements();
   const plan3d = useMemo(() => get3dPlanAccess(entitlements), [entitlements]);
@@ -269,9 +328,38 @@ export default function ThreeDDashboard({
     message: '',
     requiredPlan: 'Silver'
   });
-  const [models, setModels] = useState([]);
+  const modelsCacheKey = `flipibook_3d_models_${user?.userID || user?.userId || user?.emailId || 'guest'}`;
+  const [models, setModels] = useState(() => {
+    try {
+      const cached = sessionStorage.getItem(modelsCacheKey);
+      return cached ? JSON.parse(cached) : [];
+    } catch {
+      return [];
+    }
+  });
   const [presets, setPresets] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => {
+    try {
+      return !sessionStorage.getItem(modelsCacheKey);
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      const cached = sessionStorage.getItem(modelsCacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setModels(parsed);
+          setLoading(false);
+        }
+      }
+    } catch {
+      // Ignore parse errors
+    }
+  }, [modelsCacheKey]);
   const [activeTab, setActiveTab] = useState('all'); // 'all', 'recent', 'favorites', 'trash'
   const [isDraggingHero, setIsDraggingHero] = useState(false);
   const [addToFlipbookModel, setAddToFlipbookModel] = useState(null);
@@ -298,6 +386,7 @@ export default function ThreeDDashboard({
   const [statusFilter, setStatusFilter] = useState('all'); // 'all', 'public', 'private'
   const [sortBy, setSortBy] = useState('recent'); // 'recent', 'oldest', 'name', 'size'
   const [isMultipleSelection, setIsMultipleSelection] = useState(false);
+  const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false);
   const [selectedModelIds, setSelectedModelIds] = useState([]);
 
   // Favorites state set
@@ -431,7 +520,13 @@ export default function ThreeDDashboard({
       const res = await axios.get(`${backendUrl}/api/3d-models/get-models`, {
         params: { emailId, userID }
       });
-      setModels(res.data.models || []);
+      const nextModels = res.data.models || [];
+      setModels(nextModels);
+      try {
+        sessionStorage.setItem(modelsCacheKey, JSON.stringify(nextModels));
+      } catch {
+        // Ignore storage quota errors
+      }
     } catch (err) {
       console.error('Error fetching 3D models:', err);
     } finally {
@@ -734,33 +829,48 @@ export default function ThreeDDashboard({
     };
 
     setIsUploading(true);
-    setUploadProgress(15);
+    setUploadProgress(5);
     setUploadError('');
 
-    try {
-      const formData = new FormData();
-      formData.append('uploadId', uploadId);
-      formData.append('chunkIndex', '0');
-      formData.append('totalChunks', '1');
-      formData.append('fileName', fileToUpload.name);
-      if (emailId) formData.append('emailId', emailId);
-      if (userID) formData.append('userID', userID);
-      formData.append('chunk', fileToUpload);
-      if (forceNew) {
-        formData.append('forceNew', 'true');
-      }
-      if (displayName && displayName.trim()) {
-        formData.append('displayName', displayName.trim());
-      }
+    const CHUNK_SIZE = 5 * 1024 * 1024;
+    const fileSize = fileToUpload.size;
+    const totalChunks = Math.max(1, Math.ceil(fileSize / CHUNK_SIZE));
 
-      const res = await axios.post(`${backendUrl}/api/3d-models/upload-chunk`, formData, {
-        signal: abortController.signal,
-        headers: { 'Content-Type': 'multipart/form-data' },
-        onUploadProgress: (progressEvent) => {
-          const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-          setUploadProgress(percent);
+    try {
+      let res = null;
+      for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
+        const start = chunkIndex * CHUNK_SIZE;
+        const end = Math.min(start + CHUNK_SIZE, fileSize);
+        const chunk = fileToUpload.slice(start, end);
+
+        const formData = new FormData();
+        formData.append('uploadId', uploadId);
+        formData.append('chunkIndex', String(chunkIndex));
+        formData.append('totalChunks', String(totalChunks));
+        formData.append('totalSize', String(fileSize));
+        formData.append('fileName', fileToUpload.name);
+        if (emailId) formData.append('emailId', emailId);
+        if (userID) formData.append('userID', userID);
+        formData.append('chunk', chunk, fileToUpload.name);
+        if (forceNew) {
+          formData.append('forceNew', 'true');
         }
-      });
+        if (displayName && displayName.trim()) {
+          formData.append('displayName', displayName.trim());
+        }
+
+        res = await axios.post(`${backendUrl}/api/3d-models/upload-chunk`, formData, {
+          signal: abortController.signal,
+          timeout: 300000,
+          headers: { 'Content-Type': 'multipart/form-data' },
+          onUploadProgress: (progressEvent) => {
+            const ratio = progressEvent.total ? Math.min(1, progressEvent.loaded / progressEvent.total) : 1;
+            const percent = Math.min(99, Math.max(5, Math.round(((chunkIndex + ratio) / totalChunks) * 100)));
+            setUploadProgress(percent);
+          }
+        });
+      }
+      setUploadProgress(100);
 
       currentUploadMetaRef.current = null;
       setIsUploadModalOpen(false);
@@ -770,7 +880,7 @@ export default function ThreeDDashboard({
       fetchModels();
       window.dispatchEvent(new CustomEvent('flipibook_storage_updated'));
 
-      const newModelId = res.data?.modelId || res.data?.model?.modelId;
+      const newModelId = res?.data?.modelId || res?.data?.model?.modelId;
       if (newModelId) {
         handleLaunchEditor(newModelId);
       }
@@ -854,18 +964,26 @@ export default function ThreeDDashboard({
     if (!deletingModel) return;
     const emailId = user?.emailId || user?.email || user?.userID || 'user';
     const userID = user?.userID || user?.userId;
+    const deletedId = deletingModel.modelId;
 
     setIsDeleting(true);
     try {
       const emailEncoded = encodeURIComponent(emailId);
-      await axios.delete(`${backendUrl}/api/3d-models/delete-model/${emailEncoded}/${deletingModel.modelId}`, {
+      await axios.delete(`${backendUrl}/api/3d-models/delete-model/${emailEncoded}/${deletedId}`, {
         params: { userID }
       });
+      setModels((prev) => {
+        const next = prev.filter((m) => m.modelId !== deletedId);
+        try { sessionStorage.setItem(modelsCacheKey, JSON.stringify(next)); } catch {}
+        return next;
+      });
       setDeletingModel(null);
-      fetchModels();
+      toast.success('3D model deleted successfully');
+      await fetchModels();
       window.dispatchEvent(new CustomEvent('flipibook_storage_updated'));
     } catch (err) {
       console.error('Delete error:', err);
+      toast.error(err?.response?.data?.message || 'Failed to delete 3D model');
     } finally {
       setIsDeleting(false);
     }
@@ -874,7 +992,9 @@ export default function ThreeDDashboard({
   const handleBulkDelete = async () => {
     if (!selectedModelIds || selectedModelIds.length === 0) return;
     const emailId = user?.emailId || user?.email || user?.userID || 'user';
-    const userID = user?.userID || user?.userId;
+    const userID = user?.userId || user?.userID;
+    const deletedSet = new Set(selectedModelIds);
+    setIsDeleting(true);
     try {
       const emailEncoded = encodeURIComponent(emailId);
       await Promise.all(
@@ -884,12 +1004,22 @@ export default function ThreeDDashboard({
           })
         )
       );
+      setModels((prev) => {
+        const next = prev.filter((m) => !deletedSet.has(m.modelId));
+        try { sessionStorage.setItem(modelsCacheKey, JSON.stringify(next)); } catch {}
+        return next;
+      });
       setSelectedModelIds([]);
       setIsMultipleSelection(false);
-      fetchModels();
+      setIsBulkDeleteOpen(false);
+      toast.success('Selected 3D models deleted');
+      await fetchModels();
       window.dispatchEvent(new CustomEvent('flipibook_storage_updated'));
     } catch (err) {
       console.error('Bulk delete error:', err);
+      toast.error(err?.response?.data?.message || 'Failed to delete selected 3D models');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -920,6 +1050,7 @@ export default function ThreeDDashboard({
         <ThreeDRecentPresets
           models={models}
           presets={presets}
+          isLoading={loading}
           favorites={favorites}
           toggleFavorite={toggleFavorite}
           formatModelSize={formatModelSize}
@@ -943,6 +1074,23 @@ export default function ThreeDDashboard({
           onViewAll={() => {
             setIsViewAllOpen(true);
           }}
+          isMultipleSelection={isMultipleSelection}
+          selectedModelIds={selectedModelIds}
+          onToggleMultipleSelection={() => {
+            setIsMultipleSelection((prev) => !prev);
+            setSelectedModelIds([]);
+          }}
+          onToggleSelectModel={(id) => {
+            setSelectedModelIds((prev) =>
+              prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+            );
+          }}
+          onSelectAllModels={(visibleIds) => {
+            setSelectedModelIds((prev) =>
+              visibleIds.every((id) => prev.includes(id)) ? [] : visibleIds
+            );
+          }}
+          onBulkDelete={() => setIsBulkDeleteOpen(true)}
         />
       </div>
 
@@ -1039,8 +1187,16 @@ export default function ThreeDDashboard({
                     accept=".glb,.gltf,.obj,.fbx,.stl"
                     className="hidden"
                     onChange={(e) => {
-                      const f = e.target.files[0];
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
                       if (f) {
+                        const ext = f.name.includes('.') ? f.name.substring(f.name.lastIndexOf('.')).toLowerCase() : '';
+                        const validExts = ['.glb', '.gltf', '.obj', '.fbx', '.stl'];
+                        if (!validExts.includes(ext)) {
+                          setUploadError('Invalid format. Supported: .glb, .gltf, .obj, .fbx, .stl');
+                          return;
+                        }
+                        if (!check3dUploadAllowed(f)) return;
                         setUploadFile(f);
                         if (!modelNameInput) setModelNameInput(f.name.replace(/\.[^/.]+$/, ''));
                         setUploadError('');
@@ -1166,16 +1322,7 @@ export default function ThreeDDashboard({
                     style={{ width: '100%', height: '100%' }}
                     camera={{ fov: 32, position: [0, 0, 5] }}
                   >
-                    <Suspense
-                      fallback={
-                        <Html center className="pointer-events-none">
-                          <div className="flex flex-col items-center justify-center gap-[0.4vw]">
-                            <div className="w-[1.4vw] h-[1.4vw] border-2 border-white/20 border-t-[#ea543a] rounded-full animate-spin" />
-                            <span className="text-[0.65vw] font-semibold text-white/80">Loading 3D View...</span>
-                          </div>
-                        </Html>
-                      }
-                    >
+                    <Suspense fallback={null}>
                       <ambientLight intensity={1.8} />
                       <pointLight position={[10, 10, 10]} intensity={1.5} />
                       <directionalLight position={[-5, 8, 5]} intensity={1.2} />
@@ -1275,9 +1422,25 @@ export default function ThreeDDashboard({
           message={`Are you sure you want to delete "${deletingModel.displayName || deletingModel.name}"? This action cannot be undone.`}
           confirmText="Delete 3D Model"
           cancelText="Cancel"
+          showCancel={true}
           onConfirm={handleDeleteConfirm}
-          onCancel={() => setDeletingModel(null)}
-          loading={isDeleting}
+          onClose={() => setDeletingModel(null)}
+          isLoading={isDeleting}
+        />
+      )}
+
+      {/* BULK DELETE CONFIRMATION ALERT */}
+      {isBulkDeleteOpen && (
+        <AlertModal
+          isOpen={isBulkDeleteOpen}
+          title="Delete Selected 3D Models?"
+          message={`Are you sure you want to delete ${selectedModelIds.length} selected 3D model${selectedModelIds.length === 1 ? '' : 's'}? This action cannot be undone.`}
+          confirmText={`Delete ${selectedModelIds.length} Model${selectedModelIds.length === 1 ? '' : 's'}`}
+          cancelText="Cancel"
+          showCancel={true}
+          onConfirm={handleBulkDelete}
+          onClose={() => setIsBulkDeleteOpen(false)}
+          isLoading={isDeleting}
         />
       )}
 

@@ -94,7 +94,9 @@ const createServiceAuthMiddleware = ({
       const adminSession = getAdminSessionFn
         ? getAdminSessionFn(req)
         : verifyAdminToken(req.cookies?.adminSessionToken);
-      if (adminSession) {
+      // Gateway admin identities were already accepted in step 1, so this is a direct request
+      const { findActiveSession } = require('../utils/adminSessions');
+      if (adminSession && (await findActiveSession(adminSession.sessionId).catch(() => null))) {
         req.user = { ...adminSession, isAdminSession: true };
         return next();
       }

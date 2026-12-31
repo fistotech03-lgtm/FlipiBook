@@ -59,6 +59,7 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
     activeDevice,
     setActiveDevice,
     saveSuccessInfo,
+    saveError,
     setSaveSuccessInfo,
     exportContext,
     setExportContext,
@@ -154,7 +155,10 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
   // Prevent closing the tab if there are unsaved changes
   useEffect(() => {
     const handleBeforeUnload = (e) => {
-      if (hasUnsavedChanges && !isAutoSaveEnabled) {
+      // The 3D editor has no auto-save, and a failed save has nothing coming after it
+      const isSavedAutomatically =
+        isAutoSaveEnabled && !saveError && !window.location.pathname.includes('threed_editor');
+      if (hasUnsavedChanges && !isSavedAutomatically) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -164,7 +168,7 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-  }, [hasUnsavedChanges, isAutoSaveEnabled]);
+  }, [hasUnsavedChanges, isAutoSaveEnabled, saveError]);
 
   const handleSaveSuccess = (info) => {
     setSaveSuccessInfo(info);
@@ -173,7 +177,16 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
     }, 3000);
   };
 
+  // The page editor answers this event; it shows the unfinished link and cancels
+  const areLinksReady = (action) => {
+    const isAllowed = window.dispatchEvent(
+      new CustomEvent('editor-check-links', { cancelable: true, detail: { action } })
+    );
+    return isAllowed;
+  };
+
   const handleExport = () => {
+    if (!areLinksReady('export')) return;
     setModalOpen('isExportModalOpen', true);
     triggerExport();
     if (exportHandlerRef.current) {
@@ -256,6 +269,7 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
   const handlePublish = async () => {
     if (designerMode) {
       if (isSubmitting) return;
+      if (!areLinksReady('submit')) return;
       setIsSubmitting(true);
       try {
         if (hasUnsavedChanges) {

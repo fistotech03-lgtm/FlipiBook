@@ -354,8 +354,8 @@ const PageEditor = () => {
   }, [v_id, currentBook?.v_id, location.state?.v_id]);
 
   // ── Dimensions & Default Page Data ─────────────────────────────────────────
-  const getFlipbookDimensions = useCallback(() => {
-    for (const p of pages) {
+  const getFlipbookDimensions = useCallback((sourcePages = pages) => {
+    for (const p of sourcePages) {
       const htmlStr = p.html || p.content || "";
       if (htmlStr) {
         const match = htmlStr.match(
@@ -630,6 +630,7 @@ const PageEditor = () => {
   // ── Hook 5: Popup & Template Manager ───────────────────────────────────────
   const {
     popupEditContext,
+    setPagesBehindPopup,
     showPopupTemplateChange,
     setShowPopupTemplateChange,
     showTemplateModal,
@@ -667,7 +668,7 @@ const PageEditor = () => {
   });
 
   // ── Hook 6: Save Engine ────────────────────────────────────────────────────
-  const { saveFlipbook, autoSaveTimerRef, justSavedRef, lastSavedHtmlsRef } =
+  const { saveFlipbook, autoSaveTimerRef, markPagesClean, arePagesClean, getAutoSaveDelay, hasSaveFailed, lastSavedHtmlsRef } =
     useSaveEngine({
       pages,
       setPages,
@@ -687,6 +688,8 @@ const PageEditor = () => {
       setActiveTopTool,
       setSelectedLayerId,
       isAutoSaveEnabled,
+      popupBackupPages: popupEditContext?.backup.pages,
+      setPagesBehindPopup,
     });
 
   // ── Hook 7: 3D Preview Manager ─────────────────────────────────────────────
@@ -930,13 +933,11 @@ const PageEditor = () => {
         isFirstLoadRef.current = false;
         return;
       }
-      if (justSavedRef.current) {
-        justSavedRef.current = false;
-        return;
-      }
+      // Pages that were just loaded or saved are not an edit
+      if (arePagesClean(pages)) return;
       setHasUnsavedChanges(true);
     }
-  }, [pages, currentBook, isLoading, setHasUnsavedChanges, justSavedRef]);
+  }, [pages, isLoading, setHasUnsavedChanges, arePagesClean]);
 
   // Listen for direct canvas edits (e.g. pen drawing points, element drops, shape draws)
   useEffect(() => {
@@ -998,6 +999,8 @@ const PageEditor = () => {
     }
 
     if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    const delay = getAutoSaveDelay(pages);
+    if (delay === null) return;
     autoSaveTimerRef.current = setTimeout(() => {
       // 1. Never save while user is actively pressing mouse down or dragging/resizing elements
       const isActivelyInteracting =
@@ -1017,7 +1020,7 @@ const PageEditor = () => {
             hasUnsavedChangesRef.current &&
             !isSaving
           ) {
-            saveFlipbook(
+            saveFlipbookRef.current(
               false,
               popupEditContext ? popupEditContext.backup.pages : pages,
             );
@@ -1044,7 +1047,7 @@ const PageEditor = () => {
             hasUnsavedChangesRef.current &&
             !isSaving
           ) {
-            saveFlipbook(
+            saveFlipbookRef.current(
               false,
               popupEditContext ? popupEditContext.backup.pages : pages,
             );
@@ -1053,11 +1056,11 @@ const PageEditor = () => {
         return;
       }
 
-      saveFlipbook(
+      saveFlipbookRef.current(
         false,
         popupEditContext ? popupEditContext.backup.pages : pages,
       );
-    }, 2500);
+    }, delay);
 
     return () => {
       if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
@@ -1069,7 +1072,6 @@ const PageEditor = () => {
     isLoading,
     isSaving,
     popupEditContext,
-    saveFlipbook,
     autoSaveTimerRef,
     activeMainTool,
   ]);
@@ -1081,6 +1083,16 @@ const PageEditor = () => {
     latestPagesRef.current = popupEditContext ? popupEditContext.backup.pages : pages;
     latestActiveIndexRef.current = popupEditContext ? popupEditContext.backup.activePageIndex : activePageIndex;
   }, [pages, popupEditContext, activePageIndex]);
+
+  // Popup changes are only in this tab until they are applied, so leaving asks first
+  const isPopupOpenRef = useRef(false);
+  useEffect(() => {
+    isPopupOpenRef.current = Boolean(popupEditContext);
+    if (!popupEditContext) return undefined;
+    const onCheckPopup = (e) => e.preventDefault();
+    window.addEventListener("editor-check-popup", onCheckPopup);
+    return () => window.removeEventListener("editor-check-popup", onCheckPopup);
+  }, [popupEditContext]);
 
   const flushPageEditorToDB = useCallback(() => {
     const activeVId = v_id || currentBook?.v_id || location.state?.v_id;
@@ -1143,7 +1155,7 @@ const PageEditor = () => {
       const inFlight = getInFlightActivityCount();
       const hasUnsaved = hasUnsavedChangesRef.current;
       const isAutoSave = isAutoSaveEnabledRef.current;
-      if (inFlight > 0 || (!isAutoSave && hasUnsaved)) {
+      if (inFlight > 0 || (hasUnsaved && (!isAutoSave || hasSaveFailed() || isPopupOpenRef.current))) {
         e.preventDefault();
         e.returnValue = '';
         return '';
@@ -1164,10 +1176,10 @@ const PageEditor = () => {
       flushPageEditorToDBRef.current?.();
       if (isAutoSaveEnabledRef.current && hasUnsavedChangesRef.current && latestPagesRef.current?.length > 0) {
         saveFlipbookRef.current?.(false, latestPagesRef.current);
-        return;
+        if (!isPopupOpenRef.current) return;
       }
 
-      if (!isAutoSaveEnabledRef.current && hasUnsavedChangesRef.current) {
+      if ((!isAutoSaveEnabledRef.current || isPopupOpenRef.current) && hasUnsavedChangesRef.current) {
         if (isConfirmingBackRef.current) return;
         isConfirmingBackRef.current = true;
 
@@ -1330,9 +1342,10 @@ const PageEditor = () => {
   // Sync state to ExportModal context
   useEffect(() => {
     if (setExportContext) {
-      setExportContext({ pages, activePageIndex });
+      const { pages: bookPages, activePageIndex: bookPageIndex } = popupEditContext?.backup || { pages, activePageIndex };
+      setExportContext({ pages: bookPages, activePageIndex: bookPageIndex });
     }
-  }, [pages, activePageIndex, setExportContext]);
+  }, [pages, activePageIndex, popupEditContext, setExportContext]);
 
   // ── Initial Flipbook Loader ───────────────────────────────────────────────
   useEffect(() => {
@@ -1502,6 +1515,7 @@ const PageEditor = () => {
               )
             ) {
               console.log("[PageEditor] Quick-load cache hit from IndexedDB for", activeVId);
+              if (!cachedState.hasUnsavedChanges) markPagesClean(cachedState.pages);
               setPages(cachedState.pages);
               hasLocalCachedPages = true;
               loadedCachedPages = cachedState.pages;
@@ -1538,6 +1552,7 @@ const PageEditor = () => {
 
           if (isDesignerLocalMode) {
             if (hasLocalCachedPages) {
+              markPagesClean(loadedCachedPages);
               setCurrentBook((prev) => ({
                 ...(prev || {}),
                 v_id: activeVId,
@@ -1579,6 +1594,7 @@ const PageEditor = () => {
                 layers: def.layers,
               };
             });
+            markPagesClean(localPages);
             setPages(localPages);
             const firstRootId = localPages[0]?.layers?.[0]?.id;
             if (firstRootId) {
@@ -2007,6 +2023,7 @@ const PageEditor = () => {
                 console.log("[PageEditor] Preserving unsaved IndexedDB edits over older backend state for", activeVId);
                 setIsLoading(false);
               } else {
+                markPagesClean(mappedPages);
                 setPages(mappedPages);
                 setIsLoading(false);
 

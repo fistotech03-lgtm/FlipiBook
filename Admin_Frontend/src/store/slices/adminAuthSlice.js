@@ -5,6 +5,7 @@ import {
   saveAdminDeviceId,
   generateAdminDeviceId
 } from '../../utils/adminDeviceStorage';
+import { getPublicClientIpAndLocation } from '../../utils/publicNetworkInfo';
 
 const defaultFullPermissions = [
   { name: 'Dashboard', description: 'Analytics, statistics, and system overview', enabled: true },
@@ -20,25 +21,15 @@ const defaultFullPermissions = [
   { name: 'Management - User', description: 'Internal staff and management users, account credentials, and roles', enabled: true }
 ];
 
-const normalizeSuperAdminKey = (val) => String(val || '').toLowerCase().replace(/[\s_]+/g, '');
-
-export const checkIsSuperAdmin = (userData, identifier = '') => {
-  if (!userData) return false;
-  return Boolean(
-    userData.isSuperAdmin ||
-    normalizeSuperAdminKey(userData.designation) === 'superadmin' ||
-    normalizeSuperAdminKey(userData.role) === 'superadmin'
-  );
-};
-
 export const normalizeAdminUser = (userData, identifier = '') => {
   if (!userData) return null;
-  const isSuper = checkIsSuperAdmin(userData, identifier);
+  const isSuper = Boolean(userData.isSuperAdmin);
   const permissions = isSuper
     ? defaultFullPermissions
     : (Array.isArray(userData.permissions) ? userData.permissions : []);
 
   return {
+    id: userData.id || userData._id || '',
     name: userData.name || (isSuper ? 'Super Administrator' : 'Staff Member'),
     email: userData.emailId || userData.email || identifier || '',
     userId: userData.userID || userData.userId || identifier || '',
@@ -46,6 +37,7 @@ export const normalizeAdminUser = (userData, identifier = '') => {
     role: isSuper ? 'Super Admin' : (userData.role || 'Staff'),
     roleId: userData.roleId || '',
     isSuperAdmin: isSuper,
+    mustChangePassword: Boolean(userData.mustChangePassword),
     permissions: permissions,
     avatar: userData.picture || (userData.avatar && !userData.avatar.includes('images.unsplash.com') && userData.avatar !== '/relicon.svg' && userData.avatar !== '/Logo/relicon.svg' ? userData.avatar : '/Logo/flipibook.svg'),
     initials: (userData.name || 'Admin').slice(0, 2).toUpperCase()
@@ -67,9 +59,9 @@ export const verifyCurrentSession = createAsyncThunk(
         }
         return normalizeAdminUser(res.data.user);
       }
-      return rejectWithValue('No active session');
+      return rejectWithValue('No active session', { status: 401 });
     } catch (err) {
-      return rejectWithValue(err.response?.data?.message || 'Session verification failed');
+      return rejectWithValue(err.response?.data?.message || 'Session verification failed', { status: err.response?.status });
     }
   }
 );
@@ -91,9 +83,12 @@ export const loginAdmin = createAsyncThunk(
         payload.deviceId = existingDeviceId;
       }
 
-      const headers = existingDeviceId ? { 'x-device-id': existingDeviceId } : undefined;
+      const netInfo = await getPublicClientIpAndLocation().catch(() => null);
+      const headers = {};
+      if (existingDeviceId) headers['x-device-id'] = existingDeviceId;
+      if (netInfo?.ip) headers['x-client-ip'] = netInfo.ip;
       const res = await api.post('/api/admin/auth/login', payload, {
-        headers
+        headers: Object.keys(headers).length ? headers : undefined
       });
 
       if (res.data?.success) {
@@ -151,15 +146,20 @@ const adminAuthSlice = createSlice({
     builder
       // Verify Session
       .addCase(verifyCurrentSession.pending, (state) => {
-        state.isValidatingSession = true;
+        // Keep the current page open while a signed-in session is checked again
+        state.isValidatingSession = !state.adminUser;
       })
       .addCase(verifyCurrentSession.fulfilled, (state, action) => {
         state.isValidatingSession = false;
+        // Unchanged details keep the same object, so open pages do not load again
+        if (JSON.stringify(state.adminUser) === JSON.stringify(action.payload)) return;
         state.adminUser = action.payload;
         setApiAdminEmail(action.payload?.email);
       })
-      .addCase(verifyCurrentSession.rejected, (state) => {
+      .addCase(verifyCurrentSession.rejected, (state, action) => {
         state.isValidatingSession = false;
+        // Only the server can end a session. A short outage must not sign anyone out of the page
+        if (state.adminUser && action.meta.status !== 401) return;
         state.adminUser = null;
         setApiAdminEmail(null);
       })
@@ -200,10 +200,6 @@ export const selectAdminPermissions = (state) => state.adminAuth.adminUser?.perm
 
 export const isDesignerOnlyUser = (adminUser) => {
   if (!adminUser || adminUser.isSuperAdmin) return false;
-  const roleKey = normalizeSuperAdminKey(adminUser.role);
-  const designationKey = normalizeSuperAdminKey(adminUser.designation);
-  if (roleKey === 'superadmin' || designationKey === 'superadmin') return false;
-
   const perms = Array.isArray(adminUser.permissions) ? adminUser.permissions : [];
   const enabledNames = perms
     .filter((p) => p && p.enabled)
@@ -217,7 +213,7 @@ export const isDesignerOnlyUser = (adminUser) => {
 
 export const hasAdminModulePermission = (adminUser, moduleKey) => {
   if (!adminUser) return false;
-  if (checkIsSuperAdmin(adminUser)) return true;
+  if (adminUser.isSuperAdmin) return true;
 
   const permMap = Array.isArray(adminUser.permissions)
     ? adminUser.permissions.reduce((acc, p) => {

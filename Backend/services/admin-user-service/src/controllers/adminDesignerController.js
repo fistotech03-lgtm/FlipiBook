@@ -553,6 +553,20 @@ const getNextTemplateCode = async (req, res) => {
 };
 
 /**
+ * GET /api/admin/designer/templates/categories
+ * Category names used by any designer, for suggestions in the template form.
+ */
+const listTemplateCategories = async (req, res) => {
+  try {
+    const categories = await DesignerTemplate.distinct('category');
+    return res.json({ success: true, categories: categories.filter(Boolean) });
+  } catch (error) {
+    console.error('[AdminDesignerController] listTemplateCategories error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to fetch template categories' });
+  }
+};
+
+/**
  * POST /api/admin/designer/templates
  */
 const createTemplate = async (req, res) => {
@@ -2646,6 +2660,7 @@ module.exports = {
   moveTemplateToFolder,
   listTemplates,
   getNextTemplateCode,
+  listTemplateCategories,
   createTemplate,
   getTemplateById,
   updateTemplate,

@@ -400,10 +400,10 @@ export function useThreedMaterialTree({
           console.error("DB label rename failed:", e);
         }
 
-        await axios.post(`${backendUrl}/api/3d-models/save-session`, {
+        axios.post(`${backendUrl}/api/3d-models/save-session`, {
           emailId: userEmail,
           state: nextSnapshot
-        });
+        }).catch(() => {});
         return;
       }
 

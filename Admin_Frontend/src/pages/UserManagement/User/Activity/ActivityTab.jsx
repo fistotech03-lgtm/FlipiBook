@@ -235,7 +235,7 @@ export default function ActivityTab({ user, loginLogs = [] }) {
                 <tr key={act.id} className="hover:bg-slate-50/70 transition-colors duration-150">
                   <td className="py-[0.8vw] px-[1.2vw] text-slate-600">{act.dateTime}</td>
                   <td className="py-[0.8vw] px-[1vw] font-medium text-slate-900">{act.activityType}</td>
-                  <td className="py-[0.8vw] px-[1vw] font-mono text-slate-600">{act.ipAddress}</td>
+                  <td className="py-[0.8vw] px-[1vw] text-slate-600">{act.ipAddress}</td>
                   <td className="py-[0.8vw] px-[1vw] text-slate-600">{act.performedBy}</td>
                   <td className="py-[0.8vw] px-[1.2vw] text-center">
                     {act.statusType === 'success' ? (

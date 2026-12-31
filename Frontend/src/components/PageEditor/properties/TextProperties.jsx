@@ -4,7 +4,7 @@ import Effect from './controls/Effect';
 import { handleScrubHelper } from '@shared/utils/scrubValue';
 import { applyStyleToActiveTextSelection, safeSerializeSvg } from '../utils/editorUtils';
 import { applyStyleToCharacterRange, getSelectionCharacterOffsets, setSelectionCharacterOffsets, parseHtmlToRuns, runsToHtml } from '../utils/vectorTextRuns';
-import { getTextDiv, detectListType, applyListType, restoreOriginalCase, syncCapitalizedText, fitTextBox } from '../utils/textBlockEdits';
+import { getTextDiv, detectListType, applyListType, restoreOriginalCase, syncCapitalizedText, fitTextBox, settleTextBox } from '../utils/textBlockEdits';
 import { textStrokeCap, readTextStrokeWidth, writeTextStrokeWidth, renderTextStroke, mirrorTextStroke } from '../utils/textStroke';
 import { createOrUpdateSvgPatternGradient, cssColorToHex } from '@shared/color/utils/colorUtils';
 import { isNoneColor, toCssColor } from '@shared/color/utils/noneColor';
@@ -1767,10 +1767,7 @@ const TextProperties = ({
               liveEl.firstElementChild.style.overflowY = 'visible';
               liveEl.firstElementChild.style.height = 'auto';
               // Recalculate and expand the height since the scrollable constraint is removed
-              const contentH = liveEl.firstElementChild.scrollHeight;
-              const foH = parseFloat(liveEl.getAttribute('height')) || 0;
-              if (Math.abs(contentH - foH) > 2) {
-                liveEl.setAttribute('height', contentH + 4);
+              if (fitTextBox(liveEl)) {
                 window.dispatchEvent(new CustomEvent('force-update-selection-box', { detail: { elementId: liveEl.id } }));
               }
             }
@@ -1955,30 +1952,7 @@ const TextProperties = ({
 
               // Auto-grow live DOM element
               if (liveEl.getAttribute('data-scrollable') !== 'true') {
-                const mode = liveEl.getAttribute('data-sizing-mode');
-                if (mode === 'auto-width') {
-                  liveEl.firstElementChild.style.setProperty('width', 'max-content', 'important');
-                  const contentW = liveEl.firstElementChild.scrollWidth;
-                  const foW = parseFloat(liveEl.getAttribute('width')) || 0;
-                  if (Math.abs(contentW - foW) > 2) {
-                    liveEl.setAttribute('width', contentW + 4);
-                  }
-                  liveEl.firstElementChild.style.setProperty('width', '100%', 'important');
-                }
-
-                if (mode !== 'fixed') {
-                  liveEl.firstElementChild.style.setProperty('height', 'auto', 'important');
-                  liveEl.firstElementChild.style.setProperty('min-height', '0px', 'important');
-
-                  const contentH = liveEl.firstElementChild.scrollHeight;
-                  const foH = parseFloat(liveEl.getAttribute('height')) || 0;
-                  liveEl.firstElementChild.style.setProperty('height', '100%', 'important');
-                  liveEl.firstElementChild.style.setProperty('min-height', '100%', 'important');
-
-                  if (Math.abs(contentH - foH) > 2 || mode === 'auto-width') {
-                    liveEl.setAttribute('height', contentH + 4);
-                  }
-                }
+                fitTextBox(liveEl);
                 window.dispatchEvent(new CustomEvent('force-update-selection-box', { detail: { elementId: liveEl.id } }));
               }
             } else if (liveTag === 'text') {
@@ -2266,7 +2240,8 @@ const TextProperties = ({
                 targetDiv.style.setProperty('overflow-x', 'visible', 'important');
                 targetDiv.classList.remove('flipbook-text-scrollbar');
                 targetDiv.style.setProperty('height', '100%', 'important');
-                targetDiv.style.setProperty('width', '100%', 'important');
+                // An Auto width box can be as wide as its text: stretching it would move centered text
+                if (mode !== 'auto-width') targetDiv.style.setProperty('width', '100%', 'important');
                 if (mode !== 'fixed') {
                   targetDiv.style.setProperty('display', 'block', 'important'); // keep styled runs inline
                   targetDiv.style.removeProperty('flex-direction');
@@ -3116,34 +3091,19 @@ const TextProperties = ({
         div.style.setProperty('white-space', 'pre', 'important');
         div.style.setProperty('overflow-wrap', 'normal', 'important');
         div.style.setProperty('overflow', 'visible', 'important');
-        div.style.setProperty('height', 'auto', 'important');
-        div.style.setProperty('min-height', '0px', 'important');
-        div.style.setProperty('width', 'max-content', 'important');
-        // Measure and apply (keep the box anchored according to its text alignment)
-        const newW = div.scrollWidth + 4;
-        const newH = div.scrollHeight + 4;
-        const oldW = parseFloat(liveEl.getAttribute('width')) || newW;
-        const oldX = parseFloat(liveEl.getAttribute('x')) || 0;
-        const align = div.style.textAlign || liveEl.getAttribute('data-text-align') || 'left';
-        if (align === 'center') liveEl.setAttribute('x', oldX - (newW - oldW) / 2);
-        else if (align === 'right' || align === 'end') liveEl.setAttribute('x', oldX - (newW - oldW));
-        liveEl.setAttribute('width', newW);
-        liveEl.setAttribute('height', newH);
-        // Fix div back to 100%
         div.style.setProperty('width', '100%', 'important');
         div.style.setProperty('height', '100%', 'important');
+        // Measure and apply (keeps the box anchored according to its text alignment)
+        fitTextBox(liveEl);
 
       } else if (mode === 'auto-height') {
         // Wrap text, grow height
         div.style.setProperty('white-space', 'pre-wrap', 'important');
         div.style.setProperty('overflow-wrap', 'break-word', 'important');
         div.style.setProperty('overflow', 'visible', 'important');
-        div.style.setProperty('height', 'auto', 'important');
-        div.style.setProperty('min-height', '0px', 'important');
         div.style.setProperty('width', '100%', 'important');
-        const newH = div.scrollHeight + 4;
-        liveEl.setAttribute('height', newH);
         div.style.setProperty('height', '100%', 'important');
+        fitTextBox(liveEl);
 
       } else if (mode === 'fixed') {
         // Both dimensions fixed, overflow visible unless scrollable is enabled
@@ -3492,6 +3452,12 @@ const TextProperties = ({
         }, 120);
       }
     };
+
+    // Older boxes have extra space on the right and below: hug the text when it is selected (it does not move)
+    const selectedBox = document.getElementById(selectedLayerId);
+    if (selectedBox?.getAttribute('data-editing') !== 'true' && settleTextBox(selectedBox)) {
+      window.dispatchEvent(new CustomEvent('force-update-selection-box', { detail: { elementId: selectedBox.id } }));
+    }
 
     const handleSizingModeChanged = (e) => {
       if (!e.detail?.elementId || e.detail.elementId === selectedLayerId) {

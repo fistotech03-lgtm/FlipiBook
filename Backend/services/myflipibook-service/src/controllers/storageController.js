@@ -44,7 +44,7 @@ exports.getStorageSettings = async (req, res) => {
         ...(objectId ? { userObjectID: objectId } : {}),
         ...(customUserId ? { userID: customUserId } : {}),
         editorSettings: {
-          isAutoSaveEnabled: false,
+          isAutoSaveEnabled: true,
           isTrimViewEnabled: false,
           isRulerEnabled: true
         }
@@ -128,11 +128,11 @@ exports.getStorageSettings = async (req, res) => {
       _id: settings?._id,
       userObjectID: settings?.userObjectID || objectId || null,
       editorSettings: settings?.editorSettings || {
-        isAutoSaveEnabled: false,
+        isAutoSaveEnabled: true,
         isTrimViewEnabled: false,
         isRulerEnabled: true
       },
-      isAutoSaveEnabled: settings?.editorSettings?.isAutoSaveEnabled ?? false,
+      isAutoSaveEnabled: settings?.editorSettings?.isAutoSaveEnabled ?? true,
       usedStorage,
       maxStorage,
       isUnlimitedStorage,

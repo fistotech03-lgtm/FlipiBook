@@ -21,6 +21,7 @@ router.post('/templates/:idOrVId/move', requireDesignerAccess, adminDesignerCont
 // Metadata & CRUD
 router.get('/templates', requireDesignerAccess, adminDesignerController.listTemplates);
 router.get('/templates/next-code', requireDesignerAccess, adminDesignerController.getNextTemplateCode);
+router.get('/templates/categories', requireDesignerAccess, adminDesignerController.listTemplateCategories);
 router.post('/templates', requireDesignerAccess, adminDesignerController.createTemplate);
 router.get('/templates/:idOrVId', requireDesignerAccess, adminDesignerController.getTemplateById);
 router.patch('/templates/:idOrVId', requireDesignerAccess, adminDesignerController.updateTemplate);

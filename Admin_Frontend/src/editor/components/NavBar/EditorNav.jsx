@@ -23,6 +23,7 @@ import {
 import { Icon } from "@iconify/react";
 
 import { useAuth, useActiveBook, useUIModals } from "../../store/hooks";
+import SaveStatusButton from "./SaveStatusButton";
 import { ProfileAvatarImage } from "../../../components/profile/ProfileMedia";
 import { useConfirm } from "../../context/ConfirmationContext";
 
@@ -54,6 +55,7 @@ const EditorNavbar = ({
     activeDevice: activeDeviceRedux,
     setActiveDevice: setActiveDeviceRedux,
     saveSuccessInfo: saveSuccessInfoRedux,
+    saveError,
     triggerSave,
     triggerExport,
     triggerPreview,
@@ -240,7 +242,20 @@ const EditorNavbar = ({
       } else {
         try {
           if (onSave) {
-            await onSave();
+            const isSaved = await onSave();
+            const isPopupOpen = !window.dispatchEvent(new CustomEvent("editor-check-popup", { cancelable: true }));
+            if (isSaved === false || isPopupOpen) {
+              const result = await confirm({
+                title: "Changes Not Saved",
+                message: isSaved === false
+                  ? "Your latest changes could not be saved to the server. Leave anyway?"
+                  : "Your popup changes are not applied yet and will be lost. Leave anyway?",
+                confirmText: "Leave",
+                cancelText: "Stay",
+                type: "danger",
+              });
+              if (!result) return;
+            }
           }
         } catch (err) {
           console.warn("[EditorNav] Auto-save before navigation error:", err);
@@ -403,8 +418,8 @@ const EditorNavbar = ({
 
         {/* Right Section - Primary Book Actions & Account Utilities */}
         <div className="flex items-center gap-[0.5vw] justify-end relative">
-          {/* Save & Sync Status Area: Hidden in Customized Editor (always auto-save) and when AutoSave is enabled */}
-          {!isAutoSaveEnabled && !isCustomizedEditor && (
+          {/* Save status: shown with auto-save on or off. The Customized Editor saves by itself. */}
+          {!isCustomizedEditor && (
             <div className="relative flex items-center">
               {isThreedEditor ? (
                 /* 3D Editor Save Split Dropdown Button */
@@ -474,51 +489,14 @@ const EditorNavbar = ({
                   )}
                 </div>
               ) : (
-                <div className="relative group/tooltip flex items-center">
-                  <button
-                    onClick={() => onSave && onSave(true)}
-                    disabled={isSaving || !hasUnsavedChanges}
-                    className={`h-[2.3vw] min-w-[5.2vw] transition-colors relative flex items-center justify-center gap-[0.35vw] px-[0.85vw] flex-shrink-0 ${
-                      "rounded-[0.5vw]"
-                    } ${
-                      isSaving
-                        ? "bg-gray-100 border border-gray-200 text-gray-500 cursor-not-allowed"
-                        : hasUnsavedChanges
-                        ? "bg-[#EC5137] hover:bg-[#d9482f] border border-[#EC5137] text-white shadow-xs cursor-pointer active:scale-[0.98]"
-                        : "bg-white border border-gray-200 text-gray-600 cursor-default"
-                    }`}
-                  >
-                    {isSaving ? (
-                      <>
-                        <Loader2 className="w-[1vw] h-[1vw] animate-spin text-[#EC5137]" />
-                        <span className="font-medium text-[0.8vw]">Saving...</span>
-                      </>
-                    ) : hasUnsavedChanges ? (
-                      <>
-                        <Save className="w-[1vw] h-[1vw] text-white" />
-                        <span className="font-medium text-[0.8vw]">Save</span>
-                      </>
-                    ) : (
-                      <>
-                        <Icon
-                          icon="reicon:tick-circle-filled"
-                          className="w-[1vw] h-[1vw] text-[#22c55e]"
-                        />
-                        <span className="font-medium text-[0.8vw] text-gray-600">Saved</span>
-                      </>
-                    )}
-                  </button>
-                  <div className="absolute left-1/2 -translate-x-1/2 top-full mt-[0.4vw] hidden group-hover/tooltip:flex flex-col items-center pointer-events-none z-50 whitespace-nowrap">
-                    <div className="w-0 h-0 border-x-[0.3vw] border-x-transparent border-b-[0.3vw] border-b-gray-900/90" />
-                    <div className="bg-gray-900/90 text-white text-[0.65vw] font-medium px-[0.5vw] py-[0.25vw] rounded-[0.3vw] shadow-md backdrop-blur-xs">
-                      {hasUnsavedChanges
-                        ? "Save pending changes"
-                        : isSaving
-                        ? "Saving changes..."
-                        : "All changes saved"}
-                    </div>
-                  </div>
-                </div>
+                <SaveStatusButton
+                  isSaving={isSaving}
+                  hasUnsavedChanges={hasUnsavedChanges}
+                  saveError={saveError}
+                  isAutoSaveEnabled={isAutoSaveEnabled}
+                  savedLabel={formatTime(secondsSinceSave)}
+                  onSave={onSave}
+                />
               )}
             </div>
           )}

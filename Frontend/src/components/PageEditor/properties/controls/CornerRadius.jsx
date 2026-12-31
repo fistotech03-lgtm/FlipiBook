@@ -19,6 +19,7 @@ const CornerRadius = ({
 }) => {
   const containerRef = useRef(null);
   const [internalLinked, setInternalLinked] = useState(Boolean(isRadiusLinked));
+  const [drafts, setDrafts] = useState({});
 
   useEffect(() => {
     if (isRadiusLinked !== undefined) {
@@ -28,8 +29,14 @@ const CornerRadius = ({
 
   const effectiveLinked = isRadiusLinked !== undefined ? Boolean(isRadiusLinked) : internalLinked;
 
+  const parseRadiusNum = (val) => {
+    const n = parseFloat(val);
+    if (!Number.isFinite(n)) return 0;
+    return Math.max(0, Math.round(n * 100) / 100);
+  };
+
   const handleCornerValueChange = (corner, nextVal) => {
-    const clamped = Math.max(0, parseInt(nextVal, 10) || 0);
+    const clamped = parseRadiusNum(nextVal);
 
     if (onCornerChange) {
       onCornerChange(corner, clamped);
@@ -41,10 +48,10 @@ const CornerRadius = ({
       if (setRadius) setRadius(allLinked);
     } else {
       const updated = {
-        tl: parseInt(radius?.tl || 0, 10),
-        tr: parseInt(radius?.tr || 0, 10),
-        bl: parseInt(radius?.bl || 0, 10),
-        br: parseInt(radius?.br || 0, 10),
+        tl: parseRadiusNum(radius?.tl ?? 0),
+        tr: parseRadiusNum(radius?.tr ?? 0),
+        bl: parseRadiusNum(radius?.bl ?? 0),
+        br: parseRadiusNum(radius?.br ?? 0),
         [corner]: clamped
       };
       if (setRadius) setRadius(updated);
@@ -64,10 +71,10 @@ const CornerRadius = ({
     }
     if (nextLinked) {
       const maxR = Math.max(
-        parseInt(radius?.tl || 0, 10),
-        parseInt(radius?.tr || 0, 10),
-        parseInt(radius?.bl || 0, 10),
-        parseInt(radius?.br || 0, 10)
+        parseRadiusNum(radius?.tl ?? 0),
+        parseRadiusNum(radius?.tr ?? 0),
+        parseRadiusNum(radius?.bl ?? 0),
+        parseRadiusNum(radius?.br ?? 0)
       );
       if (setRadius) {
         setRadius({ tl: maxR, tr: maxR, bl: maxR, br: maxR });
@@ -144,12 +151,35 @@ const CornerRadius = ({
                 </svg>
               </span>
               <input
-                type="number"
-                min="0"
-                max="100"
-                value={radius?.[key] ?? 0}
-                onFocus={(e) => e.target.select()}
-                onChange={(e) => handleCornerValueChange(key, e.target.value)}
+                type="text"
+                inputMode="decimal"
+                value={drafts[key] !== undefined ? drafts[key] : (radius?.[key] ?? 0)}
+                onFocus={(e) => {
+                  setDrafts(prev => ({ ...prev, [key]: String(radius?.[key] ?? 0) }));
+                  e.target.select();
+                }}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (!/^\d*\.?\d*$/.test(raw)) return;
+                  setDrafts(prev => ({ ...prev, [key]: raw }));
+                  if (raw !== '' && !raw.endsWith('.')) {
+                    handleCornerValueChange(key, raw);
+                  }
+                }}
+                onBlur={() => {
+                  const raw = drafts[key];
+                  if (raw !== undefined) {
+                    handleCornerValueChange(key, raw === '' || raw === '.' ? 0 : raw);
+                    setDrafts(prev => {
+                      const next = { ...prev };
+                      delete next[key];
+                      return next;
+                    });
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur();
+                }}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => e.stopPropagation()}
                 className="w-full px-[1.35vw] text-center text-[0.8vw] font-medium text-gray-700 outline-none bg-transparent no-spin cursor-text z-10"

@@ -283,7 +283,9 @@ export const useCanvasDOMOverlays = ({ activePageIndex = 0 }) => {
 
     // An image used as a mask is sized to the shape: refit it when the shape is resized or moved
     const refitMaskImage = (el) => {
-      if (!el.getAttribute?.('data-masked-image-url') || !/url\(["']?#pattern-/.test(el.getAttribute('fill') || '')) return;
+      // Shapes from a template are masked too, but don't carry a second copy of the picture's address
+      const isMasked = el.getAttribute?.('data-masked-image-url') || (el.getAttribute?.('data-type') === 'shape' && el.getAttribute('data-mask-enabled') === 'true');
+      if (!isMasked || !/url\(["']?#pattern-/.test(el.getAttribute('fill') || '')) return;
       if (!el.hasAttribute('data-slot-base-w') || typeof el.getBBox !== 'function') return;
       let b;
       try { b = el.getBBox(); } catch { return; }

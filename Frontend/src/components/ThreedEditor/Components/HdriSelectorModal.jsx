@@ -2,6 +2,7 @@ import React, { useRef, useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@iconify/react";
 import { X, Search, Sun } from "lucide-react";
+import { resolveUploadsPath } from "../../../utils/assets/assetUtils";
 
 export default function HdriSelectorModal({
   isOpen = false,
@@ -238,10 +239,13 @@ export default function HdriSelectorModal({
                     >
                       {item.preview ? (
                         <img
-                          src={item.preview}
+                          src={resolveUploadsPath(item.preview)}
                           alt={item.name}
                           className="w-full h-full object-cover"
                           loading="lazy"
+                          onError={(e) => {
+                            e.currentTarget.style.display = "none";
+                          }}
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center text-gray-400">

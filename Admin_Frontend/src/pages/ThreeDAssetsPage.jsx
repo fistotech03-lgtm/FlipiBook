@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import CustomColorPicker from '../components/CustomColorPicker';
 import Model3DThumbnail from '../components/Model3DThumbnail';
+import HdriThumbnail from '../components/HdriThumbnail';
 import AdminHeaderActions from '../components/AdminHeaderActions';
 import {
   get3DModels,
@@ -565,11 +566,7 @@ export default function ThreeDAssetsPage() {
                     <Box className="w-[2.8vw] h-[2.8vw] text-gray-400 stroke-1" />
                   )
                 ) : activeTab === 'hdris' ? (
-                  item.preview ? (
-                    <img src={item.preview} alt={item.name} className="w-full h-full object-cover" />
-                  ) : (
-                    <Sun className="w-[2.8vw] h-[2.8vw] text-amber-400 stroke-1" />
-                  )
+                  <HdriThumbnail url={item.url} preview={item.preview} alt={item.name} />
                 ) : item.preview ? (
                   <img src={item.preview} alt={item.name} className="w-full h-full object-cover" />
                 ) : (

@@ -270,6 +270,37 @@ export function LightingPanel({
 
   // Multi-light management
   const [activeLightIndex, setActiveLightIndex] = useState(0);
+  const [showAdvancedLights, setShowAdvancedLights] = useState(false);
+
+  const LIGHTING_PRESETS = [
+    { id: "studio", label: "Studio", color: "#FFFFFF", intensity: 100, shadowDensity: 50, shadowSoftness: 50, position: { x: 10, y: 10, z: 12 } },
+    { id: "soft", label: "Soft", color: "#FFFFFF", intensity: 85, shadowDensity: 28, shadowSoftness: 90, position: { x: 6, y: 12, z: 18 } },
+    { id: "dramatic", label: "Dramatic", color: "#FFFFFF", intensity: 120, shadowDensity: 85, shadowSoftness: 25, position: { x: 18, y: -6, z: 9 } },
+    { id: "warm", label: "Warm", color: "#FFE8C8", intensity: 105, shadowDensity: 55, shadowSoftness: 55, position: { x: 14, y: 6, z: 10 } },
+    { id: "cool", label: "Cool", color: "#DCEBFF", intensity: 100, shadowDensity: 45, shadowSoftness: 65, position: { x: -12, y: 10, z: 14 } },
+  ];
+
+  const applyLightingPreset = (preset) => {
+    const mainLight = {
+      id: lightsArray[0]?.id || "light_1",
+      enabled: true,
+      position: preset.position,
+      color: preset.color,
+      intensity: preset.intensity,
+      shadowDensity: preset.shadowDensity,
+      shadowSoftness: preset.shadowSoftness,
+      castShadow: true,
+    };
+    handleUpdate("lights", [mainLight]);
+    handleUpdate("lightPosition", preset.position);
+    handleUpdate("lightColor", preset.color);
+    handleUpdate("lightIntensity", preset.intensity);
+    handleUpdate("shadowDensity", preset.shadowDensity);
+    handleUpdate("shadowSoftness", preset.shadowSoftness);
+    handleUpdate("shadow", preset.shadowDensity);
+    handleUpdate("softness", preset.shadowSoftness);
+    setActiveLightIndex(0);
+  };
 
   // Fallback / legacy compatibility
   const lightsArray = useMemo(() => {
@@ -337,7 +368,7 @@ export function LightingPanel({
     };
     const updated = [...lightsArray, newLight];
     handleUpdate("lights", updated);
-    setActiveLightIndex(updated.length - 1);
+    setActiveLightIndex(0);
   };
 
   // Remove a light (always keep at least 1)
@@ -604,63 +635,43 @@ export function LightingPanel({
             <span className="text-[0.85vw] font-semibold text-gray-900">Lights & Shadows</span>
             <div className="h-[0.08vw] bg-gray-200 flex-1"></div>
           </div>
-
-          {lightsArray.length < 3 && (
-            <button
-              type="button"
-              onClick={handleAddLight}
-              className="flex items-center gap-[0.2vw] px-[0.45vw] py-[0.15vw] rounded-[0.35vw] text-gray-600 hover:text-[#ea543a] bg-gray-50 hover:bg-orange-50/50 border border-gray-200 hover:border-orange-200 text-[0.68vw] font-medium transition-all cursor-pointer shadow-2xs ml-[0.6vw] shrink-0"
-              title="Add another light source (up to 3)"
-            >
-              <Icon icon="heroicons:plus-20-solid" className="w-[0.75vw] h-[0.75vw] text-[#ea543a]" />
-              <span>Add Light</span>
-            </button>
-          )}
         </div>
 
-        {/* Studio Light Switcher (Clean, spacious tabs + dedicated active light controls) */}
-        <div className="flex flex-col gap-[0.45vw]">
-          {/* Light Tabs Row */}
-          <div className="flex items-center gap-[0.3vw] p-[0.2vw] bg-gray-100/90 rounded-[0.55vw] border border-gray-200/70">
-            {lightsArray.map((light, idx) => {
-              const isSelected = activeLightIndex === idx;
-              const isEnabled = light.enabled !== false;
-              const displayName = `Light ${idx + 1}`;
-              return (
-                <button
-                  key={light.id || idx}
-                  type="button"
-                  onClick={() => setActiveLightIndex(idx)}
-                  className={`flex-1 h-[2.1vw] px-[0.5vw] rounded-[0.42vw] flex items-center justify-center gap-[0.4vw] transition-all cursor-pointer select-none ${
-                    isSelected
-                      ? "bg-white text-gray-900 shadow-xs border border-gray-200/90 font-medium"
-                      : "text-gray-500 hover:text-gray-800 hover:bg-white/60 border border-transparent font-normal"
-                  }`}
-                >
-                  <span
-                    className="w-[0.55vw] h-[0.55vw] rounded-full shrink-0 shadow-2xs border border-black/20 transition-colors"
-                    style={{
-                      backgroundColor: isEnabled ? (light.color || "#ffffff") : "#9ca3af",
-                    }}
-                  />
-                  <span className="text-[0.73vw] whitespace-nowrap">
-                    {displayName}
-                  </span>
-                  {!isEnabled && (
-                    <span className="text-[0.55vw] font-bold px-[0.25vw] py-[0.02vw] rounded bg-gray-200/80 text-gray-500">
-                      Off
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+        {/* One-Click Lighting Mood Presets */}
+        <div className="grid grid-cols-5 gap-[0.25vw]">
+          {LIGHTING_PRESETS.map((preset) => {
+            const isMatch =
+              (lightsArray.length === 1) &&
+              String(lightColor || "").toUpperCase() === preset.color.toUpperCase() &&
+              Math.round(lightIntensity) === preset.intensity;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => applyLightingPreset(preset)}
+                className={`py-[0.38vw] px-[0.2vw] rounded-[0.42vw] text-[0.66vw] font-medium border transition-all cursor-pointer truncate ${
+                  isMatch
+                    ? "bg-[#ea543a]/10 border-[#ea543a] text-[#ea543a]"
+                    : "bg-gray-50 hover:bg-gray-100 border-gray-200 text-gray-700"
+                }`}
+                title={`Apply ${preset.label} lighting preset`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
 
+        {/* Main Light Header (no confusing tab switching) */}
+        <div className="flex flex-col gap-[0.45vw]">
           {/* Active Light Status & Actions Sub-bar */}
-          <div className="flex items-center justify-between px-[0.2vw]">
-            <div className="flex items-center gap-[0.35vw]">
-              <span className="text-[0.75vw] font-medium text-gray-700">
-                Light {activeLightIndex + 1}
+          <div className="flex items-center justify-between gap-[0.4vw] px-[0.2vw]">
+            <div className="flex items-center gap-[0.35vw] min-w-0">
+              <span className="text-[0.76vw] font-semibold text-gray-800 whitespace-nowrap">
+                Main Light
+              </span>
+              <span className="text-[0.62vw] font-medium px-[0.38vw] py-[0.06vw] rounded-full bg-[#ea543a]/10 text-[#ea543a] whitespace-nowrap">
+                Casts shadows
               </span>
             </div>
 
@@ -847,7 +858,7 @@ export function LightingPanel({
             onChange={(val) => updateActiveLight("intensity", val)}
             unit="%"
           />
-          {plan3d.canUseRealisticShadows ? (
+          {activeLightIndex === 0 && (plan3d.canUseRealisticShadows ? (
             <>
               <LightingSlider
                 label="Shadow Density"
@@ -869,6 +880,109 @@ export function LightingPanel({
               requiredPlan="Gold"
               currentPlan={plan3d.planName}
             />
+          ))}
+        </div>
+
+        {/* Advanced Supporting Lights (Collapsed by default for simplicity) */}
+        <div className="flex flex-col gap-[0.45vw] mt-[0.35vw] pt-[0.5vw] border-t border-gray-100">
+          <button
+            type="button"
+            onClick={() => setShowAdvancedLights((prev) => !prev)}
+            className="flex items-center justify-between w-full text-left py-[0.15vw] cursor-pointer group"
+          >
+            <span className="text-[0.74vw] font-medium text-gray-600 group-hover:text-gray-900 transition-colors">
+              Advanced Lights {lightsArray.length > 1 ? `(${lightsArray.length - 1} active)` : ""}
+            </span>
+            <Icon
+              icon="heroicons:chevron-down-20-solid"
+              className={`w-[0.9vw] h-[0.9vw] text-gray-400 transition-transform ${showAdvancedLights ? "rotate-180" : ""}`}
+            />
+          </button>
+
+          {showAdvancedLights && (
+            <div className="flex flex-col gap-[0.45vw]">
+              <div className="flex items-center justify-between gap-[0.4vw]">
+                <span className="text-[0.63vw] text-gray-500 leading-snug">
+                  Supporting lights add brightness only — shadows follow the Main Light.
+                </span>
+                {lightsArray.length < 3 && (
+                  <button
+                    type="button"
+                    onClick={handleAddLight}
+                    className="flex items-center gap-[0.15vw] px-[0.4vw] py-[0.15vw] rounded-[0.35vw] text-gray-600 hover:text-[#ea543a] bg-gray-50 hover:bg-orange-50/50 border border-gray-200 hover:border-orange-200 text-[0.64vw] font-medium transition-all cursor-pointer shrink-0"
+                  >
+                    <Icon icon="heroicons:plus-20-solid" className="w-[0.7vw] h-[0.7vw] text-[#ea543a]" />
+                    <span>Add</span>
+                  </button>
+                )}
+              </div>
+
+              {lightsArray.slice(1).map((light, offsetIdx) => {
+              const idx = offsetIdx + 1;
+              const isEnabled = light.enabled !== false;
+              const label = idx === 1 ? "Fill Light" : idx === 2 ? "Rim Light" : `Light ${idx + 1}`;
+              return (
+                <div
+                  key={light.id || idx}
+                  className={`flex flex-col gap-[0.35vw] p-[0.55vw] rounded-[0.5vw] border transition-colors ${
+                    isEnabled
+                      ? "bg-gray-50/70 border-gray-200/80"
+                      : "bg-gray-50/40 border-gray-100 opacity-70"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-[0.4vw]">
+                    <div className="flex items-center gap-[0.35vw] min-w-0">
+                      <span
+                        className="w-[0.55vw] h-[0.55vw] rounded-full shrink-0 border border-black/15"
+                        style={{ backgroundColor: isEnabled ? (light.color || "#ffffff") : "#d1d5db" }}
+                      />
+                      <span className="text-[0.72vw] font-medium text-gray-800 truncate">
+                        {label}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-[0.35vw] shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => handleToggleLightEnabled(idx, e)}
+                        className={`relative w-[2vw] h-[1.05vw] rounded-full transition-colors cursor-pointer ${
+                          isEnabled ? "bg-[#ea543a]" : "bg-gray-300"
+                        }`}
+                        title={isEnabled ? `Disable ${label}` : `Enable ${label}`}
+                      >
+                        <span
+                          className={`absolute top-[0.12vw] w-[0.8vw] h-[0.8vw] rounded-full bg-white shadow-xs transition-transform ${
+                            isEnabled ? "left-[1.05vw]" : "left-[0.12vw]"
+                          }`}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleRemoveLight(idx, e)}
+                        className="w-[1.35vw] h-[1.35vw] rounded-[0.3vw] text-gray-400 hover:text-red-500 hover:bg-red-50 flex items-center justify-center transition-colors cursor-pointer"
+                        title={`Remove ${label}`}
+                      >
+                        <Icon icon="solar:trash-bin-trash-linear" className="w-[0.85vw] h-[0.85vw]" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {isEnabled && (
+                    <LightingSlider
+                      label="Intensity"
+                      value={light.intensity ?? 70}
+                      onChange={(val) => {
+                        const updated = lightsArray.map((item, i) =>
+                          i === idx ? { ...item, intensity: val } : item
+                        );
+                        handleUpdate("lights", updated);
+                      }}
+                      unit="%"
+                    />
+                  )}
+                </div>
+              );
+            })}
+            </div>
           )}
         </div>
       </div>

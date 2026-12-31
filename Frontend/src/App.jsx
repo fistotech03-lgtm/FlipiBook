@@ -90,9 +90,7 @@ const PageEditor = lazy(() => import("./components/PageEditor/PageEditor"));
 const CustomizedEditor = lazy(
   () => import("./components/CustomizedEditor/CustomizedEditor"),
 );
-const ThreedEditor = lazy(
-  () => import("./components/ThreedEditor/ThreedEditor"),
-);
+import ThreedEditor from "./components/ThreedEditor/ThreedEditor";
 
 import "./utils/common/preloadUtils";
 

@@ -783,7 +783,7 @@ const GenericModel = React.memo(React.forwardRef(({
 
     // 1. Initial Setup: Centering, Scaling, Stats, Material Naming
     useLayoutEffect(() => {
-        if (!scene) return;
+        if (!scene || scene.userData.__normalizedOnce) return;
 
         scene.position.set(0, 0, 0);
         scene.scale.set(1, 1, 1);
@@ -847,6 +847,7 @@ const GenericModel = React.memo(React.forwardRef(({
 
         setScale(targetScale);
         setPosition([0, 0, 0]);
+        scene.userData.__normalizedOnce = true;
 
         scene.userData.normalization = {
             position: [-center.x, -box.min.y, -center.z],
@@ -1133,7 +1134,7 @@ const GenericModel = React.memo(React.forwardRef(({
         const simplifyHierarchy = (nodes) => {
             if (!Array.isArray(nodes)) return [];
 
-            const isGenericWrapper = (name) => /^(rootnode|root|scene|object3d|sketchfab_model|model|group_\d+|null)$/i.test((name || "").trim());
+            const isGenericWrapper = (name) => /^(rootnode|root|scene|object3d|sketchfab_model|model|group(_\d+)?|null)$/i.test((name || "").trim());
 
             const cleanNode = (n) => {
                 if (!n) return null;

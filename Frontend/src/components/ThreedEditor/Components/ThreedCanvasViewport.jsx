@@ -119,6 +119,7 @@ export default function ThreedCanvasViewport({
   isPlacingHotspotRef,
   activeLeftTab = "model",
   cameraBgType = "transparent",
+  isRightPanelCollapsed = true,
   cameraBgColor = "#F3F3F3",
   onSelectTexture
 }) {
@@ -135,6 +136,14 @@ export default function ThreedCanvasViewport({
   const containerRef = useRef(null);
   const [marqueeBox, setMarqueeBox] = useState(null); // { startX, startY, currentX, currentY }
   const marqueeDragRef = useRef({ isDown: false, startX: 0, startY: 0, hasDragged: false });
+
+  // Refresh static shadow map only when models, lights, or visibility change (not every rotation frame)
+  useEffect(() => {
+    const gl = glInstanceRef.current;
+    if (gl && gl.shadowMap) {
+      gl.shadowMap.needsUpdate = true;
+    }
+  }, [models, materialSettings?.lights, materialSettings?.shadowDensity, materialSettings?.shadow, hiddenMaterials]);
 
   // Handle Box/Marquee Selection (Left-click drag when in "model" tab)
   const handleViewportPointerDown = useCallback((e) => {
@@ -551,7 +560,7 @@ export default function ThreedCanvasViewport({
       onPointerDown={handleViewportPointerDown}
       onDragOver={handleViewportDragOver}
       onDrop={handleViewportDrop}
-      className={`flex-1 h-full w-full relative select-none ${isPlacingHotspot ? "cursor-crosshair" : navMode === "pan" ? "cursor-grab active:cursor-grabbing" : ""}`}
+      className={`flex-1 h-full w-full relative select-none bg-[#424242] overflow-hidden ${isPlacingHotspot ? "cursor-crosshair" : navMode === "pan" ? "cursor-grab active:cursor-grabbing" : ""}`}
     >
       {/* 2D Marquee Box Selection Overlay */}
       {marqueeBox && (
@@ -633,7 +642,7 @@ export default function ThreedCanvasViewport({
                   color={light.color || "#ffffff"}
                   intensity={effectiveIntensity}
                   shadowDensity={
-                    plan3d.canUseRealisticShadows && (lIdx === 0 || light.castShadow)
+                    plan3d.canUseRealisticShadows && lIdx === 0
                       ? (light.shadowDensity ?? 100) * lightOpacityMultiplier
                       : 0
                   }
@@ -656,7 +665,7 @@ export default function ThreedCanvasViewport({
               {models.map((model, index) => {
                 const defaultOffset = index === 0
                   ? { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }
-                  : { position: { x: (index % 2 === 1 ? 1 : -1) * Math.ceil(index / 2) * 3.5, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
+                  : { position: { x: (index % 2 === 1 ? 1 : -1) * Math.ceil(index / 2) * 6.0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
                 const modelRootTransform = model.transform || defaultOffset;
                 return (
                   <ModelErrorBoundary key={model.id} modelId={model.id}>
@@ -715,7 +724,7 @@ export default function ThreedCanvasViewport({
                 mode={transformMode}
                 size={0.8}
                 onMouseDown={handleTransformStart}
-                onObjectChange={() => {
+                onMouseUp={() => {
                   if (handleTransformChange && sceneWrapperRef.current) {
                     handleTransformChange({
                       isModelLevel: true,
@@ -725,8 +734,8 @@ export default function ThreedCanvasViewport({
                       scale: sceneWrapperRef.current.scale
                     });
                   }
+                  if (handleTransformEnd) handleTransformEnd();
                 }}
-                onMouseUp={handleTransformEnd}
               />
             )}
 
@@ -796,6 +805,7 @@ export default function ThreedCanvasViewport({
             <AnimatedGizmo
               isTextureOpen={isTextureOpen}
               activeTab={activeLeftTab || "properties"}
+              isRightPanelCollapsed={isRightPanelCollapsed}
             />
           )}
 

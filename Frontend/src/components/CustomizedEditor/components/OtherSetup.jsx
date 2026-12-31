@@ -22,6 +22,7 @@ import { CoverPicturePopup, TemplatePreview } from '../../FlipbookInfoModal';
 import BookmarkStylesPopup from './BookmarkStylesPopup';
 import { AlertModal, ToggleSwitch as Switch } from '@shared/ui';
 import ReplaceMediaModal from '../../PageEditor/modals/ReplaceMediaModal';
+import { ScrubPercentInput } from '../../PageEditor/properties/controls/propertiesShared';
 import { fontFamilies } from '../utils/fontConstants';
 
 const SectionHeader = ({ title, toggle, onToggle }) => (
@@ -36,7 +37,7 @@ const SectionHeader = ({ title, toggle, onToggle }) => (
   </div>
 );
 
-const ColorPickerItem = ({ label, color, opacity = 100, onChange, onClick }) => (
+const ColorPickerItem = ({ label, color, opacity = 100, onChange, onOpacityChange, onClick }) => (
   <div className="flex items-center justify-between mb-[0.6vw] gap-[0.5vw] px-[0.5vw]">
     <div className="flex items-center justify-between w-[4vw] shrink-0">
       <span className="text-[0.75vw] font-medium text-gray-700">{label}</span>
@@ -59,7 +60,16 @@ const ColorPickerItem = ({ label, color, opacity = 100, onChange, onClick }) => 
           onChange={(e) => onChange(e.target.value)}
           className="text-[0.7vw] font-medium text-gray-600 flex-1 bg-transparent outline-none uppercase w-full"
         />
-        <div className="text-[0.7vw] font-medium text-gray-600 w-[2.5vw] text-right shrink-0">{opacity}%</div>
+        {onOpacityChange ? (
+          <ScrubPercentInput
+            value={Math.round(opacity)}
+            onChange={onOpacityChange}
+            className="flex items-center justify-end select-none shrink-0"
+            textClassName="text-[0.7vw] font-medium text-gray-600"
+          />
+        ) : (
+          <div className="text-[0.7vw] font-medium text-gray-600 w-[2.5vw] text-right shrink-0">{opacity}%</div>
+        )}
       </div>
     </div>
   </div>
@@ -794,7 +804,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
             <ColorPickerItem
               label="Primary"
               color={gallery.primaryColor || '#555555'}
-              opacity={gallery.primaryOpacity || 100}
+              opacity={gallery.primaryOpacity ?? 100}
               onChange={(val) => updateGallery('primaryColor', val)}
               onOpacityChange={(val) => updateGallery('primaryOpacity', val)}
               onClick={(e) => openPicker('primary', e)}
@@ -802,7 +812,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
             <ColorPickerItem
               label="Secondary"
               color={gallery.secondaryColor || '#9B9B9B'}
-              opacity={gallery.secondaryOpacity || 100}
+              opacity={gallery.secondaryOpacity ?? 100}
               onChange={(val) => updateGallery('secondaryColor', val)}
               onOpacityChange={(val) => updateGallery('secondaryOpacity', val)}
               onClick={(e) => openPicker('secondary', e)}
@@ -810,7 +820,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
             <ColorPickerItem
               label="BG Color"
               color={gallery.bgColor || '#FFFFFF'}
-              opacity={gallery.bgOpacity || 80}
+              opacity={gallery.bgOpacity ?? 100}
               onChange={(val) => updateGallery('bgColor', val)}
               onOpacityChange={(val) => updateGallery('bgOpacity', val)}
               onClick={(e) => openPicker('bg', e)}
@@ -971,7 +981,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
             opacity={
               activePopupPicker === 'primary' ? (gallery.primaryOpacity ?? 100) :
                 activePopupPicker === 'secondary' ? (gallery.secondaryOpacity ?? 100) :
-                  (gallery.bgOpacity ?? 80)
+                  (gallery.bgOpacity ?? 100)
             }
             onOpacityChange={(val) => {
               if (activePopupPicker === 'primary') updateGallery('primaryOpacity', val);
@@ -1499,7 +1509,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
                 <ColorPickerItem
                   label="Primary"
                   color={gallery.primaryColor || '#555555'}
-                  opacity={gallery.primaryOpacity || 100}
+                  opacity={gallery.primaryOpacity ?? 100}
                   onChange={(val) => updateGallery('primaryColor', val)}
                   onOpacityChange={(val) => updateGallery('primaryOpacity', val)}
                   onClick={(e) => openPicker('primary', e)}
@@ -1507,7 +1517,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
                 <ColorPickerItem
                   label="Secondary"
                   color={gallery.secondaryColor || '#9B9B9B'}
-                  opacity={gallery.secondaryOpacity || 100}
+                  opacity={gallery.secondaryOpacity ?? 100}
                   onChange={(val) => updateGallery('secondaryColor', val)}
                   onOpacityChange={(val) => updateGallery('secondaryOpacity', val)}
                   onClick={(e) => openPicker('secondary', e)}
@@ -1515,7 +1525,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
                 <ColorPickerItem
                   label="BG Color"
                   color={gallery.bgColor || '#FFFFFF'}
-                  opacity={gallery.bgOpacity || 80}
+                  opacity={gallery.bgOpacity ?? 100}
                   onChange={(val) => updateGallery('bgColor', val)}
                   onOpacityChange={(val) => updateGallery('bgOpacity', val)}
                   onClick={(e) => openPicker('bg', e)}
@@ -1744,7 +1754,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
             opacity={
               activePopupPicker === 'primary' ? (gallery.primaryOpacity ?? 100) :
                 activePopupPicker === 'secondary' ? (gallery.secondaryOpacity ?? 100) :
-                  (gallery.bgOpacity ?? 80)
+                  (gallery.bgOpacity ?? 100)
             }
             onOpacityChange={(val) => {
               if (activePopupPicker === 'primary') updateGallery('primaryOpacity', val);

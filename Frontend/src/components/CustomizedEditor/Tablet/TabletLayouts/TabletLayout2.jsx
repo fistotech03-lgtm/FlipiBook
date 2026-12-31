@@ -63,6 +63,9 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
 
   const [activePopup, setActivePopup] = useState(null);
   const [hoveredIdx, setHoveredIdx] = useState(null);
+  const [hoveredDotIdx, setHoveredDotIdx] = useState(null);
+  const isDotScrubbingRef = useRef(false);
+  const skipNextDotClickRef = useRef(false);
   const [radialScroll, setRadialScroll] = useState(0);
   const radialWheelAccumRef = useRef(0);
   const radialWheelLastTimeRef = useRef(0);
@@ -227,13 +230,6 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
   };
 
   const totalPages = Array.isArray(pages) ? pages.length : pages || 12;
-
-  // Derive active dot index for pagination (assuming 6 dots total)
-  const dotCount = 6;
-  const activeDotIndex = Math.min(
-    Math.floor(((currentPage || 0) / Math.max(1, totalPages - 1)) * (dotCount - 1)),
-    dotCount - 1
-  );
 
   return (
     <div
@@ -684,21 +680,160 @@ const TabletLayout2 = ({ children, bookRef, currentPage, pages, offset = 0, onPa
       </div>
 
       {/* Bottom Bar */}
-      <div className="w-full h-[6%] flex items-center justify-between px-[2cqw] flex-shrink-0 z-20" style={{ backgroundColor: getLayoutColor('bottom-toolbar-bg', getLayoutColor('toolbar-bg', '#625FA2')) }}>
+      <div className="w-full h-[6%] flex items-center justify-between px-[2cqw] flex-shrink-0 z-20 relative" style={{ backgroundColor: getLayoutColor('bottom-toolbar-bg', getLayoutColor('toolbar-bg', '#625FA2')) }}>
 
         {/* Left Text */}
         <div className="text-[1.2cqw] font-semibold tracking-wide" style={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}>{/* {bookName} */}</div>
 
         {/* Center Dots */}
-        <div className="flex items-center gap-[0.8cqw] absolute left-1/2 -translate-x-1/2">
-          {Array.from({ length: dotCount }).map((_, i) => (
-            <div
-              key={i}
-              className={`h-[0.6cqw] rounded-full transition-all duration-300 ${i === activeDotIndex ? 'w-[2cqw]' : 'w-[0.6cqw]'
-                }`}
-              style={{ backgroundColor: i === activeDotIndex ? getLayoutColor('toolbar-text-main', '#FFFFFF') : getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.4) }}
-            ></div>
-          ))}
+        <div
+          className="flex items-center justify-center gap-[0.8cqw] absolute left-1/2 -translate-x-1/2 h-full"
+          style={{ touchAction: 'none' }}
+          onPointerMove={(e) => {
+            if (!isDotScrubbingRef.current) return;
+            const el = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-tablet-dot-idx]');
+            if (el) {
+              const idx = Number(el.getAttribute('data-tablet-dot-idx'));
+              if (!Number.isNaN(idx)) setHoveredDotIdx(idx);
+            }
+          }}
+          onPointerUp={(e) => {
+            if (!isDotScrubbingRef.current) return;
+            isDotScrubbingRef.current = false;
+            const el = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-tablet-dot-idx]');
+            const idx = el ? Number(el.getAttribute('data-tablet-dot-idx')) : hoveredDotIdx;
+            setHoveredDotIdx(null);
+            if (idx !== null && !Number.isNaN(idx) && spreads[idx]) {
+              skipNextDotClickRef.current = true;
+              const targetIdx = spreads[idx].indices[0];
+              if (onPageClick) onPageClick(targetIdx);
+              else bookRef?.current?.pageFlip()?.turnToPage(targetIdx);
+            }
+          }}
+          onPointerCancel={() => {
+            isDotScrubbingRef.current = false;
+            setHoveredDotIdx(null);
+          }}
+        >
+          {spreads.map((spread, sIdx) => {
+            const isActive = sIdx === activeSpreadIdx;
+
+            return (
+              <div
+                key={sIdx}
+                data-tablet-dot-idx={sIdx}
+                className="relative flex items-center justify-center h-full px-[0.15cqw] cursor-pointer"
+                onMouseEnter={() => setHoveredDotIdx(sIdx)}
+                onMouseLeave={() => {
+                  if (!isDotScrubbingRef.current) setHoveredDotIdx(null);
+                }}
+                onPointerDown={(e) => {
+                  if (e.pointerType === 'mouse') return;
+                  isDotScrubbingRef.current = true;
+                  setHoveredDotIdx(sIdx);
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (skipNextDotClickRef.current) {
+                    skipNextDotClickRef.current = false;
+                    return;
+                  }
+                  if (onPageClick) onPageClick(spread.indices[0]);
+                  else bookRef?.current?.pageFlip()?.turnToPage(spread.indices[0]);
+                }}
+              >
+                <div
+                  className={`h-[0.65cqw] rounded-full transition-all duration-200 ${isActive ? 'w-[2.2cqw]' : 'w-[0.65cqw]'}`}
+                  style={{
+                    backgroundColor: isActive
+                      ? getLayoutColor('toolbar-text-main', '#FFFFFF')
+                      : getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.4)
+                  }}
+                />
+
+                {/* Hover / Touch Pagination Box */}
+                <AnimatePresence>
+                  {hoveredDotIdx === sIdx && (() => {
+                    const { heightCqw, totalWidthCqw, scale } = getSpreadMetrics({
+                      baseHeightCqw: 6.5,
+                      maxSpreadWidthCqw: 19,
+                      pagesInSpread: spread.pages.length
+                    });
+                    const { totalWidthCqw: doubleWidthCqw } = getSpreadMetrics({
+                      baseHeightCqw: 6.5,
+                      maxSpreadWidthCqw: 19,
+                      pagesInSpread: 2
+                    });
+
+                    return (
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.9, y: 10, x: '-50%' }}
+                        animate={{ opacity: 1, scale: 1, y: 0, x: '-50%' }}
+                        exit={{ opacity: 0, scale: 0.9, y: 10, x: '-50%' }}
+                        transition={{ duration: 0.2 }}
+                        className="absolute bottom-[calc(100%+1.8cqw)] left-1/2 w-max rounded-[1.2cqw] p-[0.55cqw] pb-[0.4cqw] z-[100] pointer-events-none border-[1.5px]"
+                        style={{
+                          backgroundColor: getLayoutColor('dropdown-bg', '#555555'),
+                          borderColor: getLayoutColorAlpha('dropdown-text', '255, 255, 255', 0.4)
+                        }}
+                      >
+                        <div
+                          className="flex rounded-[0.75cqw] mb-[0.4cqw] overflow-hidden border border-gray-100 items-center justify-center p-[0.25cqw]"
+                          style={{ backgroundColor: 'rgba(255, 255, 255, 0.1)' }}
+                        >
+                          <div
+                            className="flex items-center justify-center"
+                            style={{ width: `${doubleWidthCqw}cqw`, height: `${heightCqw}cqw` }}
+                          >
+                            <div
+                              className="flex overflow-hidden rounded-[0.35cqw] bg-white"
+                              style={{ width: `${totalWidthCqw}cqw`, height: `${heightCqw}cqw` }}
+                            >
+                              {spread.pages.map((p, pIdx) => (
+                                <div
+                                  key={pIdx}
+                                  className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%] border-r border-gray-200/80 last:border-r-0' : 'max-w-full'} h-full bg-white overflow-hidden relative`}
+                                >
+                                  <PageThumbnail
+                                    html={p?.html || p?.content || ''}
+                                    index={spread.indices[pIdx]}
+                                    scale={scale}
+                                    baseWidth={pageWidth}
+                                    baseHeight={pageHeight}
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                        <div
+                          className="text-center text-[1.1cqw] font-medium pb-[0.15cqw] whitespace-nowrap"
+                          style={{ color: getLayoutColor('dropdown-text', '#FFFFFF') }}
+                        >
+                          {spread.label}
+                        </div>
+                        {/* Tooltip Arrow */}
+                        <div className="absolute top-[calc(100%-2px)] left-1/2 -translate-x-1/2 w-[3cqw] h-[1.5cqw] flex items-start justify-center">
+                          <svg
+                            viewBox="0 0 60 20"
+                            className="w-full h-full"
+                            style={{
+                              fill: getLayoutColor('dropdown-bg', '#555555'),
+                              stroke: getLayoutColorAlpha('dropdown-text', '255, 255, 255', 0.4),
+                              strokeWidth: 3
+                            }}
+                            preserveAspectRatio="none"
+                          >
+                            <path d="M0,0 C15,0 25,2 30,20 C35,2 45,0 60,0 Z" />
+                          </svg>
+                        </div>
+                      </motion.div>
+                    );
+                  })()}
+                </AnimatePresence>
+              </div>
+            );
+          })}
         </div>
 
         {/* Right Zoom Controls */}

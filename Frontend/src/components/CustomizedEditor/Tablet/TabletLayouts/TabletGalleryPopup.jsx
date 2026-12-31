@@ -116,7 +116,7 @@ const TabletGalleryPopup = ({ onClose, settings = {}, popupSettings = {} }) => {
     ? `${popupSettings.backgroundColor.fill}50`
     : 'rgba(0,0,0,0.5)';
 
-  const popupBgColor = hexToRgba(settings.bgColor || popupSettings?.backgroundColor?.fill || '#FFFFFF', settings.bgOpacity ?? 80);
+  const popupBgColor = hexToRgba(settings.bgColor || popupSettings?.backgroundColor?.fill || '#FFFFFF', settings.bgOpacity ?? 100);
 
   if (!images || images.length === 0) {
     return (

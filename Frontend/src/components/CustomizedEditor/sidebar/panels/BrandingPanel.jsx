@@ -2048,7 +2048,8 @@ const Branding = ({
                           type="text"
                           placeholder="Preparing Flipibook"
                           value={
-                            (!tempPreloaderSettings?.text ||
+                            (tempPreloaderSettings?.text === undefined ||
+                             tempPreloaderSettings?.text === null ||
                              tempPreloaderSettings.text === "Loading Modal Please Wait...." ||
                              tempPreloaderSettings.text === "Loading Flipbook Please Wait...." ||
                              tempPreloaderSettings.text === "Preparing Flipbook...")

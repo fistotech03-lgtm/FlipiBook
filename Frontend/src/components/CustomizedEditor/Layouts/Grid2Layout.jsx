@@ -1078,11 +1078,12 @@ const Grid2Layout = ({
                                             const pageW = initialWidth || 400;
                                             const pageH = initialHeight || 566;
                                             const pageRatio = pageW / pageH;
-                                            const spreadRatio = pageRatio * spread.pages.length;
+                                            const doubleRatio = pageRatio * 2;
                                             const maxBoxWidthVw = isTablet ? 7.2 : isMobileLandscape ? 4.8 : 9.2;
                                             const baseBoxHeightVw = isTablet ? 4.2 : isMobileLandscape ? 2.8 : 5.0;
-                                            const boxHeightVw = Math.min(baseBoxHeightVw, maxBoxWidthVw / spreadRatio);
-                                            const boxWidthVw = boxHeightVw * spreadRatio;
+                                            const boxHeightVw = Math.min(baseBoxHeightVw, maxBoxWidthVw / doubleRatio);
+                                            const doubleBoxWidthVw = boxHeightVw * doubleRatio;
+                                            const boxWidthVw = boxHeightVw * pageRatio * spread.pages.length;
                                             const thumbScale = (boxHeightVw * vw) / pageH;
 
                                             return (
@@ -1101,18 +1102,23 @@ const Grid2Layout = ({
                                                         className={`flex ${isTablet ? 'rounded-[0.5vw] mb-[0.25vw]' : isMobileLandscape ? 'rounded-[0.35vw] mb-[0.15vw]' : 'rounded-[0.65vw] mb-[0.35vw]'} overflow-hidden border border-gray-100 items-center justify-center p-[0.2vw]`}
                                                         style={{ backgroundColor: 'rgba(255, 255, 255, 0.1)' }}
                                                     >
-                                                        <div className="flex overflow-hidden rounded-[0.3vw] bg-white" style={{ width: `${boxWidthVw}vw`, height: `${boxHeightVw}vw` }}>
-                                                            {spread.pages.map((p, pIdx) => (
-                                                                <div key={pIdx} className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%] border-r border-gray-200/80 last:border-r-0' : 'max-w-full'} h-full bg-white overflow-hidden relative`}>
-                                                                    <PageThumbnail
-                                                                        html={p?.html || p?.content || ''}
-                                                                        index={spread.indices[pIdx]}
-                                                                        scale={thumbScale}
-                                                                        baseWidth={pageW}
-                                                                        baseHeight={pageH}
-                                                                    />
-                                                                </div>
-                                                            ))}
+                                                        <div
+                                                            className="flex items-center justify-center"
+                                                            style={{ width: `${doubleBoxWidthVw}vw`, height: `${boxHeightVw}vw` }}
+                                                        >
+                                                            <div className="flex overflow-hidden rounded-[0.3vw] bg-white" style={{ width: `${boxWidthVw}vw`, height: `${boxHeightVw}vw` }}>
+                                                                {spread.pages.map((p, pIdx) => (
+                                                                    <div key={pIdx} className={`flex-1 ${spread.pages.length > 1 ? 'max-w-[50%] border-r border-gray-200/80 last:border-r-0' : 'max-w-full'} h-full bg-white overflow-hidden relative`}>
+                                                                        <PageThumbnail
+                                                                            html={p?.html || p?.content || ''}
+                                                                            index={spread.indices[pIdx]}
+                                                                            scale={thumbScale}
+                                                                            baseWidth={pageW}
+                                                                            baseHeight={pageH}
+                                                                        />
+                                                                    </div>
+                                                                ))}
+                                                            </div>
                                                         </div>
                                                     </div>
                                                     <div

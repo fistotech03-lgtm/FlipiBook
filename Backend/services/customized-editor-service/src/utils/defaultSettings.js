@@ -51,13 +51,22 @@ const DEFAULT_BRANDING = {
     }
   },
   preloaderSettings: {
+    enabled: true,
+    isCustom: false,
+    displayOption: 'preloader-only',
     layout: 'spinner',
     text: 'Loading Flipbook Please Wait....',
     font: 'Poppins',
+    fontSize: '14',
+    showText: true,
+    textPosition: 'bottom',
     bgColor: '#D6E0F4',
     textColor: '#ffffff',
     spinnerColor: '#3B3C8A',
-    showPercentage: false
+    showPercentage: false,
+    logo: '',
+    logoSize: 100,
+    logoAnimation: 'fade'
   }
 };
 
@@ -203,24 +212,36 @@ const DEFAULT_BOOK_APPEARANCE = {
 
 const DEFAULT_LEAD_FORM = {
   enabled: false,
+  selectedTemplateId: 'contact-form',
   formTitle: 'Request More Information',
   leadText: 'Tell us about your requirements and our team will reach out.',
   buttonText: 'Request Callback',
   fields: [],
   appearance: {
+    enabled: false,
     timing: 'before',
     afterSeconds: 30,
     afterPages: 4,
     allowSkip: true,
     skipBehavior: 'never',
+    layoutColumns: '1',
     fontStyle: 'Arial',
     textFill: '#3E4491',
+    textFillOpacity: 100,
     textStroke: '#',
+    textStrokeOpacity: 100,
     bgFill: '#FFFFFF',
+    bgFillOpacity: 100,
     bgStroke: '#',
+    bgStrokeOpacity: 100,
     btnFill: '#4A3AFF',
+    btnFillOpacity: 100,
     btnStroke: '#',
-    btnText: '#FFFFFF'
+    btnStrokeOpacity: 100,
+    btnText: '#FFFFFF',
+    btnTextOpacity: 100,
+    inputBg: '#FFFFFF',
+    inputBgOpacity: 100
   },
   enquiryButton: {
     enabled: true,

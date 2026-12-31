@@ -1197,22 +1197,23 @@ const ShapeProperties = ({
     if (Object.keys(updates).length > 0) updateElementAttribute(activePageIndex, selectedLayerId, updates);
   };
 
+  // Fallbacks are what the canvas draws when a value was never saved (svgFilterUtils)
   const effectSettings = {
     'Drop Shadow': {
-      x: parseInt(selectedElementProps?.['data-effect-drop-shadow-x'] || 2),
-      y: parseInt(selectedElementProps?.['data-effect-drop-shadow-y'] || 2),
-      blur: parseInt(selectedElementProps?.['data-effect-drop-shadow-blur'] || 0),
-      spread: parseInt(selectedElementProps?.['data-effect-drop-shadow-spread'] || 0),
+      x: parseFloat(selectedElementProps?.['data-effect-drop-shadow-x'] || 2),
+      y: parseFloat(selectedElementProps?.['data-effect-drop-shadow-y'] || 2),
+      blur: parseFloat(selectedElementProps?.['data-effect-drop-shadow-blur'] || 4),
+      spread: parseFloat(selectedElementProps?.['data-effect-drop-shadow-spread'] || 0),
       color: selectedElementProps?.['data-effect-drop-shadow-color'] || '#000000',
-      opacity: parseInt(selectedElementProps?.['data-effect-drop-shadow-opacity'] || 35),
+      opacity: parseFloat(selectedElementProps?.['data-effect-drop-shadow-opacity'] || 25),
     },
     'Inner Shadow': {
-      x: parseInt(selectedElementProps?.['data-effect-inner-shadow-x'] || 2),
-      y: parseInt(selectedElementProps?.['data-effect-inner-shadow-y'] || 2),
-      blur: parseInt(selectedElementProps?.['data-effect-inner-shadow-blur'] || 0),
-      spread: parseInt(selectedElementProps?.['data-effect-inner-shadow-spread'] || 0),
+      x: parseFloat(selectedElementProps?.['data-effect-inner-shadow-x'] || 2),
+      y: parseFloat(selectedElementProps?.['data-effect-inner-shadow-y'] || 2),
+      blur: parseFloat(selectedElementProps?.['data-effect-inner-shadow-blur'] || 4),
+      spread: parseFloat(selectedElementProps?.['data-effect-inner-shadow-spread'] || 0),
       color: selectedElementProps?.['data-effect-inner-shadow-color'] || '#000000',
-      opacity: parseInt(selectedElementProps?.['data-effect-inner-shadow-opacity'] || 35),
+      opacity: parseFloat(selectedElementProps?.['data-effect-inner-shadow-opacity'] || 25),
     },
     'Blur': {
       blur: parseFloat(selectedElementProps?.['data-effect-blur-value'] !== undefined ? selectedElementProps['data-effect-blur-value'] : (selectedElementProps?.['data-effect-blur-blur'] || 0.3)),
@@ -1225,16 +1226,15 @@ const ShapeProperties = ({
     const next = typeof updater === 'function' ? updater(effectSettings) : updater;
     if (!next) return;
     const updates = {};
+    // Save every value that is not stored yet, also when it equals the shown default: otherwise the
+    // canvas draws its own default and the panel shows another one
+    const save = (attr, value) => {
+      if (value !== undefined && selectedElementProps?.[attr] !== String(value)) updates[attr] = String(value);
+    };
     ['Drop Shadow', 'Inner Shadow'].forEach(type => {
+      if (!next[type] || next[type] === effectSettings[type]) return;
       const prefix = type === 'Drop Shadow' ? 'drop-shadow' : 'inner-shadow';
-      if (next[type] && effectSettings[type]) {
-        if (next[type].x !== undefined && effectSettings[type].x !== next[type].x) updates[`data-effect-${prefix}-x`] = next[type].x.toString();
-        if (next[type].y !== undefined && effectSettings[type].y !== next[type].y) updates[`data-effect-${prefix}-y`] = next[type].y.toString();
-        if (next[type].blur !== undefined && effectSettings[type].blur !== next[type].blur) updates[`data-effect-${prefix}-blur`] = next[type].blur.toString();
-        if (next[type].spread !== undefined && effectSettings[type].spread !== next[type].spread) updates[`data-effect-${prefix}-spread`] = next[type].spread.toString();
-        if (next[type].color !== undefined && effectSettings[type].color !== next[type].color) updates[`data-effect-${prefix}-color`] = next[type].color;
-        if (next[type].opacity !== undefined && effectSettings[type].opacity !== next[type].opacity) updates[`data-effect-${prefix}-opacity`] = next[type].opacity.toString();
-      }
+      ['x', 'y', 'blur', 'spread', 'color', 'opacity'].forEach(key => save(`data-effect-${prefix}-${key}`, next[type][key]));
     });
 
     if (next['Blur'] && effectSettings['Blur']) {

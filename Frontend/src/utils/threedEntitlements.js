@@ -137,3 +137,36 @@ export const get3dPlanAccess = (entitlements) => {
     canUseArOcclusion: isMatrixEnabled(cv.arOcclusion)
   };
 };
+
+/**
+ * Handles 3D file upload size limit exceeded consistently across all 3D upload pages.
+ * On the highest tier (Diamond / Enterprise / Custom), invokes `showLimitMessage` with
+ * the file-size limit message instead of prompting to upgrade to a lower/non-existent plan.
+ */
+export const handle3dUploadSizeExceeded = (plan3d, fileSizeBytes = 0, showLimitMessage) => {
+  const maxMb = Math.round((plan3d?.maxUploadSizeBytes || 0) / (1024 * 1024));
+  const planName = String(plan3d?.planName || 'Free');
+  const lower = planName.toLowerCase();
+  const isDiamondOrHigher = lower.includes('diamond') || lower.includes('enterprise') || lower.includes('custom');
+  const isGold = lower.includes('gold');
+  const fileMbText = fileSizeBytes > 0 ? ` (${(fileSizeBytes / (1024 * 1024)).toFixed(1)} MB)` : '';
+
+  if (isDiamondOrHigher) {
+    const msg = `File${fileMbText} exceeds the maximum upload limit of ${maxMb} MB for the ${planName} plan.`;
+    if (typeof showLimitMessage === 'function') {
+      showLimitMessage(msg);
+    }
+    return;
+  }
+
+  const nextPlan = isGold ? 'Diamond' : 'Gold';
+  window.dispatchEvent(
+    new CustomEvent('entitlement-upgrade-prompt', {
+      detail: {
+        featureLabel: '3D Upload Size Limit',
+        requiredPlan: nextPlan,
+        message: `This file${fileMbText} exceeds your ${planName} plan upload limit of ${maxMb} MB. Upgrade to ${nextPlan} for larger 3D models.`,
+      },
+    })
+  );
+};

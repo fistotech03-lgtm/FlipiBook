@@ -12,6 +12,7 @@ const {
   sanitizeFileName
 } = require('../utils/storageHelper');
 const { isGlbFormat, convertWithAssimp } = require('../utils/assimpConverter');
+const { optimizeGlbFileIfNeeded } = require('../utils/glbOptimizer');
 
 /**
  * GET /api/3d-models/get-models
@@ -385,6 +386,7 @@ const uploadChunk = async (req, res) => {
         try { fs.unlinkSync(destPath); } catch (_) {}
       }
       fs.copyFileSync(finalFilePath, destPath);
+      await optimizeGlbFileIfNeeded(destPath);
 
       // Clean up temp
       try {
@@ -536,6 +538,7 @@ const convertModel = async (req, res) => {
         });
       }
     }
+    await optimizeGlbFileIfNeeded(outputGlbPath);
 
     const stats = fs.statSync(outputGlbPath);
     const sizeInMB = (stats.size / (1024 * 1024)).toFixed(2);

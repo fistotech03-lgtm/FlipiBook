@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { Box, RefreshCw } from 'lucide-react';
 
@@ -46,6 +47,12 @@ export default function Model3DThumbnail({ url, className = '' }) {
     const cleanUrl = url.split('?')[0];
     const isObj = cleanUrl.toLowerCase().endsWith('.obj');
     const loader = isObj ? new OBJLoader() : new GLTFLoader();
+    let dracoLoader = null;
+    if (!isObj) {
+      dracoLoader = new DRACOLoader();
+      dracoLoader.setDecoderPath('/draco/gltf/');
+      loader.setDRACOLoader(dracoLoader);
+    }
 
     loader.load(
       url,
@@ -108,6 +115,9 @@ export default function Model3DThumbnail({ url, className = '' }) {
       resizeObserver.disconnect();
       if (renderer.domElement && container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement);
+      }
+      if (dracoLoader) {
+        dracoLoader.dispose();
       }
       renderer.dispose();
       scene.clear();

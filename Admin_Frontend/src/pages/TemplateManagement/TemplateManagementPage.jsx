@@ -76,6 +76,7 @@ export default function TemplateManagementPage() {
           category: t.category || 'Product Catalog',
           planTier: t.planTier || 'Free',
           createdBy: t.type === 'popup' ? 'Popup' : 'Book',
+          pages: Number(t.pageCount ?? (Array.isArray(t.pages) ? t.pages.length : t.pages)) || null,
           templateType: getTemplateType(t.type),
           submittedDate: t.createdAt
             ? new Date(t.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -138,6 +139,7 @@ export default function TemplateManagementPage() {
           templateId: item.templateCode || item.bookVId || item.id,
           category: item.category || 'Product Based',
           createdBy: creatorLabel,
+          pages: item.pages ?? (Array.isArray(item.pagesData) ? item.pagesData.length : null),
           submittedDate,
           sortTimestamp: dateSource ? new Date(dateSource).getTime() : 0,
           status: mappedStatus,
@@ -174,7 +176,17 @@ export default function TemplateManagementPage() {
     () => (category === null ? typeTemplates : typeTemplates.filter((t) => isSameCategory(t.category, category))),
     [typeTemplates, category]
   );
-  const categoryCounts = useMemo(() => countCategories(typeTemplates), [typeTemplates]);
+  const categoryCounts = useMemo(() => {
+    return countCategories(typeTemplates).map((entry) => {
+      const items = typeTemplates.filter((t) => isSameCategory(t.category, entry.name));
+      const approvedCount = items.filter((t) => t.status === 'Published' || t.status === 'Approved').length;
+      return {
+        ...entry,
+        approvedCount,
+        notApprovedCount: items.length - approvedCount,
+      };
+    });
+  }, [typeTemplates]);
 
   // Stats computed from fetched templates
   const stats = useMemo(() => {
@@ -315,12 +327,12 @@ export default function TemplateManagementPage() {
   // Filter and sort
   const pageSize = 7;
 
-  // Ensure paginated template list always shows /{page} in the URL (e.g. /templates/1?...)
+  // Ensure paginated views always show /{page} in the URL (e.g. /templates/1?...)
   useEffect(() => {
-    if (category !== null && parsedPage === null) {
+    if (parsedPage === null) {
       goToPage(1, true);
     }
-  }, [category, parsedPage, goToPage]);
+  }, [parsedPage, goToPage]);
 
   // Each type and category is its own list: a filter or page of one does not fit another
   const prevListKeyRef = useRef(`${templateType}::${category ?? ''}`);
@@ -331,7 +343,7 @@ export default function TemplateManagementPage() {
       setSearch('');
       setFilterOpen(false);
       setSortOpen(false);
-      if (category !== null && currentPage !== 1) {
+      if (currentPage !== 1) {
         goToPage(1, true);
       }
     }
@@ -363,9 +375,14 @@ export default function TemplateManagementPage() {
     return [...list].sort((a, b) => (b.sortTimestamp || 0) - (a.sortTimestamp || 0));
   }, [allTemplates, search, statusFilter, sortBy]);
 
-  const totalPages = Math.ceil(filteredTemplates.length / pageSize) || 1;
+  const activeTotalCount = category === null ? visibleCategories.length : filteredTemplates.length;
+  const totalPages = Math.ceil(activeTotalCount / pageSize) || 1;
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
   const startIndex = (safeCurrentPage - 1) * pageSize;
+  const paginatedCategories = useMemo(
+    () => visibleCategories.slice(startIndex, startIndex + pageSize),
+    [visibleCategories, startIndex, pageSize]
+  );
   const paginatedTemplates = useMemo(
     () => filteredTemplates.slice(startIndex, startIndex + pageSize),
     [filteredTemplates, startIndex, pageSize]
@@ -454,7 +471,7 @@ export default function TemplateManagementPage() {
   return (
     <div className="w-full h-[calc(100vh-4vw)] flex flex-col gap-[1vw] font-sans text-slate-800 antialiased overflow-hidden">
       {/* Top Header */}
-      <div className="flex items-start justify-between shrink-0">
+      <div className="flex items-center justify-between shrink-0 min-h-[3.1vw]">
         {category === null ? (
           <div>
             <h1 className="text-[1.45vw] font-semibold text-slate-900 tracking-tight leading-tight">
@@ -475,8 +492,8 @@ export default function TemplateManagementPage() {
               <span>Back to Categories</span>
             </button>
             <span className="text-gray-300">|</span>
-            <h1 className="text-[0.76vw] text-gray-500">
-              {isPopupList ? 'Popup Template' : 'Book Template'} &gt; {category}
+            <h1 className="text-[0.8vw] font-medium text-slate-700">
+              {category}
             </h1>
           </div>
         )}
@@ -528,7 +545,7 @@ export default function TemplateManagementPage() {
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
-                  if (category !== null && currentPage !== 1) goToPage(1, true);
+                  if (currentPage !== 1) goToPage(1, true);
                 }}
                 placeholder={category === null ? 'Search category...' : 'Search by Id, Name...'}
                 className="w-full pl-[2.4vw] pr-[1vw] py-[0.45vw] bg-white border-[1.5px] border-slate-300 hover:border-slate-400 rounded-[0.55vw] text-[0.78vw] text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#F05338] focus:ring-2 focus:ring-[#F05338]/10 transition-all font-normal shadow-xs"
@@ -668,16 +685,20 @@ export default function TemplateManagementPage() {
         <div className="flex-1 min-h-0 flex flex-col bg-white rounded-[0.75vw] border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden">
           <table className="w-full table-fixed text-center border-collapse text-[0.76vw] shrink-0">
             <colgroup>
-              <col className="w-[10%]" />
-              <col className="w-[40%]" />
-              <col className="w-[25%]" />
-              <col className="w-[25%]" />
+              <col className="w-[8%]" />
+              <col className="w-[28%]" />
+              <col className="w-[14%]" />
+              <col className="w-[15%]" />
+              <col className="w-[15%]" />
+              <col className="w-[20%]" />
             </colgroup>
             <thead className="bg-slate-50">
               <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
                 <th className="py-[0.7vw] px-[1vw] text-center whitespace-nowrap">S.No</th>
                 <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Category</th>
                 <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Templates</th>
+                <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Approved</th>
+                <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Not Approved</th>
                 <th className="py-[0.7vw] px-[1vw] text-center whitespace-nowrap">Action</th>
               </tr>
             </thead>
@@ -685,15 +706,17 @@ export default function TemplateManagementPage() {
           <CustomScrollbar direction="vertical" className="flex-1 min-h-0">
             <table className="w-full table-fixed text-center border-collapse text-[0.76vw]">
               <colgroup>
-                <col className="w-[10%]" />
-                <col className="w-[40%]" />
-                <col className="w-[25%]" />
-                <col className="w-[25%]" />
+                <col className="w-[8%]" />
+                <col className="w-[28%]" />
+                <col className="w-[14%]" />
+                <col className="w-[15%]" />
+                <col className="w-[15%]" />
+                <col className="w-[20%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
                 {(loadingTemplates || loadingDesignerTemplates) && categoryCounts.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-[3vw] text-center text-slate-500">
+                    <td colSpan={6} className="py-[3vw] text-center text-slate-500">
                       <div className="inline-flex items-center gap-[0.5vw]">
                         <Loader2 className="w-[1.1vw] h-[1.1vw] animate-spin text-[#F05338]" />
                         <span>Loading categories...</span>
@@ -702,22 +725,32 @@ export default function TemplateManagementPage() {
                   </tr>
                 ) : visibleCategories.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-[3vw] text-center text-slate-500">
+                    <td colSpan={6} className="py-[3vw] text-center text-slate-500">
                       No categories found.
                     </td>
                   </tr>
                 ) : (
-                  visibleCategories.map(({ name, count }, index) => (
+                  paginatedCategories.map(({ name, count, approvedCount, notApprovedCount }, index) => (
                     <tr
                       key={name}
                       onClick={() => navigate(getTemplateListPath(templateType, name))}
                       className="hover:bg-[#fafafa] transition-colors duration-150 cursor-pointer"
                     >
-                      <td className="py-[1.05vw] px-[1vw] text-slate-500 font-medium">{index + 1}</td>
+                      <td className="py-[1.05vw] px-[1vw] text-slate-500 font-medium">{startIndex + index + 1}</td>
                       <td className="py-[1.05vw] px-[1.2vw] font-medium text-[#111827] truncate" title={name}>
                         {name}
                       </td>
-                      <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">{count}</td>
+                      <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563] font-medium">{count}</td>
+                      <td className="py-[1.05vw] px-[1.2vw]">
+                        <span className="inline-block whitespace-nowrap px-[0.85vw] py-[0.25vw] rounded-full text-[0.72vw] font-medium bg-[#ecfdf5] text-[#10b981]">
+                          {approvedCount}
+                        </span>
+                      </td>
+                      <td className="py-[1.05vw] px-[1.2vw]">
+                        <span className="inline-block whitespace-nowrap px-[0.85vw] py-[0.25vw] rounded-full text-[0.72vw] font-medium bg-[#fef3c7] text-[#d97706]">
+                          {notApprovedCount}
+                        </span>
+                      </td>
                       <td className="py-[1.05vw] px-[0.6vw]">
                         <Link
                           to={getTemplateListPath(templateType, name)}
@@ -734,8 +767,61 @@ export default function TemplateManagementPage() {
               </tbody>
             </table>
           </CustomScrollbar>
-          <div className="text-[0.74vw] text-slate-600 px-[1.1vw] py-[0.75vw] border-t border-slate-100 shrink-0">
-            {visibleCategories.length} {visibleCategories.length === 1 ? 'Category' : 'Categories'}
+          {/* Pagination Controls */}
+          <div className="flex items-center justify-between text-[0.74vw] text-slate-600 px-[1.1vw] py-[0.75vw] border-t border-slate-100 shrink-0">
+            <span>
+              Showing {visibleCategories.length > 0 ? startIndex + 1 : 0}–
+              {Math.min(startIndex + pageSize, visibleCategories.length)} of {visibleCategories.length}{' '}
+              {visibleCategories.length === 1 ? 'Category' : 'Categories'}
+            </span>
+
+            <div className="flex items-center gap-[0.3vw]">
+              <button
+                type="button"
+                disabled={safeCurrentPage <= 1}
+                onClick={() => goToPage(Math.max(1, safeCurrentPage - 1))}
+                className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
+                  safeCurrentPage <= 1
+                    ? 'text-slate-300 cursor-not-allowed bg-slate-50'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+                }`}
+                aria-label="Previous page"
+              >
+                <ChevronLeft className="w-[0.9vw] h-[0.9vw]" />
+              </button>
+
+              {pageItems.map((page, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  disabled={page === '...'}
+                  onClick={() => typeof page === 'number' && goToPage(page)}
+                  className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.76vw] font-medium transition-colors ${
+                    page === '...'
+                      ? 'cursor-default text-slate-400'
+                      : safeCurrentPage === page
+                      ? 'bg-[#F05338] text-white shadow-xs cursor-pointer'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+                  }`}
+                >
+                  {page}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                disabled={safeCurrentPage >= totalPages}
+                onClick={() => goToPage(Math.min(totalPages, safeCurrentPage + 1))}
+                className={`w-[1.75vw] h-[1.75vw] min-w-[26px] min-h-[26px] rounded-[0.35vw] flex items-center justify-center text-[0.8vw] font-medium transition-colors ${
+                  safeCurrentPage >= totalPages
+                    ? 'text-slate-300 cursor-not-allowed bg-slate-50'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+                }`}
+                aria-label="Next page"
+              >
+                <ChevronRight className="w-[0.9vw] h-[0.9vw]" />
+              </button>
+            </div>
           </div>
         </div>
       ) : (
@@ -745,19 +831,19 @@ export default function TemplateManagementPage() {
               <col className="w-[6%]" />
               <col className="w-[9%]" />
               <col className="w-[17%]" />
-              <col className="w-[12%]" />
+              <col className="w-[9%]" />
               <col className="w-[8%]" />
               <col className="w-[12%]" />
-              <col className="w-[11%]" />
-              <col className="w-[14%]" />
-              <col className="w-[11%]" />
+              <col className="w-[12%]" />
+              <col className="w-[15%]" />
+              <col className="w-[12%]" />
             </colgroup>
             <thead className="bg-slate-50">
               <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
                 <th className="py-[0.7vw] px-[1vw] text-center whitespace-nowrap">S.No</th>
                 <th className="py-[0.7vw] px-[1.5vw] text-center whitespace-nowrap">Template</th>
                 <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Template Name</th>
-                <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Template ID</th>
+                <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Pages</th>
                 <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Plan</th>
                 <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Created By</th>
                 <th className="py-[0.7vw] px-[1.2vw] text-center whitespace-nowrap">Submitted Date</th>
@@ -772,12 +858,12 @@ export default function TemplateManagementPage() {
                 <col className="w-[6%]" />
                 <col className="w-[9%]" />
                 <col className="w-[17%]" />
-                <col className="w-[12%]" />
+                <col className="w-[9%]" />
                 <col className="w-[8%]" />
                 <col className="w-[12%]" />
-                <col className="w-[11%]" />
-                <col className="w-[14%]" />
-                <col className="w-[11%]" />
+                <col className="w-[12%]" />
+                <col className="w-[15%]" />
+                <col className="w-[12%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
                 {(loadingTemplates || loadingDesignerTemplates) && allTemplates.length === 0 ? (
@@ -850,9 +936,11 @@ export default function TemplateManagementPage() {
                       {template.name}
                     </td>
 
-                    {/* Template ID */}
+                    {/* Pages */}
                     <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
-                      {template.templateId}
+                      {template.pages != null
+                        ? `${template.pages} ${template.pages === 1 ? 'Page' : 'Pages'}`
+                        : '—'}
                     </td>
 
                     {/* Plan */}

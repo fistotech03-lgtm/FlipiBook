@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { initGifRunner } from '../../PageEditor/Animation/AnimationRunner';
+import { initTextEffectsPlayer } from '../../PageEditor/Animation/TextEffects';
 import { getCachedPageDoc, buildPageDoc as defaultBuildPageDoc, SPINE_SHADOWS, SPINE_SHADOW_EDGE, getSpineShadowType, afterNextFrame } from './utils/flipBookHelpers';
 
 /** How many recently-visited interactive pages keep their live iframe alive (hidden) */
@@ -139,6 +140,7 @@ export default function ActiveSpreadOverlay({
             const doc = iframeEl?.contentDocument;
             if (!doc) return;
             initGifRunner(doc);
+            initTextEffectsPlayer(doc);
 
             const interactiveSelector = 'a, button, [data-interaction], [data-type="map"], [data-type="video"], [data-type="audio"], [data-type="embed-frame"], [data-type="slideshow"], [data-type="form"], video, audio, input, select, textarea, .interactive, .fbe-interactive, [data-is-hotspot], .swiper, .swiper-button-prev, .swiper-button-next, .swiper-pagination, .swiper-pagination-bullet, [data-is-slideshow="true"], .slideshow-foreign-object, .map-root-container, .map-card-overlay, .map-stage, foreignObject[data-type="map"], iframe';
 

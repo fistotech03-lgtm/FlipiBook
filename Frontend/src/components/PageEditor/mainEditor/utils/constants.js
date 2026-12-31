@@ -504,7 +504,7 @@ export const svgGlobalStyles = `
   .page-svg-container:not(.hide-free-frames) svg [data-type="free-frame"],
   .page-svg-container:not(.hide-free-frames) svg [id^="free-frame"] {
     pointer-events: all !important;
-    transition: fill 0.2s ease, stroke 0.2s ease;
+    transition: fill 0.2s ease;
   }
 
   /* By default, hide Free Frame completely (transparent stroke and fill) unless drawing or blinking */
@@ -513,6 +513,14 @@ export const svgGlobalStyles = `
   .page-svg-container svg [id^="free-frame"]:not([data-drawing="true"]):not(.interaction-frame-blinking):not([data-blinking="true"]) {
     stroke: transparent !important;
     fill: transparent !important;
+  }
+
+  /* The frame's own line shows only while drawing, never while blinking: the selection outline replaces it.
+     No stroke transition above, or the line would fade out at its saved (thicker) width on release. */
+  .page-svg-container svg rect[data-name="Free Frame" i]:not([data-drawing="true"]),
+  .page-svg-container svg [data-type="free-frame"]:not([data-drawing="true"]),
+  .page-svg-container svg [id^="free-frame"]:not([data-drawing="true"]) {
+    stroke: transparent !important;
   }
 
   /* On Hover: show light indigo fill (but NOT when selected) */

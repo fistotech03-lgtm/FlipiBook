@@ -244,3 +244,23 @@ export const createOrUpdateEdgeHandles = ({
     handle.style.cursor = getRotatingCursor(dir, rotation);
   });
 };
+
+const FRAME_DRAW_STROKE = 1.25; // same line as the selection outline that replaces it
+
+/**
+ * Outline of a frame while it is drawn: a constant on-screen width at any page size and zoom.
+ * non-scaling-stroke cancels the page's own scale, --fbe-inv-zoom cancels the zoom.
+ */
+export const applyFrameDrawStroke = (node) => {
+  if (!node) return;
+  node.style.vectorEffect = 'non-scaling-stroke';
+  node.style.strokeWidth = `calc(${FRAME_DRAW_STROKE}px * var(--fbe-inv-zoom, 1))`;
+};
+
+/** The styles above are for drawing only and must not be saved with the page. */
+export const clearFrameDrawStroke = (node) => {
+  if (!node) return;
+  node.style.removeProperty('vector-effect');
+  node.style.removeProperty('stroke-width');
+  if (!node.getAttribute('style')) node.removeAttribute('style');
+};

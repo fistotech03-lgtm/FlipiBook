@@ -130,7 +130,7 @@ export default function DesignerSidebar() {
   }, []);
 
   const workspaceTemplates = (templates || []).filter((t) => {
-    if (!t || t.status === 'Approved') return false;
+    if (!t) return false;
     return (t.templateType || 'book') === activeTemplateType;
   });
   const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;

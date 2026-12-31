@@ -262,11 +262,15 @@ function CustomGizmoView() {
 }
 
 // --- Animated Top-Level Container ---
-export default function AnimatedGizmo({ isTextureOpen, activeTab }) {
+export default function AnimatedGizmo({ isTextureOpen, activeTab, isRightPanelCollapsed = true }) {
   const getTarget = () => {
-    if (activeTab === "camera") return [80, 160];
-    if (activeTab === "custom") return [90, 90];
-    return isTextureOpen ? [130, 265] : [85, 105];
+    const rightOffset = isRightPanelCollapsed
+      ? Math.max(48, Math.round(window.innerWidth * 0.032))
+      : Math.round(window.innerWidth * 0.21);
+    const baseX = rightOffset + 90;
+    if (activeTab === "camera") return [baseX, 160];
+    if (activeTab === "custom") return [baseX, 90];
+    return isTextureOpen ? [baseX + 45, 265] : [baseX, 105];
   };
 
   const [margin, setMargin] = useState(getTarget());

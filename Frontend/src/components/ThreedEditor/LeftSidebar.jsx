@@ -13,6 +13,7 @@ export default function LeftSidebar({
   activeModelId,
   onSelectModel,
   onAddModel,
+  maxModels = 5,
   disableRename = false,
   onExport,
   hasModel = true,
@@ -27,12 +28,20 @@ export default function LeftSidebar({
   onDeleteMaterial,
   onDeleteModel,
   onRenameMaterial,
+  isMinimized: controlledIsMinimized,
+  onMinimizedChange,
 }) {
   const [isEditing, setIsEditing] = useState(false);
   const [tempName, setTempName] = useState(modelName);
   const [expandedModelIds, setExpandedModelIds] = useState({ default: true });
   
-  const [isMinimized, setIsMinimized] = useState(true);
+  const [internalIsMinimized, setInternalIsMinimized] = useState(true);
+  const isMinimized = typeof controlledIsMinimized === "boolean" ? controlledIsMinimized : internalIsMinimized;
+  const setIsMinimized = (val) => {
+    const next = typeof val === "function" ? val(isMinimized) : val;
+    if (onMinimizedChange) onMinimizedChange(next);
+    else setInternalIsMinimized(next);
+  };
 
   const startEdit = () => {
     if (disableRename) return;
@@ -382,7 +391,7 @@ export default function LeftSidebar({
         </div>
 
         {/* "+ Add Model" Button */}
-        {modelItems.length < 5 ? (
+        {modelItems.length < maxModels ? (
           <button
             type="button"
             onClick={() => {
@@ -398,12 +407,12 @@ export default function LeftSidebar({
             />
             <span>Add Model</span>
             <span className="ml-auto text-[0.78vw] text-gray-400 font-normal">
-              ({modelItems.length}/5)
+              ({modelItems.length}/{maxModels})
             </span>
           </button>
         ) : (
           <div className="text-[0.75vw] text-gray-400 px-[0.85vw] py-[0.3vw] italic">
-            Max 5 models reached
+            Max {maxModels} {maxModels === 1 ? 'model' : 'models'} reached
           </div>
         )}
       </div>

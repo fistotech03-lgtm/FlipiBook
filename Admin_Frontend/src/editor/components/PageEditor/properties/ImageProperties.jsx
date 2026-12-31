@@ -3539,6 +3539,7 @@ const ImageProperties = ({
             tagName={selectedElement?.tagName?.toLowerCase() || 'image'}
           />
           <Effect
+            defaultShadowBlur={3}
             noAccordion={true}
             openSubSection={openSubSection}
             setOpenSubSection={setOpenSubSection}

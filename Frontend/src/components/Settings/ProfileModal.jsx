@@ -8,7 +8,7 @@ import {
   LogOut,
   Database,
 } from "lucide-react";
-import { useAuth } from "../../store/hooks";
+import { useAuth, useEntitlements } from "../../store/hooks";
 import { clearSession } from "../../utils/auth/authUtils";
 import { resolveUploadsPath } from "../../utils/assets/assetUtils";
 import { ProfileAvatarImage } from './ProfileMedia';
@@ -24,6 +24,7 @@ export default function ProfileModal({
   onToggleAutoSave,
 }) {
   const { user: authUser, logout } = useAuth();
+  const entitlements = useEntitlements();
 
   const [user, setUser] = useState({
     name:
@@ -172,7 +173,9 @@ export default function ProfileModal({
       }
     };
 
-    checkVerifySession();
+    if (!authUser?.emailId || !authUser?.name) {
+      checkVerifySession();
+    }
 
     const fetchLiveStorageSettings = async (emailToFetch) => {
       if (
@@ -297,14 +300,11 @@ export default function ProfileModal({
         >
           {/* Plan Badge Ribbon */}
           {(() => {
-            const activePlan = livePlanName || authUser?.plan || (hasResolvedPlan ? "Free" : null);
-            if (!activePlan) {
-              return (
-                <div className="absolute top-0 right-0 bg-gray-200 animate-pulse text-transparent text-[0.62vw] font-bold px-[0.75vw] py-[0.2vw] rounded-bl-[0.9vw] rounded-tr-[0.9vw] select-none min-w-[3.4vw]">
-                  &nbsp;
-                </div>
-              );
-            }
+            const activePlan =
+              livePlanName ||
+              (entitlements?.isLoaded ? entitlements.planName : null) ||
+              authUser?.plan ||
+              "Free";
             const planLower = String(activePlan).trim().toLowerCase();
             const badgeBgClass = planLower.includes("diamond")
               ? "bg-gradient-to-r from-[#6366f1] to-[#8b5cf6]"

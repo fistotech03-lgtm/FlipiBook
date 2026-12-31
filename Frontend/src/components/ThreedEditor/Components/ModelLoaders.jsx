@@ -13,6 +13,7 @@ import { TDSLoader } from 'three/examples/jsm/loaders/TDSLoader.js';
 import initOCCT from "occt-import-js";
 
 import GenericModel from "./GenericModel";
+import { getCachedModelUrl } from "../utils/modelCache";
 import { LoadingSpinner } from "./GlobalLoader";
 import { resolveUploadsPath } from "../../../utils/assets/assetUtils";
 

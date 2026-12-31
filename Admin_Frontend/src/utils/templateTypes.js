@@ -3,9 +3,7 @@ export const getTemplateType = (value) => (String(value || '').toLowerCase().inc
 
 /** Template Management address: the categories of one type, or the templates of one category. */
 export const getTemplateListPath = (value, category) =>
-  category
-    ? `/templates/1?type=${getTemplateType(value)}&category=${encodeURIComponent(category)}`
-    : `/templates?type=${getTemplateType(value)}`;
+  `/templates/1?type=${getTemplateType(value)}${category ? `&category=${encodeURIComponent(category)}` : ''}`;
 
 const cleanCategory = (category) => String(category || '').trim().replace(/\s+/g, ' ') || 'Uncategorized';
 

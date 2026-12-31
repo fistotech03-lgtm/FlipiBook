@@ -90,6 +90,7 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
         try {
           const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
           const res = await axios.get(`${backendUrl}/api/usersetting/get-settings`, {
+            params: { includeUsage: false },
             withCredentials: true
           });
           

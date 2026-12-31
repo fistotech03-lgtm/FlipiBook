@@ -479,11 +479,18 @@ export default function ThreeDDashboard({
     }
     if (file && plan3d.maxUploadSizeBytes > 0 && file.size > plan3d.maxUploadSizeBytes) {
       const maxMb = Math.round(plan3d.maxUploadSizeBytes / (1024 * 1024));
+      const lower = String(plan3d.planName || '').toLowerCase();
+      const fileMb = (file.size / (1024 * 1024)).toFixed(1);
+      if (lower.includes('diamond') || lower.includes('enterprise') || lower.includes('custom')) {
+        toast.error(`File (${fileMb} MB) exceeds the maximum upload limit of ${maxMb} MB for the ${plan3d.planName} plan.`);
+        return false;
+      }
+      const nextPlan = lower.includes('gold') ? 'Diamond' : 'Gold';
       setUpgradeModal({
         isOpen: true,
         featureName: '3D Upload Size Limit',
-        requiredPlan: 'Gold',
-        message: `This file (${(file.size / (1024 * 1024)).toFixed(1)} MB) exceeds the upload limit of ${maxMb} MB per 3D model.`
+        requiredPlan: nextPlan,
+        message: `This file (${fileMb} MB) exceeds your ${plan3d.planName} plan upload limit of ${maxMb} MB. Upgrade to ${nextPlan} for larger 3D models.`
       });
       return false;
     }

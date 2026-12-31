@@ -1,4 +1,5 @@
 import React, { useCallback, useRef, useEffect } from "react";
+import * as THREE from "three";
 import axios from "axios";
 import { checkFbxLegacyVersion, convertModelFileIfNeeded } from "../utils/modelConversionUtils";
 import { resolveUploadsPath } from "../../../utils/assets/assetUtils";
@@ -26,6 +27,7 @@ export function useThreedModelLoader({
   setShowHotspotModal,
   setIsPlacingHotspot,
   isPlacingHotspotRef,
+  sceneWrapperRef,
   setRightPanelMode,
   setThreedState,
   setIsSidebarCollapsed,
@@ -64,11 +66,12 @@ export function useThreedModelLoader({
 
   const checkSceneModelLimit = useCallback(() => {
     if (maxModelsInScene !== -1 && models.length >= maxModelsInScene) {
+      const nextPlan = maxModelsInScene <= 1 ? 'Silver' : 'Gold';
       window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
         detail: {
           featureLabel: 'Multiple 3D Models',
-          requiredPlan: 'Silver',
-          message: `Your ${planName} plan allows only 1 3D model at a time. Upgrade to Silver or above to use multiple models.`
+          requiredPlan: nextPlan,
+          message: `Your ${planName} plan allows up to ${maxModelsInScene} 3D model${maxModelsInScene === 1 ? '' : 's'} at a time. Upgrade to ${nextPlan} or above to add more models.`
         }
       }));
       return false;
@@ -119,10 +122,22 @@ export function useThreedModelLoader({
       setModelStats({ fileSize: `${converted.sizeInMB} MB` });
 
       const offsetIndex = models.length;
+      let nextX = (offsetIndex % 2 === 1 ? 1 : -1) * Math.ceil(offsetIndex / 2) * 6.0;
+      if (offsetIndex > 0 && sceneWrapperRef?.current) {
+        try {
+          sceneWrapperRef.current.updateMatrixWorld(true);
+          const existingBox = new THREE.Box3().setFromObject(sceneWrapperRef.current);
+          if (!existingBox.isEmpty() && isFinite(existingBox.max.x)) {
+            nextX = Math.max(nextX, Math.ceil(existingBox.max.x + 4.0));
+          }
+        } catch (_) {
+          // Fallback to default offset
+        }
+      }
       const initialTransform = offsetIndex === 0
         ? defaultTransform
         : {
-            position: { x: (offsetIndex % 2 === 1 ? 1 : -1) * Math.ceil(offsetIndex / 2) * 3.5, y: 0, z: 0 },
+            position: { x: nextX, y: 0, z: 0 },
             rotation: { x: 0, y: 0, z: 0 },
             scale: { x: 1, y: 1, z: 1 }
           };
@@ -243,7 +258,7 @@ export function useThreedModelLoader({
     const initialTransform = offsetIndex === 0
       ? defaultTransform
       : {
-          position: { x: (offsetIndex % 2 === 1 ? 1 : -1) * Math.ceil(offsetIndex / 2) * 3.5, y: 0, z: 0 },
+          position: { x: (offsetIndex % 2 === 1 ? 1 : -1) * Math.ceil(offsetIndex / 2) * 6.0, y: 0, z: 0 },
           rotation: { x: 0, y: 0, z: 0 },
           scale: { x: 1, y: 1, z: 1 }
         };

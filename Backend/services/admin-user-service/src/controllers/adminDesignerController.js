@@ -6,6 +6,7 @@ const DesignerTemplate = require('../models/DesignerTemplate');
 const DesignerFolder = require('../models/DesignerFolder');
 const DesignerTemplateAsset = require('../models/DesignerTemplateAsset');
 const DesignerCorrectionAsset = require('../models/DesignerCorrectionAsset');
+const DesignerCounter = require('../models/DesignerCounter');
 const Template = require('../../../../shared/models/Template');
 const TemplateAsset = require('../../../../shared/models/TemplateAsset');
 const {
@@ -366,14 +367,57 @@ const buildIdOrVIdQuery = (idOrVId) => {
 
 const generateBookVId = () => crypto.randomBytes(8).toString('hex');
 
-const computeNextTemplateCode = async () => {
-  // Without _id this is answered from the templateCode index, not by reading every template
-  const docs = await DesignerTemplate.find({}, { templateCode: 1, _id: 0 }).sort({ templateCode: 1 }).lean();
+const DESIGNER_CODE_COUNTER_ID = 'designer_template_code';
+
+const previewNextTemplateCode = async () => {
+  const counter = await DesignerCounter.findById(DESIGNER_CODE_COUNTER_ID).lean();
+  if (counter && typeof counter.seq === 'number') {
+    return `DESIG-TP${String(counter.seq + 1).padStart(2, '0')}`;
+  }
+  const docs = await DesignerTemplate.find({}, { templateCode: 1, _id: 0 }).lean();
   const maxNum = docs.reduce((max, item) => {
     const m = String(item.templateCode || '').trim().match(/^DESIG-TP(\d+)$/i);
     return m ? Math.max(max, parseInt(m[1], 10)) : max;
   }, 0);
   return `DESIG-TP${String(maxNum + 1).padStart(2, '0')}`;
+};
+
+const allocateNextTemplateCode = async () => {
+  const existingCounter = await DesignerCounter.findById(DESIGNER_CODE_COUNTER_ID).lean();
+  if (!existingCounter) {
+    // Seed counter atomically from current max DESIG-TPxx so concurrent seeds never regress seq
+    const docs = await DesignerTemplate.find({}, { templateCode: 1, _id: 0 }).lean();
+    const maxNum = docs.reduce((max, item) => {
+      const m = String(item.templateCode || '').trim().match(/^DESIG-TP(\d+)$/i);
+      return m ? Math.max(max, parseInt(m[1], 10)) : max;
+    }, 0);
+    await DesignerCounter.findOneAndUpdate(
+      { _id: DESIGNER_CODE_COUNTER_ID },
+      { $max: { seq: maxNum } },
+      { upsert: true }
+    );
+  }
+
+  const counter = await DesignerCounter.findOneAndUpdate(
+    { _id: DESIGNER_CODE_COUNTER_ID },
+    { $inc: { seq: 1 } },
+    { new: true, upsert: true }
+  );
+  return `DESIG-TP${String(counter.seq).padStart(2, '0')}`;
+};
+
+const createWithUniqueTemplateCode = async (buildDoc) => {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const templateCode = await allocateNextTemplateCode();
+    try {
+      return await DesignerTemplate.create(buildDoc(templateCode));
+    } catch (err) {
+      const isCodeDup = err?.code === 11000 && (!err?.keyPattern || err.keyPattern.templateCode);
+      if (isCodeDup && attempt < 4) continue;
+      throw err;
+    }
+  }
+  throw new Error('Failed to allocate unique templateCode');
 };
 
 const formatTemplate = (doc, { includePages = false } = {}) => {
@@ -494,7 +538,7 @@ const listTemplates = async (req, res) => {
         filter.$and = filter.$and || [];
         filter.$and.push(ownFilter);
       } else {
-        return res.json({ success: true, total: 0, templates: [], nextTemplateCode: await computeNextTemplateCode() });
+        return res.json({ success: true, total: 0, templates: [], nextTemplateCode: await previewNextTemplateCode() });
       }
     }
 
@@ -516,7 +560,7 @@ const listTemplates = async (req, res) => {
         .select('-pagesData')
         .sort({ createdAt: -1 })
         .lean(),
-      scope === 'management' ? Promise.resolve(null) : computeNextTemplateCode()
+      scope === 'management' ? Promise.resolve(null) : previewNextTemplateCode()
     ]);
 
     return res.json({
@@ -540,7 +584,7 @@ const listTemplates = async (req, res) => {
  */
 const getNextTemplateCode = async (req, res) => {
   try {
-    const nextTemplateCode = await computeNextTemplateCode();
+    const nextTemplateCode = await previewNextTemplateCode();
     return res.json({ success: true, nextTemplateCode });
   } catch (error) {
     console.error('[AdminDesignerController] getNextTemplateCode error:', error);
@@ -580,10 +624,6 @@ const createTemplate = async (req, res) => {
         message: 'Template title is required.'
       });
     }
-
-    const templateCode = payload.templateCode
-      ? String(payload.templateCode).trim().toUpperCase()
-      : await computeNextTemplateCode();
 
     const bookVId = payload.bookVId
       ? sanitizeSegment(payload.bookVId)
@@ -628,7 +668,7 @@ const createTemplate = async (req, res) => {
 
     const templateType = payload.templateType === 'popup' ? 'popup' : 'book';
     const resolvedDims = resolveEditorDimensions(payload.pageSize, orientation);
-    const created = await DesignerTemplate.create({
+    const created = await createWithUniqueTemplateCode((templateCode) => ({
       bookVId,
       templateCode,
       title,
@@ -651,7 +691,7 @@ const createTemplate = async (req, res) => {
       folderId,
       folder_v_id,
       folderName
-    });
+    }));
 
     return res.status(201).json({
       success: true,
@@ -855,7 +895,6 @@ const duplicateTemplate = async (req, res) => {
       });
     }
 
-    const nextCode = await computeNextTemplateCode();
     const newBookVId = generateBookVId();
     const actor = getActor(req);
 
@@ -894,7 +933,7 @@ const duplicateTemplate = async (req, res) => {
         ? source.thumbnailUrl.split(`/storage/${normSrcPath}/`).join(`/storage/${normDestPath}/`)
         : `/storage/${normDestPath}/pages/Page 1.svg`;
 
-    const copy = await DesignerTemplate.create({
+    const copy = await createWithUniqueTemplateCode((nextCode) => ({
       bookVId: newBookVId,
       templateCode: nextCode,
       title: copyTitle,
@@ -919,7 +958,7 @@ const duplicateTemplate = async (req, res) => {
       folderId: source.folderId || null,
       folder_v_id: source.folder_v_id || null,
       folderName: source.folderName || ''
-    });
+    }));
 
     const sourceAssetDoc = await DesignerTemplateAsset.findOne({ bookVId: source.bookVId }).lean().catch(() => null);
     if (sourceAssetDoc?.assets) {

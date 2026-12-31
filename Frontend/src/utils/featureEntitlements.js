@@ -412,13 +412,23 @@ export const getFeaturePlanAccess = (entitlements) => {
         message: `Audio Elements are included on Silver and above (current plan: ${planName}).`,
       };
     }
-    if (cat === 'slideshow' && maxSlideshows === 0) {
-      return {
-        isLocked: true,
-        requiredPlan: 'Silver',
-        featureLabel: 'Slideshow',
-        message: `Slideshow elements are included on Silver and above (current plan: ${planName}).`,
-      };
+    if (cat === 'slideshow') {
+      if (maxSlideshows === 0) {
+        return {
+          isLocked: true,
+          requiredPlan: 'Silver',
+          featureLabel: 'Slideshow',
+          message: `Slideshow elements are included on Silver and above (current plan: ${planName}).`,
+        };
+      }
+      if (maxSlideshows > 0 && idx >= 1) {
+        return {
+          isLocked: true,
+          requiredPlan: 'Gold',
+          featureLabel: 'Advanced Slideshow Effects',
+          message: `Advanced slideshow effects are included on Gold and Diamond plans (current plan: ${planName}).`,
+        };
+      }
     }
     if (cat === 'qr-code') {
       if (qrCodeMode === 'none') {

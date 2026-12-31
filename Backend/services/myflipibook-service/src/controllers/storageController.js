@@ -24,6 +24,23 @@ const resolveSettingsUser = async (req) => {
   return { objectId, customUserId, rawId, emailId, settingsQuery };
 };
 
+const STORAGE_USAGE_CACHE_TTL_MS = 15000;
+const storageUsageCache = new Map();
+
+const getCachedStorageUsage = async (cacheKey, loader) => {
+  const now = Date.now();
+  const cached = cacheKey ? storageUsageCache.get(cacheKey) : null;
+  if (cached && cached.expiresAt > now) {
+    return cached.value;
+  }
+  const value = await loader();
+  if (cacheKey) {
+    if (storageUsageCache.size > 500) storageUsageCache.clear();
+    storageUsageCache.set(cacheKey, { value, expiresAt: now + STORAGE_USAGE_CACHE_TTL_MS });
+  }
+  return value;
+};
+
 /**
  * GET /api/usersetting/get-settings
  * Retrieve user editor preferences and exact disk quota calculations
@@ -51,26 +68,37 @@ exports.getStorageSettings = async (req, res) => {
       }).catch(() => null);
     }
 
-    // Fetch all user books that are not permanently deleted (matching objectId, customUserId, rawId, or emailId)
-    const bookConds = [];
-    if (objectId) bookConds.push({ userObjectID: objectId });
-    if (customUserId) bookConds.push({ userID: customUserId });
-    if (rawId && rawId !== customUserId) bookConds.push({ userID: rawId });
-    if (emailId) bookConds.push({ userEmail: emailId });
+    const includeUsage = req.query?.includeUsage !== 'false';
+    const usageCacheKey = String(objectId || customUserId || emailId || '');
 
-    const bookQuery = bookConds.length === 1 ? bookConds[0] : bookConds.length > 1 ? { $or: bookConds } : (flipQuery || {});
+    let usedStorage = 0;
+    let usedMediaStorage = 0;
+    if (includeUsage) {
+      // Fetch all user books that are not permanently deleted (matching objectId, customUserId, rawId, or emailId)
+      const bookConds = [];
+      if (objectId) bookConds.push({ userObjectID: objectId });
+      if (customUserId) bookConds.push({ userID: customUserId });
+      if (rawId && rawId !== customUserId) bookConds.push({ userID: rawId });
+      if (emailId) bookConds.push({ userEmail: emailId });
 
-    const userBooks = await Flipbook.find({
-      ...bookQuery,
-      isDeleted: { $ne: true }
-    }).select('fileSize pages size sizeBytes flipbookName trash v_id book_v_id').lean();
+      const bookQuery = bookConds.length === 1 ? bookConds[0] : bookConds.length > 1 ? { $or: bookConds } : (flipQuery || {});
 
-    const { usedBookStorage: usedStorage, usedMediaStorage } = await calculateUserStorageBreakdown(
-      customUserId || rawId,
-      emailId,
-      userBooks,
-      objectId
-    );
+      const breakdown = await getCachedStorageUsage(usageCacheKey, async () => {
+        const userBooks = await Flipbook.find({
+          ...bookQuery,
+          isDeleted: { $ne: true }
+        }).select('fileSize pages size sizeBytes flipbookName trash v_id book_v_id').lean();
+
+        return calculateUserStorageBreakdown(
+          customUserId || rawId,
+          emailId,
+          userBooks,
+          objectId
+        );
+      });
+      usedStorage = breakdown.usedBookStorage;
+      usedMediaStorage = breakdown.usedMediaStorage;
+    }
 
     // Resolve live storage quota from Plan + UserSubscription so backend plan changes reflect immediately
     const subConds = [];

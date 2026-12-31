@@ -118,7 +118,8 @@ export const initSmartGuides = (dragState) => {
       };
     }
   }
-  if (!targetBox) return;
+  // A shape that is just being drawn is still 0 × 0: it has no box yet, but it needs the guides
+  if (!targetBox && !dragState.isDrawing) return;
 
   // Collect IDs to exclude (target, children, multi-selected elements)
   const excludedIds = new Set();

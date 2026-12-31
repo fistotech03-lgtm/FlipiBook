@@ -221,12 +221,12 @@ const ImageFramingProperties = ({ selectedElement: selectedNode, selectedLayerId
 
   const effectSettings = {
     'Drop Shadow': {
-      x: parseInt(selectedElementProps?.['data-effect-drop-shadow-x'] || 2),
-      y: parseInt(selectedElementProps?.['data-effect-drop-shadow-y'] || 2),
-      blur: parseInt(selectedElementProps?.['data-effect-drop-shadow-blur'] || 4),
-      spread: parseInt(selectedElementProps?.['data-effect-drop-shadow-spread'] || 0),
+      x: parseFloat(selectedElementProps?.['data-effect-drop-shadow-x'] || 2),
+      y: parseFloat(selectedElementProps?.['data-effect-drop-shadow-y'] || 2),
+      blur: parseFloat(selectedElementProps?.['data-effect-drop-shadow-blur'] || 4),
+      spread: parseFloat(selectedElementProps?.['data-effect-drop-shadow-spread'] || 0),
       color: selectedElementProps?.['data-effect-drop-shadow-color'] || '#000000',
-      opacity: parseInt(selectedElementProps?.['data-effect-drop-shadow-opacity'] || 35),
+      opacity: parseFloat(selectedElementProps?.['data-effect-drop-shadow-opacity'] || 25),
     }
   };
 
@@ -234,16 +234,12 @@ const ImageFramingProperties = ({ selectedElement: selectedNode, selectedLayerId
     const next = typeof updater === 'function' ? updater(effectSettings) : updater;
     if (!next) return;
     const updates = {};
-    if (next['Drop Shadow'] && effectSettings['Drop Shadow']) {
-      const type = 'Drop Shadow';
-      const prefix = 'drop-shadow';
-      if (next[type].x !== undefined && effectSettings[type].x !== next[type].x) updates[`data-effect-${prefix}-x`] = next[type].x.toString();
-      if (next[type].y !== undefined && effectSettings[type].y !== next[type].y) updates[`data-effect-${prefix}-y`] = next[type].y.toString();
-      if (next[type].blur !== undefined && effectSettings[type].blur !== next[type].blur) updates[`data-effect-${prefix}-blur`] = next[type].blur.toString();
-      if (next[type].spread !== undefined && effectSettings[type].spread !== next[type].spread) updates[`data-effect-${prefix}-spread`] = next[type].spread.toString();
-      if (next[type].color !== undefined && effectSettings[type].color !== next[type].color) updates[`data-effect-${prefix}-color`] = next[type].color;
-      if (next[type].opacity !== undefined && effectSettings[type].opacity !== next[type].opacity) updates[`data-effect-${prefix}-opacity`] = next[type].opacity.toString();
-    }
+    // Save every value that is not stored yet, also when it equals the shown default
+    ['x', 'y', 'blur', 'spread', 'color', 'opacity'].forEach(key => {
+      const attr = `data-effect-drop-shadow-${key}`;
+      const value = next['Drop Shadow']?.[key];
+      if (value !== undefined && selectedElementProps?.[attr] !== String(value)) updates[attr] = String(value);
+    });
 
     if (Object.keys(updates).length > 0) updateElementAttribute(activePageIndex, selectedLayerId, updates);
   };

@@ -143,6 +143,7 @@ export default function DesignerTemplateModal({
   folders = [],
   defaultFolderId = null,
 }) {
+  const isEditMode = Boolean(initialTemplate);
   const [title, setTitle] = useState('');
   const [templateCode, setTemplateCode] = useState(defaultTemplateCode);
   const [templateType, setTemplateType] = useState('book');
@@ -234,7 +235,7 @@ export default function DesignerTemplateModal({
       const setup = resolvePageSetup(pageSize, orientation);
       await onSave({
         title: title.trim(),
-        templateCode: templateCode.trim() || defaultTemplateCode,
+        ...(isEditMode ? { templateCode: templateCode.trim() || defaultTemplateCode } : {}),
         templateType,
         category: finalCategory,
         description: description.trim(),

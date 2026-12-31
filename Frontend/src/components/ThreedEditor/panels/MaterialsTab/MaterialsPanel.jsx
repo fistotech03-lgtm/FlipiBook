@@ -147,6 +147,17 @@ export function MaterialsPanel({
   const [isScaleLinked, setIsScaleLinked] = useState(true);
   const [isColorPickerOpen, setIsColorPickerOpen] = useState(false);
   const colorPickerContainerRef = useRef(null);
+  const colorRafRef = useRef(null);
+  const pendingColorRef = useRef(null);
+  const opacityRafRef = useRef(null);
+  const pendingOpacityRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (colorRafRef.current) cancelAnimationFrame(colorRafRef.current);
+      if (opacityRafRef.current) cancelAnimationFrame(opacityRafRef.current);
+    };
+  }, []);
   const partMenuRef = useRef(null);
   const entitlements = useEntitlements();
   const plan3d = useMemo(() => get3dPlanAccess(entitlements), [entitlements]);
@@ -528,14 +539,35 @@ export function MaterialsPanel({
                 color={materialSettings?.color || "#EC5137"}
                 disableGradient={true}
                 onChange={(newColor) => {
-                  onUpdateMaterialSetting && onUpdateMaterialSetting("color", newColor);
+                  pendingColorRef.current = newColor;
+                  if (colorRafRef.current) return;
+                  colorRafRef.current = requestAnimationFrame(() => {
+                    colorRafRef.current = null;
+                    if (onUpdateMaterialSetting && pendingColorRef.current !== null) {
+                      onUpdateMaterialSetting("color", pendingColorRef.current);
+                    }
+                  });
                 }}
                 onComplete={() => {
+                  if (colorRafRef.current) {
+                    cancelAnimationFrame(colorRafRef.current);
+                    colorRafRef.current = null;
+                    if (onUpdateMaterialSetting && pendingColorRef.current !== null) {
+                      onUpdateMaterialSetting("color", pendingColorRef.current);
+                    }
+                  }
                   onCommitHistory && onCommitHistory();
                 }}
                 opacity={Math.round(Number(materialSettings?.colorIntensity ?? materialSettings?.colorOpacity ?? 100))}
                 onOpacityChange={(newOpacity) => {
-                  onUpdateMaterialSetting && onUpdateMaterialSetting("colorIntensity", newOpacity);
+                  pendingOpacityRef.current = newOpacity;
+                  if (opacityRafRef.current) return;
+                  opacityRafRef.current = requestAnimationFrame(() => {
+                    opacityRafRef.current = null;
+                    if (onUpdateMaterialSetting && pendingOpacityRef.current !== null) {
+                      onUpdateMaterialSetting("colorIntensity", pendingOpacityRef.current);
+                    }
+                  });
                 }}
                 onClose={() => setIsColorPickerOpen(false)}
               />

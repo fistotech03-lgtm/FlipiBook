@@ -21,6 +21,8 @@ import CameraModal from "./Components/CameraModal";
 import AddMaterial from "./Components/AddMaterial";
 import HotspotModal from "./Components/HotspotModal";
 import SaveAsModal from "./Components/SaveAsModal";
+import OptimizeModelModal from "./Components/OptimizeModelModal";
+import { MESH_OPTIMIZE_THRESHOLD, countSceneMeshes, optimizeSceneByMaterial } from "./utils/modelOptimizer";
 import ThreedCanvasViewport from "./Components/ThreedCanvasViewport";
 import { AlertModal } from '@shared/ui';
 
@@ -67,6 +69,9 @@ export default function ThreedEditor() {
   } = useOutletContext() || {};
 
   const [showSaveAsModal, setShowSaveAsModal] = useState(false);
+  const [optimizePrompt, setOptimizePrompt] = useState(null);
+  const [isOptimizing, setIsOptimizing] = useState(false);
+  const promptedOptimizeIdsRef = useRef(new Set());
   const [saveAsNameInput, setSaveAsNameInput] = useState("");
 
   const toast = useToast();
@@ -98,6 +103,7 @@ export default function ThreedEditor() {
   const [xrayMode, setXrayMode] = useState(false);
   const [xrayMaterials, setXrayMaterials] = useState(() => new Set());
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
+  const [isLeftSidebarMinimized, setIsLeftSidebarMinimized] = useState(true);
   const [isRightPanelCollapsed, setIsRightPanelCollapsed] = useState(true);
   const [isTextureOpen, setIsTextureOpen] = useState(false);
   const [isMaterialDrawerOpen, setIsMaterialDrawerOpen] = useState(false);
@@ -473,6 +479,29 @@ export default function ThreedEditor() {
   const modelMaterialListsRef = useRef({});
   const [modelMaterialDataMap, setModelMaterialDataMap] = useState({});
   const sceneWrapperRef = useRef(null);
+
+  // Prompt user to optimize models with 1,000+ static meshes for smooth rendering
+  useEffect(() => {
+    if (optimizePrompt || !Array.isArray(models) || models.length === 0) return;
+    const timer = setTimeout(() => {
+      for (const m of models) {
+        if (!m?.id || promptedOptimizeIdsRef.current.has(m.id)) continue;
+        const scene = modelRefs.current?.get(m.id);
+        if (!scene) continue;
+        const count = countSceneMeshes(scene);
+        if (count >= MESH_OPTIMIZE_THRESHOLD) {
+          promptedOptimizeIdsRef.current.add(m.id);
+          setOptimizePrompt({
+            modelId: m.id,
+            modelName: m.displayName || m.name || "3D Model",
+            meshCount: count
+          });
+          break;
+        }
+      }
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [models, modelStatsMap, modelMaterialLists, optimizePrompt]);
 
   const [materialList, setMaterialList] = useState(threedState.materialList || []);
   const [selectedMaterial, setSelectedMaterial] = useState(null);
@@ -1268,6 +1297,7 @@ export default function ThreedEditor() {
   } = useThreedModelLoader({
     models,
     setModels,
+    sceneWrapperRef,
     setModelUrl,
     setModelFile,
     setModelType,
@@ -1317,7 +1347,7 @@ export default function ThreedEditor() {
     defaultTransform,
     backendUrl,
     toast,
-    maxModelsInScene: plan3d.maxFreePresets,
+    maxModelsInScene: plan3d.max3dModels === 0 ? 1 : (plan3d.max3dModels > 0 ? plan3d.max3dModels : -1),
     planName: plan3d.planName
   });
 
@@ -1742,12 +1772,14 @@ export default function ThreedEditor() {
   // ==========================================================================
   const handleAddModel = async (file) => {
     if (!file) return;
-    if (plan3d.maxFreePresets !== -1 && models.length >= plan3d.maxFreePresets) {
+    const effectiveMaxModels = plan3d.max3dModels === 0 ? 1 : (plan3d.max3dModels > 0 ? plan3d.max3dModels : -1);
+    if (effectiveMaxModels !== -1 && models.length >= effectiveMaxModels) {
+      const nextPlan = effectiveMaxModels <= 1 ? 'Silver' : 'Gold';
       window.dispatchEvent(new CustomEvent('entitlement-upgrade-prompt', {
         detail: {
           featureLabel: 'Multiple 3D Models',
-          requiredPlan: 'Silver',
-          message: `Your ${plan3d.planName} plan allows only 1 3D model at a time. Upgrade to Silver or above to use multiple models.`
+          requiredPlan: nextPlan,
+          message: `Your ${plan3d.planName} plan allows up to ${effectiveMaxModels} 3D model${effectiveMaxModels === 1 ? '' : 's'} at a time. Upgrade to ${nextPlan} or above to add more models.`
         }
       }));
       return;
@@ -1784,7 +1816,7 @@ export default function ThreedEditor() {
       const initialTransform = offsetIndex === 0
         ? defaultTransform
         : {
-          position: { x: (offsetIndex % 2 === 1 ? 1 : -1) * Math.ceil(offsetIndex / 2) * 3.5, y: 0, z: 0 },
+          position: { x: (offsetIndex % 2 === 1 ? 1 : -1) * Math.ceil(offsetIndex / 2) * 6.0, y: 0, z: 0 },
           rotation: { x: 0, y: 0, z: 0 },
           scale: { x: 1, y: 1, z: 1 }
         };
@@ -1927,9 +1959,32 @@ export default function ThreedEditor() {
     if (activeModelIndex < 0) activeModelIndex = 0;
     const activeModel = models[activeModelIndex];
 
+    // If an individual mesh is selected, transform ONLY that mesh instead of the whole model
+    const selectedMeshUuid = !isSelectAll && !selectedMaterial?.isModel && !selectedMaterial?.isGroup
+      ? (selectedMaterial?.meshUuid || selectedMaterial?.uuid)
+      : null;
+    if (selectedMeshUuid && activeModel?.id) {
+      const modelScene = modelRefs.current?.get(activeModel.id);
+      const targetMesh = modelScene?.getObjectByProperty?.("uuid", selectedMeshUuid);
+      if (targetMesh) {
+        if (axis === 'all') {
+          targetMesh[type].set(numVal, numVal, numVal);
+        } else {
+          targetMesh[type][axis] = numVal;
+        }
+        targetMesh.updateMatrixWorld(true);
+        setTransformValues({
+          position: { x: targetMesh.position.x, y: targetMesh.position.y, z: targetMesh.position.z },
+          rotation: { x: targetMesh.rotation.x, y: targetMesh.rotation.y, z: targetMesh.rotation.z },
+          scale: { x: targetMesh.scale.x, y: targetMesh.scale.y, z: targetMesh.scale.z }
+        });
+        return;
+      }
+    }
+
     const defaultOffset = activeModelIndex === 0
       ? { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }
-      : { position: { x: (activeModelIndex % 2 === 1 ? 1 : -1) * Math.ceil(activeModelIndex / 2) * 3.5, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
+      : { position: { x: (activeModelIndex % 2 === 1 ? 1 : -1) * Math.ceil(activeModelIndex / 2) * 6.0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
 
     const prev = isSelectAll
       ? (rootTransformRef.current || defaultTransform)
@@ -1975,7 +2030,7 @@ export default function ThreedEditor() {
       const resetModels = models.map((m, idx) => {
         const mOffset = idx === 0
           ? { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }
-          : { position: { x: (idx % 2 === 1 ? 1 : -1) * Math.ceil(idx / 2) * 3.5, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
+          : { position: { x: (idx % 2 === 1 ? 1 : -1) * Math.ceil(idx / 2) * 6.0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
         return { ...m, transform: mOffset };
       });
 
@@ -2009,7 +2064,7 @@ export default function ThreedEditor() {
 
     const defaultOffset = activeModelIndex === 0
       ? { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }
-      : { position: { x: (activeModelIndex % 2 === 1 ? 1 : -1) * Math.ceil(activeModelIndex / 2) * 3.5, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
+      : { position: { x: (activeModelIndex % 2 === 1 ? 1 : -1) * Math.ceil(activeModelIndex / 2) * 6.0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
 
     const getXYZ = (obj) => ({ x: obj?.x ?? 0, y: obj?.y ?? 0, z: obj?.z ?? 0 });
     const getScaleXYZ = (obj) => ({ x: obj?.x ?? 1, y: obj?.y ?? 1, z: obj?.z ?? 1 });
@@ -2033,7 +2088,7 @@ export default function ThreedEditor() {
       ? models.map((m, idx) => {
         const mOffset = idx === 0
           ? { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }
-          : { position: { x: (idx % 2 === 1 ? 1 : -1) * Math.ceil(idx / 2) * 3.5, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
+          : { position: { x: (idx % 2 === 1 ? 1 : -1) * Math.ceil(idx / 2) * 6.0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
         return { ...m, transform: mOffset };
       })
       : models.map((m, idx) => {
@@ -2562,9 +2617,10 @@ export default function ThreedEditor() {
     );
     if (activeModelIndex < 0) activeModelIndex = 0;
     const activeModel = models[activeModelIndex];
+
     const defaultOffset = activeModelIndex === 0
       ? { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }
-      : { position: { x: (activeModelIndex % 2 === 1 ? 1 : -1) * Math.ceil(activeModelIndex / 2) * 3.5, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
+      : { position: { x: (activeModelIndex % 2 === 1 ? 1 : -1) * Math.ceil(activeModelIndex / 2) * 6.0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
 
     const activeTransform = isSelectAll
       ? (rootTransformRef.current || defaultTransform)
@@ -2734,9 +2790,11 @@ export default function ThreedEditor() {
         />
       )}
 
-      <div className="flex flex-1 overflow-clip relative w-full h-full bg-[#1e2025]">
+      <div className="flex flex-1 overflow-clip relative w-full h-full bg-[#424242]">
+        <div className="absolute left-0 top-0 bottom-0 h-full z-40 shadow-[4px_0_24px_rgba(0,0,0,0.06)]">
         <LeftSidebar
           activeTab={activeLeftTab}
+          maxModels={plan3d.max3dModels === 0 ? 1 : (plan3d.max3dModels > 0 ? plan3d.max3dModels : 5)}
           onSelectTab={(tab) => {
             setActiveLeftTab(tab);
             if (tab === "lighting" || tab === "camera") {
@@ -2780,7 +2838,10 @@ export default function ThreedEditor() {
           onDeleteMaterial={handleDeleteMaterial}
           onDeleteModel={handleDeleteModel}
           onRenameMaterial={handleRenameMaterial}
+          isMinimized={isLeftSidebarMinimized}
+          onMinimizedChange={setIsLeftSidebarMinimized}
         />
+        </div>
 
         <MaterialSelectorDrawer
           isOpen={isMaterialDrawerOpen || (activeLeftTab === "materials" && isMaterialDrawerOpen)}
@@ -2848,6 +2909,13 @@ export default function ThreedEditor() {
         <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0 relative">
           <div className="flex-1 relative overflow-hidden flex flex-col w-full h-full" style={getCameraBgStyle()}>
             {activeLeftTab !== "camera" && (
+              <div
+                style={{
+                  left: isLeftSidebarMinimized ? "3.2vw" : "17.5vw",
+                  right: isRightPanelCollapsed ? "3.2vw" : "21vw",
+                }}
+                className="pointer-events-none absolute inset-y-0 z-30 transition-[left,right] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              >
               <CanvasFloatingToolbar
                 activeLeftTab={activeLeftTab}
                 cameraMode={cameraViewMode}
@@ -2875,6 +2943,7 @@ export default function ThreedEditor() {
                 showTransformDock={activeLeftTab !== "lighting"}
                 canTransform={models.length > 0}
               />
+              </div>
             )}
 
             {isScreenshotOpen && (
@@ -3013,6 +3082,7 @@ export default function ThreedEditor() {
               activeLeftTab={activeLeftTab}
               cameraBgType={cameraBgType}
               cameraBgColor={cameraBgColor}
+              isRightPanelCollapsed={isRightPanelCollapsed}
             />
 
             {activeLeftTab === "camera" && (
@@ -3088,7 +3158,7 @@ export default function ThreedEditor() {
             width: isRightPanelCollapsed ? "3.2vw" : "21vw",
             minWidth: isRightPanelCollapsed ? "48px" : "0px",
           }}
-          className="h-full border-l border-gray-200 bg-white z-40 relative flex flex-col shrink-0 overflow-hidden transition-[width,min-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="absolute right-0 top-0 bottom-0 h-full border-l border-gray-200 bg-white z-40 flex flex-col shrink-0 overflow-hidden transition-[width,min-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width] shadow-[-4px_0_24px_rgba(0,0,0,0.06)]"
         >
           <RightPanel
             isMinimized={isRightPanelCollapsed}
@@ -3268,6 +3338,65 @@ export default function ThreedEditor() {
         saveAsNameInput={saveAsNameInput}
         setSaveAsNameInput={setSaveAsNameInput}
         onConfirmSaveAs={handleConfirmSaveAs}
+      />
+
+      <OptimizeModelModal
+        isOpen={Boolean(optimizePrompt)}
+        meshCount={optimizePrompt?.meshCount || 0}
+        modelName={optimizePrompt?.modelName || "3D Model"}
+        isOptimizing={isOptimizing}
+        onKeepOriginal={() => setOptimizePrompt(null)}
+        onOptimize={() => {
+          if (!optimizePrompt?.modelId) return;
+          const targetId = optimizePrompt.modelId;
+          const scene = modelRefs.current?.get(targetId);
+          if (!scene) {
+            setOptimizePrompt(null);
+            return;
+          }
+          setIsOptimizing(true);
+          requestAnimationFrame(() => {
+            try {
+              const result = optimizeSceneByMaterial(scene);
+              console.log("[ModelOptimizer] Optimization complete:", result);
+              const newTree = [];
+              scene.traverse((obj) => {
+                if (obj.isMesh && obj.geometry && obj.material && !Array.isArray(obj.material)) {
+                  const matName = obj.material.name || obj.name || "Material";
+                  newTree.push({
+                    id: obj.uuid,
+                    meshUuid: obj.uuid,
+                    name: obj.name || matName,
+                    isMesh: true,
+                    isGroup: false,
+                    material: matName,
+                    materials: [matName],
+                    modelId: targetId
+                  });
+                }
+              });
+              setModelMaterialLists((prev) => ({
+                ...prev,
+                [targetId]: newTree
+              }));
+              setModelStatsMap((prev) => ({
+                ...prev,
+                [targetId]: {
+                  ...(prev[targetId] || {}),
+                  meshCount: result.afterCount
+                }
+              }));
+              if (typeof setSelectedMaterial === "function") {
+                setSelectedMaterial(null);
+              }
+            } catch (err) {
+              console.error("[ModelOptimizer] Failed to optimize model:", err);
+            } finally {
+              setIsOptimizing(false);
+              setOptimizePrompt(null);
+            }
+          });
+        }}
       />
     </div>
   );

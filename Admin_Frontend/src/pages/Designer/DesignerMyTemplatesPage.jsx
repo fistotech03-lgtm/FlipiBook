@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Edit3, FileText, RotateCcw, Send, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Edit3, Eye, FileText, RotateCcw, Send, SlidersHorizontal, Trash2 } from 'lucide-react';
 import AdminHeaderActions from '../../components/AdminHeaderActions';
 import { AlertModal } from '@shared/ui';
 import { CustomScrollbar } from '@shared/ui';
@@ -16,8 +16,11 @@ const FILTER_OPTIONS = [
   'All Templates',
   'Draft',
   'Under Review',
-  'Rejected',
+  'Admin Approved',
   'Corrections',
+  'Rejected',
+  'Approved',
+  'Published',
 ];
 
 const SORT_OPTIONS = ['Newest First', 'Oldest First', 'Name (A-Z)'];
@@ -43,6 +46,7 @@ export default function DesignerMyTemplatesPage() {
     error,
     createTemplate,
     updateTemplate,
+    duplicateTemplate,
     deleteTemplate,
     submitTemplate,
     revokeSubmitTemplate,
@@ -98,16 +102,26 @@ export default function DesignerMyTemplatesPage() {
         setOpenMenuId(null);
       }
     };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setFilterOpen(false);
+        setSortOpen(false);
+        setOpenMenuId(null);
+      }
+    };
     document.addEventListener('pointerdown', handleClickOutside);
-    return () => document.removeEventListener('pointerdown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
-  // My Templates lists active workspace items (Draft, Under Review, Corrections)
+  // My Templates lists all templates for the active type (Book or Pop-up)
   const myTemplates = useMemo(() => {
     const base = (Array.isArray(templates) ? templates : []).filter(
       (item) =>
         item &&
-        item.status !== 'Approved' &&
         (item.templateType || 'book') === activeTemplateType
     );
 
@@ -121,8 +135,11 @@ export default function DesignerMyTemplatesPage() {
       }
       if (filterBy === 'Draft' && item.status !== 'Draft') return false;
       if (filterBy === 'Under Review' && item.status !== 'Under Review') return false;
+      if (filterBy === 'Admin Approved' && item.status !== 'Admin Approved') return false;
       if (filterBy === 'Rejected' && item.status !== 'Rejected') return false;
       if (filterBy === 'Corrections' && !item.hasCorrections) return false;
+      if (filterBy === 'Approved' && (item.status !== 'Approved' || item.isPublished)) return false;
+      if (filterBy === 'Published' && (item.status !== 'Approved' || !item.isPublished)) return false;
 
       if (search.trim()) {
         const q = search.toLowerCase();
@@ -214,6 +231,27 @@ export default function DesignerMyTemplatesPage() {
         </button>
       );
     }
+    if (item.status === 'Approved') {
+      if (item.isPublished) {
+        return (
+          <span className="inline-block whitespace-nowrap px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#dcfce7] text-[#15803d]">
+            Published
+          </span>
+        );
+      }
+      return (
+        <span className="inline-block whitespace-nowrap px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#d1fae5] text-[#047857]">
+          Approved
+        </span>
+      );
+    }
+    if (item.status === 'Admin Approved') {
+      return (
+        <span className="inline-block whitespace-nowrap px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#e0e7ff] text-[#4338ca]">
+          Admin Approved
+        </span>
+      );
+    }
     if (item.status === 'Under Review') {
       return (
         <span className="inline-block whitespace-nowrap px-[1.1vw] py-[0.35vw] rounded-full text-[0.72vw] font-medium bg-[#e6f3ff] text-[#2196f3]">
@@ -275,10 +313,7 @@ export default function DesignerMyTemplatesPage() {
       {/* Main Card Container (matching TemplateManagementPage) */}
       <div className="flex-1 min-h-0 flex flex-col bg-white rounded-[0.75vw] border border-slate-200/90 p-[1.1vw] shadow-[0_2px_12px_rgba(0,0,0,0.03)] gap-[0.85vw]">
         {/* Controls Bar: Search, Create, Filter, Sort */}
-        <div
-          ref={controlsRef}
-          className="flex flex-col md:flex-row md:items-center justify-between gap-[0.8vw] shrink-0"
-        >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-[0.8vw] shrink-0">
           {/* Left: Search + Create New Template */}
           <div className="flex items-center gap-[0.7vw] flex-wrap">
             <div className="relative w-full md:w-[24vw]">
@@ -328,7 +363,7 @@ export default function DesignerMyTemplatesPage() {
           </div>
 
           {/* Right: Filter & Sort */}
-          <div className="flex items-center gap-[0.7vw] flex-wrap">
+          <div ref={controlsRef} className="flex items-center gap-[0.7vw] flex-wrap">
             {/* Filter by Dropdown */}
             <div className="relative">
               <button
@@ -461,59 +496,56 @@ export default function DesignerMyTemplatesPage() {
         <div className="flex-1 min-h-0 border border-slate-200 rounded-[0.65vw] overflow-hidden flex flex-col">
           <table className="w-full table-fixed text-left border-collapse text-[0.76vw] shrink-0">
             <colgroup>
-              <col className="w-[7%]" />
-              <col className="w-[15%]" />
               <col className="w-[10%]" />
+              <col className="w-[15%]" />
+              <col className="w-[13%]" />
+              <col className="w-[15%]" />
               <col className="w-[11%]" />
-              <col className="w-[11%]" />
-              <col className="w-[8%]" />
-              <col className="w-[12%]" />
-              <col className="w-[17%]" />
+              <col className="w-[13%]" />
+              <col className="w-[14%]" />
               <col className="w-[9%]" />
             </colgroup>
             <thead className="bg-slate-50">
               <tr className="bg-slate-50/80 text-slate-600 font-semibold text-[0.72vw] border-b border-slate-200 tracking-wide uppercase">
-                <th className="py-[0.7vw] px-[1.5vw]">Template</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Template Name</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Template ID</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Type</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Category</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Pages</th>
-                <th className="py-[0.7vw] px-[1.2vw] text-center">Status</th>
-                <th className="py-[0.7vw] px-[1.2vw]">Created</th>
-                <th className="py-[0.7vw] px-[1vw] text-center">Action</th>
+                <th className="py-[0.85vw] px-[1.2vw]">Template</th>
+                <th className="py-[0.85vw] px-[1.2vw]">Template Name</th>
+                <th className="py-[0.85vw] px-[1.2vw]">Template ID</th>
+                <th className="py-[0.85vw] px-[1.2vw]">Category</th>
+                <th className="py-[0.85vw] px-[1.2vw]">Pages</th>
+                <th className="py-[0.85vw] px-[1.2vw] text-center">Status</th>
+                <th className="py-[0.85vw] px-[1.2vw]">Created</th>
+                <th className="py-[0.85vw] px-[1vw] text-center">Action</th>
               </tr>
             </thead>
           </table>
           <CustomScrollbar direction="vertical" className="flex-1 min-h-0">
             <table className="w-full table-fixed text-left border-collapse text-[0.76vw]">
               <colgroup>
-                <col className="w-[7%]" />
-                <col className="w-[15%]" />
                 <col className="w-[10%]" />
+                <col className="w-[15%]" />
+                <col className="w-[13%]" />
+                <col className="w-[15%]" />
                 <col className="w-[11%]" />
-                <col className="w-[11%]" />
-                <col className="w-[8%]" />
-                <col className="w-[12%]" />
-                <col className="w-[17%]" />
+                <col className="w-[13%]" />
+                <col className="w-[14%]" />
                 <col className="w-[9%]" />
               </colgroup>
               <tbody className="divide-y divide-slate-100 text-[0.76vw] font-normal text-slate-700">
                 {isLoading && templates.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-[3vw] text-center text-slate-500">
+                    <td colSpan={8} className="py-[3vw] text-center text-slate-500">
                       Loading templates...
                     </td>
                   </tr>
                 ) : error ? (
                   <tr>
-                    <td colSpan={9} className="py-[3vw] text-center text-red-500">
+                    <td colSpan={8} className="py-[3vw] text-center text-red-500">
                       {error}
                     </td>
                   </tr>
                 ) : paginatedTemplates.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-[3vw] text-center text-slate-500">
+                    <td colSpan={8} className="py-[3vw] text-center text-slate-500">
                       No templates found. Try adjusting your search or create a new template.
                     </td>
                   </tr>
@@ -521,16 +553,22 @@ export default function DesignerMyTemplatesPage() {
                   paginatedTemplates.map((item) => (
                     <tr
                       key={item.id}
-                      onClick={() => openFrontendPageEditor(item, { isNew: !item.bookVId, navigate })}
+                      onClick={() => {
+                        if (item.status === 'Approved' && item.bookVId) {
+                          window.open(`/preview?v_id=${encodeURIComponent(item.bookVId)}&source=backend`, '_blank');
+                          return;
+                        }
+                        openFrontendPageEditor(item, { isNew: !item.bookVId, navigate });
+                      }}
                       className="group hover:bg-[#fafafa] transition-colors duration-150 cursor-pointer"
                     >
-                      <td className="py-[1.05vw] px-[1.5vw]">
+                      <td className="py-[0.9vw] px-[1.2vw]">
                         <DesignerTemplateThumbnail
                           title={item.title}
                           accentColor={item.accentColor}
                           thumbnailUrl={item.thumbnailUrl}
                           updatedAt={item.updatedAt}
-                          className="w-[3.2vw] h-[2.3vw]"
+                          className="w-[4.4vw] h-[3.1vw]"
                         />
                       </td>
                       <td className="py-[1.05vw] px-[1.2vw] font-medium text-[#111827] truncate">
@@ -538,9 +576,6 @@ export default function DesignerMyTemplatesPage() {
                       </td>
                       <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
                         {item.templateCode}
-                      </td>
-                      <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
-                        {item.templateType === 'popup' ? 'Pop-up Template' : 'Book Template'}
                       </td>
                       <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
                         {item.category}
@@ -554,7 +589,7 @@ export default function DesignerMyTemplatesPage() {
                       <td className="py-[1.05vw] px-[1.2vw] text-[#4b5563]">
                         <div className="inline-flex items-center gap-[0.45vw] whitespace-nowrap">
                           <FileText className="w-[0.95vw] h-[0.95vw] text-[#F05338] shrink-0" />
-                          <span>Created : {item.createdLabel || item.updatedLabel}</span>
+                          <span>{item.createdLabel || item.updatedLabel}</span>
                         </div>
                       </td>
                       <td className="py-[1.05vw] px-[1vw] text-center" onClick={(e) => e.stopPropagation()}>
@@ -576,30 +611,75 @@ export default function DesignerMyTemplatesPage() {
 
                           {openMenuId === item.id && (
                             <div className="absolute right-0 top-full mt-[0.35vw] w-[12vw] min-w-[11.46vw] bg-white rounded-[0.75vw] shadow-xl border border-gray-200 overflow-hidden z-30 text-left animate-in fade-in zoom-in-95 duration-100">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenMenuId(null);
-                                  openFrontendPageEditor(item, { isNew: !item.bookVId, navigate });
-                                }}
-                                className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-gray-700 hover:bg-black hover:text-white transition-colors border-b border-gray-100 cursor-pointer"
-                              >
-                                <Edit3 size="0.9vw" className="shrink-0" />
-                                <span>Edit</span>
-                              </button>
+                              {item.status === 'Approved' && !item.hasCorrections ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMenuId(null);
+                                      if (item.bookVId) {
+                                        window.open(`/preview?v_id=${encodeURIComponent(item.bookVId)}&source=backend`, '_blank');
+                                      } else {
+                                        openFrontendPageEditor(item, { isNew: true, navigate });
+                                      }
+                                    }}
+                                    className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-gray-700 hover:bg-black hover:text-white transition-colors border-b border-gray-100 cursor-pointer"
+                                  >
+                                    <Eye size="0.9vw" className="shrink-0" />
+                                    <span>Preview</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isActionLoading}
+                                    onClick={async () => {
+                                      setOpenMenuId(null);
+                                      try {
+                                        setIsActionLoading(true);
+                                        await duplicateTemplate(item.id);
+                                        showToast('Cloned template as Draft.', 'success');
+                                      } catch (err) {
+                                        showToast(
+                                          err?.response?.data?.message || 'Failed to clone template.',
+                                          'error'
+                                        );
+                                      } finally {
+                                        setIsActionLoading(false);
+                                      }
+                                    }}
+                                    className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-gray-700 hover:bg-black hover:text-white transition-colors cursor-pointer"
+                                  >
+                                    <Copy size="0.9vw" className="shrink-0" />
+                                    <span>Clone</span>
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMenuId(null);
+                                      openFrontendPageEditor(item, { isNew: !item.bookVId, navigate });
+                                    }}
+                                    className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-gray-700 hover:bg-black hover:text-white transition-colors border-b border-gray-100 cursor-pointer"
+                                  >
+                                    <Edit3 size="0.9vw" className="shrink-0" />
+                                    <span>Edit</span>
+                                  </button>
 
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenMenuId(null);
-                                  setEditingTemplate(item);
-                                  setModalOpen(true);
-                                }}
-                                className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-gray-700 hover:bg-black hover:text-white transition-colors border-b border-gray-100 cursor-pointer"
-                              >
-                                <SlidersHorizontal size="0.9vw" className="shrink-0" />
-                                <span>Edit Details</span>
-                              </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMenuId(null);
+                                      setEditingTemplate(item);
+                                      setModalOpen(true);
+                                    }}
+                                    className="w-full flex items-center gap-[0.5vw] px-[0.75vw] py-[0.625vw] text-[0.75vw] font-medium text-gray-700 hover:bg-black hover:text-white transition-colors border-b border-gray-100 cursor-pointer"
+                                  >
+                                    <SlidersHorizontal size="0.9vw" className="shrink-0" />
+                                    <span>Edit Details</span>
+                                  </button>
+                                </>
+                              )}
 
                               {item.hasCorrections ? (
                                 <button

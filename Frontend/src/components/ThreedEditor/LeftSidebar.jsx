@@ -27,12 +27,20 @@ export default function LeftSidebar({
   onDeleteMaterial,
   onDeleteModel,
   onRenameMaterial,
+  isMinimized: controlledIsMinimized,
+  onMinimizedChange,
 }) {
   const [isEditing, setIsEditing] = useState(false);
   const [tempName, setTempName] = useState(modelName);
   const [expandedModelIds, setExpandedModelIds] = useState({ default: true });
   
-  const [isMinimized, setIsMinimized] = useState(true);
+  const [internalIsMinimized, setInternalIsMinimized] = useState(true);
+  const isMinimized = typeof controlledIsMinimized === "boolean" ? controlledIsMinimized : internalIsMinimized;
+  const setIsMinimized = (val) => {
+    const next = typeof val === "function" ? val(isMinimized) : val;
+    if (onMinimizedChange) onMinimizedChange(next);
+    else setInternalIsMinimized(next);
+  };
 
   const startEdit = () => {
     if (disableRename) return;

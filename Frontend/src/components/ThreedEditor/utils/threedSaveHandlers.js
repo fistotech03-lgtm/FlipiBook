@@ -4,6 +4,7 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import axios from "axios";
 import { resolveUploadsPath } from "../../../utils/assets/assetUtils.js";
 import { store } from "../../../store";
+import { invalidateModelCache } from "./modelCache.js";
 
 /**
  * Cleanly exports a single Three.js Object3D / Scene into a binary GLB buffer,
@@ -528,13 +529,27 @@ export async function executeSave3D({
       console.warn("BroadcastChannel not supported:", bcErr);
     }
 
-    setModels(updatedModels);
+    // Invalidate persistent model cache so next refresh fetches the freshly saved GLB
+    if (primaryModel?.url) {
+      invalidateModelCache(resolveUploadsPath(primaryModel.url));
+    }
+    if (targetGlbUrl) {
+      invalidateModelCache(resolveUploadsPath(targetGlbUrl));
+    }
+
+    // Keep the already-loaded URL in memory for single-model updates so saving doesn't unmount/reload the model
+    const keepLiveUrl = !isSaveAs && models.length === 1 && primaryModel?.url && !String(primaryModel.url).startsWith("blob:");
+    const inMemoryModels = keepLiveUrl
+      ? updatedModels.map((m, idx) => (idx === 0 ? { ...m, url: primaryModel.url } : m))
+      : updatedModels;
+
+    setModels(inMemoryModels);
     if (typeof setThreedState === "function") {
       setThreedState((prev) => ({
         ...prev,
-        models: updatedModels,
-        modelUrl: updatedModels[0]?.url,
-        modelName: updatedModels[0]?.displayName || updatedModels[0]?.name,
+        models: inMemoryModels,
+        modelUrl: inMemoryModels[0]?.url,
+        modelName: inMemoryModels[0]?.displayName || inMemoryModels[0]?.name,
         hotspots: hotspots || []
       }));
     }

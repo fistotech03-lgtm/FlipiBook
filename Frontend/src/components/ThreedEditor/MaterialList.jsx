@@ -238,7 +238,7 @@ const filterTree = (nodes, query) => {
 };
 
 // --- Recursive Tree Item (Object Folders & Nested Meshes) ---
-const TreeItem = ({
+const TreeItem = React.memo(({
     node,
     depth = 0,
     selectedMaterial,
@@ -271,10 +271,11 @@ const TreeItem = ({
         }
     }, [forceExpand]);
 
-    // Auto-open folders when searching
+    // Auto-open folders when searching and reset pagination limit
     useEffect(() => {
         if (searchTerm) {
             setIsOpen(true);
+            setVisibleLimit(50);
         }
     }, [searchTerm]);
 
@@ -327,6 +328,10 @@ const TreeItem = ({
         // Group / Object Folder Selection
         if (selectedMaterial.isGroup) {
             if (node.isGroup) {
+                const selGroupUuid = toSafeString(selectedMaterial.groupUuid || selectedMaterial.uuid, "");
+                if (selGroupUuid && node.id) {
+                    return selGroupUuid === toSafeString(node.id, "");
+                }
                 if (selectedMaterial.parentGroup && node.parentGroup && selectedMaterial.parentGroup !== node.parentGroup) {
                     return false;
                 }
@@ -461,6 +466,7 @@ const TreeItem = ({
                         e.stopPropagation();
                         onSelect({
                             name: displayName,
+                            groupUuid: node.id,
                             isGroup: true,
                             isModel: Boolean(node.isModel),
                             materials: node.materials || [],
@@ -658,7 +664,7 @@ const TreeItem = ({
             </div>
         </div>
     );
-};
+});
 
 // --- Main Inspector Panel Component ---
 export default function MaterialList({
@@ -681,7 +687,12 @@ export default function MaterialList({
 }) {
     const [searchTerm, setSearchTerm] = useState("");
     const [forceExpand, setForceExpand] = useState(null);
+    const [rootVisibleLimit, setRootVisibleLimit] = useState(50);
     const safeModelName = toSafeString(modelName, "Model");
+
+    useEffect(() => {
+        setRootVisibleLimit(50);
+    }, [searchTerm, materials]);
 
     // Build structured Object -> Mesh folder hierarchy
     const objectTree = useMemo(() => {
@@ -747,7 +758,7 @@ export default function MaterialList({
                                     </div>
                                 )}
 
-                                {filteredTree.map((itemNode, idx) => (
+                                {filteredTree.slice(0, rootVisibleLimit).map((itemNode, idx) => (
                                     <TreeItem
                                         key={itemNode.id || `tree_root_${idx}`}
                                         node={itemNode}
@@ -766,6 +777,15 @@ export default function MaterialList({
                                         modelId={modelId}
                                     />
                                 ))}
+                                {filteredTree.length > rootVisibleLimit && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setRootVisibleLimit((prev) => prev + 50)}
+                                        className="w-full py-[0.3vw] px-[0.5vw] my-[0.2vw] rounded-[0.35vw] text-[0.68vw] font-medium text-[#ea543a] bg-[#ea543a]/5 hover:bg-[#ea543a]/10 border border-[#ea543a]/20 transition-colors cursor-pointer text-center"
+                                    >
+                                        Show 50 more ({filteredTree.length - rootVisibleLimit} remaining)
+                                    </button>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -874,7 +894,7 @@ export default function MaterialList({
                                     </div>
                                 )}
 
-                                {filteredTree.map((itemNode, idx) => (
+                                {filteredTree.slice(0, rootVisibleLimit).map((itemNode, idx) => (
                                     <TreeItem
                                         key={itemNode.id || `tree_root_${idx}`}
                                         node={itemNode}
@@ -893,6 +913,15 @@ export default function MaterialList({
                                         modelId={modelId}
                                     />
                                 ))}
+                                {filteredTree.length > rootVisibleLimit && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setRootVisibleLimit((prev) => prev + 50)}
+                                        className="w-full py-[0.3vw] px-[0.5vw] my-[0.2vw] rounded-[0.35vw] text-[0.68vw] font-medium text-[#ea543a] bg-[#ea543a]/5 hover:bg-[#ea543a]/10 border border-[#ea543a]/20 transition-colors cursor-pointer text-center"
+                                    >
+                                        Show 50 more ({filteredTree.length - rootVisibleLimit} remaining)
+                                    </button>
+                                )}
                             </div>
                         </div>
                     </>

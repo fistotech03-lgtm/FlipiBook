@@ -1133,7 +1133,7 @@ const GenericModel = React.memo(React.forwardRef(({
         const simplifyHierarchy = (nodes) => {
             if (!Array.isArray(nodes)) return [];
 
-            const isGenericWrapper = (name) => /^(rootnode|root|scene|object3d|sketchfab_model|model|group_\d+|null)$/i.test((name || "").trim());
+            const isGenericWrapper = (name) => /^(rootnode|root|scene|object3d|sketchfab_model|model|group(_\d+)?|null)$/i.test((name || "").trim());
 
             const cleanNode = (n) => {
                 if (!n) return null;

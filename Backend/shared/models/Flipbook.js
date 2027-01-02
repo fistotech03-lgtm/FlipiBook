@@ -68,6 +68,20 @@ const flipbookSchema = new mongoose.Schema(
       trim: true,
       index: true
     },
+    orientation: {
+      type: String,
+      enum: ['portrait', 'landscape', 'square'],
+      default: 'portrait',
+      trim: true
+    },
+    width: {
+      type: Number,
+      default: null
+    },
+    height: {
+      type: Number,
+      default: null
+    },
     languageCode: {
       type: String,
       default: 'eng_Latn',

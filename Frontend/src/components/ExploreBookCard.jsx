@@ -3,6 +3,7 @@ import { Icon } from '@iconify/react';
 import { LazyPreview } from './MyFlipbooks/LazyPreview';
 import { resolveUploadsPath, getAssetBaseUrl } from '../utils/assets/assetUtils';
 import { getAvatarColor } from '../utils/profile/profileMedia';
+import { ProfileAvatarImage } from './Settings/ProfileMedia';
 
 const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || '').trim().replace(/\/+$/, '');
 
@@ -15,6 +16,7 @@ const ExploreBookCard = ({
     access,
     rawBook,
     authorPicture,
+    authorPictureCrop,
     authorBgColor,
     bookName,
     authorName,
@@ -108,7 +110,7 @@ const ExploreBookCard = ({
         {
             name: 'Creator Profile',
             icon: <Icon icon="solar:user-bold" className="w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px]" />,
-            action: () => onProfileClick && onProfileClick({ name: authorName, profileImg: resolvedAvatar, picture: resolvedAvatar, role: 'Creator', email: rawBook?.userEmail, emailId: rawBook?.userEmail, avatarBgColor: authorBgColor, location, v_id, shareId })
+            action: () => onProfileClick && onProfileClick({ name: authorName, profileImg: resolvedAvatar, picture: resolvedAvatar, pictureCrop: authorPictureCrop || null, role: 'Creator', email: rawBook?.userEmail, emailId: rawBook?.userEmail, avatarBgColor: authorBgColor, location, v_id, shareId })
         },
         ...(canShare ? [{
             name: 'Share',
@@ -165,7 +167,7 @@ const ExploreBookCard = ({
                             e.stopPropagation();
                             onToggleFavorite?.(rawBook);
                         }}
-                        className={`w-[2vw] h-[2vw] min-w-[30px] min-h-[30px] rounded-full bg-white/95 hover:bg-white shadow-md flex items-center justify-center text-gray-700 hover:text-red-500 hover:scale-105 transition-all duration-200 cursor-pointer focus:outline-none ${isFavorited || isMenuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                        className={`w-[2vw] h-[2vw] min-w-[30px] min-h-[30px] rounded-full bg-white/95 hover:bg-white shadow-md flex items-center justify-center text-gray-700 hover:text-red-500 hover:scale-105 transition-all duration-200 cursor-pointer focus:outline-none ${isMenuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
                         title={isFavorited ? "Remove from Favorites" : "Add to Favorites"}
                     >
                         <Icon icon={isFavorited ? "mdi:heart" : "lucide:heart"} className={`w-[1vw] h-[1vw] min-w-[15px] min-h-[15px] transition-colors ${isFavorited ? 'text-red-500' : 'text-gray-700'}`} />
@@ -234,16 +236,18 @@ const ExploreBookCard = ({
                         className="flex items-center gap-[0.55vw] min-w-0 pr-2 cursor-pointer"
                         onClick={(e) => {
                             e.stopPropagation();
-                            onProfileClick && onProfileClick({ name: authorName, profileImg: resolvedAvatar, picture: resolvedAvatar, role: 'Creator', email: rawBook?.userEmail, emailId: rawBook?.userEmail, avatarBgColor: authorBgColor, location, v_id, shareId });
+                            onProfileClick && onProfileClick({ name: authorName, profileImg: resolvedAvatar, picture: resolvedAvatar, pictureCrop: authorPictureCrop || null, role: 'Creator', email: rawBook?.userEmail, emailId: rawBook?.userEmail, avatarBgColor: authorBgColor, location, v_id, shareId });
                         }}
                     >
                         {resolvedAvatar && !avatarError ? (
-                            <img
-                                src={resolvedAvatar}
-                                alt={authorName || 'Creator'}
-                                className="w-[2.1vw] h-[2.1vw] min-w-[32px] min-h-[32px] rounded-full border border-gray-200 object-cover shrink-0 hover:opacity-85 transition-opacity"
-                                onError={() => setAvatarError(true)}
-                            />
+                            <div className="w-[2.1vw] h-[2.1vw] min-w-[32px] min-h-[32px] rounded-full border border-gray-200 overflow-hidden shrink-0 hover:opacity-85 transition-opacity">
+                                <ProfileAvatarImage
+                                    picture={resolvedAvatar}
+                                    crop={authorPictureCrop}
+                                    alt={authorName || 'Creator'}
+                                    onError={() => setAvatarError(true)}
+                                />
+                            </div>
                         ) : (
                             <div
                                 className="w-[2.1vw] h-[2.1vw] min-w-[32px] min-h-[32px] rounded-full flex items-center justify-center text-white text-[0.85vw] font-bold shrink-0 shadow-inner hover:opacity-85 transition-opacity"

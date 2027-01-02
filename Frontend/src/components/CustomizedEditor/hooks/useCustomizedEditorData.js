@@ -119,7 +119,26 @@ export const useCustomizedEditorData = ({
             if (cached.Layouts.layoutStyle !== undefined) setLayoutSettings(cached.Layouts.layoutStyle);
             if (cached.Layouts.layoutColors) setLayoutColors(cached.Layouts.layoutColors);
           }
-          if (cached.MenuBar) setMenuBarSettings(cached.MenuBar);
+          const cachedLegacyGallery = cached.otherSetup?.gallery;
+          if (cached.MenuBar || cachedLegacyGallery) {
+            const cachedMenuBar = cached.MenuBar || {};
+            const cachedMbGallery = cachedMenuBar.interaction?.gallerySettings || {};
+            const hasCachedMbImgs = Array.isArray(cachedMbGallery.images) && cachedMbGallery.images.length > 0;
+            setMenuBarSettings(prev => ({
+              ...(prev || {}),
+              ...cachedMenuBar,
+              interaction: {
+                ...(prev?.interaction || {}),
+                ...(cachedMenuBar.interaction || {}),
+                gallerySettings: {
+                  ...(prev?.interaction?.gallerySettings || {}),
+                  ...(cachedLegacyGallery || {}),
+                  ...cachedMbGallery,
+                  images: hasCachedMbImgs ? cachedMbGallery.images : (cachedLegacyGallery?.images || [])
+                }
+              }
+            }));
+          }
           if (cached.Branding) {
             if (cached.Branding.logoSettings) setLogoSettings(cached.Branding.logoSettings);
             if (cached.Branding.watermarkSettings) setWatermarkSettings(cached.Branding.watermarkSettings);
@@ -127,7 +146,10 @@ export const useCustomizedEditorData = ({
           }
           if (cached.Visibility) setVisibilitySettings(cached.Visibility);
           if (cached.shareSettings) setShareSettings(cached.shareSettings);
-          if (cached.otherSetup) setOtherSetupSettings(cached.otherSetup);
+          if (cached.otherSetup) {
+            const { gallery: _omitCachedGallery, menuBar: _omitCachedMenuBar, ...cleanCachedOther } = cached.otherSetup;
+            setOtherSetupSettings(cleanCachedOther);
+          }
           if (cached.leadForm) setLeadFormSettings(cached.leadForm);
           if (cached.bookmarks) setBookmarks(cached.bookmarks);
           if (cached.notes) setNotes(cached.notes);
@@ -435,27 +457,38 @@ export const useCustomizedEditorData = ({
               const navToc = loadedMenuBar?.navigation?.tocSettings || loadedMenuBar?.tocSettings || { addSearch: true, addPageNumber: true, addSerialNumberHeading: true, addSerialNumberSubheading: true, content: [] };
               const navBookmark = loadedMenuBar?.navigation?.bookmarkSettings || loadedMenuBar?.bookmarkSettings || { icon: 'default', font: 'Poppins', color: '#C45A5A', shape: 1, style: 1, items: [] };
 
-              const loadedGalleryImgs = (Array.isArray(loadedOtherSetup?.gallery?.images) && loadedOtherSetup.gallery.images.length > 0)
-                ? loadedOtherSetup.gallery.images
-                : (Array.isArray(loadedMenuBar?.interaction?.gallerySettings?.images) ? loadedMenuBar.interaction.gallerySettings.images : []);
+              const legacyOtherGallery = loadedOtherSetup?.gallery || {};
+              const menuBarGallery = loadedMenuBar?.interaction?.gallerySettings || {};
+              const loadedGalleryImgs = (Array.isArray(menuBarGallery.images) && menuBarGallery.images.length > 0)
+                ? menuBarGallery.images
+                : (Array.isArray(legacyOtherGallery.images) ? legacyOtherGallery.images : []);
+              const resolvedAutoPlay = menuBarGallery.autoPlay ?? menuBarGallery.autoSlide ?? legacyOtherGallery.autoPlay ?? legacyOtherGallery.autoSlide ?? true;
 
-              if (loadedMenuBar) {
+              const parsedNavStyle = Number(menuBarGallery.navStyle ?? legacyOtherGallery.navStyle);
+              const resolvedNavStyle = Number.isFinite(parsedNavStyle) && parsedNavStyle > 0 ? parsedNavStyle : 1;
+
+              if (loadedMenuBar || loadedOtherSetup?.gallery) {
                 setMenuBarSettings({
-                  ...loadedMenuBar,
+                  ...(loadedMenuBar || {}),
                   interaction: {
-                    ...(loadedMenuBar.interaction || {}),
+                    ...(loadedMenuBar?.interaction || {}),
                     gallerySettings: {
                       imageFitType: 'Fill All',
                       transitionEffect: 'Linear',
                       primaryColor: '#4F46E5',
+                      primaryOpacity: 100,
                       secondaryColor: '#9CA3AF',
+                      secondaryOpacity: 100,
                       bgColor: '#FFFFFF',
+                      bgOpacity: 100,
                       navigationIconType: 'Chevron',
-                      autoPlay: true,
                       speed: 2,
                       infiniteLoop: true,
                       showDots: true,
-                      ...(loadedMenuBar.interaction?.gallerySettings || {}),
+                      ...legacyOtherGallery,
+                      ...menuBarGallery,
+                      autoPlay: resolvedAutoPlay,
+                      navStyle: resolvedNavStyle,
                       images: loadedGalleryImgs
                     }
                   },
@@ -475,7 +508,7 @@ export const useCustomizedEditorData = ({
                   addTextToIconsSettings: navAddTextToIcons,
                   tocSettings: navToc,
                   navigation: {
-                    ...(loadedMenuBar.navigation || {}),
+                    ...(loadedMenuBar?.navigation || {}),
                     addTextToIconsSettings: navAddTextToIcons,
                     tocSettings: navToc,
                     bookmarkSettings: navBookmark
@@ -483,41 +516,26 @@ export const useCustomizedEditorData = ({
                 });
               }
 
-              const loadedGallerySettings = {
-                ...(loadedMenuBar?.interaction?.gallerySettings || {}),
-                ...(loadedOtherSetup?.gallery || {})
-              };
+              const { gallery: _omitGallery, menuBar: _omitMenuBar, ...restOtherSetup } = loadedOtherSetup || {};
 
-              setOtherSetupSettings(prev => ({
-                ...(prev || {}),
-                ...(loadedOtherSetup || {}),
-                gallery: {
-                  ...(prev?.gallery || {}),
-                  ...loadedGallerySettings,
-                  transitionEffect: loadedGallerySettings.transitionEffect || prev?.gallery?.transitionEffect || 'Linear',
-                  primaryColor: loadedGallerySettings.primaryColor || prev?.gallery?.primaryColor || '#555555',
-                  secondaryColor: loadedGallerySettings.secondaryColor || prev?.gallery?.secondaryColor || '#9B9B9B',
-                  bgColor: loadedGallerySettings.bgColor || prev?.gallery?.bgColor || '#FFFFFF',
-                  navStyle: loadedGallerySettings.navStyle || loadedGallerySettings.navigationIconType || prev?.gallery?.navStyle || 1,
-                  autoSlide: loadedGallerySettings.autoSlide ?? loadedGallerySettings.autoPlay ?? prev?.gallery?.autoSlide ?? true,
-                  autoPlay: loadedGallerySettings.autoPlay ?? loadedGallerySettings.autoSlide ?? prev?.gallery?.autoPlay ?? true,
-                  speed: loadedGallerySettings.speed ?? prev?.gallery?.speed ?? 2,
-                  infiniteLoop: loadedGallerySettings.infiniteLoop ?? prev?.gallery?.infiniteLoop ?? true,
-                  showDots: loadedGallerySettings.showDots ?? prev?.gallery?.showDots ?? true,
-                  images: loadedGalleryImgs
-                },
-                sound: {
-                  ...(prev?.sound || {}),
-                  ...(loadedOtherSetup?.sound || {}),
-                  bgSound: audioSet.bgSound || loadedOtherSetup?.sound?.bgSound || prev?.sound?.bgSound || 'BG Sound 1',
-                  bgSoundFile: audioSet.bgSoundFile || loadedOtherSetup?.sound?.bgSoundFile || prev?.sound?.bgSoundFile || '',
-                  customBgSounds: audioCustomBgSounds,
-                  flipSound: audioSet.flipSound || loadedOtherSetup?.sound?.flipSound || prev?.sound?.flipSound || 'Soft Paper Flip',
-                  pageSpecificSound: audioSet.pageSpecificSound !== undefined ? Boolean(audioSet.pageSpecificSound) : Boolean(loadedOtherSetup?.sound?.pageSpecificSound ?? prev?.sound?.pageSpecificSound),
-                  // Background music is opt-in: on only if the user saved it on (and master audio is on)
-                  bgSoundEnabled: audioVal && ((loadedOtherSetup?.sound?.bgSoundEnabled ?? audioSet.bgSoundEnabled) === true)
-                }
-              }));
+              setOtherSetupSettings(prev => {
+                const { gallery: _prevGallery, menuBar: _prevMenuBar, ...restPrev } = prev || {};
+                return {
+                  ...restPrev,
+                  ...restOtherSetup,
+                  sound: {
+                    ...(prev?.sound || {}),
+                    ...(loadedOtherSetup?.sound || {}),
+                    bgSound: audioSet.bgSound || loadedOtherSetup?.sound?.bgSound || prev?.sound?.bgSound || 'BG Sound 1',
+                    bgSoundFile: audioSet.bgSoundFile || loadedOtherSetup?.sound?.bgSoundFile || prev?.sound?.bgSoundFile || '',
+                    customBgSounds: audioCustomBgSounds,
+                    flipSound: audioSet.flipSound || loadedOtherSetup?.sound?.flipSound || prev?.sound?.flipSound || 'Soft Paper Flip',
+                    pageSpecificSound: audioSet.pageSpecificSound !== undefined ? Boolean(audioSet.pageSpecificSound) : Boolean(loadedOtherSetup?.sound?.pageSpecificSound ?? prev?.sound?.pageSpecificSound),
+                    // Background music is opt-in: on only if the user saved it on (and master audio is on)
+                    bgSoundEnabled: audioVal && ((loadedOtherSetup?.sound?.bgSoundEnabled ?? audioSet.bgSoundEnabled) === true)
+                  }
+                };
+              });
             }
 
             const loadedLeadForm = res.data.Customized_Settings?.leadForm || res.data.settings?.leadForm || res.data.settings?.leadform;

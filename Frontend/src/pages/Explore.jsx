@@ -1,5 +1,5 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Icon } from '@iconify/react';
@@ -15,31 +15,49 @@ import { useAuth } from '../store/hooks';
 import { LazyPreview } from '../components/MyFlipbooks/LazyPreview';
 import { resolveUploadsPath, getAssetBaseUrl } from '../utils/assets/assetUtils';
 import { getAvatarColor, getUserAvatarColor, getBannerStyle } from '../utils/profile/profileMedia';
+import { ProfileAvatarImage, ProfileBannerImage } from '../components/Settings/ProfileMedia';
 
 const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || '').trim().replace(/\/+$/, '');
-
-const EXPLORE_BOOK_CATEGORIES = [
-    'Product Based',
-    'Business',
-    'Catalog',
-    'Brochure',
-    'Magazine',
-    'Portfolio',
-    'Education',
-    'Storybook',
-    'Photography Book',
-    'Product Catalog',
-    'Other'
-];
 
 const matchesBookCategory = (bookCategory, filterCategory) => {
     if (!filterCategory) return false;
     const normCat = filterCategory.toLowerCase().trim();
     const bookCat = (bookCategory || '').toLowerCase().trim();
     if (normCat.includes('photograph') && bookCat.includes('photo')) return true;
-    if (normCat === 'catalog' && (bookCat === 'catalog' || bookCat === 'product catalog' || bookCat === 'catalogue')) return true;
-    if (normCat === 'product catalog' && (bookCat === 'catalog' || bookCat === 'product catalog' || bookCat === 'catalogue')) return true;
+    if (normCat === 'catalog') return bookCat === 'catalog' || bookCat === 'catalogue';
+    if (normCat === 'product catalog') return bookCat === 'product catalog' || bookCat === 'product catalogue';
     return bookCat === normCat;
+};
+
+const matchesBookPageRange = (pages, pageOpt) => {
+    if (!pageOpt || pageOpt === 'All') return true;
+    const bookPages = Number(pages || 0);
+    if (pageOpt === '1 - 8 Pages') return bookPages >= 0 && bookPages <= 8;
+    if (pageOpt === '8 - 16 Pages') return bookPages > 8 && bookPages <= 16;
+    if (pageOpt === '16 - 24 Pages') return bookPages > 16 && bookPages <= 24;
+    if (pageOpt === '24 - MAX Pages') return bookPages > 24;
+    return true;
+};
+
+const matchesBookPublishDate = (book, dateOpt) => {
+    if (!dateOpt || dateOpt === 'All Time') return true;
+    const rawDate = book?.rawBook?.createdAt || book?.rawBook?.updatedAt;
+    if (!rawDate) return false;
+    const created = new Date(rawDate);
+    if (Number.isNaN(created.getTime())) return false;
+    const diffDays = (Date.now() - created.getTime()) / (1000 * 60 * 60 * 24);
+    if (dateOpt === 'Today') return diffDays <= 1;
+    if (dateOpt === 'Before 3 days') return diffDays <= 3;
+    if (dateOpt === 'This Week') return diffDays <= 7;
+    if (dateOpt === 'This Month') return diffDays <= 30;
+    if (dateOpt === 'This Year') return diffDays <= 365;
+    return true;
+};
+
+const matchesBookType = (book, typeOpt) => {
+    if (!typeOpt) return false;
+    if (typeOpt === '3D Added Flipbook') return Boolean(book.has3D || book.is3D);
+    return (book.type || '').toLowerCase().trim() === typeOpt.toLowerCase().trim();
 };
 
 
@@ -120,10 +138,6 @@ const FlipbookCardSkeleton = () => {
 };
 
 const CreatorCard = ({ index, creator, onProfileClick, onToggleFollow, isFollowingLoading, currentUserEmail }) => {
-    // Creator's real saved banner (image banners use their stored url), shared default otherwise
-    const bannerStyle = creator.bannerBg?.type === 'media' && creator.bannerBg?.value
-        ? { backgroundImage: creator.bannerBg.value, backgroundSize: 'cover', backgroundPosition: 'center' }
-        : getBannerStyle(creator.bannerBg);
     const rawCreatorPic = (creator.picture && creator.picture !== 'color_only' && creator.picture !== 'null') ? creator.picture : null;
     const displayAvatar = rawCreatorPic
         ? (rawCreatorPic.startsWith('blob:') || rawCreatorPic.startsWith('data:') ? rawCreatorPic : resolveUploadsPath(rawCreatorPic))
@@ -136,10 +150,12 @@ const CreatorCard = ({ index, creator, onProfileClick, onToggleFollow, isFollowi
         <div className="bg-white border border-gray-100 rounded-[1vw] overflow-hidden flex flex-col hover:shadow-xl transition-shadow duration-300 shadow-[0_2px_10px_rgba(0,0,0,0.06)] relative group">
             {/* Banner */}
             <div
-                className="h-[14vh] w-full relative cursor-pointer"
-                style={bannerStyle}
+                className="h-[14vh] w-full relative cursor-pointer overflow-hidden"
+                style={getBannerStyle(creator.bannerBg)}
                 onClick={() => onProfileClick(creator)}
-            />
+            >
+                <ProfileBannerImage bannerBg={creator.bannerBg} alt={creator.name || 'Creator banner'} />
+            </div>
 
             {/* Overlapping Avatar & Follow Button */}
             <div className="px-[1.2vw] pb-[1.2vw] relative bg-white flex-1 flex flex-col">
@@ -150,7 +166,7 @@ const CreatorCard = ({ index, creator, onProfileClick, onToggleFollow, isFollowi
                     >
                         <div className="w-[6vw] h-[6vw] rounded-full border-[0.25vw] border-white overflow-hidden bg-white relative z-10 flex items-center justify-center shadow-sm">
                             {displayAvatar ? (
-                                <img src={displayAvatar} alt={creator.name} className="w-full h-full object-cover bg-gray-50" />
+                                <ProfileAvatarImage picture={displayAvatar} crop={creator.pictureCrop} alt={creator.name} />
                             ) : (
                                 <div
                                     className="w-full h-full flex items-center justify-center text-white text-[2.2vw] font-bold"
@@ -241,7 +257,17 @@ const CreatorCard = ({ index, creator, onProfileClick, onToggleFollow, isFollowi
 
 const Explore = () => {
     const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-    const [exploreMode, setExploreMode] = useState('books'); // 'books' | 'creators'
+    const navigate = useNavigate();
+    const location = useLocation();
+    const { tab } = useParams();
+    const normalizedTab = String(tab || '').toLowerCase();
+    const exploreMode = normalizedTab === 'creators' ? 'creators' : 'books';
+
+    useEffect(() => {
+        if (normalizedTab !== 'books' && normalizedTab !== 'creators') {
+            navigate(`/explore/books${location.search}`, { replace: true });
+        }
+    }, [normalizedTab, location.search, navigate]);
     const [booksData, setBooksData] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -418,7 +444,6 @@ const Explore = () => {
     const [isExportModalOpen, setIsExportModalOpen] = useState(false);
     const [selectedBookForModal, setSelectedBookForModal] = useState(null);
 
-    const navigate = useNavigate();
     const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
     const [selectedCreator, setSelectedCreator] = useState(null);
 
@@ -486,21 +511,18 @@ const Explore = () => {
 
                 if (response.data && response.data.books) {
                     const formattedBooks = response.data.books.map(book => {
-                        let rawOrient = (book.orientation || book.Customized_Settings?.FlipbookInfo?.orientation || '').toLowerCase();
-                        if (rawOrient.includes('horizontal') || rawOrient.includes('landscape') || book.isLandscape) {
-                            rawOrient = 'landscape';
-                        } else if (rawOrient.includes('square')) {
-                            rawOrient = 'square';
-                        } else if (rawOrient.includes('vertical') || rawOrient.includes('portrait')) {
+                        const dimW = Number(book.Customized_Settings?.FlipbookInfo?.width || book.width || book.pageWidth || 0);
+                        const dimH = Number(book.Customized_Settings?.FlipbookInfo?.height || book.height || book.pageHeight || 0);
+                        const rawOrientStr = (book.orientation || book.Customized_Settings?.FlipbookInfo?.orientation || '').toLowerCase();
+                        let rawOrient = 'portrait';
+                        if (dimW > 0 && dimH > 0) {
+                            rawOrient = dimW > dimH ? 'landscape' : dimW < dimH ? 'portrait' : 'square';
+                        } else if (rawOrientStr.includes('vertical') || rawOrientStr.includes('portrait')) {
                             rawOrient = 'portrait';
-                        } else {
-                            const w = book.Customized_Settings?.FlipbookInfo?.width || book.width || book.pageWidth;
-                            const h = book.Customized_Settings?.FlipbookInfo?.height || book.height || book.pageHeight;
-                            if (w && h) {
-                                rawOrient = Number(w) > Number(h) ? 'landscape' : Number(w) < Number(h) ? 'portrait' : 'square';
-                            } else {
-                                rawOrient = 'portrait';
-                            }
+                        } else if (rawOrientStr.includes('square')) {
+                            rawOrient = 'square';
+                        } else if (rawOrientStr.includes('horizontal') || rawOrientStr.includes('landscape') || book.isLandscape) {
+                            rawOrient = 'landscape';
                         }
 
                         let typeName = 'Portrait';
@@ -529,6 +551,7 @@ const Explore = () => {
                             authorName: book.authorName || (book.userEmail ? book.userEmail.split('@')[0] : "Creator"),
                             location: book.city || book.location || "",
                             authorPicture: book.authorPicture || null,
+                            authorPictureCrop: book.authorPictureCrop || null,
                             authorBgColor: book.authorBgColor || '#E8D4C8',
                             pages: typeof book.pages === 'number' ? book.pages : (Array.isArray(book.pages) ? book.pages.length : (book.pageCount || 0)),
                             views: book.viewsCount ?? book.views ?? book.analytics?.views ?? 0,
@@ -572,8 +595,7 @@ const Explore = () => {
         fetchTopCreators();
     }, [currentUserEmail]);
 
-    // Filter booksData based on active selections
-    const filteredBooks = booksData.filter(book => {
+    const matchesBookFilters = (book, skipGroup = null) => {
         if (searchQuery) {
             const q = searchQuery.toLowerCase().trim();
             const bName = (book.bookName || '').toLowerCase();
@@ -585,66 +607,33 @@ const Explore = () => {
             return false;
         }
 
-        if (selectedTypes.length > 0) {
-            const isTypeMatched = selectedTypes.some(typeOpt => {
-                if (!typeOpt) return false;
-                if (typeOpt === "3D Added Flipbook") {
-                    return Boolean(book.has3D || book.is3D);
-                }
-                return (book.type || '').toLowerCase().trim() === typeOpt.toLowerCase().trim();
-            });
-            if (!isTypeMatched) return false;
+        if (skipGroup !== 'type' && selectedTypes.length > 0) {
+            if (!selectedTypes.some(typeOpt => matchesBookType(book, typeOpt))) return false;
         }
 
-        if (selectedCategories.length > 0) {
-            const isCatMatched = selectedCategories.some(catOpt => matchesBookCategory(book.category, catOpt));
-            if (!isCatMatched) return false;
+        if (skipGroup !== 'category' && selectedCategories.length > 0) {
+            if (!selectedCategories.some(catOpt => matchesBookCategory(book.category, catOpt))) return false;
         }
 
         const effectivePages = selectedPages.filter(p => p !== 'All');
-        if (effectivePages.length > 0) {
-            const bookPages = Number(book.pages || 1);
-            const isPageMatched = effectivePages.some(pageOpt => {
-                if (pageOpt === '1 - 8 Pages') return bookPages >= 1 && bookPages <= 8;
-                if (pageOpt === '8 - 16 Pages') return bookPages > 8 && bookPages <= 16;
-                if (pageOpt === '16 - 24 Pages') return bookPages > 16 && bookPages <= 24;
-                if (pageOpt === '24 - MAX Pages') return bookPages > 24;
-                return true;
-            });
-            if (!isPageMatched) return false;
+        if (skipGroup !== 'pages' && effectivePages.length > 0) {
+            if (!effectivePages.some(pageOpt => matchesBookPageRange(book.pages, pageOpt))) return false;
         }
 
         const effectiveDates = selectedPublishDates.filter(d => d !== 'All Time');
-        if (effectiveDates.length > 0) {
-            const rawDate = book.rawBook?.createdAt || book.rawBook?.updatedAt;
-            if (rawDate) {
-                const created = new Date(rawDate);
-                const now = new Date();
-                const diffDays = (now - created) / (1000 * 60 * 60 * 24);
-                const isDateMatched = effectiveDates.some(dateOpt => {
-                    if (dateOpt === 'Today') return diffDays <= 1;
-                    if (dateOpt === 'Before 3 days') return diffDays <= 3;
-                    if (dateOpt === 'This Week') return diffDays <= 7;
-                    if (dateOpt === 'This Month') return diffDays <= 30;
-                    if (dateOpt === 'This Year') return diffDays <= 365;
-                    return true;
-                });
-                if (!isDateMatched) return false;
-            }
+        if (skipGroup !== 'date' && effectiveDates.length > 0) {
+            if (!effectiveDates.some(dateOpt => matchesBookPublishDate(book, dateOpt))) return false;
         }
 
         if (category && category !== 'All Category') {
-            const catLower = category.toLowerCase();
-            const bookCat = (book.category || '').toLowerCase();
-            if (catLower.includes('photograph')) {
-                if (!bookCat.includes('photo')) return false;
-            } else if (bookCat !== catLower) {
-                return false;
-            }
+            if (!matchesBookCategory(book.category, category)) return false;
         }
 
         return true;
-    });
+    };
+
+    // Filter booksData based on active selections
+    const filteredBooks = booksData.filter(book => matchesBookFilters(book));
 
     // Sort booksData
     const sortedBooks = [...filteredBooks].sort((a, b) => {
@@ -669,42 +658,32 @@ const Explore = () => {
         return parseViews(b.views) - parseViews(a.views);
     });
 
-    // Dynamic Filter Count Helpers for Books
+    const bookCategoryOptions = useMemo(() => {
+        const byKey = new Map();
+        booksData.forEach((b) => {
+            const raw = String(b?.category || '').trim().replace(/\s+/g, ' ');
+            if (!raw) return;
+            const key = raw.toLowerCase();
+            if (!byKey.has(key)) byKey.set(key, raw);
+        });
+        return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+    }, [booksData]);
+
+    // Dynamic Faceted Filter Count Helpers for Books (cross-filtered by other active filters)
     const getCategoryCount = (item) => {
-        return booksData.filter(b => matchesBookCategory(b.category, item)).length;
+        return booksData.filter(b => matchesBookFilters(b, 'category') && matchesBookCategory(b.category, item)).length;
     };
 
     const getTypeCount = (item) => {
-        if (item === "3D Added Flipbook") {
-            return booksData.filter(b => b.has3D || b.is3D).length;
-        }
-        const norm = item.toLowerCase().trim();
-        return booksData.filter(b => (b.type || '').toLowerCase().trim() === norm).length;
+        return booksData.filter(b => matchesBookFilters(b, 'type') && matchesBookType(b, item)).length;
     };
 
     const getPageCount = (item) => {
-        if (item === 'All') return booksData.length;
-        if (item === '1 - 8 Pages') return booksData.filter(b => b.pages >= 1 && b.pages <= 8).length;
-        if (item === '8 - 16 Pages') return booksData.filter(b => b.pages > 8 && b.pages <= 16).length;
-        if (item === '16 - 24 Pages') return booksData.filter(b => b.pages > 16 && b.pages <= 24).length;
-        if (item === '24 - MAX Pages') return booksData.filter(b => b.pages > 24).length;
-        return booksData.length;
+        return booksData.filter(b => matchesBookFilters(b, 'pages') && matchesBookPageRange(b.pages, item)).length;
     };
 
     const getPublishDateCount = (item) => {
-        if (item === 'All Time') return booksData.length;
-        const now = new Date();
-        return booksData.filter(b => {
-            if (!b.rawBook?.createdAt) return true;
-            const created = new Date(b.rawBook.createdAt);
-            const diffDays = (now - created) / (1000 * 60 * 60 * 24);
-            if (item === 'Today') return diffDays <= 1;
-            if (item === 'Before 3 days') return diffDays <= 3;
-            if (item === 'This Week') return diffDays <= 7;
-            if (item === 'This Month') return diffDays <= 30;
-            if (item === 'This Year') return diffDays <= 365;
-            return true;
-        }).length;
+        return booksData.filter(b => matchesBookFilters(b, 'date') && matchesBookPublishDate(b, item)).length;
     };
 
     const getCreatorServiceTags = (creator) => {
@@ -719,9 +698,9 @@ const Explore = () => {
     const matchesCreatorIndustry = (creator, industryOpt) => {
         if (!industryOpt || industryOpt === 'All') return true;
         const norm = industryOpt.toLowerCase().trim();
-        const ind = (creator?.industryType || creator?.industry || creator?.companyName || '').toLowerCase().trim();
+        const ind = (creator?.industryType || creator?.industry || '').toLowerCase().trim();
         if (!ind) return false;
-        return ind === norm || ind.includes(norm);
+        return ind === norm;
     };
 
     const matchesCreatorType = (creator, typeOpt) => {
@@ -732,26 +711,77 @@ const Explore = () => {
         if (norm.includes('company') || norm.includes('organization')) {
             return role.includes('company') || role.includes('organization');
         }
-        return role === norm || role.includes(norm);
+        return role === norm;
     };
 
     const matchesCreatorService = (creator, serviceOpt) => {
         if (!serviceOpt) return true;
         const norm = serviceOpt.toLowerCase().trim();
         const tags = getCreatorServiceTags(creator).map((t) => t.toLowerCase());
-        return tags.some((t) => t === norm || t.includes(norm));
+        return tags.some((t) => t === norm);
+    };
+
+    const matchesCreatorBooksRange = (creator, range) => {
+        if (!range || range === 'All') return true;
+        const bCount = creator.totalBooks !== undefined ? creator.totalBooks : (creator.booksCount || 0);
+        if (range === '1 - 5 Books') return bCount >= 1 && bCount <= 5;
+        if (range === '5 - 10 Books') return bCount > 5 && bCount <= 10;
+        if (range === '10+ Books') return bCount > 10;
+        return true;
+    };
+
+    const matchesCreatorFollowersRange = (creator, range) => {
+        if (!range || range === 'All') return true;
+        const fCount = creator.followersCount !== undefined ? creator.followersCount : (creator.followers?.length || 0);
+        if (range === '1 - 50 Followers') return fCount >= 1 && fCount <= 50;
+        if (range === '50 - 200 Followers') return fCount > 50 && fCount <= 200;
+        if (range === '200+ Followers') return fCount > 200;
+        return true;
+    };
+
+    const matchesCreatorFilters = (creator, skipGroup = null) => {
+        if (searchQuery) {
+            const q = searchQuery.toLowerCase().trim();
+            const nameMatch = creator.name?.toLowerCase().includes(q);
+            const emailMatch = (creator.emailId || creator.email)?.toLowerCase().includes(q);
+            const companyMatch = creator.companyName?.toLowerCase().includes(q);
+            const industryMatch = creator.industryType?.toLowerCase().includes(q);
+            if (!nameMatch && !emailMatch && !companyMatch && !industryMatch) return false;
+        }
+
+        if (skipGroup !== 'industry' && selectedCreatorCategories.length > 0 && !selectedCreatorCategories.includes('All')) {
+            if (!selectedCreatorCategories.some(cat => matchesCreatorIndustry(creator, cat))) return false;
+        }
+
+        if (skipGroup !== 'creatorType' && selectedCreatorTypes.length > 0) {
+            if (!selectedCreatorTypes.some(type => matchesCreatorType(creator, type))) return false;
+        }
+
+        if (skipGroup !== 'specialization' && selectedSpecializations.length > 0) {
+            if (!selectedSpecializations.some(s => matchesCreatorService(creator, s))) return false;
+        }
+
+        if (skipGroup !== 'books' && selectedCreatorBooks.length > 0 && !selectedCreatorBooks.includes('All')) {
+            if (!selectedCreatorBooks.some(range => matchesCreatorBooksRange(creator, range))) return false;
+        }
+
+        if (skipGroup !== 'followers' && selectedCreatorFollowers.length > 0 && !selectedCreatorFollowers.includes('All')) {
+            if (!selectedCreatorFollowers.some(range => matchesCreatorFollowersRange(creator, range))) return false;
+        }
+
+        return true;
     };
 
     const getIndustryCount = (item) => {
-        return topCreators.filter(c => matchesCreatorIndustry(c, item)).length;
+        return topCreators.filter(c => matchesCreatorFilters(c, 'industry') && matchesCreatorIndustry(c, item)).length;
     };
 
     const getCreatorTypeCount = (item) => {
-        return topCreators.filter(c => matchesCreatorType(c, item)).length;
+        return topCreators.filter(c => matchesCreatorFilters(c, 'creatorType') && matchesCreatorType(c, item)).length;
     };
 
     const getSpecializationCount = (item) => {
-        return topCreators.filter(c => matchesCreatorService(c, item)).length;
+        return topCreators.filter(c => matchesCreatorFilters(c, 'specialization') && matchesCreatorService(c, item)).length;
     };
 
     const industryOptions = Array.from(new Set([
@@ -784,85 +814,18 @@ const Explore = () => {
     ])).filter(opt => !serviceSearch.trim() || opt.toLowerCase().includes(serviceSearch.trim().toLowerCase()));
 
     const getCreatorCategoryCount = (item) => {
-        if (item === 'All') return topCreators.length;
-        const norm = item.toLowerCase().split(' ')[0];
-        return topCreators.filter(c => {
-            const ind = (c.industryType || c.companyName || 'Product Designer').toLowerCase();
-            return ind.includes(norm);
-        }).length;
+        return topCreators.filter(c => matchesCreatorFilters(c, 'industry') && matchesCreatorIndustry(c, item)).length;
     };
 
     const getCreatorBooksFilterCount = (item) => {
-        if (item === 'All') return topCreators.length;
-        return topCreators.filter(c => {
-            const bCount = c.totalBooks !== undefined ? c.totalBooks : (c.booksCount || 0);
-            if (item === '1 - 5 Books') return bCount >= 1 && bCount <= 5;
-            if (item === '5 - 10 Books') return bCount > 5 && bCount <= 10;
-            if (item === '10+ Books') return bCount > 10;
-            return true;
-        }).length;
+        return topCreators.filter(c => matchesCreatorFilters(c, 'books') && matchesCreatorBooksRange(c, item)).length;
     };
 
     const getCreatorFollowersFilterCount = (item) => {
-        if (item === 'All') return topCreators.length;
-        return topCreators.filter(c => {
-            const fCount = c.followersCount !== undefined ? c.followersCount : (c.followers?.length || 0);
-            if (item === '1 - 50 Followers') return fCount >= 1 && fCount <= 50;
-            if (item === '50 - 200 Followers') return fCount > 50 && fCount <= 200;
-            if (item === '200+ Followers') return fCount > 200;
-            return true;
-        }).length;
+        return topCreators.filter(c => matchesCreatorFilters(c, 'followers') && matchesCreatorFollowersRange(c, item)).length;
     };
 
-    const filteredCreators = topCreators.filter(creator => {
-        if (searchQuery) {
-            const q = searchQuery.toLowerCase();
-            const nameMatch = creator.name?.toLowerCase().includes(q);
-            const emailMatch = (creator.emailId || creator.email)?.toLowerCase().includes(q);
-            const companyMatch = creator.companyName?.toLowerCase().includes(q);
-            const industryMatch = creator.industryType?.toLowerCase().includes(q);
-            if (!nameMatch && !emailMatch && !companyMatch && !industryMatch) return false;
-        }
-
-        if (selectedCreatorCategories.length > 0 && !selectedCreatorCategories.includes('All')) {
-            const isMatch = selectedCreatorCategories.some(cat => matchesCreatorIndustry(creator, cat));
-            if (!isMatch) return false;
-        }
-
-        if (selectedCreatorTypes.length > 0) {
-            const isMatch = selectedCreatorTypes.some(type => matchesCreatorType(creator, type));
-            if (!isMatch) return false;
-        }
-
-        if (selectedSpecializations.length > 0) {
-            const isMatch = selectedSpecializations.some(s => matchesCreatorService(creator, s));
-            if (!isMatch) return false;
-        }
-
-        if (selectedCreatorBooks.length > 0 && !selectedCreatorBooks.includes('All')) {
-            const bCount = creator.totalBooks !== undefined ? creator.totalBooks : (creator.booksCount || 0);
-            const isMatch = selectedCreatorBooks.some(range => {
-                if (range === '1 - 5 Books') return bCount >= 1 && bCount <= 5;
-                if (range === '5 - 10 Books') return bCount > 5 && bCount <= 10;
-                if (range === '10+ Books') return bCount > 10;
-                return true;
-            });
-            if (!isMatch) return false;
-        }
-
-        if (selectedCreatorFollowers.length > 0 && !selectedCreatorFollowers.includes('All')) {
-            const fCount = creator.followersCount !== undefined ? creator.followersCount : (creator.followers?.length || 0);
-            const isMatch = selectedCreatorFollowers.some(range => {
-                if (range === '1 - 50 Followers') return fCount >= 1 && fCount <= 50;
-                if (range === '50 - 200 Followers') return fCount > 50 && fCount <= 200;
-                if (range === '200+ Followers') return fCount > 200;
-                return true;
-            });
-            if (!isMatch) return false;
-        }
-
-        return true;
-    });
+    const filteredCreators = topCreators.filter(creator => matchesCreatorFilters(creator));
 
     const handleResetAll = () => {
         setSelectedCategories([]);
@@ -1034,7 +997,7 @@ const Explore = () => {
                                                                 if (e.target.checked) setSelectedCreatorCategories([...selectedCreatorCategories, item]);
                                                                 else setSelectedCreatorCategories(selectedCreatorCategories.filter(c => c !== item));
                                                             }}
-                                                            className="peer appearance-none w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px] border-[1.5px] border-black rounded-[3px] checked:bg-[#5551ff] checked:border-[#5551ff] cursor-pointer transition-colors"
+                                                            className="peer appearance-none w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px] border-[1.5px] border-black rounded-[3px] checked:bg-[#EC5137] checked:border-[#EC5137] cursor-pointer transition-colors"
                                                         />
                                                         <span className="text-xs text-slate-700 font-medium group-hover:text-slate-900">{item}</span>
                                                     </div>
@@ -1068,7 +1031,7 @@ const Explore = () => {
                                                                 if (e.target.checked) setSelectedCreatorBooks([...selectedCreatorBooks, item]);
                                                                 else setSelectedCreatorBooks(selectedCreatorBooks.filter(b => b !== item));
                                                             }}
-                                                            className="peer appearance-none w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px] border-[1.5px] border-black rounded-[3px] checked:bg-[#5551ff] checked:border-[#5551ff] cursor-pointer transition-colors"
+                                                            className="peer appearance-none w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px] border-[1.5px] border-black rounded-[3px] checked:bg-[#EC5137] checked:border-[#EC5137] cursor-pointer transition-colors"
                                                         />
                                                         <span className="text-xs text-slate-700 font-medium group-hover:text-slate-900">{item}</span>
                                                     </div>
@@ -1102,7 +1065,7 @@ const Explore = () => {
                                                                 if (e.target.checked) setSelectedCreatorFollowers([...selectedCreatorFollowers, item]);
                                                                 else setSelectedCreatorFollowers(selectedCreatorFollowers.filter(f => f !== item));
                                                             }}
-                                                            className="peer appearance-none w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px] border-[1.5px] border-black rounded-[3px] checked:bg-[#5551ff] checked:border-[#5551ff] cursor-pointer transition-colors"
+                                                            className="peer appearance-none w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px] border-[1.5px] border-black rounded-[3px] checked:bg-[#EC5137] checked:border-[#EC5137] cursor-pointer transition-colors"
                                                         />
                                                         <span className="text-xs text-slate-700 font-medium group-hover:text-slate-900">{item}</span>
                                                     </div>
@@ -1123,7 +1086,7 @@ const Explore = () => {
                                             <span>Category</span>
                                         </div>
                                         <div className="space-y-2 pt-1">
-                                            {EXPLORE_BOOK_CATEGORIES.map((item, idx) => (
+                                            {bookCategoryOptions.map((item, idx) => (
                                                 <label key={idx} className="flex items-center justify-between cursor-pointer group">
                                                     <div className="flex items-center gap-2.5">
                                                         <input
@@ -1133,7 +1096,7 @@ const Explore = () => {
                                                                 if (e.target.checked) setSelectedCategories([...selectedCategories, item]);
                                                                 else setSelectedCategories(selectedCategories.filter(c => c !== item));
                                                             }}
-                                                            className="peer appearance-none w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px] border-[1.5px] border-black rounded-[3px] checked:bg-[#5551ff] checked:border-[#5551ff] cursor-pointer transition-colors"
+                                                            className="peer appearance-none w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px] border-[1.5px] border-black rounded-[3px] checked:bg-[#EC5137] checked:border-[#EC5137] cursor-pointer transition-colors"
                                                         />
                                                         <span className="text-xs text-slate-700 font-medium group-hover:text-slate-900">{item}</span>
                                                     </div>
@@ -1167,7 +1130,7 @@ const Explore = () => {
                                                                 if (e.target.checked) setSelectedTypes([...selectedTypes, item]);
                                                                 else setSelectedTypes(selectedTypes.filter(t => t !== item));
                                                             }}
-                                                            className="peer appearance-none w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px] border-[1.5px] border-black rounded-[3px] checked:bg-[#5551ff] checked:border-[#5551ff] cursor-pointer transition-colors"
+                                                            className="peer appearance-none w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px] border-[1.5px] border-black rounded-[3px] checked:bg-[#EC5137] checked:border-[#EC5137] cursor-pointer transition-colors"
                                                         />
                                                         <span className="text-xs text-slate-700 font-medium group-hover:text-slate-900">{item}</span>
                                                     </div>
@@ -1206,7 +1169,7 @@ const Explore = () => {
                                                                     setSelectedPages(selectedPages.filter(p => p !== item));
                                                                 }
                                                             }}
-                                                            className="peer appearance-none w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px] border-[1.5px] border-black rounded-[3px] checked:bg-[#5551ff] checked:border-[#5551ff] cursor-pointer transition-colors"
+                                                            className="peer appearance-none w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px] border-[1.5px] border-black rounded-[3px] checked:bg-[#EC5137] checked:border-[#EC5137] cursor-pointer transition-colors"
                                                         />
                                                         <span className="text-xs text-slate-700 font-medium group-hover:text-slate-900">{item}</span>
                                                     </div>
@@ -1246,7 +1209,7 @@ const Explore = () => {
                                                                     setSelectedPublishDates(selectedPublishDates.filter(d => d !== item));
                                                                 }
                                                             }}
-                                                            className="peer appearance-none w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px] border-[1.5px] border-black rounded-[3px] checked:bg-[#5551ff] checked:border-[#5551ff] cursor-pointer transition-colors"
+                                                            className="peer appearance-none w-[1.1vw] h-[1.1vw] min-w-[16px] min-h-[16px] border-[1.5px] border-black rounded-[3px] checked:bg-[#EC5137] checked:border-[#EC5137] cursor-pointer transition-colors"
                                                         />
                                                         <span className="text-xs text-slate-700 font-medium group-hover:text-slate-900">{item}</span>
                                                     </div>
@@ -1266,15 +1229,15 @@ const Explore = () => {
                             <button
                                 type="button"
                                 onClick={handleResetAll}
-                                className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-[#ea7233] bg-[#fff5f3] hover:bg-[#ffece8] transition-colors cursor-pointer"
+                                className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-[#EC5137] bg-[#fff5f3] hover:bg-[#ffece8] transition-colors cursor-pointer"
                             >
                                 <span>Reset All</span>
-                                <Icon icon="lucide:trash-2" className="w-3.5 h-3.5 text-[#ea7233]" />
+                                <Icon icon="lucide:trash-2" className="w-3.5 h-3.5 text-[#EC5137]" />
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setIsFilterDrawerOpen(false)}
-                                className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-[#ea7233] hover:bg-[#d65a1c] transition-colors shadow-xs"
+                                className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-[#EC5137] hover:bg-[#d9442b] transition-colors shadow-xs"
                             >
                                 Apply Filters
                             </button>
@@ -1310,7 +1273,7 @@ const Explore = () => {
                         <div className="flex items-center bg-[#f3f4f6] p-[0.2vw] rounded-[0.6vw] border border-gray-200 shadow-2xs">
                             <button
                                 type="button"
-                                onClick={() => setExploreMode('books')}
+                                onClick={() => navigate(`/explore/books${location.search}`)}
                                 className={`px-[1.1vw] py-[0.38vw] rounded-[0.45vw] text-[0.84vw] font-semibold transition-all duration-200 cursor-pointer ${
                                     exploreMode === 'books'
                                         ? 'bg-black text-white shadow-xs'
@@ -1321,7 +1284,10 @@ const Explore = () => {
                             </button>
                             <button
                                 type="button"
-                                onClick={() => { setExploreMode('creators'); setIsFavoritesOnly(false); }}
+                                onClick={() => {
+                                    setIsFavoritesOnly(false);
+                                    navigate(`/explore/creators${location.search}`);
+                                }}
                                 className={`px-[1.1vw] py-[0.38vw] rounded-[0.45vw] text-[0.84vw] font-semibold transition-all duration-200 cursor-pointer ${
                                     exploreMode === 'creators'
                                         ? 'bg-black text-white shadow-xs'
@@ -1352,15 +1318,17 @@ const Explore = () => {
                             <button
                                 type="button"
                                 onClick={() => setIsSortDropdownOpen(!isSortDropdownOpen)}
-                                className="flex items-center gap-[0.45vw] px-[0.9vw] py-[0.5vw] bg-white border border-gray-200 rounded-[0.6vw] text-[0.84vw] text-gray-700 hover:bg-gray-50 shadow-sm font-medium cursor-pointer"
+                                className="w-[13.5vw] min-w-[175px] flex items-center justify-between gap-[0.45vw] px-[0.9vw] py-[0.5vw] bg-white border border-gray-200 rounded-[0.6vw] text-[0.84vw] text-gray-700 hover:bg-gray-50 shadow-sm font-medium cursor-pointer"
                             >
-                                <ArrowDownUp size="0.9vw" className="text-[#ec5137]" />
-                                <span>Sort by - <span className="text-gray-500 font-normal">{sortBy}</span></span>
-                                <ChevronDown size="0.85vw" className="text-gray-400 ml-[0.3vw]" />
+                                <span className="flex items-center gap-[0.45vw] truncate">
+                                    <ArrowDownUp size="0.9vw" className="text-[#ec5137] shrink-0" />
+                                    <span className="truncate">Sort by - <span className="text-gray-500 font-normal">{sortBy}</span></span>
+                                </span>
+                                <ChevronDown size="0.85vw" className="text-gray-400 shrink-0" />
                             </button>
 
                             {isSortDropdownOpen && (
-                                <div className="absolute top-full right-0 mt-[0.25vw] min-w-[12vw] bg-white border border-gray-200 rounded-[0.6vw] shadow-xl z-50 overflow-hidden py-[0.2vw]">
+                                <div className="absolute top-full right-0 mt-[0.25vw] w-full min-w-[175px] bg-white border border-gray-200 rounded-[0.6vw] shadow-xl z-50 overflow-hidden py-[0.2vw]">
                                     {['Most Popular', 'Newest', 'Top Rated'].map((opt) => (
                                         <button
                                             key={opt}
@@ -1429,10 +1397,10 @@ const Explore = () => {
                             <button
                                 type="button"
                                 onClick={handleResetAll}
-                                className="flex items-center gap-[0.25vw] text-[0.8vw] text-[#ea7233] hover:text-[#d65a1c] font-semibold transition-colors cursor-pointer"
+                                className="flex items-center gap-[0.25vw] text-[0.8vw] text-[#EC5137] hover:text-[#d9442b] font-semibold transition-colors cursor-pointer"
                             >
                                 <span>Reset All</span>
-                                <Icon icon="lucide:trash-2" className="w-[0.85vw] h-[0.85vw] text-[#ea7233]" />
+                                <Icon icon="lucide:trash-2" className="w-[0.85vw] h-[0.85vw] text-[#EC5137]" />
                             </button>
                         )}
                     </div>
@@ -1448,7 +1416,7 @@ const Explore = () => {
                                         <span>Category</span>
                                     </div>
                                     <div className="space-y-[1.2vh] pt-[0.5vh]">
-                                        {EXPLORE_BOOK_CATEGORIES.slice(0, showMoreCategories ? EXPLORE_BOOK_CATEGORIES.length : 6).map((item, idx) => (
+                                        {bookCategoryOptions.slice(0, showMoreCategories ? bookCategoryOptions.length : 6).map((item, idx) => (
                                             <label key={idx} className="flex items-center justify-between cursor-pointer group py-[0.1vh]">
                                                 <div className="flex items-center gap-[0.6vw]">
                                                     <input
@@ -1458,7 +1426,7 @@ const Explore = () => {
                                                             if (e.target.checked) setSelectedCategories([...selectedCategories, item]);
                                                             else setSelectedCategories(selectedCategories.filter(c => c !== item));
                                                         }}
-                                                        className="w-[1.05vw] h-[1.05vw] min-w-[16px] min-h-[16px] rounded-[3px] border-slate-300 text-[#ea7233] accent-[#ea7233] cursor-pointer"
+                                                        className="w-[1.05vw] h-[1.05vw] min-w-[16px] min-h-[16px] rounded-[3px] border-slate-300 text-[#EC5137] accent-[#EC5137] cursor-pointer"
                                                     />
                                                     <span className="text-[0.85vw] text-slate-700 font-normal group-hover:text-black">{item}</span>
                                                 </div>
@@ -1468,6 +1436,7 @@ const Explore = () => {
                                             </label>
                                         ))}
                                     </div>
+                                    {bookCategoryOptions.length > 6 && (
                                     <button
                                         type="button"
                                         onClick={() => setShowMoreCategories(!showMoreCategories)}
@@ -1476,6 +1445,7 @@ const Explore = () => {
                                         <span>{showMoreCategories ? 'Show less' : 'Show more'}</span>
                                         <Icon icon="lucide:chevron-down" className={`w-[0.85vw] h-[0.85vw] transition-transform ${showMoreCategories ? 'rotate-180' : ''}`} />
                                     </button>
+                                    )}
                                 </div>
 
                                 {/* 2. Flipbook Type */}
@@ -1500,7 +1470,7 @@ const Explore = () => {
                                                             if (e.target.checked) setSelectedTypes([...selectedTypes, item]);
                                                             else setSelectedTypes(selectedTypes.filter(t => t !== item));
                                                         }}
-                                                        className="w-[1.05vw] h-[1.05vw] min-w-[16px] min-h-[16px] rounded-[3px] border-slate-300 text-[#ea7233] accent-[#ea7233] cursor-pointer"
+                                                        className="w-[1.05vw] h-[1.05vw] min-w-[16px] min-h-[16px] rounded-[3px] border-slate-300 text-[#EC5137] accent-[#EC5137] cursor-pointer"
                                                     />
                                                     <span className="text-[0.85vw] text-slate-700 font-normal group-hover:text-black">{item}</span>
                                                 </div>
@@ -1547,7 +1517,7 @@ const Explore = () => {
                                                                 setSelectedPages(selectedPages.filter(p => p !== item));
                                                             }
                                                         }}
-                                                        className="w-[1.05vw] h-[1.05vw] min-w-[16px] min-h-[16px] rounded-[3px] border-slate-300 text-[#ea7233] accent-[#ea7233] cursor-pointer"
+                                                        className="w-[1.05vw] h-[1.05vw] min-w-[16px] min-h-[16px] rounded-[3px] border-slate-300 text-[#EC5137] accent-[#EC5137] cursor-pointer"
                                                     />
                                                     <span className="text-[0.85vw] text-slate-700 font-normal group-hover:text-black">{item}</span>
                                                 </div>
@@ -1587,7 +1557,7 @@ const Explore = () => {
                                                                 setSelectedPublishDates(selectedPublishDates.filter(d => d !== item));
                                                             }
                                                         }}
-                                                        className="w-[1.05vw] h-[1.05vw] min-w-[16px] min-h-[16px] rounded-[3px] border-slate-300 text-[#ea7233] accent-[#ea7233] cursor-pointer"
+                                                        className="w-[1.05vw] h-[1.05vw] min-w-[16px] min-h-[16px] rounded-[3px] border-slate-300 text-[#EC5137] accent-[#EC5137] cursor-pointer"
                                                     />
                                                     <span className="text-[0.85vw] text-slate-700 font-normal group-hover:text-black">{item}</span>
                                                 </div>
@@ -1629,7 +1599,7 @@ const Explore = () => {
                                                             if (e.target.checked) setSelectedCreatorCategories([...selectedCreatorCategories, item]);
                                                             else setSelectedCreatorCategories(selectedCreatorCategories.filter(c => c !== item));
                                                         }}
-                                                        className="w-[1.05vw] h-[1.05vw] min-w-[16px] min-h-[16px] rounded-[3px] border-slate-300 text-[#ea7233] accent-[#ea7233] cursor-pointer"
+                                                        className="w-[1.05vw] h-[1.05vw] min-w-[16px] min-h-[16px] rounded-[3px] border-slate-300 text-[#EC5137] accent-[#EC5137] cursor-pointer"
                                                     />
                                                     <span className="text-[0.85vw] text-slate-700 font-normal group-hover:text-black">{item}</span>
                                                 </div>
@@ -1676,7 +1646,7 @@ const Explore = () => {
                                                             if (e.target.checked) setSelectedCreatorTypes([...selectedCreatorTypes, item]);
                                                             else setSelectedCreatorTypes(selectedCreatorTypes.filter(t => t !== item));
                                                         }}
-                                                        className="w-[1.05vw] h-[1.05vw] min-w-[16px] min-h-[16px] rounded-[3px] border-slate-300 text-[#ea7233] accent-[#ea7233] cursor-pointer"
+                                                        className="w-[1.05vw] h-[1.05vw] min-w-[16px] min-h-[16px] rounded-[3px] border-slate-300 text-[#EC5137] accent-[#EC5137] cursor-pointer"
                                                     />
                                                     <span className="text-[0.85vw] text-slate-700 font-normal group-hover:text-black">{item}</span>
                                                 </div>
@@ -1716,7 +1686,7 @@ const Explore = () => {
                                                             if (e.target.checked) setSelectedSpecializations([...selectedSpecializations, item]);
                                                             else setSelectedSpecializations(selectedSpecializations.filter(s => s !== item));
                                                         }}
-                                                        className="w-[1.05vw] h-[1.05vw] min-w-[16px] min-h-[16px] rounded-[3px] border-slate-300 text-[#ea7233] accent-[#ea7233] cursor-pointer"
+                                                        className="w-[1.05vw] h-[1.05vw] min-w-[16px] min-h-[16px] rounded-[3px] border-slate-300 text-[#EC5137] accent-[#EC5137] cursor-pointer"
                                                     />
                                                     <span className="text-[0.85vw] text-slate-700 font-normal group-hover:text-black">{item}</span>
                                                 </div>
@@ -1743,12 +1713,12 @@ const Explore = () => {
                         <span className="text-xs sm:text-sm font-semibold text-slate-800 mr-1">Applied Filters :</span>
                         
                         {!(isFavoritesOnly || selectedTypes.length > 0 || selectedCategories.length > 0 || selectedPages.filter(p => p !== 'All').length > 0 || selectedPublishDates.filter(d => d !== 'All Time').length > 0 || selectedCreatorCategories.length > 0 || selectedCreatorTypes.length > 0 || selectedSpecializations.length > 0 || selectedCreatorBooks.filter(b => b !== 'All').length > 0 || selectedCreatorFollowers.filter(f => f !== 'All').length > 0) ? (
-                            <span className="text-xs sm:text-sm font-medium text-[#ea7233]">None</span>
+                            <span className="text-xs sm:text-sm font-medium text-[#EC5137]">None</span>
                         ) : (
                             <>
                                 {isFavoritesOnly && (
-                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#ea7233] border border-[#ea7233]/30 bg-[#fff5f3] shadow-2xs">
-                                        <Icon icon="fa6-solid:heart" className="w-3 h-3 text-[#ea7233]" />
+                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#EC5137] border border-[#EC5137]/30 bg-[#fff5f3] shadow-2xs">
+                                        <Icon icon="fa6-solid:heart" className="w-3 h-3 text-[#EC5137]" />
                                         <span>Favorites</span>
                                         <button type="button" onClick={() => setIsFavoritesOnly(false)} className="hover:text-red-700 cursor-pointer">
                                             <Icon icon="lucide:x" className="w-3 h-3" />
@@ -1757,7 +1727,7 @@ const Explore = () => {
                                 )}
 
                                 {selectedCategories.map(cat => (
-                                    <span key={`cat-${cat}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#ea7233] border border-[#ea7233]/30 bg-[#fff5f3] shadow-2xs">
+                                    <span key={`cat-${cat}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#EC5137] border border-[#EC5137]/30 bg-[#fff5f3] shadow-2xs">
                                         <span>{cat}</span>
                                         <button type="button" onClick={() => removeChip('cat', cat)} className="hover:text-red-600 cursor-pointer">
                                             <Icon icon="lucide:x" className="w-3 h-3" />
@@ -1766,7 +1736,7 @@ const Explore = () => {
                                 ))}
 
                                 {selectedTypes.map(type => (
-                                    <span key={`type-${type}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#ea7233] border border-[#ea7233]/30 bg-[#fff5f3] shadow-2xs">
+                                    <span key={`type-${type}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#EC5137] border border-[#EC5137]/30 bg-[#fff5f3] shadow-2xs">
                                         <span>{type}</span>
                                         <button type="button" onClick={() => removeChip('type', type)} className="hover:text-red-600 cursor-pointer">
                                             <Icon icon="lucide:x" className="w-3 h-3" />
@@ -1775,7 +1745,7 @@ const Explore = () => {
                                 ))}
 
                                 {selectedPages.filter(p => p !== 'All').map(p => (
-                                    <span key={`page-${p}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#ea7233] border border-[#ea7233]/30 bg-[#fff5f3] shadow-2xs">
+                                    <span key={`page-${p}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#EC5137] border border-[#EC5137]/30 bg-[#fff5f3] shadow-2xs">
                                         <span>{p}</span>
                                         <button type="button" onClick={() => removeChip('page', p)} className="hover:text-red-600 cursor-pointer">
                                             <Icon icon="lucide:x" className="w-3 h-3" />
@@ -1784,7 +1754,7 @@ const Explore = () => {
                                 ))}
 
                                 {selectedPublishDates.filter(d => d !== 'All Time').map(d => (
-                                    <span key={`date-${d}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#ea7233] border border-[#ea7233]/30 bg-[#fff5f3] shadow-2xs">
+                                    <span key={`date-${d}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#EC5137] border border-[#EC5137]/30 bg-[#fff5f3] shadow-2xs">
                                         <span>{d}</span>
                                         <button type="button" onClick={() => removeChip('date', d)} className="hover:text-red-600 cursor-pointer">
                                             <Icon icon="lucide:x" className="w-3 h-3" />
@@ -1793,7 +1763,7 @@ const Explore = () => {
                                 ))}
 
                                 {selectedCreatorCategories.map(cat => (
-                                    <span key={`creatorCat-${cat}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#ea7233] border border-[#ea7233]/30 bg-[#fff5f3] shadow-2xs">
+                                    <span key={`creatorCat-${cat}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#EC5137] border border-[#EC5137]/30 bg-[#fff5f3] shadow-2xs">
                                         <span>{cat}</span>
                                         <button type="button" onClick={() => removeChip('creatorCat', cat)} className="hover:text-red-600 cursor-pointer">
                                             <Icon icon="lucide:x" className="w-3 h-3" />
@@ -1802,7 +1772,7 @@ const Explore = () => {
                                 ))}
 
                                 {selectedCreatorTypes.map(type => (
-                                    <span key={`creatorType-${type}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#ea7233] border border-[#ea7233]/30 bg-[#fff5f3] shadow-2xs">
+                                    <span key={`creatorType-${type}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#EC5137] border border-[#EC5137]/30 bg-[#fff5f3] shadow-2xs">
                                         <span>{type}</span>
                                         <button type="button" onClick={() => removeChip('creatorType', type)} className="hover:text-red-600 cursor-pointer">
                                             <Icon icon="lucide:x" className="w-3 h-3" />
@@ -1811,7 +1781,7 @@ const Explore = () => {
                                 ))}
 
                                 {selectedSpecializations.map(spec => (
-                                    <span key={`spec-${spec}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#ea7233] border border-[#ea7233]/30 bg-[#fff5f3] shadow-2xs">
+                                    <span key={`spec-${spec}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#EC5137] border border-[#EC5137]/30 bg-[#fff5f3] shadow-2xs">
                                         <span>{spec}</span>
                                         <button type="button" onClick={() => removeChip('specialization', spec)} className="hover:text-red-600 cursor-pointer">
                                             <Icon icon="lucide:x" className="w-3 h-3" />
@@ -1820,7 +1790,7 @@ const Explore = () => {
                                 ))}
 
                                 {selectedCreatorBooks.filter(b => b !== 'All').map(b => (
-                                    <span key={`creatorBook-${b}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#ea7233] border border-[#ea7233]/30 bg-[#fff5f3] shadow-2xs">
+                                    <span key={`creatorBook-${b}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#EC5137] border border-[#EC5137]/30 bg-[#fff5f3] shadow-2xs">
                                         <span>{b}</span>
                                         <button type="button" onClick={() => removeChip('creatorBook', b)} className="hover:text-red-600 cursor-pointer">
                                             <Icon icon="lucide:x" className="w-3 h-3" />
@@ -1829,7 +1799,7 @@ const Explore = () => {
                                 ))}
 
                                 {selectedCreatorFollowers.filter(f => f !== 'All').map(f => (
-                                    <span key={`creatorFollower-${f}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#ea7233] border border-[#ea7233]/30 bg-[#fff5f3] shadow-2xs">
+                                    <span key={`creatorFollower-${f}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#EC5137] border border-[#EC5137]/30 bg-[#fff5f3] shadow-2xs">
                                         <span>{f}</span>
                                         <button type="button" onClick={() => removeChip('creatorFollower', f)} className="hover:text-red-600 cursor-pointer">
                                             <Icon icon="lucide:x" className="w-3 h-3" />
@@ -1892,6 +1862,7 @@ const Explore = () => {
                                     access={book.access}
                                     rawBook={book.rawBook}
                                     authorPicture={book.authorPicture}
+                                    authorPictureCrop={book.authorPictureCrop}
                                     authorBgColor={book.authorBgColor}
                                     bookName={book.bookName}
                                     authorName={book.authorName}
@@ -1920,7 +1891,7 @@ const Explore = () => {
                                     <button
                                         type="button"
                                         onClick={handleResetAll}
-                                        className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#ea7233] hover:bg-[#d65a1c] text-white text-xs font-semibold shadow-xs cursor-pointer transition-colors"
+                                        className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#EC5137] hover:bg-[#d9442b] text-white text-xs font-semibold shadow-xs cursor-pointer transition-colors"
                                     >
                                         <span>Clear All Filters</span>
                                     </button>

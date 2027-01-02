@@ -22,6 +22,7 @@ import { CoverPicturePopup, TemplatePreview } from '../../FlipbookInfoModal';
 import BookmarkStylesPopup from './BookmarkStylesPopup';
 import { AlertModal, ToggleSwitch as Switch } from '@shared/ui';
 import ReplaceMediaModal from '../../PageEditor/modals/ReplaceMediaModal';
+import { ScrubPercentInput } from '../../PageEditor/properties/controls/propertiesShared';
 import { fontFamilies } from '../utils/fontConstants';
 
 const SectionHeader = ({ title, toggle, onToggle }) => (
@@ -36,7 +37,7 @@ const SectionHeader = ({ title, toggle, onToggle }) => (
   </div>
 );
 
-const ColorPickerItem = ({ label, color, opacity = 100, onChange, onClick }) => (
+const ColorPickerItem = ({ label, color, opacity = 100, onChange, onOpacityChange, onClick }) => (
   <div className="flex items-center justify-between mb-[0.6vw] gap-[0.5vw] px-[0.5vw]">
     <div className="flex items-center justify-between w-[4vw] shrink-0">
       <span className="text-[0.75vw] font-medium text-gray-700">{label}</span>
@@ -59,7 +60,16 @@ const ColorPickerItem = ({ label, color, opacity = 100, onChange, onClick }) => 
           onChange={(e) => onChange(e.target.value)}
           className="text-[0.7vw] font-medium text-gray-600 flex-1 bg-transparent outline-none uppercase w-full"
         />
-        <div className="text-[0.7vw] font-medium text-gray-600 w-[2.5vw] text-right shrink-0">{opacity}%</div>
+        {onOpacityChange ? (
+          <ScrubPercentInput
+            value={Math.round(opacity)}
+            onChange={onOpacityChange}
+            className="flex items-center justify-end select-none shrink-0"
+            textClassName="text-[0.7vw] font-medium text-gray-600"
+          />
+        ) : (
+          <div className="text-[0.7vw] font-medium text-gray-600 w-[2.5vw] text-right shrink-0">{opacity}%</div>
+        )}
       </div>
     </div>
   </div>
@@ -98,7 +108,7 @@ const AccordionItem = ({ title, isOpen, onToggle, children }) => (
 
 const MAX_GALLERY_IMAGES = 12;
 
-const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, folderName, bookName, pages = [], targetAccordion, inlineMode }) => {
+const AdvancedSettings = ({ onBack, settings, onUpdate, menuBarSettings, onUpdateMenuBar, bookAppearanceSettings, folderName, bookName, pages = [], targetAccordion, inlineMode }) => {
   const { user } = useAuth();
   const [openAccordion, setOpenAccordion] = useState(targetAccordion || 'layout');
   const [bookAppearance, setBookAppearance] = useState({});
@@ -211,15 +221,34 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
     }));
   };
 
-  // Gallery Helpers
-  const gallery = settings.gallery || {};
+  // Gallery Helpers — canonical source of truth is MenuBar.interaction.gallerySettings
+  const gallery = menuBarSettings?.interaction?.gallerySettings || settings?.gallery || {};
   const slideshowImages = gallery.images || [];
 
   const updateGallery = (field, value) => {
+    if (onUpdateMenuBar) {
+      onUpdateMenuBar(prev => {
+        const currentGallery = prev?.interaction?.gallerySettings || {};
+        const updatedFieldValue = typeof value === 'function' ? value(currentGallery[field]) : value;
+
+        return {
+          ...prev,
+          interaction: {
+            ...prev?.interaction,
+            gallerySettings: {
+              ...currentGallery,
+              [field]: updatedFieldValue,
+              ...(field !== 'previewOpen' ? { previewOpen: Date.now() } : {})
+            }
+          }
+        };
+      });
+      return;
+    }
+
     onUpdate(prev => {
       const currentGallery = prev?.gallery || {};
       const updatedFieldValue = typeof value === 'function' ? value(currentGallery[field]) : value;
-      const newImages = field === 'images' ? updatedFieldValue : (currentGallery.images || []);
 
       return {
         ...prev,
@@ -227,17 +256,6 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
           ...currentGallery,
           [field]: updatedFieldValue,
           ...(field !== 'previewOpen' ? { previewOpen: Date.now() } : {})
-        },
-        menuBar: {
-          ...prev?.menuBar,
-          interaction: {
-            ...prev?.menuBar?.interaction,
-            gallerySettings: {
-              ...prev?.menuBar?.interaction?.gallerySettings,
-              [field]: updatedFieldValue,
-              images: newImages
-            }
-          }
         }
       };
     });
@@ -794,7 +812,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
             <ColorPickerItem
               label="Primary"
               color={gallery.primaryColor || '#555555'}
-              opacity={gallery.primaryOpacity || 100}
+              opacity={gallery.primaryOpacity ?? 100}
               onChange={(val) => updateGallery('primaryColor', val)}
               onOpacityChange={(val) => updateGallery('primaryOpacity', val)}
               onClick={(e) => openPicker('primary', e)}
@@ -802,7 +820,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
             <ColorPickerItem
               label="Secondary"
               color={gallery.secondaryColor || '#9B9B9B'}
-              opacity={gallery.secondaryOpacity || 100}
+              opacity={gallery.secondaryOpacity ?? 100}
               onChange={(val) => updateGallery('secondaryColor', val)}
               onOpacityChange={(val) => updateGallery('secondaryOpacity', val)}
               onClick={(e) => openPicker('secondary', e)}
@@ -810,7 +828,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
             <ColorPickerItem
               label="BG Color"
               color={gallery.bgColor || '#FFFFFF'}
-              opacity={gallery.bgOpacity || 80}
+              opacity={gallery.bgOpacity ?? 100}
               onChange={(val) => updateGallery('bgColor', val)}
               onOpacityChange={(val) => updateGallery('bgOpacity', val)}
               onClick={(e) => openPicker('bg', e)}
@@ -852,25 +870,25 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
               <div className="flex items-center justify-between px-[0.5vw]">
                 <span className="text-[0.8vw] font-medium text-gray-600">Auto Slide Mode</span>
                 <div className="flex-1 border-b border-dashed border-gray-200 mx-[0.5vw]" />
-                <Switch enabled={gallery.autoSlide ?? true} onChange={(v) => updateGallery('autoSlide', v)} />
+                <Switch enabled={gallery.autoPlay ?? gallery.autoSlide ?? true} onChange={(v) => updateGallery('autoPlay', v)} />
               </div>
 
               {/* Slide Duration Stepper - Conditional Visibility */}
-              {(gallery.autoSlide ?? true) && (
+              {(gallery.autoPlay ?? gallery.autoSlide ?? true) && (
                 <div className="flex items-center justify-start gap-[1vw] px-[0.5vw] animate-in fade-in slide-in-from-top-1 duration-200">
                   <span className="text-[0.75vw] font-medium text-gray-600">Slide Duration</span>
                   <div className="flex items-center gap-[0.4vw]">
                     <button
-                      onClick={() => updateGallery('speed', Math.max(1, (gallery.speed || 3) - 1))}
+                      onClick={() => updateGallery('speed', Math.max(1, (gallery.speed || 2) - 1))}
                       className="text-gray-400 hover:text-gray-700 transition-colors"
                     >
                       <ChevronLeft size="1.2vw" />
                     </button>
                     <div className="min-w-[3.5vw] py-[0.35vw] border border-gray-400 rounded-[0.4vw] flex items-center justify-center bg-white shadow-sm">
-                      <span className="text-[0.85vw] font-medium text-gray-900">{(gallery.speed || 3)}s</span>
+                      <span className="text-[0.85vw] font-medium text-gray-900">{(gallery.speed || 2)}s</span>
                     </div>
                     <button
-                      onClick={() => updateGallery('speed', Math.min(20, (gallery.speed || 3) + 1))}
+                      onClick={() => updateGallery('speed', Math.min(20, (gallery.speed || 2) + 1))}
                       className="text-gray-400 hover:text-gray-700 transition-colors"
                     >
                       <ChevronRight size="1.2vw" />
@@ -971,7 +989,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
             opacity={
               activePopupPicker === 'primary' ? (gallery.primaryOpacity ?? 100) :
                 activePopupPicker === 'secondary' ? (gallery.secondaryOpacity ?? 100) :
-                  (gallery.bgOpacity ?? 80)
+                  (gallery.bgOpacity ?? 100)
             }
             onOpacityChange={(val) => {
               if (activePopupPicker === 'primary') updateGallery('primaryOpacity', val);
@@ -985,7 +1003,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
 
         {showNavStylesPopup && (
           <NavIconStylesPopup
-            currentStyle={settings.gallery?.navStyle || 1}
+            currentStyle={gallery.navStyle || 1}
             onClose={() => setShowNavStylesPopup(false)}
             onSelect={(styleId) => updateGallery('navStyle', styleId)}
           />
@@ -1499,7 +1517,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
                 <ColorPickerItem
                   label="Primary"
                   color={gallery.primaryColor || '#555555'}
-                  opacity={gallery.primaryOpacity || 100}
+                  opacity={gallery.primaryOpacity ?? 100}
                   onChange={(val) => updateGallery('primaryColor', val)}
                   onOpacityChange={(val) => updateGallery('primaryOpacity', val)}
                   onClick={(e) => openPicker('primary', e)}
@@ -1507,7 +1525,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
                 <ColorPickerItem
                   label="Secondary"
                   color={gallery.secondaryColor || '#9B9B9B'}
-                  opacity={gallery.secondaryOpacity || 100}
+                  opacity={gallery.secondaryOpacity ?? 100}
                   onChange={(val) => updateGallery('secondaryColor', val)}
                   onOpacityChange={(val) => updateGallery('secondaryOpacity', val)}
                   onClick={(e) => openPicker('secondary', e)}
@@ -1515,7 +1533,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
                 <ColorPickerItem
                   label="BG Color"
                   color={gallery.bgColor || '#FFFFFF'}
-                  opacity={gallery.bgOpacity || 80}
+                  opacity={gallery.bgOpacity ?? 100}
                   onChange={(val) => updateGallery('bgColor', val)}
                   onOpacityChange={(val) => updateGallery('bgOpacity', val)}
                   onClick={(e) => openPicker('bg', e)}
@@ -1557,25 +1575,25 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
                   <div className="flex items-center justify-between px-[0.5vw]">
                     <span className="text-[0.8vw] font-medium text-gray-600">Auto Slide Mode</span>
                     <div className="flex-1 border-b border-dashed border-gray-200 mx-[0.5vw]" />
-                    <Switch enabled={gallery.autoSlide ?? true} onChange={(v) => updateGallery('autoSlide', v)} />
+                    <Switch enabled={gallery.autoPlay ?? gallery.autoSlide ?? true} onChange={(v) => updateGallery('autoPlay', v)} />
                   </div>
 
                   {/* Slide Duration Stepper - Conditional Visibility */}
-                  {(gallery.autoSlide ?? true) && (
+                  {(gallery.autoPlay ?? gallery.autoSlide ?? true) && (
                     <div className="flex items-center justify-start gap-[1vw] px-[0.5vw] animate-in fade-in slide-in-from-top-1 duration-200">
                       <span className="text-[0.75vw] font-medium text-gray-600">Slide Duration</span>
                       <div className="flex items-center gap-[0.4vw]">
                         <button
-                          onClick={() => updateGallery('speed', Math.max(1, (gallery.speed || 3) - 1))}
+                          onClick={() => updateGallery('speed', Math.max(1, (gallery.speed || 2) - 1))}
                           className="text-gray-400 hover:text-gray-700 transition-colors"
                         >
                           <ChevronLeft size="1.2vw" />
                         </button>
                         <div className="min-w-[3.5vw] py-[0.35vw] border border-gray-400 rounded-[0.4vw] flex items-center justify-center bg-white shadow-sm">
-                          <span className="text-[0.85vw] font-medium text-gray-900">{(gallery.speed || 3)}s</span>
+                          <span className="text-[0.85vw] font-medium text-gray-900">{(gallery.speed || 2)}s</span>
                         </div>
                         <button
-                          onClick={() => updateGallery('speed', Math.min(20, (gallery.speed || 3) + 1))}
+                          onClick={() => updateGallery('speed', Math.min(20, (gallery.speed || 2) + 1))}
                           className="text-gray-400 hover:text-gray-700 transition-colors"
                         >
                           <ChevronRight size="1.2vw" />
@@ -1744,7 +1762,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
             opacity={
               activePopupPicker === 'primary' ? (gallery.primaryOpacity ?? 100) :
                 activePopupPicker === 'secondary' ? (gallery.secondaryOpacity ?? 100) :
-                  (gallery.bgOpacity ?? 80)
+                  (gallery.bgOpacity ?? 100)
             }
             onOpacityChange={(val) => {
               if (activePopupPicker === 'primary') updateGallery('primaryOpacity', val);
@@ -1758,7 +1776,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
 
         {showNavStylesPopup && (
           <NavIconStylesPopup
-            currentStyle={settings.gallery?.navStyle || 1}
+            currentStyle={gallery.navStyle || 1}
             onClose={() => setShowNavStylesPopup(false)}
             onSelect={(styleId) => updateGallery('navStyle', styleId)}
           />

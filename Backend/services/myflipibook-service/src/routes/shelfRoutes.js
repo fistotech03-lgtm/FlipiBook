@@ -107,6 +107,7 @@ router.get('/my-shelf-books', authenticateUser, async (req, res) => {
       const authorName = p.name || (book.userEmail ? book.userEmail.split('@')[0] : 'Creator');
       const city = p.city || p.state || (p.country && p.country !== 'INDIA' ? p.country : '') || 'Coimbatore';
       const authorPicture = p.picture || null;
+      const authorPictureCrop = p.pictureCrop ?? null;
       const authorBgColor = p.avatarBgColor || '#E8D4C8';
 
       return {
@@ -115,6 +116,7 @@ router.get('/my-shelf-books', authenticateUser, async (req, res) => {
         authorName,
         city,
         authorPicture,
+        authorPictureCrop,
         authorBgColor
       };
     });
@@ -660,6 +662,7 @@ router.get(['/public/:shelfId', '/public-shelf/:shelfId'], optionalAuth, async (
     const authorName = creatorProfile?.name || (creatorEmail ? creatorEmail.split('@')[0] : 'Creator');
     const city = creatorProfile?.city || creatorProfile?.state || (creatorProfile?.country && creatorProfile?.country !== 'INDIA' ? creatorProfile?.country : '') || 'Coimbatore';
     const authorPicture = creatorProfile?.picture || null;
+    const authorPictureCrop = creatorProfile?.pictureCrop ?? null;
     const authorBgColor = creatorProfile?.avatarBgColor || '#E8D4C8';
 
     // Format books
@@ -672,6 +675,7 @@ router.get(['/public/:shelfId', '/public-shelf/:shelfId'], optionalAuth, async (
         authorName,
         city,
         authorPicture,
+        authorPictureCrop,
         authorBgColor,
         pages: pageCount
       });
@@ -703,6 +707,7 @@ router.get(['/public/:shelfId', '/public-shelf/:shelfId'], optionalAuth, async (
         email: creatorEmail,
         city,
         picture: authorPicture,
+        pictureCrop: authorPictureCrop,
         avatarBgColor: authorBgColor
       }
     });

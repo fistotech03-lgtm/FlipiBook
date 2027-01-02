@@ -542,6 +542,43 @@ const updateSettings = async (req, res) => {
     if (cleanSettings.Branding) {
       delete cleanSettings.Branding.profileSettings;
     }
+
+    // Consolidate gallery settings solely under MenuBar.interaction.gallerySettings
+    const legacyOtherGallery = existing.otherSetup?.gallery || incOtherSetup?.gallery;
+    const incomingGallerySettings = incMenuBar?.interaction?.gallerySettings;
+    if (legacyOtherGallery || incomingGallerySettings || cleanSettings.MenuBar?.interaction?.gallerySettings) {
+      const normalizedLegacy = legacyOtherGallery
+        ? {
+            ...legacyOtherGallery,
+            ...(legacyOtherGallery.autoPlay === undefined && legacyOtherGallery.autoSlide !== undefined
+              ? { autoPlay: Boolean(legacyOtherGallery.autoSlide) }
+              : {})
+          }
+        : {};
+      const mergedGallery = {
+        ...(defaults.MenuBar?.interaction?.gallerySettings || {}),
+        ...(existing.MenuBar?.interaction?.gallerySettings || {}),
+        ...normalizedLegacy,
+        ...(incomingGallerySettings || {})
+      };
+      delete mergedGallery.autoSlide;
+      delete mergedGallery.previewOpen;
+      if (mergedGallery.navStyle !== undefined) {
+        const parsedNav = Number(mergedGallery.navStyle);
+        mergedGallery.navStyle = Number.isFinite(parsedNav) && parsedNav > 0 ? parsedNav : 1;
+      }
+      cleanSettings.MenuBar = {
+        ...(cleanSettings.MenuBar || {}),
+        interaction: {
+          ...(cleanSettings.MenuBar?.interaction || {}),
+          gallerySettings: mergedGallery
+        }
+      };
+    }
+    if (cleanSettings.otherSetup) {
+      delete cleanSettings.otherSetup.gallery;
+      delete cleanSettings.otherSetup.menuBar;
+    }
     if (cleanSettings.otherSetup?.hideProductWatermark === true) {
       const allowedRm = await canOwnerRemoveLayoutWatermark({
         userObjectID: req.user?.id || req.user?._id || req.user?.userId,

@@ -559,6 +559,12 @@ export default function FavoritesScreen({
                                         (book.userEmail && emailId && book.userEmail.toLowerCase() === emailId.toLowerCase() ? user?.picture : null) ||
                                         null
                                     }
+                                    authorPictureCrop={
+                                        book.authorPictureCrop ||
+                                        book.author?.pictureCrop ||
+                                        (book.userEmail && emailId && book.userEmail.toLowerCase() === emailId.toLowerCase() ? user?.pictureCrop : null) ||
+                                        null
+                                    }
                                     authorBgColor={
                                         book.authorBgColor ||
                                         book.userAvatarBgColor ||

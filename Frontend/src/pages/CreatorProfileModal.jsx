@@ -762,6 +762,7 @@ export default function CreatorProfileModal({
                             description: b.Customized_Settings?.FlipbookInfo?.quotes || b.quotes || '',
                             authorName: aName,
                             authorPicture: aPic,
+                            authorPictureCrop: b.authorPictureCrop || creatorObj?.pictureCrop || null,
                             authorBgColor: aBg,
                             location: aLoc
                         };

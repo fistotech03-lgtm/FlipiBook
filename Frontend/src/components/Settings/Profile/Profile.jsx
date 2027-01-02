@@ -740,11 +740,11 @@ const Profile = () => {
 
               {/* Avatar Wrapper (Fixed default size, no scroll scaling) */}
               <div
-                className="relative flex justify-center items-center z-[70] w-[10.5vw] h-[10.5vw] mt-[-6.3vw]"
+                className="relative flex justify-center items-center z-[70] w-[10.5vw] h-[10.5vw] aspect-square shrink-0 mt-[-6.3vw]"
               >
-                <div className="w-full h-full rounded-full bg-white p-[0.8vw] relative flex items-center justify-center">
+                <div className="w-full h-full aspect-square rounded-full bg-white p-[0.65vw] relative flex items-center justify-center">
                   <div
-                    className="w-[9.3vw] h-[9.3vw] rounded-full overflow-hidden relative shadow-inner z-10 bg-white transition-colors duration-300 flex items-center justify-center"
+                    className="w-full h-full aspect-square rounded-full overflow-hidden relative shadow-inner z-10 bg-white transition-colors duration-300 flex items-center justify-center"
                     style={{ backgroundColor: (displayUser.picture && displayUser.picture !== 'color_only') ? '#ffffff' : getUserAvatarColor(displayUser) }}
                   >
                     {displayUser.picture && displayUser.picture !== 'color_only' ? (

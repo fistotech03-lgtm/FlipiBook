@@ -483,14 +483,22 @@ const ShareViewBook = () => {
                         processedData.settings.othersetup = processedData.settings.otherSetup;
                     }
 
-                    // Fix gallery image URLs if they are relative
+                    // Fix gallery image URLs if they are relative (MenuBar canonical + legacy othersetup fallback)
+                    const fixGalleryUrls = (imgs) => imgs.map(imgUrl => {
+                        if (typeof imgUrl === 'string' && imgUrl.startsWith('/uploads/')) {
+                            return resolveUploadsPath(imgUrl);
+                        }
+                        return imgUrl;
+                    });
+                    if (processedData.settings.MenuBar?.interaction?.gallerySettings?.images) {
+                        processedData.settings.MenuBar.interaction.gallerySettings.images = fixGalleryUrls(
+                            processedData.settings.MenuBar.interaction.gallerySettings.images
+                        );
+                    }
                     if (processedData.settings.othersetup?.gallery?.images) {
-                        processedData.settings.othersetup.gallery.images = processedData.settings.othersetup.gallery.images.map(imgUrl => {
-                            if (typeof imgUrl === 'string' && imgUrl.startsWith('/uploads/')) {
-                                return resolveUploadsPath(imgUrl);
-                            }
-                            return imgUrl;
-                        });
+                        processedData.settings.othersetup.gallery.images = fixGalleryUrls(
+                            processedData.settings.othersetup.gallery.images
+                        );
                     }
                 }
 

@@ -31,8 +31,9 @@ export const createDefaultLogoSettings = (currentBook, locationState) => {
 export const createDefaultWatermarkSettings = (currentBook, locationState) => {
   const cb = currentBook?.Customized_Settings?.Branding || currentBook?.settings?.Branding || currentBook?.settings || {};
   const w = cb.watermarkSettings || cb.watermark || locationState?.watermarkSettings || locationState?.watermark;
-  const base = (w && typeof w === 'object') ? { ...w, src: w.src || '' } : {
+  const base = (w && typeof w === 'object') ? { ...w, src: w.src || '', type: 'Fit' } : {
     src: '',
+    type: 'Fit',
     opacity: 64,
     position: 'Bottom Right'
   };
@@ -56,6 +57,8 @@ export const createDefaultPreloaderSettings = (currentBook, locationState) => {
     isCustom: false,
     displayOption: 'preloader-only', // 'preloader-only' | 'logo-only' | 'both'
     text: 'Preparing Flipibook',
+    font: 'Poppins',
+    fontSize: '14',
     layout: 'spinner',
     logoAnimation: 'fade',
     spinnerColor: '#E04752',
@@ -82,6 +85,8 @@ export const createDefaultPreloaderSettings = (currentBook, locationState) => {
       showText: p.showText !== undefined ? p.showText : true,
       textPosition: p.textPosition || 'bottom',
       logoSize: p.logoSize !== undefined ? p.logoSize : 100,
+      font: p.font || 'Poppins',
+      fontSize: p.fontSize || '14',
       text: resolvedText,
       layout: p.layout === 'logo-only' ? 'spinner' : (p.layout || 'spinner'),
       logoAnimation: p.logoAnimation || 'fade',
@@ -195,8 +200,12 @@ export const createDefaultMenuBarSettings = () => ({
       images: [],
       transitionEffect: 'Linear',
       primaryColor: '#4F46E5',
+      primaryOpacity: 100,
       secondaryColor: '#9CA3AF',
+      secondaryOpacity: 100,
       bgColor: '#FFFFFF',
+      bgOpacity: 100,
+      navStyle: 1,
       navigationIconType: 'Chevron',
       autoPlay: true,
       speed: 2,
@@ -257,17 +266,6 @@ export const createDefaultOtherSetupSettings = () => ({
     customBgSounds: [],
     bgSoundFile: null
   },
-  gallery: {
-    autoPlay: true,
-    speed: 2,
-    infiniteLoop: true,
-    showDots: true,
-    dotColor: '#4F46E5',
-    imageFitType: 'Fill All',
-    transitionEffect: 'Linear',
-    dragToSlide: false,
-    images: [],
-  },
 });
 
 export const createDefaultLeadFormSettings = (currentBook, locationState) => {
@@ -296,14 +294,24 @@ export const createDefaultLeadFormSettings = (currentBook, locationState) => {
         afterSeconds: loaded.appearance?.afterSeconds || 30,
         allowSkip: loaded.appearance?.allowSkip !== undefined ? Boolean(loaded.appearance.allowSkip) : true,
         skipBehavior: loaded.appearance?.skipBehavior || 'never',
+        layoutColumns: loaded.appearance?.layoutColumns || '1',
         fontStyle: loaded.appearance?.fontStyle || 'Poppins',
         textFill: loaded.appearance?.textFill || '#3E4491',
+        textFillOpacity: loaded.appearance?.textFillOpacity ?? 100,
         textStroke: loaded.appearance?.textStroke || '',
+        textStrokeOpacity: loaded.appearance?.textStrokeOpacity ?? 100,
         bgFill: loaded.appearance?.bgFill || '#ffffffff',
+        bgFillOpacity: loaded.appearance?.bgFillOpacity ?? 100,
         bgStroke: loaded.appearance?.bgStroke || '',
+        bgStrokeOpacity: loaded.appearance?.bgStrokeOpacity ?? 100,
         btnFill: loaded.appearance?.btnFill || '#3E4491',
+        btnFillOpacity: loaded.appearance?.btnFillOpacity ?? 100,
         btnStroke: loaded.appearance?.btnStroke || '',
-        btnText: loaded.appearance?.btnText || 'white'
+        btnStrokeOpacity: loaded.appearance?.btnStrokeOpacity ?? 100,
+        btnText: loaded.appearance?.btnText || 'white',
+        btnTextOpacity: loaded.appearance?.btnTextOpacity ?? 100,
+        inputBg: loaded.appearance?.inputBg || '#FFFFFF',
+        inputBgOpacity: loaded.appearance?.inputBgOpacity ?? 100
       },
       enquiryButton: {
         enabled: loaded.enquiryButton?.enabled !== undefined ? Boolean(loaded.enquiryButton.enabled) : false,
@@ -340,14 +348,24 @@ export const createDefaultLeadFormSettings = (currentBook, locationState) => {
       afterSeconds: 30,
       allowSkip: true,
       skipBehavior: 'never',
+      layoutColumns: '1',
       fontStyle: 'Poppins',
       textFill: '#3E4491',
+      textFillOpacity: 100,
       textStroke: '',
+      textStrokeOpacity: 100,
       bgFill: '#ffffffff',
+      bgFillOpacity: 100,
       bgStroke: '',
+      bgStrokeOpacity: 100,
       btnFill: '#3E4491',
+      btnFillOpacity: 100,
       btnStroke: '',
-      btnText: 'white'
+      btnStrokeOpacity: 100,
+      btnText: 'white',
+      btnTextOpacity: 100,
+      inputBg: '#FFFFFF',
+      inputBgOpacity: 100
     },
     enquiryButton: {
       enabled: false,

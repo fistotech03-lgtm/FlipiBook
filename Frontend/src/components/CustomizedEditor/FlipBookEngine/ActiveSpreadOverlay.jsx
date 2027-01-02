@@ -223,6 +223,17 @@ export default function ActiveSpreadOverlay({
             doc.addEventListener('mousedown', (ev) => forwardMouseEvent(ev, 'mousedown'));
             doc.addEventListener('mouseup', (ev) => forwardMouseEvent(ev, 'mouseup'));
             doc.addEventListener('mouseleave', () => {
+                // When the overlay hides itself at the start of a peel/turn, mouseleave fires
+                // while the pointer is still over the corner — ignore it so Turn.js isn't cancelled.
+                const bookNode = bookEl?.current;
+                if (
+                    bookNode &&
+                    (bookNode.classList.contains('fbe-is-turning') ||
+                     bookNode.classList.contains('fbe-is-dragging') ||
+                     bookNode.classList.contains('fbe-is-flipping'))
+                ) {
+                    return;
+                }
                 const syntheticEv = new MouseEvent('mousemove', {
                     bubbles: true,
                     cancelable: true,
@@ -501,7 +512,7 @@ export default function ActiveSpreadOverlay({
                             // swallows the mousedown meant for the Turn.js corner.
                             visibility: isActive ? 'inherit' : 'hidden',
                             pointerEvents: isActive ? 'inherit' : 'none',
-                            borderRadius: isLeftSlot ? `${cornerRadius} 0 0 ${cornerRadius}` : `0 ${cornerRadius} ${cornerRadius} 0`
+                            borderRadius: singlePage ? cornerRadius : (isLeftSlot ? `${cornerRadius} 0 0 ${cornerRadius}` : `0 ${cornerRadius} ${cornerRadius} 0`)
                         }}
                     >
                         <iframe

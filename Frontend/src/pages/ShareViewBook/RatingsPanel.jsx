@@ -2,6 +2,7 @@ import React from 'react';
 import { Icon } from '@iconify/react';
 import { X } from 'lucide-react';
 import { getAvatarBg } from './shareViewUtils';
+import { ProfileAvatarImage } from '../../components/Settings/ProfileMedia';
 
 /**
  * Sliding "Ratings & Reviews" panel on the share page.
@@ -192,27 +193,29 @@ const RatingsPanel = ({
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-[0.8vw]">
                                         {review.profileImgUrl ? (
-                                            <img 
-                                                src={review.profileImgUrl} 
-                                                alt={rName} 
-                                                className="w-[2.2vw] h-[2.2vw] rounded-full object-cover border border-gray-100 shrink-0 shadow-sm" 
-                                                onError={(e) => {
-                                                    e.currentTarget.style.display = 'none';
-                                                    if (e.currentTarget.nextElementSibling) {
-                                                        e.currentTarget.nextElementSibling.style.display = 'flex';
+                                            <div className="w-[2.2vw] h-[2.2vw] rounded-full overflow-hidden border border-gray-100 shrink-0 shadow-sm">
+                                                <ProfileAvatarImage
+                                                    picture={review.profileImgUrl}
+                                                    crop={review.profileImgCrop || null}
+                                                    alt={rName}
+                                                    fallback={
+                                                        <div
+                                                            className="w-full h-full flex items-center justify-center text-white font-bold text-[0.95vw] uppercase select-none"
+                                                            style={{ backgroundColor: getAvatarBg(rName) }}
+                                                        >
+                                                            {(rName.trim()[0] || 'U').toUpperCase()}
+                                                        </div>
                                                     }
-                                                }}
-                                            />
-                                        ) : null}
-                                        <div 
-                                            className="w-[2.2vw] h-[2.2vw] rounded-full flex items-center justify-center text-white font-bold text-[0.95vw] shadow-sm shrink-0 uppercase select-none"
-                                            style={{ 
-                                                backgroundColor: getAvatarBg(rName),
-                                                display: review.profileImgUrl ? 'none' : 'flex'
-                                            }}
-                                        >
-                                            {(rName.trim()[0] || 'U').toUpperCase()}
-                                        </div>
+                                                />
+                                            </div>
+                                        ) : (
+                                            <div
+                                                className="w-[2.2vw] h-[2.2vw] rounded-full flex items-center justify-center text-white font-bold text-[0.95vw] shadow-sm shrink-0 uppercase select-none"
+                                                style={{ backgroundColor: getAvatarBg(rName) }}
+                                            >
+                                                {(rName.trim()[0] || 'U').toUpperCase()}
+                                            </div>
+                                        )}
                                         <div className="flex flex-col">
                                             <div className="flex items-center gap-[0.4vw]">
                                                 <span className="text-[0.95vw] font-semibold text-gray-900 tracking-tight leading-tight">{rName}</span>

@@ -1265,7 +1265,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
       try {
         if (!window.jQuery) await loadScript("/lib/jquery.min.js");
         if (!window.jQuery?.fn?.turn || window._turnJsVersion !== 4) {
-          await loadScript("/lib/turn.min.js?v=5.6-fbe");
+          await loadScript("/lib/turn.min.js?v=5.7-fbe");
         }
         if (alive) {
           setScriptsLoaded(true);
@@ -1610,24 +1610,12 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
 
         tempPage[0].style.backgroundColor = '';
         let backImgSrc = '';
-        const staticBg = staticBgElementsMapRef.current?.get(targetPageNum);
-        const domImg = staticBg?.querySelector ? staticBg.querySelector('img') : null;
-        if (domImg && domImg.src) {
-          backImgSrc = domImg.src;
-        }
-        if (!backImgSrc && v_id) {
+        if (v_id) {
           backImgSrc = getCachedRaster(targetPageNum, v_id) || '';
         }
         if (!backImgSrc && pageItem) {
           const raw = pageItem.html || pageItem.content || '';
           backImgSrc = pageItem.imageUrl || extractPageTexture(raw, targetPageNum) || '';
-          if (!backImgSrc && typeof raw === 'string' && raw.includes('src=')) {
-            backImgSrc = raw.match(/src=["']([^"']+)["']/)?.[1] || '';
-          }
-        }
-        if (!backImgSrc) {
-          const fallbackEl = document.querySelector(`.fbe-page[data-page-index="${targetPageNum - 1}"] img`);
-          if (fallbackEl && fallbackEl.src) backImgSrc = fallbackEl.src;
         }
         if (backImgSrc) {
           tempPage.html(
@@ -1636,7 +1624,27 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
               `<div style="position:absolute;inset:0;background:linear-gradient(to right, rgba(255,255,255,0.7), rgba(255,255,255,0.45));pointer-events:none;"></div>` +
             `</div>`
           );
+          return;
         }
+        let staticBg = staticBgElementsMapRef.current?.get(targetPageNum);
+        if (!staticBg && bookEl.current) {
+          staticBg = bookEl.current.querySelector(`.p${targetPageNum} .fbe-static-bg`);
+        }
+        if (staticBg && staticBg.getAttribute('data-loaded') === 'true' && !staticBg.getAttribute('data-placeholder')) {
+          const clone = staticBg.cloneNode(true);
+          clone.removeAttribute('id');
+          clone.style.cssText = 'position:relative;width:100%;height:100%;overflow:hidden;background:#ffffff;transform:scaleX(-1);opacity:0.25;filter:blur(0.5px);pointer-events:none;';
+          clone.querySelectorAll('script, iframe, .fbe-page-loader').forEach((n) => n.remove());
+          const wrap = document.createElement('div');
+          wrap.style.cssText = 'position:relative;width:100%;height:100%;overflow:hidden;background:#ffffff;';
+          wrap.appendChild(clone);
+          const wash = document.createElement('div');
+          wash.style.cssText = 'position:absolute;inset:0;background:linear-gradient(to right, rgba(255,255,255,0.7), rgba(255,255,255,0.45));pointer-events:none;';
+          wrap.appendChild(wash);
+          tempPage[0].appendChild(wrap);
+          return;
+        }
+        tempPage.html('<div style="width:100%;height:100%;background:#ffffff;"></div>');
       } catch (_) {}
     };
 
@@ -1647,7 +1655,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
       duration: typeof flipTime === "number" && flipTime > 50 ? flipTime : 850,
       acceleration: true,
       gradients: true,
-      cornerSize: useMouseEvents ? 100 : 0,
+      cornerSize: useMouseEvents ? (singlePage ? Math.max(36, Math.min(64, Math.round(width * 0.22))) : 100) : 0,
       elevation: 50,
       pages: totalPages,
       page: initPage,
@@ -1893,16 +1901,6 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
 
     // When useMouseEvents is false, we prevent corner drag & peeling via cornerSize: 0 and start event cancellation
     // rather than calling $book.turn("disable", true), which would disable manual buttons and programmatic navigation.
-    if (singlePage) {
-      // In single-page mobile layout, disable automatic corner hover curls (matches Home page TurnBook)
-      try {
-        $book.find('.turn-page').each(function () {
-          if (window.jQuery && window.jQuery(this).data('f')) {
-            window.jQuery(this).flip('hover', false);
-          }
-        });
-      } catch (_) {}
-    }
     [initPage, initPage + 1, initPage + 2].forEach((p) => {
       preloadPageToDom(p);
       const under = pageUnderSheet(p - 1);
@@ -2251,6 +2249,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
           liveControlRef.current?.freeze();
           setIsTurning(true);
           $book.turn("page", wantedPage);
+          settleIfNoTurn($book);
         }
       } else if (reactFlipRef.current) {
         setIsTurning(true);
@@ -2258,7 +2257,7 @@ const FlipBookEngine = forwardRef(function FlipBookEngine(
       }
       setTimeout(() => (isProgrammaticRef.current = false), 50);
     },
-    [showingTurnJs],
+    [showingTurnJs, settleIfNoTurn],
   );
 
   useImperativeHandle(

@@ -31,8 +31,9 @@ export const createDefaultLogoSettings = (currentBook, locationState) => {
 export const createDefaultWatermarkSettings = (currentBook, locationState) => {
   const cb = currentBook?.Customized_Settings?.Branding || currentBook?.settings?.Branding || currentBook?.settings || {};
   const w = cb.watermarkSettings || cb.watermark || locationState?.watermarkSettings || locationState?.watermark;
-  const base = (w && typeof w === 'object') ? { ...w, src: w.src || '' } : {
+  const base = (w && typeof w === 'object') ? { ...w, src: w.src || '', type: 'Fit' } : {
     src: '',
+    type: 'Fit',
     opacity: 64,
     position: 'Bottom Right'
   };

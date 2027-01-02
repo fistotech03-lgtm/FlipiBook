@@ -33,7 +33,7 @@ const ensureTurnJs = () => {
   if (!turnReadyPromise) {
     turnReadyPromise = (async () => {
       if (!window.jQuery) await loadScript('/lib/jquery.min.js');
-      if (!window.jQuery?.fn?.turn) await loadScript('/lib/turn.min.js?v=5.4-fbe');
+      if (!window.jQuery?.fn?.turn) await loadScript('/lib/turn.min.js?v=5.7-fbe');
     })().catch((err) => {
       turnReadyPromise = null;
       throw err;

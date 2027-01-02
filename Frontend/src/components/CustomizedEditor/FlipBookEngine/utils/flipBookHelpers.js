@@ -566,7 +566,7 @@ const getWatermarkStyleParts = (watermarkSettings, options = {}) => {
         : resolveUploadsPath(watermarkSettings.src);
 
     const opacity = (watermarkSettings.opacity ?? 100) / 100;
-    const wmType = watermarkSettings.type || 'Fit';
+    const wmType = 'Fit';
     const isFullPage = wmType === 'Fill' || wmType === 'Stretch';
     const objectFit = wmType === 'Fill' ? 'cover' : wmType === 'Stretch' ? 'fill' : 'contain';
 
@@ -618,7 +618,7 @@ const getWatermarkStyleParts = (watermarkSettings, options = {}) => {
     if (temperature > 0) filterStr += `sepia(${temperature / 2}%) `;
     else if (temperature < 0) filterStr += `hue-rotate(180deg) sepia(${Math.abs(temperature) / 2}%) hue-rotate(-180deg) `;
 
-    const cropInfo = parseWatermarkCrop(watermarkSettings.cropData);
+    const cropInfo = null;
     return {
         resolvedSrc,
         opacity,

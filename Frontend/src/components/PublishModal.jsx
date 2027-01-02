@@ -5,6 +5,7 @@ import { X, ChevronDown, Plus, Info, Upload } from 'lucide-react';
 import axios from 'axios';
 import { useToast } from '@shared/ui';
 import { useAuth } from '../store/hooks';
+import { getBookVisibilityAccess, isBookPrivateVisibility } from '../utils/common/bookVisibility';
 
 const PublishModal = ({ isOpen, onClose, currentBook, onPublishSuccess }) => {
   const toast = useToast();
@@ -47,7 +48,7 @@ const PublishModal = ({ isOpen, onClose, currentBook, onPublishSuccess }) => {
 
   if (!isOpen) return null;
 
-  const visibilityMode = currentBook?.share?.access || currentBook?.settings?.visibility?.type || 'Public';
+  const visibilityMode = getBookVisibilityAccess(currentBook);
   const pageCount = currentBook?.pages?.length || currentBook?.pageCount || 12;
   const thumbnailUrl = currentBook?.thumbnail || currentBook?.coverImage || null;
   const rawCp = currentBook?.coverPicture ||
@@ -110,6 +111,15 @@ const PublishModal = ({ isOpen, onClose, currentBook, onPublishSuccess }) => {
   };
 
   const handlePublishClick = async () => {
+    if (isBookPrivateVisibility(currentBook)) {
+      if (toast?.warning) {
+        toast.warning('Make your book public, then publish.', { title: 'Alert' });
+      } else {
+        toast?.error?.('Make your book public, then publish.');
+      }
+      return;
+    }
+
     // Validate required fields
     const newErrors = {};
     if (!bookName.trim()) newErrors.bookName = "Flipbook Name is required.";
@@ -177,7 +187,7 @@ const PublishModal = ({ isOpen, onClose, currentBook, onPublishSuccess }) => {
       onClose();
     } catch (err) {
       console.error("Publish failed:", err);
-      toast?.error?.("Failed to publish flipbook.");
+      toast?.error?.(err.response?.data?.message || "Failed to publish flipbook.");
     } finally {
       setIsPublishing(false);
     }

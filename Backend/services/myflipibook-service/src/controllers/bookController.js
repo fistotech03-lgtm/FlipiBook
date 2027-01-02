@@ -1778,6 +1778,24 @@ exports.publishBook = async (req, res) => {
       }
     } catch (e) {}
 
+    const existingVisibility =
+      existingCustomized?.Visibility ||
+      existingCustomized?.share ||
+      book?.Customized_Settings?.Visibility ||
+      book?.share ||
+      {};
+    const visibilityAccess = String(existingVisibility.access || existingVisibility.type || 'public')
+      .toLowerCase()
+      .trim();
+
+    if (visibilityAccess.includes('private')) {
+      return res.status(400).json({
+        success: false,
+        code: 'PRIVATE_VISIBILITY_CANNOT_PUBLISH',
+        message: 'Make your book public, then publish.'
+      });
+    }
+
     const existingFlipbookInfo = existingCustomized.FlipbookInfo || {};
 
     const updatedFlipbookInfo = {

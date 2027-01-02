@@ -11,7 +11,7 @@ const GalleryPopup = ({ onClose, settings = {}, popupSettings = {}, isTablet, is
   const entitlements = useEntitlements();
   const { canUseImageGalleryPopups } = getFeaturePlanAccess(entitlements);
   const images = settings.images || [];
-  const effectiveAutoPlay = settings.autoPlay ?? true;
+  const effectiveAutoPlay = settings.autoPlay ?? settings.autoSlide ?? true;
   const speed = settings.speed || 3;
   const infiniteLoop = settings.infiniteLoop ?? true;
   const showDots = settings.showDots ?? true;

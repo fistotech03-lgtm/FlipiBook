@@ -279,16 +279,15 @@ const PreviewArea = React.memo(({
     }, [resolvedUserEmail, creatorProfileSettings, currentBook, resolvedShareId, resolvedVId]);
 
     const galleryPopupSettings = React.useMemo(() => {
-        const galleryFromOther = otherSetupSettings?.gallery || {};
         const galleryFromMenuBar = menuBarSettings?.interaction?.gallerySettings || {};
+        const galleryFromOther = otherSetupSettings?.gallery || {};
+        const hasMenuBarImages = Array.isArray(galleryFromMenuBar.images) && galleryFromMenuBar.images.length > 0;
         return {
-            ...galleryFromMenuBar,
             ...galleryFromOther,
-            images: (galleryFromOther.images && galleryFromOther.images.length > 0)
-                ? galleryFromOther.images
-                : (galleryFromMenuBar.images || [])
+            ...galleryFromMenuBar,
+            images: hasMenuBarImages ? galleryFromMenuBar.images : (galleryFromOther.images || [])
         };
-    }, [otherSetupSettings, menuBarSettings]);
+    }, [menuBarSettings, otherSetupSettings]);
 
     const hexToRgb = (hex) => {
         if (!hex) return '0, 0, 0';
@@ -1221,15 +1220,16 @@ const PreviewArea = React.memo(({
 
     // Open Gallery popup when triggered from Gallery settings / properties
     const galleryMountedAtRef = useRef(Date.now());
-    const lastGalleryPreviewOpenRef = useRef(otherSetupSettings?.gallery?.previewOpen || null);
+    const initialGalleryPreviewOpen = menuBarSettings?.interaction?.gallerySettings?.previewOpen || otherSetupSettings?.gallery?.previewOpen || null;
+    const lastGalleryPreviewOpenRef = useRef(initialGalleryPreviewOpen);
     useEffect(() => {
-        const previewOpen = otherSetupSettings?.gallery?.previewOpen;
+        const previewOpen = menuBarSettings?.interaction?.gallerySettings?.previewOpen || otherSetupSettings?.gallery?.previewOpen;
         if (previewOpen && previewOpen >= galleryMountedAtRef.current && previewOpen !== lastGalleryPreviewOpenRef.current) {
             lastGalleryPreviewOpenRef.current = previewOpen;
             closeToolbarPopups('gallery');
             setShowGalleryPopup(true);
         }
-    }, [otherSetupSettings?.gallery?.previewOpen, closeToolbarPopups]);
+    }, [menuBarSettings?.interaction?.gallerySettings?.previewOpen, otherSetupSettings?.gallery?.previewOpen, closeToolbarPopups]);
 
     const setShowTOCMemo = useCallback((val) => {
         if (val) closeToolbarPopups('toc');

@@ -1121,6 +1121,20 @@ const TabletLayout1 = ({ children, bookRef, currentPage, pages, offset = 0, sett
                             >
                                 {Math.round((currentZoom || 1) * 100)}%
                             </span>
+                            <TabletToolbarBtn
+                                icon="lucide:rotate-ccw"
+                                iconClass="w-[1.45cqw] h-[1.45cqw]"
+                                iconStyle={{ color: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                                label="Reset"
+                                tooltip="Reset Zoom"
+                                addTextBelowIcons={addTextBelowIcons}
+                                textFont={textFont}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (resetZoom) resetZoom();
+                                    else setCurrentZoom?.(1);
+                                }}
+                            />
                         </div>
                     )}
 

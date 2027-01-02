@@ -8,7 +8,7 @@ const TRANSITION_DURATION = 450; // ms
 const TabletGalleryPopup = ({ onClose, settings = {}, popupSettings = {} }) => {
   const gallerySettings = settings?.gallery || settings || {};
   const images = gallerySettings.images || [];
-  const effectiveAutoPlay = gallerySettings.autoPlay ?? true;
+  const effectiveAutoPlay = gallerySettings.autoPlay ?? gallerySettings.autoSlide ?? true;
   const speed = gallerySettings.speed || 3;
   const infiniteLoop = gallerySettings.infiniteLoop ?? true;
   const showDots = gallerySettings.showDots ?? true;

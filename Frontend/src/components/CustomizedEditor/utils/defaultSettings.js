@@ -199,8 +199,12 @@ export const createDefaultMenuBarSettings = () => ({
       images: [],
       transitionEffect: 'Linear',
       primaryColor: '#4F46E5',
+      primaryOpacity: 100,
       secondaryColor: '#9CA3AF',
+      secondaryOpacity: 100,
       bgColor: '#FFFFFF',
+      bgOpacity: 100,
+      navStyle: 1,
       navigationIconType: 'Chevron',
       autoPlay: true,
       speed: 2,
@@ -260,17 +264,6 @@ export const createDefaultOtherSetupSettings = () => ({
     bgSound: 'BG Sound 1',
     customBgSounds: [],
     bgSoundFile: null
-  },
-  gallery: {
-    autoPlay: true,
-    speed: 2,
-    infiniteLoop: true,
-    showDots: true,
-    dotColor: '#4F46E5',
-    imageFitType: 'Fill All',
-    transitionEffect: 'Linear',
-    dragToSlide: false,
-    images: [],
   },
 });
 

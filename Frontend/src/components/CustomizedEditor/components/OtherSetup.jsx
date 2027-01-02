@@ -108,7 +108,7 @@ const AccordionItem = ({ title, isOpen, onToggle, children }) => (
 
 const MAX_GALLERY_IMAGES = 12;
 
-const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, folderName, bookName, pages = [], targetAccordion, inlineMode }) => {
+const AdvancedSettings = ({ onBack, settings, onUpdate, menuBarSettings, onUpdateMenuBar, bookAppearanceSettings, folderName, bookName, pages = [], targetAccordion, inlineMode }) => {
   const { user } = useAuth();
   const [openAccordion, setOpenAccordion] = useState(targetAccordion || 'layout');
   const [bookAppearance, setBookAppearance] = useState({});
@@ -221,15 +221,34 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
     }));
   };
 
-  // Gallery Helpers
-  const gallery = settings.gallery || {};
+  // Gallery Helpers — canonical source of truth is MenuBar.interaction.gallerySettings
+  const gallery = menuBarSettings?.interaction?.gallerySettings || settings?.gallery || {};
   const slideshowImages = gallery.images || [];
 
   const updateGallery = (field, value) => {
+    if (onUpdateMenuBar) {
+      onUpdateMenuBar(prev => {
+        const currentGallery = prev?.interaction?.gallerySettings || {};
+        const updatedFieldValue = typeof value === 'function' ? value(currentGallery[field]) : value;
+
+        return {
+          ...prev,
+          interaction: {
+            ...prev?.interaction,
+            gallerySettings: {
+              ...currentGallery,
+              [field]: updatedFieldValue,
+              ...(field !== 'previewOpen' ? { previewOpen: Date.now() } : {})
+            }
+          }
+        };
+      });
+      return;
+    }
+
     onUpdate(prev => {
       const currentGallery = prev?.gallery || {};
       const updatedFieldValue = typeof value === 'function' ? value(currentGallery[field]) : value;
-      const newImages = field === 'images' ? updatedFieldValue : (currentGallery.images || []);
 
       return {
         ...prev,
@@ -237,17 +256,6 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
           ...currentGallery,
           [field]: updatedFieldValue,
           ...(field !== 'previewOpen' ? { previewOpen: Date.now() } : {})
-        },
-        menuBar: {
-          ...prev?.menuBar,
-          interaction: {
-            ...prev?.menuBar?.interaction,
-            gallerySettings: {
-              ...prev?.menuBar?.interaction?.gallerySettings,
-              [field]: updatedFieldValue,
-              images: newImages
-            }
-          }
         }
       };
     });
@@ -862,25 +870,25 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
               <div className="flex items-center justify-between px-[0.5vw]">
                 <span className="text-[0.8vw] font-medium text-gray-600">Auto Slide Mode</span>
                 <div className="flex-1 border-b border-dashed border-gray-200 mx-[0.5vw]" />
-                <Switch enabled={gallery.autoSlide ?? true} onChange={(v) => updateGallery('autoSlide', v)} />
+                <Switch enabled={gallery.autoPlay ?? gallery.autoSlide ?? true} onChange={(v) => updateGallery('autoPlay', v)} />
               </div>
 
               {/* Slide Duration Stepper - Conditional Visibility */}
-              {(gallery.autoSlide ?? true) && (
+              {(gallery.autoPlay ?? gallery.autoSlide ?? true) && (
                 <div className="flex items-center justify-start gap-[1vw] px-[0.5vw] animate-in fade-in slide-in-from-top-1 duration-200">
                   <span className="text-[0.75vw] font-medium text-gray-600">Slide Duration</span>
                   <div className="flex items-center gap-[0.4vw]">
                     <button
-                      onClick={() => updateGallery('speed', Math.max(1, (gallery.speed || 3) - 1))}
+                      onClick={() => updateGallery('speed', Math.max(1, (gallery.speed || 2) - 1))}
                       className="text-gray-400 hover:text-gray-700 transition-colors"
                     >
                       <ChevronLeft size="1.2vw" />
                     </button>
                     <div className="min-w-[3.5vw] py-[0.35vw] border border-gray-400 rounded-[0.4vw] flex items-center justify-center bg-white shadow-sm">
-                      <span className="text-[0.85vw] font-medium text-gray-900">{(gallery.speed || 3)}s</span>
+                      <span className="text-[0.85vw] font-medium text-gray-900">{(gallery.speed || 2)}s</span>
                     </div>
                     <button
-                      onClick={() => updateGallery('speed', Math.min(20, (gallery.speed || 3) + 1))}
+                      onClick={() => updateGallery('speed', Math.min(20, (gallery.speed || 2) + 1))}
                       className="text-gray-400 hover:text-gray-700 transition-colors"
                     >
                       <ChevronRight size="1.2vw" />
@@ -995,7 +1003,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
 
         {showNavStylesPopup && (
           <NavIconStylesPopup
-            currentStyle={settings.gallery?.navStyle || 1}
+            currentStyle={gallery.navStyle || 1}
             onClose={() => setShowNavStylesPopup(false)}
             onSelect={(styleId) => updateGallery('navStyle', styleId)}
           />
@@ -1567,25 +1575,25 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
                   <div className="flex items-center justify-between px-[0.5vw]">
                     <span className="text-[0.8vw] font-medium text-gray-600">Auto Slide Mode</span>
                     <div className="flex-1 border-b border-dashed border-gray-200 mx-[0.5vw]" />
-                    <Switch enabled={gallery.autoSlide ?? true} onChange={(v) => updateGallery('autoSlide', v)} />
+                    <Switch enabled={gallery.autoPlay ?? gallery.autoSlide ?? true} onChange={(v) => updateGallery('autoPlay', v)} />
                   </div>
 
                   {/* Slide Duration Stepper - Conditional Visibility */}
-                  {(gallery.autoSlide ?? true) && (
+                  {(gallery.autoPlay ?? gallery.autoSlide ?? true) && (
                     <div className="flex items-center justify-start gap-[1vw] px-[0.5vw] animate-in fade-in slide-in-from-top-1 duration-200">
                       <span className="text-[0.75vw] font-medium text-gray-600">Slide Duration</span>
                       <div className="flex items-center gap-[0.4vw]">
                         <button
-                          onClick={() => updateGallery('speed', Math.max(1, (gallery.speed || 3) - 1))}
+                          onClick={() => updateGallery('speed', Math.max(1, (gallery.speed || 2) - 1))}
                           className="text-gray-400 hover:text-gray-700 transition-colors"
                         >
                           <ChevronLeft size="1.2vw" />
                         </button>
                         <div className="min-w-[3.5vw] py-[0.35vw] border border-gray-400 rounded-[0.4vw] flex items-center justify-center bg-white shadow-sm">
-                          <span className="text-[0.85vw] font-medium text-gray-900">{(gallery.speed || 3)}s</span>
+                          <span className="text-[0.85vw] font-medium text-gray-900">{(gallery.speed || 2)}s</span>
                         </div>
                         <button
-                          onClick={() => updateGallery('speed', Math.min(20, (gallery.speed || 3) + 1))}
+                          onClick={() => updateGallery('speed', Math.min(20, (gallery.speed || 2) + 1))}
                           className="text-gray-400 hover:text-gray-700 transition-colors"
                         >
                           <ChevronRight size="1.2vw" />
@@ -1768,7 +1776,7 @@ const AdvancedSettings = ({ onBack, settings, onUpdate, bookAppearanceSettings, 
 
         {showNavStylesPopup && (
           <NavIconStylesPopup
-            currentStyle={settings.gallery?.navStyle || 1}
+            currentStyle={gallery.navStyle || 1}
             onClose={() => setShowNavStylesPopup(false)}
             onSelect={(styleId) => updateGallery('navStyle', styleId)}
           />

@@ -10,6 +10,7 @@ import axios from 'axios';
 import { getFromDB, saveToDB, savePageEditorState } from '../utils/storage/dbUtils';
 import { useAuth, useActiveBook, useUIModals, useEntitlements } from '../store/hooks';
 import { getFeaturePlanAccess } from '../utils/featureEntitlements';
+import { isBookPrivateVisibility } from '../utils/common/bookVisibility';
 import { queryClient } from '../queryClient';
 
 const STATE_KEY = 'threed_editor_state';
@@ -262,6 +263,14 @@ const EditorLayout = ({ customRightActions = null, designerMode = null } = {}) =
     if (isBookPublished) {
       setModalOpen('isUnpublishWarningOpen', true);
     } else {
+      if (isBookPrivateVisibility(currentBook)) {
+        if (toast?.warning) {
+          toast.warning('Make your book public, then publish.', { title: 'Alert' });
+        } else {
+          toast?.info?.('Make your book public, then publish.', { title: 'Alert' });
+        }
+        return;
+      }
       if (entitlements.isLoaded && !getFeaturePlanAccess(entitlements).canPublishFlipbooks) {
         window.dispatchEvent(
           new CustomEvent('entitlement-upgrade-prompt', {

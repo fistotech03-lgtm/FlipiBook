@@ -1363,6 +1363,16 @@ const Grid1Layout = React.memo((props) => {
                                     >
                                         {Math.round(activeZoomValue * 100)}%
                                     </span>
+                                    {renderDockBtn(
+                                        <Icon icon="lucide:rotate-ccw" className={`${isTablet ? 'w-[0.95vw] h-[0.95vw]' : (isSidebarOpen ? 'w-[1vw] h-[1vw]' : 'w-[1.1vw] h-[1.1vw]')}`} />,
+                                        'Reset',
+                                        (e) => {
+                                            e.stopPropagation();
+                                            if (resetZoom) resetZoom();
+                                            else setCurrentZoom?.(1);
+                                        },
+                                        { color: getLayoutColor('toolbar-icon', '#FFFFFF'), opacity: 'var(--toolbar-icon-opacity, 1)' }
+                                    )}
                                 </div>
                             </div>
                         </div>

@@ -750,7 +750,7 @@ if (e.target.closest('.overflow-y-auto') || e.target.closest('.overflow-x-auto')
 
                         {/* Search / Zoom controls */}
                         {(settings?.viewing?.zoom ?? true) && (
-                            <div className={`flex items-center rounded-full px-[0.2vw] ${isSidebarOpen ? 'gap-[0.1vw]' : 'gap-[0.2vw]'} ${isSidebarOpen ? (isTablet ? 'h-[1.7vw]' : 'h-[1.85vw]') : (isTablet ? 'h-[1.9vw]' : 'h-[2.05vw]')}`} style={{ backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'), border: `1px solid ${getLayoutColor('toolbar-bg', primaryColor)}20` }}>
+                            <div className={`flex items-center rounded-full pl-0 pr-[0.2vw] ${isSidebarOpen ? 'gap-[0.1vw]' : 'gap-[0.2vw]'} ${isSidebarOpen ? (isTablet ? 'h-[1.7vw]' : 'h-[1.85vw]') : (isTablet ? 'h-[1.9vw]' : 'h-[2.05vw]')}`} style={{ backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF'), border: `1px solid ${getLayoutColor('toolbar-bg', primaryColor)}20` }}>
                                 <div className="group relative flex items-center justify-center h-full">
                                     <button
                                         onClick={(e) => { e.stopPropagation(); zoomOut(); }}

@@ -1073,7 +1073,7 @@ const Grid2Layout = ({
 
                                     {/* Hover Tooltip - Screenshot Style */}
                                     <AnimatePresence>
-                                        {hoveredDotIdx === sIdx && (() => {
+                                        {activePopup !== 'thumbnails' && hoveredDotIdx === sIdx && (() => {
                                             const vw = typeof window !== 'undefined' ? window.innerWidth / 100 : 19.2;
                                             const pageW = initialWidth || 400;
                                             const pageH = initialHeight || 566;
@@ -1204,8 +1204,11 @@ const Grid2Layout = ({
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        className="absolute inset-0 z-[5000] flex items-center justify-end bg-transparent"
-                        onClick={() => setActivePopup(null)}
+                        className={`absolute inset-x-0 ${isMobileLandscape ? 'top-[6vh] bottom-[5vh]' : isTablet ? 'top-[6vh] bottom-[5vh]' : (isFullscreen ? 'top-[7vh] bottom-[6.5vh]' : 'top-[6.5vh] bottom-[6.5vh]')} z-[5000] flex items-center justify-end bg-transparent`}
+                        onClick={() => {
+                            setActivePopup(null);
+                            setShowThumbnailBarMemo?.(false);
+                        }}
                         onWheel={handleRadialWheel}
                     >
                         {/* Master SVG Definitions */}
@@ -1255,7 +1258,20 @@ const Grid2Layout = ({
                                     const orbitRadius = 39.6; // Midpoint of ring
                                     const total = displaySpreads.length;
                                     const safeActiveSpreadIdx = Math.max(0, activeSpreadIdx);
-                                    const rawFocusIndex = safeActiveSpreadIdx + radialScroll;
+                                    const isDotPreviewActive = hoveredDotIdx !== null && hoveredDotIdx < total;
+                                    const baseFocusIndex = safeActiveSpreadIdx + radialScroll;
+                                    let rawFocusIndex = baseFocusIndex;
+                                    if (isDotPreviewActive) {
+                                        if (useWindowedDial && total > 0) {
+                                            const baseMod = ((Math.round(baseFocusIndex) % total) + total) % total;
+                                            let delta = hoveredDotIdx - baseMod;
+                                            if (delta > total / 2) delta -= total;
+                                            if (delta < -total / 2) delta += total;
+                                            rawFocusIndex = Math.round(baseFocusIndex) + delta;
+                                        } else {
+                                            rawFocusIndex = hoveredDotIdx;
+                                        }
+                                    }
                                     const focusIndex = useWindowedDial
                                         ? rawFocusIndex
                                         : Math.max(0, Math.min(Math.max(0, total - 1), rawFocusIndex));
@@ -1285,14 +1301,21 @@ const Grid2Layout = ({
                                                 let isVisuallyVisible = true;
                                                 let isActive = false;
 
+                                                let isDotHovered = false;
                                                 if (useWindowedDial) {
                                                     spreadIdx = ((virtualIndex % total) + total) % total;
                                                     const distance = Math.abs(virtualIndex - focusIndex);
                                                     isVisuallyVisible = distance <= 6;
-                                                    isActive = hoveredIdx !== null ? (hoveredIdx === spreadIdx) : (virtualIndex === rawFocusedIdx);
+                                                    isDotHovered = isDotPreviewActive && spreadIdx === hoveredDotIdx;
+                                                    isActive = isDotPreviewActive
+                                                        ? isDotHovered
+                                                        : (hoveredIdx !== null ? (hoveredIdx === spreadIdx) : (virtualIndex === rawFocusedIdx));
                                                 } else {
                                                     const clampedFocusedIdx = Math.max(0, Math.min(total - 1, rawFocusedIdx));
-                                                    isActive = hoveredIdx !== null ? (hoveredIdx === slotIndex) : (clampedFocusedIdx === slotIndex);
+                                                    isDotHovered = isDotPreviewActive && slotIndex === hoveredDotIdx;
+                                                    isActive = isDotPreviewActive
+                                                        ? isDotHovered
+                                                        : (hoveredIdx !== null ? (hoveredIdx === slotIndex) : (clampedFocusedIdx === slotIndex));
                                                     const distance = Math.abs(virtualIndex - focusIndex);
                                                     isVisuallyVisible = distance <= 6;
                                                 }
@@ -1320,7 +1343,7 @@ const Grid2Layout = ({
                                                         }}
                                                         animate={{
                                                             rotate: fixedAngleDeg + 90,
-                                                            scale: isActive ? 1.05 : 1
+                                                            scale: isDotHovered ? 1.08 : (isActive ? 1.05 : 1)
                                                         }}
                                                         transition={{ duration: 0 }}
                                                         onMouseEnter={() => setHoveredIdx(spreadIdx)}
@@ -1332,6 +1355,8 @@ const Grid2Layout = ({
                                                                 <path
                                                                     d="M9.29472 11.4862C11.1722 3.10828 19.7989 -1.79399 28.0408 0.611489L161.222 39.4818C168.942 41.7352 173.506 49.6146 172.035 57.5216C167.9 79.7315 167.621 96.4086 170.486 118.929C171.485 126.787 166.576 134.264 158.88 136.14L24.4315 168.911C16.05 170.953 7.62316 165.607 6.15266 157.106C-2.91853 104.667 -2.03183 62.0294 9.29472 11.4862Z"
                                                                     fill={getLayoutColor('dropdown-bg', '#3E4491')}
+                                                                    stroke={isDotHovered ? getLayoutColor('dropdown-text', '#FFFFFF') : 'none'}
+                                                                    strokeWidth={isDotHovered ? 4 : 0}
                                                                     className="transition-colors duration-300"
                                                                 />
                                                             </g>
@@ -1344,7 +1369,7 @@ const Grid2Layout = ({
                                                                 textAnchor="middle"
                                                                 alignmentBaseline="middle"
                                                                 style={{ letterSpacing: '0.04em' }}
-                                                                className="select-none opacity-90"
+                                                                className={`select-none ${isDotHovered ? 'opacity-100' : 'opacity-90'}`}
                                                                 transform="rotate(90, 85, 86.5)"
                                                             >
                                                                 {spread.label}
@@ -1372,7 +1397,10 @@ const Grid2Layout = ({
                                             const activeIdx = useWindowedDial
                                                 ? ((rawFocusIdx % displaySpreads.length) + displaySpreads.length) % displaySpreads.length
                                                 : Math.max(0, Math.min(displaySpreads.length - 1, rawFocusIdx));
-                                            const spread = hoveredIdx !== null ? displaySpreads[hoveredIdx] : displaySpreads[activeIdx];
+                                            const isDotPreviewActive = hoveredDotIdx !== null && hoveredDotIdx < displaySpreads.length;
+                                            const spread = isDotPreviewActive
+                                                ? displaySpreads[hoveredDotIdx]
+                                                : (hoveredIdx !== null ? displaySpreads[hoveredIdx] : displaySpreads[activeIdx]);
 
                                             // Dynamic size calculation preserving exact page aspect ratio
                                             const pageW = initialWidth || 400;

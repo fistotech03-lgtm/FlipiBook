@@ -1164,13 +1164,16 @@ const Sound = ({
             const rootWidth = overlayEl.offsetWidth || overlayRect.width || 330;
 
             const btnTop = (btnRect.top - overlayRect.top) / scaleY;
+            const btnHeight = btnRect.height / scaleY;
             const btnCenterX = (btnRect.left - overlayRect.left + btnRect.width / 2) / scaleX;
-            const popupWidth = Math.round(Math.min(150, Math.max(135, rootWidth * 0.39)));
+            const popupWidth = Math.round(Math.min(176, Math.max(128, rootWidth * 0.43)));
             const domeCenterRatioX = 217 / 260;
+            const domeCenterRatioY = 30 / 260;
             const left = Math.max(8, Math.min(btnCenterX - popupWidth * domeCenterRatioX, rootWidth - popupWidth - 8));
+            const top = Math.max(4, Math.round(btnTop + btnHeight / 2 - popupWidth * domeCenterRatioY));
 
             setMobileLayout8SoundPos({
-                top: Math.max(4, Math.round(btnTop - 5)),
+                top,
                 left,
                 width: popupWidth,
             });
@@ -1792,13 +1795,41 @@ const Sound = ({
             }
 
             if (Number(activeLayout) === 8 && isMobile && !isLandscape) {
-                const popupBg = `rgba(var(--dropdown-bg-rgb, 87, 92, 156), calc(var(--dropdown-bg-opacity, 1) * 0.6))`;
+                const popupBg = getLayoutColorRgba('dropdown-bg', '87, 92, 156', 1);
                 const textFill = getLayoutColorRgba('dropdown-text', '255, 255, 255', 1);
-                const textTrack = getLayoutColorAlpha('dropdown-text', '255, 255, 255', 0.2);
+                const textTrack = getLayoutColorAlpha('dropdown-text', '255, 255, 255', 0.22);
                 const activeIconFill = getLayoutColorRgba('dropdown-bg', '85, 85, 85', 1);
                 const isSingleSound = !(flipSoundMasterEnabled && bgSoundMasterEnabled);
                 const mobileVbHeight = isSingleSound ? 235 : 300;
                 const mobileShapePath = `M0 100 C0 86 14 75 28 75 H159 C171 75 176 62 176 45 V32 C176 12 195 0 217 0 C239 0 258 12 258 32 V${mobileVbHeight - 30} C258 ${mobileVbHeight - 14} 244 ${mobileVbHeight} 228 ${mobileVbHeight} H28 C14 ${mobileVbHeight} 0 ${mobileVbHeight - 14} 0 ${mobileVbHeight - 30} V100 Z`;
+
+                const soundChannels = [
+                    flipSoundMasterEnabled && {
+                        key: 'flip',
+                        isActive: isFlipActive,
+                        width: flipWidth,
+                        onToggle: handleFlipClick,
+                        renderIcon: (style) => (
+                            <Icon icon="mingcute:volume-line" style={{ width: '10cqw', height: '10cqw', ...style }} />
+                        )
+                    },
+                    bgSoundMasterEnabled && {
+                        key: 'bg',
+                        isActive: isBgActive,
+                        width: bgWidth,
+                        onToggle: handleBgClick,
+                        renderIcon: (style) => (
+                            <svg
+                                viewBox="0 0 21 23"
+                                fill="none"
+                                xmlns="http://www.w3.org/2000/svg"
+                                style={{ width: '9cqw', height: '9cqw', ...style }}
+                            >
+                                <path d="M9.42375 1.0422C9.48521 1.31201 9.43634 1.59503 9.28788 1.82905C9.13942 2.06306 8.90352 2.22891 8.63205 2.29014C6.88603 2.68576 5.31295 3.62554 4.14236 4.97234C2.97178 6.31914 2.26497 8.00246 2.12508 9.77664C1.98519 11.5508 2.41954 13.323 3.36475 14.8345C4.30996 16.3461 5.71655 17.5179 7.37925 18.1789C9.04195 18.84 10.8737 18.9556 12.6072 18.5091C14.3408 18.0625 15.8853 17.0771 17.0155 15.6966C18.1456 14.3161 18.8022 12.6128 18.8894 10.8353C18.9767 9.0578 18.49 7.29911 17.5003 5.81589C17.424 5.70175 17.3711 5.57379 17.3445 5.43931C17.318 5.30483 17.3183 5.16647 17.3456 5.03213C17.4006 4.76082 17.5618 4.52235 17.7938 4.36917C18.0258 4.216 18.3095 4.16068 18.5825 4.21537C18.7177 4.24245 18.8462 4.29573 18.9607 4.37216C19.0751 4.44858 19.1733 4.54667 19.2496 4.66081C20.3938 6.37018 21.0029 8.37801 21 10.431C21 16.1938 16.2991 20.8653 10.5 20.8653C4.70085 20.8653 0 16.1938 0 10.431C0 5.46425 3.49125 1.30931 8.16795 0.255449C8.43946 0.194368 8.72426 0.242931 8.95975 0.390462C9.19524 0.537994 9.36213 0.772418 9.42375 1.0422ZM11.55 1.05472C11.5499 0.898191 11.5848 0.743603 11.6523 0.602183C11.7198 0.460763 11.8182 0.336062 11.9403 0.237141C12.0623 0.138219 12.2051 0.06756 12.358 0.0302978C12.511 -0.00696441 12.6704 -0.00989448 12.8247 0.0217206L12.9454 0.0540671L16.0818 1.09332C16.3366 1.177 16.5495 1.35445 16.6767 1.58923C16.804 1.82401 16.836 2.0983 16.7661 2.35577C16.6962 2.61324 16.5298 2.83435 16.301 2.9737C16.0722 3.11304 15.7984 3.16005 15.5358 3.10506L15.4182 3.07375L13.65 2.48735V10.431C13.6497 11.0865 13.4423 11.7254 13.057 12.2576C12.6718 12.7897 12.1282 13.1882 11.5028 13.3969C10.8775 13.6056 10.202 13.614 9.57161 13.4208C8.94125 13.2275 8.38782 12.8426 7.98941 12.3201C7.59099 11.7976 7.36769 11.164 7.351 10.5087C7.33432 9.85337 7.52508 9.20936 7.89639 8.66753C8.2677 8.1257 8.80082 7.71339 9.42055 7.48875C10.0403 7.2641 10.7153 7.23847 11.3505 7.41547L11.55 7.47807V1.05576V1.05472Z" fill="currentColor" />
+                            </svg>
+                        )
+                    }
+                ].filter(Boolean);
 
                 return (
                     <div ref={mobileLayout8OverlayRef} className="absolute inset-0 z-[2500] pointer-events-auto" onClick={onClose}>
@@ -1811,66 +1842,95 @@ const Sound = ({
                             }}
                             onClick={(e) => e.stopPropagation()}
                         >
-                            <div className="relative w-full" style={{ aspectRatio: `260/${mobileVbHeight}` }}>
+                            <div
+                                className="relative w-full"
+                                style={{
+                                    aspectRatio: `260/${mobileVbHeight}`,
+                                    containerType: 'inline-size',
+                                    filter: 'drop-shadow(0 8px 24px rgba(0,0,0,0.3))'
+                                }}
+                            >
                                 {/* Unified SVG Background */}
                                 <div className="absolute inset-0 z-0 pointer-events-none">
                                     <svg width="100%" height="100%" viewBox={`0 0 260 ${mobileVbHeight}`} fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+                                        <defs>
+                                            <clipPath id="mobile-layout8-sound-clip" clipPathUnits="objectBoundingBox">
+                                                <path
+                                                    transform={`scale(${1 / 260}, ${1 / mobileVbHeight})`}
+                                                    d={mobileShapePath}
+                                                />
+                                            </clipPath>
+                                        </defs>
                                         <path
                                             d={mobileShapePath}
                                             fill={popupBg}
-                                            stroke="rgba(255,255,255,0.1)"
+                                            fillOpacity="0.82"
+                                            stroke="rgba(255,255,255,0.14)"
                                             strokeWidth="1.5"
                                         />
                                     </svg>
                                 </div>
 
-                                {/* Popup Body Content */}
-                                <div className="w-full h-full relative z-10 flex flex-col gap-3 justify-start pt-10 pb-3 px-3.5">
-                                    <div className="flex items-center gap-2 mt-[6px] -mb-[4px]">
-                                        <h2 className="text-[11px] font-bold whitespace-nowrap" style={{ color: textFill }}>Sound</h2>
-                                        <div className="h-[1px] flex-1 mt-0.5" style={{ backgroundColor: textTrack }} />
+                                {/* Popup Body Content - proportional cqw sizing */}
+                                <div
+                                    className="w-full h-full relative z-10 backdrop-blur-md flex flex-col justify-start"
+                                    style={{
+                                        paddingTop: '34cqw',
+                                        paddingBottom: '8cqw',
+                                        paddingLeft: '9cqw',
+                                        paddingRight: '9cqw',
+                                        gap: '7.5cqw',
+                                        clipPath: 'url(#mobile-layout8-sound-clip)',
+                                        WebkitClipPath: 'url(#mobile-layout8-sound-clip)'
+                                    }}
+                                >
+                                    <div className="flex items-center" style={{ gap: '4.5cqw', marginBottom: '1cqw' }}>
+                                        <h2 className="font-bold whitespace-nowrap leading-none" style={{ fontSize: '8.5cqw', color: textFill }}>Sound</h2>
+                                        <div className="flex-1" style={{ height: '0.7cqw', minHeight: '1px', backgroundColor: textTrack }} />
                                     </div>
-                                    {/* Flip */}
-                                    {flipSoundMasterEnabled && (
-                                    <div className="flex items-center gap-2.5">
-                                        <button
-                                            className={`flex-shrink-0 w-7 h-7 flex items-center justify-center transition-all duration-300 rounded-full ${isFlipActive ? 'shadow-inner' : 'cursor-pointer hover:opacity-80'}`}
-                                            style={{ backgroundColor: isFlipActive ? textFill : textTrack }}
-                                            onClick={handleFlipClick}
-                                        >
-                                            <Icon icon="mingcute:volume-line" className="w-4 h-4" style={{ color: isFlipActive ? activeIconFill : textFill, opacity: isFlipActive ? 1 : 0.6 }} />
-                                        </button>
-                                        <div className="flex-1 h-1 rounded-full relative overflow-hidden" style={{ cursor: 'pointer', backgroundColor: textTrack }} onPointerDown={(e) => handleVolumeDrag(e, "flip")}>
-                                            <div className="absolute inset-0 transition-all duration-75 rounded-full" style={{ width: flipWidth, backgroundColor: textFill }} />
-                                        </div>
-                                    </div>
-                                    )}
 
-                                    {/* BG */}
-                                    {bgSoundMasterEnabled && (
-                                    <div className="flex items-center gap-2.5">
-                                        <button
-                                            className={`flex-shrink-0 w-7 h-7 flex items-center justify-center transition-all duration-300 rounded-full ${isBgActive ? 'shadow-inner' : 'cursor-pointer hover:opacity-80'}`}
-                                            style={{ backgroundColor: isBgActive ? textFill : textTrack }}
-                                            onClick={handleBgClick}
-                                        >
-                                            <svg
-                                                width="100%"
-                                                height="100%"
-                                                viewBox="0 0 21 23"
-                                                fill="none"
-                                                xmlns="http://www.w3.org/2000/svg"
-                                                className="w-3.5 h-3.5"
-                                                style={{ color: isBgActive ? activeIconFill : textFill, opacity: isBgActive ? 1 : 0.6 }}
+                                    {soundChannels.map((ch) => (
+                                        <div key={ch.key} className="flex items-center" style={{ gap: '6.5cqw' }}>
+                                            <button
+                                                className={`flex-shrink-0 flex items-center justify-center transition-all duration-300 rounded-full ${ch.isActive ? 'shadow-inner' : 'cursor-pointer hover:opacity-80'}`}
+                                                style={{
+                                                    width: '17cqw',
+                                                    height: '17cqw',
+                                                    backgroundColor: ch.isActive ? textFill : textTrack
+                                                }}
+                                                onClick={ch.onToggle}
                                             >
-                                                <path d="M9.42375 1.0422C9.48521 1.31201 9.43634 1.59503 9.28788 1.82905C9.13942 2.06306 8.90352 2.22891 8.63205 2.29014C6.88603 2.68576 5.31295 3.62554 4.14236 4.97234C2.97178 6.31914 2.26497 8.00246 2.12508 9.77664C1.98519 11.5508 2.41954 13.323 3.36475 14.8345C4.30996 16.3461 5.71655 17.5179 7.37925 18.1789C9.04195 18.84 10.8737 18.9556 12.6072 18.5091C14.3408 18.0625 15.8853 17.0771 17.0155 15.6966C18.1456 14.3161 18.8022 12.6128 18.8894 10.8353C18.9767 9.0578 18.49 7.29911 17.5003 5.81589C17.424 5.70175 17.3711 5.57379 17.3445 5.43931C17.318 5.30483 17.3183 5.16647 17.3456 5.03213C17.4006 4.76082 17.5618 4.52235 17.7938 4.36917C18.0258 4.216 18.3095 4.16068 18.5825 4.21537C18.7177 4.24245 18.8462 4.29573 18.9607 4.37216C19.0751 4.44858 19.1733 4.54667 19.2496 4.66081C20.3938 6.37018 21.0029 8.37801 21 10.431C21 16.1938 16.2991 20.8653 10.5 20.8653C4.70085 20.8653 0 16.1938 0 10.431C0 5.46425 3.49125 1.30931 8.16795 0.255449C8.43946 0.194368 8.72426 0.242931 8.95975 0.390462C9.19524 0.537994 9.36213 0.772418 9.42375 1.0422ZM11.55 1.05472C11.5499 0.898191 11.5848 0.743603 11.6523 0.602183C11.7198 0.460763 11.8182 0.336062 11.9403 0.237141C12.0623 0.138219 12.2051 0.06756 12.358 0.0302978C12.511 -0.00696441 12.6704 -0.00989448 12.8247 0.0217206L12.9454 0.0540671L16.0818 1.09332C16.3366 1.177 16.5495 1.35445 16.6767 1.58923C16.804 1.82401 16.836 2.0983 16.7661 2.35577C16.6962 2.61324 16.5298 2.83435 16.301 2.9737C16.0722 3.11304 15.7984 3.16005 15.5358 3.10506L15.4182 3.07375L13.65 2.48735V10.431C13.6497 11.0865 13.4423 11.7254 13.057 12.2576C12.6718 12.7897 12.1282 13.1882 11.5028 13.3969C10.8775 13.6056 10.202 13.614 9.57161 13.4208C8.94125 13.2275 8.38782 12.8426 7.98941 12.3201C7.59099 11.7976 7.36769 11.164 7.351 10.5087C7.33432 9.85337 7.52508 9.20936 7.89639 8.66753C8.2677 8.1257 8.80082 7.71339 9.42055 7.48875C10.0403 7.2641 10.7153 7.23847 11.3505 7.41547L11.55 7.47807V1.05576V1.05472Z" fill="currentColor" />
-                                            </svg>
-                                        </button>
-                                        <div className="flex-1 h-1 rounded-full relative overflow-hidden" style={{ cursor: 'pointer', backgroundColor: textTrack }} onPointerDown={(e) => handleVolumeDrag(e, "bg")}>
-                                            <div className="absolute inset-0 transition-all duration-75 rounded-full" style={{ width: bgWidth, backgroundColor: textFill }} />
+                                                {ch.renderIcon({
+                                                    color: ch.isActive ? activeIconFill : textFill,
+                                                    opacity: ch.isActive ? 1 : 0.65
+                                                })}
+                                            </button>
+                                            <div
+                                                className="flex-1 relative flex items-center"
+                                                style={{ height: '9cqw', cursor: 'pointer', touchAction: 'none' }}
+                                                onPointerDown={(e) => handleVolumeDrag(e, ch.key)}
+                                            >
+                                                <div
+                                                    className="absolute left-0 right-0 rounded-full top-1/2 -translate-y-1/2 pointer-events-none"
+                                                    style={{ height: '2.2cqw', backgroundColor: textTrack }}
+                                                />
+                                                <div
+                                                    className="absolute left-0 transition-all duration-75 rounded-full top-1/2 -translate-y-1/2 pointer-events-none"
+                                                    style={{ height: '2.2cqw', width: ch.width, backgroundColor: textFill }}
+                                                />
+                                                <div
+                                                    className="absolute top-1/2 -translate-y-1/2 rounded-full shadow-md z-20 transition-all duration-75 pointer-events-none"
+                                                    style={{
+                                                        left: `calc(${ch.width} - 4cqw)`,
+                                                        width: '8cqw',
+                                                        height: '8cqw',
+                                                        backgroundColor: textFill,
+                                                        border: '1px solid rgba(0,0,0,0.12)'
+                                                    }}
+                                                />
+                                            </div>
                                         </div>
-                                    </div>
-                                    )}
+                                    ))}
                                 </div>
                             </div>
                         </div>

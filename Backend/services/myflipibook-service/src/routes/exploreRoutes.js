@@ -149,29 +149,27 @@ router.get('/published', async (req, res) => {
       const city = p.city || p.state || u.city || u.state || (p.country && p.country !== 'INDIA' ? p.country : '') || '';
       const rawPic = (p.picture && p.picture !== 'color_only' && p.picture !== 'null') ? p.picture : ((u.picture && u.picture !== 'color_only' && u.picture !== 'null') ? u.picture : null);
       const authorPicture = rawPic || null;
+      const authorPictureCrop = (p.picture && p.picture !== 'color_only' && p.picture !== 'null')
+        ? (p.pictureCrop ?? null)
+        : ((u.picture && u.picture !== 'color_only' && u.picture !== 'null') ? (u.pictureCrop ?? null) : null);
       const authorBgColor = p.avatarBgColor || u.avatarBgColor || '#E8D4C8';
 
       const cs = csMap[book.v_id] || book.Customized_Settings || {};
 
-      let rawOrient = (cs?.FlipbookInfo?.orientation || book.orientation || '').toLowerCase();
-      let isLandscape = false;
-      if (rawOrient.includes('horizontal') || rawOrient.includes('landscape') || book.isLandscape) {
-        rawOrient = 'landscape';
-        isLandscape = true;
-      } else if (rawOrient.includes('square')) {
-        rawOrient = 'square';
+      const rawOrient = (cs?.FlipbookInfo?.orientation || book.orientation || '').toLowerCase();
+      const dimW = Number(cs?.FlipbookInfo?.width || book.width || book.pageWidth || 0);
+      const dimH = Number(cs?.FlipbookInfo?.height || book.height || book.pageHeight || 0);
+      let resolvedOrient = 'portrait';
+      if (dimW > 0 && dimH > 0) {
+        resolvedOrient = dimW > dimH ? 'landscape' : dimW < dimH ? 'portrait' : 'square';
       } else if (rawOrient.includes('vertical') || rawOrient.includes('portrait')) {
-        rawOrient = 'portrait';
-      } else {
-        const w = cs?.FlipbookInfo?.width || book.width || book.pageWidth;
-        const h = cs?.FlipbookInfo?.height || book.height || book.pageHeight;
-        if (w && h && Number(w) > Number(h)) {
-          rawOrient = 'landscape';
-          isLandscape = true;
-        } else {
-          rawOrient = 'portrait';
-        }
+        resolvedOrient = 'portrait';
+      } else if (rawOrient.includes('square')) {
+        resolvedOrient = 'square';
+      } else if (rawOrient.includes('horizontal') || rawOrient.includes('landscape') || book.isLandscape) {
+        resolvedOrient = 'landscape';
       }
+      const isLandscape = resolvedOrient === 'landscape';
 
       const has3D = Boolean(
         (book.v_id && threedFlipbookVIds.has(book.v_id)) ||
@@ -192,23 +190,28 @@ router.get('/published', async (req, res) => {
       return {
         ...listingFields(publicBookFields),
         Customized_Settings: viewerSettings(cs),
-        orientation: rawOrient,
+        orientation: resolvedOrient,
         isLandscape,
         has3D,
         is3D: has3D,
         authorName,
         city,
         authorPicture,
+        authorPictureCrop,
         authorBgColor,
         views: Number(book.viewsCount ?? book.views ?? 0),
         rating: Number(book.averageRating ?? book.rating ?? 0)
       };
     });
 
+    const visiblePublicBooks = enrichedBooks.filter(
+      (b) => String(b.Customized_Settings?.Visibility?.access || 'public').toLowerCase() === 'public'
+    );
+
     return res.status(200).json({
       success: true,
-      count: enrichedBooks.length,
-      books: enrichedBooks
+      count: visiblePublicBooks.length,
+      books: visiblePublicBooks
     });
   } catch (error) {
     console.error('[Explore API Error]: Failed to fetch published flipbooks', error);
@@ -377,33 +380,29 @@ router.get('/creator', async (req, res) => {
     const enrichedBooks = publicCreatorBooks.map((book) => {
       const cs = csMap[book.v_id] || book.Customized_Settings || {};
 
-      let rawOrient = (cs?.FlipbookInfo?.orientation || book.orientation || '').toLowerCase();
-      let isLandscape = false;
-      if (rawOrient.includes('horizontal') || rawOrient.includes('landscape') || book.isLandscape) {
-        rawOrient = 'landscape';
-        isLandscape = true;
-      } else if (rawOrient.includes('square')) {
-        rawOrient = 'square';
+      const rawOrient = (cs?.FlipbookInfo?.orientation || book.orientation || '').toLowerCase();
+      const dimW = Number(cs?.FlipbookInfo?.width || book.width || book.pageWidth || 0);
+      const dimH = Number(cs?.FlipbookInfo?.height || book.height || book.pageHeight || 0);
+      let resolvedOrient = 'portrait';
+      if (dimW > 0 && dimH > 0) {
+        resolvedOrient = dimW > dimH ? 'landscape' : dimW < dimH ? 'portrait' : 'square';
       } else if (rawOrient.includes('vertical') || rawOrient.includes('portrait')) {
-        rawOrient = 'portrait';
-      } else {
-        const w = cs?.FlipbookInfo?.width || book.width || book.pageWidth;
-        const h = cs?.FlipbookInfo?.height || book.height || book.pageHeight;
-        if (w && h && Number(w) > Number(h)) {
-          rawOrient = 'landscape';
-          isLandscape = true;
-        } else {
-          rawOrient = 'portrait';
-        }
+        resolvedOrient = 'portrait';
+      } else if (rawOrient.includes('square')) {
+        resolvedOrient = 'square';
+      } else if (rawOrient.includes('horizontal') || rawOrient.includes('landscape') || book.isLandscape) {
+        resolvedOrient = 'landscape';
       }
+      const isLandscape = resolvedOrient === 'landscape';
 
       return {
         ...listingFields(book),
         Customized_Settings: viewerSettings(cs),
-        orientation: rawOrient,
+        orientation: resolvedOrient,
         isLandscape,
         authorName: profile.displayName || profile.name || user?.displayName || user?.name || normalizedEmail.split('@')[0],
         authorPicture: (profile.picture && profile.picture !== 'color_only' && profile.picture !== 'null') ? profile.picture : ((user?.picture && user?.picture !== 'color_only' && user?.picture !== 'null') ? user.picture : null),
+        authorPictureCrop: (profile.picture && profile.picture !== 'color_only' && profile.picture !== 'null') ? (profile.pictureCrop ?? null) : ((user?.picture && user?.picture !== 'color_only' && user?.picture !== 'null') ? (user?.pictureCrop ?? null) : null),
         authorBgColor: profile.avatarBgColor || user?.avatarBgColor || '#E8D4C8',
         city: profile.city || profile.state || user?.city || ''
       };
@@ -450,9 +449,20 @@ router.get('/top-creators', async (req, res) => {
 
     const [profiles, users, allBooks] = await Promise.all([
       Profile.find({}).lean(),
-      User.find({}).lean(),
-      Flipbook.find({ trash: { $ne: true } }).select('userObjectID userID userEmail isPublished').lean()
+      User.find({ isDeleted: { $ne: true }, isActive: { $ne: false } }).lean(),
+      Flipbook.find({ trash: { $ne: true } }).select('v_id userObjectID userID userEmail isPublished').lean()
     ]);
+
+    const publishedVIds = allBooks.filter((b) => b.isPublished && b.v_id).map((b) => b.v_id);
+    const csVisibilityList = publishedVIds.length > 0
+      ? await CustomizedSettings.find({ v_id: { $in: publishedVIds } }).select('v_id Visibility').lean().catch(() => [])
+      : [];
+    const visibilityByVId = {};
+    csVisibilityList.forEach((cs) => {
+      if (cs.v_id) {
+        visibilityByVId[cs.v_id] = String(cs.Visibility?.access || 'public').toLowerCase();
+      }
+    });
 
     const userObjIdToEmail = {};
     const userIdToEmail = {};
@@ -474,7 +484,8 @@ router.get('/top-creators', async (req, res) => {
 
       if (email) {
         totalCountMap[email] = (totalCountMap[email] || 0) + 1;
-        if (b.isPublished) {
+        const access = b.v_id ? (visibilityByVId[b.v_id] || 'public') : 'public';
+        if (b.isPublished && access === 'public') {
           publishedCountMap[email] = (publishedCountMap[email] || 0) + 1;
         }
       }
@@ -499,6 +510,7 @@ router.get('/top-creators', async (req, res) => {
         email: emailKey,
         name: p.displayName || p.name || linkedUser?.name || emailKey.split('@')[0],
         picture: p.picture || linkedUser?.picture || null,
+        pictureCrop: (p.picture && p.picture !== 'color_only' && p.picture !== 'null') ? (p.pictureCrop ?? null) : (linkedUser?.pictureCrop ?? null),
         avatarBgColor: p.avatarBgColor || '#E8D4C8',
         bannerBg: p.bannerBg || { type: 'gradient', value: 'linear-gradient(120deg, #9fe6cb 0%, #72ceaf 50%, #9fe6cb 100%)' },
         about: p.about || '',
@@ -527,6 +539,7 @@ router.get('/top-creators', async (req, res) => {
           email: emailKey,
           name: u.name || emailKey.split('@')[0],
           picture: u.picture || null,
+          pictureCrop: u.pictureCrop ?? null,
           avatarBgColor: '#E8D4C8',
           bannerBg: { type: 'gradient', value: 'linear-gradient(120deg, #9fe6cb 0%, #72ceaf 50%, #9fe6cb 100%)' },
           about: '',
@@ -549,7 +562,7 @@ router.get('/top-creators', async (req, res) => {
       }
     });
 
-    let creatorsList = Object.values(creatorMap);
+    let creatorsList = Object.values(creatorMap).filter((c) => c.totalBooks > 0);
 
     const excludeEmail = (req.query.excludeEmail || '').trim().toLowerCase();
     if (excludeEmail) {

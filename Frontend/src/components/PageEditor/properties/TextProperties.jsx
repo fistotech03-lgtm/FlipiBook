@@ -349,9 +349,11 @@ const syncTextEffect = (doc, element) => {
   const hasBackgroundBlur = element.getAttribute('data-effect-background-blur') === 'true';
   const hasClipContent = hasBlur && element.getAttribute('data-effect-blur-clip') === 'true';
 
+  const dropSpread = hasDropShadow ? parseFloat(getVal('data-effect-drop-shadow-spread', '0')) : 0;
+
   // --- HTML TEXT (ForeignObject) FIX ---
-  // Apply simpler CSS filters for standard HTML text unless it specifically requires complex SVG filters (like Inner Shadow, or Clip Content which needs crisp stroke extraction)
-  if (isForeignObject && !hasInnerShadow && !hasClipContent) {
+  // Apply simpler CSS filters for standard HTML text unless it specifically requires complex SVG filters (like Inner Shadow, Clip Content, or Drop Shadow Spread)
+  if (isForeignObject && !hasInnerShadow && !hasClipContent && !dropSpread) {
     const inner = element.firstElementChild;
     if (inner) {
       if (!hasDropShadow && !hasBlur && !hasBackgroundBlur) {
@@ -461,10 +463,10 @@ const syncTextEffect = (doc, element) => {
 
   let filterEl = d.createElementNS("http://www.w3.org/2000/svg", "filter");
   filterEl.id = filterId;
-  filterEl.setAttribute('x', '-50%');
-  filterEl.setAttribute('y', '-50%');
-  filterEl.setAttribute('width', '200%');
-  filterEl.setAttribute('height', '200%');
+  filterEl.setAttribute('x', dropSpread ? '-200%' : '-50%');
+  filterEl.setAttribute('y', dropSpread ? '-200%' : '-50%');
+  filterEl.setAttribute('width', dropSpread ? '500%' : '200%');
+  filterEl.setAttribute('height', dropSpread ? '500%' : '200%');
   defs.appendChild(filterEl);
 
   let currentIn = "SourceGraphic";
@@ -779,8 +781,8 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
   const [effectSettings, setEffectSettings] = useState(() => {
     const p = selectedElementProps || {};
     return {
-      'Drop Shadow': { color: p['data-effect-drop-shadow-color'] || '#000000', opacity: parseFloat(p['data-effect-drop-shadow-opacity'] || 35), x: parseFloat(p['data-effect-drop-shadow-x'] || 2), y: parseFloat(p['data-effect-drop-shadow-y'] || 2), blur: parseFloat(p['data-effect-drop-shadow-blur'] || 4), spread: 0 },
-      'Inner Shadow': { color: p['data-effect-inner-shadow-color'] || '#FFFFFF', opacity: parseFloat(p['data-effect-inner-shadow-opacity'] || 100), x: parseFloat(p['data-effect-inner-shadow-x'] || 2), y: parseFloat(p['data-effect-inner-shadow-y'] || 2), blur: parseFloat(p['data-effect-inner-shadow-blur'] || 1), spread: 0 },
+      'Drop Shadow': { color: p['data-effect-drop-shadow-color'] || '#000000', opacity: parseFloat(p['data-effect-drop-shadow-opacity'] || 35), x: parseFloat(p['data-effect-drop-shadow-x'] || 2), y: parseFloat(p['data-effect-drop-shadow-y'] || 2), blur: parseFloat(p['data-effect-drop-shadow-blur'] || 4), spread: parseFloat(p['data-effect-drop-shadow-spread'] || 0) },
+      'Inner Shadow': { color: p['data-effect-inner-shadow-color'] || '#FFFFFF', opacity: parseFloat(p['data-effect-inner-shadow-opacity'] || 100), x: parseFloat(p['data-effect-inner-shadow-x'] || 2), y: parseFloat(p['data-effect-inner-shadow-y'] || 2), blur: parseFloat(p['data-effect-inner-shadow-blur'] || 1), spread: parseFloat(p['data-effect-inner-shadow-spread'] || 0) },
       'Blur': { blur: parseFloat(p['data-effect-blur-value'] || 0.3), spread: 0, clipContent: false }
     };
   });
@@ -847,8 +849,8 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
     setActiveEffects(effs);
 
     setEffectSettings({
-      'Drop Shadow': { color: selectedElementProps?.['data-effect-drop-shadow-color'] || '#000000', opacity: parseFloat(selectedElementProps?.['data-effect-drop-shadow-opacity'] || 35), x: parseFloat(selectedElementProps?.['data-effect-drop-shadow-x'] || 2), y: parseFloat(selectedElementProps?.['data-effect-drop-shadow-y'] || 2), blur: parseFloat(selectedElementProps?.['data-effect-drop-shadow-blur'] || 4), spread: 0 },
-      'Inner Shadow': { color: selectedElementProps?.['data-effect-inner-shadow-color'] || '#FFFFFF', opacity: parseFloat(selectedElementProps?.['data-effect-inner-shadow-opacity'] || 100), x: parseFloat(selectedElementProps?.['data-effect-inner-shadow-x'] || 2), y: parseFloat(selectedElementProps?.['data-effect-inner-shadow-y'] || 2), blur: parseFloat(selectedElementProps?.['data-effect-inner-shadow-blur'] || 1), spread: 0 },
+      'Drop Shadow': { color: selectedElementProps?.['data-effect-drop-shadow-color'] || '#000000', opacity: parseFloat(selectedElementProps?.['data-effect-drop-shadow-opacity'] || 35), x: parseFloat(selectedElementProps?.['data-effect-drop-shadow-x'] || 2), y: parseFloat(selectedElementProps?.['data-effect-drop-shadow-y'] || 2), blur: parseFloat(selectedElementProps?.['data-effect-drop-shadow-blur'] || 4), spread: parseFloat(selectedElementProps?.['data-effect-drop-shadow-spread'] || 0) },
+      'Inner Shadow': { color: selectedElementProps?.['data-effect-inner-shadow-color'] || '#FFFFFF', opacity: parseFloat(selectedElementProps?.['data-effect-inner-shadow-opacity'] || 100), x: parseFloat(selectedElementProps?.['data-effect-inner-shadow-x'] || 2), y: parseFloat(selectedElementProps?.['data-effect-inner-shadow-y'] || 2), blur: parseFloat(selectedElementProps?.['data-effect-inner-shadow-blur'] || 1), spread: parseFloat(selectedElementProps?.['data-effect-inner-shadow-spread'] || 0) },
       'Blur': { blur: parseFloat(selectedElementProps?.['data-effect-blur-value'] || 0.3), spread: 0, clipContent: false }
     });
   }, [selectedLayerId, activePageIndex]);
@@ -999,6 +1001,7 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
         updateElementAttributeLocal(activePageIndex, selectedLayerId, 'data-effect-drop-shadow-x', effectSettings['Drop Shadow'].x.toString());
         updateElementAttributeLocal(activePageIndex, selectedLayerId, 'data-effect-drop-shadow-y', effectSettings['Drop Shadow'].y.toString());
         updateElementAttributeLocal(activePageIndex, selectedLayerId, 'data-effect-drop-shadow-blur', effectSettings['Drop Shadow'].blur.toString());
+        updateElementAttributeLocal(activePageIndex, selectedLayerId, 'data-effect-drop-shadow-spread', (effectSettings['Drop Shadow'].spread ?? 0).toString());
       }
       if (hasIS) {
         updateElementAttributeLocal(activePageIndex, selectedLayerId, 'data-effect-inner-shadow-color', effectSettings['Inner Shadow'].color);
@@ -1006,6 +1009,7 @@ const TextPropertiesSubComponentAdapter = ({ selectedElementProps, activePageInd
         updateElementAttributeLocal(activePageIndex, selectedLayerId, 'data-effect-inner-shadow-x', effectSettings['Inner Shadow'].x.toString());
         updateElementAttributeLocal(activePageIndex, selectedLayerId, 'data-effect-inner-shadow-y', effectSettings['Inner Shadow'].y.toString());
         updateElementAttributeLocal(activePageIndex, selectedLayerId, 'data-effect-inner-shadow-blur', effectSettings['Inner Shadow'].blur.toString());
+        updateElementAttributeLocal(activePageIndex, selectedLayerId, 'data-effect-inner-shadow-spread', (effectSettings['Inner Shadow'].spread ?? 0).toString());
       }
       if (hasBlur) {
         updateElementAttributeLocal(activePageIndex, selectedLayerId, 'data-effect-blur-value', effectSettings['Blur'].blur.toString());

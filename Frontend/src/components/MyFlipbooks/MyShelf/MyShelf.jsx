@@ -399,12 +399,14 @@ const MyShelf = ({
 
           let aName = b.authorName;
           let aPic = b.authorPicture;
+          let aCrop = b.authorPictureCrop || null;
           let aBg = b.authorBgColor;
           let aLoc = b.city || b.location;
 
           if (isMyBook && fetchedProfile) {
             aName = aName || fetchedProfile.name;
             aPic = aPic || (fetchedProfile.picture !== 'color_only' ? fetchedProfile.picture : null);
+            aCrop = aCrop || fetchedProfile.pictureCrop || null;
             aBg = aBg || fetchedProfile.avatarBgColor;
             aLoc = aLoc || fetchedProfile.city || fetchedProfile.state;
           }
@@ -432,6 +434,7 @@ const MyShelf = ({
             category: b.Customized_Settings?.FlipbookInfo?.category || b.category || 'Product Catalogue',
             authorName: aName,
             authorPicture: aPic,
+            authorPictureCrop: aCrop,
             authorBgColor: aBg,
             location: aLoc,
             orientation: rawOrientation,
@@ -612,6 +615,7 @@ const MyShelf = ({
       const formattedToAppend = booksToAppend.map((b, idx) => {
         let aName = b.authorName || profileData?.name || (b.userEmail ? b.userEmail.split('@')[0] : 'Creator');
         let aPic = b.authorPicture || (profileData?.picture !== 'color_only' ? profileData?.picture : null);
+        let aCrop = b.authorPictureCrop || profileData?.pictureCrop || null;
         let aBg = getAvatarColor(aName, b.authorBgColor || profileData?.avatarBgColor);
         let aLoc = b.city || b.location || profileData?.city || profileData?.state || 'Coimbatore';
 
@@ -634,6 +638,7 @@ const MyShelf = ({
           category: b.Customized_Settings?.FlipbookInfo?.category || b.category || 'Product Catalogue',
           authorName: aName,
           authorPicture: aPic,
+          authorPictureCrop: aCrop,
           authorBgColor: aBg,
           location: aLoc,
           orientation: rawOrientation,

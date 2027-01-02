@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Icon } from '@iconify/react';
 import { getAssetBaseUrl } from '../../../../utils/assets/assetUtils';
+import { ProfileAvatarImage } from '../../../Settings/ProfileMedia';
 
 const ShelfBookSlot = ({
   book,
@@ -200,11 +201,13 @@ const ShelfBookSlot = ({
                   {/* Author Info */}
                   <div className="flex items-center gap-[0.6vw]">
                     {book?.authorPicture && book.authorPicture !== 'color_only' ? (
-                      <img
-                        src={book.authorPicture}
-                        alt={resolvedAuthorName}
-                        className="w-[2.2vw] h-[2.2vw] min-w-[32px] min-h-[32px] rounded-full border border-gray-200 object-cover shrink-0 shadow-sm"
-                      />
+                      <div className="w-[2.2vw] h-[2.2vw] min-w-[32px] min-h-[32px] rounded-full border border-gray-200 overflow-hidden shrink-0 shadow-sm">
+                        <ProfileAvatarImage
+                          picture={book.authorPicture}
+                          crop={book.authorPictureCrop}
+                          alt={resolvedAuthorName}
+                        />
+                      </div>
                     ) : (
                       <div
                         className="w-[2.2vw] h-[2.2vw] min-w-[32px] min-h-[32px] rounded-full flex items-center justify-center text-white text-[clamp(11px,0.85vw,13px)] font-bold shrink-0 shadow-inner"

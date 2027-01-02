@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Icon } from '@iconify/react';
 import { getAssetBaseUrl } from '../../../../utils/assets/assetUtils';
+import { ProfileAvatarImage } from '../../../Settings/ProfileMedia';
 import ShelfBookSlot from '../Shelves/ShelfBookSlot';
 import BlueShelf from '../Shelves/BlueShelf';
 import BlueRopeShelf from '../Shelves/BlueRopeShelf';
@@ -1486,11 +1487,13 @@ const ShelfDetailView = ({
                 {/* Author Info */}
                 <div className="flex items-center gap-[0.6vw]">
                   {book.authorPicture && book.authorPicture !== 'color_only' ? (
-                    <img
-                      src={book.authorPicture}
-                      alt={book.authorName}
-                      className="w-[2vw] h-[2vw] rounded-full border border-gray-200 object-cover shrink-0"
-                    />
+                    <div className="w-[2vw] h-[2vw] rounded-full border border-gray-200 overflow-hidden shrink-0">
+                      <ProfileAvatarImage
+                        picture={book.authorPicture}
+                        crop={book.authorPictureCrop}
+                        alt={book.authorName}
+                      />
+                    </div>
                   ) : (
                     <div
                       className="w-[2vw] h-[2vw] rounded-full flex items-center justify-center text-white text-[0.8vw] font-bold shrink-0 shadow-inner"

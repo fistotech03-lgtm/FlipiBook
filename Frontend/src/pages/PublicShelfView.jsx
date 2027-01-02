@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { Icon } from '@iconify/react';
+import { ProfileAvatarImage } from '../components/Settings/ProfileMedia';
 
 // Shelf Components
 import BlueShelf from '../components/MyFlipbooks/MyShelf/Shelves/BlueShelf';
@@ -206,7 +207,9 @@ const PublicShelfView = () => {
               }}
             />
           ) : creatorData?.picture ? (
-            <img src={creatorData.picture} alt={creatorData.name} className="w-9 h-9 rounded-full border border-white/30 object-cover shadow-sm" />
+            <div className="w-9 h-9 rounded-full border border-white/30 overflow-hidden shadow-sm shrink-0">
+              <ProfileAvatarImage picture={creatorData.picture} crop={creatorData.pictureCrop} alt={creatorData.name} />
+            </div>
           ) : (
             <div className="w-9 h-9 rounded-full bg-[#FF5733] text-white flex items-center justify-center font-bold text-sm shadow-md">
               {(creatorData?.name || 'F').charAt(0).toUpperCase()}

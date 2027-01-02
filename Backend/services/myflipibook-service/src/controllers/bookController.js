@@ -688,9 +688,9 @@ const formatBook = (doc, settingsDoc = null, currentUserId = null, folderMap = n
     updatedAt: doc.updatedAt || mtime,
     mtime: mtime,
     allFolders: doc.folder_id ? [doc.folder_id] : (Array.isArray(doc.folderName) ? doc.folderName : [doc.folderName]),
-    width: s?.FlipbookInfo?.width || s?.width || null,
-    height: s?.FlipbookInfo?.height || s?.height || null,
-    orientation: s?.FlipbookInfo?.orientation || s?.orientation || null,
+    width: doc.width || s?.FlipbookInfo?.width || s?.width || null,
+    height: doc.height || s?.FlipbookInfo?.height || s?.height || null,
+    orientation: doc.orientation || s?.FlipbookInfo?.orientation || s?.orientation || null,
     templateId: s?.FlipbookInfo?.templateId || s?.templateId || null,
     viewsCount: Number(doc.viewsCount) || Number(doc.views) || (Array.isArray(doc.viewers) ? doc.viewers.length : 0),
     views: Number(doc.viewsCount) || Number(doc.views) || (Array.isArray(doc.viewers) ? doc.viewers.length : 0),
@@ -998,7 +998,7 @@ exports.getFavoriteBooks = async (req, res) => {
     const ownerMap = new Map();
     if (ownerOr.length > 0) {
       const ownerUsers = await User.find({ $or: ownerOr })
-        .select("name firstName lastName emailId email userID userId picture avatarBgColor location")
+        .select("name firstName lastName emailId email userID userId picture pictureCrop avatarBgColor location")
         .lean()
         .catch(() => []);
       for (const u of ownerUsers) {
@@ -1045,6 +1045,7 @@ exports.getFavoriteBooks = async (req, res) => {
           userEmail: base.userEmail || doc.userEmail || doc.emailId || owner?.emailId || owner?.email || "",
           authorName: resolvedAuthorName,
           authorPicture: owner?.picture || base.authorPicture || "",
+          authorPictureCrop: owner?.pictureCrop || base.authorPictureCrop || null,
           authorBgColor: owner?.avatarBgColor || base.authorBgColor || "",
           location: owner?.location || base.location || "",
           folder: "Favorites",
@@ -2362,6 +2363,20 @@ exports.saveBook = async (req, res) => {
 
     const previousFlipbookName = book?.flipbookName ? String(book.flipbookName).trim() : null;
 
+    const rawDimW = Number(req.body.width ?? meta?.width ?? (Array.isArray(pages) ? pages[0]?.width : 0)) || null;
+    const rawDimH = Number(req.body.height ?? meta?.height ?? (Array.isArray(pages) ? pages[0]?.height : 0)) || null;
+    const rawOrientInput = String(req.body.orientation || meta?.orientation || '').trim().toLowerCase();
+    let resolvedOrientation = null;
+    if (rawDimW && rawDimH) {
+      resolvedOrientation = rawDimW > rawDimH ? 'landscape' : rawDimW < rawDimH ? 'portrait' : 'square';
+    } else if (rawOrientInput.includes('landscape') || rawOrientInput.includes('horizontal')) {
+      resolvedOrientation = 'landscape';
+    } else if (rawOrientInput.includes('square')) {
+      resolvedOrientation = 'square';
+    } else if (rawOrientInput.includes('portrait') || rawOrientInput.includes('vertical')) {
+      resolvedOrientation = 'portrait';
+    }
+
     if (book) {
       book.flipbookName = safeName;
       if (objectId && !book.userObjectID) {
@@ -2376,6 +2391,9 @@ exports.saveBook = async (req, res) => {
       if (resolvedBookType) {
         book.bookType = resolvedBookType;
       }
+      if (resolvedOrientation) book.orientation = resolvedOrientation;
+      if (rawDimW) book.width = rawDimW;
+      if (rawDimH) book.height = rawDimH;
 
       if (!book.v_id) book.v_id = resolvedVId;
       if (!book.book_v_id) book.book_v_id = resolvedVId;
@@ -2396,6 +2414,9 @@ exports.saveBook = async (req, res) => {
                 book_v_id: resolvedVId,
                 ...(bookFolderId ? { folder_id: bookFolderId } : {}),
                 ...(resolvedBookType ? { bookType: resolvedBookType } : {}),
+                ...(resolvedOrientation ? { orientation: resolvedOrientation } : {}),
+                ...(rawDimW ? { width: rawDimW } : {}),
+                ...(rawDimH ? { height: rawDimH } : {}),
                 ...(mongoPages.length > 0 ? { pages: mongoPages } : {}),
                 ...(resolvedFileSize > 0 || fileSize !== undefined ? { fileSize: resolvedFileSize } : {}),
                 ...(objectId && !book.userObjectID ? { userObjectID: objectId } : {}),
@@ -2426,6 +2447,9 @@ exports.saveBook = async (req, res) => {
           flipbookName: finalFlipbookName,
           folder_id: bookFolderId,
           bookType: resolvedBookType || 'plain',
+          orientation: resolvedOrientation || 'portrait',
+          ...(rawDimW ? { width: rawDimW } : {}),
+          ...(rawDimH ? { height: rawDimH } : {}),
           pages: mongoPages,
           fileSize: resolvedFileSize,
         });
@@ -2437,6 +2461,9 @@ exports.saveBook = async (req, res) => {
             book.flipbookName = finalFlipbookName;
             if (bookFolderId) book.folder_id = bookFolderId;
             if (resolvedBookType) book.bookType = resolvedBookType;
+            if (resolvedOrientation) book.orientation = resolvedOrientation;
+            if (rawDimW) book.width = rawDimW;
+            if (rawDimH) book.height = rawDimH;
             if (mongoPages.length > 0) book.pages = mongoPages;
             if (resolvedFileSize > 0 || fileSize !== undefined) book.fileSize = resolvedFileSize;
             if (objectId) book.userObjectID = objectId;

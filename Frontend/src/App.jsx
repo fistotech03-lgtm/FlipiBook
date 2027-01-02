@@ -354,7 +354,7 @@ export default function App() {
                   }
                 />
                 <Route
-                  path="/explore"
+                  path="/explore/:tab?"
                   element={
                     <Suspense fallback={null}>
                       <Explore />

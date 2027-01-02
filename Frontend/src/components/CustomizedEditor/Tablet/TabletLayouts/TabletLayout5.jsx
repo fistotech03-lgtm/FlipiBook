@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { Icon } from '@iconify/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import TabletTableOfContentsPopup from './TabletTableOfContentsPopup';
@@ -21,6 +21,10 @@ const getLayoutColor = (id, defaultColor) =>
 
 const getLayoutColorRgba = (tokenId, defaultRgb, defaultOpacity) => {
     return `rgba(var(--${tokenId}-rgb, ${defaultRgb}), var(--${tokenId}-opacity, ${defaultOpacity}))`;
+};
+
+const getLayoutColorAlpha = (tokenId, defaultRgb, alpha) => {
+    return `rgba(var(--${tokenId}-rgb, ${defaultRgb}), ${alpha})`;
 };
 
 const ToolbarBtn = ({ icon, label, onClick, color, addTextBelowIcons = false, textFont }) => (
@@ -110,8 +114,8 @@ const TabletLayout5 = ({
     const checkScroll = () => {
         if (scrollRef.current) {
             const { scrollLeft, scrollWidth, clientWidth } = scrollRef.current;
-            setCanScrollLeft(scrollLeft > 0);
-            setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 1);
+            setCanScrollLeft(scrollLeft > 5);
+            setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 5);
         }
     };
 
@@ -119,7 +123,7 @@ const TabletLayout5 = ({
         checkScroll();
         window.addEventListener('resize', checkScroll);
         return () => window.removeEventListener('resize', checkScroll);
-    }, [pages]);
+    }, [pages, showThumbnailBar]);
 
     const scroll = (direction) => {
         if (scrollRef.current) {
@@ -181,10 +185,96 @@ const TabletLayout5 = ({
         }
     };
 
-    const totalPages = pagesCount;
-    const progressPercentage = totalPages > 1 ? (currentPage / (totalPages - 1)) * 100 : 0;
+    const totalPages = Array.isArray(pages) ? pages.length : pagesCount || 12;
+    let progressPercentage = 0;
+    if (totalPages > 1) {
+        if (currentPage >= totalPages - 1) {
+            progressPercentage = 100;
+        } else if (totalPages % 2 !== 0 && currentPage >= totalPages - 2) {
+            progressPercentage = 100;
+        } else {
+            progressPercentage = (currentPage / (totalPages - 1)) * 100;
+        }
+    }
     const pillBgColor = currentPage === 0 ? getLayoutColorRgba('toolbar-text-main', '255, 255, 255', '1') : getLayoutColorRgba('toolbar-bg', '87, 92, 156', '1');
     const iconColor = currentPage === 0 ? getLayoutColor('toolbar-bg', '#555555') : getLayoutColor('toolbar-text-main', '#FFFFFF');
+
+    const progressRef = useRef(null);
+    const progressHoverRef = useRef(null);
+    const isScrubbingRef = useRef(false);
+    const skipNextClickRef = useRef(false);
+    const [progressHover, setProgressHover] = useState({
+        visible: false,
+        x: 0,
+        percentage: 0,
+        pageIndex: 0,
+        spread: null,
+        rectWidth: 0
+    });
+
+    const getProgressInfoFromClientX = useCallback((clientX) => {
+        if (!progressRef.current || !Array.isArray(pages) || pages.length <= 1 || spreads.length === 0) return null;
+        const rect = progressRef.current.getBoundingClientRect();
+        const x = clientX - rect.left;
+        const boundedX = Math.max(0, Math.min(x, rect.width));
+        const percentage = rect.width > 0 ? boundedX / rect.width : 0;
+        const targetIdx = Math.round(percentage * (pages.length - 1));
+        const activeSpread = spreads.find(s => s.indices.includes(targetIdx)) || spreads[0];
+        return { boundedX, percentage, targetIdx, activeSpread, rectWidth: rect.width };
+    }, [pages, spreads]);
+
+    const scheduleProgressHover = useCallback((clientX) => {
+        const info = getProgressInfoFromClientX(clientX);
+        if (!info) return;
+        if (progressHoverRef.current) cancelAnimationFrame(progressHoverRef.current);
+        progressHoverRef.current = requestAnimationFrame(() => {
+            setProgressHover({
+                visible: true,
+                x: info.boundedX,
+                percentage: info.percentage,
+                pageIndex: info.targetIdx,
+                spread: info.activeSpread,
+                rectWidth: info.rectWidth
+            });
+        });
+    }, [getProgressInfoFromClientX]);
+
+    const hideProgressHover = useCallback(() => {
+        if (progressHoverRef.current) cancelAnimationFrame(progressHoverRef.current);
+        isScrubbingRef.current = false;
+        setProgressHover(prev => (prev.visible ? { ...prev, visible: false } : prev));
+    }, []);
+
+    const handleProgressClick = (e) => {
+        if (skipNextClickRef.current) {
+            skipNextClickRef.current = false;
+            return;
+        }
+        const info = getProgressInfoFromClientX(e.clientX);
+        if (!info) return;
+        setShowThumbnailBarMemo?.(false);
+        if (onPageClick) onPageClick(info.targetIdx);
+        else bookRef?.current?.pageFlip()?.turnToPage(info.targetIdx);
+    };
+
+    useEffect(() => {
+        if (showThumbnailBar && scrollRef.current) {
+            const activeElem = scrollRef.current.querySelector('.active-thumbnail');
+            if (activeElem) {
+                activeElem.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'center' });
+            }
+        }
+    }, [currentPage, showThumbnailBar]);
+
+    useEffect(() => {
+        if (!showThumbnailBar || !progressHover.visible || !progressHover.spread || !scrollRef.current) return;
+        const hoveredSpreadIdx = spreads.findIndex(s => s.indices[0] === progressHover.spread.indices[0]);
+        if (hoveredSpreadIdx < 0) return;
+        const hoveredElem = scrollRef.current.querySelector(`[data-index="${hoveredSpreadIdx}"]`);
+        if (hoveredElem) {
+            hoveredElem.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+        }
+    }, [showThumbnailBar, progressHover.visible, progressHover.spread, spreads]);
 
     return (
         <div ref={tabletContainerRef} className="flex flex-col w-full h-full min-h-0 overflow-hidden font-sans relative" style={{ ...backgroundStyle, backgroundColor: 'transparent', containerType: 'size' }}>
@@ -443,17 +533,147 @@ const TabletLayout5 = ({
                     </div>
 
                     {/* Progress Bar */}
-                    <div className="flex-1 h-[0.5cqh] rounded-full bg-white/30 relative mr-[2cqw] cursor-pointer" onClick={(e) => {
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        const clickX = e.clientX - rect.left;
-                        const percentage = Math.max(0, Math.min(1, clickX / rect.width));
-                        const targetPage = Math.floor(percentage * (pagesCount - 1));
-                        onPageClick(targetPage);
-                    }}>
-                        <div
-                            className="absolute left-0 top-0 h-full rounded-full transition-all duration-300 z-10"
-                            style={{ width: `${progressPercentage}%`, backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
-                        />
+                    <div
+                        ref={progressRef}
+                        onClick={handleProgressClick}
+                        onPointerDown={(e) => {
+                            if (e.pointerType === 'mouse') return;
+                            isScrubbingRef.current = true;
+                            e.currentTarget.setPointerCapture?.(e.pointerId);
+                            scheduleProgressHover(e.clientX);
+                        }}
+                        onPointerMove={(e) => {
+                            if (e.pointerType !== 'touch' || isScrubbingRef.current) {
+                                scheduleProgressHover(e.clientX);
+                            }
+                        }}
+                        onPointerUp={(e) => {
+                            if (!isScrubbingRef.current) return;
+                            isScrubbingRef.current = false;
+                            if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+                                e.currentTarget.releasePointerCapture(e.pointerId);
+                            }
+                            const info = getProgressInfoFromClientX(e.clientX);
+                            hideProgressHover();
+                            if (info) {
+                                skipNextClickRef.current = true;
+                                setShowThumbnailBarMemo?.(false);
+                                if (onPageClick) onPageClick(info.targetIdx);
+                                else bookRef?.current?.pageFlip()?.turnToPage(info.targetIdx);
+                            }
+                        }}
+                        onPointerCancel={hideProgressHover}
+                        onPointerLeave={(e) => {
+                            if (e.pointerType === 'mouse' || !isScrubbingRef.current) {
+                                hideProgressHover();
+                            }
+                        }}
+                        style={{ touchAction: 'none' }}
+                        className="flex-1 py-[1.2cqh] relative mr-[2cqw] cursor-pointer group flex items-center"
+                    >
+                        <div className="w-full h-[0.5cqh] min-h-[2px] rounded-full bg-white/30 relative overflow-hidden">
+                            <div
+                                className="absolute left-0 top-0 h-full rounded-full transition-all duration-300 z-10"
+                                style={{ width: `${progressPercentage}%`, backgroundColor: getLayoutColor('toolbar-text-main', '#FFFFFF') }}
+                            />
+                        </div>
+
+                        {/* Hover Pagination Box */}
+                        <AnimatePresence>
+                            {!showThumbnailBar && progressHover.visible && progressHover.spread && (() => {
+                                const { heightCqw, totalWidthCqw, scale } = getSpreadMetrics({
+                                    baseHeightCqw: 6.5,
+                                    maxSpreadWidthCqw: 19,
+                                    pagesInSpread: progressHover.spread.pages.length
+                                });
+                                const { totalWidthCqw: doubleWidthCqw } = getSpreadMetrics({
+                                    baseHeightCqw: 6.5,
+                                    maxSpreadWidthCqw: 19,
+                                    pagesInSpread: 2
+                                });
+
+                                return (
+                                    <motion.div
+                                        initial={{ opacity: 0, scale: 0.9, y: 5 }}
+                                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                                        exit={{ opacity: 0, scale: 0.9, y: 5 }}
+                                        transition={{ duration: 0.15, ease: "easeOut" }}
+                                        className="absolute z-[100] bottom-[calc(100%+1.2cqw)] pointer-events-none"
+                                        style={{ left: `${progressHover.percentage * 100}%` }}
+                                    >
+                                        <div
+                                            className="absolute bottom-0 flex flex-col items-center p-[0.8cqw] rounded-[1cqw] shadow-2xl"
+                                            style={{
+                                                backgroundColor: getLayoutColorRgba('dropdown-bg', '255, 255, 255', '1'),
+                                                border: `1px solid ${getLayoutColorAlpha('dropdown-text', '85, 85, 85', 0.2)}`,
+                                                transform: progressHover.pageIndex === 0 ? 'translateX(-25%)' : 'translateX(-50%)'
+                                            }}
+                                        >
+                                            <div
+                                                className="flex items-center justify-center mb-[0.4cqw]"
+                                                style={{ width: `${doubleWidthCqw}cqw`, height: `${heightCqw}cqw` }}
+                                            >
+                                                <div
+                                                    className="overflow-hidden transition-all bg-white relative rounded-[0.3cqw]"
+                                                    style={{
+                                                        width: `${totalWidthCqw}cqw`,
+                                                        height: `${heightCqw}cqw`,
+                                                        border: `1px solid ${getLayoutColorAlpha('dropdown-text', '85, 85, 85', 0.35)}`,
+                                                        boxShadow: '0 2px 6px rgba(0, 0, 0, 0.12)'
+                                                    }}
+                                                >
+                                                    <div className="flex w-full h-full gap-0 bg-gray-200 justify-center">
+                                                        {progressHover.spread.pages.map((page, pIdx) => (
+                                                            <div
+                                                                key={`${progressHover.spread.indices[0]}-${pIdx}`}
+                                                                className={`flex-1 ${progressHover.spread.pages.length > 1 ? 'max-w-[50%]' : 'max-w-full'} bg-white overflow-hidden relative flex items-center justify-center`}
+                                                                style={progressHover.spread.pages.length > 1 && pIdx === 0 ? { borderRight: `1px solid ${getLayoutColorAlpha('dropdown-text', '85, 85, 85', 0.25)}` } : undefined}
+                                                            >
+                                                                <PageThumbnail
+                                                                    html={page.html || page.content}
+                                                                    index={progressHover.spread.indices[pIdx]}
+                                                                    scale={scale}
+                                                                    baseWidth={pageWidth}
+                                                                    baseHeight={pageHeight}
+                                                                />
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* Separating line */}
+                                            <div
+                                                className="w-full rounded-full mb-[0.3cqw]"
+                                                style={{
+                                                    height: '0.15cqw',
+                                                    minHeight: '1px',
+                                                    backgroundColor: getLayoutColorRgba('dropdown-text', '85, 85, 85', '1')
+                                                }}
+                                            />
+
+                                            <span
+                                                className="font-semibold whitespace-nowrap text-[1.1cqw]"
+                                                style={{ color: getLayoutColorRgba('dropdown-text', '85, 85, 85', '1') }}
+                                            >
+                                                {progressHover.spread.label}
+                                            </span>
+
+                                            {/* Arrow fixed at center of popup */}
+                                            <div
+                                                className="absolute top-full w-0 h-0 border-solid border-l-transparent border-r-transparent border-l-[0.7cqw] border-r-[0.7cqw] border-t-[1cqw]"
+                                                style={{
+                                                    borderTopColor: getLayoutColorRgba('dropdown-bg', '255, 255, 255', '1'),
+                                                    left: '50%',
+                                                    transform: 'translateX(-50%)',
+                                                    filter: 'drop-shadow(0px 2px 4px rgba(0, 0, 0, 0.16))'
+                                                }}
+                                            />
+                                        </div>
+                                    </motion.div>
+                                );
+                            })()}
+                        </AnimatePresence>
                     </div>
 
                     {/* Tools Icons */}
@@ -462,7 +682,20 @@ const TabletLayout5 = ({
                             <ToolbarBtn icon="fluent:text-bullet-list-24-filled" label="TOC" onClick={() => setShowTOCMemo(!showTOC)} color={getLayoutColor('toolbar-text-main', '#FFFFFF')} addTextBelowIcons={settings?.toolbar?.addTextBelowIcons} textFont={textFont} />
                         )}
                         {(settings?.navigation?.pageThumbnails ?? true) && (
-                            <ToolbarBtn icon="ph:squares-four-fill" label="Thumbnails" onClick={() => setShowThumbnailBarMemo(!showThumbnailBar)} color={getLayoutColor('toolbar-text-main', '#FFFFFF')} addTextBelowIcons={settings?.toolbar?.addTextBelowIcons} textFont={textFont} />
+                            <ToolbarBtn
+                                icon="ph:squares-four-fill"
+                                label="Thumbnails"
+                                onClick={() => {
+                                    if (!showThumbnailBar) {
+                                        if (progressHoverRef.current) cancelAnimationFrame(progressHoverRef.current);
+                                        setProgressHover(prev => (prev.visible ? { ...prev, visible: false } : prev));
+                                    }
+                                    setShowThumbnailBarMemo(!showThumbnailBar);
+                                }}
+                                color={getLayoutColor('toolbar-text-main', '#FFFFFF')}
+                                addTextBelowIcons={settings?.toolbar?.addTextBelowIcons}
+                                textFont={textFont}
+                            />
                         )}
                         {(settings?.toolbar?.gallery ?? settings?.interaction?.gallery ?? true) && (
                             <ToolbarBtn icon="clarity:image-gallery-solid" label="Gallery" onClick={() => setShowGalleryPopupMemo(!showGalleryPopup)} color={getLayoutColor('toolbar-text-main', '#FFFFFF')} addTextBelowIcons={settings?.toolbar?.addTextBelowIcons} textFont={textFont} />
@@ -577,10 +810,16 @@ const TabletLayout5 = ({
                             <div
                                 ref={scrollRef}
                                 onScroll={checkScroll}
-                                className="shrink flex overflow-x-hidden no-scrollbar scroll-smooth items-center max-w-[60cqw] gap-[1cqw] px-[0.5cqw] py-[0.8cqw]"
+                                className="shrink flex overflow-x-hidden no-scrollbar scroll-smooth items-center max-w-[60cqw] gap-[1cqw] px-[0.8cqw] scroll-px-[0.8cqw] py-[0.8cqw]"
                             >
                                 {spreads.map((spread, idx) => {
                                     const isSelected = spread.indices.includes(currentPage);
+                                    const isProgressHovered = Boolean(
+                                        progressHover.visible &&
+                                        progressHover.spread &&
+                                        progressHover.spread.indices[0] === spread.indices[0]
+                                    );
+                                    const isHighlighted = isSelected || isProgressHovered;
                                     const { heightCqw, totalWidthCqw, scale } = getSpreadMetrics({
                                         baseHeightCqw: 6.0,
                                         maxSpreadWidthCqw: 18,
@@ -590,8 +829,13 @@ const TabletLayout5 = ({
                                     return (
                                         <div
                                             key={idx}
-                                            className="thumbnail-item relative flex flex-col items-center shrink-0 cursor-pointer transition-all duration-300 group"
-                                            style={{ width: `${totalWidthCqw}cqw` }}
+                                            data-index={idx}
+                                            className={`thumbnail-item relative flex flex-col items-center shrink-0 cursor-pointer transition-all duration-200 group ${isSelected ? 'active-thumbnail' : ''}`}
+                                            style={{
+                                                width: `${totalWidthCqw}cqw`,
+                                                transform: isProgressHovered ? 'scale(1.04)' : 'scale(1)',
+                                                zIndex: isProgressHovered ? 30 : 1
+                                            }}
                                             onClick={() => {
                                                 if (bookRef?.current?.pageFlip) {
                                                     bookRef.current.pageFlip().turnToPage(spread.indices[0]);
@@ -606,7 +850,10 @@ const TabletLayout5 = ({
                                                 className="w-full bg-white border-[1.2px] transition-all rounded-[0.2cqw] overflow-hidden relative"
                                                 style={{
                                                     height: `${heightCqw}cqw`,
-                                                    borderColor: getLayoutColorRgba('dropdown-text', '85, 85, 85', 1)
+                                                    borderColor: getLayoutColorRgba('dropdown-text', '85, 85, 85', 1),
+                                                    boxShadow: isProgressHovered
+                                                        ? `0 0 0 1.5px ${getLayoutColorAlpha('dropdown-text', '85, 85, 85', 0.9)}`
+                                                        : 'none'
                                                 }}
                                             >
                                                 <div className="flex w-full h-full gap-0 bg-white justify-center relative">
@@ -630,17 +877,17 @@ const TabletLayout5 = ({
                                                     })}
                                                 </div>
 
-                                                {/* Selected Overlay - Uses Popup Color 1 & Color 2 with Opacity */}
-                                                {isSelected && (
+                                                {/* Selected / Progress-Hovered Overlay */}
+                                                {isHighlighted && (
                                                     <div
-                                                        className="absolute inset-0 flex items-center justify-center z-20 backdrop-blur-[0.5px]"
+                                                        className="absolute inset-0 flex items-center justify-center z-20 backdrop-blur-[0.5px] px-[0.2cqw]"
                                                         style={{ backgroundColor: 'rgba(var(--dropdown-bg-rgb, 0, 0, 0), calc(var(--dropdown-bg-opacity, 1) * 0.6))' }}
                                                     >
                                                         <span
-                                                            className="text-[1.2cqw] font-semibold whitespace-nowrap"
+                                                            className={`${spread.pages.length === 1 ? 'text-[0.8cqw] leading-tight text-center' : 'text-[1.2cqw] whitespace-nowrap'} font-semibold max-w-full`}
                                                             style={{ color: getLayoutColorRgba('dropdown-text', '255, 255, 255', 1) }}
                                                         >
-                                                            Page {spread.indices[0] + 1} / {totalPages}
+                                                            {isProgressHovered ? spread.label : `Page ${spread.indices[0] + 1} / ${totalPages}`}
                                                         </span>
                                                     </div>
                                                 )}

@@ -1828,9 +1828,15 @@ const BackgroundSection = ({
                             src={backgroundSettings.video}
                             className="w-full h-full object-cover"
                             muted
-                            loop
-                            autoPlay
+                            preload="metadata"
                             playsInline
+                            onLoadedMetadata={(e) => {
+                              try {
+                                if (e.currentTarget.currentTime === 0) {
+                                  e.currentTarget.currentTime = 0.01;
+                                }
+                              } catch {}
+                            }}
                           />
                         </div>
 

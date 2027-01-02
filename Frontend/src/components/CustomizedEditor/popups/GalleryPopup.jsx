@@ -11,7 +11,7 @@ const GalleryPopup = ({ onClose, settings = {}, popupSettings = {}, isTablet, is
   const entitlements = useEntitlements();
   const { canUseImageGalleryPopups } = getFeaturePlanAccess(entitlements);
   const images = settings.images || [];
-  const effectiveAutoPlay = settings.autoPlay ?? true;
+  const effectiveAutoPlay = settings.autoPlay ?? settings.autoSlide ?? true;
   const speed = settings.speed || 3;
   const infiniteLoop = settings.infiniteLoop ?? true;
   const showDots = settings.showDots ?? true;
@@ -119,7 +119,7 @@ const GalleryPopup = ({ onClose, settings = {}, popupSettings = {}, isTablet, is
     ? `${popupSettings.backgroundColor.fill}50`
     : 'rgba(0,0,0,0.5)';
 
-  const popupBgColor = hexToRgba(settings.bgColor || popupSettings?.backgroundColor?.fill || '#FFFFFF', settings.bgOpacity ?? 80);
+  const popupBgColor = hexToRgba(settings.bgColor || popupSettings?.backgroundColor?.fill || '#FFFFFF', settings.bgOpacity ?? 100);
 
   if (!images || images.length === 0) {
     return (

@@ -92,32 +92,6 @@ export const useCustomizedAutoSave = ({
     });
   }, [otherSetupSettings?.sound?.flipSoundEnabled, otherSetupSettings?.sound?.bgSoundEnabled, setMenuBarSettings]);
 
-  // 2. Keep menuBarSettings.interaction.gallerySettings strictly in sync with otherSetupSettings.gallery
-  useEffect(() => {
-    if (otherSetupSettings?.gallery?.images) {
-      setMenuBarSettings(prev => {
-        const curInteraction = prev?.interaction || {};
-        const curGallery = curInteraction.gallerySettings || {};
-        const newImages = otherSetupSettings.gallery.images;
-
-        if (JSON.stringify(curGallery.images) === JSON.stringify(newImages)) {
-          return prev;
-        }
-
-        return {
-          ...(prev || {}),
-          interaction: {
-            ...curInteraction,
-            gallerySettings: {
-              ...curGallery,
-              images: newImages
-            }
-          }
-        };
-      });
-    }
-  }, [otherSetupSettings?.gallery?.images, setMenuBarSettings]);
-
   // Synchronous State Caches for Zero-Data-Loss Exit & Lifecycle Flush
   const latestPayloadRef = useRef(null);
   const latestIndexedDBStateRef = useRef(null);
@@ -132,10 +106,14 @@ export const useCustomizedAutoSave = ({
     const userEmail = user?.emailId || user?.email;
     const userId = user?.userId || user?._id || user?.id;
 
-    const mergedGallery = {
-      ...(menuBarSettings?.interaction?.gallerySettings || {}),
-      ...(otherSetupSettings?.gallery || {})
+    const { previewOpen: _ignorePreviewOpen, autoSlide: _ignoreAutoSlide, ...rawGallerySettings } =
+      menuBarSettings?.interaction?.gallerySettings || {};
+    const cleanGallerySettings = {
+      ...rawGallerySettings,
+      images: (rawGallerySettings.images || []).filter(img => img && img.url && !img.url.startsWith('blob:'))
     };
+    const { gallery: _ignoreOtherGallery, menuBar: _ignoreNestedMenuBar, ...cleanOtherSetup } =
+      otherSetupSettings || {};
 
     const resolvedAccess = visibilitySettings?.access || visibilitySettings?.type || 'Public';
     const updatedShare = {
@@ -171,13 +149,10 @@ export const useCustomizedAutoSave = ({
         ...menuBarSettings,
         interaction: {
           ...menuBarSettings?.interaction,
-          gallerySettings: mergedGallery
+          gallerySettings: cleanGallerySettings
         }
       },
-      otherSetup: {
-        ...otherSetupSettings,
-        gallery: mergedGallery
-      },
+      otherSetup: cleanOtherSetup,
       leadForm: leadFormSettings,
       Visibility: updatedShare
     };

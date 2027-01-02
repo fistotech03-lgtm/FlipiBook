@@ -82,16 +82,15 @@ export const useCustomizedActions = ({
         });
       }
 
-      // Sync gallery settings
-      const rawGalleryImages = (otherSetupSettings?.gallery?.images && otherSetupSettings.gallery.images.length > 0)
-        ? otherSetupSettings.gallery.images
-        : (menuBarSettings?.interaction?.gallerySettings?.images || []);
+      // Clean gallery settings — single source of truth under MenuBar.interaction.gallerySettings
+      const { previewOpen: _ignorePreviewOpen, autoSlide: _ignoreAutoSlide, ...rawGallerySettings } =
+        menuBarSettings?.interaction?.gallerySettings || {};
+      const effectiveGalleryImages = (rawGallerySettings.images || []).filter(
+        img => img && img.url && !img.url.startsWith('blob:')
+      );
 
-      const effectiveGalleryImages = rawGalleryImages.filter(img => img && img.url && !img.url.startsWith('blob:'));
-
-      const mergedGallerySettings = {
-        ...(menuBarSettings?.interaction?.gallerySettings || {}),
-        ...(otherSetupSettings?.gallery || {}),
+      const cleanGallerySettings = {
+        ...rawGallerySettings,
         images: effectiveGalleryImages
       };
 
@@ -99,14 +98,12 @@ export const useCustomizedActions = ({
         ...menuBarSettings,
         interaction: {
           ...menuBarSettings?.interaction,
-          gallerySettings: mergedGallerySettings
+          gallerySettings: cleanGallerySettings
         }
       };
 
-      const syncedOtherSetupSettings = {
-        ...otherSetupSettings,
-        gallery: mergedGallerySettings
-      };
+      const { gallery: _ignoreOtherGallery, menuBar: _ignoreNestedMenuBar, ...syncedOtherSetupSettings } =
+        otherSetupSettings || {};
 
       // 2. Save customization settings
       const payload = {

@@ -10,7 +10,6 @@ import {
   ImageCropOverlay,
   CustomColorPicker,
 } from "../../AppearanceShared";
-import { parseWatermarkCrop } from "../../FlipBookEngine/utils/flipBookHelpers";
 import ReplaceMediaModal from "../../../PageEditor/modals/ReplaceMediaModal";
 import { useAuth } from "../../../../store/hooks";
 import { useEntitlements } from "../../../../store/hooks";
@@ -67,8 +66,6 @@ const Branding = ({
   const [galleryTarget, setGalleryTarget] = useState(null); // 'logo', 'watermark', or null
   const [uploadedImages, setUploadedImages] = useState([]);
   const [showCropOverlay, setShowCropOverlay] = useState(false);
-  const [showWatermarkCropOverlay, setShowWatermarkCropOverlay] =
-    useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [replaceTarget, setReplaceTarget] = useState(null); // 'logo' | 'watermark' | null
   const [showLogoAdjustments, setShowLogoAdjustments] = useState(false);
@@ -194,7 +191,6 @@ const Branding = ({
   const [logoResolution, setLogoResolution] = useState("");
   const [logoFileSize, setLogoFileSize] = useState("");
   const [watermarkResolution, setWatermarkResolution] = useState("");
-  const [watermarkNaturalSize, setWatermarkNaturalSize] = useState({ width: 0, height: 0 });
   const [watermarkFileSize, setWatermarkFileSize] = useState("");
   const [platformWatermarkResolution, setPlatformWatermarkResolution] = useState("");
   const [platformWatermarkFileSize, setPlatformWatermarkFileSize] = useState("");
@@ -254,7 +250,6 @@ const Branding = ({
   useEffect(() => {
     if (!watermarkSettings?.src) {
       setWatermarkResolution("");
-      setWatermarkNaturalSize({ width: 0, height: 0 });
       setWatermarkFileSize("");
       return;
     }
@@ -262,7 +257,6 @@ const Branding = ({
     img.src = watermarkSettings.src;
     img.onload = () => {
       setWatermarkResolution(`${img.naturalWidth} x ${img.naturalHeight}`);
-      setWatermarkNaturalSize({ width: img.naturalWidth, height: img.naturalHeight });
     };
 
     if (watermarkSettings.src.startsWith("data:")) {
@@ -492,6 +486,7 @@ const Branding = ({
       onUpdateWatermark({
         ...watermarkSettings,
         src: uploadedUrl,
+        type: "Fit",
         cropData: null,
         opacity: watermarkSettings?.opacity ?? 64,
         position: watermarkSettings?.position || "Bottom Right",
@@ -512,6 +507,7 @@ const Branding = ({
       onUpdateWatermark({
         ...watermarkSettings,
         src: event.target.result,
+        type: "Fit",
         cropData: null,
         opacity: watermarkSettings?.opacity ?? 64,
         position: watermarkSettings?.position || "Bottom Right",
@@ -1161,14 +1157,6 @@ const Branding = ({
                 )}
               </span>
               <div className="h-[0.0925vw] bg-gray-200 flex-1"> </div>
-              {watermarkSettings?.src && canUseCustomWatermarkPages && (
-                <button
-                  onClick={() => setShowWatermarkCropOverlay(true)}
-                  className="flex items-center justify-center h-[1.8vw] px-[0.8vw] bg-white hover:bg-gray-50 text-gray-700 text-[0.75vw] font-medium rounded-[0.4vw] border border-gray-200 transition-colors shadow-sm"
-                >
-                  Crop
-                </button>
-              )}
             </div>
           </div>
           <div
@@ -1181,74 +1169,18 @@ const Branding = ({
               }
             }}
           >
-          {/* Select Image Type Dropdown */}
-          <div className="flex items-center justify-between mb-[0.8vw] px-[0.2vw]">
-            <span className="text-[0.8vw] font-medium text-gray-700">
-              Select the Image type :
-            </span>
-            <PremiumDropdown
-              options={["Fit", "Fill", "Stretch"]}
-              value={watermarkSettings?.type || "Fit"}
-              onChange={(val) =>
-                onUpdateWatermark({
-                  ...watermarkSettings,
-                  type: val,
-                })
-              }
-              width="7vw"
-            />
-          </div>
-
           {watermarkSettings?.src ? (
             <div className="flex flex-col gap-[0.5vw]">
               <div className="flex items-center gap-[1vw]">
                 {/* Thumbnail */}
-                {(() => {
-                  const cropInfo = parseWatermarkCrop(watermarkSettings?.cropData);
-                  const cropAspect = cropInfo
-                    ? (cropInfo.aspectRatio || (
-                        watermarkNaturalSize.width > 0 && watermarkNaturalSize.height > 0
-                          ? ((cropInfo.width / 100) * watermarkNaturalSize.width) / ((cropInfo.height / 100) * watermarkNaturalSize.height)
-                          : (cropInfo.width / cropInfo.height)
-                      ))
-                    : null;
-                  return (
-                    <div
-                      className="relative w-[8.5vw] h-[6vw] rounded-[0.4vw] overflow-hidden bg-gray-100 flex-shrink-0 flex items-center justify-center border border-gray-200"
-                      style={cropInfo ? { containerType: "size" } : undefined}
-                    >
-                      {cropInfo ? (
-                        <div
-                          className="relative overflow-hidden"
-                          style={{
-                            width: `min(100cqw, calc(100cqh * ${cropAspect}))`,
-                            height: `min(100cqh, calc(100cqw / ${cropAspect}))`,
-                            filter: getWatermarkFilterStr(),
-                          }}
-                        >
-                          <img
-                            src={watermarkSettings.src}
-                            alt="Watermark Thumbnail"
-                            className="absolute max-w-none max-h-none block"
-                            style={{
-                              width: `${(100 / cropInfo.width) * 100}%`,
-                              height: `${(100 / cropInfo.height) * 100}%`,
-                              left: `${-(cropInfo.left / cropInfo.width) * 100}%`,
-                              top: `${-(cropInfo.top / cropInfo.height) * 100}%`,
-                            }}
-                          />
-                        </div>
-                      ) : (
-                        <img
-                          src={watermarkSettings.src}
-                          alt="Watermark Thumbnail"
-                          className="w-full h-full object-contain"
-                          style={{ filter: getWatermarkFilterStr() }}
-                        />
-                      )}
-                    </div>
-                  );
-                })()}
+                <div className="relative w-[8.5vw] h-[6vw] rounded-[0.4vw] overflow-hidden bg-gray-100 flex-shrink-0 flex items-center justify-center border border-gray-200">
+                  <img
+                    src={watermarkSettings.src}
+                    alt="Watermark Thumbnail"
+                    className="w-full h-full object-contain"
+                    style={{ filter: getWatermarkFilterStr() }}
+                  />
+                </div>
 
                 {/* Info & Actions */}
                 <div className="flex flex-col flex-1 gap-[0.4vw] py-[0.2vw]">
@@ -1417,18 +1349,10 @@ const Branding = ({
                     Position :
                   </span>
                   <span className="text-[0.68vw] font-medium text-gray-500">
-                    {watermarkSettings?.type === "Fill" || watermarkSettings?.type === "Stretch"
-                      ? "Full Page"
-                      : watermarkSettings?.position || "Bottom Right"}
+                    {watermarkSettings?.position || "Bottom Right"}
                   </span>
                 </div>
-                <div
-                  className={`grid grid-cols-3 gap-[0.35vw] p-[0.45vw] bg-gray-50 border border-gray-200 rounded-[0.5vw] h-[7.5vw] ${
-                    watermarkSettings?.type === "Fill" || watermarkSettings?.type === "Stretch"
-                      ? "opacity-45 pointer-events-none"
-                      : ""
-                  }`}
-                >
+                <div className="grid grid-cols-3 gap-[0.35vw] p-[0.45vw] bg-gray-50 border border-gray-200 rounded-[0.5vw] h-[7.5vw]">
                   {[
                     "Top Left",
                     "Top Center",
@@ -2048,7 +1972,8 @@ const Branding = ({
                           type="text"
                           placeholder="Preparing Flipibook"
                           value={
-                            (!tempPreloaderSettings?.text ||
+                            (tempPreloaderSettings?.text === undefined ||
+                             tempPreloaderSettings?.text === null ||
                              tempPreloaderSettings.text === "Loading Modal Please Wait...." ||
                              tempPreloaderSettings.text === "Loading Flipbook Please Wait...." ||
                              tempPreloaderSettings.text === "Preparing Flipbook...")
@@ -2554,19 +2479,6 @@ const Branding = ({
               setShowCropOverlay(false);
             }}
             onCancel={() => setShowCropOverlay(false)}
-          />
-        )}
-
-        {showWatermarkCropOverlay && watermarkSettings?.src && (
-          <ImageCropOverlay
-            imageSrc={watermarkSettings.src}
-            element={null}
-            initialCropData={watermarkSettings?.cropData}
-            onSave={(cropData) => {
-              onUpdateWatermark({ ...watermarkSettings, cropData });
-              setShowWatermarkCropOverlay(false);
-            }}
-            onCancel={() => setShowWatermarkCropOverlay(false)}
           />
         )}
 

@@ -102,13 +102,22 @@ const customizedSettingsSchema = new mongoose.Schema(
         }
       },
       preloaderSettings: {
+        enabled: { type: Boolean, default: true },
+        isCustom: { type: Boolean, default: false },
+        displayOption: { type: String, default: 'preloader-only' },
         layout: { type: String, default: 'spinner' },
         text: { type: String, default: 'Loading Flipbook Please Wait....' },
         font: { type: String, default: 'Poppins' },
+        fontSize: { type: String, default: '14' },
+        showText: { type: Boolean, default: true },
+        textPosition: { type: String, default: 'bottom' },
         bgColor: { type: String, default: '#D6E0F4' },
         textColor: { type: String, default: '#ffffff' },
         spinnerColor: { type: String, default: '#3B3C8A' },
-        showPercentage: { type: Boolean, default: false }
+        showPercentage: { type: Boolean, default: false },
+        logo: { type: String, default: '' },
+        logoSize: { type: Number, default: 100 },
+        logoAnimation: { type: String, default: 'fade' }
       }
     },
 
@@ -202,9 +211,13 @@ const customizedSettingsSchema = new mongoose.Schema(
           imageFitType: { type: String, default: 'Fill All' },
           images: [{ type: mongoose.Schema.Types.Mixed }],
           transitionEffect: { type: String, default: 'Linear' },
-          primaryColor: { type: String, default: '#5d57cfff' },
+          primaryColor: { type: String, default: '#4F46E5' },
+          primaryOpacity: { type: Number, default: 100 },
           secondaryColor: { type: String, default: '#9CA3AF' },
+          secondaryOpacity: { type: Number, default: 100 },
           bgColor: { type: String, default: '#FFFFFF' },
+          bgOpacity: { type: Number, default: 100 },
+          navStyle: { type: Number, default: 1 },
           navigationIconType: { type: String, default: 'Chevron' },
           autoPlay: { type: Boolean, default: true },
           speed: { type: Number, default: 2 },
@@ -310,6 +323,7 @@ const customizedSettingsSchema = new mongoose.Schema(
         }, { _id: false }),
         select: false
       },
+      selectedTemplateId: { type: String, default: 'contact-form' },
       formTitle: { type: String, default: 'Request More Information' },
       leadText: {
         type: String,
@@ -318,19 +332,30 @@ const customizedSettingsSchema = new mongoose.Schema(
       buttonText: { type: String, default: 'Request Callback' },
       fields: [{ type: mongoose.Schema.Types.Mixed }],
       appearance: {
+        enabled: { type: Boolean, default: false },
         timing: { type: String, default: 'before' },
         afterSeconds: { type: Number, default: 30 },
         afterPages: { type: Number, default: 4 },
         allowSkip: { type: Boolean, default: true },
         skipBehavior: { type: String, default: 'never' },
+        layoutColumns: { type: String, default: '1' },
         fontStyle: { type: String, default: 'Arial' },
         textFill: { type: String, default: '#3E4491' },
+        textFillOpacity: { type: Number, default: 100 },
         textStroke: { type: String, default: '#' },
+        textStrokeOpacity: { type: Number, default: 100 },
         bgFill: { type: String, default: '#FFFFFF' },
+        bgFillOpacity: { type: Number, default: 100 },
         bgStroke: { type: String, default: '#' },
+        bgStrokeOpacity: { type: Number, default: 100 },
         btnFill: { type: String, default: '#4A3AFF' },
+        btnFillOpacity: { type: Number, default: 100 },
         btnStroke: { type: String, default: '#' },
-        btnText: { type: String, default: '#FFFFFF' }
+        btnStrokeOpacity: { type: Number, default: 100 },
+        btnText: { type: String, default: '#FFFFFF' },
+        btnTextOpacity: { type: Number, default: 100 },
+        inputBg: { type: String, default: '#FFFFFF' },
+        inputBgOpacity: { type: Number, default: 100 }
       },
       enquiryButton: {
         enabled: { type: Boolean, default: true },

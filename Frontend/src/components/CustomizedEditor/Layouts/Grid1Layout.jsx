@@ -624,6 +624,16 @@ const Grid1Layout = React.memo((props) => {
         }
     }, [currentPage, showThumbnailBar, checkScroll]);
 
+    useEffect(() => {
+        if (!showThumbnailBar || !progressHover.visible || !progressHover.spread || !scrollRef.current) return;
+        const hoveredSpreadIdx = spreads.findIndex(s => s.indices[0] === progressHover.spread.indices[0]);
+        if (hoveredSpreadIdx < 0) return;
+        const hoveredElem = scrollRef.current.querySelector(`[data-index="${hoveredSpreadIdx}"]`);
+        if (hoveredElem) {
+            hoveredElem.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+        }
+    }, [showThumbnailBar, progressHover.visible, progressHover.spread, spreads]);
+
     const isPdfProject = pages?.some(p => p.html && p.html.includes('data-name="PDF Background"'));
 
     // If mobile view is active, delegate after all hooks to preserve hook order
@@ -1157,7 +1167,7 @@ const Grid1Layout = React.memo((props) => {
 
                             {/* Hover Popup */}
                             <AnimatePresence>
-                                {progressHover.visible && progressHover.spread && (
+                                {!showThumbnailBar && progressHover.visible && progressHover.spread && (
                                     <motion.div
                                         initial={{ opacity: 0, scale: 0.9, y: 5 }}
                                         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -1175,16 +1185,18 @@ const Grid1Layout = React.memo((props) => {
                                                 transform: 'translateX(-50%)'
                                             }}
                                         >
-                                            <div
-                                                className={`flex justify-center ${isTablet ? 'mb-[0.25vw]' : 'mb-[0.3vw]'}`}
-                                            >
-                                                {(() => {
-                                                    let boxHeight = isMobileLandscape ? 27 : isTablet ? 36 : 54;
-                                                    let pageAspectRatio = dimWidth / dimHeight;
-                                                    let innerPageWidth = boxHeight * pageAspectRatio;
-                                                    let boxWidth = innerPageWidth * progressHover.spread.pages.length;
-                                                    
-                                                    return (
+                                            {(() => {
+                                                let boxHeight = isMobileLandscape ? 27 : isTablet ? 36 : 54;
+                                                let pageAspectRatio = dimWidth / dimHeight;
+                                                let innerPageWidth = boxHeight * pageAspectRatio;
+                                                let boxWidth = innerPageWidth * progressHover.spread.pages.length;
+                                                let doubleBoxWidth = innerPageWidth * 2;
+
+                                                return (
+                                                    <div
+                                                        className={`flex items-center justify-center ${isTablet ? 'mb-[0.25vw]' : 'mb-[0.3vw]'}`}
+                                                        style={{ width: `${doubleBoxWidth}px`, height: `${boxHeight}px` }}
+                                                    >
                                                         <div
                                                             className={`overflow-hidden transition-all bg-white relative rounded-[0.2vw]`}
                                                             style={{ width: `${boxWidth}px`, height: `${boxHeight}px` }}
@@ -1207,9 +1219,9 @@ const Grid1Layout = React.memo((props) => {
                                                                 })}
                                                             </div>
                                                         </div>
-                                                    );
-                                                })()}
-                                            </div>
+                                                    </div>
+                                                );
+                                            })()}
 
                                             {/* Separating line */}
                                             <div
@@ -1351,6 +1363,16 @@ const Grid1Layout = React.memo((props) => {
                                     >
                                         {Math.round(activeZoomValue * 100)}%
                                     </span>
+                                    {renderDockBtn(
+                                        <Icon icon="lucide:rotate-ccw" className={`${isTablet ? 'w-[0.95vw] h-[0.95vw]' : (isSidebarOpen ? 'w-[1vw] h-[1vw]' : 'w-[1.1vw] h-[1.1vw]')}`} />,
+                                        'Reset',
+                                        (e) => {
+                                            e.stopPropagation();
+                                            if (resetZoom) resetZoom();
+                                            else setCurrentZoom?.(1);
+                                        },
+                                        { color: getLayoutColor('toolbar-icon', '#FFFFFF'), opacity: 'var(--toolbar-icon-opacity, 1)' }
+                                    )}
                                 </div>
                             </div>
                         </div>
@@ -1543,6 +1565,12 @@ const Grid1Layout = React.memo((props) => {
                         >
                             {spreads.map((spread, idx) => {
                                 const isSelected = spread.indices.includes(currentPage);
+                                const isProgressHovered = Boolean(
+                                    progressHover.visible &&
+                                    progressHover.spread &&
+                                    progressHover.spread.indices[0] === spread.indices[0]
+                                );
+                                const isHighlighted = isSelected || isProgressHovered;
 
                                 let innerPageWidth = innerHeight * pageAspectRatio;
                                 let boxWidth = innerPageWidth * spread.pages.length + 4;
@@ -1559,12 +1587,14 @@ const Grid1Layout = React.memo((props) => {
                                             boxSizing: 'border-box',
                                             padding: isMobileLandscape ? '3px 0' : isTablet ? '3px 0' : '6px 0',
                                             gap: isMobileLandscape ? '2px' : isTablet ? '0.1vw' : '4px',
-                                            backgroundColor: isSelected
+                                            backgroundColor: isHighlighted
                                                 ? getLayoutColorAlpha('dropdown-text', '255, 255, 255', 0.6)
                                                 : getLayoutColorAlpha('dropdown-text', '255, 255, 255', 0.2),
                                             border: 'none',
+                                            boxShadow: isProgressHovered ? '0 0 0 1.5px rgba(255, 255, 255, 0.85)' : 'none',
+                                            transform: isProgressHovered ? 'scale(1.03)' : 'scale(1)',
                                             opacity: 1,
-                                            transition: 'all 0.3s ease'
+                                            transition: 'all 0.2s ease'
                                         }}
                                         onClick={(e) => {
                                             e.stopPropagation();
@@ -1573,7 +1603,7 @@ const Grid1Layout = React.memo((props) => {
                                         }}
                                     >
                                         <div
-                                            className={`overflow-hidden border transition-all bg-white relative shadow-xl ${isSelected ? 'border-white' : 'border-transparent hover:border-white/20'} rounded-none border-[2px]`}
+                                            className={`overflow-hidden border transition-all bg-white relative shadow-xl ${isHighlighted ? 'border-white' : 'border-transparent hover:border-white/20'} rounded-none border-[2px]`}
                                             style={{
                                                 width: `${boxWidth}px`,
                                                 height: `${boxHeight}px`
@@ -1601,7 +1631,7 @@ const Grid1Layout = React.memo((props) => {
                                             style={{
                                                 fontSize: isTablet ? '6px' : '9px',
                                                 color: '#FFFFFF',
-                                                opacity: isSelected ? 1 : 0.7
+                                                opacity: isHighlighted ? 1 : 0.7
                                             }}>
                                             {spread.label}
                                         </span>

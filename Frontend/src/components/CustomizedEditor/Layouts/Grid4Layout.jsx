@@ -376,7 +376,16 @@ const Grid4Layout = ({
 
     const isPdfProject = pages?.some(p => p.html && p.html.includes('data-name="PDF Background"'));
     const totalPages = pagesCount;
-    const progressPercentage = totalPages > 1 ? (currentPage / (totalPages - 1)) * 100 : 0;
+    let progressPercentage = 0;
+    if (totalPages > 1) {
+        if (currentPage >= totalPages - 1) {
+            progressPercentage = 100;
+        } else if (totalPages % 2 !== 0 && currentPage >= totalPages - 2) {
+            progressPercentage = 100;
+        } else {
+            progressPercentage = (currentPage / (totalPages - 1)) * 100;
+        }
+    }
 
     const [showThumbnails, setShowThumbnails] = useState(false);
     // using showProfilePopup instead of showProfilePopup local state
@@ -393,6 +402,8 @@ const Grid4Layout = ({
     const previewAreaRef = useRef(null);
     const progressRef = useRef(null);
     const progressHoverRef = useRef(null);
+    const isScrubbingRef = useRef(false);
+    const skipNextClickRef = useRef(false);
 
     const [progressHover, setProgressHover] = useState({
         visible: false,
@@ -403,37 +414,47 @@ const Grid4Layout = ({
         rectWidth: 0
     });
 
-    const handleProgressClick = (e) => {
-        if (!progressRef.current || totalPages <= 1) return;
+    const getProgressInfoFromClientX = (clientX) => {
+        if (!progressRef.current || totalPages <= 1 || spreads.length === 0) return null;
         const rect = progressRef.current.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const percentage = Math.max(0, Math.min(1, x / rect.width));
+        const x = clientX - rect.left;
+        const boundedX = Math.max(0, Math.min(x, rect.width));
+        const percentage = rect.width > 0 ? boundedX / rect.width : 0;
         const targetIdx = Math.round(percentage * (totalPages - 1));
-        onPageClick(targetIdx);
+        const activeSpread = spreads.find(s => s.indices.includes(targetIdx)) || spreads[0];
+        return { boundedX, percentage, targetIdx, activeSpread, rectWidth: rect.width };
     };
 
-    const handleProgressMouseMove = (e) => {
-        if (!progressRef.current || totalPages <= 1) return;
-        const rect = progressRef.current.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-
+    const scheduleProgressHover = (clientX) => {
+        const info = getProgressInfoFromClientX(clientX);
+        if (!info) return;
         if (progressHoverRef.current) cancelAnimationFrame(progressHoverRef.current);
         progressHoverRef.current = requestAnimationFrame(() => {
-            const boundedX = Math.max(0, Math.min(x, rect.width));
-            const percentage = boundedX / rect.width;
-            let targetIdx = Math.round(percentage * (totalPages - 1));
-
-            const activeSpread = spreads.find(s => s.indices.includes(targetIdx)) || spreads[0];
-
             setProgressHover({
                 visible: true,
-                x: boundedX,
-                percentage,
-                pageIndex: targetIdx,
-                spread: activeSpread,
-                rectWidth: rect.width
+                x: info.boundedX,
+                percentage: info.percentage,
+                pageIndex: info.targetIdx,
+                spread: info.activeSpread,
+                rectWidth: info.rectWidth
             });
         });
+    };
+
+    const hideProgressHover = () => {
+        if (progressHoverRef.current) cancelAnimationFrame(progressHoverRef.current);
+        isScrubbingRef.current = false;
+        setProgressHover(prev => (prev.visible ? { ...prev, visible: false } : prev));
+    };
+
+    const handleProgressClick = (e) => {
+        if (skipNextClickRef.current) {
+            skipNextClickRef.current = false;
+            return;
+        }
+        const info = getProgressInfoFromClientX(e.clientX);
+        if (!info) return;
+        onPageClick(info.targetIdx);
     };
 
     useEffect(() => {
@@ -489,6 +510,16 @@ const Grid4Layout = ({
             }
         }
     }, [currentPage, showThumbnails]);
+
+    useEffect(() => {
+        if (!showThumbnails || !progressHover.visible || !progressHover.spread || !scrollRef.current) return;
+        const hoveredSpreadIdx = spreads.findIndex(s => s.indices[0] === progressHover.spread.indices[0]);
+        if (hoveredSpreadIdx < 0) return;
+        const hoveredElem = scrollRef.current.querySelector(`[data-index="${hoveredSpreadIdx}"]`);
+        if (hoveredElem) {
+            hoveredElem.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+        }
+    }, [showThumbnails, progressHover.visible, progressHover.spread, spreads]);
 
     useEffect(() => {
         const handleClickOutside = (event) => {
@@ -697,6 +728,10 @@ const Grid4Layout = ({
                         <Icon icon="ph:squares-four-fill" className={`${isMobileLandscape ? 'w-[2.4vw] h-[2.4vw]' : (isFullscreen && typeof document !== 'undefined' && !!document.fullscreenElement) ? ('w-[1.35vw] h-[1.35vw]') : ('w-[1.2vw] h-[1.2vw]')}`} />,
                         "Thumbnails",
                         () => {
+                            if (!showThumbnails) {
+                                if (progressHoverRef.current) cancelAnimationFrame(progressHoverRef.current);
+                                setProgressHover(prev => (prev.visible ? { ...prev, visible: false } : prev));
+                            }
                             setShowThumbnails(!showThumbnails);
                             setShowTOCMemo?.(false);
                             setShowProfilePopup(false);
@@ -825,10 +860,19 @@ const Grid4Layout = ({
                                 {/* Vertically Scrollable List */}
                                 <div
                                     ref={scrollRef}
-                                    className={`flex-1 overflow-y-auto custom-scrollbar flex flex-col ${isLandscapeBook ? 'px-[0.9vw] py-[1.4vh] gap-[1.8vh]' : 'p-[1vw] gap-[2vh]'}`}
+                                    className={`flex-1 overflow-y-auto custom-scrollbar flex flex-col items-center scroll-py-[1.4vh] ${isLandscapeBook ? 'px-[0.9vw] py-[1.4vh] gap-[1.2vh]' : 'p-[1vw] gap-[1.4vh]'}`}
                                 >
-                                    {spreads.map((spread, idx) => {
+                                    {(() => {
+                                        const hasDoubleSpread = spreads.some(s => s.pages.length > 1);
+                                        const uniformSpreadCount = hasDoubleSpread ? 2 : 1;
+                                        return spreads.map((spread, idx) => {
                                         const isSelected = spread.indices.includes(currentPage);
+                                        const isProgressHovered = Boolean(
+                                            progressHover.visible &&
+                                            progressHover.spread &&
+                                            progressHover.spread.indices[0] === spread.indices[0]
+                                        );
+                                        const isHighlighted = isSelected || isProgressHovered;
                                         const vw = viewportWidth / 100;
                                         const availableWidthPx = (isLandscapeBook ? (isMobileLandscape ? 12.8 : 14.8) : 8.4) * vw;
                                         const pageAspectRatio = thumbPageWidth / thumbPageHeight;
@@ -841,21 +885,37 @@ const Grid4Layout = ({
 
                                         const pagesInCard = spread.pages.length;
                                         const totalScaledWidthPx = thumbPageWidth * thumbScale * pagesInCard;
+                                        const uniformScaledWidthPx = thumbPageWidth * thumbScale * uniformSpreadCount;
                                         const totalScaledHeightPx = thumbPageHeight * thumbScale;
                                         const paddingPx = 0.6 * vw;
 
                                         return (
                                             <div
                                                 key={idx}
-                                                className={`flex flex-col items-center cursor-pointer group transition-all ${isSelected ? 'scale-[1.03] active-thumbnail' : 'hover:scale-[1.02]'}`}
+                                                data-index={idx}
+                                                className={`flex flex-col items-center cursor-pointer group transition-all duration-200 rounded-[0.5vw] py-[0.6vh] px-[0.5vw] ${isSelected ? 'active-thumbnail' : ''}`}
+                                                style={{
+                                                    width: `${uniformScaledWidthPx + paddingPx + 1.0 * vw}px`,
+                                                    backgroundColor: isProgressHovered
+                                                        ? getLayoutColorAlpha('dropdown-text', '85, 85, 85', 0.25)
+                                                        : isSelected
+                                                            ? getLayoutColorAlpha('dropdown-text', '85, 85, 85', 0.14)
+                                                            : 'transparent',
+                                                    boxShadow: isProgressHovered
+                                                        ? `0 0 0 1.5px ${getLayoutColorAlpha('dropdown-text', '85, 85, 85', 0.85)}`
+                                                        : 'none',
+                                                    transform: isProgressHovered ? 'scale(1.03)' : isSelected ? 'scale(1.01)' : 'scale(1)'
+                                                }}
                                                 onClick={() => onPageClick(spread.indices[0])}
                                             >
                                                 <div
-                                                    className={`relative bg-white rounded-[0.35vw] overflow-hidden border-[0.15vw] transition-all p-[0.3vw] flex justify-center items-center ${isSelected ? 'shadow-lg active-thumbnail' : 'shadow-sm group-hover:shadow-md'}`}
+                                                    className={`relative bg-white rounded-[0.35vw] overflow-hidden border-[0.15vw] transition-all p-[0.3vw] flex justify-center items-center ${isHighlighted ? 'shadow-lg' : 'shadow-sm group-hover:shadow-md'}`}
                                                     style={{
                                                         width: `${totalScaledWidthPx + paddingPx}px`,
                                                         height: `${totalScaledHeightPx + paddingPx}px`,
-                                                        borderColor: isSelected ? getLayoutColor('thumbnail-inner-v2', '#3E4491') : 'rgba(0, 0, 0, 0.08)'
+                                                        borderColor: isHighlighted
+                                                            ? getLayoutColor('dropdown-text', '#555555')
+                                                            : 'rgba(0, 0, 0, 0.12)'
                                                     }}
                                                 >
                                                     <div className="flex w-full h-full gap-0 justify-center rounded-[0.15vw] overflow-hidden bg-white">
@@ -885,13 +945,17 @@ const Grid4Layout = ({
                                                     </div>
                                                 </div>
                                                 <span className="mt-[0.6vh] text-[0.75vw] font-bold transition-all"
-                                                    style={{ color: isSelected ? getLayoutColor('thumbnail-inner-v2', '#3E4491') : getLayoutColor('dropdown-text', '#666666') }}
+                                                    style={{
+                                                        color: getLayoutColor('dropdown-text', '#555555'),
+                                                        opacity: isHighlighted ? 1 : 0.75
+                                                    }}
                                                 >
                                                     {spread.label}
                                                 </span>
                                             </div>
                                         );
-                                    })}
+                                        });
+                                    })()}
                                 </div>
                             </div>
                         </div>
@@ -1285,11 +1349,37 @@ const Grid4Layout = ({
                 <div
                     ref={progressRef}
                     className="flex-1 mx-[5vw] py-[1.5vh] relative group cursor-pointer"
+                    style={{ touchAction: 'none' }}
                     onClick={handleProgressClick}
-                    onMouseMove={handleProgressMouseMove}
-                    onMouseLeave={() => {
-                        if (progressHoverRef.current) cancelAnimationFrame(progressHoverRef.current);
-                        setProgressHover(prev => ({ ...prev, visible: false }));
+                    onPointerDown={(e) => {
+                        if (e.pointerType === 'mouse') return;
+                        isScrubbingRef.current = true;
+                        e.currentTarget.setPointerCapture?.(e.pointerId);
+                        scheduleProgressHover(e.clientX);
+                    }}
+                    onPointerMove={(e) => {
+                        if (e.pointerType !== 'touch' || isScrubbingRef.current) {
+                            scheduleProgressHover(e.clientX);
+                        }
+                    }}
+                    onPointerUp={(e) => {
+                        if (!isScrubbingRef.current) return;
+                        isScrubbingRef.current = false;
+                        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+                            e.currentTarget.releasePointerCapture(e.pointerId);
+                        }
+                        const info = getProgressInfoFromClientX(e.clientX);
+                        hideProgressHover();
+                        if (info) {
+                            skipNextClickRef.current = true;
+                            onPageClick(info.targetIdx);
+                        }
+                    }}
+                    onPointerCancel={hideProgressHover}
+                    onPointerLeave={(e) => {
+                        if (e.pointerType === 'mouse' || !isScrubbingRef.current) {
+                            hideProgressHover();
+                        }
                     }}
                 >
                     <div className="h-[0.4vh] rounded-full relative overflow-hidden">
@@ -1311,62 +1401,55 @@ const Grid4Layout = ({
 
                     {/* Hover Popup */}
                     <AnimatePresence>
-                        {progressHover.visible && progressHover.spread && (
-                            <motion.div
-                                initial={{ opacity: 0, scale: 0.9, y: 10 }}
-                                animate={{ opacity: 1, scale: 1, y: 0 }}
-                                exit={{ opacity: 0, scale: 0.9, y: 10 }}
-                                transition={{ duration: 0.2, ease: "easeOut" }}
-                                className={`absolute z-[100] bottom-[calc(100%+1.5vw)] pointer-events-none`}
-                                style={{ left: `${progressHover.x}px` }}
-                            >
-                                <div
-                                    className={`absolute bottom-0 flex flex-col items-center ${'p-[0.5vw] rounded-[0.8vw]'} shadow-[0_10px_40px_rgba(0,0,0,0.3)]`}
-                                    style={{
-                                        backgroundColor: getLayoutColor('dropdown-bg', '#FFFFFF'),
-                                        transform: 'translateX(-50%)',
-                                        minWidth: '9vw'
-                                    }}
+                        {!showThumbnails && progressHover.visible && progressHover.spread && (() => {
+                            const pageWidth = dimWidth || 400;
+                            const pageHeight = dimHeight || 566;
+                            const pageAspectRatio = pageWidth / pageHeight;
+                            const baseBoxHeight = isMobileLandscape ? 32 : 54;
+                            const maxSpreadWidth = isMobileLandscape ? 85 : 165;
+                            const boxHeight = Math.min(baseBoxHeight, maxSpreadWidth / (pageAspectRatio * 2));
+                            const scale = boxHeight / pageHeight;
+                            const innerPageWidth = pageWidth * scale;
+                            const boxWidth = innerPageWidth * progressHover.spread.pages.length;
+                            const doubleBoxWidth = innerPageWidth * 2;
+
+                            return (
+                                <motion.div
+                                    initial={{ opacity: 0, scale: 0.9, y: 5 }}
+                                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                                    exit={{ opacity: 0, scale: 0.9, y: 5 }}
+                                    transition={{ duration: 0.15, ease: "easeOut" }}
+                                    className="absolute z-[100] bottom-[calc(100%+1vw)] pointer-events-none"
+                                    style={{ left: `${progressHover.x}px` }}
                                 >
-                                    <div className="w-full flex flex-col items-center px-[0.3vw]">
-                                        <span
-                                            className="font-bold whitespace-nowrap"
-                                            style={{
-                                                fontSize: isMobileLandscape ? '1.2vw' : '0.85vw',
-                                                color: getLayoutColor('dropdown-text', '#555555')
-                                            }}
-                                        >
-                                            {progressHover.spread.label}
-                                        </span>
-
+                                    <div
+                                        className="absolute bottom-0 flex flex-col items-center p-[0.5vw] rounded-[0.6vw] shadow-2xl"
+                                        style={{
+                                            backgroundColor: getLayoutColor('dropdown-bg', '#FFFFFF'),
+                                            border: `1px solid ${getLayoutColorAlpha('dropdown-text', '255, 255, 255', 0.2)}`,
+                                            transform: 'translateX(-50%)'
+                                        }}
+                                    >
+                                        {/* Preview Spread in Uniform Container */}
                                         <div
-                                            className="w-full rounded-full"
-                                            style={{
-                                                height: '2.5px',
-                                                backgroundColor: getLayoutColor('dropdown-text', '#555555'),
-                                                margin: '0.5vw 0'
-                                            }}
-                                        />
-
-                                        <div
-                                            className="flex justify-center overflow-hidden rounded-[0.3vw] shadow-inner"
-                                            style={{
-                                                width: `${((dimWidth || 400) * 70 / (dimHeight || 566)) * progressHover.spread.pages.length}px`,
-                                                backgroundColor: '#f3f4f6'
-                                            }}
+                                            className="flex items-center justify-center mb-[0.3vw]"
+                                            style={{ width: `${doubleBoxWidth}px`, height: `${boxHeight}px` }}
                                         >
-                                            <div className="flex gap-0 bg-gray-100 justify-center w-full h-full">
-                                                {progressHover.spread.pages.map((page, pIdx) => {
-                                                    const pageWidth = dimWidth || 400;
-                                                    const pageHeight = dimHeight || 566;
-                                                    const boxHeight = 70;
-                                                    const scale = boxHeight / pageHeight;
-                                                    const boxWidth = pageWidth * scale;
-                                                    return (
+                                            <div
+                                                className="overflow-hidden transition-all bg-white relative rounded-[0.2vw]"
+                                                style={{
+                                                    width: `${boxWidth}px`,
+                                                    height: `${boxHeight}px`,
+                                                    border: `1px solid ${getLayoutColorAlpha('dropdown-text', '85, 85, 85', 0.35)}`,
+                                                    boxShadow: '0 2px 6px rgba(0, 0, 0, 0.12)'
+                                                }}
+                                            >
+                                                <div className="flex w-full h-full gap-0 bg-gray-200 justify-center">
+                                                    {progressHover.spread.pages.map((page, pIdx) => (
                                                         <div
                                                             key={`${progressHover.spread.indices[0]}-${pIdx}`}
-                                                            className="bg-white overflow-hidden relative flex items-center justify-center border-0"
-                                                            style={{ width: `${boxWidth}px`, height: `${boxHeight}px` }}
+                                                            className={`flex-1 ${progressHover.spread.pages.length > 1 ? 'max-w-[50%]' : 'max-w-full'} h-full bg-white overflow-hidden relative flex items-center justify-center`}
+                                                            style={progressHover.spread.pages.length > 1 && pIdx === 0 ? { borderRight: `1px solid ${getLayoutColorAlpha('dropdown-text', '85, 85, 85', 0.25)}` } : undefined}
                                                         >
                                                             <PageThumbnail
                                                                 html={page.html || page.content}
@@ -1376,58 +1459,94 @@ const Grid4Layout = ({
                                                                 baseHeight={pageHeight}
                                                             />
                                                         </div>
-                                                    );
-                                                })}
+                                                    ))}
+                                                </div>
                                             </div>
                                         </div>
-                                    </div>
 
-                                    {/* Arrow fixed at center of popup */}
-                                    <div
-                                        className="absolute top-full w-0 h-0 border-solid border-l-transparent border-r-transparent shadow-xl"
-                                        style={{
-                                            borderTopWidth: '0.8vw',
-                                            borderLeftWidth: '0.6vw',
-                                            borderRightWidth: '0.6vw',
-                                            borderTopColor: getLayoutColor('dropdown-bg', '#FFFFFF'),
-                                            left: '50%',
-                                            transform: 'translateX(-50%)',
-                                            filter: 'drop-shadow(0px 8px 10px rgba(0, 0, 0, 0.2))'
-                                        }}
-                                    ></div>
-                                </div>
-                            </motion.div>
-                        )}
+                                        {/* Separating line */}
+                                        <div
+                                            className="w-full rounded-full mb-[0.2vw]"
+                                            style={{
+                                                height: '2px',
+                                                backgroundColor: getLayoutColor('dropdown-text', '#555555')
+                                            }}
+                                        />
+
+                                        {/* Page text at bottom (same as Layout 1) */}
+                                        <span
+                                            className="font-semibold whitespace-nowrap"
+                                            style={{
+                                                fontSize: isMobileLandscape ? '1.1vw' : '0.8vw',
+                                                color: getLayoutColor('dropdown-text', '#555555')
+                                            }}
+                                        >
+                                            {progressHover.spread.label}
+                                        </span>
+
+                                        {/* Arrow fixed at center of popup */}
+                                        <div
+                                            className="absolute top-full w-0 h-0 border-solid border-l-transparent border-r-transparent"
+                                            style={{
+                                                borderTopWidth: '0.65vw',
+                                                borderLeftWidth: '0.45vw',
+                                                borderRightWidth: '0.45vw',
+                                                borderTopColor: getLayoutColor('dropdown-bg', '#FFFFFF'),
+                                                left: '50%',
+                                                transform: 'translateX(-50%)',
+                                                filter: 'drop-shadow(0px 3px 5px rgba(0, 0, 0, 0.16))'
+                                            }}
+                                        />
+                                    </div>
+                                </motion.div>
+                            );
+                        })()}
                     </AnimatePresence>
                 </div>
 
                 {/* Right: Zoom Pill */}
                 {(settings?.viewing?.zoom ?? true) && (
                     <div className="flex items-center">
-                        <div className={`flex items-center rounded-[0.5vw] ${!isBigBars ? 'p-[0.1vw] pl-[0.4vw] gap-[0.5vw]' : 'p-[0.3vw] pl-[0.8vw] gap-[1vw]'} border shadow-sm`}
+                        <div
+                            className={`flex items-center ${!isBigBars ? 'rounded-[0.35vw]' : 'rounded-[0.45vw]'} overflow-hidden border`}
                             style={{
-                                backgroundColor: getLayoutColor('search-bg-v2', '#FFFFFF'),
-                                borderColor: getLayoutColorRgba('search-text-v1', '87, 92, 156', '0.1')
+                                backgroundColor: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.14),
+                                color: getLayoutColor('toolbar-icon', '#FFFFFF'),
+                                borderColor: getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.25)
                             }}
                         >
-                            <div className={`flex items-center ${!isBigBars ? 'gap-[0.3vw]' : 'gap-[0.8vw]'}`}>
-                                <button onClick={(e) => { e.stopPropagation(); zoomOut(); }} className="hover:scale-110" style={{ color: getLayoutColor('search-text-v1', '#3E4491') }}>
-                                    <Icon icon="lucide:zoom-out" className={`${'w-[0.9vw]'} ${'h-[0.9vw]'}`} />
-                                </button>
-                                <span className={`font-bold ${isMobileLandscape ? 'text-[1.2vw]' : 'text-[0.85vw]'} tabular-nums min-w-[2.5vw] text-center`} style={{ color: getLayoutColor('search-text-v1', '#3E4491') }}>
-                                    {Math.round((currentZoom || 1) * 100)}%
-                                </span>
-                                <button onClick={(e) => { e.stopPropagation(); zoomIn(); }} className="hover:scale-110" style={{ color: getLayoutColor('search-text-v1', '#3E4491') }}>
-                                    <Icon icon="lucide:zoom-in" className={`${'w-[0.9vw]'} ${'h-[0.9vw]'}`} />
-                                </button>
-                            </div>
                             <button
-                                onClick={() => {
+                                onClick={(e) => { e.stopPropagation(); zoomOut(); }}
+                                className={`${!isBigBars ? 'px-[0.35vw] py-[0.18vw]' : 'px-[0.45vw] py-[0.28vw]'} transition-opacity hover:opacity-80 flex items-center justify-center`}
+                                style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF'), opacity: 'var(--toolbar-icon-opacity, 1)' }}
+                            >
+                                <Icon icon="lucide:zoom-out" className="w-[0.9vw] h-[0.9vw]" />
+                            </button>
+                            <span
+                                className={`font-bold ${isMobileLandscape ? 'text-[1.1vw] px-[0.4vw]' : !isBigBars ? 'text-[0.72vw] px-[0.35vw]' : 'text-[0.82vw] px-[0.45vw]'} tabular-nums text-center select-none`}
+                                style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF'), opacity: 'var(--toolbar-icon-opacity, 1)' }}
+                            >
+                                {Math.round((currentZoom || 1) * 100)}%
+                            </span>
+                            <button
+                                onClick={(e) => { e.stopPropagation(); zoomIn(); }}
+                                className={`${!isBigBars ? 'px-[0.35vw] py-[0.18vw]' : 'px-[0.45vw] py-[0.28vw]'} transition-opacity hover:opacity-80 flex items-center justify-center`}
+                                style={{ color: getLayoutColor('toolbar-icon', '#FFFFFF'), opacity: 'var(--toolbar-icon-opacity, 1)' }}
+                            >
+                                <Icon icon="lucide:zoom-in" className="w-[0.9vw] h-[0.9vw]" />
+                            </button>
+                            <button
+                                onClick={(e) => {
+                                    e.stopPropagation();
                                     if (resetZoom) resetZoom();
                                     else setCurrentZoom?.(1);
                                 }}
-                                className={`${!isBigBars ? 'text-[0.6vw] px-[0.4vw] py-[0.15vw] rounded-[0.3vw]' : isMobileLandscape ? 'text-[1.2vw]' : 'text-[0.8vw] px-[0.8vw] py-[0.35vw] rounded-[0.4vw]'} font-bold active:scale-95 transition-all shadow-sm`}
-                                style={{ backgroundColor: getLayoutColor('search-bg-v2', '#FFFFFF'), color: getLayoutColor('search-text-v1', '#3E4491') }}
+                                className={`${!isBigBars ? 'text-[0.65vw] px-[0.5vw] py-[0.18vw]' : isMobileLandscape ? 'text-[1.1vw] px-[0.7vw] py-[0.28vw]' : 'text-[0.8vw] px-[0.7vw] py-[0.28vw]'} font-bold active:scale-95 transition-all hover:opacity-90`}
+                                style={{
+                                    backgroundColor: getLayoutColor('toolbar-bg', '#555555'),
+                                    color: getLayoutColor('toolbar-icon', '#FFFFFF'),
+                                    borderLeft: `1px solid ${getLayoutColorAlpha('toolbar-text-main', '255, 255, 255', 0.25)}`
+                                }}
                             >
                                 Reset
                             </button>

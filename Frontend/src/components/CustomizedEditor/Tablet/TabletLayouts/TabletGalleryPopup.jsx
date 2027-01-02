@@ -8,7 +8,7 @@ const TRANSITION_DURATION = 450; // ms
 const TabletGalleryPopup = ({ onClose, settings = {}, popupSettings = {} }) => {
   const gallerySettings = settings?.gallery || settings || {};
   const images = gallerySettings.images || [];
-  const effectiveAutoPlay = gallerySettings.autoPlay ?? true;
+  const effectiveAutoPlay = gallerySettings.autoPlay ?? gallerySettings.autoSlide ?? true;
   const speed = gallerySettings.speed || 3;
   const infiniteLoop = gallerySettings.infiniteLoop ?? true;
   const showDots = gallerySettings.showDots ?? true;
@@ -116,7 +116,7 @@ const TabletGalleryPopup = ({ onClose, settings = {}, popupSettings = {} }) => {
     ? `${popupSettings.backgroundColor.fill}50`
     : 'rgba(0,0,0,0.5)';
 
-  const popupBgColor = hexToRgba(settings.bgColor || popupSettings?.backgroundColor?.fill || '#FFFFFF', settings.bgOpacity ?? 80);
+  const popupBgColor = hexToRgba(settings.bgColor || popupSettings?.backgroundColor?.fill || '#FFFFFF', settings.bgOpacity ?? 100);
 
   if (!images || images.length === 0) {
     return (

@@ -349,12 +349,15 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
       onTocSettingsClick();
     }
     // Trigger right side gallery popup when Gallery settings panel opens
-    if (section === 'gallery' && willOpen && onUpdateOther) {
-      onUpdateOther(prev => ({
+    if (section === 'gallery' && willOpen) {
+      onUpdate(prev => ({
         ...prev,
-        gallery: {
-          ...(prev?.gallery || {}),
-          previewOpen: Date.now()
+        interaction: {
+          ...(prev?.interaction || {}),
+          gallerySettings: {
+            ...(prev?.interaction?.gallerySettings || {}),
+            previewOpen: Date.now()
+          }
         }
       }));
     }
@@ -934,6 +937,8 @@ const MenuBar = ({ onBack, settings, onUpdate, otherSettings, onUpdateOther, boo
                       inlineMode="gallery"
                       settings={otherSettings}
                       onUpdate={onUpdateOther}
+                      menuBarSettings={settings}
+                      onUpdateMenuBar={onUpdate}
                       folderName={folderName}
                       bookName={bookName}
                     />
